@@ -684,10 +684,60 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   showcase 页一起在 R23 做（R23 本来就要补 demo 示例页，届时 `main.ts` 一并加 `app.use(createPinia())`）。
   **不做静默丢弃**——此处显式记账，R23 收口时须核对本项。
 
-### R17. 语音链路打通 ⏳（前置：R16 ✅）
+### R17. 语音链路打通 ✅（前置：R16 ✅）
+
 - voice-input（MediaRecorder 录音）↔ use-voice（Web Speech 识别）合成一条链：`use-voice-chat` composable（录音→识别→转 text 填入 PromptInput；不支持 Web Speech 时降级为纯附件上传）；波形改 `AnalyserNode` 真实振幅；`audio/webm` 硬编码改 `MediaRecorder.isTypeSupported` 协商。
 - audio-message：watch `src` 重载 + 进度 seek（点击进度条）。
 - 验收：happy-dom 下 mock MediaRecorder/SpeechRecognition 单测；真机 Chrome 手测记录（浏览器实测项）。
+
+#### R17-1 录音半环抽为 `useAudioRecorder`（`src/composables/use-audio-recorder.ts`）
+
+- **为什么必须抽**：`useVoiceChat` 也要录音；`AnalyserNode` 采样循环需要自己的生命周期（`setInterval` + `AudioContext`），留在组件里会让组件同时管渲染与 Web Audio 资源；这些 Web API 在 happy-dom 里**全都不存在**，集中到一处才好把降级路径写全。
+- 三个**不依赖任何浏览器 API** 的导出纯函数（可直接精确断言）：`pickAudioMimeType` / `computeAudioLevels` / `createIdleLevels`。
+- **用「起止下标」而不是「步长累加」分段**：`start = floor(bar * total / barCount)`、`end = max(start + 1, floor((bar + 1) * total / barCount))`。步长累加（`step = floor(total / barCount)`）在**样本数少于段数**时会得到全 0（`step = 0`）且丢掉末尾样本。已证伪：换成步长累加后「3 样本切 8 段」用例报 `[0,0,0,0,0,0,0,0] ≠ [0,0,0,1,1,1,0,0]`。
+- **用「时域」RMS 而不是频域能量**：需求是「真实振幅」，时域 RMS 正是振幅的量度；频域分布会把高频噪声一起放大，视觉跳动与说话音量不成比例。返回值是**诚实的 RMS，不做显示增益**——增益属于呈现层（组件里 `WAVE_GAIN = 3`），这样纯函数能精确断言。
+- **8 位 PCM 的两侧不对称**：中位是 128，所以全 0 的 RMS 是 `128/128 = 1`，而全 255 只有 `127/128 = 0.9921875`。写测试时用 255 表达「满幅」会假失败——这是数据格式的固有性质，不是缺陷。
+- **⚠️ 降级图案必须与真实数据同量纲**：`createIdleLevels` 最初把原图案 `(8 + (i*7)%18)/26` 归一化到 0~1（0.31~0.96），经呈现层增益 3~4 后**全部被 clamp 到上限**，12 根柱子一样高，看起来像爆音而不是静音待机。改为线性压到 `0.06~0.3`（与真实语音 RMS 同量级），两条路径在同一条映射下呈现一致起伏。**这是测试写出来才发现的视觉缺陷**（断言「各条高度互不相同」）。
+- MIME 协商失败（`isTypeSupported` 缺失或全不支持）时**整个省略 options**，不能传空串 `mimeType`——空串在部分实现里会抛 `NotSupportedError`。协商说支持但构造仍抛错时，退化为不带选项再构造一次（mock 里用 `attempts` 记录**构造尝试**而非实例，因为抛错那次不会产生实例）。
+
+#### R17-2 链路 `useVoiceChat`（`src/composables/use-voice-chat.ts`）
+
+- **核心是两路 join**：`MediaRecorder.onstop` 与 `SpeechRecognition.onend` 各自异步收尾，谁先到不确定。用 `audioSettled` / `waitingForSpeech` / `speechFailed` 三个标志把两条回调都汇到同一个 `maybeFinish()`，**任意顺序、任意次数触发都收敛到同一次产出**。
+- **`phase` 的第三态 `finalizing` 是必需的**：按下停止后两路还在收尾，界面需要显示「识别中…」；只有 `idle` / `recording` 两态会让按钮立刻回待机，用户以为没录上。
+- **⚠️ 识别报错后不能继续等 `onend`**：规范上 `onerror` 之后引擎**通常**会补一个 `onend`，但实现并不一致——赌错会让链路永远停在 `finalizing`。为此给 `useVoice` 新增 `onError` 回调，链路收到后置 `speechFailed = true` 并立刻 `maybeFinish()`。**已识别片段仍保留**，录音照常产出。这条是写测试时暴露的真实缺陷（「识别报错不影响录音产出」用例报 `onResult` 调用 0 次）。
+- **`useVoice.stop()` 与 `abort()` 必须分开**：`stop` 保留已识别结果（`onresult` / `onend` 照常触发），`abort` 丢弃在途结果。取消场景用 `stop` 会在取消后冒出一段文本。
+- `stop()` 里的**赋值顺序要紧**：先定 `waitingForSpeech` 再触发录音收尾——录音的 `onstop` 在部分 mock / 实现里是**同步**派发的，晚设标志会让 join 提前通过。
+- 降级：无 `SpeechRecognition` 时 `speechSupported=false`，`start()` 直接走纯附件路径（`text=""`、`fallbackToAttachment=true`）。`transcribe` 接受 `MaybeRefOrGetter<boolean>`，组件里传 `() => props.transcribe` 即可实时生效。
+- **识别是加分项**：它任何一步失败都不该让录音白录，只有录音失败才让 `start()` 返回 `false`。
+
+#### R17-3 `YdVoiceInput` 消费链路
+
+- 组件内部**统一走 `useVoiceChat`**（不再自己管 MediaRecorder），只有一条路径：默认 `transcribe=false` 即等价于「只录语音条」（与 R17 之前行为一致），开启后 `stop` 额外携带识别文本。
+- 波形从「按 `i` 算的假高度 + CSS `bounce` 动画」换成 `AnalyserNode` **真实振幅驱动 height**（`transition: height 100ms` 平滑）。`--active` 的 `scaleY` 动画下线——动画会让所有柱子同步缩放，看不出音量。
+- `stop` payload 由 `{ blob, duration }` 扩展为完整 `VoiceChatResult`（新增 `mimeType` / `text` / `fallbackToAttachment`），既有解构写法**不受影响**。
+- `error` 事件载荷明确为**机器码**（`AUDIO_RECORDER_ERRORS` 与 Web Speech error code），不再是硬编码文案。
+
+#### R17-4 `YdAudioMessage` 换源重载 + 进度 seek
+
+- **`src` 变化重建播放器**：AI 场景里消息重生成、切换版本都会换源，不重建就会继续播旧音频。已证伪：注释掉 `watch(() => props.src, () => setup())` 后 3 个用例失败。
+- **⚠️ 修掉一个隐藏的监听泄漏**：老实现给 `play` / `pause` / `loadedmetadata` 挂的是**匿名箭头函数**，`onUnmounted` 里根本摘不掉——换源重建时会叠加出多份监听，表现为「一次播放触发 N 次 play 事件」。现全部用具名函数解绑，`teardown()` 先解绑再 `pause()`（顺序反了会在卸载时多派发一个 `pause` 事件）。
+- 进度条 `role="slider"` + `tabindex="0"` + `aria-valuenow` / `aria-valuemax` / `aria-valuetext`（`00:12 / 01:40` 形式），点击按 `getBoundingClientRect` 比例 seek，键盘 `←/→` 步进 5 秒、`Home`/`End` 到两端、`空格`/`回车` 切播放。**只在真的处理了按键时才 `preventDefault`**，避免吞掉 `Tab`。
+- 时长未知时 seek 直接返回：此时比例算出来是 `NaN`，写进 `currentTime` 会把播放器打到异常状态。
+
+#### R17-5 测试、文档与验证收口
+
+- 新增 `tests/helpers/media-mocks.ts`：四个测试文件（`use-audio-recorder` / `use-voice-chat` / `voice-input` / `audio-message`）共用一套可控替身。**两条关键约定**：(1) `MediaRecorder.stop()` 只改 `state`、**不派发 `onstop`**——真实实现是异步派发的，测试必须能自己决定「录音什么时候收尾」才能构造两路竞态，用 `emitStop()` 手动派发；(2) `isTypeSupported` 只认显式传入的 `supportedTypes`（默认空 = 全不支持），用来覆盖「协商失败不传 options」这条路径。
+- **⚠️ happy-dom 的 `getBoundingClientRect()` 恒返回全 0**：组件的 `if (rect.width <= 0) return` 守卫会让点击 seek 直接静默返回，**看起来像没实现**。测试必须先给波形条装一个带真实宽度的 `getBoundingClientRect`。
+- **⚠️ VTU 的 `trigger("click", { clientX })` 不可靠**：它对只读的 `clientX` 做 `Object.assign`，非严格模式下静默失败、值保持 0。改用 `el.dispatchEvent(new MouseEvent("click", { clientX, bubbles: true }))`。
+- 新增/重写 4 个测试文件，共 99 例（`use-audio-recorder` 28 / `use-voice-chat` 17 / `voice-input` 14 / `audio-message` 22，另 `use-voice` 2 + 原 `voice-input` 4 已并入）。**证伪记录**：`cancel()` 摘 `onstop`（补 `onRecordingChange` 观测断言后报 `[[true],[false],[false]] ≠ [[true],[false]]`）、`computeAudioLevels` 分段（步长累加报全 0）、`audio-message` 换源 watch（3 例失败）、`useVoiceChat` 识别报错路径（`onResult` 0 次）。
+- **⚠️ 一处被测试暴露的类型陷阱**：`UseVoiceReturn` 原用 `ReturnType<typeof ref<T>>` 声明字段，而 `ref` 是**重载函数**——`ReturnType` 只取**最后一个**重载（`ref<T = any>(): Ref<T | undefined>`），于是每个字段都凭空多出 `undefined`，`useVoiceChat` 里 `transcript` 变成 `string | undefined` 直接报 6 个 TS 错误。改为显式 `Ref<T>`。同类：`Uint8Array` 在 TS 5.7+ 带缓冲区泛型，裸写会被推成 `Uint8Array<ArrayBufferLike>`，而 `getByteTimeDomainData` 要求 `Uint8Array<ArrayBuffer>`。
+- 文档：新增 `docs/components/voice-chat.md`（链路图 / 两路 join 的理由 / 选项与返回表 / 三个纯函数的取舍 / 降级矩阵），重写 `docs/components/voice-input.md` 与 `docs/components/audio-message.md`（属性表、事件表、`VoiceChatResult` 字段表、seek 与无障碍说明），侧边栏新增条目。i18n 新增 `audioMessage.seek`（zh-CN + en-US 同步）。
+- **⚠️ 全量测试抓出 R9 动效审计的 2 例真实违规**（说明 `tests/ai-motion.test.ts` 这套静态审计**是有效的，不是空壳**）：
+  1. `audio-message.css` **缺 `prefers-reduced-motion` 兜底**——本轮把波形的 `scaleY` 动画去掉后，以为整个 reduced-motion 块都成了死代码，一并删了；但组件里还有 `transition`（toggle 与 bar），reduce-motion 下仍需关掉。
+  2. `voice-input.css` 出现**裸时长** `transition: height 100ms ease-out`——必须走 token（改 `var(--yd-motion-duration-fast)`，150ms 与 100ms 采样间隔相邻，视觉仍是平滑跟随）。
+  **教训**：「去掉动画」不等于「不需要 reduced-motion 兜底」——`transition` 同样受该偏好约束；而新增任何 `transition` / `animation` 简写前先想一遍 token 表。
+- 回归：`pnpm check`（naming 0 / locales **812·812** / docs 114·**129** / registration 130·130·2 / tokens 470·0）→ `vp test` 全量通过 → `vp pack --clean`（75 files / **3.42 MB**）→ `validate:exports` / `validate:types` / `validate:size` 全绿。
+- **⏳ 遗留（浏览器实测项）**：真机 Chrome 手测记录（麦克风授权、真实振幅波形、识别文本回填、Safari 上的 `audio/mp4` 协商、进度条拖动与键盘操作）**未在本轮做**，与 R23 的 showcase 页一起补——那需要真实 `MediaRecorder` / `SpeechRecognition` / `AudioContext`，happy-dom 下无法覆盖。**显式记账，不静默丢弃。**
 
 ### R18. 引用与上下文交互 ⏳
 - inline-citation 增加 **hover tooltip 预览卡**（标题+摘要+链接，键盘聚焦等价；`<Transition>` 复用 R9 基座）；source-panel `isSafeUrl` 统一改走 `safeHref`（消除白名单不一致——安全项）。
@@ -765,10 +815,13 @@ Phase0(R1 R2 R3 R4a R5) ─┬─ R6 ─┬─ R7 ──┐
                           │      ├─ R8 ──┤(mermaid消毒/安全项可提前单发)
                           │      └─ R9 ──┴─ R10 ─ R12
                           └────────────────── R11
-R10/R13 合流后: R13 ─┬─ R14 ─ R15 ─ R16 ✅
-                     ├─ R17（前置 R16 ✅）  R18  R19（不依赖 R13 的部分可提前）
+R10/R13 合流后: R13 ─┬─ R14 ─ R15 ─ R16 ✅ ─ R17 ✅
+                     ├─ R18  R19（不依赖 R13 的部分可提前）
 Phase4: R20/21/22 随批并行；R23 R24 最后
 ```
+
+- **R17 的真实前置是 R16 的「收口完成后」而非 R16 本身**：R17 触 `use-voice` / `voice-input` / `audio-message`，与 R16 的 `use-chat` / `stores/chat` / `types/ai-session` **零文件重叠**，理论上可并行；本轮串行只是执行顺序，不是依赖约束。
+- **R17 与 R20（a11y 专项）有重叠面**：本轮已顺手给 `YdAudioMessage` 进度条补了 `role="slider"` + `aria-valuenow` / `aria-valuetext` 与完整键盘操作，R20 做全库 a11y 普查时不必重复处理该组件（但 `YdVoiceInput` 的波形仍只有 `aria-hidden`，若 R20 认为需要播报音量请以 R20 为准）。
 
 - **文件冲突预警**: R6/R7/R8 同触 streaming-markdown 与 markdown 渲染层——**必须串行**（R6→R7→R8）；R9/R10/R12 同触 chat-page.css/vue——R9 的 token 化先行，R10 合并时一并删重复；R13-R16 全触 use-chat.ts——严格串行。
 - 每条 Track 一人一次只做一个 R，避免交叉 rebase。

@@ -11,14 +11,25 @@
       <YdIcon v-else name="play" :size="16" aria-hidden="true" />
     </button>
 
-    <!-- 波形/进度 -->
+    <!-- 波形/进度（可点击 seek，键盘可操作） -->
     <div :class="ns.e('body')">
-      <div :class="ns.e('wave')" :aria-hidden="true">
+      <div
+        :class="ns.e('wave')"
+        role="slider"
+        tabindex="0"
+        :aria-label="t('audioMessage.seek')"
+        :aria-valuemin="0"
+        :aria-valuemax="Math.round(resolvedDuration)"
+        :aria-valuenow="Math.round(currentTime)"
+        :aria-valuetext="timeText"
+        @click="onWaveClick"
+        @keydown="onWaveKeydown"
+      >
         <span
           v-for="i in barCount"
           :key="i"
-          :class="[ns.e('bar'), isPlaying && ns.e('bar--active')]"
-          :style="{ height: `${barHeight(i)}px` }"
+          :class="[ns.e('bar'), isPlayed(i - 1) && ns.e('bar--played')]"
+          :style="{ height: `${barHeight(i - 1)}px` }"
         ></span>
       </div>
       <div :class="ns.e('meta')">
@@ -31,7 +42,7 @@
 
 <script setup lang="ts">
 import "./audio-message.css";
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { cn } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -71,6 +82,8 @@ const emit = defineEmits<{
   (e: "play"): void;
   (e: "pause"): void;
   (e: "ended"): void;
+  /** 音频加载失败（`src` 失效 / 格式不支持） */
+  (e: "error", message: string): void;
 }>();
 
 const ns = useNamespace("yd-audio-message");
@@ -86,16 +99,35 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 const resolvedDuration = computed(() => props.duration || metadataDuration.value);
 const barCount = 24;
 
+/** 键盘左右箭头的步长（秒） */
+const SEEK_STEP = 5;
+
 const classes = computed(() => cn("yd-audio-message", `yd-audio-message--${resolvedSize.value}`));
+
+/** 播放进度 0~1；时长未知时为 0（波形全灰，不可 seek） */
+const progress = computed(() => {
+  const total = resolvedDuration.value;
+  if (!total || total <= 0) return 0;
+  return Math.min(1, Math.max(0, currentTime.value / total));
+});
+
+const timeText = computed(
+  () => `${fmt(currentTime.value)} / ${fmt(resolvedDuration.value || currentTime.value)}`,
+);
 
 function barHeight(i: number): number {
   const base = 8 + ((i * 13) % 22);
   return base;
 }
 
+/** 第 `i` 根波形是否已经播过（进度条染色用） */
+function isPlayed(i: number): boolean {
+  if (progress.value <= 0) return false;
+  return i / barCount < progress.value;
+}
+
 function formatTime(): string {
-  const total = resolvedDuration.value || currentTime.value;
-  return `${fmt(currentTime.value)} / ${fmt(total)}`;
+  return timeText.value;
 }
 
 function fmt(sec: number): string {
@@ -114,6 +146,69 @@ function toggle() {
   }
 }
 
+/**
+ * 跳转到指定比例位置。
+ *
+ * 时长未知（还没读到元数据）时直接返回 —— 此时 `ratio * total` 是 NaN，
+ * 写进 `currentTime` 会把播放器打到异常状态。
+ */
+function seekTo(ratio: number): void {
+  const total = resolvedDuration.value;
+  if (!audio || !total || total <= 0) return;
+  const clamped = Math.min(1, Math.max(0, ratio));
+  const target = clamped * total;
+  try {
+    audio.currentTime = target;
+  } catch {
+    // 元数据尚未就绪时部分实现会抛错；保持原位置即可
+    return;
+  }
+  currentTime.value = target;
+}
+
+function seekBy(delta: number): void {
+  const total = resolvedDuration.value;
+  if (!total || total <= 0) return;
+  seekTo((currentTime.value + delta) / total);
+}
+
+function onWaveClick(event: MouseEvent): void {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  seekTo((event.clientX - rect.left) / rect.width);
+}
+
+function onWaveKeydown(event: KeyboardEvent): void {
+  switch (event.key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      seekBy(SEEK_STEP);
+      break;
+    case "ArrowLeft":
+    case "ArrowDown":
+      seekBy(-SEEK_STEP);
+      break;
+    case "Home":
+      seekTo(0);
+      break;
+    case "End":
+      seekTo(1);
+      break;
+    case " ":
+    case "Enter":
+      toggle();
+      break;
+    default:
+      return;
+  }
+  // 只在真的处理了按键时阻止默认行为，避免吞掉 Tab 等
+  event.preventDefault();
+}
+
+/* ── 媒体元素生命周期 ───────────────────────────────────────────────── */
+
 function onTimeUpdate() {
   if (audio) currentTime.value = audio.currentTime;
 }
@@ -125,32 +220,84 @@ function onEnded() {
   emit("ended");
 }
 
-onMounted(() => {
-  if (!props.src || typeof Audio === "undefined") return;
-  audio = new Audio(props.src);
-  audio.loop = props.loop;
-  audio.addEventListener("timeupdate", onTimeUpdate);
-  audio.addEventListener("ended", onEnded);
-  audio.addEventListener("play", () => {
-    isPlaying.value = true;
-    emit("play");
-  });
-  audio.addEventListener("pause", () => {
-    isPlaying.value = false;
-    emit("pause");
-  });
-  audio.addEventListener("loadedmetadata", () => {
-    metadataDuration.value = audio?.duration || 0;
-  });
-  if (props.autoPlay) {
-    audio.play()?.catch(() => {});
-  }
-});
+function onPlay() {
+  isPlaying.value = true;
+  emit("play");
+}
 
-onUnmounted(() => {
-  audio?.pause();
-  audio?.removeEventListener("timeupdate", onTimeUpdate);
-  audio?.removeEventListener("ended", onEnded);
+function onPause() {
+  isPlaying.value = false;
+  emit("pause");
+}
+
+function onLoadedMetadata() {
+  metadataDuration.value = audio?.duration || 0;
+}
+
+function onAudioError() {
+  isPlaying.value = false;
+  emit("error", "audio_load_failed");
+}
+
+/**
+ * 解绑并丢弃当前 `<audio>`。
+ *
+ * ⚠️ 所有监听都必须在这里用**具名函数**解绑：老实现给 `play` / `pause` /
+ * `loadedmetadata` 挂的是匿名箭头函数，`onUnmounted` 里根本摘不掉 ——
+ * 换源重建时会叠加出多份监听，表现是「一次播放触发 N 次 play 事件」。
+ */
+function teardown(): void {
+  if (!audio) return;
+  const el = audio;
   audio = null;
-});
+  el.removeEventListener("timeupdate", onTimeUpdate);
+  el.removeEventListener("ended", onEnded);
+  el.removeEventListener("play", onPlay);
+  el.removeEventListener("pause", onPause);
+  el.removeEventListener("loadedmetadata", onLoadedMetadata);
+  el.removeEventListener("error", onAudioError);
+  el.pause();
+}
+
+/** 按当前 `src` 重建播放器（首次挂载与换源共用） */
+function setup(): void {
+  teardown();
+  isPlaying.value = false;
+  currentTime.value = 0;
+  metadataDuration.value = 0;
+
+  if (!props.src || typeof Audio === "undefined") return;
+
+  const el = new Audio(props.src);
+  el.loop = props.loop;
+  el.preload = "metadata";
+  el.addEventListener("timeupdate", onTimeUpdate);
+  el.addEventListener("ended", onEnded);
+  el.addEventListener("play", onPlay);
+  el.addEventListener("pause", onPause);
+  el.addEventListener("loadedmetadata", onLoadedMetadata);
+  el.addEventListener("error", onAudioError);
+  audio = el;
+
+  if (props.autoPlay) {
+    void el.play()?.catch(() => {});
+  }
+}
+
+onMounted(setup);
+onUnmounted(teardown);
+
+// 换源：重建播放器，否则组件会继续播旧音频（AI 场景里消息重生成很常见）
+watch(
+  () => props.src,
+  () => setup(),
+);
+
+// loop 是即时生效的开关，不必重建
+watch(
+  () => props.loop,
+  (value) => {
+    if (audio) audio.loop = value;
+  },
+);
 </script>

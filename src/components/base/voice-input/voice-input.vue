@@ -3,32 +3,33 @@
     <!-- 录音按钮 -->
     <button
       type="button"
-      :class="[ns.e('btn'), isRecording && ns.e('btn--recording')]"
-      :disabled="disabled"
-      :aria-label="isRecording ? t('voiceInput.stop') : t('voiceInput.start')"
+      :class="[ns.e('btn'), isActive && ns.e('btn--recording')]"
+      :disabled="disabled || isFinalizing"
+      :aria-label="isActive ? t('voiceInput.stop') : t('voiceInput.start')"
       @click="toggle"
     >
-      <YdIcon v-if="!isRecording" name="mic" :size="18" aria-hidden="true" />
+      <YdIcon v-if="!isActive" name="mic" :size="18" aria-hidden="true" />
       <YdIcon v-else name="stop" :size="18" aria-hidden="true" />
     </button>
 
     <!-- 录音状态 -->
-    <template v-if="isRecording">
-      <div :class="ns.e('timer')" :aria-live="isRecording ? 'polite' : 'off'">
+    <template v-if="isActive">
+      <div :class="ns.e('timer')" aria-live="polite">
         {{ formattedDuration }}
       </div>
       <div :class="ns.e('wave')" aria-hidden="true">
         <span
-          v-for="i in waveBars"
+          v-for="i in barCount"
           :key="i"
           :class="[ns.e('bar'), ns.e('bar--active')]"
-          :style="{ height: `${waveHeight(i)}px`, animationDelay: `${(i % 5) * 0.1}s` }"
+          :style="{ height: `${waveHeight(i - 1)}px` }"
         ></span>
       </div>
       <button
         type="button"
         :class="ns.e('cancel')"
         :aria-label="t('voiceInput.cancel')"
+        :disabled="isFinalizing"
         @click="cancel"
       >
         <YdIcon name="close" :size="14" aria-hidden="true" />
@@ -39,13 +40,16 @@
 
 <script setup lang="ts">
 import "./voice-input.css";
-import { ref, computed, watch, onUnmounted } from "vue";
+import { computed, watch } from "vue";
 import { cn } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { useVoiceChat, VOICE_CHAT_PHASES } from "../../../composables/use-voice-chat.js";
+import { AUDIO_RECORDER_BAR_COUNT } from "../../../composables/use-audio-recorder.js";
 import YdIcon from "../icon/icon.vue";
 import type { ComponentSize } from "../../../types";
+import type { VoiceChatResult } from "../../../composables/use-voice-chat.js";
 
 defineOptions({
   name: "YdVoiceInput",
@@ -58,18 +62,30 @@ interface Props {
   recording?: boolean;
   /** 尺寸 */
   size?: ComponentSize;
+  /**
+   * 是否在录音的同时做语音识别（默认 `false` = 只录语音条）。
+   *
+   * 开启后 `stop` 事件的 `text` 才会非空；环境不支持 Web Speech 时自动降级为
+   * 「只录音」，不会报错也不会阻断录音。
+   */
+  transcribe?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   recording: undefined,
   size: undefined,
+  transcribe: false,
 });
 
 const emit = defineEmits<{
   (e: "update:recording", value: boolean): void;
   (e: "start"): void;
-  (e: "stop", payload: { blob: Blob; duration: number }): void;
+  /**
+   * 录音结束。payload 是完整的 `VoiceChatResult`：
+   * `text` 为空串时表示这次只产出了音频（未开启识别 / 环境不支持）。
+   */
+  (e: "stop", payload: VoiceChatResult): void;
   (e: "cancel"): void;
   (e: "error", message: string): void;
 }>();
@@ -78,14 +94,33 @@ const ns = useNamespace("yd-voice-input");
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 
-const isRecording = ref(false);
-const recordedSeconds = ref(0);
-const waveBars = 12;
-let mediaRecorder: MediaRecorder | null = null;
-let chunks: Blob[] = [];
-let timer: ReturnType<typeof setInterval> | null = null;
-let startTime = 0;
-let stream: MediaStream | null = null;
+const barCount = AUDIO_RECORDER_BAR_COUNT;
+
+/**
+ * 波形呈现增益。
+ *
+ * `computeAudioLevels` 返回的是**诚实 RMS**（正常说话大约 0.05~0.3），
+ * 直接映射到像素高度会让波形几乎看不出起伏。增益属于呈现层，所以放在这里，
+ * 而不是污染那个可单测的纯函数。
+ *
+ * ⚠️ 取 3 而不是更大：`createIdleLevels` 的降级值域（0.06~0.3）是按这条增益
+ * 反推对齐的。增益调大后待机波形会整体顶到上限，变成一排等高柱子。
+ */
+const WAVE_GAIN = 3;
+const WAVE_MIN_HEIGHT = 4;
+const WAVE_MAX_HEIGHT = 24;
+
+const chat = useVoiceChat({
+  // 用 getter 而不是拍平的值：prop 变化时能实时生效
+  transcribe: () => props.transcribe,
+  onResult: (result) => {
+    emit("stop", result);
+  },
+});
+
+const phase = chat.phase;
+const isActive = computed(() => phase.value !== VOICE_CHAT_PHASES.idle);
+const isFinalizing = computed(() => phase.value === VOICE_CHAT_PHASES.finalizing);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
@@ -93,111 +128,58 @@ const classes = computed(() =>
   cn(
     "yd-voice-input",
     `yd-voice-input--${resolvedSize.value}`,
-    isRecording.value && "yd-voice-input--recording",
+    isActive.value && "yd-voice-input--recording",
+    isFinalizing.value && "yd-voice-input--finalizing",
   ),
 );
 
 const formattedDuration = computed(() => {
-  const m = Math.floor(recordedSeconds.value / 60);
-  const s = recordedSeconds.value % 60;
+  const m = Math.floor(chat.duration.value / 60);
+  const s = chat.duration.value % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 });
 
-function waveHeight(i: number): number {
-  return 8 + ((i * 7) % 18);
+function waveHeight(index: number): number {
+  const level = chat.levels.value[index] ?? 0;
+  const boosted = Math.min(1, level * WAVE_GAIN);
+  return WAVE_MIN_HEIGHT + boosted * (WAVE_MAX_HEIGHT - WAVE_MIN_HEIGHT);
 }
 
-function start() {
-  if (props.disabled || isRecording.value) return;
-  if (!navigator.mediaDevices?.getUserMedia) {
-    emit("error", "Recording not supported");
-    return;
-  }
-  void (async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      mediaRecorder = recorder;
-      chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-        const duration = (Date.now() - startTime) / 1000;
-        stopTimer();
-        isRecording.value = false;
-        stream?.getTracks().forEach((tr) => tr.stop());
-        stream = null;
-        mediaRecorder = null;
-        emit("update:recording", false);
-        emit("stop", { blob, duration });
-      };
-      recorder.start();
-      startTime = Date.now();
-      recordedSeconds.value = 0;
-      timer = setInterval(() => {
-        recordedSeconds.value = Math.floor((Date.now() - startTime) / 1000);
-      }, 1000);
-      isRecording.value = true;
-      emit("update:recording", true);
-      emit("start");
-    } catch {
-      emit("error", "Microphone access denied");
-    }
-  })();
+async function start() {
+  if (props.disabled || isActive.value) return;
+  const started = await chat.start();
+  if (started) emit("start");
 }
 
 function stop() {
-  if (mediaRecorder && mediaRecorder.state !== "inactive") {
-    mediaRecorder.stop();
-  }
+  chat.stop();
 }
 
 function cancel() {
-  if (timer) stopTimer();
-  if (mediaRecorder && mediaRecorder.state !== "inactive") {
-    mediaRecorder.onstop = null;
-    try {
-      mediaRecorder.stop();
-    } catch {
-      /* noop */
-    }
-  }
-  stream?.getTracks().forEach((tr) => tr.stop());
-  stream = null;
-  mediaRecorder = null;
-  chunks = [];
-  recordedSeconds.value = 0;
-  isRecording.value = false;
-  emit("update:recording", false);
+  chat.cancel();
   emit("cancel");
 }
 
 function toggle() {
-  if (isRecording.value) stop();
-  else start();
+  if (isFinalizing.value) return;
+  if (phase.value === VOICE_CHAT_PHASES.recording) stop();
+  else void start();
 }
 
-function stopTimer() {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-}
+// 内部阶段 → 对外 v-model:recording
+watch(chat.recording, (value) => emit("update:recording", value));
+
+// 录音与识别的错误码统一从链路里出来，组件只负责转发
+watch(chat.error, (message) => {
+  if (message) emit("error", message);
+});
 
 // 外部受控状态同步（v-model:recording）
 watch(
   () => props.recording,
-  (val) => {
-    if (val === true && !isRecording.value) start();
-    else if (val === false && isRecording.value) stop();
+  (value) => {
+    if (value === true && phase.value === VOICE_CHAT_PHASES.idle) void start();
+    else if (value === false && phase.value === VOICE_CHAT_PHASES.recording) stop();
   },
 );
-
-onUnmounted(() => {
-  stopTimer();
-  stream?.getTracks().forEach((tr) => tr.stop());
-  stream = null;
-});
 </script>

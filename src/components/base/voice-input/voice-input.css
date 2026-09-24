@@ -71,21 +71,26 @@
   width: 3px;
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-ai-status-running-bg);
+  /* 高度由 AnalyserNode 的真实振幅驱动（约 100ms 一次采样），过渡一下避免跳变 */
+  transition: height var(--yd-motion-duration-fast) ease-out;
 }
 
 .yd-voice-input__bar--active {
   background: var(--yd-ai-gradient);
-  animation: yd-voice-input-bounce var(--yd-duration-pulse) ease-in-out infinite;
 }
 
-@keyframes yd-voice-input-bounce {
-  0%,
-  100% {
-    transform: scaleY(0.5);
-  }
-  50% {
-    transform: scaleY(1);
-  }
+/* 收尾中（等识别引擎返回最后一段结果）：不再采样，视觉上退到背景 */
+.yd-voice-input--finalizing .yd-voice-input__bar--active {
+  opacity: 0.5;
+}
+
+.yd-voice-input--finalizing .yd-voice-input__btn--recording {
+  animation: none;
+}
+
+.yd-voice-input--finalizing .yd-voice-input__cancel {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .yd-voice-input__cancel {
@@ -126,8 +131,11 @@
 
 /* 尊重系统减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .yd-voice-input__btn--recording,
-  .yd-voice-input__bar--active {
+  .yd-voice-input__btn--recording {
     animation: none;
+  }
+
+  .yd-voice-input__bar {
+    transition: none;
   }
 }

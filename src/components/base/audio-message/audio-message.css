@@ -52,6 +52,13 @@
   align-items: center;
   gap: 2px;
   height: 32px;
+  cursor: pointer;
+  border-radius: var(--yd-ai-radius-pill);
+}
+
+.yd-audio-message__wave:focus-visible {
+  outline: 2px solid var(--yd-ai-accent);
+  outline-offset: 2px;
 }
 
 .yd-audio-message__bar {
@@ -60,23 +67,12 @@
   max-width: 4px;
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-ai-status-running-bg);
-  color: var(--yd-ai-accent);
-  transition: height var(--yd-motion-duration-fast) ease;
+  transition: background var(--yd-motion-duration-fast) ease;
 }
 
-.yd-audio-message__bar--active {
+/* 已播放部分：由 currentTime / duration 驱动，可直接看出进度 */
+.yd-audio-message__bar--played {
   background: var(--yd-ai-gradient);
-  animation: yd-audio-message-bounce var(--yd-duration-pulse) ease-in-out infinite;
-}
-
-@keyframes yd-audio-message-bounce {
-  0%,
-  100% {
-    transform: scaleY(0.6);
-  }
-  50% {
-    transform: scaleY(1);
-  }
 }
 
 .yd-audio-message__meta {
@@ -114,7 +110,8 @@
 
 /* 尊重系统减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .yd-audio-message__bar--active {
-    animation: none;
+  .yd-audio-message__toggle,
+  .yd-audio-message__bar {
+    transition: none;
   }
 }

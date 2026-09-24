@@ -850,6 +850,7 @@
     "label": "Voice message",
     "play": "Play",
     "pause": "Pause",
+    "seek": "Playback progress, drag or use arrow keys to seek",
     "title": "Voice message"
   },
   "voiceInput": {

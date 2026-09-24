@@ -104,6 +104,29 @@ export { useStream } from "./use-stream.js";
 export type { UseStreamOptions, UseStreamReturn } from "./use-stream.js";
 export { useVoice } from "./use-voice.js";
 export type { UseVoiceOptions, UseVoiceReturn } from "./use-voice.js";
+export {
+  useAudioRecorder,
+  pickAudioMimeType,
+  computeAudioLevels,
+  createIdleLevels,
+  AUDIO_MIME_CANDIDATES,
+  AUDIO_RECORDER_ERRORS,
+  AUDIO_RECORDER_BAR_COUNT,
+  AUDIO_RECORDER_LEVEL_INTERVAL,
+} from "./use-audio-recorder.js";
+export type {
+  UseAudioRecorderOptions,
+  UseAudioRecorderReturn,
+  AudioRecorderResult,
+  AudioRecorderError,
+} from "./use-audio-recorder.js";
+export { useVoiceChat, VOICE_CHAT_PHASES } from "./use-voice-chat.js";
+export type {
+  UseVoiceChatOptions,
+  UseVoiceChatReturn,
+  VoiceChatResult,
+  VoiceChatPhase,
+} from "./use-voice-chat.js";
 export { useMcp, createFetchMcpTransport } from "./use-mcp.js";
 export type {
   McpTool,
