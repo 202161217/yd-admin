@@ -739,10 +739,45 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 回归：`pnpm check`（naming 0 / locales **812·812** / docs 114·**129** / registration 130·130·2 / tokens 470·0）→ `vp test` 全量通过 → `vp pack --clean`（75 files / **3.42 MB**）→ `validate:exports` / `validate:types` / `validate:size` 全绿。
 - **⏳ 遗留（浏览器实测项）**：真机 Chrome 手测记录（麦克风授权、真实振幅波形、识别文本回填、Safari 上的 `audio/mp4` 协商、进度条拖动与键盘操作）**未在本轮做**，与 R23 的 showcase 页一起补——那需要真实 `MediaRecorder` / `SpeechRecognition` / `AudioContext`，happy-dom 下无法覆盖。**显式记账，不静默丢弃。**
 
-### R18. 引用与上下文交互 ⏳
+### R18. 引用与上下文交互 ✅
+
 - inline-citation 增加 **hover tooltip 预览卡**（标题+摘要+链接，键盘聚焦等价；`<Transition>` 复用 R9 基座）；source-panel `isSafeUrl` 统一改走 `safeHref`（消除白名单不一致——安全项）。
 - KnowledgeChip/TokenCounter 与 model-selector 的 contextWindow 联动：占条数据源统一从 model meta 取。
 - 验收：tooltip 显隐单测 + URL 消毒一致性用例（`javascript:` 混淆变体表驱动）。
+
+#### R18-1 URL 白名单收敛（安全项）
+
+- 现状比计划写的更散：`inline-citation` / `sources` / `source-panel` **三份**「黑名单 + 白名单」各自为政（`safeHref` 的剥离逻辑抄三份、白名单正则抄三份）。只把 `source-panel` 改走 `safeHref` 仍会留下两份漂移源。
+- 新增 `safeLinkHref(href, allowRelative?)`：**判断与取值是同一次调用**——不安全返回 `""`、安全返回可直接绑 `href` 的串。顺带修掉 `source-panel` 的「用 `isSafeUrl(url)` 判断、把 `selectedSource.url` 原串绑到 `href`」双输入漂移；`sources` 的 `href` 同样改为该函数的返回值。
+- 白名单差异只剩 `allowRelative` 一个参数：`inline-citation` 不放行（引用指向外部来源），`sources` / `source-panel` 放行 `#锚点` / `/站内路径`。**差异显式落在参数上**，而不是藏在两份正则里。
+- **⚠️ 顺带修掉一个真实漏洞**：相对地址白名单原为 `/^(?:#|\/)/`，`//evil.com` 同样命中——而它是**协议相对**的绝对地址（浏览器解析为 `https://evil.com`），等于给「只允许 http(s)/mailto + 站内路径」的白名单开了个通往任意外部主机的后门。收紧为 `/^(?:#|\/(?!\/))/`。
+- **⚠️ 顺带修掉一处静默降级**：白名单前缀判定此前跑在 `safeHref` 的返回值上，而 `safeHref` 判定安全时**返回原串**（只把剥离控制字符后的副本用于判定）——于是 `"  https://example.com"` 匹配不上 `^https?://`，链接**消失且没有任何报错**。现把剥离逻辑抽成并导出 `normalizeUri`，白名单判定走归一化形态、绑到 `href` 的仍是原串。
+
+#### R18-2 `YdInlineCitation` 预览卡
+
+- **刻意自用 `usePopper` + `usePopperPosition`，不复用 `YdTooltip` / `YdPopover`**：`YdTooltip` 的 `interactiveHover: false` 语义正合（鼠标移开即关），但 `YdPopover` 的 `__wrapper` 是 `display: inline-block`——套在 `vertical-align: super` 的上标上会改变基线对齐。跨组件样式耦合的代价大于复用收益。
+- **卡片只放文本、不含任何可点击元素**：`role="tooltip"` 的语义前提就是内容非交互，否则键盘用户会聚焦进 tooltip 内部却无法用 `Escape` 退出。「打开来源」动作由触发元素自身承担。单测里有一条断言直接锁住「卡片内无 `a`/`button`/`[tabindex]`」。
+- `aria-describedby` **只在展开时挂**（卡片只在展开时存在于 DOM，关闭态指向不存在的 id 属无效引用）；`title` / `summary` / `url` 全空时不弹卡（空 tooltip 对读屏是纯噪音）；箭头类名取**翻转后**的 `arrowPlacement`（tooltip 自身用的是 `props.placement`，翻转后箭头会跑到错误的一侧）。
+- **⚠️ `usePopper` 补上「hover 浮层的键盘聚焦等价」**：原 `onFocusIn` 只在 `trigger === "focus"` 时 `show()`，hover 触发下键盘聚焦**完全无反应**——键盘用户永远看不到内容（WAI-ARIA 的 tooltip / popover 模式都要求 hover 与 focus 等价）。新增 `keyboardNavigating`（Tab 键置位、`pointerdown` 复位）与 `openedByKeyboard` 两个标志：前者决定 `focusin` 是否算「键盘聚焦」，后者决定 `focusout` 是否该关。**⚠️ 关闭侧不能用 `keyboardNavigating`**：用户点击别处时 `pointerdown` 会**先**把它重置，随后的 `focusout` 就漏关了，浮层会一直挂在屏幕上。
+- `<Transition>` 只过渡 `opacity`——位置由内联 `transform` 决定，过渡 `transform` 是死代码（`enter-from` 改不动内联值）。
+
+#### R18-3 contextWindow 联动
+
+- 现状：`ModelMeta.context_length` **零消费方**（只有 model-selector 的展示在读），占条数据全靠调用方手工算百分比；`KnowledgeChip` 只吃 `contextUsage`（0-100），`TokenCounter` 压根没有占条。
+- 新增 `src/utils/context-window.ts`：`CONTEXT_LENGTH_UNIT` / 两个阈值常量 / `ContextUsageLevel`，与 `resolveContextWindow` / `clampPercent` / `contextUsagePercent` / `contextUsageLevel` / `formatTokenCount`。**单位（千 token）与阈值只有这一处** —— 同一份数据在三个组件里不会算出不同档位。非法值统一返回 `0`，由调用方判定「窗口未知」。
+- `YdTokenCounter` 新增 `contextLength`（**与 `ModelMeta.context_length` 同单位，可直接透传**）→ 渲染 `role="progressbar"` + `aria-valuetext`（`64k / 128k（50%）`）。`YdKnowledgeChip` 新增 `usedTokens` + `contextLength`（`contextUsage` 仍保留且**显式给定即优先**——跨轮累计、含系统提示词的口径得由调用方掌握）。两者共用同一分档函数，且都**在窗口未知时不渲染占条**：一根 0% 的条会被读成「窗口很大、几乎没用」，与「不知道窗口多大」是两件事。
+- `YdModelSelector` 的上下文标签改走同一份换算（显示值不变），并**导出 `ModelMeta` / `ModelOption`**（此前 `ModelMeta` 是私有接口，消费方拿到 `change` 的 `meta` 后无法标注类型）。
+- **⚠️ `YdKnowledgeChip` 的占条显式 `aria-hidden`**：可点击变体里它位于 `<button>` 内部，按钮内容对读屏是呈现性的，嵌套 `progressbar` 语义不成立；占用情况由 `contextLabel` 承担。
+
+#### R18-4 测试、文档与验证收口
+
+- 新增 `tests/url-sanitize-consistency.test.ts`：**表驱动**把「危险变体在三个组件里都不渲染链接」「放行变体的 `href` 三处一致」「相对地址只在来源列表放行」钉死。危险表 18 条覆盖 `javascript:` 的大小写 / 前导空白 / 制表符 / 换行 / 回车 / 空字节 / 空格切分变体、`vbscript:`、`data:`（文本与 SVG）、`about:` / `blob:` / `file:` / `ftp:` / `intent:`、协议相对地址与空串。
+- 新增 `tests/context-window.test.ts`（18 例，含**跨组件档位一致**：同一份 `usedTokens` / `contextLength` 在 token-counter 与 knowledge-chip 里必须得到相同档位**且条宽是同一个数**），`tests/inline-citation.test.ts` 扩到 15 例，`tests/safe-href.test.ts` +6、`token-counter` +11、`knowledge-chip` +5、`model-selector` +2。
+- **证伪记录（6 条全部命中）**：① `onFocusIn` 去掉键盘门控 → 「点击聚焦不弹卡」失败；② `onFocusIn` 让 hover 直接返回 → 「键盘聚焦等价」失败；③ `inline-citation` 绕过 `safeLinkHref` → 一致性 19 例失败；④ 去掉 `(?!\/)` → 协议相对地址 2 例失败；⑤ `knowledge-chip` 不共用阈值 → 跨组件一致 3 例失败；⑥ `CONTEXT_LENGTH_UNIT` 改成 1 → 11 例失败（含 model-selector 既有用例）。
+- **⚠️ 修掉一个测试卫生问题**：`inline-citation` 的用例中途失败会跳过结尾 `unmount()`，残留实例仍持有 `visible=true` 且仍监听 `document` —— 后续用例一按 `Escape` 就会让残留卡片**重新插回 body**，把本来能过的用例也带崩。现统一登记 + `afterEach` 兜底卸载。**同一处缺陷已实证**：修前失败 2 例、修后只 1 例。
+- 文档：重写 `docs/components/inline-citation.md`（预览卡 / 无障碍 / URL 安全），新增 `token-counter.md` 的占用条与「与其它组件联动」章节、`knowledge-chip.md` 的「从模型元数据取占用」章节，`model-selector.md` 补联动示例与单位说明，`sources.md` / `source-panel.md` 补 URL 安全章节。i18n 新增 `inlineCitation.openHint` / `tokenCounter.contextUsage` / `tokenCounter.usageText`（zh-CN + en-US 同步）。
+- **⚠️ 顺手改正一处文档错误**：`docs/components/model-selector.md` 写「传入 `showInfo`（默认开启）」，而组件默认值是 `false`、属性表里也写着 `false`。
+- 回归：`pnpm check`（naming 0 / locales **815·815** / docs 114·129 / registration 130·130·2 / tokens 470·0）→ `vp test` 全量通过 → `vp pack --clean` → `validate:exports` / `validate:types` / `validate:size` 全绿。
 
 ### R19. Token/模型元能力 ⏳
 - token-counter 内置启发式估算（CJK≈1/字、拉丁≈1/4 字符，标注非精确；`tokenizer` 钩子留外部接真分词器）；model-selector 补 `params` 编辑（temperature/top_p 等，schema 驱动）与配色 token 化（去 5 家硬编码）。

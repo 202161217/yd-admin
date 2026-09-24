@@ -51,10 +51,104 @@
   border-radius: 4px;
 }
 
+/* ---------- 预览卡（Teleport 到 body，故不继承上方的 em 字号） ---------- */
+
+.yd-inline-citation__preview {
+  position: fixed;
+  z-index: var(--yd-z-index-overlay);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  background: var(--yd-popover-bg);
+  border: 1px solid var(--yd-popover-border);
+  border-radius: var(--yd-radius-md);
+  box-shadow: var(--yd-shadow-lg);
+  color: var(--yd-text-default);
+  font-family: var(--yd-font-family);
+  font-size: var(--yd-font-size-xs);
+  line-height: 1.6;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.yd-inline-citation__preview-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--yd-text-default);
+}
+
+.yd-inline-citation__preview-summary {
+  margin: 2px 0 0;
+  color: var(--yd-text-subtle);
+}
+
+.yd-inline-citation__preview-url {
+  margin: 4px 0 0;
+  color: var(--yd-color-primary);
+  font-family: var(--yd-font-family-mono);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-inline-citation__preview-hint {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--yd-popover-border);
+  color: var(--yd-text-subtle);
+}
+
+/* 箭头：类名 = 卡片所在方位（与 tooltip 一致），arrowPlacement 已含翻转结果 */
+.yd-inline-citation__arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--yd-popover-arrow-bg);
+  border: 1px solid var(--yd-popover-border);
+}
+
+.yd-inline-citation__arrow::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--yd-popover-arrow-bg);
+}
+
+.yd-inline-citation__arrow--top {
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  border-top: none;
+  border-left: none;
+}
+
+.yd-inline-citation__arrow--bottom {
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  border-bottom: none;
+  border-right: none;
+}
+
+/* 位置由内联 style 的 transform 决定，故只过渡透明度 */
+.yd-inline-citation-enter-active,
+.yd-inline-citation-leave-active {
+  transition: opacity var(--yd-motion-duration-fast) var(--yd-motion-easing-standard);
+}
+
+.yd-inline-citation-enter-from,
+.yd-inline-citation-leave-to {
+  opacity: 0;
+}
+
 /* R9：尊重系统减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   .yd-inline-citation,
-  .yd-inline-citation * {
+  .yd-inline-citation *,
+  /* 预览卡 Teleport 到 body，不是 .yd-inline-citation 的后代，需单独列出 */
+  .yd-inline-citation__preview,
+  .yd-inline-citation__preview * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

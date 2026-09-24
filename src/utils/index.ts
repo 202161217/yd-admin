@@ -191,10 +191,24 @@ export function isEmptyObject(obj: Record<string, unknown>): boolean {
 export { encrypt, decrypt, generateSessionKey, clearKeyCache } from "./crypto.js";
 
 // URI 安全校验（LLM 输出等外部内容的 HTML 生成阶段使用）
-export { safeHref, UNSAFE_URI, SAFE_DATA_IMG } from "./safe-href.js";
+export { safeHref, safeLinkHref, normalizeUri, UNSAFE_URI, SAFE_DATA_IMG } from "./safe-href.js";
 
 // 流式 Markdown 增量片段修复（补齐未闭合代码块/行内代码/链接）
 export { fixBrokenMarkdown } from "./streaming-markdown.js";
+
+// 上下文窗口换算 / 夹紧 / 分档 / token 数量格式化（R18）
+// token-counter、knowledge-chip、model-selector 共用同一份阈值与单位
+export {
+  CONTEXT_LENGTH_UNIT,
+  CONTEXT_USAGE_WARNING_PERCENT,
+  CONTEXT_USAGE_DANGER_PERCENT,
+  resolveContextWindow,
+  clampPercent,
+  contextUsagePercent,
+  contextUsageLevel,
+  formatTokenCount,
+  type ContextUsageLevel,
+} from "./context-window.js";
 
 // HTML 转义（将任意文本安全嵌入 HTML 模板字符串）
 export { escapeHtml } from "./escape-html.js";

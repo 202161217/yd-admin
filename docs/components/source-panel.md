@@ -26,6 +26,10 @@
 
 `SourceItem` 结构与 `YdSources` 一致：`{ title, url?, snippet? }`。
 
+## URL 安全
+
+详情区链接的 `href` 与「是否渲染为链接」的判断来自**同一个表达式**（`safeLinkHref(source.url, true)`）—— 曾经只做布尔判断、却把原串绑到 `href`，两处输入不同源时任何一处正则疏忽都会变成可点击的载荷。白名单为 `http(s)` / `mailto` / `#锚点` / `/站内路径`，协议相对地址 `//evil.com` 被拒绝。与 `YdSources` / `YdInlineCitation` 共用同一实现。
+
 ## 事件
 
 | 事件名         | 参数               | 说明         |

@@ -30,7 +30,34 @@ const modelList = [
 
 ## 模型信息
 
-传入 `showInfo`（默认开启）后，选中模型下方会显示 `description` 与 `meta` 标签（上下文长度 / JSON 模式 / 函数调用）。
+传入 `showInfo` 后，选中模型下方会显示 `description` 与 `meta` 标签（上下文长度 / JSON 模式 / 函数调用）。上下文长度的换算与格式化走 `utils/context-window`，与 `YdTokenCounter` / `YdKnowledgeChip` 的分母同源。
+
+## 与上下文占用组件联动
+
+`change` 事件回传完整的 `ModelOption`（含 `meta`），把 `meta.context_length` 直接透传给占用组件即可 —— **单位是千 token**（`128` 表示 128k），占用组件用同一个单位，无需自己换算：
+
+```vue
+<script setup lang="ts">
+import type { ModelMeta, ModelOption } from "yd-admin";
+
+const meta = ref<ModelMeta>();
+function onModelChange(option: ModelOption) {
+  meta.value = option.meta;
+}
+</script>
+
+<template>
+  <YdModelSelector v-model="model" :options="models" show-info @change="onModelChange" />
+  <YdTokenCounter :count="usedTokens" :context-length="meta?.context_length" />
+  <YdKnowledgeChip
+    label="知识库"
+    :used-tokens="usedTokens"
+    :context-length="meta?.context_length"
+  />
+</template>
+```
+
+`ModelMeta` / `ModelOption` 均已从组件包导出，可直接 `import type`。
 
 ## 属性
 
@@ -55,7 +82,7 @@ const modelList = [
 | description | `string`    | 描述                         |
 | meta        | `ModelMeta` | 元数据                       |
 
-`ModelMeta`：`context_length?: number`、`json_mode?: boolean`、`function_calling?: boolean`。
+`ModelMeta`：`context_length?: number`（**单位千 token**，`128` = 128k）、`json_mode?: boolean`、`function_calling?: boolean`。
 
 ## 事件
 

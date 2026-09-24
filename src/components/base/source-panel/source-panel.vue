@@ -53,13 +53,13 @@
             {{ selectedSource.snippet }}
           </div>
           <a
-            v-if="selectedSource.url && isSafeUrl(selectedSource.url)"
-            :href="selectedSource.url"
+            v-if="selectedUrl"
+            :href="selectedUrl"
             target="_blank"
             rel="noopener noreferrer"
             :class="ns.e('detail-link')"
           >
-            {{ selectedSource.url }}
+            {{ selectedUrl }}
             <YdIcon name="external-link" :size="12" />
           </a>
         </div>
@@ -75,6 +75,7 @@
 import "./source-panel.css";
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from "vue";
 import { cn } from "../../../utils";
+import { safeLinkHref } from "../../../utils/safe-href.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -120,6 +121,15 @@ const { t } = useI18nSafe();
 const resolvedSize = computed(() => props.size ?? configSize.value);
 const selectedIndex = computed(() => props.defaultSelectedIndex);
 const selectedSource = computed(() => props.sources[selectedIndex.value]);
+
+/**
+ * 详情区链接的 `href`。
+ *
+ * ⚠️ 判断与取值必须来自**同一个表达式**：只做布尔判断、却把 `selectedSource.url`
+ * 原串绑到 `href` 时，「判断的输入」与「渲染的输入」是两个值，任何一处正则的
+ * 疏忽都直接变成可点击的载荷。`safeLinkHref` 把两者合并成一次调用。
+ */
+const selectedUrl = computed(() => safeLinkHref(selectedSource.value?.url, true));
 
 const classes = computed(() =>
   cn(
@@ -195,9 +205,4 @@ watch(
     }
   },
 );
-
-function isSafeUrl(url: string): boolean {
-  if (/^(javascript|data|vbscript):/i.test(url)) return false;
-  return /^(https?:\/\/|mailto:|#|\/)/i.test(url);
-}
 </script>

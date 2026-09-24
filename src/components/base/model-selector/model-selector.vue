@@ -37,8 +37,8 @@
           </span>
         </div>
         <div v-if="selectedModelMeta" :class="ns.e('info-meta')">
-          <span v-if="selectedModelMeta.context_length" :class="ns.e('info-tag')">
-            {{ selectedModelMeta.context_length.toLocaleString() }}k
+          <span v-if="contextWindowLabel" :class="ns.e('info-tag')">
+            {{ contextWindowLabel }}
             {{ t("modelSelector.context") }}
           </span>
           <span v-if="selectedModelMeta.json_mode" :class="ns.e('info-tag')">
@@ -57,6 +57,7 @@
 import "./model-selector.css";
 import { ref, computed, watch, inject } from "vue";
 import { cn } from "../../../utils";
+import { formatTokenCount, resolveContextWindow } from "../../../utils/context-window.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -70,7 +71,12 @@ defineOptions({
   name: "YdModelSelector",
 });
 
-interface ModelMeta {
+export interface ModelMeta {
+  /**
+   * 上下文窗口，单位**千 token**（128 表示 128k）。
+   * 与 `YdTokenCounter.contextLength` / `YdKnowledgeChip.contextLength` 同单位，
+   * 可直接透传；换算与分档见 `utils/context-window`。
+   */
   context_length?: number;
   json_mode?: boolean;
   function_calling?: boolean;
@@ -173,6 +179,15 @@ const selectedModel = computed(() => props.options.find((opt) => opt.value === l
 const selectedModelName = computed(() => selectedModel.value?.label || "");
 const selectedModelDescription = computed(() => selectedModel.value?.description || "");
 const selectedModelMeta = computed(() => selectedModel.value?.meta || {});
+
+/**
+ * 上下文窗口标签。换算与格式化统一走 `utils/context-window`，
+ * 保证这里显示的「128k」与 token-counter 占用条的分母是同一个数。
+ */
+const contextWindowLabel = computed(() => {
+  const window = resolveContextWindow(selectedModelMeta.value.context_length);
+  return window > 0 ? formatTokenCount(window) : "";
+});
 
 function getProviderColor(modelValue: string): string {
   const provider = props.options.find((o) => o.value === modelValue)?.provider;

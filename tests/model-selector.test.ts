@@ -91,4 +91,20 @@ describe("YdModelSelector — events", () => {
     expect(tags.length).toBeGreaterThan(0);
     expect(tags[0]!.text()).toContain("128k");
   });
+
+  test("上下文标签走共享换算：非法 context_length 不出标签", () => {
+    const wrapper = mountSelector({
+      modelValue: "bad",
+      showInfo: true,
+      options: [{ label: "bad", value: "bad", meta: { context_length: 0 } }],
+    });
+    expect(wrapper.findAll(".yd-model-selector__info-tag").length).toBe(0);
+  });
+
+  test("上下文标签与 token-counter 的分母同源（128 ⇒ 128k）", () => {
+    const wrapper = mountSelector({ modelValue: "gpt-4o", showInfo: true });
+    const tag = wrapper.find(".yd-model-selector__info-tag");
+    expect(tag.text()).toContain("128k");
+    expect(tag.text()).toContain("上下文");
+  });
 });

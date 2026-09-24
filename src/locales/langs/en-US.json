@@ -262,7 +262,8 @@
     "empty": "No Sources"
   },
   "inlineCitation": {
-    "source": "Citation source"
+    "source": "Citation source",
+    "openHint": "Press Enter to open the source"
   },
   "stopButton": {
     "stop": "Stop generating"
@@ -292,6 +293,10 @@
     "jsonMode": "JSON Mode",
     "functions": "Functions",
     "other": "Other"
+  },
+  "tokenCounter": {
+    "contextUsage": "Context usage",
+    "usageValue": "{used} / {window} ({percent}%)"
   },
   "promptInput": {
     "placeholder": "Type your message...",

@@ -27,6 +27,33 @@
   font-weight: 500;
 }
 
+/* 上下文占用条：轨道用边框色（根节点自身就是 bg-tertiary，同色会看不见） */
+.yd-token-counter__usage {
+  display: inline-block;
+  width: 48px;
+  height: 4px;
+  border-radius: var(--yd-radius-base);
+  background-color: var(--yd-color-border);
+  overflow: hidden;
+}
+
+.yd-token-counter__usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--yd-ai-accent);
+  transition: width var(--yd-motion-duration-standard) var(--yd-motion-easing-standard);
+}
+
+/* 分档着色：阈值在 utils/context-window.ts，这里只做「档位 → token」的呈现映射 */
+.yd-token-counter__usage--warning .yd-token-counter__usage-fill {
+  background-color: var(--yd-ai-status-warning);
+}
+
+.yd-token-counter__usage--danger .yd-token-counter__usage-fill {
+  background-color: var(--yd-ai-status-error);
+}
+
 /* Size variants */
 .yd-token-counter--mini {
   padding: 2px var(--yd-spacing-xs);

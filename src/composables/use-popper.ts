@@ -70,6 +70,16 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let rafId: number | null = null;
+  /**
+   * 最近一次焦点移动是否由键盘导航（Tab）引起。
+   *
+   * 用来把「键盘聚焦」与「鼠标点击导致的聚焦」区分开：鼠标点一个 `<button>`
+   * 同样会派发 `focusin`，若不加区分，点一下就会把 hover 浮层留在屏幕上，
+   * 与「悬停即显示、移开即消失」的直觉冲突。
+   */
+  let keyboardNavigating = false;
+  /** 当前浮层是否**由键盘聚焦打开** —— 只有这种才该由 `focusout` 关闭 */
+  let openedByKeyboard = false;
 
   function setVisible(value: boolean): void {
     if (isControlled.value) {
@@ -107,7 +117,10 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
   }
 
   function onMouseEnter(): void {
-    if (resolveTrigger() === "hover") show();
+    if (resolveTrigger() !== "hover") return;
+    // 鼠标接管：此后不再由 focusout 关闭
+    openedByKeyboard = false;
+    show();
   }
 
   function onMouseLeave(): void {
@@ -128,11 +141,30 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
   }
 
   function onFocusIn(): void {
-    if (resolveTrigger() === "focus") show();
+    const trigger = resolveTrigger();
+    if (trigger === "focus") {
+      show();
+      return;
+    }
+    // ⚠️ hover 触发的浮层同样要响应**键盘聚焦**：否则键盘用户永远看不到内容
+    // （WAI-ARIA 的 tooltip / popover 模式都要求 hover 与 focus 等价）。
+    if (trigger !== "hover" || !keyboardNavigating) return;
+    openedByKeyboard = true;
+    show();
   }
 
   function onFocusOut(): void {
-    if (resolveTrigger() === "focus") hide();
+    const trigger = resolveTrigger();
+    if (trigger === "focus") {
+      hide();
+      return;
+    }
+    // 只关「由键盘聚焦打开」的浮层。
+    // ⚠️ 不能改成判断 `keyboardNavigating`：用户点击别处时 `pointerdown` 会**先**把它
+    // 重置为 false，随后的 `focusout` 就漏关了，浮层会一直挂在屏幕上。
+    if (trigger !== "hover" || !openedByKeyboard) return;
+    openedByKeyboard = false;
+    hide();
   }
 
   function onTriggerClick(): void {
@@ -143,7 +175,14 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
 
   function handleKeydown(event: Event): void {
     const e = event as KeyboardEvent;
+    // Tab 会移动焦点 → 标记为键盘导航，紧随其后的 focusin 才算「键盘聚焦」
+    if (e.key === "Tab") keyboardNavigating = true;
     if (e.key === "Escape" && visible.value) hide();
+  }
+
+  function handlePointerDown(): void {
+    // 任何指针按下都说明用户在用鼠标 —— 之后的 focusin 不该触发浮层
+    keyboardNavigating = false;
   }
 
   function handleClickOutside(event: Event): void {
@@ -172,6 +211,7 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
 
   const unsubscribeClick = onEvent("click", (event: Event) => handleClickOutside(event));
   const unsubscribeKeydown = onEvent("keydown", (event: Event) => handleKeydown(event));
+  const unsubscribePointerDown = onEvent("pointerdown", handlePointerDown);
   const unsubscribeScroll = onEvent("scroll", handleScroll, true);
   let unsubscribeResize: (() => void) | undefined;
   if (options.repositionOnResize) {
@@ -181,6 +221,7 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
   onUnmounted(() => {
     unsubscribeClick();
     unsubscribeKeydown();
+    unsubscribePointerDown();
     unsubscribeScroll();
     unsubscribeResize?.();
     if (timer) clearTimeout(timer);

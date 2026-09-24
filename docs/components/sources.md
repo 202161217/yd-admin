@@ -57,4 +57,10 @@ const sources = ref([
 
 ## 无障碍
 
-折叠头部渲染为 `<button>`（含 `aria-expanded` / `aria-controls`）；不安全协议（`javascript:`、`data:` 等）的 URL 不会渲染为链接。
+折叠头部渲染为 `<button>`（含 `aria-expanded` / `aria-controls`）。
+
+## URL 安全
+
+`url` 经 `utils/safe-href` 的 `safeLinkHref` 校验（`allowRelative = true`）：先剥离空白 / 控制字符混淆并拦截 `javascript:` / `vbscript:` / `data:`，再以正向白名单限定 `http(s)` / `mailto` / `#锚点` / `/站内路径`。
+
+⚠️ `//evil.com` 这类**协议相对地址**会被拒绝 —— 它等价于 `https://evil.com`，放行就等于给白名单开了通往任意外部主机的后门。与 `YdInlineCitation` / `YdSourcePanel` 共用同一实现，见 `tests/url-sanitize-consistency.test.ts`。

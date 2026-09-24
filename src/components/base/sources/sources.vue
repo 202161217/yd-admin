@@ -36,8 +36,8 @@
               @click="handleSourceClick(source, index)"
             >
               <a
-                v-if="source.url && isSafeUrl(source.url)"
-                :href="source.url"
+                v-if="safeLinkHref(source.url, true)"
+                :href="safeLinkHref(source.url, true)"
                 :target="external ? '_blank' : undefined"
                 :rel="external ? 'noopener noreferrer' : undefined"
                 :class="ns.e('link')"
@@ -75,7 +75,7 @@
 <script setup lang="ts">
 import "./sources.css";
 import { ref, computed } from "vue";
-import { safeHref } from "../../../utils/safe-href.js";
+import { safeLinkHref } from "../../../utils/safe-href.js";
 import { cn, generateId } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -166,12 +166,5 @@ function toggleExpanded() {
 
 function handleSourceClick(source: SourceItem, index: number) {
   emit("select", source, index);
-}
-
-function isSafeUrl(url: string): boolean {
-  // 先经 safeHref 剥离空白/控制字符混淆并拦截 javascript:/vbscript:/data:
-  const cleaned = safeHref(url);
-  if (!cleaned) return false;
-  return /^(https?:\/\/|mailto:|#|\/)/i.test(cleaned);
 }
 </script>
