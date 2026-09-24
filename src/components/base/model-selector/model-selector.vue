@@ -50,6 +50,57 @@
         </div>
       </div>
     </Transition>
+
+    <!--
+      参数编辑区：完全由 paramSchema 驱动，组件不内置任何厂商参数表。
+      不传 schema 就整块不渲染（不是渲染成空壳）。
+    -->
+    <div
+      v-if="hasParams"
+      :class="ns.e('params')"
+      role="group"
+      :aria-label="t('modelSelector.params')"
+    >
+      <div :class="ns.e('params-header')">
+        <span :class="ns.e('params-title')">{{ t("modelSelector.params") }}</span>
+        <button type="button" :class="ns.e('params-reset')" @click="handleResetParams">
+          {{ t("modelSelector.paramsReset") }}
+        </button>
+      </div>
+
+      <div v-for="item in paramSchema" :key="item.key" :class="ns.e('param')">
+        <span :class="ns.e('param-label')">{{ paramLabel(item) }}</span>
+        <span :class="ns.e('param-control')">
+          <YdInputNumber
+            v-if="item.type === 'number'"
+            :model-value="numberParamValue(item)"
+            :min="item.min"
+            :max="item.max"
+            :step="item.step ?? DEFAULT_PARAM_STEP"
+            :precision="precisionFromStep(item.step)"
+            :size="resolvedSize"
+            @change="(value: number) => handleParamChange(item, value)"
+          />
+          <!-- switch 自带 aria-label，不能用 <label> 包裹：button 是 labelable 元素，
+               包起来后点标签会合成一次 click，某些浏览器会连点两次 -->
+          <YdSwitch
+            v-else-if="item.type === 'boolean'"
+            :model-value="booleanParamValue(item)"
+            :size="resolvedSize"
+            :aria-label="paramLabel(item)"
+            @change="(value: boolean) => handleParamChange(item, value)"
+          />
+          <YdSelect
+            v-else
+            :model-value="enumParamValue(item)"
+            :options="item.options ?? []"
+            :size="resolvedSize"
+            @change="(value) => handleParamChange(item, value)"
+          />
+        </span>
+        <span v-if="item.description" :class="ns.e('param-desc')">{{ item.description }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -58,6 +109,16 @@ import "./model-selector.css";
 import { ref, computed, watch, inject } from "vue";
 import { cn } from "../../../utils";
 import { formatTokenCount, resolveContextWindow } from "../../../utils/context-window.js";
+import {
+  DEFAULT_PARAM_STEP,
+  coerceParamValue,
+  isSameParams,
+  precisionFromStep,
+  resetParams,
+  resolveParams,
+  type ModelParamSchema,
+  type ModelParams,
+} from "../../../utils/model-params.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -65,6 +126,8 @@ import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdSelect from "../../base/select/select.vue";
+import YdInputNumber from "../../base/input-number/input-number.vue";
+import YdSwitch from "../../base/switch/switch.vue";
 import YdIcon from "../icon/icon.vue";
 
 defineOptions({
@@ -90,6 +153,12 @@ export interface ModelOption {
   value: string;
   /** 提供商 */
   provider?: string;
+  /**
+   * 提供商品牌色的覆盖值（任意 CSS 颜色）。
+   * 缺省时按 `--yd-ai-provider-<provider>` token 取色（见 `styles/tokens/ai.css`），
+   * 该 token 不存在则回落到 `--yd-ai-provider-default`。
+   */
+  providerColor?: string;
   /** 描述 */
   description?: string;
   /** 元数据 */
@@ -101,6 +170,13 @@ interface Props {
   modelValue?: string;
   /** 选项列表 */
   options?: ModelOption[];
+  /** v-model:params —— 当前参数值（如 `{ temperature: 0.7 }`） */
+  params?: ModelParams;
+  /**
+   * 参数描述表。**不传（或空数组）则不渲染参数区** ——
+   * 参数集合与取值范围因模型而异，组件不内置任何厂商的参数表。
+   */
+  paramSchema?: ModelParamSchema[];
   /** 占位符 */
   placeholder?: string;
   /** 是否禁用 */
@@ -118,6 +194,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   modelValue: "",
   options: () => [],
+  params: undefined,
+  paramSchema: () => [],
   placeholder: "",
   disabled: false,
   clearable: true,
@@ -128,6 +206,8 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
   (e: "change", option: ModelOption): void;
+  (e: "update:params", value: ModelParams): void;
+  (e: "params-change", value: ModelParams): void;
 }>();
 
 const ns = useNamespace("yd-model-selector");
@@ -189,17 +269,76 @@ const contextWindowLabel = computed(() => {
   return window > 0 ? formatTokenCount(window) : "";
 });
 
+/**
+ * 提供商品牌色。
+ *
+ * 组件**不认识任何具体厂商**：只把 provider 归一成 slug，去取
+ * `--yd-ai-provider-<slug>` token；该 token 不存在时回落到
+ * `--yd-ai-provider-default`。颜色定义（含暗色覆盖）统一在
+ * `styles/tokens/ai.css`，新增厂商只需加一条 token，不必改组件。
+ *
+ * ⚠️ 不要退回「组件内置 hex 表」：暗色主题下那 5 个 hex 不会跟着变，
+ * 表现为深色底上一颗几乎看不见的暗色圆点，而且不会报任何错。
+ */
+function providerSlug(provider: string): string {
+  return provider
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 function getProviderColor(modelValue: string): string {
-  const provider = props.options.find((o) => o.value === modelValue)?.provider;
-  if (!provider) return "var(--yd-color-fg-muted)";
-  const colors: Record<string, string> = {
-    openai: "#10a37f",
-    anthropic: "#d97757",
-    google: "#4285f4",
-    mistral: "#ff6d00",
-    cohere: "#39594d",
-  };
-  return colors[provider.toLowerCase()] || "var(--yd-color-fg-muted)";
+  const option = props.options.find((o) => o.value === modelValue);
+  if (option?.providerColor) return option.providerColor;
+  const slug = option?.provider ? providerSlug(option.provider) : "";
+  if (!slug) return "var(--yd-ai-provider-default)";
+  return `var(--yd-ai-provider-${slug}, var(--yd-ai-provider-default))`;
+}
+
+// ── 参数编辑（schema 驱动） ───────────────────────────────────────────
+const hasParams = computed(() => props.paramSchema.length > 0);
+
+// 本地状态持有「有效值」：schema 里有、props.params 里没有的键，填 schema 默认值，
+// 否则控件会显示成 0 / false 这种与真实默认值不符的样子。
+const localParams = ref<ModelParams>(resolveParams(props.params, props.paramSchema));
+
+function paramLabel(item: ModelParamSchema): string {
+  return item.label || item.key;
+}
+
+function numberParamValue(item: ModelParamSchema): number {
+  const value = localParams.value[item.key];
+  return typeof value === "number" ? value : 0;
+}
+
+function booleanParamValue(item: ModelParamSchema): boolean {
+  return localParams.value[item.key] === true;
+}
+
+function enumParamValue(item: ModelParamSchema): string | number {
+  const value = localParams.value[item.key];
+  return typeof value === "string" || typeof value === "number" ? value : "";
+}
+
+/** 统一出口：去重 → 更新本地 → 双向 + 变更事件 */
+function applyParams(next: ModelParams): void {
+  if (isSameParams(next, localParams.value)) return;
+  localParams.value = next;
+  emit("update:params", next);
+  emit("params-change", next);
+}
+
+function handleParamChange(item: ModelParamSchema, value: unknown): void {
+  const coerced = coerceParamValue(item, value);
+  // 非法输入（输入框被清空、外部控件回传了别的东西）不改状态，
+  // 否则 NaN / undefined 会被写进调用方的请求参数里
+  if (coerced === undefined) return;
+  applyParams({ ...localParams.value, [item.key]: coerced });
+}
+
+function handleResetParams(): void {
+  applyParams(resetParams(localParams.value, props.paramSchema));
 }
 
 function handleChange(value: string | number | (string | number)[] | undefined) {
@@ -218,5 +357,14 @@ watch(
 
 watch(localModel, (val) => {
   emit("update:modelValue", val);
+});
+
+// 外部 params / paramSchema 变化时同步本地状态。
+// ⚠️ 必须带 isSameParams 去重：v-model 往返时两者本就相等，无条件覆盖会把
+// 用户正在输入但尚未提交的值打回去；而调用方传内联对象字面量时（`:params="{...}"`）
+// 每次渲染身份都变，没有这层去重就会「边输边被重置」。
+watch([() => props.params, () => props.paramSchema], () => {
+  const next = resolveParams(props.params, props.paramSchema);
+  if (!isSameParams(next, localParams.value)) localParams.value = next;
 });
 </script>

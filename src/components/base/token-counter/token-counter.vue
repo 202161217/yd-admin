@@ -1,7 +1,15 @@
 <template>
   <div :class="classes">
     <YdIcon name="hash" :size="14" :class="ns.e('icon')" />
-    <span :class="ns.e('value')">{{ formattedCount }}</span>
+    <!--
+      估算值必须**同时**给视觉用户和读屏用户标记：
+      `≈` 是给视觉的（aria-hidden，读屏念不出符号），sr-only 文案是给读屏的 ——
+      只留 `title` 不够，键盘 / 触屏用户根本触发不到 tooltip。
+    -->
+    <span :class="ns.e('value')" :title="estimated ? t('tokenCounter.estimatedHint') : undefined">
+      <span v-if="estimated" :class="ns.e('approx')" aria-hidden="true">≈</span>{{ formattedCount }}
+      <span v-if="estimated" :class="ns.e('sr-only')">{{ t("tokenCounter.estimatedHint") }}</span>
+    </span>
     <span v-if="label" :class="ns.e('label')">{{ label }}</span>
     <span v-if="showEstimate && estimatedCost" :class="ns.e('cost')"> ≈ {{ estimatedCost }} </span>
     <!--
@@ -34,6 +42,7 @@ import {
   formatTokenCount,
   resolveContextWindow,
 } from "../../../utils/context-window.js";
+import { resolveTokenCount } from "../../../utils/token-estimate.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -45,6 +54,9 @@ defineOptions({
 });
 
 const props = withDefaults(defineProps<Props>(), {
+  count: undefined,
+  text: "",
+  tokenizer: undefined,
   label: "",
   showEstimate: false,
   pricePer1kTokens: 0,
@@ -60,11 +72,18 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 
 const classes = computed(() => cn("yd-token-counter", `yd-token-counter--${resolvedSize.value}`));
 
-const formattedCount = computed(() => formatTokenCount(props.count));
+// count 优先 → tokenizer → 内置启发式；estimated 为 true 时界面必须带「≈」
+const resolved = computed(() =>
+  resolveTokenCount({ count: props.count, text: props.text, tokenizer: props.tokenizer }),
+);
+const count = computed(() => resolved.value.value);
+const estimated = computed(() => resolved.value.estimated);
+
+const formattedCount = computed(() => formatTokenCount(count.value));
 
 const estimatedCost = computed(() => {
   if (!props.showEstimate || props.pricePer1kTokens <= 0) return "";
-  const cost = (props.count / 1000) * props.pricePer1kTokens;
+  const cost = (count.value / 1000) * props.pricePer1kTokens;
   if (cost < 0.01) return "$0.01";
   return `$${cost.toFixed(2)}`;
 });
@@ -73,7 +92,7 @@ const estimatedCost = computed(() => {
 // 单位换算 / 夹紧 / 分档全部走 utils/context-window，与 knowledge-chip 同源
 const contextWindow = computed(() => resolveContextWindow(props.contextLength));
 const hasContextWindow = computed(() => contextWindow.value > 0);
-const usagePercent = computed(() => contextUsagePercent(props.count, contextWindow.value));
+const usagePercent = computed(() => contextUsagePercent(count.value, contextWindow.value));
 const usageLevel = computed(() => contextUsageLevel(usagePercent.value));
 const usageAriaNow = computed(() => Number(usagePercent.value.toFixed(1)));
 const usageText = computed(() =>

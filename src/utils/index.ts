@@ -210,6 +210,34 @@ export {
   type ContextUsageLevel,
 } from "./context-window.js";
 
+// token 数量的启发式估算与 `tokenizer` 钩子（R19）
+export {
+  TOKEN_LATIN_CHARS_PER_TOKEN,
+  TOKEN_OTHER_PER_CHAR,
+  estimateTokens,
+  resolveTokenCount,
+  type ResolveTokenCountInput,
+  type ResolvedTokenCount,
+} from "./token-estimate.js";
+
+// 模型参数（temperature / top_p …）的 schema 驱动辅助函数（R19）
+export {
+  DEFAULT_PARAM_STEP,
+  precisionFromStep,
+  defaultParamValue,
+  resolveParams,
+  clampParamNumber,
+  coerceParamValue,
+  isSameParams,
+  resetParams,
+  isParamDefault,
+  type ModelParamType,
+  type ModelParamValue,
+  type ModelParams,
+  type ModelParamOption,
+  type ModelParamSchema,
+} from "./model-params.js";
+
 // HTML 转义（将任意文本安全嵌入 HTML 模板字符串）
 export { escapeHtml } from "./escape-html.js";
 

@@ -18,6 +18,26 @@
   color: var(--yd-color-text-primary);
 }
 
+/* 「≈」标记：比数字本身弱一档，避免被读成精确值的一部分 */
+.yd-token-counter__approx {
+  margin-right: 1px;
+  color: var(--yd-color-text-tertiary);
+  font-weight: 400;
+}
+
+/* 估算说明只对读屏可见（与 agent-workflow / calendar 同一套裁剪写法） */
+.yd-token-counter__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
 .yd-token-counter__label {
   color: var(--yd-color-text-tertiary);
 }

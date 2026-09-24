@@ -779,9 +779,52 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **⚠️ 顺手改正一处文档错误**：`docs/components/model-selector.md` 写「传入 `showInfo`（默认开启）」，而组件默认值是 `false`、属性表里也写着 `false`。
 - 回归：`pnpm check`（naming 0 / locales **815·815** / docs 114·129 / registration 130·130·2 / tokens 470·0）→ `vp test` 全量通过 → `vp pack --clean` → `validate:exports` / `validate:types` / `validate:size` 全绿。
 
-### R19. Token/模型元能力 ⏳
+### R19. Token/模型元能力 ✅
+
 - token-counter 内置启发式估算（CJK≈1/字、拉丁≈1/4 字符，标注非精确；`tokenizer` 钩子留外部接真分词器）；model-selector 补 `params` 编辑（temperature/top_p 等，schema 驱动）与配色 token 化（去 5 家硬编码）。
 - 验收：估算边界单测；参数写回 emits 测试。
+
+#### R19-1 token 启发式估算
+
+- 新增 `src/utils/token-estimate.ts`：`TOKEN_LATIN_CHARS_PER_TOKEN`（4）/ `TOKEN_OTHER_PER_CHAR`（1）/ `estimateTokens` / `resolveTokenCount`。比例与判定规则只有这一处，`YdTokenCounter` 与消费方共用。
+- **优先级 `count` → `tokenizer(text)` → 内置启发式**。`tokenizer` 抛错或返回非法值时**回退启发式而不是让渲染崩掉**，且回退后 `estimated` 仍为 `true` —— 回退不是静默降级，界面上依然有 `≈`。
+- `YdTokenCounter` 的 `count` 变可选，新增 `text` / `tokenizer`；估算值前渲染 `≈`（`aria-hidden`）**并**附一段仅读屏可见的说明。**只挂 `title` 不够**：键盘与触屏用户根本触发不到 tooltip。
+- **⚠️ 两个「合法值被当成缺省」的坑，本轮主动规避**：
+  - `count: 0`（本轮一条都没用）是合法值。判定用 `typeof count === "number" && Number.isFinite(count)`，写成 `if (count)` 会掉进估算分支，把「0 token」显示成「文本长度个 token」；
+  - 文本长度用 `for...of` 按**码点**迭代。`text.length` 会把代理对（emoji、CJK 扩展 B）算成两个字符，`👍` 变成 2 token。
+- **已知偏差显式写进文档**：emoji 按 1 计会低估（真实 2~3），CJK 标点按 1 计略高估，整体 ±30% 量级；**不要拿它做计费**。
+
+#### R19-2 model-selector 的 `params` 编辑
+
+- 新增 `src/utils/model-params.ts`：`ModelParamSchema`（`key` / `label` / `type` / `min` / `max` / `step` / `options` / `default` / `description`）与 `defaultParamValue` / `resolveParams` / `clampParamNumber` / `coerceParamValue` / `isSameParams` / `resetParams` / `precisionFromStep` / `isParamDefault`。
+- **组件不内置任何厂商的参数表**：`type` 决定控件（`number` → `YdInputNumber`、`boolean` → `YdSwitch`、`enum` → `YdSelect`），**不传 `paramSchema` 就整块不渲染**（而不是渲染成空壳）。内置参数表一定会过期，而且过期时不报错，只是静默给出错误的值。
+- 事件：`update:params`（`v-model:params`）+ `params-change`，都回传**完整对象**；`applyParams` 带 `isSameParams` 去重，避免「值没变也 emit」的事件风暴。
+- **⚠️ 三个语义坑，各有专门断言**：
+  - `params` 里的 `0` / `false` / `''` 是合法值，**不得被 schema 的 `default` 覆盖**（`temperature: 0` 就是 0）—— `resolveParams` 判定用 `provided === undefined` 而非真值判断；
+  - **schema 之外的键原样保留**：调用方挂在 `params` 上的厂商专有参数（`seed` / `stop` …）不能因为「用户动了一下温度」就消失，那会表现为「保存后行为变了」但零报错；
+  - **`coerceParamValue` 对非有限数取「拒绝」策略**（返回 `undefined` → 不改状态），而 `clampParamNumber` 对非有限数取「回落到默认值」策略。**这是刻意的分工**：前者是输入校验层（「这次输入不算数」），后者是给已确定是数字的场景用的全函数。两边统一成一种策略，要么让校验层静默改值，要么让全函数可能返回 `NaN`。
+- 外部 `params` / `paramSchema` 变化同步本地状态时**必须带 `isSameParams` 去重**：调用方传内联对象字面量时（`:params="{...}"`）每次渲染身份都变，没有这层去重就会「边输边被重置」。
+- 小数位数由 `step` 推导（`precisionFromStep`），用**字符串形态**而不是 `Math.log10`（后者的浮点误差会算出 `0.999…`）。默认步长取 `0.1` 而不是 `1`：采样参数有效区间基本在 `0~2`，步长 1 会让「微调」直接变成跳档。
+- **无障碍**：参数区是 `role="group"` + `aria-label`；`YdSwitch` 用自带 `ariaLabel` 拿到可访问名。**不能用 `<label>` 包裹 `YdInputNumber`**：`label.control` 取「第一个 labelable 后代」，而模板里第一个是**减号按钮** —— 点标签会触发减一；同理也不包 `YdSwitch`（`button` 是 labelable，某些浏览器会连点两次）。
+
+#### R19-3 提供商配色 token 化
+
+- 删掉 `getProviderColor` 里的 5 个硬编码 hex（`#10a37f` / `#d97757` / `#4285f4` / `#ff6d00` / `#39594d`）。**暗色主题下这些 hex 不会跟着变**，表现为深色底上一颗几乎看不见的暗色圆点，且不报任何错。
+- 改为 `provider` 归一成 slug（小写、非字母数字换 `-`）后取 `var(--yd-ai-provider-<slug>, var(--yd-ai-provider-default))`；token 定义（含暗色提亮变体）落在 `src/styles/tokens/ai.css`。**新增厂商只需加一条 token，不必改组件代码**；要完全自定义可传 `ModelOption.providerColor`。
+- 未定义的 provider 与「选项没有 provider」都回落到 `--yd-ai-provider-default`（指向 `--yd-color-fg-muted`，随主题变化）。
+
+#### R19-4 测试、文档与验证收口
+
+- 新增 `tests/token-estimate.test.ts`（25 例：空串 / 纯拉丁 / 纯 CJK / 混排 / 空白 / CJK 标点 / emoji 与 CJK 扩展 B 代理对 / 希腊·西里尔·拉丁扩展 / 单调性；`resolveTokenCount` 的优先级、`count: 0`、`tokenizer` 抛错与非法返回、空文本不调用 tokenizer；组件层 `≈` 与读屏说明接线）与 `tests/model-params.test.ts`（35 例：纯函数 + 组件层「不传 schema 不渲染」「两个事件都带完整对象」「不丢 schema 外键」「非法输入不 emit」「值没变不 emit」「重置保留其它键」「外部变化同步」「schema 变化重对齐」）。
+- `tests/model-selector.test.ts` 的「品牌色 dot」用例从「断言 hex」改为「断言 token」并补 4 例（slug 归一、未知 provider 回落、`providerColor` 覆盖、**token 真的在主题里定义且暗色有覆盖**——防幽灵 token）。
+- **证伪记录（7 条全部命中）**：① `resolveTokenCount` 的 `count` 判定改真值判断 → 2 例失败（纯函数 + 组件层）；② `estimateTokens` 改按 UTF-16 码元迭代 → 1 例失败；③ 回退启发式时 `estimated` 置 `false` → 6 例失败；④ 去掉 `≈` 的读屏说明 → 1 例失败；⑤ i18n 键改名 → 1 例失败（断言能抓到未命中键）；⑥ `resolveParams` 改真值判断 → 1 例失败、去掉「保留 schema 外键」→ 4 例失败、`handleParamChange` 去掉非法值守卫 → 1 例、`applyParams` 去掉去重 → 1 例、`getProviderColor` 回退硬编码 → 3 例、参数区 `v-if` 改恒真 → 2 例、去掉外部同步 watcher → 2 例。
+- 文档：`token-counter.md` 新增「估算用量」章节（估算对照表、已知偏差、`tokenizer` 钩子示例、优先级与两个语义坑）与无障碍补充；`model-selector.md` 新增「参数编辑」「提供商品牌色」章节，属性表补 `params` / `paramSchema`，新增 `ModelParamSchema` 类型表与两个事件，`ModelOption` 补 `providerColor`。
+- i18n：`tokenCounter.estimatedHint`、`modelSelector.params` / `modelSelector.paramsReset`（zh-CN + en-US 同步）。
+- 回归：`pnpm check`（naming 0 / locales **818·818** / docs 114·129 / registration 130·130·2 / tokens **476·0**）→ `vp test` **384 files / 7911 passed** → `vp pack --clean` → `validate:exports` / `validate:types` / `validate:size` 全绿。
+
+#### R19-5 转交 R20 的 a11y 缺口（显式记账）
+
+- `YdInputNumber` 与 `YdSelect` 内部的可聚焦元素（内层 `<input>` / `div[role="combobox"]`）**拿不到外部传入的可访问名**：前者的 `id` / `aria-label` 落在根 `div` 上，后者的 `aria-label` 被写死成 `select.placeholder`。因此参数区的 `number` / `enum` 控件只有视觉标签、没有可访问名。R20 做 a11y 专项时给这两个组件补 `ariaLabel` prop 并接到内层可聚焦元素上。
 
 ---
 
@@ -789,6 +832,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 
 ### R20. a11y 专项 ⇉
 - streaming-text/streaming-markdown 输出区 `role="log"` + `aria-live="polite"`（流式期节流播报或结束后播报一次，避免刷屏读屏）；streaming 光标 `aria-hidden`；chat-message 补关系语义；附件按钮 aria-label；artifact 对话框接 `use-focus-trap`。
+- **R19 转交**：给 `YdInputNumber` / `YdSelect` 补 `ariaLabel` prop 并接到内层可聚焦元素（内层 `<input>` / `div[role="combobox"]`）。现状是外部传入的 `id` / `aria-label` 只落在根 `div` 上、`YdSelect` 的 combobox 还写死了 `select.placeholder`，导致 `YdModelSelector` 参数区的 `number` / `enum` 控件只有视觉标签、没有可访问名。
 - 测试基建：vitest 断言补 aria 属性（现 45 个 AI 测试普遍无 a11y 断言）。
 ### R21. i18n/硬编码清零 ⇉
 - 普查 AI 组件英文硬编码文案（code-block 复制、upload、chat-page fallback 色注释等），双语 json 补齐（惯例 zh-CN+en-US 双写）。

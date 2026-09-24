@@ -59,6 +59,74 @@
   color: var(--yd-color-text-secondary);
 }
 
+/* ── 参数编辑区（R19） ──────────────────────────────────────────────── */
+.yd-model-selector__params {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background-color: var(--yd-color-bg-secondary);
+  border-radius: var(--yd-radius-lg);
+}
+
+.yd-model-selector__params-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yd-model-selector__params-title {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+}
+
+.yd-model-selector__params-reset {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--yd-font-size-xs);
+  font-family: inherit;
+  color: var(--yd-color-text-secondary);
+  cursor: pointer;
+}
+
+.yd-model-selector__params-reset:hover {
+  color: var(--yd-ai-accent);
+}
+
+.yd-model-selector__params-reset:focus-visible {
+  outline: 2px solid var(--yd-ai-border-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* 一行 = 标签 / 控件 / 说明；标签固定宽度让控件左边缘对齐 */
+.yd-model-selector__param {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.yd-model-selector__param-label {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+  word-break: break-word;
+}
+
+.yd-model-selector__param-control {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.yd-model-selector__param-desc {
+  grid-column: 1 / -1;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+}
+
 /* Animation（组件命名空间隔离，避免污染宿主） */
 .yd-model-fade-enter-active,
 .yd-model-fade-leave-active {

@@ -292,11 +292,14 @@
     "context": "上下文",
     "jsonMode": "JSON 模式",
     "functions": "函数调用",
-    "other": "其他"
+    "other": "其他",
+    "params": "参数",
+    "paramsReset": "重置"
   },
   "tokenCounter": {
     "contextUsage": "上下文占用",
-    "usageValue": "{used} / {window}（{percent}%）"
+    "usageValue": "{used} / {window}（{percent}%）",
+    "estimatedHint": "估算值，非精确用量"
   },
   "promptInput": {
     "placeholder": "输入消息...",

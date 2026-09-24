@@ -292,11 +292,14 @@
     "context": "Context",
     "jsonMode": "JSON Mode",
     "functions": "Functions",
-    "other": "Other"
+    "other": "Other",
+    "params": "Parameters",
+    "paramsReset": "Reset"
   },
   "tokenCounter": {
     "contextUsage": "Context usage",
-    "usageValue": "{used} / {window} ({percent}%)"
+    "usageValue": "{used} / {window} ({percent}%)",
+    "estimatedHint": "Estimated, not an exact count"
   },
   "promptInput": {
     "placeholder": "Type your message...",

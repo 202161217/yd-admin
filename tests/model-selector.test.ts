@@ -1,9 +1,13 @@
 /**
  * YdModelSelector 组件测试 — 覆盖 provider 分组、change 载荷与 v-model 同步
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import YdModelSelector from "../src/components/base/model-selector/model-selector.vue";
+
+const ROOT = resolve(import.meta.dirname, "..");
 
 const options = [
   { label: "gpt-4o", value: "gpt-4o", provider: "openai", meta: { context_length: 128 } },
@@ -78,11 +82,72 @@ describe("YdModelSelector — events", () => {
     expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual(["claude-3.5"]);
   });
 
-  test("shows provider color dot on trigger for known provider", () => {
+  test("provider 品牌色走 token，不再内置 hex（R19）", () => {
     const wrapper = mountSelector({ modelValue: "gpt-4o" });
     const dot = wrapper.find(".yd-model-selector__model-icon svg");
     expect(dot.exists()).toBe(true);
-    expect(dot.attributes("style")).toContain("#10a37f");
+    const style = dot.attributes("style") ?? "";
+    expect(style).toContain("var(--yd-ai-provider-openai");
+    // 硬编码 hex 在暗色主题下不会跟随变化 —— 表现为深底上一颗看不见的暗色圆点
+    expect(style).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+
+  test("provider 名归一成 slug：大小写 / 空格 / 连字符都能命中 token", () => {
+    const cases: Array<[string, string]> = [
+      ["OpenAI", "openai"],
+      ["Anthropic ", "anthropic"],
+      ["  Mistral  ", "mistral"],
+      ["google-ai", "google-ai"],
+      ["AI 21 Labs", "ai-21-labs"],
+    ];
+    for (const [provider, slug] of cases) {
+      const wrapper = mountSelector({
+        modelValue: "m",
+        options: [{ label: "m", value: "m", provider }],
+      });
+      const style = wrapper.find(".yd-model-selector__model-icon svg").attributes("style") ?? "";
+      expect(style, provider).toContain(`var(--yd-ai-provider-${slug}`);
+    }
+  });
+
+  test("未知 provider 与无 provider 都回落到默认色 token", () => {
+    const unknown = mountSelector({
+      modelValue: "x",
+      options: [{ label: "x", value: "x", provider: "Some New Vendor" }],
+    });
+    expect(unknown.find(".yd-model-selector__model-icon svg").attributes("style")).toContain(
+      "var(--yd-ai-provider-some-new-vendor, var(--yd-ai-provider-default))",
+    );
+
+    const none = mountSelector({ modelValue: "local" });
+    expect(none.find(".yd-model-selector__model-icon svg").attributes("style")).toContain(
+      "var(--yd-ai-provider-default)",
+    );
+  });
+
+  test("providerColor 显式覆盖 token", () => {
+    const wrapper = mountSelector({
+      modelValue: "m",
+      options: [{ label: "m", value: "m", provider: "openai", providerColor: "rebeccapurple" }],
+    });
+    const style = wrapper.find(".yd-model-selector__model-icon svg").attributes("style") ?? "";
+    expect(style).toContain("rebeccapurple");
+    expect(style).not.toContain("--yd-ai-provider-openai");
+  });
+
+  test("品牌色 token 真的在主题里定义了（否则静默回落成灰点）", () => {
+    const css = readFileSync(resolve(ROOT, "src/styles/tokens/ai.css"), "utf-8");
+    for (const provider of ["default", "openai", "anthropic", "google", "mistral", "cohere"]) {
+      const defined = [...css.matchAll(new RegExp(`--yd-ai-provider-${provider}\\s*:`, "g"))];
+      expect(defined.length, `--yd-ai-provider-${provider}`).toBeGreaterThan(0);
+    }
+    // 亮色之外必须有暗色覆盖，否则深色主题下对比度不足
+    const darkBlock = css.slice(css.indexOf('[data-theme="dark"]'));
+    for (const provider of ["openai", "anthropic", "google", "mistral", "cohere"]) {
+      expect(darkBlock, `dark --yd-ai-provider-${provider}`).toContain(
+        `--yd-ai-provider-${provider}:`,
+      );
+    }
   });
 
   test("shows model info meta tags", () => {

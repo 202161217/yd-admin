@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ✨ **token 启发式估算 `src/utils/token-estimate.ts`（R19）**：新增 `TOKEN_LATIN_CHARS_PER_TOKEN`（`4`）/ `TOKEN_OTHER_PER_CHAR`（`1`）/ `estimateTokens(text)` / `resolveTokenCount(input)`。给 `YdTokenCounter` 在拿不到后端真实用量时兜底，也供消费方在发请求前预估用量。优先级 **`count` → `tokenizer(text)` → 内置启发式**；`tokenizer` 抛错或返回非法值时**回退启发式而不是让渲染崩掉**，且回退后 `estimated` 仍为 `true`——回退不是静默降级。两个「合法值被当成缺省」的坑已主动规避：`count: 0`（本轮一条都没用）用 `typeof count === "number" && Number.isFinite(count)` 判定，写成 `if (count)` 会掉进估算分支把「0 token」显示成文本长度；文本长度用 `for...of` 按**码点**迭代，`text.length` 会把代理对（emoji、CJK 扩展 B）算成两个字符。**这是估算不是分词**，整体 ±30% 量级，凡是展示给用户的地方都必须带估算标记
+- ✨ **`YdTokenCounter` 内置估算（R19）**：`count` 变为可选，新增 `text`（待估算文本）与 `tokenizer`（外部真分词器，优先于内置启发式）。估算值前渲染 `≈`（`aria-hidden`）**并**附一段仅读屏可见的说明——**只挂 `title` 不够**，键盘与触屏用户根本触发不到 tooltip。估算出的 count 同时参与上下文占用条，不是两套数
+- ✨ **`YdModelSelector` 参数编辑（R19）**：新增 `params`（`v-model:params`）与 `paramSchema` 两个 prop、`update:params` / `params-change` 两个事件（均回传**完整对象**），以及 `src/utils/model-params.ts` 的 `ModelParamSchema` 与 `defaultParamValue` / `resolveParams` / `clampParamNumber` / `coerceParamValue` / `isSameParams` / `resetParams` / `precisionFromStep` / `isParamDefault`。`type` 决定控件（`number` → `YdInputNumber`、`boolean` → `YdSwitch`、`enum` → `YdSelect`），小数位数由 `step` 推导；**不传 `paramSchema` 就整块不渲染**（不是渲染成空壳）。**组件不内置任何厂商的参数表**——内置表一定会过期，而且过期时不报错，只是静默给出错误的值。三个语义坑各有专门断言：① `params` 里的 `0` / `false` / `''` 是合法值，**不得被 schema 的 `default` 覆盖**；② **schema 之外的键原样保留**（挂在 `params` 上的 `seed` / `stop` 等厂商专有参数不能因为用户动了一下温度就消失，那会表现为「保存后行为变了」但零报错）；③ 外部 `params` / `paramSchema` 变化同步本地状态时带 `isSameParams` 去重，否则消费方传内联对象字面量时每次渲染身份都变，会「边输边被重置」。`ModelOption` 新增 `providerColor` 用于完全自定义品牌色
+- ✨ **提供商品牌色 token（R19）**：`src/styles/tokens/ai.css` 新增 `--yd-ai-provider-default` 与 `--yd-ai-provider-openai` / `anthropic` / `google` / `mistral` / `cohere`（含暗色提亮变体）。组件只把 `provider` 归一成 slug（小写、非字母数字换 `-`）后取 `var(--yd-ai-provider-<slug>, var(--yd-ai-provider-default))`——**新增厂商只需加一条 token，不必改组件代码**
+- 🎨 **新增 i18n 键（R19）**：`tokenCounter.estimatedHint`（估算说明）、`modelSelector.params` / `modelSelector.paramsReset`（zh-CN + en-US 同步）
+
 - ✨ **`YdInlineCitation` 预览卡（R18）**：`[n]` 上标引用新增 hover / 键盘聚焦预览卡（标题 + 摘要 + URL + 「按 Enter 打开来源」提示）。新增 `summary` 与 `placement` prop（默认 `'top'`，视口不足自动翻转，箭头跟**翻转后**的方位）。**刻意自用 `usePopper` + `usePopperPosition` 而不复用 `YdTooltip` / `YdPopover`**：`YdTooltip` 是 `role="tooltip"` 语义且 `interactiveHover: false`（鼠标一移开就关，正好），但 `YdPopover` 的 `__wrapper` 是 `display: inline-block`，套在上标上会改变基线对齐。卡片**只放文本、不含任何可点击元素** —— `role="tooltip"` 的语义前提就是内容非交互，否则键盘用户会聚焦进 tooltip 内部却无法用 `Escape` 退出。展开期间触发元素带 `aria-describedby` 指向卡片 `id`（只在展开时挂，避免指向不存在的 id）；`title` / `summary` / `url` 全空时不弹卡（空 tooltip 对读屏是纯噪音）；`<Transition>` 复用 R9 动效基座（只过渡透明度 —— 位置由内联 `transform` 决定，过渡 `transform` 是死代码）
 - ✨ **`YdTokenCounter` 上下文占用条（R18）**：新增 `contextLength` prop，**单位千 token**，与 `ModelMeta.context_length` 同单位、可直接 `:context-length="option.meta?.context_length"` 透传。渲染为 `role="progressbar"` + `aria-valuemin/max/now` + `aria-valuetext`（`64k / 128k（50%）` 形式，纯数字对用户无意义）；未传 `label` 时以 i18n「上下文占用」作 `aria-label`。按占用率分档着色（`< 75%` / `75%~90%` / `>= 90%`）。**窗口未知时整条不渲染** —— 一根 0% 的条会被读成「窗口很大、几乎没用」，与「不知道窗口多大」是两件事
 - ✨ **`YdKnowledgeChip` 支持从 model meta 取占用（R18）**：新增 `usedTokens` + `contextLength` 两个 prop，省去调用方自己算百分比；`contextUsage` 仍然保留且**显式给定即优先**（跨轮累计、含系统提示词的口径得由调用方掌握）。占条按占用率分档着色，阈值与 `YdTokenCounter` **同源**；窗口未知时同样不渲染。占条显式 `aria-hidden` —— 可点击变体里它位于 `<button>` 内部，按钮内容对读屏是呈现性的，嵌套 `progressbar` 语义不成立，占用情况由 `contextLabel` 承担
@@ -69,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 🔧 **`YdModelSelector` 的提供商配色去硬编码（R19）**：`getProviderColor` 里的 5 个 hex（`#10a37f` / `#d97757` / `#4285f4` / `#ff6d00` / `#39594d`）改为 token 查找，组件不再认识任何具体厂商。要自定义品牌色请传 `ModelOption.providerColor`，或在自己的主题里定义 `--yd-ai-provider-<slug>`
+- 🔧 **`YdTokenCounter` 的 `count` 变为可选（R19，向后兼容）**：此前 `count` 是必填，拿不到后端用量时调用方只能自己估一个数（于是界面上出现一个看起来精确、实则拍脑袋的数字）。现在可改传 `text`，由组件估算并显式标注 `≈`。既有只传 `count` 的用法行为完全不变
+
 - 🔧 **引用 / 来源链路的 URL 白名单收敛到单一实现（R18）**：`YdInlineCitation`、`YdSources`、`YdSourcePanel` 曾各自维护一份「黑名单 + 白名单」——`safeHref` 的剥离逻辑抄了三份，白名单正则也抄了三份，任何一处放宽都会造成「同一个 URL 在列表里被拒、在面板里被放行」，而且**不会报错**。现三处统一调用 `safeLinkHref`，白名单差异只剩 `allowRelative` 一个参数。顺带把 `YdSources` 的 `href` 由原串改为 `safeLinkHref(...)` 的返回值：判断与渲染从此是同一个表达式（`YdSourcePanel` 此前只做布尔判断却把原串绑到 `href`，属双输入漂移）
 - 🔧 **token 数量格式化去 `.0`（R18）**：`YdTokenCounter` 的 `x.xk` / `x.xM` 改为整数不带小数（`2000` → `2k`，此前为 `2.0k`），与 `YdModelSelector` 上下文标签显示的 `128k` 对齐；`1234` → `1.2k`、`1500000` → `1.5M` 不变。非有限值与非正数统一为 `0`
 - 🔧 **`YdInlineCitation` 移除原生 `:title`（R18）**：无 URL 时的 `<button>` 此前挂 `:title="title"`，现在有了自绘预览卡，两者会叠成「先原生后自绘」两个 tooltip。`aria-label` 保持不变
@@ -93,6 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🐛 **useVoice 结果访问守卫**：`SpeechRecognitionResult` 索引访问补 `undefined` 守卫，消除 TS18048/TS2532
 
 ### Fixed
+
+- 🐛 **模型选择器的品牌色圆点在暗色主题下几乎看不见（R19）**：`getProviderColor` 内置的 5 个 hex 是亮色主题的取值，暗色下**不会跟着变**——深色底上一颗暗色圆点，而且不报任何错。现改为 token 查找，`--yd-ai-provider-*` 在 `[data-theme="dark"]` 下统一提亮一档
+- 🐛 **token 估算把代理对算成两个字符（R19）**：若用 `text.length` 迭代，`👍`（UTF-16 代理对）会被算成 2 个 token、CJK 扩展 B 汉字同理。现按**码点**迭代（`for...of`），一个 emoji 计 1
 
 - 🐛 **协议相对地址 `//evil.com` 被当作「站内路径」放行（R18）**：`YdSources` / `YdSourcePanel` 的相对地址白名单是 `/^(?:#|\/)/`，`//` 同样命中 —— 而 `//evil.com` 是**协议相对**的绝对地址（浏览器解析为 `https://evil.com`），等于给「只允许 http(s)/mailto + 站内路径」的白名单开了个通往任意外部主机的后门。现收紧为 `/^(?:#|\/(?!\/))/` 并在 `safeLinkHref` 里统一承担；`tests/url-sanitize-consistency.test.ts` 的 `//evil.com/x` 用例锁定该行为
 - 🐛 **带前导空白的合法 URL 被静默降级为纯文本（R18）**：白名单前缀判定此前直接跑在 `safeHref` 的返回值上，而 `safeHref` 在判定安全时**返回原串**（只把剥离控制字符后的副本用于判定）——于是 `"  https://example.com"` 匹配不上 `^https?://`，链接消失、没有任何报错。现白名单判定改走归一化形态（新增并导出 `normalizeUri`），绑到 `href` 的仍是原串

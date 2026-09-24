@@ -94,6 +94,22 @@
   --yd-ai-status-approval-border: rgba(124, 92, 252, 0.4);
 
   /* ============================================================
+   * AI 提供商品牌色（模型选择器 / 模型徽标）
+   * ------------------------------------------------------------
+   * 组件把 provider 归一成 slug 后取 `--yd-ai-provider-<slug>`，
+   * 未定义的 provider 回落到 `--yd-ai-provider-default` ——
+   * 因此新增厂商只需在这里加一条 token，不必改组件代码。
+   * ⚠️ 品牌色是厂商资产色，暗色下必须给更亮的变体：深色底上直接用原色
+   * 会变成一颗几乎看不见的暗色圆点，而且不会报任何错。
+   * ============================================================ */
+  --yd-ai-provider-default: var(--yd-color-fg-muted);
+  --yd-ai-provider-openai: #10a37f;
+  --yd-ai-provider-anthropic: #d97757;
+  --yd-ai-provider-google: #4285f4;
+  --yd-ai-provider-mistral: #ff6d00;
+  --yd-ai-provider-cohere: #39594d;
+
+  /* ============================================================
    * AI 代码 / JSON 展示
    * ============================================================ */
   --yd-ai-code-bg: #f3f6f8;
@@ -182,6 +198,14 @@
   --yd-ai-status-approval: #a78bfa;
   --yd-ai-status-approval-bg: rgba(167, 139, 250, 0.14);
   --yd-ai-status-approval-border: rgba(167, 139, 250, 0.45);
+
+  /* 暗色下的提供商品牌色：原色在深底上对比度不足，统一提亮一档
+     （--yd-ai-provider-default 指向语义 token，会自动跟随主题，无需覆盖） */
+  --yd-ai-provider-openai: #2dd4a7;
+  --yd-ai-provider-anthropic: #eb9b7c;
+  --yd-ai-provider-google: #6ea8ff;
+  --yd-ai-provider-mistral: #ff8a3d;
+  --yd-ai-provider-cohere: #6fae95;
 
   --yd-ai-code-bg: #191a1b;
   --yd-ai-code-border: #343536;
