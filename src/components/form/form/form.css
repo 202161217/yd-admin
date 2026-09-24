@@ -1,0 +1,91 @@
+.yd-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-lg);
+}
+
+.yd-form--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-md);
+}
+
+/* Layout: vertical (default, explicit rule for consistency) */
+.yd-form--vertical {
+  flex-direction: column;
+}
+
+/* Label position: top (default) */
+.yd-form--label-top .yd-form-item {
+  flex-direction: column;
+}
+
+/* Label position: left */
+.yd-form--label-left .yd-form-item {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.yd-form--label-left .yd-form-item__label {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.yd-form--label-left .yd-form-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Label position: right */
+.yd-form--label-right .yd-form-item {
+  flex-direction: row-reverse;
+  align-items: flex-start;
+}
+
+.yd-form--label-right .yd-form-item__label {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.yd-form--label-right .yd-form-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-form--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.yd-form--disabled input,
+.yd-form--disabled textarea,
+.yd-form--disabled select,
+.yd-form--disabled button:not([type="submit"]) {
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Size variants */
+.yd-form--size-mini {
+  --yd-form-label-font-size: var(--yd-font-size-xs);
+  --yd-form-label-padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  --yd-form-content-padding: var(--yd-spacing-xs);
+}
+
+.yd-form--size-small {
+  --yd-form-label-font-size: var(--yd-font-size-sm);
+  --yd-form-label-padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  --yd-form-content-padding: var(--yd-spacing-sm);
+}
+
+.yd-form--size-medium {
+  --yd-form-label-font-size: var(--yd-font-size-base);
+  --yd-form-label-padding: var(--yd-spacing-md) var(--yd-spacing-md);
+  --yd-form-content-padding: var(--yd-spacing-md);
+}
+
+.yd-form--size-large {
+  --yd-form-label-font-size: var(--yd-font-size-lg);
+  --yd-form-label-padding: var(--yd-spacing-lg) var(--yd-spacing-md);
+  --yd-form-content-padding: var(--yd-spacing-lg);
+}

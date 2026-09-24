@@ -1,0 +1,141 @@
+<template>
+  <div :class="e('filter-dropdown')" @click.stop>
+    <template v-if="column.filterType === 'text' || !column.filterType">
+      <div :class="e('filter-dropdown-header')">
+        <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
+      </div>
+      <div :class="e('filter-dropdown-body')">
+        <select
+          :class="e('filter-select')"
+          :value="filterState?.operator || 'contains'"
+          @change="$emit('update-operator', ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="contains">{{ t("table.filterContains") }}</option>
+          <option value="equals">{{ t("table.filterEquals") }}</option>
+          <option value="startsWith">{{ t("table.filterStartsWith") }}</option>
+          <option value="endsWith">{{ t("table.filterEndsWith") }}</option>
+        </select>
+        <input
+          :class="e('filter-input')"
+          type="text"
+          :placeholder="t('table.filterPlaceholder')"
+          :value="filterState?.value || ''"
+          @input="$emit('update-value', ($event.target as HTMLInputElement).value)"
+          @keydown.enter="$emit('apply')"
+        />
+      </div>
+    </template>
+    <template v-else-if="column.filterType === 'number'">
+      <div :class="e('filter-dropdown-header')">
+        <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
+      </div>
+      <div :class="e('filter-dropdown-body')">
+        <div :class="e('filter-range')">
+          <input
+            :class="e('filter-input')"
+            type="number"
+            :placeholder="t('table.filterMinPlaceholder')"
+            :value="filterState?.min ?? ''"
+            @input="$emit('update-min', ($event.target as HTMLInputElement).value)"
+          />
+          <span :class="e('filter-range-separator')">~</span>
+          <input
+            :class="e('filter-input')"
+            type="number"
+            :placeholder="t('table.filterMaxPlaceholder')"
+            :value="filterState?.max ?? ''"
+            @input="$emit('update-max', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+      </div>
+    </template>
+    <template v-else-if="column.filterType === 'select'">
+      <div :class="e('filter-dropdown-header')">
+        <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
+      </div>
+      <div :class="e('filter-dropdown-actions')">
+        <button :class="e('filter-action-btn')" @click="$emit('select-all')">
+          {{ t("table.filterSelectAll") }}
+        </button>
+        <button :class="e('filter-action-btn')" @click="$emit('clear-select')">
+          {{ t("table.filterClear") }}
+        </button>
+      </div>
+      <div v-if="(options?.length ?? 0) > 0" :class="e('filter-dropdown-body')">
+        <div
+          v-for="opt in options"
+          :key="String(opt.value)"
+          :class="e('filter-checkbox-item')"
+          @click="$emit('toggle-select', opt.value)"
+        >
+          <input
+            type="checkbox"
+            :checked="selectedValuesSet.has(opt.value)"
+            @click.stop="$emit('toggle-select', opt.value)"
+          />
+          <span>{{ opt.label }}</span>
+        </div>
+      </div>
+    </template>
+    <template v-else-if="column.filterType === 'date'">
+      <div :class="e('filter-dropdown-header')">
+        <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
+      </div>
+      <div :class="e('filter-dropdown-body')">
+        <input
+          :class="e('filter-input')"
+          type="date"
+          :value="filterState?.value || ''"
+          @input="$emit('update-value', ($event.target as HTMLInputElement).value)"
+        />
+      </div>
+    </template>
+    <div :class="e('filter-dropdown-footer')">
+      <button :class="e('filter-clear-btn')" @click="$emit('clear')">
+        {{ t("table.filterClear") }}
+      </button>
+      <button :class="e('filter-apply-btn')" @click="$emit('apply')">
+        {{ t("table.filterConfirm") }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from "vue";
+import { t } from "../../../locales/index";
+import { useNamespace } from "../../../composables/use-namespace";
+import type { FilterState } from "./types.js";
+
+const { e } = useNamespace("yd-table");
+
+interface FilterOption {
+  label: string;
+  value: unknown;
+}
+
+interface Props {
+  column: { key: string; title: string; filterType?: string };
+  filterState?: FilterState;
+  options?: FilterOption[];
+}
+
+const props = defineProps<Props>();
+
+const selectedValuesSet = computed(() => {
+  const values = props.filterState?.selectedValues;
+  return values ? new Set(values) : new Set();
+});
+
+defineEmits<{
+  (e: "update-operator", value: string): void;
+  (e: "update-value", value: string): void;
+  (e: "update-min", value: string): void;
+  (e: "update-max", value: string): void;
+  (e: "select-all"): void;
+  (e: "clear-select"): void;
+  (e: "toggle-select", value: unknown): void;
+  (e: "clear"): void;
+  (e: "apply"): void;
+}>();
+</script>

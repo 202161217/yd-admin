@@ -1,0 +1,120 @@
+.yd-audio-message {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  max-width: 320px;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  border: 1px solid var(--yd-ai-border);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-ai-surface-elevated);
+  font-family: var(--yd-font-sans);
+}
+
+.yd-audio-message__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--yd-ai-gradient);
+  color: var(--yd-ai-text-inverse);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast) ease;
+}
+
+.yd-audio-message__toggle:hover {
+  opacity: 0.9;
+  transform: scale(1.05);
+}
+
+.yd-audio-message__toggle:focus-visible {
+  outline: 2px solid var(--yd-ai-accent);
+  outline-offset: 2px;
+}
+
+.yd-audio-message__toggle--playing {
+  background: var(--yd-ai-accent-strong);
+}
+
+.yd-audio-message__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+}
+
+.yd-audio-message__wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+}
+
+.yd-audio-message__bar {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-ai-accent);
+  transition: height var(--yd-motion-duration-fast) ease;
+}
+
+.yd-audio-message__bar--active {
+  background: var(--yd-ai-gradient);
+  animation: yd-audio-message-bounce var(--yd-duration-pulse) ease-in-out infinite;
+}
+
+@keyframes yd-audio-message-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.6);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.yd-audio-message__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-audio-message__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--yd-ai-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-audio-message__time {
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+  flex-shrink: 0;
+}
+
+/* Size variants */
+.yd-audio-message--small .yd-audio-message__toggle {
+  width: 30px;
+  height: 30px;
+}
+
+.yd-audio-message--large .yd-audio-message__toggle {
+  width: 42px;
+  height: 42px;
+}
+
+/* 尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-audio-message__bar--active {
+    animation: none;
+  }
+}

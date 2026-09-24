@@ -1,0 +1,190 @@
+<template>
+  <Teleport to="body" :disabled="!teleport">
+    <Transition name="yd-drawer-fade" @after-enter="onAfterEnter" @after-leave="onAfterLeave">
+      <div
+        v-if="visibleValue"
+        :class="e('overlay')"
+        role="dialog"
+        :aria-label="title || t('drawer.title')"
+        :aria-modal="true"
+        @click.self="handleOverlayClick"
+        @keydown="onKeydown"
+      >
+        <!-- containerRef: Vue 3 template ref type limitation — Ref<HTMLElement | undefined> vs expected Ref<HTMLElement> -->
+        <div
+          :ref="containerRef as unknown as Ref<HTMLElement>"
+          :class="drawerClasses"
+          :style="drawerStyle"
+        >
+          <!-- Header -->
+          <div v-if="showHeader" :class="e('header')">
+            <h3 :class="e('title')">{{ title }}</h3>
+            <button
+              v-if="closable"
+              :class="e('close')"
+              :aria-label="t('drawer.close')"
+              @click="handleClose"
+            >
+              <YdIcon name="close" :size="18" />
+            </button>
+          </div>
+
+          <!-- Body -->
+          <div :class="[e('body'), loading && e('body--loading')]">
+            <slot />
+            <Transition name="yd-fade">
+              <div v-if="loading" :class="e('loading')">
+                <YdSpin :size="32" />
+              </div>
+            </Transition>
+          </div>
+
+          <!-- Footer -->
+          <div v-if="$slots.footer || showFooter" :class="e('footer')">
+            <slot name="footer">
+              <YdButton @click="handleCancel">{{ cancelText }}</YdButton>
+              <YdButton variant="primary" :loading="confirmLoading" @click="handleConfirm">{{
+                confirmText
+              }}</YdButton>
+            </slot>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import "./drawer.css";
+import { computed, type Ref } from "vue";
+import { cn } from "../../../utils";
+import { useOverlay } from "../../../composables/use-overlay";
+import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales/index.js";
+import YdIcon from "../../base/icon/icon.vue";
+import YdButton from "../../base/button/button.vue";
+import YdSpin from "../spin/spin.vue";
+const { e } = useNamespace("yd-drawer");
+
+defineOptions({
+  name: "YdDrawer",
+});
+
+/**
+ * YdDrawer Props
+ * @description 抽屉组件，从一侧滑入的对话框
+ */
+interface Props {
+  /** 绑定值，控制抽屉显示 */
+  modelValue?: boolean;
+  /** 抽屉标题 */
+  title?: string;
+  /** 抽屉位置 */
+  placement?: "left" | "right" | "top" | "bottom";
+  /** 抽屉宽度/高度 */
+  width?: string | number;
+  /** 是否显示头部 */
+  showHeader?: boolean;
+  /** 是否显示底部按钮区 */
+  showFooter?: boolean;
+  /** 是否显示关闭按钮 */
+  closable?: boolean;
+  /** 点击遮罩是否可关闭 */
+  maskClosable?: boolean;
+  /** 是否使用 Teleport */
+  teleport?: boolean;
+  /** 加载状态 */
+  loading?: boolean;
+  /** 取消按钮文本 */
+  cancelText?: string;
+  /** 确认按钮文本 */
+  confirmText?: string;
+  /** 确认按钮加载状态 */
+  confirmLoading?: boolean;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  modelValue: false,
+  title: "",
+  placement: "right",
+  width: 400,
+  showHeader: true,
+  showFooter: false,
+  closable: true,
+  maskClosable: true,
+  teleport: true,
+  loading: false,
+  cancelText: t("modal.cancel"),
+  confirmText: t("modal.confirm"),
+  confirmLoading: false,
+});
+
+interface Emits {
+  (e: "update:modelValue", value: boolean): void;
+  (e: "open"): void;
+  (e: "close"): void;
+  (e: "confirm"): void;
+  (e: "cancel"): void;
+}
+
+const emit = defineEmits<Emits>();
+
+const {
+  visibleValue,
+  containerRef,
+  handleOverlayClick,
+  handleEscape,
+  onAfterEnter,
+  onAfterLeave,
+  handleClose,
+} = useOverlay(
+  computed(() => props.modelValue),
+  (val) => emit("update:modelValue", val),
+  () => emit("close"),
+  () => emit("open"),
+  { maskClosable: props.maskClosable },
+);
+
+const isVertical = computed(() => props.placement === "top" || props.placement === "bottom");
+
+const drawerStyle = computed(() => {
+  const size = typeof props.width === "number" ? `${props.width}px` : props.width;
+  return isVertical.value ? { height: size } : { width: size };
+});
+
+// a11y F1：焦点圈闭
+const { handleTabKey, focusFirst } = useFocusTrap(containerRef);
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) handleEscape();
+  handleTabKey(e);
+}
+const drawerClasses = computed(() => cn("yd-drawer", `yd-drawer--${props.placement}`));
+
+/**
+ * 处理确认按钮点击
+ */
+function handleConfirm() {
+  emit("confirm");
+}
+
+/**
+ * 处理取消按钮点击
+ */
+function handleCancel() {
+  visibleValue.value = false;
+  emit("update:modelValue", false);
+  emit("cancel");
+}
+
+defineExpose({
+  /** 打开时聚焦首个可聚焦元素（a11y F1） */
+  focusFirst,
+  open: () => {
+    visibleValue.value = true;
+  },
+  close: () => {
+    visibleValue.value = false;
+  },
+});
+</script>

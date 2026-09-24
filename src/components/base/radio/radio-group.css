@@ -1,0 +1,95 @@
+.yd-radio-group__root {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-base);
+  align-items: center;
+}
+.yd-radio-group__root.yd-radio-group--vertical {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--yd-spacing-md);
+}
+
+/* ---- Button mode ---- */
+.yd-radio-group__root.yd-radio-group--button {
+  display: inline-flex;
+  gap: 0;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+}
+.yd-radio-group__root.yd-radio-group--button.yd-radio-group--block {
+  display: flex;
+  width: 100%;
+}
+.yd-radio-group__root.yd-radio-group--button .yd-radio-group__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0 var(--yd-spacing-lg);
+  height: 32px;
+  margin: -1px 0 0 -1px;
+  cursor: pointer;
+  color: var(--yd-color-fg);
+  background: var(--yd-color-bg);
+  border: 1px solid var(--yd-color-border);
+  transition: all var(--yd-transition-fast);
+  user-select: none;
+  font-size: var(--yd-font-size-base);
+  white-space: nowrap;
+}
+.yd-radio-group__root.yd-radio-group--button.yd-radio-group--block .yd-radio-group__button {
+  flex: 1;
+}
+.yd-radio-group__root.yd-radio-group--button .yd-radio-group__button:first-child {
+  margin-left: 0;
+  border-radius: var(--yd-radius-base) 0 0 var(--yd-radius-base);
+}
+.yd-radio-group__root.yd-radio-group--button .yd-radio-group__button:last-child {
+  border-radius: 0 var(--yd-radius-base) var(--yd-radius-base) 0;
+}
+.yd-radio-group__root.yd-radio-group--button
+  .yd-radio-group__button:not(.yd-radio-group__button--disabled):hover {
+  color: var(--yd-color-primary-500);
+  z-index: 1;
+}
+.yd-radio-group__root.yd-radio-group--button .yd-radio-group__button--checked {
+  color: var(--yd-color-primary-500);
+  background: var(--yd-color-primary-50);
+  border-color: var(--yd-color-primary-500);
+  z-index: 1;
+}
+[data-theme="dark"] .yd-radio-group__root.yd-radio-group--button .yd-radio-group__button--checked {
+  background: rgba(96, 165, 250, 0.15);
+}
+.yd-radio-group__root.yd-radio-group--button .yd-radio-group__button--disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  color: var(--yd-color-fg-muted);
+  background: var(--yd-color-muted);
+  z-index: 1;
+}
+.yd-radio-group__button-input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Solid button style */
+.yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--checked {
+  background: var(--yd-color-primary-500);
+  color: #fff;
+  border-color: var(--yd-color-primary-500);
+}
+.yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--checked:hover {
+  color: #fff;
+}
+.yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--disabled {
+  background: var(--yd-color-muted);
+  border-color: var(--yd-color-border);
+}

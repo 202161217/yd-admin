@@ -1,0 +1,47 @@
+.yd-streaming-text {
+  display: inline;
+  color: var(--yd-color-fg);
+  line-height: 1.6;
+}
+
+.yd-streaming-text__cursor {
+  content: "|";
+  margin-left: 2px;
+  color: var(--yd-streaming-cursor-color, var(--yd-color-primary));
+  animation: yd-blink var(--yd-ai-blink-duration) step-end infinite;
+}
+
+.yd-streaming-text--streaming .yd-streaming-text__cursor {
+  animation: yd-blink var(--yd-ai-blink-duration) step-end infinite;
+}
+
+.yd-streaming-text:not(.yd-streaming-text--streaming) .yd-streaming-text__cursor {
+  animation: yd-cursor-fade var(--yd-motion-duration-emphasis) ease-out forwards;
+}
+
+@keyframes yd-blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes yd-cursor-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-streaming-text__cursor {
+    animation: none;
+    opacity: 1;
+  }
+}

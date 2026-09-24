@@ -1,0 +1,5 @@
+.yd-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-md);
+}

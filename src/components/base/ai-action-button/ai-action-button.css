@@ -1,0 +1,59 @@
+/**
+ * YdAiActionButton — 库内部共享基件（R11-2）
+ *
+ * 几何通过 CSS 变量由组件内联注入：
+ * - --yd-ai-action-button-size   盒边长
+ * - --yd-ai-action-button-radius 圆角
+ */
+
+.yd-ai-action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--yd-ai-action-button-size, 28px);
+  height: var(--yd-ai-action-button-size, 28px);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--yd-color-text-tertiary);
+  border-radius: var(--yd-ai-action-button-radius, var(--yd-radius-base));
+  cursor: pointer;
+  /* 不声明缓动函数：与原实现（transition: all <fast>）一致，走 CSS 默认 ease */
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast);
+}
+
+.yd-ai-action-button:hover {
+  background-color: var(--yd-color-bg-quaternary);
+  color: var(--yd-color-text-primary);
+}
+
+.yd-ai-action-button--active {
+  background-color: var(--yd-color-primary-alpha-10);
+  color: var(--yd-color-primary);
+}
+
+.yd-ai-action-button--active:hover {
+  background-color: var(--yd-color-primary-alpha-20);
+}
+
+.yd-ai-action-button:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-ai-action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-ai-action-button,
+  .yd-ai-action-button * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,45 @@
+node_modules
+dist
+*.log
+*.tsbuildinfo
+.DS_Store
+nul
+**/nul
+.sisyphus
+.env
+demo-dist
+apps/demo/dist
+*.tgz
+
+# VitePress build outputs
+docs/.vitepress/dist
+docs/.vitepress/cache
+docs/.vitepress/.temp
+
+# Other tooling
+.mimocode
+.vite-hooks/
+
+# omo agent 运行状态（会话 JSON / 当前任务指针）——非项目内容
+# 注意：.omo/plans、.omo/evidence、.omo/drafts、.omo/notepads 是项目文档，仍然追踪
+.omo/run-continuation/
+.omo/boulder.json
+
+# IDE
+.idea/
+*.iml
+*.iws
+# ZCode session artifacts
+.zcode/
+coverage/
+
+# Editor / agent session artifacts
+.codebuddy/
+.workbuddy-ai/
+.playwright-mcp/
+
+# 本地调试残留
+.debug-journal.md
+.qa-artifacts_*.txt
+.env.*.local
+.git-commit-msg.tmp

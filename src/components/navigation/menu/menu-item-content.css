@@ -1,0 +1,15 @@
+/* Icon 尺寸由 menu.css 统一定义（含尺寸限定），此处不再重复 */
+.yd-menu__label {
+  flex: 1;
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--yd-layout-sidebar-fg, var(--yd-color-fg));
+}
+.yd-menu__initial-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--yd-layout-sidebar-fg-muted, var(--yd-color-fg-muted));
+}

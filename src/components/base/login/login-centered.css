@@ -1,0 +1,306 @@
+.yd-login-centered {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--yd-spacing-xl);
+  overflow: hidden;
+}
+.yd-login-centered__bg-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.yd-login-centered__bg-shape {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.08;
+  will-change: transform;
+  animation: yd-login-float 20s ease-in-out infinite;
+}
+@keyframes yd-login-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -20px, 0) rotate(180deg);
+  }
+}
+.yd-login-centered__theme--default {
+  background: var(--yd-color-muted);
+}
+.yd-login-centered__theme--default .yd-login-centered__bg-shape {
+  background: var(--yd-color-primary-500);
+}
+.yd-login-centered__theme--default .yd-login-centered__card {
+  background: var(--yd-color-bg);
+  border: 1px solid var(--yd-color-border);
+}
+.yd-login-centered__theme--gradient {
+  background: linear-gradient(
+    135deg,
+    var(--yd-login-gradient-start) 0%,
+    var(--yd-login-gradient-end) 100%
+  );
+}
+.yd-login-centered__theme--gradient .yd-login-centered__bg-shape {
+  background: rgba(255, 255, 255, 0.1);
+}
+.yd-login-centered__theme--gradient .yd-login-centered__card {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+[data-theme="dark"] .yd-login-centered__theme--gradient .yd-login-centered__card {
+  background: rgba(30, 30, 30, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.yd-login-centered__theme--minimal {
+  background: var(--yd-color-bg);
+}
+.yd-login-centered__theme--minimal .yd-login-centered__card {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  max-width: 360px;
+}
+.yd-login-centered__theme--minimal .yd-login-centered__title,
+.yd-login-centered__theme--minimal .yd-login-centered__subtitle {
+  text-align: center;
+}
+.yd-login-centered__card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  padding: var(--yd-spacing-2xl);
+  border-radius: var(--yd-radius-lg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.08);
+}
+.yd-login-centered__header {
+  text-align: center;
+  margin-bottom: var(--yd-spacing-xl);
+}
+.yd-login-centered__logo {
+  margin-bottom: var(--yd-spacing-md);
+}
+.yd-login-centered__logo-svg {
+  width: 40px;
+  height: 40px;
+}
+.yd-login-centered__title {
+  font-size: var(--yd-font-size-2xl);
+  font-weight: 700;
+  color: var(--yd-color-fg);
+  margin: 0 0 var(--yd-spacing-xs);
+}
+.yd-login-centered__subtitle {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+  margin: 0;
+}
+.yd-login-centered__tabs {
+  display: flex;
+  gap: var(--yd-spacing-lg);
+  margin-bottom: var(--yd-spacing-lg);
+  border-bottom: 1px solid var(--yd-color-border);
+}
+.yd-login-centered__tab {
+  padding: var(--yd-spacing-sm) 0;
+  border: none;
+  background: none;
+  font-size: var(--yd-font-size-base);
+  color: var(--yd-color-muted-fg);
+  cursor: pointer;
+  position: relative;
+  transition: color var(--yd-transition-fast);
+}
+.yd-login-centered__tab:hover {
+  color: var(--yd-color-fg);
+}
+.yd-login-centered__tab--active {
+  color: var(--yd-color-primary-600);
+  font-weight: var(--yd-font-weight-medium);
+}
+.yd-login-centered__tab--active::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--yd-color-primary-500);
+}
+.yd-login-centered__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md);
+}
+.yd-login-centered__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+}
+.yd-login-centered__label {
+  font-size: var(--yd-font-size-sm);
+  font-weight: var(--yd-font-weight-medium);
+  color: var(--yd-color-fg);
+}
+.yd-login-centered__input-suffix {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+}
+.yd-login-centered__input-suffix:hover {
+  color: var(--yd-color-fg);
+}
+.yd-login-centered__send-code {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-primary-500);
+  padding: 4px var(--yd-spacing-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.yd-login-centered__send-code:hover:not(:disabled) {
+  color: var(--yd-color-primary-600);
+}
+.yd-login-centered__send-code--disabled {
+  color: var(--yd-color-muted-fg);
+  cursor: not-allowed;
+}
+.yd-login-centered__captcha-img {
+  flex-shrink: 0;
+  margin-left: var(--yd-spacing-xs);
+}
+
+.yd-login-centered__options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--yd-font-size-sm);
+}
+.yd-login-centered__checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  color: var(--yd-color-muted-fg);
+  cursor: pointer;
+}
+.yd-login-centered__checkbox {
+  accent-color: var(--yd-color-primary-500);
+}
+.yd-login-centered__forgot-link {
+  color: var(--yd-color-primary-500);
+  text-decoration: none;
+}
+.yd-login-centered__forgot-link:hover {
+  text-decoration: underline;
+}
+.yd-login-centered__error-msg {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-sm);
+  background: var(--yd-login-error-muted);
+  color: var(--yd-color-error);
+  border-radius: var(--yd-radius-sm);
+  font-size: var(--yd-font-size-sm);
+}
+.yd-login-centered__submit-btn {
+  width: 100%;
+  padding: var(--yd-spacing-sm);
+  border: none;
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-primary-500);
+  color: var(--yd-text-inverse);
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-medium);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yd-spacing-xs);
+}
+.yd-login-centered__submit-btn:hover:not(:disabled) {
+  background: var(--yd-color-primary-600);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px var(--yd-login-shadow-color);
+}
+.yd-login-centered__submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.yd-login-centered__submit-btn--loading {
+  pointer-events: none;
+}
+.yd-login-centered__spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: var(--yd-text-inverse);
+  border-radius: 50%;
+  animation: yd-spin 0.6s linear infinite;
+}
+.yd-login-centered__social-section {
+  margin-top: var(--yd-spacing-lg);
+}
+.yd-login-centered__divider-line {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  margin-bottom: var(--yd-spacing-md);
+  color: var(--yd-color-muted-fg);
+  font-size: var(--yd-font-size-xs);
+}
+.yd-login-centered__divider-line::before,
+.yd-login-centered__divider-line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--yd-color-border);
+}
+.yd-login-centered__social-icons {
+  display: flex;
+  justify-content: center;
+  gap: var(--yd-spacing-md);
+}
+.yd-login-centered__social-icon {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-bg);
+  cursor: pointer;
+  font-size: var(--yd-font-size-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--yd-transition-fast);
+}
+.yd-login-centered__social-icon:hover {
+  border-color: var(--yd-color-primary-300);
+  background: var(--yd-color-primary-50);
+  transform: translateY(-2px);
+}
+.yd-login-centered__footer-text {
+  text-align: center;
+  margin-top: var(--yd-spacing-xl);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+}
+[data-theme="dark"] .yd-login-centered__theme--default {
+  background: var(--yd-color-neutral-900);
+}
+[data-theme="dark"] .yd-login-centered__theme--default .yd-login-centered__card {
+  background: var(--yd-color-neutral-800);
+  border-color: var(--yd-color-neutral-700);
+}

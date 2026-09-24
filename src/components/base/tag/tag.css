@@ -1,0 +1,333 @@
+/* ===========================================================================
+ * YdTag Component Styles
+ * 对标 View UI Plus Tag 组件
+ * =========================================================================== */
+
+.yd-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  height: 22px;
+  line-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--yd-color-neutral-200);
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-bg);
+  color: var(--yd-color-fg);
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-medium);
+  white-space: nowrap;
+  vertical-align: middle;
+  overflow: hidden;
+  transition: all var(--yd-transition-fast);
+}
+
+/* ===========================================================================
+ * Size Variants (对齐 View UI Plus)
+ * =========================================================================== */
+.yd-tag--mini {
+  height: 20px;
+  line-height: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.yd-tag--small {
+  height: 22px;
+  line-height: 22px;
+  padding: 0 8px;
+}
+
+.yd-tag--medium {
+  height: 28px;
+  line-height: 28px;
+  padding: 0 10px;
+}
+
+.yd-tag--large {
+  height: 32px;
+  line-height: 32px;
+  padding: 0 12px;
+}
+
+/* ===========================================================================
+ * Round
+ * =========================================================================== */
+.yd-tag--round {
+  border-radius: var(--yd-radius-full);
+}
+
+/* ===========================================================================
+ * Color Variants — 填充模式 (默认无 border，背景色)
+ * =========================================================================== */
+.yd-tag--default {
+  background: var(--yd-color-bg);
+  color: var(--yd-color-fg);
+  border-color: var(--yd-color-neutral-200);
+}
+
+.yd-tag--primary {
+  background: var(--yd-color-primary-500);
+  color: #fff;
+  border-color: var(--yd-color-primary-500);
+}
+
+.yd-tag--success {
+  background: var(--yd-color-success);
+  color: #fff;
+  border-color: var(--yd-color-success);
+}
+
+.yd-tag--warning {
+  background: var(--yd-color-warning);
+  color: #fff;
+  border-color: var(--yd-color-warning);
+}
+
+.yd-tag--error {
+  background: var(--yd-color-error);
+  color: #fff;
+  border-color: var(--yd-color-error);
+}
+
+.yd-tag--info {
+  background: var(--yd-color-info);
+  color: #fff;
+  border-color: var(--yd-color-info);
+}
+
+/* ===========================================================================
+ * Plain Variants — 镂空模式 (背景透明/浅色，border 保留颜色)
+ * =========================================================================== */
+.yd-tag--plain {
+  background: transparent;
+}
+
+.yd-tag--plain.yd-tag--primary {
+  background: var(--yd-color-primary-50);
+  color: var(--yd-color-primary-600);
+  border-color: var(--yd-color-primary-200);
+}
+
+.yd-tag--plain.yd-tag--success {
+  background: var(--yd-tag-success-muted);
+  color: var(--yd-tag-success-color);
+  border-color: var(--yd-color-success-200, #bbf7d0);
+}
+
+.yd-tag--plain.yd-tag--warning {
+  background: var(--yd-tag-warning-muted);
+  color: var(--yd-tag-warning-color);
+  border-color: var(--yd-color-warning-200, #fde68a);
+}
+
+.yd-tag--plain.yd-tag--error {
+  background: var(--yd-tag-error-muted);
+  color: var(--yd-tag-error-color);
+  border-color: var(--yd-color-error-200, #fecaca);
+}
+
+.yd-tag--plain.yd-tag--info {
+  background: var(--yd-tag-info-muted);
+  color: var(--yd-tag-info-color);
+  border-color: var(--yd-color-info-200, #bfdbfe);
+}
+
+/* ===========================================================================
+ * Dark Mode — Plain Variants
+ * =========================================================================== */
+[data-theme="dark"] .yd-tag {
+  border-color: var(--yd-color-neutral-600);
+}
+
+[data-theme="dark"] .yd-tag--plain.yd-tag--primary {
+  background: var(--yd-color-primary-900);
+  color: var(--yd-color-primary-300);
+  border-color: var(--yd-color-primary-700);
+}
+
+[data-theme="dark"] .yd-tag--plain.yd-tag--success {
+  background: var(--yd-tag-success-muted);
+  color: var(--yd-tag-success-color);
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+[data-theme="dark"] .yd-tag--plain.yd-tag--warning {
+  background: var(--yd-tag-warning-muted);
+  color: var(--yd-tag-warning-color);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+[data-theme="dark"] .yd-tag--plain.yd-tag--error {
+  background: var(--yd-tag-error-muted);
+  color: var(--yd-tag-error-color);
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+[data-theme="dark"] .yd-tag--plain.yd-tag--info {
+  background: var(--yd-tag-info-muted);
+  color: var(--yd-tag-info-color);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+/* ===========================================================================
+ * Dot Variant — 状态指示器样式
+ * =========================================================================== */
+.yd-tag--dot {
+  height: 32px;
+  line-height: 32px;
+  border: 1px solid var(--yd-color-neutral-200);
+  color: var(--yd-color-fg);
+  background: var(--yd-color-bg);
+  padding: 0 12px;
+}
+
+.yd-tag--dot .yd-tag__dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--yd-color-neutral-300);
+  position: relative;
+  top: 1px;
+}
+
+.yd-tag--dot.yd-tag--primary .yd-tag__dot {
+  background: var(--yd-color-primary-500);
+}
+
+.yd-tag--dot.yd-tag--success .yd-tag__dot {
+  background: var(--yd-color-success);
+}
+
+.yd-tag--dot.yd-tag--warning .yd-tag__dot {
+  background: var(--yd-color-warning);
+}
+
+.yd-tag--dot.yd-tag--error .yd-tag__dot {
+  background: var(--yd-color-error);
+}
+
+.yd-tag--dot.yd-tag--info .yd-tag__dot {
+  background: var(--yd-color-info);
+}
+
+/* ===========================================================================
+ * Border Variant — 描边标签
+ * =========================================================================== */
+.yd-tag--border {
+  height: 24px;
+  line-height: 24px;
+  border: 1px solid var(--yd-color-neutral-200);
+  color: var(--yd-color-fg);
+  background: var(--yd-color-bg);
+  position: relative;
+}
+
+.yd-tag--border.yd-tag--closable {
+  padding-right: 4px;
+}
+
+.yd-tag--border.yd-tag--primary {
+  color: var(--yd-color-primary-500);
+  border-color: var(--yd-color-primary-500);
+}
+
+.yd-tag--border.yd-tag--success {
+  color: var(--yd-color-success);
+  border-color: var(--yd-color-success);
+}
+
+.yd-tag--border.yd-tag--warning {
+  color: var(--yd-color-warning);
+  border-color: var(--yd-color-warning);
+}
+
+.yd-tag--border.yd-tag--error {
+  color: var(--yd-color-error);
+  border-color: var(--yd-color-error);
+}
+
+.yd-tag--border.yd-tag--info {
+  color: var(--yd-color-info);
+  border-color: var(--yd-color-info);
+}
+
+/* ===========================================================================
+ * Close Button
+ * =========================================================================== */
+.yd-tag__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.66;
+  padding: 0;
+  margin-left: 2px;
+  position: relative;
+  top: -1px;
+  font-size: 14px;
+  transition: opacity var(--yd-transition-fast);
+}
+
+.yd-tag__close:hover {
+  opacity: 1;
+}
+
+/* Border variant close button */
+.yd-tag--border .yd-tag__close {
+  margin-left: 8px;
+}
+
+/* ===========================================================================
+ * Checkable Variant — 可勾选标签
+ * =========================================================================== */
+.yd-tag--checkable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.yd-tag--checkable:hover {
+  opacity: 0.85;
+}
+
+/* Checkable 未选中状态 */
+.yd-tag--checkable.yd-tag--checked {
+  background: var(--yd-color-primary-500);
+  color: #fff;
+  border-color: var(--yd-color-primary-500);
+}
+
+.yd-tag--checkable.yd-tag--checked.yd-tag--primary {
+  background: var(--yd-color-primary-600);
+  border-color: var(--yd-color-primary-600);
+}
+
+.yd-tag--checkable.yd-tag--checked.yd-tag--success {
+  background: var(--yd-color-success-600);
+  border-color: var(--yd-color-success-600);
+}
+
+.yd-tag--checkable.yd-tag--checked.yd-tag--warning {
+  background: var(--yd-color-warning-600);
+  border-color: var(--yd-color-warning-600);
+}
+
+.yd-tag--checkable.yd-tag--checked.yd-tag--error {
+  background: var(--yd-color-error-600);
+  border-color: var(--yd-color-error-600);
+}
+
+.yd-tag--checkable.yd-tag--checked.yd-tag--info {
+  background: var(--yd-color-info-600);
+  border-color: var(--yd-color-info-600);
+}
+
+/* Checkable 未选中时的 border 颜色 */
+.yd-tag--checkable:not(.yd-tag--checked) {
+  border-color: var(--yd-color-neutral-300);
+}

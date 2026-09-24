@@ -1,0 +1,19 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Inline Edit
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__inline-edit {
+  z-index: 100;
+}
+
+.yd-flow-chart__inline-input {
+  width: 100%;
+  padding: 6px 12px;
+  border: 2px solid var(--yd-flow-chart-primary);
+  border-radius: var(--yd-flow-chart-radius-sm);
+  font-size: var(--yd-flow-chart-font-size-md, 14px);
+  text-align: center;
+  outline: none;
+  background: var(--yd-flow-chart-bg);
+  color: var(--yd-flow-chart-text-primary);
+  box-shadow: 0 0 0 3px var(--yd-flow-chart-primary-light);
+}

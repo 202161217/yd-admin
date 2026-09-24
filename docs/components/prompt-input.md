@@ -1,0 +1,118 @@
+# PromptInput AI 提示词输入框
+
+用于输入 AI 提示词的组件，支持流式输出的停止按钮、附件拖拽/粘贴上传，以及斜杠命令菜单。
+
+## 基本用法
+
+:::demo
+
+<div style="max-width: 500px;">
+  <YdPromptInput @submit="handleSubmit" />
+</div>
+:::
+
+## 流式输出与停止
+
+流式输出时传入 `streaming`，组件会在发送按钮位置显示停止按钮（点击触发 `stop` 事件）。
+
+:::demo
+
+<div style="max-width: 500px;">
+  <YdPromptInput streaming :files="[]" @stop="onStop" />
+</div>
+:::
+
+## 斜杠命令
+
+传入 `commands` 后，在输入框内输入 `/` 会弹出命令菜单，支持方向键/回车/ Tab 选中、Esc 关闭；选中后插入 `/{key} ` 并触发 `command` 事件。
+
+:::demo
+
+<div style="max-width: 500px;">
+  <YdPromptInput
+    :commands="commands"
+    @submit="handleSubmit"
+    @command="handleCommand"
+  />
+</div>
+:::
+
+## 附件上传
+
+`files` / `update:files` 双向绑定附件列表，支持点击回形针选择、拖拽文件和粘贴图片（剪贴板无文本时作为附件追加）。
+
+:::demo
+
+<div style="max-width: 500px;">
+  <YdPromptInput v-model:files="files" @submit="handleSubmit" />
+</div>
+:::
+
+<script setup>
+import { ref } from 'vue'
+import YdPromptInput from '../../src/components/base/prompt-input/prompt-input.vue'
+
+const files = ref([])
+
+const commands = [
+  { key: 'summarize', label: '总结对话', description: 'Summarize the conversation' },
+  { key: 'translate', label: '翻译文本', description: 'Translate text' },
+  { key: 'extract', label: '提取要点', description: 'Extract key points' },
+]
+
+function handleSubmit(value, submittedFiles = files.value) {
+  console.log('提交:', value, submittedFiles)
+}
+
+function handleCommand(command) {
+  console.log('选中命令:', command.key)
+}
+
+function onStop() {
+  console.log('停止生成')
+}
+</script>
+
+## 属性
+
+| 属性名             | 类型              | 默认值                           | 说明                                      |
+| ------------------ | ----------------- | -------------------------------- | ----------------------------------------- |
+| modelValue         | `string`          | `''`                             | 输入内容（v-model）                       |
+| files              | `File[]`          | `[]`                             | 附件列表（v-model:files，真实 File 对象） |
+| size               | `ComponentSize`   | `config.size`                    | 尺寸                                      |
+| placeholder        | `string`          | `''`                             | 占位符                                    |
+| disabled           | `boolean`         | `false`                          | 是否禁用                                  |
+| streaming          | `boolean`         | `false`                          | 是否流式输出中（显示停止按钮）            |
+| allowAttachments   | `boolean`         | `true`                           | 是否允许附件                              |
+| allowMultipleFiles | `boolean`         | `true`                           | 是否允许多选文件                          |
+| fileTypes          | `string`          | `'image/*,.pdf,.doc,.docx,.txt'` | 接受的文件类型                            |
+| submitOnEnter      | `boolean`         | `true`                           | 是否按 Enter 提交                         |
+| autoResize         | `boolean`         | `true`                           | 是否自动增高                              |
+| maxRows            | `number`          | `6`                              | 最大行数                                  |
+| showStop           | `boolean`         | `true`                           | 流式输出时是否显示停止按钮                |
+| stopLabel          | `string`          | `''`                             | 停止按钮的 aria-label/title               |
+| commands           | `PromptCommand[]` | `[]`                             | 斜杠命令（传入后启用菜单）                |
+| commandTrigger     | `string`          | `'/'`                            | 命令触发前缀                              |
+
+`PromptCommand` 结构：
+
+```ts
+interface PromptCommand {
+  key: string; // 命令标识（不含前缀，如 "summarize"）
+  label: string; // 显示名称
+  description?: string; // 描述
+  icon?: string; // 可选图标名
+}
+```
+
+## 事件
+
+| 事件名            | 参数                             | 说明         |
+| ----------------- | -------------------------------- | ------------ |
+| update:modelValue | `(value: string)`                | 输入变化     |
+| update:files      | `(files: File[])`                | 附件变化     |
+| submit            | `(value: string, files: File[])` | 提交         |
+| stop              | `()`                             | 点击停止生成 |
+| focus             | `(event: FocusEvent)`            | 聚焦         |
+| blur              | `(event: FocusEvent)`            | 失焦         |
+| command           | `(command: PromptCommand)`       | 选中斜杠命令 |

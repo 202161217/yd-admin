@@ -1,0 +1,174 @@
+.yd-layout-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--yd-layout-header-height, 40px);
+  min-height: var(--yd-layout-header-height, 40px);
+  background: var(--yd-layout-header-bg);
+  border-bottom: 1px solid var(--yd-layout-header-border);
+  flex-shrink: 0;
+  transition:
+    background var(--yd-transition-base),
+    border-color var(--yd-transition-base);
+}
+
+/* 移动端菜单切换按钮 */
+.yd-layout-header__toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: var(--yd-spacing-sm);
+  border-radius: var(--yd-radius-md);
+  cursor: pointer;
+  color: var(--yd-color-fg);
+  transition: background var(--yd-transition-fast);
+}
+
+.yd-layout-header__toggle:hover {
+  background: var(--yd-color-muted);
+}
+
+@media (max-width: 767px) {
+  .yd-layout-header__toggle {
+    display: flex;
+  }
+
+  /* 移动端隐藏桌面版元素 */
+  .yd-layout-header__tabs,
+  .yd-layout-header__actions {
+    display: none;
+  }
+
+  /* 移动端显示用户头像 */
+  .yd-layout-header__user {
+    display: flex;
+  }
+}
+
+@media (min-width: 768px) {
+  .yd-layout-header__user {
+    display: none;
+  }
+}
+
+.yd-layout-header--dark {
+  --yd-layout-header-bg: var(--yd-color-neutral-900);
+  --yd-layout-header-border: var(--yd-color-neutral-600);
+}
+
+/* 标签页区域 */
+.yd-layout-header__tabs {
+  flex: 1;
+  min-width: 100px;
+  overflow: visible;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 100%;
+}
+
+/* Header 中 tabs 不弹性填充，以真实内容宽度显示。
+   注释掉 flex: 1 让 YdTabs 取 max-content（即 tabs 内容总宽度），
+   使 nav（width: max-content）能溢出 header 触发滚动箭头显示。 */
+
+/* tabs 高度传播规则已移至 tabs.vue（unscoped CSS），
+   因为 scoped CSS 无法穿透到子组件内部的 .yd-tabs__header 等元素。 */
+
+/* 操作区 */
+.yd-layout-header__actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  margin-left: var(--yd-spacing-base);
+}
+
+/* 操作区内部 Space */
+.yd-layout-header__actions > * {
+  flex-shrink: 0;
+}
+
+/* 操作按钮 */
+.yd-layout-header__action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--yd-spacing-xs);
+  border-radius: var(--yd-radius-md);
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-layout-header__action-btn > * {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yd-layout-header__action-btn:hover {
+  background: var(--yd-color-muted);
+  color: var(--yd-color-fg);
+}
+
+.yd-layout-header__action-label {
+  font-size: var(--yd-font-size-sm);
+}
+
+/* 用户信息 */
+.yd-layout-header__user {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yd-spacing-xs);
+  height: 28px;
+  padding: 0 var(--yd-spacing-sm);
+  border-radius: var(--yd-radius-md);
+  cursor: pointer;
+  transition: background var(--yd-transition-fast);
+}
+
+.yd-layout-header__user > * {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* 嵌套的子组件也要居中 - 通过CSS变量控制尺寸 */
+.yd-layout-header__user .yd-avatar {
+  --yd-avatar-size: 28px;
+}
+
+.yd-layout-header__user:hover {
+  background: var(--yd-color-muted);
+}
+
+.yd-layout-header__username {
+  display: flex;
+  align-items: center;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 暗色主题 */
+.yd-layout-header--dark .yd-layout-header__action-btn {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.yd-layout-header--dark .yd-layout-header__action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--yd-text-inverse);
+}
+
+.yd-layout-header--dark .yd-layout-header__username {
+  color: var(--yd-text-inverse);
+}

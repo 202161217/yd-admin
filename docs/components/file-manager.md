@@ -1,0 +1,33 @@
+# YdFileManager / YdFolder
+
+文件管理器：左侧文件树（可折叠）+ 右侧卡片网格，悬停浮出下载 / 重命名 / 删除操作。
+
+## 用法
+
+```vue
+<YdFileManager :data="files" @download="onDownload" @rename="onRename" @remove="onRemove" />
+```
+
+```ts
+import type { FileItem } from "yd-admin";
+
+const files: FileItem[] = [
+  {
+    id: "f1",
+    name: "src",
+    type: "folder",
+    children: [{ id: "f1-1", name: "index.ts", type: "file", size: 120 }],
+  },
+];
+```
+
+## Props
+
+| 属性  | 类型         | 说明       |
+| ----- | ------------ | ---------- |
+| data  | `FileItem[]` | 文件树数据 |
+| title | `string`     | 标题       |
+
+## Events
+
+`select` / `download` / `rename` / `remove`，均携带 `FileItem`。

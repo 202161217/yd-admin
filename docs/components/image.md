@@ -1,0 +1,56 @@
+# Image 图片
+
+<script setup>
+import YdImage from '../../src/components/data-display/image/image.vue'
+</script>
+
+用于展示图片的组件。
+
+## 基本用法
+
+:::demo
+
+<div style="width: 200px;">
+  <YdImage src="https://picsum.photos/200" alt="示例图片" />
+</div>
+:::
+
+## 填充模式
+
+:::demo
+
+<div style="display: flex; gap: 16px;">
+  <div style="width: 100px; height: 100px; border: 1px solid #ddd;">
+    <YdImage src="https://picsum.photos/200" fit="cover" style="width: 100%; height: 100%;" />
+  </div>
+  <div style="width: 100px; height: 100px; border: 1px solid #ddd;">
+    <YdImage src="https://picsum.photos/200" fit="contain" style="width: 100%; height: 100%;" />
+  </div>
+</div>
+:::
+
+## 加载失败
+
+:::demo
+
+<div style="width: 200px;">
+  <YdImage src="/nonexistent.jpg" alt="加载失败" />
+</div>
+:::
+
+## 属性
+
+| 属性名  | 类型                                       | 默认值   | 说明       |
+| ------- | ------------------------------------------ | -------- | ---------- |
+| src     | `string`                                   | -        | 图片地址   |
+| alt     | `string`                                   | -        | 图片描述   |
+| fit     | `'fill' \| 'contain' \| 'cover' \| 'none'` | `'fill'` | 填充模式   |
+| lazy    | `boolean`                                  | `false`  | 是否懒加载 |
+| preview | `boolean`                                  | `false`  | 是否可预览 |
+
+## 事件
+
+| 事件名 | 参数 | 说明     |
+| ------ | ---- | -------- |
+| load   | -    | 加载成功 |
+| error  | -    | 加载失败 |

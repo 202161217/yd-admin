@@ -1,0 +1,159 @@
+.yd-chart-tree {
+  position: relative;
+}
+
+.yd-chart-tree__node {
+  cursor: pointer;
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease;
+  animation: yd-chart-enter 0.4s ease-out both;
+  animation-delay: calc(var(--i) * 30ms);
+}
+
+.yd-chart-tree__node--highlighted {
+  filter: brightness(1.1);
+}
+
+.yd-chart-tree__node--dimmed {
+  opacity: 0.4 !important;
+}
+
+.yd-chart-tree__node--drillable {
+  cursor: pointer;
+}
+
+.yd-chart-tree__node--drillable:hover {
+  opacity: 0.8;
+  filter: brightness(1.1);
+}
+
+.yd-chart-tree__node:hover {
+  opacity: 0.8;
+  filter: brightness(1.1);
+}
+
+@keyframes yd-chart-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Drill-down transition */
+.yd-chart-tree-drill-enter-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.yd-chart-tree-drill-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.yd-chart-tree-drill-enter-from {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.yd-chart-tree-drill-leave-to {
+  opacity: 0;
+  transform: scale(1.05);
+}
+
+/* Breadcrumb */
+.yd-chart-tree__breadcrumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  z-index: 5;
+  background: var(--yd-surface-elevated, #ffffff);
+  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 4px 4px 0 0;
+  color: var(--yd-color-fg-muted, #6b7280);
+}
+
+.yd-chart-tree__breadcrumb-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--yd-color-fg-muted, #6b7280);
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 1;
+  padding: 0;
+  margin-right: 4px;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.yd-chart-tree__breadcrumb-back:hover {
+  background: var(--yd-color-bg-muted, #f9fafb);
+  color: var(--yd-color-fg, #111827);
+}
+
+.yd-chart-tree__breadcrumb-item {
+  cursor: pointer;
+  color: var(--yd-color-primary, #3b82f6);
+  transition: color 150ms ease;
+}
+
+.yd-chart-tree__breadcrumb-item:hover {
+  color: var(--yd-color-primary-hover, #2563eb);
+  text-decoration: underline;
+}
+
+.yd-chart-tree__breadcrumb-current {
+  color: var(--yd-color-fg, #111827);
+  font-weight: 600;
+}
+
+.yd-chart-tree__breadcrumb-sep {
+  color: var(--yd-color-fg-subtle, #9ca3af);
+  margin: 0 2px;
+}
+
+.yd-chart-tree__tooltip {
+  position: absolute;
+  z-index: 10;
+  min-width: 120px;
+  padding: 8px 12px;
+  background: var(--yd-surface-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.yd-chart-tree__tooltip-title {
+  font-weight: 600;
+  color: var(--yd-color-fg, #111827);
+  margin-bottom: 4px;
+}
+
+.yd-chart-tree__tooltip-value {
+  color: var(--yd-color-fg-muted, #374151);
+  font-size: 14px;
+}

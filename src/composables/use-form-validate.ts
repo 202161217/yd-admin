@@ -1,0 +1,159 @@
+import { isRef, ref, reactive, type Ref } from "vue";
+import AsyncValidator from "async-validator";
+import type {
+  FormRules,
+  ValidateError,
+  ValidateResult,
+  FormItemInstance,
+} from "../components/form/types.js";
+
+/**
+ * AsyncValidator 实例类型
+ */
+type ValidatorInstance = new (descriptor: Record<string, unknown>) => {
+  validate: (data: Record<string, unknown>, options?: Record<string, unknown>) => Promise<void>;
+};
+
+/**
+ * 获取 AsyncValidator 构造函数
+ * 处理 ES Module default export 和 CommonJS 两种导出方式
+ */
+function getAsyncValidatorSchema(): ValidatorInstance {
+  // 检查是否为 ES Module 对象 (包含 default 属性的对象)
+  if (
+    typeof AsyncValidator === "object" &&
+    AsyncValidator !== null &&
+    "default" in AsyncValidator
+  ) {
+    return (AsyncValidator as unknown as { default: ValidatorInstance }).default;
+  }
+  // CommonJS 直接导出
+  return AsyncValidator as unknown as ValidatorInstance;
+}
+
+const Schema = getAsyncValidatorSchema();
+
+/**
+ * 表单校验 composable
+ */
+export function useFormValidate(
+  rules: Ref<FormRules> | FormRules,
+  model: Ref<Record<string, unknown>> | Record<string, unknown>,
+): {
+  errors: Record<string, ValidateError[]>;
+  items: Ref<FormItemInstance[]>;
+  validate: () => Promise<ValidateResult>;
+  validateField: (prop: string) => Promise<ValidateError | null>;
+  resetFields: () => void;
+  clearValidate: (fields?: string[]) => void;
+  registerItem: (item: FormItemInstance) => void;
+  unregisterItem: (item: FormItemInstance) => void;
+} {
+  const errors = reactive<Record<string, ValidateError[]>>({});
+  const items = ref<FormItemInstance[]>([]);
+
+  /**
+   * 校验单个字段
+   */
+  async function validateField(prop: string): Promise<ValidateError | null> {
+    const rulesObj = isRef(rules) ? rules.value : rules;
+    const rulesForField = (rulesObj as Record<string, unknown>)[prop];
+    if (!rulesForField) return null;
+
+    const modelObj = isRef(model) ? model.value : model;
+    const value = (modelObj as Record<string, unknown>)[prop];
+    const descriptor = { [prop]: rulesForField };
+    const validator = new Schema(descriptor);
+
+    try {
+      await validator.validate({ [prop]: value });
+      // 验证通过时清除错误信息
+      errors[prop] = [];
+      return null;
+    } catch (err: unknown) {
+      const validationErrors = err as { errors: { message: string }[] };
+      const fieldErrors: ValidateError[] = validationErrors.errors.map((e) => ({
+        message: e.message,
+        field: prop,
+      }));
+      errors[prop] = fieldErrors;
+      return fieldErrors[0] ?? null;
+    }
+  }
+
+  /**
+   * 校验整个表单
+   */
+  async function validate(): Promise<ValidateResult> {
+    const allErrors: ValidateError[] = [];
+    const validationPromises = items.value.map((item) => item.validate(item.modelValue));
+
+    const results = await Promise.allSettled(validationPromises);
+
+    for (const result of results) {
+      if (result.status === "fulfilled" && result.value) {
+        allErrors.push(result.value);
+      }
+    }
+
+    return {
+      valid: allErrors.length === 0,
+      errors: allErrors,
+    };
+  }
+
+  /**
+   * 重置所有字段
+   */
+  function resetFields(): void {
+    items.value.forEach((item) => item.resetField());
+  }
+
+  /**
+   * 清除校验错误
+   */
+  function clearValidate(fields?: string[]): void {
+    if (fields) {
+      for (const field of fields) {
+        errors[field] = [];
+        const item = items.value.find((i) => i.prop === field);
+        item?.clearValidate();
+      }
+    } else {
+      for (const key in errors) {
+        errors[key] = [];
+      }
+      items.value.forEach((item) => item.clearValidate());
+    }
+  }
+
+  /**
+   * 注册表单项
+   */
+  function registerItem(item: FormItemInstance): void {
+    if (!items.value.includes(item)) {
+      items.value.push(item);
+    }
+  }
+
+  /**
+   * 注销表单项
+   */
+  function unregisterItem(item: FormItemInstance): void {
+    const index = items.value.indexOf(item);
+    if (index > -1) {
+      items.value.splice(index, 1);
+    }
+  }
+
+  return {
+    errors,
+    items,
+    validate,
+    validateField,
+    resetFields,
+    clearValidate,
+    registerItem,
+    unregisterItem,
+  };
+}

@@ -1,0 +1,57 @@
+.yd-mermaid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yd-mermaid__bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.yd-mermaid__src-btn {
+  border: none;
+  background: transparent;
+  color: var(--yd-color-primary, #6366f1);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.yd-mermaid__skeleton {
+  height: 200px;
+  border-radius: var(--yd-radius-lg, 12px);
+  background: linear-gradient(
+    100deg,
+    var(--yd-color-bg-elevated, #f1f5f9) 30%,
+    var(--yd-color-muted, #e2e8f0) 50%,
+    var(--yd-color-bg-elevated, #f1f5f9) 70%
+  );
+  background-size: 200% 100%;
+  animation: yd-mermaid-shimmer var(--yd-duration-pulse) infinite;
+}
+
+.yd-mermaid__svg {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+}
+
+.yd-mermaid__error-msg {
+  color: var(--yd-color-error, #ef4444);
+  font-size: 13px;
+}
+
+@keyframes yd-mermaid-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-mermaid__skeleton {
+    animation: none;
+  }
+}

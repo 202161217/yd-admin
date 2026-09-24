@@ -1,0 +1,35 @@
+{
+  "rules": {
+    "no-unused-vars": "warn",
+    "no-console": "warn",
+    "typescript": {
+      "no-explicit-any": "error",
+      "no-unnecessary-type-assertion": "warn",
+      "no-floating-promises": "warn",
+      "prefer-as-const": "error"
+    },
+    "vue": {
+      "no-multi-spaces": "warn",
+      "no-useless-v-bind": "error",
+      "no-mutating-props": "error",
+      "prefer-true-attribute-shorthand": "warn",
+      "require-toggle-inside-transition": "error",
+      "define-emits-declaration": "error",
+      "define-props-declaration": "error",
+      "no-undef-components": "error",
+      "no-unused-emit-declarations": "warn"
+    },
+    "import": {
+      "no-duplicates": "warn"
+    }
+  },
+  "ignore": [
+    "node_modules/**",
+    "dist/**",
+    "demo-dist/**",
+    "**/*.min.js",
+    ".vitepress/**",
+    ".sisyphus/**"
+  ],
+  "_naming_standard_note": "组件命名（Props/Events/Exposed Methods）的语义维度标准映射表见 CODING_STANDARDS.md 第 9 章。oxlint 仅能静态约束声明式写法（如强制 defineProps/defineEmits 声明），属性名/事件名的一致性需配合 tests/ 下的快照校验脚本与 Code Review 自查清单（9.7）落实。"
+}

@@ -1,0 +1,109 @@
+<script setup>
+import { ref } from 'vue'
+import YdForm from '../../src/components/form/form/form.vue'
+import YdFormItem from '../../src/components/form/form-item/form-item.vue'
+import YdInput from '../../src/components/base/input/input.vue'
+const formData = ref({ username: '', password: '' })
+</script>
+
+# Form 表单
+
+表单组件用于数据收集和校验。
+
+## 基本用法
+
+:::demo
+<YdForm :model="formData" label-width="80px">
+<YdFormItem label="用户名">
+<YdInput v-model="formData.username" />
+</YdFormItem>
+<YdFormItem label="密码">
+<YdInput v-model="formData.password" type="password" />
+</YdFormItem>
+</YdForm>
+:::
+
+## 标签位置
+
+通过 `label-position` 属性可以设置标签的位置。
+
+:::demo
+<YdForm :model="formData" label-position="left" label-width="80px">
+<YdFormItem label="用户名">
+<YdInput v-model="formData.username" />
+</YdFormItem>
+<YdFormItem label="密码">
+<YdInput v-model="formData.password" type="password" />
+</YdFormItem>
+</YdForm>
+:::
+
+## 标签对齐
+
+通过 `label-align` 属性可以设置标签的对齐方式。
+
+:::demo
+<YdForm :model="formData" label-position="left" label-width="80px" label-align="center">
+<YdFormItem label="用户名">
+<YdInput v-model="formData.username" />
+</YdFormItem>
+<YdFormItem label="密码">
+<YdInput v-model="formData.password" type="password" />
+</YdFormItem>
+</YdForm>
+:::
+
+## 标签冒号
+
+通过 `label-colon` 属性可以显示标签冒号。
+
+:::demo
+<YdForm :model="formData" label-position="left" label-width="80px" label-colon>
+<YdFormItem label="用户名">
+<YdInput v-model="formData.username" />
+</YdFormItem>
+<YdFormItem label="密码">
+<YdInput v-model="formData.password" type="password" />
+</YdFormItem>
+</YdForm>
+:::
+
+## 尺寸
+
+通过 `size` 属性可以设置表单尺寸。表单尺寸会自动向下传递给所有子组件（如 Input、Select、Checkbox 等），子组件无需单独设置 `size`。
+
+:::demo
+<YdForm :model="formData" label-position="left" label-width="80px" size="large">
+<YdFormItem label="用户名">
+<YdInput v-model="formData.username" />
+</YdFormItem>
+<YdFormItem label="密码">
+<YdInput v-model="formData.password" type="password" />
+</YdFormItem>
+</YdForm>
+:::
+
+## 尺寸传递机制
+
+Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所有支持尺寸的子组件。优先级规则：
+
+1. **子组件自身的 `size` prop** — 最高优先级，可覆盖 Form 级尺寸
+2. **Form 的 `size` prop** — 中间优先级
+3. **ConfigProvider 的 `size` 配置** — 最低优先级（全局默认值）
+
+支持自动尺寸传递的组件包括：Input、InputNumber、Textarea、Select、Checkbox、CheckboxGroup、Radio、RadioGroup、Switch、DatePicker、DateRangePicker、TimePicker、Cascader、TreeSelect、ColorPicker、Transfer、Slider、Rate、Button、ButtonGroup、PinInput、Suggestion、Tag、PromptInput、ModelSelector。
+
+## 属性
+
+| 属性名                | 类型      | 默认值     | 说明                                     |
+| --------------------- | --------- | ---------- | ---------------------------------------- |
+| model                 | `object`  | -          | 表单数据                                 |
+| rules                 | `object`  | -          | 校验规则                                 |
+| layout                | `string`  | `vertical` | 布局方式：horizontal / vertical / inline |
+| label-width           | `string`  | `100px`    | 标签宽度                                 |
+| label-position        | `string`  | `top`      | 标签位置：left / right / top             |
+| label-align           | `string`  | `right`    | 标签对齐：left / center / right          |
+| label-colon           | `boolean` | `false`    | 是否显示标签冒号                         |
+| disabled              | `boolean` | `false`    | 是否禁用                                 |
+| size                  | `string`  | `medium`   | 尺寸：mini / small / medium / large      |
+| scroll-to-first-error | `boolean` | `false`    | 是否滚动到第一个错误                     |

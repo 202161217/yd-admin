@@ -1,0 +1,254 @@
+.yd-reasoning {
+  position: relative;
+}
+
+.yd-reasoning__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-md);
+  width: 100%;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background-color: var(--yd-color-bg-tertiary);
+  border: none;
+  border-radius: var(--yd-radius-lg);
+  cursor: pointer;
+  transition: background-color var(--yd-motion-duration-fast);
+}
+
+.yd-reasoning__trigger:hover {
+  background-color: var(--yd-color-bg-quaternary);
+}
+
+.yd-reasoning__trigger:focus-visible,
+.yd-reasoning__header:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-reasoning__icon {
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-reasoning--streaming .yd-reasoning__icon {
+  color: var(--yd-ai-accent, var(--yd-color-primary));
+  animation: yd-spin var(--yd-ai-spin-duration) linear infinite;
+}
+
+@keyframes yd-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.yd-reasoning__trigger-text {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text-secondary);
+  font-style: italic;
+}
+
+.yd-reasoning__trigger-badge {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  background-color: var(--yd-ai-status-running-bg, var(--yd-color-primary-alpha-10));
+  border-radius: var(--yd-radius-base);
+  font-size: var(--yd-font-size-xs);
+  font-weight: 500;
+  color: var(--yd-ai-accent, var(--yd-color-primary));
+}
+
+.yd-reasoning__duration {
+  margin-left: auto;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-reasoning__header {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-md);
+  width: 100%;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background-color: var(--yd-color-bg-tertiary);
+  border: none;
+  border-radius: var(--yd-radius-lg) var(--yd-radius-lg) 0 0;
+  cursor: pointer;
+  transition: background-color var(--yd-motion-duration-fast);
+}
+
+.yd-reasoning__header:hover {
+  background-color: var(--yd-color-bg-quaternary);
+}
+
+.yd-reasoning__label {
+  flex: 1;
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+}
+
+.yd-reasoning__collapse-icon {
+  color: var(--yd-color-text-secondary);
+  transition: transform var(--yd-motion-duration-standard);
+}
+
+.yd-reasoning__streaming-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  background-color: var(--yd-ai-status-running-bg, var(--yd-color-primary-alpha-10));
+  border-radius: var(--yd-radius-base);
+  margin: 0 var(--yd-spacing-base) var(--yd-spacing-sm);
+}
+
+.yd-reasoning__streaming-dot {
+  width: 6px;
+  height: 6px;
+  background-color: var(--yd-ai-accent, var(--yd-color-primary));
+  border-radius: 50%;
+  animation: yd-dot-pulse var(--yd-duration-pulse) infinite ease-in-out;
+}
+
+.yd-reasoning__streaming-dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.yd-reasoning__streaming-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes yd-dot-pulse {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+}
+
+.yd-reasoning__text {
+  padding: var(--yd-spacing-base);
+  background-color: var(--yd-color-bg-secondary);
+  border-radius: 0 var(--yd-radius-lg) var(--yd-radius-lg) var(--yd-radius-lg);
+  font-size: var(--yd-font-size-sm);
+  line-height: 1.6;
+  color: var(--yd-color-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Markdown 渲染模式：由 markdown 组件自带排版，不强制 pre-wrap */
+.yd-reasoning__text--markdown {
+  white-space: normal;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-base);
+}
+
+.yd-reasoning__text--markdown .yd-markdown {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.yd-reasoning__text--markdown .yd-markdown__content {
+  padding: 0;
+}
+
+.yd-reasoning__text--markdown .yd-streaming-markdown__content p,
+.yd-reasoning__text--markdown .yd-markdown__content p {
+  margin: 0 0 var(--yd-spacing-xs);
+}
+
+.yd-reasoning__text--markdown .yd-streaming-markdown__content p:last-child,
+.yd-reasoning__text--markdown .yd-markdown__content p:last-child {
+  margin-bottom: 0;
+}
+
+.yd-reasoning__inline-duration {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-base) 0;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-reasoning--streaming .yd-reasoning__text {
+  position: relative;
+}
+
+/* Animation：折叠走全局 .yd-expand-* 过渡（styles/tokens/animation.css，R9） */
+
+/* Size variants */
+.yd-reasoning--mini .yd-reasoning__trigger,
+.yd-reasoning--mini .yd-reasoning__header {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+}
+
+.yd-reasoning--mini .yd-reasoning__text {
+  padding: var(--yd-spacing-md);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-reasoning--small .yd-reasoning__trigger,
+.yd-reasoning--small .yd-reasoning__header {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+}
+
+.yd-reasoning--small .yd-reasoning__text {
+  padding: var(--yd-spacing-base);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-reasoning--large .yd-reasoning__trigger,
+.yd-reasoning--large .yd-reasoning__header {
+  padding: var(--yd-spacing-md) var(--yd-spacing-base);
+}
+
+.yd-reasoning--large .yd-reasoning__text {
+  padding: var(--yd-spacing-base);
+  font-size: var(--yd-font-size-sm);
+}
+
+/* 尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-reasoning--streaming .yd-reasoning__icon,
+  .yd-reasoning__streaming-dot {
+    animation: none;
+  }
+}
+
+/* 流式推理：渐变脉冲描边 + 呼吸辉光（对标 Claude/Cursor） */
+.yd-reasoning--streaming .yd-reasoning__trigger {
+  border: 1px solid transparent;
+  background-image:
+    linear-gradient(var(--yd-color-bg-tertiary), var(--yd-color-bg-tertiary)),
+    linear-gradient(90deg, var(--yd-color-primary), var(--yd-ai-accent-soft, #a78bfa));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  animation: yd-reasoning-breath var(--yd-ai-breathing-duration) ease-in-out infinite;
+}
+
+@keyframes yd-reasoning-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-reasoning--streaming .yd-reasoning__trigger {
+    animation: none;
+  }
+}

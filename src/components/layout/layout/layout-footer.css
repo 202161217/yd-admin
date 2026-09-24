@@ -1,0 +1,9 @@
+.yd-layout-footer {
+  flex-shrink: 0;
+  padding: 0 var(--yd-spacing-lg);
+  background: var(--yd-color-bg);
+  color: var(--yd-color-muted-fg);
+  font-size: var(--yd-font-size-sm);
+  text-align: center;
+  border-top: 1px solid var(--yd-border-default);
+}

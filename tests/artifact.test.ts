@@ -1,0 +1,140 @@
+/**
+ * YdArtifactsPanel / YdArtifact 表征测试。
+ */
+import { expect, test, describe } from "vite-plus/test";
+import { mount } from "@vue/test-utils";
+import { YdArtifactsPanel, YdArtifact } from "../src/components/data-display/artifact/index";
+import type { ArtifactItem } from "../src/components/data-display/artifact/types";
+
+const sample: ArtifactItem[] = [
+  {
+    id: "a1",
+    title: "App.vue",
+    type: "code",
+    language: "vue",
+    content: "<template><div>hi</div></template>",
+  },
+  {
+    id: "m1",
+    title: "README",
+    type: "markdown",
+    content: "# Hello",
+  },
+  {
+    id: "h1",
+    title: "Page",
+    type: "html",
+    content: "<h1>preview</h1>",
+  },
+];
+
+describe("YdArtifactsPanel", () => {
+  test("renders a tab per artifact and activates first by default", () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: sample } });
+    const tabs = wrapper.findAll(".yd-artifacts-panel__tab");
+    expect(tabs).toHaveLength(3);
+    expect(wrapper.find(".yd-artifact").exists()).toBe(true);
+  });
+
+  test("emits update:modelValue when switching tab", async () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: sample } });
+    const tabs = wrapper.findAll(".yd-artifacts-panel__tab");
+    await tabs[1].trigger("click");
+    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual(["m1"]);
+  });
+
+  test("renders html artifact inside sandboxed iframe", () => {
+    const wrapper = mount(YdArtifactsPanel, {
+      props: { artifacts: sample, modelValue: "h1" },
+    });
+    const iframe = wrapper.find("iframe.yd-artifact__sandbox");
+    expect(iframe.exists()).toBe(true);
+    expect(iframe.attributes("sandbox")).toContain("allow-scripts");
+  });
+
+  test("emits update:artifacts when code is edited", async () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: sample, split: true } });
+    const editor = wrapper.find("textarea.yd-artifact__editor");
+    expect(editor.exists()).toBe(true);
+    await editor.setValue("updated code");
+    expect(wrapper.emitted("update:artifacts")).toBeTruthy();
+  });
+
+  test("diff button hidden when artifact has no versions", () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: sample } });
+    expect(wrapper.find(".yd-artifacts-panel__diff").exists()).toBe(false);
+  });
+});
+
+describe("YdArtifactsPanel — version diff", () => {
+  const versioned: ArtifactItem[] = [
+    {
+      id: "v1",
+      title: "App.vue",
+      type: "code",
+      language: "vue",
+      content: "final",
+      versions: ["const a = 1;", "const a = 1;\nconst b = 2;"],
+    },
+  ];
+
+  test("toggling diff button renders diff view with summary", async () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: versioned } });
+    const diffBtn = wrapper
+      .findAll(".yd-artifacts-panel__btn")
+      .find((b) => b.attributes("title") === "对比");
+    expect(diffBtn).toBeTruthy();
+    await diffBtn!.trigger("click");
+    expect(wrapper.find(".yd-artifacts-panel__diff").exists()).toBe(true);
+    expect(wrapper.find(".yd-artifacts-panel__diff-summary").exists()).toBe(true);
+    // 第二版比第一版多一行 const b = 2;
+    expect(wrapper.find(".yd-artifacts-panel__diff-added").text()).toContain("+1");
+    expect(wrapper.find(".yd-artifacts-panel__diff-removed").text()).toContain("-0");
+  });
+
+  test("diff view contains add/equal line markers", async () => {
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: versioned } });
+    const diffBtn = wrapper
+      .findAll(".yd-artifacts-panel__btn")
+      .find((b) => b.attributes("title") === "对比");
+    await diffBtn!.trigger("click");
+    const lines = wrapper.findAll(".yd-artifacts-panel__diff-line");
+    expect(lines.length).toBeGreaterThan(0);
+    expect(wrapper.find(".yd-artifacts-panel__diff-line--add").exists()).toBe(true);
+  });
+
+  test("switching tab resets diff view", async () => {
+    const wrapper = mount(YdArtifactsPanel, {
+      props: {
+        artifacts: [...versioned, { id: "plain", title: "Plain", type: "markdown", content: "x" }],
+      },
+    });
+    const diffBtn = wrapper
+      .findAll(".yd-artifacts-panel__btn")
+      .find((b) => b.attributes("title") === "对比");
+    await diffBtn!.trigger("click");
+    expect(wrapper.find(".yd-artifacts-panel__diff").exists()).toBe(true);
+    await wrapper.findAll(".yd-artifacts-panel__tab")[1]!.trigger("click");
+    expect(wrapper.find(".yd-artifacts-panel__diff").exists()).toBe(false);
+  });
+});
+
+describe("YdArtifact — markdown preview", () => {
+  // R1.1 回归：content 须以 modelValue 传给 YdMarkdown，否则 markdown 预览恒空
+  test("passes artifact content to YdMarkdown via modelValue", () => {
+    const wrapper = mount(YdArtifact, {
+      props: {
+        artifact: { id: "m1", title: "README", type: "markdown", content: "# Hello" },
+      },
+      global: {
+        stubs: {
+          YdMarkdown: {
+            props: ["modelValue"],
+            template: "<div class='md-stub'>{{ modelValue }}</div>",
+          },
+        },
+      },
+    });
+    expect(wrapper.find(".md-stub").text()).toContain("# Hello");
+  });
+});

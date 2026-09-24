@@ -1,0 +1,95 @@
+.yd-layout {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: var(--yd-color-bg);
+  color: var(--yd-color-fg);
+}
+
+.yd-layout--light {
+  --yd-layout-sidebar-bg: var(--yd-surface-default);
+  --yd-layout-sidebar-border: var(--yd-color-border);
+  --yd-layout-header-bg: var(--yd-surface-default);
+  --yd-layout-header-border: var(--yd-color-border);
+}
+
+.yd-layout--dark {
+  --yd-layout-sidebar-bg: var(--yd-color-neutral-900);
+  --yd-layout-sidebar-border: var(--yd-color-neutral-700);
+  --yd-layout-header-bg: var(--yd-color-neutral-900);
+  --yd-layout-header-border: var(--yd-color-neutral-700);
+}
+
+/* 侧边栏在右侧 */
+.yd-layout--direction-right {
+  flex-direction: row-reverse;
+}
+
+.yd-layout__main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  height: 100%;
+  transition:
+    margin-left var(--yd-transition-base),
+    margin-right var(--yd-transition-base);
+}
+
+/* 移动端遮罩层 */
+.yd-layout__mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 999;
+  background: var(--yd-overlay-medium);
+}
+
+/* Fullscreen mode - hide sidebar, header and tabs, content takes full viewport */
+.yd-layout--fullscreen {
+  overflow: hidden;
+}
+
+/* 全屏时禁止 body 滚动 */
+body:has(.yd-layout--fullscreen) {
+  overflow: hidden !important;
+}
+
+.yd-layout--fullscreen .yd-layout__sidebar {
+  display: none !important;
+}
+
+.yd-layout--fullscreen .yd-layout-header {
+  display: none !important;
+}
+
+.yd-layout--fullscreen .yd-tabs {
+  display: none !important;
+}
+
+.yd-layout--fullscreen .yd-layout__main {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 1000;
+  background: var(--yd-color-bg);
+  overflow: hidden;
+  transition: all 300ms ease;
+}
+
+/* 全屏模式下内容区填满主容器 */
+.yd-layout--fullscreen .yd-layout-content {
+  height: 100%;
+  overflow: auto;
+}

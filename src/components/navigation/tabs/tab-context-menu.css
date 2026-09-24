@@ -1,0 +1,19 @@
+.yd-tabs__context-menu {
+  min-width: 140px;
+  padding: var(--yd-spacing-xs);
+  background: var(--yd-surface-elevated);
+  border: 1px solid var(--yd-border-default);
+  border-radius: var(--yd-radius-md);
+  box-shadow: var(--yd-shadow-lg);
+}
+.yd-tabs__ctx-item {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  transition: background var(--yd-transition-fast);
+  border-radius: var(--yd-radius-sm);
+}
+.yd-tabs__ctx-item:hover {
+  background: var(--yd-color-muted);
+}

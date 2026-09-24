@@ -1,0 +1,165 @@
+.yd-code-block {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--yd-code-bg);
+  border-radius: var(--yd-radius-lg);
+}
+
+.yd-code-block__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background-color: var(--yd-code-header-bg);
+  border-bottom: 1px solid var(--yd-code-border);
+}
+
+.yd-code-block__language {
+  padding: 2px 8px;
+  background-color: var(--yd-code-lang-bg);
+  border-radius: 4px;
+  font-size: var(--yd-font-size-xs);
+  font-weight: 500;
+  color: var(--yd-code-muted);
+  text-transform: uppercase;
+}
+
+.yd-code-block__filename {
+  flex: 1;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-code-fg);
+}
+
+.yd-code-block__copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background-color: transparent;
+  border: 1px solid var(--yd-code-lang-bg);
+  border-radius: 4px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-code-muted);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast);
+}
+
+.yd-code-block__copy:hover {
+  background-color: var(--yd-code-lang-bg);
+  color: var(--yd-code-fg);
+}
+
+.yd-code-block__pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.yd-code-block__body {
+  display: flex;
+}
+
+.yd-code-block__lines {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--yd-code-border);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.yd-code-block__line-number {
+  display: block;
+  text-align: right;
+  padding-right: 12px;
+  font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+  font-size: var(--yd-font-size-xs);
+  line-height: 1.6;
+  color: var(--yd-code-muted);
+}
+
+.yd-code-block__pre {
+  padding-left: 12px;
+}
+
+.yd-code-block__code {
+  font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+  font-size: var(--yd-font-size-sm);
+  line-height: 1.6;
+  color: var(--yd-code-fg);
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* Size variants */
+.yd-code-block--mini .yd-code-block__code {
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-code-block--small .yd-code-block__code {
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-code-block--large .yd-code-block__code {
+  font-size: var(--yd-font-size-sm);
+}
+
+/* 新增：操作按钮 / 折叠 / 全屏（IDE 对标） */
+.yd-code-block__spacer {
+  flex: 1;
+}
+
+.yd-code-block__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yd-code-block__action {
+  padding: 4px 10px;
+  background-color: transparent;
+  border: 1px solid var(--yd-code-lang-bg);
+  border-radius: 4px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-code-muted);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast);
+}
+
+.yd-code-block__action:hover {
+  background-color: var(--yd-code-lang-bg);
+  color: var(--yd-code-fg);
+}
+
+.yd-code-block__body--collapsed {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.yd-code-block--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  border-radius: 0;
+}
+
+.yd-code-block--fullscreen .yd-code-block__pre {
+  height: calc(100vh - 45px);
+  overflow: auto;
+}
+
+/* default slot 源容器：仅取文本不进视觉层 */
+.yd-code-block__source {
+  display: none;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-code-block,
+  .yd-code-block * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

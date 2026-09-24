@@ -1,0 +1,33 @@
+/**
+ * Design Tokens - Legacy Aliases
+ * 设计令牌 - 旧版兼容别名
+ * ============================================================
+ * 兼容旧组件使用的变量名。新组件应使用语义层变量。
+ */
+
+:root {
+  --yd-bg-color: var(--yd-color-bg);
+  --yd-bg-hover: var(--yd-color-muted);
+  --yd-bg-secondary: var(--yd-color-bg-elevated);
+  --yd-bg-tertiary: var(--yd-color-bg-overlay);
+  --yd-color-bg-primary: var(--yd-color-primary-500);
+  --yd-color-bg-quaternary: var(--yd-color-muted);
+  --yd-color-bg-secondary: var(--yd-color-bg-elevated);
+  --yd-color-bg-tertiary: var(--yd-color-bg-overlay);
+  --yd-text-color: var(--yd-color-fg);
+  --yd-text-color-secondary: var(--yd-color-fg-muted);
+  --yd-color-text-primary: var(--yd-color-fg);
+  --yd-color-text-secondary: var(--yd-color-fg-muted);
+  --yd-color-text-tertiary: var(--yd-color-fg-subtle);
+  --yd-color-text-placeholder: var(--yd-color-fg-subtle);
+  --yd-border-color: var(--yd-color-border);
+  --yd-border-light: var(--yd-color-border-muted);
+  --yd-primary-color: var(--yd-color-primary-500);
+  --yd-color-primary-hover: var(--yd-color-primary-600);
+  --yd-color-primary-alpha-10: rgba(59, 130, 246, 0.1);
+  --yd-color-primary-alpha-15: rgba(59, 130, 246, 0.15);
+  --yd-color-primary-alpha-20: rgba(59, 130, 246, 0.2);
+  --yd-color-primary-alpha-30: rgba(59, 130, 246, 0.3);
+  --yd-color-primary-alpha-50: rgba(59, 130, 246, 0.5);
+  --yd-color-muted-hover: var(--yd-color-neutral-200);
+}

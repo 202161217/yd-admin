@@ -1,0 +1,72 @@
+.yd-progress {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+.yd-progress--line {
+  width: 100%;
+  flex-direction: column;
+}
+.yd-progress__rail {
+  position: absolute;
+  inset: 0;
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-full);
+}
+.yd-progress__track {
+  position: relative;
+  border-radius: var(--yd-radius-full);
+  transition: all var(--yd-transition-base);
+  overflow: hidden;
+}
+.yd-progress--line .yd-progress__track {
+  height: 8px;
+}
+.yd-progress--line.yd-progress--small .yd-progress__track {
+  height: 6px;
+}
+.yd-progress--line.yd-progress--large .yd-progress__track {
+  height: 10px;
+}
+.yd-progress__text {
+  position: absolute;
+  right: 0;
+  top: -20px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  white-space: nowrap;
+}
+
+.yd-progress--circle,
+.yd-progress--dashboard {
+  flex-direction: column;
+  align-items: center;
+}
+.yd-progress__circle-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.yd-progress__svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.yd-progress__svg .yd-progress__rail {
+  position: static;
+  inset: auto;
+  stroke: var(--yd-color-muted);
+}
+.yd-progress__svg .yd-progress__track {
+  transition: stroke-dashoffset var(--yd-transition-slow);
+}
+.yd-progress__circle-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: var(--yd-font-size-lg);
+  font-weight: var(--yd-font-weight-semibold);
+  color: var(--yd-color-fg);
+  text-align: center;
+}

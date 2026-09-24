@@ -1,0 +1,31 @@
+/**
+ * YdFeedbackButtons
+ *
+ * R11-2：按钮本体样式（含各档尺寸/圆角/hover/active/focus）已收敛到内部共享基件
+ * `YdAiActionButton`，反馈浮层收敛到 `YdAiFeedbackPanel`。此处只保留容器与分隔线。
+ */
+
+.yd-feedback-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  /* 反馈浮层（YdAiFeedbackPanel）以此为定位祖先 */
+  position: relative;
+}
+
+.yd-feedback-buttons__divider {
+  width: 1px;
+  height: 16px;
+  background-color: var(--yd-color-border);
+  margin: 0 var(--yd-spacing-xs);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-feedback-buttons,
+  .yd-feedback-buttons * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

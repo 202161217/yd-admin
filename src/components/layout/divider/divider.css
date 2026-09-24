@@ -1,0 +1,46 @@
+.yd-divider {
+  display: flex;
+  margin: var(--yd-spacing-lg) 0;
+  border: 0;
+}
+.yd-divider--horizontal {
+  width: 100%;
+  align-items: center;
+}
+.yd-divider--horizontal .yd-divider__line {
+  flex: 1;
+  border-top: 1px solid var(--divider-color, var(--yd-color-border));
+}
+.yd-divider--dashed .yd-divider__line,
+.yd-divider--dashed.yd-divider--horizontal .yd-divider__line {
+  border-top-style: dashed;
+}
+.yd-divider--dotted .yd-divider__line,
+.yd-divider--dotted.yd-divider--horizontal .yd-divider__line {
+  border-top-style: dotted;
+}
+.yd-divider--left .yd-divider__line:first-child {
+  flex: 0 0 24px;
+}
+.yd-divider--right .yd-divider__line:last-child {
+  flex: 0 0 24px;
+}
+.yd-divider--vertical {
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin: 0 var(--yd-spacing-sm);
+  border-left: 1px solid var(--divider-color, var(--yd-color-border));
+}
+.yd-divider--vertical.yd-divider--dashed {
+  border-left-style: dashed;
+}
+.yd-divider--vertical.yd-divider--dotted {
+  border-left-style: dotted;
+}
+.yd-divider__content {
+  padding: 0 var(--yd-spacing-base);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+  white-space: nowrap;
+}

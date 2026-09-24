@@ -1,0 +1,81 @@
+.yd-model-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yd-model-selector__prefix {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yd-model-selector__prefix svg {
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-model-selector__model-icon {
+  font-size: var(--yd-font-size-sm);
+}
+
+.yd-model-selector__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background-color: var(--yd-color-bg-secondary);
+  border-radius: var(--yd-radius-lg);
+}
+
+.yd-model-selector__info-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yd-model-selector__info-name {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+}
+
+.yd-model-selector__info-desc {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-model-selector__info-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.yd-model-selector__info-tag {
+  padding: 2px 8px;
+  background-color: var(--yd-color-bg-tertiary);
+  border-radius: 4px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+}
+
+/* Animation（组件命名空间隔离，避免污染宿主） */
+.yd-model-fade-enter-active,
+.yd-model-fade-leave-active {
+  transition: opacity var(--yd-motion-duration-standard) ease;
+}
+
+.yd-model-fade-enter-from,
+.yd-model-fade-leave-to {
+  opacity: 0;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-model-selector,
+  .yd-model-selector * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

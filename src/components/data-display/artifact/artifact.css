@@ -1,0 +1,56 @@
+.yd-artifact {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  border-radius: var(--yd-radius-lg, 12px);
+  overflow: hidden;
+  background: var(--yd-color-bg-elevated, #fff);
+}
+
+.yd-artifact--split {
+  flex-direction: row;
+}
+
+.yd-artifact__code-wrap,
+.yd-artifact__md-wrap,
+.yd-artifact__html-wrap {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.yd-artifact--split .yd-artifact__code-wrap,
+.yd-artifact--split .yd-artifact__md-wrap,
+.yd-artifact--split .yd-artifact__html-wrap {
+  flex-direction: row;
+}
+
+.yd-artifact__editor {
+  flex: 1 1 50%;
+  min-width: 0;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 12px 14px;
+  font-family: var(--yd-font-family-code, monospace);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--yd-color-text, #1f2937);
+  background: var(--yd-color-bg-elevated, #f7f8fb);
+  border-right: 1px solid var(--yd-color-border, #e5e7eb);
+}
+
+.yd-artifact__code-wrap > .yd-code-block,
+.yd-artifact__md-wrap > .yd-markdown,
+.yd-artifact__html-wrap > .yd-artifact__sandbox {
+  flex: 1 1 50%;
+  min-width: 0;
+}
+
+.yd-artifact__sandbox {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}

@@ -1,0 +1,25 @@
+.yd-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+}
+.yd-icon__svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+/* Spin animation */
+.yd-icon[style*="animation"] .yd-icon__svg,
+.yd-icon__svg--spin {
+  animation: yd-icon-spin var(--yd-duration-pulse) linear infinite;
+}
+@keyframes yd-icon-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

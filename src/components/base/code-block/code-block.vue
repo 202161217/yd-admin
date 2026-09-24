@@ -1,0 +1,252 @@
+<template>
+  <div :class="classes">
+    <!-- Header -->
+    <div v-if="showHeader" :class="ns.e('header')">
+      <!-- Language badge -->
+      <span v-if="language" :class="ns.e('language')">{{ language }}</span>
+
+      <!-- Filename -->
+      <span v-if="filename" :class="ns.e('filename')">{{ filename }}</span>
+      <span v-else :class="ns.e('spacer')" />
+
+      <!-- 折叠 / Apply / Insert / 全屏（IDE 对标操作区） -->
+      <div v-if="collapsible || applyable || fullscreenable" :class="ns.e('actions')">
+        <button
+          v-if="collapsible"
+          type="button"
+          :class="ns.e('action')"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        >
+          {{ expanded ? t("codeBlock.collapse") : t("codeBlock.expand") }}
+        </button>
+        <button v-if="applyable" type="button" :class="ns.e('action')" @click="handleApply">
+          {{ t("codeBlock.apply") }}
+        </button>
+        <button v-if="applyable" type="button" :class="ns.e('action')" @click="handleInsert">
+          {{ t("codeBlock.insert") }}
+        </button>
+        <button
+          v-if="fullscreenable"
+          type="button"
+          :class="ns.e('action')"
+          :aria-pressed="fullscreen"
+          @click="toggleFullscreen"
+        >
+          {{ fullscreen ? t("codeBlock.exitFullscreen") : t("codeBlock.fullscreen") }}
+        </button>
+      </div>
+
+      <!-- Copy button -->
+      <button
+        v-if="copyable"
+        type="button"
+        :class="ns.e('copy')"
+        :aria-label="copied ? t('codeBlock.copied') : t('codeBlock.copy')"
+        @click="handleCopy"
+      >
+        <YdIcon v-if="!copied" name="copy" :size="16" />
+        <YdIcon v-else name="check" :size="16" />
+        <span>{{ copied ? t("codeBlock.copied") : t("codeBlock.copy") }}</span>
+      </button>
+    </div>
+
+    <!-- 默认 slot 源：内容同步进响应式 rawCode（模板不出图，仅取文本） -->
+    <span v-if="hasDefaultSlot" ref="slotRef" :class="ns.e('source')" hidden><slot /></span>
+
+    <!-- Code content with line numbers -->
+    <div :class="[ns.e('body'), collapsible && !expanded && 'yd-code-block__body--collapsed']">
+      <div v-if="showLineNumbers" :class="ns.e('lines')">
+        <span v-for="n in lineCount" :key="n" :class="ns.e('line-number')">{{ n }}</span>
+      </div>
+      <pre :class="ns.e('pre')"><code :class="codeClasses" v-html="highlightedCode" /></pre>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./code-block.css";
+import { ref, shallowRef, computed, onMounted, onUpdated, onUnmounted, useSlots } from "vue";
+import { logger } from "../../../utils/logger";
+import { cn, copyText } from "../../../utils";
+import { useConfig } from "../../../composables/use-config";
+import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
+import YdIcon from "../icon/icon.vue";
+import type { ComponentSize } from "../../../types";
+
+defineOptions({
+  name: "YdCodeBlock",
+});
+
+interface Props {
+  /** 代码语言 */
+  language?: string;
+  /** 文件名 */
+  filename?: string;
+  /** 是否可复制 */
+  copyable?: boolean;
+  /** 是否显示行号 */
+  showLineNumbers?: boolean;
+  /** 是否显示头部 */
+  showHeader?: boolean;
+  /** 是否启用语法高亮 */
+  highlight?: boolean;
+  /** 代码内容（也可以通过 slot 传入） */
+  code?: string;
+  /** 尺寸 */
+  size?: ComponentSize;
+  /** 超长代码可折叠（默认展开） */
+  collapsible?: boolean;
+  /** 显示 Apply / Insert 操作（IDE 对标） */
+  applyable?: boolean;
+  /** 显示全屏切换按钮（IDE 对标） */
+  fullscreenable?: boolean;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  copyable: true,
+  showLineNumbers: false,
+  showHeader: true,
+  highlight: true,
+  code: "",
+  collapsible: false,
+  applyable: false,
+  fullscreenable: false,
+});
+
+const emit = defineEmits<{
+  (e: "copy", code: string): void;
+  (e: "apply", code: string): void;
+  (e: "insert", code: string): void;
+}>();
+
+const ns = useNamespace("yd-code-block");
+const { size: configSize } = useConfig();
+const { t } = useI18nSafe();
+const copied = ref(false);
+const expanded = ref(true);
+const fullscreen = ref(false);
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
+const hljs = shallowRef<any>(null);
+
+const resolvedSize = computed(() => props.size ?? configSize.value);
+
+const classes = computed(() =>
+  cn(
+    "yd-code-block",
+    `yd-code-block--${resolvedSize.value}`,
+    fullscreen.value && "yd-code-block--fullscreen",
+  ),
+);
+
+const codeClasses = computed(() =>
+  cn("yd-code-block__code", props.language && `yd-code-block__code--${props.language}`),
+);
+
+// 响应式代码源：props.code 优先；default slot 文本经渲染后同步进 slotCode
+// （旧实现直接在 computed 里读 codeRef.textContent，非响应式、slot 变更不重渲）
+const slots = useSlots();
+const hasDefaultSlot = computed(() => !!slots.default);
+const slotRef = ref<HTMLElement>();
+const slotCode = ref("");
+
+function syncSlotCode() {
+  const raw = slotRef.value?.textContent ?? "";
+  // 模板写法首尾常带换行，代码语义只在行内缩进，裁首尾换行即可
+  const next = raw.replace(/^[\r\n]+/, "").replace(/[\r\n\s]*$/, "");
+  if (next !== slotCode.value) slotCode.value = next;
+}
+
+const rawCode = computed(() => props.code || slotCode.value);
+
+const lineCount = computed(() => {
+  return rawCode.value.split("\n").length;
+});
+
+const highlightedCode = computed(() => {
+  const engine = hljs.value;
+  if (!props.highlight || !engine || !props.language || !rawCode.value) {
+    return escapeHtml(rawCode.value);
+  }
+
+  try {
+    if (engine.getLanguage(props.language)) {
+      const result = engine.highlight(rawCode.value, { language: props.language });
+      return result.value;
+    }
+    return escapeHtml(rawCode.value);
+  } catch {
+    return escapeHtml(rawCode.value);
+  }
+});
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+async function handleCopy() {
+  const ok = await copyText(rawCode.value);
+  if (!ok) {
+    logger.create("code-block").error("Failed to copy: clipboard write rejected");
+    return;
+  }
+  copied.value = true;
+  emit("copy", rawCode.value);
+  if (copyTimer) clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copied.value = false;
+    copyTimer = null;
+  }, 2000);
+}
+
+function handleApply() {
+  emit("apply", rawCode.value);
+}
+
+function handleInsert() {
+  emit("insert", rawCode.value);
+}
+
+// 全屏：进入时挂 ESC 监听，退出/卸载即摘除
+function onEscKeydown(event: KeyboardEvent) {
+  if (event.key !== "Escape") return;
+  fullscreen.value = false;
+  window.removeEventListener("keydown", onEscKeydown);
+}
+
+function toggleFullscreen() {
+  const next = !fullscreen.value;
+  fullscreen.value = next;
+  if (typeof window === "undefined") return;
+  if (next) {
+    window.addEventListener("keydown", onEscKeydown);
+  } else {
+    window.removeEventListener("keydown", onEscKeydown);
+  }
+}
+
+onMounted(async () => {
+  if (hasDefaultSlot.value) syncSlotCode();
+  try {
+    const hljsModule = await import("highlight.js");
+    hljs.value = hljsModule.default || hljsModule;
+  } catch {
+    // highlight.js is optional
+  }
+});
+
+onUpdated(() => {
+  if (hasDefaultSlot.value) syncSlotCode();
+});
+
+onUnmounted(() => {
+  if (copyTimer) clearTimeout(copyTimer);
+  if (typeof window !== "undefined") window.removeEventListener("keydown", onEscKeydown);
+});
+</script>

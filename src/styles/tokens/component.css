@@ -1,0 +1,224 @@
+/**
+ * Design Tokens - Component Layer
+ * 设计令牌 - 组件级
+ * ============================================================
+ * Layer 3: 按钮、Tag、布局等组件专用变量
+ */
+
+:root {
+  /* ============================================================
+   * Layer 3 (continued): Component Tokens (组件级)
+   * ============================================================ */
+
+  /* 按钮变量 */
+  --yd-color-btn-primary-bg: var(--yd-color-primary-500);
+  --yd-color-btn-primary-bg-hover: var(--yd-color-primary-600);
+  --yd-color-btn-primary-color: var(--yd-text-inverse);
+  --yd-color-btn-success-bg: var(--yd-color-success);
+  --yd-color-btn-success-bg-hover: var(--yd-color-success-600);
+  --yd-color-btn-success-color: var(--yd-text-inverse);
+  --yd-color-btn-warning-bg: var(--yd-color-warning);
+  --yd-color-btn-warning-bg-hover: var(--yd-color-warning-600);
+  --yd-color-btn-warning-color: var(--yd-text-inverse);
+  --yd-color-btn-error-bg: var(--yd-color-error);
+  --yd-color-btn-error-bg-hover: var(--yd-color-error-600);
+  --yd-color-btn-error-color: var(--yd-text-inverse);
+  --yd-color-btn-default-bg: var(--yd-color-bg);
+  --yd-color-btn-default-bg-hover: var(--yd-color-muted);
+  --yd-color-btn-default-color: var(--yd-color-fg);
+  --yd-color-btn-default-border: var(--yd-color-neutral-300);
+  --yd-color-btn-info-bg: var(--yd-color-info);
+  --yd-color-btn-info-bg-hover: var(--yd-color-info-600, #2563eb);
+  --yd-color-btn-info-color: #fff;
+
+  /* Tag muted 语义色 */
+  --yd-tag-success-muted: var(--yd-color-success-50);
+  --yd-tag-success-color: var(--yd-color-success-600);
+  --yd-tag-warning-muted: var(--yd-color-warning-50);
+  --yd-tag-warning-color: var(--yd-color-warning-600);
+  --yd-tag-error-muted: var(--yd-color-error-50);
+  --yd-tag-error-color: var(--yd-color-error-600);
+  --yd-tag-info-muted: var(--yd-color-info-50);
+  --yd-tag-info-color: var(--yd-color-info-600);
+
+  /* 布局组件变量 */
+  --yd-layout-header-height: 40px;
+  --yd-layout-header-sider-width: 200px;
+  --yd-layout-sidebar-bg: var(--yd-surface-default);
+  --yd-layout-sidebar-fg: var(--yd-text-default);
+  --yd-layout-sidebar-fg-muted: var(--yd-text-muted);
+  --yd-layout-sidebar-hover-bg: var(--yd-color-muted);
+  --yd-layout-sidebar-active-bg: var(--yd-color-primary-100);
+  --yd-layout-sidebar-active-fg: var(--yd-color-primary-600);
+  --yd-layout-sidebar-border: var(--yd-border-default);
+  --yd-layout-sidebar-width-collapsed: 48px;
+  --yd-layout-header-bg: var(--yd-surface-default);
+  --yd-layout-header-border: var(--yd-border-default);
+  --yd-crud-page-bg: var(--yd-surface-default);
+  /* Layout theme variant tokens — elegant theme (reserved) */
+  --yd-layout-elegant-sidebar-bg-start: #0a1929;
+  --yd-layout-elegant-sidebar-bg-end: #0d2137;
+  --yd-layout-elegant-sidebar-accent: #d4af37;
+  --yd-crud-page-radius: var(--yd-radius-base);
+  --yd-crud-page-toolbar-padding: var(--yd-spacing-base);
+  --yd-crud-page-filters-padding: var(--yd-spacing-sm) var(--yd-spacing-lg);
+  --yd-crud-page-content-padding: var(--yd-spacing-lg);
+  --yd-crud-page-pagination-padding: var(--yd-spacing-md) 0 0;
+  --yd-crud-page-actions-padding: 8px 16px;
+  --yd-crud-page-divider-color: var(--yd-color-border);
+
+  /* Filter Criteria */
+  --yd-filter-criteria-toolbar-padding: 0 0 12px;
+  --yd-filter-criteria-filters-padding: 0;
+
+  /* 表单输入组件 padding */
+  --yd-input-padding-y-mini: 6px;
+  --yd-input-padding-y-small: 8px;
+  --yd-input-padding-y-medium: 10px;
+  --yd-input-padding-y-large: 10px;
+  --yd-input-padding-x-mini: 10px;
+  --yd-input-padding-x-small: 12px;
+  --yd-input-padding-x-medium: 14px;
+  --yd-input-padding-x-large: 16px;
+
+  /* 组件默认值 */
+  --yd-avatar-size: 32px;
+  --yd-loading-bar-duration: 300ms;
+
+  /* Progress 高度 */
+  --yd-progress-track-height-sm: 6px;
+  --yd-progress-track-height-md: 8px;
+  --yd-progress-track-height-lg: 10px;
+
+  /* 按钮圆角 */
+  --yd-button-radius: var(--yd-radius-base);
+  --yd-button-radius-round: 20px;
+
+  /* Chat Page 专用 - 柔和蓝色渐变 */
+  /* R9：--yd-chat-* 单一来源（原 ai.css 重复定义已收编，值取其生效值） */
+  --yd-chat-user-bubble-start: #6366f1;
+  --yd-chat-user-bubble-end: #8b5cf6;
+  --yd-chat-assistant-avatar-bg: #eff6ff;
+  --yd-chat-assistant-avatar-fg: #2563eb;
+  --yd-chat-active-conv-bg: #eff6ff;
+
+  /* Chat Page 简约模式专用 - 极简设计 */
+  --yd-chat-bg: #ffffff;
+  --yd-chat-sidebar-bg: #fafafa;
+  --yd-chat-sidebar-border: #f0f0f0;
+  --yd-chat-user-msg-bg: #f5f5f5;
+  --yd-chat-user-msg-color: #333333;
+  --yd-chat-assistant-msg-bg: #ffffff;
+  --yd-chat-assistant-msg-border: #e8e8e8;
+  --yd-chat-input-bg: #ffffff;
+  --yd-chat-input-border: #e0e0e0;
+  --yd-chat-input-focus: #999999;
+  --yd-chat-btn-bg: #333333;
+  --yd-chat-btn-hover: #000000;
+  /* Chat Page 头像渐变 */
+  --yd-chat-user-avatar-start: #667eea;
+  --yd-chat-user-avatar-end: #764ba2;
+  --yd-chat-user-bubble-hover-start: #1d4ed8;
+  --yd-chat-user-bubble-hover-end: #2563eb;
+
+  /* Chat Bubble 渐变 */
+  --yd-chat-bubble-avatar-start: #667eea;
+  --yd-chat-bubble-avatar-end: #764ba2;
+  --yd-chat-bubble-avatar-shadow: rgba(102, 126, 234, 0.3);
+  --yd-chat-bubble-user-start: #2563eb;
+  --yd-chat-bubble-user-end: #3b82f6;
+  --yd-chat-bubble-user-shadow: rgba(37, 99, 235, 0.25);
+
+  /* Chat Sidebar */
+  --yd-chat-sidebar-width: 280px;
+  /* Chat 消息流/输入区阅读列宽（对齐 ChatGPT/Claude 720–768px） */
+  --yd-chat-content-width: 768px;
+
+  /* Login 渐变主题 */
+  --yd-login-gradient-start: #667eea;
+  --yd-login-gradient-end: #764ba2;
+  --yd-login-brand-dark-start: #1e3a8a;
+  --yd-login-brand-dark-end: #1e40af;
+  --yd-login-logo-fill: #4f46e5;
+  --yd-login-logo-fill-dark: #6366f1;
+  --yd-login-shadow-color: rgba(79, 70, 229, 0.3);
+  --yd-login-error-muted: var(--yd-color-error-50, #fef2f2);
+
+  /* Code Block / Markdown 代码块变量 */
+  --yd-code-bg: #1e1e1e;
+  --yd-code-header-bg: #2d2d2d;
+  --yd-code-border: #3d3d3d;
+  --yd-code-lang-bg: #4a4a4a;
+  --yd-code-fg: #d4d4d4;
+  --yd-code-muted: #9d9d9d;
+}
+
+/* 暗色主题 - 组件级 token 覆盖 */
+[data-theme="dark"] {
+  /* Chat Page 暗色适配 */
+  --yd-chat-user-bubble-start: #818cf8;
+  --yd-chat-user-bubble-end: #a78bfa;
+  --yd-chat-user-bubble-hover-start: #2563eb;
+  --yd-chat-user-bubble-hover-end: #3b82f6;
+  --yd-chat-user-avatar-start: #2563eb;
+  --yd-chat-user-avatar-end: #1d4ed8;
+  --yd-chat-assistant-avatar-bg: rgba(37, 99, 235, 0.15);
+  --yd-chat-assistant-avatar-fg: #60a5fa;
+  --yd-chat-active-conv-bg: rgba(37, 99, 235, 0.1);
+
+  --yd-chat-bg: #111827;
+  --yd-chat-sidebar-bg: #1f2937;
+  --yd-chat-sidebar-border: #374151;
+  --yd-chat-user-msg-bg: #1f2937;
+  --yd-chat-user-msg-color: #f9fafb;
+  --yd-chat-assistant-msg-bg: #161e2e;
+  --yd-chat-assistant-msg-border: #303c50;
+  --yd-chat-input-bg: #1f2937;
+  --yd-chat-input-border: #374151;
+  --yd-chat-input-focus: #6b7280;
+  --yd-chat-btn-bg: #e5e7eb;
+  --yd-chat-btn-hover: #f9fafb;
+
+  /* Tag 暗色适配 */
+  --yd-tag-success-muted: rgba(74, 222, 128, 0.15);
+  --yd-tag-success-color: #4ade80;
+  --yd-tag-warning-muted: rgba(251, 191, 36, 0.15);
+  --yd-tag-warning-color: #fbbf24;
+  --yd-tag-error-muted: rgba(248, 113, 113, 0.15);
+  --yd-tag-error-color: #f87171;
+  --yd-tag-info-muted: rgba(96, 165, 250, 0.15);
+  --yd-tag-info-color: #60a5fa;
+
+  /* Layout 暗色适配 */
+  --yd-layout-sidebar-bg: #1f2937;
+  --yd-layout-sidebar-fg: #f9fafb;
+  --yd-layout-sidebar-fg-muted: #9ca3af;
+  --yd-layout-sidebar-hover-bg: rgba(255, 255, 255, 0.05);
+  --yd-layout-sidebar-active-bg: rgba(96, 165, 250, 0.15);
+  --yd-layout-sidebar-active-fg: #60a5fa;
+  --yd-layout-sidebar-border: #374151;
+  --yd-layout-header-bg: #111827;
+  --yd-layout-header-border: #374151;
+
+  /* Button 暗色适配 */
+  --yd-color-btn-info-bg: #60a5fa;
+  --yd-color-btn-info-bg-hover: #3b82f6;
+
+  /* Login 暗色适配 */
+  --yd-login-error-muted: var(--yd-color-error-muted, rgba(248, 113, 113, 0.15));
+
+  /* 知识图谱组件变量（KnowledgeGraph） */
+  --yd-knowledge-graph-canvas-bg: var(--yd-surface-default, #ffffff);
+  --yd-knowledge-graph-border: var(--yd-border-default, rgba(15, 23, 42, 0.12));
+  --yd-knowledge-graph-entity-label: var(--yd-text-default, #334155);
+  --yd-knowledge-graph-relation-stroke: var(--yd-text-muted, #94a3b8);
+  --yd-knowledge-graph-relation-active: var(--yd-color-primary-500, #3b82f6);
+  --yd-knowledge-graph-selected-ring: var(--yd-color-primary-500, #3b82f6);
+  /* 拖拽圈选矩形（组件侧一直按这两个名字引用，此处补齐定义） */
+  --yd-knowledge-graph-marquee-fill: color-mix(
+    in srgb,
+    var(--yd-color-primary-500) 12%,
+    transparent
+  );
+  --yd-knowledge-graph-marquee-stroke: var(--yd-color-primary-500);
+}

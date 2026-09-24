@@ -1,0 +1,435 @@
+<template>
+  <div
+    :class="cn('yd-transfer', e(`--${resolvedSize}`), props.disabled && 'yd-transfer--disabled')"
+  >
+    <!-- Source Panel -->
+    <div
+      :class="e('panel')"
+      :style="{
+        width: typeof props.panelWidth === 'number' ? `${props.panelWidth}px` : props.panelWidth,
+      }"
+    >
+      <div :class="e('panel-header')">
+        <YdCheckbox
+          :model-value="isAllSourceSelected"
+          :disabled="filteredSourceOptions.length === 0"
+          @change="toggleSelectAll('source')"
+        >
+          {{ props.titles?.[0] || props.selectAllText }}
+        </YdCheckbox>
+        <span :class="e('panel-count')"
+          >{{ sourceSelected.length }}/{{ sourceOptions.length }}</span
+        >
+      </div>
+      <div :class="e('panel-search')">
+        <input
+          :value="sourceSearch"
+          :class="e('search-input')"
+          type="text"
+          :placeholder="props.searchPlaceholder || t('transfer.searchPlaceholder')"
+          :aria-label="t('transfer.sourceTitle')"
+          :disabled="props.disabled"
+          @input="handleSourceSearch"
+        />
+        <button
+          v-if="sourceSearch"
+          :class="e('search-clear')"
+          type="button"
+          :aria-label="t('transfer.clearSearch') || 'Clear search'"
+          @click="clearSourceSearch"
+        >
+          ×
+        </button>
+      </div>
+      <div
+        :class="e('panel-body')"
+        :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
+        role="listbox"
+        :aria-label="t('transfer.sourceTitle')"
+        aria-multiselectable="true"
+        @keydown="handleKeydown($event, 'source')"
+      >
+        <div
+          v-for="(option, index) in filteredSourceOptions"
+          :key="option.value"
+          :id="`yd-transfer-source-${index}`"
+          role="option"
+          :aria-selected="sourceSelectedSet.has(option.value)"
+          :aria-disabled="option.disabled"
+          :class="[e('item'), { [e('item--selected')]: sourceSelectedSet.has(option.value) }]"
+          @click="!option.disabled && toggleSelect('source', option.value)"
+        >
+          <YdCheckbox
+            :model-value="sourceSelectedSet.has(option.value)"
+            :disabled="option.disabled"
+            @change="toggleSelect('source', option.value)"
+          >
+            <slot name="item" :option="option" :selected="sourceSelectedSet.has(option.value)">
+              {{ option.label }}
+            </slot>
+          </YdCheckbox>
+        </div>
+        <div v-if="props.loading" :class="e('loading')">
+          <YdIcon name="refresh" :size="16" spin />
+          <span>{{ t("transfer.loading") || "Loading..." }}</span>
+        </div>
+        <YdEmpty
+          v-else-if="filteredSourceOptions.length === 0"
+          :description="props.noDataText || t('transfer.noData')"
+        />
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div :class="e('actions')">
+      <YdButton size="small" :disabled="sourceSelected.length === 0" @click="moveToTarget">
+        <YdIcon name="arrowRight" :size="14" />
+      </YdButton>
+      <YdButton size="small" :disabled="targetSelected.length === 0" @click="moveToSource">
+        <YdIcon name="arrowLeft" :size="14" />
+      </YdButton>
+      <YdButton size="small" :disabled="!hasEnabledSource" @click="moveAllToTarget">
+        <YdIcon name="arrowRight" :size="14" />
+        <YdIcon name="arrowRight" :size="14" />
+      </YdButton>
+      <YdButton size="small" :disabled="!hasEnabledTarget" @click="moveAllToSource">
+        <YdIcon name="arrowLeft" :size="14" />
+        <YdIcon name="arrowLeft" :size="14" />
+      </YdButton>
+    </div>
+
+    <!-- Target Panel -->
+    <div
+      :class="e('panel')"
+      :style="{
+        width: typeof props.panelWidth === 'number' ? `${props.panelWidth}px` : props.panelWidth,
+      }"
+    >
+      <div :class="e('panel-header')">
+        <YdCheckbox
+          :model-value="isAllTargetSelected"
+          :disabled="filteredTargetOptions.length === 0"
+          @change="toggleSelectAll('target')"
+        >
+          {{ props.titles?.[1] || props.selectAllText }}
+        </YdCheckbox>
+        <span :class="e('panel-count')"
+          >{{ targetSelected.length }}/{{ targetOptions.length }}</span
+        >
+      </div>
+      <div :class="e('panel-search')">
+        <input
+          :value="targetSearch"
+          :class="e('search-input')"
+          type="text"
+          :placeholder="props.searchPlaceholder || t('transfer.searchPlaceholder')"
+          :aria-label="t('transfer.targetTitle')"
+          :disabled="props.disabled"
+          @input="handleTargetSearch"
+        />
+        <button
+          v-if="targetSearch"
+          :class="e('search-clear')"
+          type="button"
+          :aria-label="t('transfer.clearSearch') || 'Clear search'"
+          @click="clearTargetSearch"
+        >
+          ×
+        </button>
+      </div>
+      <div
+        :class="e('panel-body')"
+        :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
+        role="listbox"
+        :aria-label="t('transfer.targetTitle')"
+        aria-multiselectable="true"
+        @keydown="handleKeydown($event, 'target')"
+      >
+        <div
+          v-for="(option, index) in filteredTargetOptions"
+          :key="option.value"
+          :id="`yd-transfer-target-${index}`"
+          role="option"
+          :aria-selected="targetSelectedSet.has(option.value)"
+          :aria-disabled="option.disabled"
+          :class="[e('item'), { [e('item--selected')]: targetSelectedSet.has(option.value) }]"
+          @click="!option.disabled && toggleSelect('target', option.value)"
+        >
+          <YdCheckbox
+            :model-value="targetSelectedSet.has(option.value)"
+            :disabled="option.disabled"
+            @change="toggleSelect('target', option.value)"
+          >
+            <slot name="item" :option="option" :selected="targetSelectedSet.has(option.value)">
+              {{ option.label }}
+            </slot>
+          </YdCheckbox>
+        </div>
+        <div v-if="props.loading" :class="e('loading')">
+          <YdIcon name="refresh" :size="16" spin />
+          <span>{{ t("transfer.loading") || "Loading..." }}</span>
+        </div>
+        <YdEmpty
+          v-else-if="filteredTargetOptions.length === 0"
+          :description="props.noDataText || t('transfer.noData')"
+        />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./transfer.css";
+import { computed, inject, onUnmounted, ref } from "vue";
+import { cn, debounce } from "../../../utils";
+import type { ComponentSize } from "../../../types";
+import type { FormContext } from "../../form/types";
+import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import YdCheckbox from "../checkbox/checkbox.vue";
+import YdButton from "../button/button.vue";
+import YdIcon from "../icon/icon.vue";
+import YdEmpty from "../../data-display/empty/empty.vue";
+import { useNamespace } from "../../../composables/use-namespace";
+import { useConfig } from "../../../composables/use-config";
+import { t } from "../../../locales";
+import type { TransferOption } from "./types";
+export type { TransferOption } from "./types";
+
+defineOptions({ name: "YdTransfer" });
+
+interface Props {
+  modelValue?: (string | number)[];
+  data?: TransferOption[];
+  titles?: [string, string];
+  height?: string | number;
+  selectAllText?: string;
+  noDataText?: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  size?: ComponentSize;
+  /** Show loading state */
+  loading?: boolean;
+  /** Disable the entire component */
+  disabled?: boolean;
+  /** Custom filter function */
+  filterMethod?: (query: string, option: TransferOption) => boolean;
+  /** Panel width in px or CSS value */
+  panelWidth?: number | string;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  modelValue: () => [],
+  data: () => [],
+  titles: () => ["", ""],
+  height: "240px",
+  selectAllText: "",
+  noDataText: "",
+  searchable: true,
+  searchPlaceholder: "",
+  loading: false,
+  disabled: false,
+  filterMethod: undefined,
+  panelWidth: 200,
+});
+
+interface Emits {
+  (e: "update:modelValue", value: (string | number)[]): void;
+  (e: "change", value: (string | number)[]): void;
+  (e: "select-change", value: { panel: "source" | "target"; selected: (string | number)[] }): void;
+}
+
+const emit = defineEmits<Emits>();
+
+const { e } = useNamespace("yd-transfer");
+const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const { size: configSize } = useConfig();
+const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
+
+const sourceSelected = ref<(string | number)[]>([]);
+const targetSelected = ref<(string | number)[]>([]);
+const sourceSearch = ref("");
+const targetSearch = ref("");
+const sourceSearchDebounced = ref("");
+const targetSearchDebounced = ref("");
+
+// Debounced search handlers (300ms delay)
+const debouncedSourceSearch = debounce((value: string) => {
+  sourceSearchDebounced.value = value;
+}, 300);
+const debouncedTargetSearch = debounce((value: string) => {
+  targetSearchDebounced.value = value;
+}, 300);
+
+// Cleanup debounce on unmount
+onUnmounted(() => {
+  debouncedSourceSearch.cancel();
+  debouncedTargetSearch.cancel();
+});
+
+const sourceSelectedSet = computed(() => new Set(sourceSelected.value));
+const targetSelectedSet = computed(() => new Set(targetSelected.value));
+const modelValueSet = computed(() => new Set(props.modelValue));
+
+const sourceOptions = computed(() => props.data.filter((o) => !modelValueSet.value.has(o.value)));
+const targetOptions = computed(() => props.data.filter((o) => modelValueSet.value.has(o.value)));
+
+// 是否还有可用项可整体迁移（缓存计算，避免模板内每次渲染都全量 filter）
+const hasEnabledSource = computed(() => sourceOptions.value.some((o) => !o.disabled));
+const hasEnabledTarget = computed(() => targetOptions.value.some((o) => !o.disabled));
+
+const filteredSourceOptions = computed(() => {
+  if (!sourceSearchDebounced.value) return sourceOptions.value;
+  const q = sourceSearchDebounced.value.toLowerCase();
+  if (props.filterMethod) {
+    return sourceOptions.value.filter((o) => props.filterMethod!(q, o));
+  }
+  return sourceOptions.value.filter((o) => o.label.toLowerCase().includes(q));
+});
+const filteredTargetOptions = computed(() => {
+  if (!targetSearchDebounced.value) return targetOptions.value;
+  const q = targetSearchDebounced.value.toLowerCase();
+  if (props.filterMethod) {
+    return targetOptions.value.filter((o) => props.filterMethod!(q, o));
+  }
+  return targetOptions.value.filter((o) => o.label.toLowerCase().includes(q));
+});
+
+const isAllSourceSelected = computed(
+  () =>
+    sourceOptions.value.length > 0 &&
+    sourceOptions.value.every((o) => !o.disabled && sourceSelectedSet.value.has(o.value)),
+);
+const isAllTargetSelected = computed(
+  () =>
+    targetOptions.value.length > 0 &&
+    targetOptions.value.every((o) => !o.disabled && targetSelectedSet.value.has(o.value)),
+);
+
+function handleSourceSearch(event: Event) {
+  const value = (event.target as HTMLInputElement).value;
+  sourceSearch.value = value;
+  debouncedSourceSearch(value);
+}
+
+function handleTargetSearch(event: Event) {
+  const value = (event.target as HTMLInputElement).value;
+  targetSearch.value = value;
+  debouncedTargetSearch(value);
+}
+
+function clearSourceSearch() {
+  sourceSearch.value = "";
+  sourceSearchDebounced.value = "";
+}
+
+function clearTargetSearch() {
+  targetSearch.value = "";
+  targetSearchDebounced.value = "";
+}
+
+// Keyboard navigation
+const focusedIndex = ref<{ source: number; target: number }>({ source: -1, target: -1 });
+
+function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
+  if (props.disabled) return;
+
+  const options = panel === "source" ? filteredSourceOptions.value : filteredTargetOptions.value;
+  if (!options.length) return;
+
+  const currentIndex = focusedIndex.value[panel];
+  let nextIndex = currentIndex;
+
+  switch (e.key) {
+    case "ArrowDown":
+      e.preventDefault();
+      nextIndex = currentIndex < options.length - 1 ? currentIndex + 1 : currentIndex;
+      break;
+    case "ArrowUp":
+      e.preventDefault();
+      nextIndex = currentIndex > 0 ? currentIndex - 1 : 0;
+      break;
+    case "Enter":
+    case " ":
+      e.preventDefault();
+      if (currentIndex >= 0 && currentIndex < options.length) {
+        const option = options[currentIndex]!;
+        if (!option.disabled) {
+          toggleSelect(panel, option.value);
+        }
+      }
+      return;
+    case "Home":
+      e.preventDefault();
+      nextIndex = 0;
+      break;
+    case "End":
+      e.preventDefault();
+      nextIndex = options.length - 1;
+      break;
+    default:
+      return;
+  }
+
+  focusedIndex.value[panel] = nextIndex;
+
+  // Scroll into view
+  const element = document.getElementById(`yd-transfer-${panel}-${nextIndex}`);
+  if (element) {
+    element.scrollIntoView({ block: "nearest" });
+    element.focus();
+  }
+}
+
+function toggleSelect(panel: "source" | "target", value: string | number) {
+  if (props.disabled) return;
+  const selected = panel === "source" ? sourceSelected : targetSelected;
+  const idx = selected.value.indexOf(value);
+  if (idx > -1) selected.value.splice(idx, 1);
+  else selected.value.push(value);
+  emit("select-change", { panel, selected: [...selected.value] });
+}
+
+function toggleSelectAll(panel: "source" | "target") {
+  if (props.disabled) return;
+  const options = panel === "source" ? sourceOptions.value : targetOptions.value;
+  const selected = panel === "source" ? sourceSelected : targetSelected;
+  const isAll = panel === "source" ? isAllSourceSelected.value : isAllTargetSelected.value;
+  selected.value = isAll ? [] : options.filter((o) => !o.disabled).map((o) => o.value);
+}
+
+function moveToTarget() {
+  if (props.disabled) return;
+  const newTarget = [...props.modelValue, ...sourceSelected.value];
+  emit("update:modelValue", newTarget);
+  emit("change", newTarget);
+  sourceSelected.value = [];
+}
+
+function moveToSource() {
+  if (props.disabled) return;
+  const newTarget = props.modelValue.filter((v) => !targetSelectedSet.value.has(v));
+  emit("update:modelValue", newTarget);
+  emit("change", newTarget);
+  targetSelected.value = [];
+}
+
+function moveAllToTarget() {
+  if (props.disabled) return;
+  const movableValues = sourceOptions.value.filter((o) => !o.disabled).map((o) => o.value);
+  const newTarget = [...props.modelValue, ...movableValues];
+  emit("update:modelValue", newTarget);
+  emit("change", newTarget);
+  sourceSelected.value = [];
+}
+
+function moveAllToSource() {
+  if (props.disabled) return;
+  const removableValues = new Set(
+    targetOptions.value.filter((o) => !o.disabled).map((o) => o.value),
+  );
+  const newTarget = props.modelValue.filter((v) => !removableValues.has(v));
+  emit("update:modelValue", newTarget);
+  emit("change", newTarget);
+  targetSelected.value = [];
+}
+</script>

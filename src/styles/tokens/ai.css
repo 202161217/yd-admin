@@ -1,0 +1,213 @@
+/**
+ * Design Tokens - AI Semantic Layer
+ * 设计令牌 - AI 组件语义层
+ * ============================================================
+ * 供所有 AI 相关组件共享的视觉基础（chat / agent workflow / reasoning /
+ * tool-call / sources / voice-input 等），统一 AI 品牌视觉，避免各组件
+ * 各自为政。
+ *
+ * 依赖 Layer 1 (color.css) 与 Layer 2 (semantic.css) 的原始/语义色阶，
+ * 必须在它们之后加载（由 tokens.css 控制 import 顺序）。
+ *
+ * 品牌方向：blue（主强调）+ indigo（辅助）+ 紫罗兰（点缀）渐变。
+ */
+
+:root {
+  /* ============================================================
+   * AI 品牌色（渐变端点）
+   * ============================================================ */
+  --yd-ai-accent-start: #3b82f6; /* blue 主强调 */
+  --yd-ai-accent-end: #2563eb;
+  --yd-ai-accent-secondary-start: #6366f1; /* indigo 辅助 */
+  --yd-ai-accent-secondary-end: #8b5cf6; /* 紫罗兰点缀 */
+
+  /* 品牌渐变（水平） */
+  --yd-ai-gradient: linear-gradient(
+    120deg,
+    var(--yd-ai-accent-start) 0%,
+    var(--yd-ai-accent-secondary-end) 100%
+  );
+
+  /* 品牌渐变（柔和、低饱和，用于背景/光晕） */
+  --yd-ai-gradient-soft: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.08) 0%,
+    rgba(139, 92, 246, 0.08) 100%
+  );
+
+  /* 品牌主色（纯色，用于文字/图标强调） */
+  --yd-ai-accent: #2563eb;
+  --yd-ai-accent-strong: #1d4ed8;
+  --yd-ai-accent-soft: rgba(37, 99, 235, 0.1);
+
+  /* ============================================================
+   * AI 表面（面板/卡片背景）
+   * ============================================================ */
+  --yd-ai-surface: #f8fafb;
+  --yd-ai-surface-elevated: #ffffff;
+  --yd-ai-surface-muted: rgba(37, 99, 235, 0.06);
+
+  /* ============================================================
+   * AI 边框
+   * ============================================================ */
+  --yd-ai-border: #e6edf0;
+  --yd-ai-border-strong: #c9d6dc;
+  --yd-ai-border-focus: #2563eb;
+
+  /* ============================================================
+   * AI 文字
+   * ============================================================ */
+  --yd-ai-text: #1f2937;
+  --yd-ai-text-muted: #6b7280;
+  --yd-ai-text-subtle: #9ca3af;
+  --yd-ai-text-inverse: #ffffff;
+
+  /* ============================================================
+   * AI 发光（glow / 阴影）
+   * ============================================================ */
+  --yd-ai-glow: 0 4px 20px rgba(37, 99, 235, 0.14);
+  --yd-ai-glow-strong: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  --yd-ai-glow-running: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  /* 常驻浮标（Copilot 触发球等）的投影光晕：常态 / 呼吸动画峰值。
+     颜色取 --yd-ai-accent-start 的 rgb，故无需 dark 覆盖（与主色一致，深浅色下同值）。 */
+  --yd-ai-float-glow: 0 10px 30px rgba(59, 130, 246, 0.35);
+  --yd-ai-float-glow-strong: 0 10px 36px rgba(59, 130, 246, 0.6);
+
+  /* ============================================================
+   * AI 状态色（工作流 / 工具调用状态）
+   * ============================================================ */
+  --yd-ai-status-pending: #9ca3af;
+  --yd-ai-status-pending-bg: rgba(156, 163, 175, 0.12);
+  --yd-ai-status-running: #2563eb;
+  --yd-ai-status-running-bg: rgba(37, 99, 235, 0.08);
+  --yd-ai-status-running-border: rgba(37, 99, 235, 0.35);
+  --yd-ai-status-success: #16a34a;
+  --yd-ai-status-success-bg: rgba(22, 163, 74, 0.12);
+  --yd-ai-status-error: #dc2626;
+  --yd-ai-status-error-bg: rgba(220, 38, 38, 0.12);
+  --yd-ai-status-error-border: rgba(220, 38, 38, 0.4);
+  --yd-ai-status-warning: #d97706;
+  --yd-ai-status-warning-bg: rgba(217, 119, 6, 0.12);
+  --yd-ai-status-warning-border: rgba(217, 119, 6, 0.4);
+  --yd-ai-status-approval: #7c5cfc;
+  --yd-ai-status-approval-bg: rgba(124, 92, 252, 0.12);
+  --yd-ai-status-approval-border: rgba(124, 92, 252, 0.4);
+
+  /* ============================================================
+   * AI 代码 / JSON 展示
+   * ============================================================ */
+  --yd-ai-code-bg: #f3f6f8;
+  --yd-ai-code-border: #e6edf0;
+  --yd-ai-code-fg: #374151;
+  --yd-ai-code-key: #2563eb;
+  --yd-ai-code-string: #b45309;
+  --yd-ai-code-number: #6366f1;
+
+  /* ============================================================
+   * AI 圆角 / 尺寸
+   * ============================================================ */
+  --yd-ai-radius-sm: 6px;
+  --yd-ai-radius: 10px;
+  --yd-ai-radius-lg: 14px;
+  --yd-ai-radius-pill: 999px;
+
+  /* ============================================================
+   * AI 执行动效
+   * ============================================================ */
+  --yd-ai-pulse-ring-size: 8px;
+  --yd-ai-pulse-ring-color: rgba(37, 99, 235, 0.4);
+  /* R9：循环类动画时长独立成档（不占 motion-duration 交互档位）；
+     呼吸统一在此（原 2s 与下方 3s 双定义收敛，取生效值 3s） */
+  --yd-ai-breathing-duration: 3s;
+  --yd-ai-spin-duration: 1s;
+  --yd-ai-blink-duration: 1s;
+  --yd-ai-flow-duration: 1.6s;
+
+  /* ============================================================
+   * AI 连接线
+   * ============================================================ */
+  --yd-ai-connector-color: #d1d5db;
+  --yd-ai-connector-active-color: #2563eb;
+  --yd-ai-connector-width: 2px;
+  --yd-ai-connector-arrow-size: 6px;
+}
+
+/* ============================================================
+ * 暗色主题 - AI token 覆盖
+ * ============================================================ */
+[data-theme="dark"] {
+  --yd-ai-accent: #60a5fa;
+  --yd-ai-accent-strong: #93c5fd;
+  --yd-ai-accent-soft: rgba(96, 165, 250, 0.14);
+  --yd-ai-accent-start: #3b82f6;
+  --yd-ai-accent-end: #2563eb;
+  --yd-ai-accent-secondary-start: #6366f1;
+  --yd-ai-accent-secondary-end: #8b5cf6;
+  --yd-ai-gradient-soft: linear-gradient(
+    135deg,
+    rgba(96, 165, 250, 0.12) 0%,
+    rgba(139, 92, 246, 0.12) 100%
+  );
+
+  --yd-ai-surface: #1d1e1f;
+  --yd-ai-surface-elevated: #242526;
+  --yd-ai-surface-muted: rgba(96, 165, 250, 0.1);
+
+  --yd-ai-border: #343536;
+  --yd-ai-border-strong: #4c4d4f;
+  --yd-ai-border-focus: #60a5fa;
+
+  --yd-ai-text: #e5eaf3;
+  --yd-ai-text-muted: #9ca3af;
+  --yd-ai-text-subtle: #6b7280;
+  --yd-ai-text-inverse: #111827;
+
+  --yd-ai-glow: 0 4px 24px rgba(96, 165, 250, 0.16);
+  --yd-ai-glow-strong: 0 0 0 3px rgba(96, 165, 250, 0.2);
+  --yd-ai-glow-running: 0 0 0 3px rgba(96, 165, 250, 0.26);
+
+  --yd-ai-status-pending: #9ca3af;
+  --yd-ai-status-pending-bg: rgba(156, 163, 175, 0.14);
+  --yd-ai-status-running: #60a5fa;
+  --yd-ai-status-running-bg: rgba(96, 165, 250, 0.1);
+  --yd-ai-status-running-border: rgba(96, 165, 250, 0.45);
+  --yd-ai-status-success: #4ade80;
+  --yd-ai-status-success-bg: rgba(74, 222, 128, 0.14);
+  --yd-ai-status-error: #f87171;
+  --yd-ai-status-error-bg: rgba(248, 113, 113, 0.14);
+  --yd-ai-status-error-border: rgba(248, 113, 113, 0.45);
+  --yd-ai-status-warning: #fbbf24;
+  --yd-ai-status-warning-bg: rgba(251, 191, 36, 0.14);
+  --yd-ai-status-warning-border: rgba(251, 191, 36, 0.45);
+  --yd-ai-status-approval: #a78bfa;
+  --yd-ai-status-approval-bg: rgba(167, 139, 250, 0.14);
+  --yd-ai-status-approval-border: rgba(167, 139, 250, 0.45);
+
+  --yd-ai-code-bg: #191a1b;
+  --yd-ai-code-border: #343536;
+  --yd-ai-code-fg: #d1d5db;
+  --yd-ai-code-key: #60a5fa;
+  --yd-ai-code-string: #fbbf24;
+  --yd-ai-code-number: #93c5fd;
+
+  /* 暗色执行动效 */
+  --yd-ai-pulse-ring-color: rgba(96, 165, 250, 0.5);
+
+  /* 暗色连接线 */
+  --yd-ai-connector-color: #4c4d4f;
+  --yd-ai-connector-active-color: #60a5fa;
+}
+
+/* === 新增：玻璃拟态 / 工作区 / 气泡渐变 / 呼吸动效令牌 === */
+/* R9：--yd-chat-user-bubble-* 单一来源在 component.css，此处不再重复定义 */
+:root {
+  --yd-ai-glass-bg: rgba(255, 255, 255, 0.72);
+  --yd-ai-glass-border: rgba(255, 255, 255, 0.55);
+  --yd-ai-glass-blur: 16px;
+  --yd-ai-read-width: 720px;
+}
+
+[data-theme="dark"] {
+  --yd-ai-glass-bg: rgba(15, 23, 42, 0.6);
+  --yd-ai-glass-border: rgba(148, 163, 184, 0.18);
+}

@@ -1,0 +1,220 @@
+import { computed, ref, triggerRef } from "vue";
+import type { ComputedRef, Ref } from "vue";
+import type { CheckboxConfig, RadioConfig } from "../components/data-display/table/types";
+import type { TableRow } from "../types";
+
+export interface TableSelectionEmit {
+  (e: "selection-change", keys: (string | number)[]): void;
+  (e: "radio-change", key: string | number | null): void;
+  (e: "select-all", checked: boolean): void;
+}
+
+export interface TableSelectionOptions {
+  /** 行数据获取器 */
+  getData: () => TableRow[];
+  /** 行唯一标识字段名 */
+  rowKey: string;
+  /** 复选框列配置 */
+  checkboxConfig?: CheckboxConfig;
+  /** 单选框列配置 */
+  radioConfig?: RadioConfig;
+}
+
+export interface UseTableSelectionReturn {
+  selectedKeys: Ref<Set<string | number>>;
+  checkableKeys: ComputedRef<(string | number)[]>;
+  isAllChecked: ComputedRef<boolean>;
+  isIndeterminate: ComputedRef<boolean>;
+  toggleRowSelection: (row: TableRow) => void;
+  toggleAllSelection: () => void;
+  clearSelection: () => void;
+  setSelection: (keys: (string | number)[]) => void;
+  getSelectedRows: () => TableRow[];
+  isRowSelected: (row: TableRow) => boolean;
+  radioValue: Ref<string | number | null>;
+  toggleRadio: (row: TableRow) => void;
+  clearRadio: () => void;
+  setRadioValue: (key: string | number | null) => void;
+  isRowRadioSelected: (row: TableRow) => boolean;
+  isRowDisabled: (row: TableRow) => boolean;
+  isRowRadioDisabled: (row: TableRow) => boolean;
+}
+
+export function useTableSelection(
+  options: TableSelectionOptions,
+  emit: TableSelectionEmit,
+): UseTableSelectionReturn {
+  const { getData, rowKey, checkboxConfig, radioConfig } = options;
+
+  // ==================== Checkbox (multi-select) ====================
+
+  /** 已选中的行 key 集合 */
+  const selectedKeys = ref<Set<string | number>>(new Set());
+
+  /** 当前页面所有可选行的 key 列表 */
+  const checkableKeys = computed(() => {
+    return getData()
+      .filter((row, index) => {
+        if (checkboxConfig?.disabled) {
+          return !checkboxConfig.disabled(row, index);
+        }
+        return true;
+      })
+      .map((row) => row[rowKey] as string | number);
+  });
+
+  /** 是否全选（当前页面） + 是否半选 — 单次 O(n) 遍历 */
+  const selectState = computed(() => {
+    const keys = checkableKeys.value;
+    if (keys.length === 0) return { isAllChecked: false, isIndeterminate: false };
+    const sel = selectedKeys.value;
+    let checkedCount = 0;
+    for (let i = 0; i < keys.length; i++) {
+      if (sel.has(keys[i]!)) checkedCount++;
+    }
+    return {
+      isAllChecked: checkedCount === keys.length,
+      isIndeterminate: checkedCount > 0 && checkedCount < keys.length,
+    };
+  });
+
+  const isAllChecked = computed(() => selectState.value.isAllChecked);
+  const isIndeterminate = computed(() => selectState.value.isIndeterminate);
+
+  /** 切换单行选中 */
+  function toggleRowSelection(row: TableRow) {
+    const key = row[rowKey] as string | number;
+    const index = getData().indexOf(row);
+
+    // 检查是否禁用
+    if (checkboxConfig?.disabled?.(row, index)) return;
+
+    // beforeCheck 拦截
+    if (checkboxConfig?.beforeCheck && !checkboxConfig.beforeCheck(row, index)) return;
+
+    const cur = selectedKeys.value;
+    if (cur.has(key)) {
+      cur.delete(key);
+    } else {
+      cur.add(key);
+    }
+    triggerRef(selectedKeys);
+    emit("selection-change", Array.from(cur));
+  }
+
+  /** 切换全选/取消全选 */
+  function toggleAllSelection() {
+    const cur = selectedKeys.value;
+    const keys = checkableKeys.value;
+    // 在变更前捕获状态，selectedKeys 是响应式 Set，变更会立即重算 isAllChecked
+    const wasAllChecked = isAllChecked.value;
+    if (isAllChecked.value) {
+      // 取消全选
+      for (let i = 0; i < keys.length; i++) {
+        cur.delete(keys[i]!);
+      }
+    } else {
+      // 全选
+      for (let i = 0; i < keys.length; i++) {
+        cur.add(keys[i]!);
+      }
+    }
+    triggerRef(selectedKeys);
+    emit("selection-change", Array.from(cur));
+    emit("select-all", !wasAllChecked);
+  }
+
+  /** 清空所有选中 */
+  function clearSelection() {
+    selectedKeys.value = new Set();
+    emit("selection-change", []);
+  }
+
+  /** 设置选中行（受控模式） */
+  function setSelection(keys: (string | number)[]) {
+    selectedKeys.value = new Set(keys);
+  }
+
+  /** 获取当前选中的行数据 */
+  function getSelectedRows(): TableRow[] {
+    const data = getData();
+    return data.filter((row) => selectedKeys.value.has(row[rowKey] as string | number));
+  }
+
+  /** 判断行是否被选中 */
+  function isRowSelected(row: TableRow): boolean {
+    return selectedKeys.value.has(row[rowKey] as string | number);
+  }
+
+  // ==================== Radio (single-select) ====================
+
+  /** 当前选中的单选行 key */
+  const radioValue = ref<string | number | null>(null);
+
+  /** 切换单选选中 */
+  function toggleRadio(row: TableRow) {
+    const key = row[rowKey] as string | number;
+    const index = getData().indexOf(row);
+
+    // 检查是否禁用
+    if (radioConfig?.disabled?.(row, index)) return;
+
+    radioValue.value = key;
+    emit("radio-change", key);
+  }
+
+  /** 清空单选 */
+  function clearRadio() {
+    radioValue.value = null;
+    emit("radio-change", null);
+  }
+
+  /** 设置单选值（受控模式） */
+  function setRadioValue(key: string | number | null) {
+    radioValue.value = key;
+  }
+
+  /** 判断行是否被单选选中 */
+  function isRowRadioSelected(row: TableRow): boolean {
+    return radioValue.value === (row[rowKey] as string | number);
+  }
+
+  // ==================== Helper functions ====================
+
+  /** 判断行是否被禁用选择（checkbox） */
+  function isRowDisabled(row: TableRow): boolean {
+    if (!checkboxConfig?.disabled) return false;
+    const index = getData().indexOf(row);
+    return checkboxConfig.disabled(row, index);
+  }
+
+  /** 判断行是否被禁用单选（radio） */
+  function isRowRadioDisabled(row: TableRow): boolean {
+    if (!radioConfig?.disabled) return false;
+    const index = getData().indexOf(row);
+    return radioConfig.disabled(row, index);
+  }
+
+  return {
+    // Checkbox
+    selectedKeys,
+    checkableKeys,
+    isAllChecked,
+    isIndeterminate,
+    toggleRowSelection,
+    toggleAllSelection,
+    clearSelection,
+    setSelection,
+    getSelectedRows,
+    isRowSelected,
+    // Radio
+    radioValue,
+    toggleRadio,
+    clearRadio,
+    setRadioValue,
+    isRowRadioSelected,
+    // Helpers
+    isRowDisabled,
+    isRowRadioDisabled,
+  };
+}

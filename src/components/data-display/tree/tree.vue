@@ -1,0 +1,754 @@
+<template>
+  <div
+    :class="cn('yd-tree', sizeClass, striped && 'yd-tree--striped', bordered && 'yd-tree--border')"
+    :style="{
+      height: virtualConfig?.enabled
+        ? typeof virtualConfig.height === 'number'
+          ? `${virtualConfig.height}px`
+          : virtualConfig.height
+        : undefined,
+    }"
+    role="tree"
+    :tabindex="0"
+    @keydown="handleKeydown"
+  >
+    <!-- Skeleton loading state -->
+    <div v-if="skeleton" :class="cn('yd-tree__skeleton')">
+      <div
+        v-for="i in skeletonRows"
+        :key="`skel-${i}`"
+        :class="cn('yd-tree__skeleton-node')"
+        :style="{ paddingLeft: `${(i % 4) * indent}px` }"
+      >
+        <div :class="cn('yd-tree__skeleton-icon')" />
+        <div v-if="checkConfig?.showCheckbox" :class="cn('yd-tree__skeleton-checkbox')" />
+        <div
+          :class="cn('yd-tree__skeleton-title')"
+          :style="{ width: `${30 + ((i * 13) % 50)}%` }"
+        />
+      </div>
+    </div>
+
+    <!-- Virtual scroll mode -->
+    <div
+      v-else-if="virtualConfig?.enabled"
+      ref="scrollContainer"
+      :class="cn('yd-tree__virtual-wrapper')"
+      :style="{ height: `${virtualScrollContainerHeight}px` }"
+      @scroll="handleScroll"
+      @dragover="_handleContainerDragOver"
+    >
+      <div :class="cn('yd-tree__virtual-spacer')" :style="{ height: `${totalHeight}px` }">
+        <div
+          :class="cn('yd-tree__virtual-content')"
+          :style="{ transform: `translateY(${startIndex * rowHeight}px)` }"
+        >
+          <template v-for="{ node, level, isLast } in displayNodes" :key="node.key">
+            <yd-tree-node
+              v-bind="commonNodeProps"
+              :node="node"
+              :level="level"
+              :is-last-child="isLast"
+              @select="handleSelect"
+              @toggle="handleToggle"
+              @check="handleCheck"
+              @load-complete="handleLoadComplete"
+              @drag-start="handleDragStart"
+              @drag-over="handleDragOver"
+              @drag-end="handleDragEnd"
+              @drop="handleDrop"
+              @node-contextmenu="handleNodeContextmenu"
+            >
+              <template v-if="$slots.default" #default="slotProps">
+                <slot name="default" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots['node-content']" #node-content="slotProps">
+                <slot name="node-content" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots.prefix" #prefix="slotProps">
+                <slot name="prefix" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots.suffix" #suffix="slotProps">
+                <slot name="suffix" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots.icon" #icon="slotProps">
+                <slot name="icon" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots.checkbox" #checkbox="slotProps">
+                <slot name="checkbox" v-bind="slotProps" />
+              </template>
+              <template v-if="$slots['expand-icon']" #expand-icon="slotProps">
+                <slot name="expand-icon" v-bind="slotProps" />
+              </template>
+            </yd-tree-node>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <template v-else>
+      <!-- Flat mode: iterate displayNodes (all visible nodes in a flat list) -->
+      <template v-if="renderMode === 'flat'">
+        <template v-for="{ node, level, isLast } in displayNodes" :key="node.key">
+          <yd-tree-node
+            v-bind="commonNodeProps"
+            :node="node"
+            :level="level"
+            :is-last-child="isLast"
+            @select="handleSelect"
+            @toggle="handleToggle"
+            @check="handleCheck"
+            @load-complete="handleLoadComplete"
+            @drag-start="handleDragStart"
+            @drag-over="handleDragOver"
+            @drag-end="handleDragEnd"
+            @drop="handleDrop"
+            @node-contextmenu="handleNodeContextmenu"
+          >
+            <template v-if="$slots.default" #default="slotProps">
+              <slot name="default" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots['node-content']" #node-content="slotProps">
+              <slot name="node-content" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.prefix" #prefix="slotProps">
+              <slot name="prefix" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.suffix" #suffix="slotProps">
+              <slot name="suffix" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.icon" #icon="slotProps">
+              <slot name="icon" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.checkbox" #checkbox="slotProps">
+              <slot name="checkbox" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots['expand-icon']" #expand-icon="slotProps">
+              <slot name="expand-icon" v-bind="slotProps" />
+            </template>
+          </yd-tree-node>
+        </template>
+      </template>
+      <!-- Recursive mode: only render root nodes; YdTreeNode recursively renders children -->
+      <template v-else>
+        <template v-for="(root, index) in data" :key="root.key">
+          <yd-tree-node
+            v-bind="commonNodeProps"
+            :node="root"
+            :level="0"
+            :is-last-child="index === (data?.length ?? 0) - 1"
+            @select="handleSelect"
+            @toggle="handleToggle"
+            @check="handleCheck"
+            @load-complete="handleLoadComplete"
+            @drag-start="handleDragStart"
+            @drag-over="handleDragOver"
+            @drag-end="handleDragEnd"
+            @drop="handleDrop"
+            @node-contextmenu="handleNodeContextmenu"
+          >
+            <template v-if="$slots.default" #default="slotProps">
+              <slot name="default" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots['node-content']" #node-content="slotProps">
+              <slot name="node-content" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.prefix" #prefix="slotProps">
+              <slot name="prefix" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.suffix" #suffix="slotProps">
+              <slot name="suffix" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.icon" #icon="slotProps">
+              <slot name="icon" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots.checkbox" #checkbox="slotProps">
+              <slot name="checkbox" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots['expand-icon']" #expand-icon="slotProps">
+              <slot name="expand-icon" v-bind="slotProps" />
+            </template>
+          </yd-tree-node>
+        </template>
+      </template>
+    </template>
+
+    <slot name="empty" v-if="!data || data.length === 0">
+      <YdEmpty :description="emptyText || t('empty.description')" size="small" />
+    </slot>
+
+    <!-- Context Menu -->
+    <YdContextMenu
+      v-if="contextMenuItems && contextMenuItems.length > 0"
+      :items="contextMenuItems"
+      v-model:visible="contextMenuVisible"
+      :x="contextMenuX"
+      :y="contextMenuY"
+      @select="handleContextMenuSelect"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./tree.css";
+import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { cn } from "../../../utils";
+import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
+import YdContextMenu from "../../feedback/context-menu/context-menu.vue";
+import type { ContextMenuItem } from "../../feedback/context-menu/context-menu.vue";
+import type { ComponentSize } from "../../../types";
+import YdEmpty from "../empty/empty.vue";
+import { YdTreeNode, type TreeNodeType, type TreeContext } from "./tree-node";
+import { useTreeVirtual } from "./use-tree-virtual";
+import { useTreeCheck } from "./use-tree-check";
+import { useTreeDrag } from "./use-tree-drag";
+
+defineOptions({ name: "YdTree" });
+
+const { t } = useI18nSafe();
+
+// --- Interfaces ---
+
+interface TreeConfig {
+  rowField?: string;
+  parentField?: string;
+  childrenField?: string;
+  hasChildField?: string;
+  defaultExpandAll?: boolean;
+  accordion?: boolean;
+  showLine?: boolean;
+  showIcon?: boolean;
+  renderMode?: "flat" | "recursive";
+}
+
+interface SelectConfig {
+  selectable?: boolean;
+  selectMode?: "single" | "multiple";
+  defaultSelectedKeys?: string[];
+  highlightCurrentRow?: boolean;
+}
+
+interface CheckConfig {
+  showCheckbox?: boolean;
+  checkStrictly?: boolean;
+  defaultCheckedKeys?: string[];
+  showIndeterminate?: boolean;
+}
+
+interface DragConfig {
+  draggable?: boolean;
+  onDrag?: (
+    dragNode: TreeNodeType,
+    dropNode: TreeNodeType,
+    type: "before" | "after" | "inner",
+  ) => void;
+}
+
+interface ExpandConfig {
+  defaultExpandedKeys?: string[];
+  animate?: boolean;
+}
+
+interface LoadConfig {
+  loadMethod?: (node: TreeNodeType) => Promise<TreeNodeType[]>;
+  loadingText?: string;
+}
+
+interface VirtualConfig {
+  enabled?: boolean;
+  height?: string | number;
+  rowHeight?: number;
+  overscan?: number;
+  chunkSize?: number;
+}
+
+interface Props {
+  data?: TreeNodeType[];
+  treeConfig?: TreeConfig;
+  selectConfig?: SelectConfig;
+  checkConfig?: CheckConfig;
+  dragConfig?: DragConfig;
+  expandConfig?: ExpandConfig;
+  loadConfig?: LoadConfig;
+  virtualConfig?: VirtualConfig;
+  size?: ComponentSize;
+  striped?: boolean;
+  bordered?: boolean;
+  indent?: number;
+  contextMenuItems?: ContextMenuItem[];
+  emptyText?: string;
+  skeleton?: boolean;
+  skeletonRows?: number;
+  searchValue?: string;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  data: () => [],
+  treeConfig: undefined,
+  selectConfig: undefined,
+  checkConfig: undefined,
+  dragConfig: undefined,
+  expandConfig: undefined,
+  loadConfig: undefined,
+  virtualConfig: undefined,
+  size: "medium",
+  striped: false,
+  bordered: false,
+  indent: 20,
+  contextMenuItems: () => [],
+  emptyText: "",
+  skeleton: false,
+  skeletonRows: 5,
+  searchValue: "",
+});
+
+interface Emits {
+  (e: "select", node: TreeNodeType, selectedKeys: string[]): void;
+  (e: "select-change", selectedKeys: string[]): void;
+  (e: "check", node: TreeNodeType, checkedKeys: string[]): void;
+  (e: "check-change", checkedKeys: string[]): void;
+  (e: "expand", node: TreeNodeType, expandedKeys: string[]): void;
+  (e: "expand-change", expandedKeys: string[]): void;
+  (e: "node-drag-start", node: TreeNodeType): void;
+  (e: "node-drag-over", node: TreeNodeType): void;
+  (e: "node-drag-end", node: TreeNodeType): void;
+  (e: "node-drop", dragNode: TreeNodeType, dropNode: TreeNodeType, type: string): void;
+  (e: "node-contextmenu", event: MouseEvent, node: TreeNodeType): void;
+}
+
+const emit = defineEmits<Emits>();
+
+// --- Core state ---
+
+const sizeClass = computed(() => `yd-tree--${props.size}`);
+
+const renderMode = computed(() => {
+  if (props.treeConfig?.renderMode) return props.treeConfig.renderMode;
+  return props.virtualConfig?.enabled ? "flat" : "recursive";
+});
+
+const expandedKeys = shallowRef<string[]>(props.expandConfig?.defaultExpandedKeys ?? []);
+const selectedKeys = shallowRef<string[]>(props.selectConfig?.defaultSelectedKeys ?? []);
+
+const expandedKeySet = computed(() => new Set(expandedKeys.value));
+const selectedKeySet = computed(() => new Set(selectedKeys.value));
+
+const nodeMap = computed(() => buildNodeMap(props.data ?? []));
+const parentMap = computed(() => buildParentMap(props.data));
+
+// --- Shared template ref ---
+const scrollContainer = ref<HTMLElement>();
+
+// --- Composables ---
+
+const virtual = useTreeVirtual({
+  data: () => props.data ?? [],
+  expandedKeySet: () => expandedKeySet.value,
+  virtualConfig: () => props.virtualConfig,
+  nodeMap: () => nodeMap.value,
+  scrollContainer,
+});
+
+const check = useTreeCheck({
+  nodeMap: () => nodeMap.value,
+  parentMap: () => parentMap.value,
+  checkStrictly: () => props.checkConfig?.checkStrictly ?? false,
+  onCheckChange: (keys) => emit("check-change", keys),
+});
+
+// Sync default checked keys
+if (props.checkConfig?.defaultCheckedKeys) {
+  check.setCheckedKeysFromOutside(props.checkConfig.defaultCheckedKeys);
+}
+
+const drag = useTreeDrag({
+  virtualEnabled: () => props.virtualConfig?.enabled ?? false,
+  onDragStart: (node) => emit("node-drag-start", node),
+  onDragOver: (node) => emit("node-drag-over", node),
+  onDragEnd: (node) => emit("node-drag-end", node),
+  onDrop: (dNode, tNode, type) => emit("node-drop", dNode, tNode, type),
+  scrollContainer,
+});
+
+// --- Template-facing aliases (composable outputs are accessed via these) ---
+const virtualScrollContainerHeight = virtual.virtualScrollContainerHeight;
+const totalHeight = virtual.totalHeight;
+const startIndex = virtual.startIndex;
+const rowHeight = virtual.rowHeight;
+const handleScroll = virtual.handleScroll;
+const _handleContainerDragOver = drag.handleContainerDragOver;
+const handleDragStart = drag.handleDragStart;
+const handleDragOver = drag.handleDragOver;
+const handleDragEnd = drag.handleDragEnd;
+const handleDrop = drag.handleDrop;
+
+// --- Context menu ---
+
+const contextMenuVisible = shallowRef(false);
+const contextMenuX = shallowRef(0);
+const contextMenuY = shallowRef(0);
+const contextMenuNode = shallowRef<TreeNodeType | null>(null);
+
+// --- Search ---
+
+const _searchCache = new Map<string, Set<string>>();
+const searchMatchKeys = computed(() => {
+  const query = props.searchValue?.trim().toLowerCase();
+  if (!query) return new Set<string>();
+  const cached = _searchCache.get(query);
+  if (cached) return cached;
+  const matches = new Set<string>();
+  const stack = [...(props.data ?? [])];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.title?.toLowerCase().includes(query)) matches.add(node.key);
+    if (node.children) {
+      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
+    }
+  }
+  if (_searchCache.size > 50) {
+    const firstKey = _searchCache.keys().next().value;
+    if (firstKey !== undefined) _searchCache.delete(firstKey);
+  }
+  _searchCache.set(query, matches);
+  return matches;
+});
+
+function collectAncestorKeys(targetKeys: string[]): Set<string> {
+  const ancestors = new Set<string>();
+  const map = parentMap.value;
+  for (const key of targetKeys) {
+    let current = map.get(key);
+    while (current) {
+      if (!expandedKeySet.value.has(current)) ancestors.add(current);
+      current = map.get(current);
+    }
+  }
+  return ancestors;
+}
+
+watch(
+  () => props.searchValue,
+  (val) => {
+    if (!val?.trim()) return;
+    const matchedKeys = [...searchMatchKeys.value];
+    if (matchedKeys.length === 0) return;
+    const ancestors = collectAncestorKeys(matchedKeys);
+    if (ancestors.size > 0) {
+      expandedKeys.value = [...new Set([...expandedKeys.value, ...ancestors])];
+    }
+  },
+);
+
+// --- Display nodes ---
+
+const _lastChildKeySet = computed(() => {
+  const keys = new Set<string>();
+  for (const [, node] of nodeMap.value) {
+    if (node.children && node.children.length > 0) {
+      const lastChild = node.children[node.children.length - 1];
+      if (lastChild) keys.add(lastChild.key);
+    }
+  }
+  const data = props.data;
+  if (data && data.length > 0) keys.add(data[data.length - 1]!.key);
+  return keys;
+});
+
+const displayNodes = computed(() => {
+  const list = virtual.visibleNodes.value;
+  const lastChildKeys = _lastChildKeySet.value;
+  return list.map((n) => ({ node: n, level: n.level, isLast: lastChildKeys.has(n.key) }));
+});
+
+// --- Tree context ---
+
+const _treeContext = computed(() =>
+  markRaw<TreeContext>({
+    indent: props.indent,
+    showCheckbox: props.checkConfig?.showCheckbox ?? false,
+    checkStrictly: props.checkConfig?.checkStrictly ?? false,
+    showIcon: props.treeConfig?.showIcon ?? false,
+    showLine: props.treeConfig?.showLine ?? false,
+    animate: props.expandConfig?.animate ?? true,
+    loadFunction: props.loadConfig?.loadMethod,
+    draggable: props.dragConfig?.draggable ?? false,
+    contextMenuItems: props.contextMenuItems,
+    searchValue: props.searchValue,
+    renderMode: renderMode.value,
+  }),
+);
+
+const commonNodeProps = computed(() => ({
+  treeContext: _treeContext.value,
+  expandedKeys: expandedKeys.value,
+  selectedKeys: selectedKeys.value,
+  checkedKeys: check.checkedKeys.value,
+  indeterminateKeys: check.indeterminateKeys.value,
+  expandedKeySet: expandedKeySet.value,
+  selectedKeySet: selectedKeySet.value,
+  checkedKeySet: new Set(check.checkedKeys.value),
+  indeterminateKeySet: new Set(check.indeterminateKeys.value),
+  searchMatchKeys: searchMatchKeys.value,
+}));
+
+// --- Event handlers ---
+
+function handleSelect(node: TreeNodeType) {
+  const selectable = props.selectConfig?.selectable ?? true;
+  if (selectable && !node.disabled) {
+    selectedKeys.value = [node.key];
+    emit("select", node, selectedKeys.value);
+    emit("select-change", selectedKeys.value);
+  }
+}
+
+function handleLoadComplete(key: string, children: TreeNodeType[]) {
+  const node = nodeMap.value.get(key);
+  if (node) node.children = children;
+}
+
+function handleToggle(node: TreeNodeType) {
+  const accordion = props.treeConfig?.accordion ?? false;
+  const s = new Set(expandedKeys.value);
+  const wasExpanded = s.has(node.key);
+
+  if (accordion) {
+    const parentKey = parentMap.value.get(node.key);
+    if (parentKey) {
+      const parent = nodeMap.value.get(parentKey);
+      if (parent?.children) {
+        for (const child of parent.children) {
+          if (child.key !== node.key) s.delete(child.key);
+        }
+      }
+    } else if (props.data && props.data.length > 0) {
+      for (const root of props.data) {
+        if (root.key !== node.key) s.delete(root.key);
+      }
+    }
+  }
+
+  if (wasExpanded) s.delete(node.key);
+  else s.add(node.key);
+
+  if (wasExpanded === s.has(node.key) && !accordion) return;
+
+  expandedKeys.value = Array.from(s);
+  emit("expand", node, expandedKeys.value);
+  emit("expand-change", expandedKeys.value);
+}
+
+function handleCheck(key: string, checked: boolean) {
+  check.handleCheck(key, checked);
+  const node = nodeMap.value.get(key);
+  if (node) emit("check", node, check.checkedKeys.value);
+}
+
+function handleNodeContextmenu(event: MouseEvent, node: TreeNodeType) {
+  contextMenuNode.value = node;
+  if (props.contextMenuItems && props.contextMenuItems.length > 0) {
+    event.preventDefault();
+    contextMenuX.value = event.clientX;
+    contextMenuY.value = event.clientY;
+    contextMenuVisible.value = true;
+  }
+  emit("node-contextmenu", event, node);
+}
+
+function handleContextMenuSelect(_item: ContextMenuItem) {}
+
+// --- Keyboard navigation ---
+
+function _scrollNodeIntoView(index: number) {
+  if (!props.virtualConfig?.enabled || !scrollContainer.value) return;
+  const nodeTop = index * virtual.rowHeight.value;
+  const nodeBottom = nodeTop + virtual.rowHeight.value;
+  const viewTop = scrollContainer.value.scrollTop;
+  const viewBottom = viewTop + scrollContainer.value.clientHeight;
+  if (nodeTop < viewTop) {
+    scrollContainer.value.scrollTop = nodeTop;
+  } else if (nodeBottom > viewBottom) {
+    scrollContainer.value.scrollTop = nodeBottom - scrollContainer.value.clientHeight;
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  const { key } = event;
+  const flatList = virtual.flatNodes.value;
+  if (!flatList.length) return;
+
+  const currentIdx =
+    selectedKeys.value.length > 0
+      ? (virtual.flatNodeIndexMap.value.get(selectedKeys.value[0]!) ?? -1)
+      : -1;
+
+  function _selectNode(idx: number) {
+    const node = flatList[idx];
+    if (!node) return;
+    selectedKeys.value = [node.key];
+    emit("select", node, selectedKeys.value);
+    emit("select-change", selectedKeys.value);
+    _scrollNodeIntoView(idx);
+  }
+
+  switch (key) {
+    case "ArrowDown": {
+      event.preventDefault();
+      _selectNode(Math.min(currentIdx + 1, flatList.length - 1));
+      break;
+    }
+    case "ArrowUp": {
+      event.preventDefault();
+      _selectNode(Math.max(currentIdx - 1, 0));
+      break;
+    }
+    case "ArrowRight": {
+      event.preventDefault();
+      if (currentIdx >= 0) {
+        const node = flatList[currentIdx];
+        if (node && node.children && !expandedKeySet.value.has(node.key)) {
+          handleToggle(node);
+        }
+      }
+      break;
+    }
+    case "ArrowLeft": {
+      event.preventDefault();
+      if (currentIdx >= 0) {
+        const node = flatList[currentIdx];
+        if (node && expandedKeySet.value.has(node.key)) {
+          handleToggle(node);
+        }
+      }
+      break;
+    }
+    case "Home": {
+      event.preventDefault();
+      _selectNode(0);
+      break;
+    }
+    case "End": {
+      event.preventDefault();
+      _selectNode(flatList.length - 1);
+      break;
+    }
+    case " ": {
+      event.preventDefault();
+      if (currentIdx >= 0 && props.checkConfig?.showCheckbox) {
+        const node = flatList[currentIdx];
+        if (node && !node.disabled) {
+          handleCheck(node.key, !new Set(check.checkedKeys.value).has(node.key));
+        }
+      }
+      break;
+    }
+    case "Enter": {
+      event.preventDefault();
+      if (currentIdx >= 0) {
+        const node = flatList[currentIdx];
+        if (node) handleToggle(node);
+      }
+      break;
+    }
+  }
+}
+
+// --- Setter methods ---
+
+async function scrollToNode(key: string) {
+  let nodeIndex = virtual.flatNodeIndexMap.value.get(key) ?? -1;
+  if (nodeIndex === -1) {
+    const ancestors = collectAncestorKeys([key]);
+    if (ancestors.size > 0) {
+      expandedKeys.value = [...expandedKeys.value, ...ancestors];
+    }
+    await nextTick();
+    nodeIndex = virtual.flatNodeIndexMap.value.get(key) ?? -1;
+  }
+  if (nodeIndex === -1) return;
+  if (props.virtualConfig?.enabled && scrollContainer.value) {
+    scrollContainer.value.scrollTop = nodeIndex * virtual.rowHeight.value;
+  } else {
+    await nextTick();
+    const container = scrollContainer.value;
+    if (!container) return;
+    const nodeEl = container.querySelector(`[data-node-key="${key}"]`) as HTMLElement | null;
+    if (nodeEl) nodeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+function setCheckedKeys(keys: string[]) {
+  check.setCheckedKeys(keys);
+}
+
+async function setSelectedKeys(
+  keys: string[],
+  options?: { expandParents?: boolean; scroll?: boolean },
+) {
+  const { expandParents = false, scroll = false } = options ?? {};
+  if (expandParents && keys.length > 0) {
+    const ancestors = collectAncestorKeys(keys);
+    if (ancestors.size > 0) {
+      expandedKeys.value = [...expandedKeys.value, ...ancestors];
+    }
+  }
+  selectedKeys.value = [...keys];
+  emit("select-change", selectedKeys.value);
+  if (scroll && keys.length > 0) {
+    await nextTick();
+    await scrollToNode(keys[0]!);
+  }
+}
+
+function setExpandedKeys(keys: string[]) {
+  expandedKeys.value = [...keys];
+  emit("expand-change", expandedKeys.value);
+}
+
+// --- Initialization ---
+
+if (props.treeConfig?.defaultExpandAll) {
+  expandedKeys.value = Array.from(nodeMap.value.keys());
+}
+
+watch(
+  [
+    () => props.expandConfig?.defaultExpandedKeys,
+    () => props.checkConfig?.defaultCheckedKeys,
+    () => props.selectConfig?.defaultSelectedKeys,
+  ],
+  ([expKeys, chkKeys, selKeys]) => {
+    if (expKeys) expandedKeys.value = [...expKeys];
+    if (chkKeys) check.setCheckedKeysFromOutside(chkKeys);
+    if (selKeys) selectedKeys.value = [...selKeys];
+  },
+);
+
+// --- Cleanup ---
+
+onBeforeUnmount(() => {
+  virtual.cleanup();
+  drag.cleanup();
+});
+
+// --- Expose ---
+
+defineExpose({
+  expandAll: () => {
+    expandedKeys.value = Array.from(nodeMap.value.keys());
+  },
+  collapseAll: () => {
+    expandedKeys.value = [];
+  },
+  getSelectedKeys: () => [...selectedKeys.value],
+  getCheckedKeys: () => [...check.checkedKeys.value],
+  getExpandedKeys: () => [...expandedKeys.value],
+  getIndeterminateKeys: () => [...check.indeterminateKeys.value],
+  scrollToNode,
+  setCheckedKeys,
+  setSelectedKeys,
+  setExpandedKeys,
+});
+</script>

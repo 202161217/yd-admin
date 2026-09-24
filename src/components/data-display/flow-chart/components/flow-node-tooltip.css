@@ -1,0 +1,54 @@
+.yd-flow-chart__node-tooltip {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  background: var(--yd-flow-chart-text-primary, #1d2129);
+  color: var(--yd-color-bg, #fff);
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  font-family: var(--yd-font-sans, sans-serif);
+  border-radius: var(--yd-flow-chart-radius-sm, 4px);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: var(--yd-flow-chart-z-index-tooltip, 10000);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  box-shadow: var(--yd-flow-chart-shadow-md);
+  animation: tooltipFadeIn 0.12s ease;
+  max-width: 240px;
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% + 4px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -100%);
+  }
+}
+
+.yd-flow-chart__node-tooltip-label {
+  font-weight: 500;
+}
+
+.yd-flow-chart__node-tooltip-type {
+  opacity: 0.6;
+  font-size: var(--yd-flow-chart-font-size-xs, 11px);
+  text-transform: capitalize;
+}
+
+.yd-flow-chart__node-tooltip-desc {
+  opacity: 0.75;
+  font-size: var(--yd-flow-chart-font-size-xs, 11px);
+  line-height: 1.4;
+  white-space: normal;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}

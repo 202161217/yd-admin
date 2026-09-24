@@ -1,0 +1,41 @@
+/**
+ * Design Tokens - CSS Variables
+ * 设计令牌 - CSS 变量
+ *
+ * 分层架构:
+ *   Layer 1: Primitive Tokens (原始色阶、间距、圆角等)
+ *   Layer 2: Semantic Tokens (语义层 - 组件优先使用)
+ *   Layer 3: Component Tokens (按钮、Tag 等组件级)
+ *
+ * 导入顺序说明：
+ *   - Color.css、Spacing.css 等原始层先加载
+ *   - Semantic.css 引用原始层变量，必须后加载
+ *   - Component.css 引用语义层变量
+ *   - Themes.css 需要在所有基础 token 之后加载以便覆盖
+ *   - Base.css 包含全局样式，最后加载
+ */
+
+/* Layer 1: Primitive Tokens */
+@import "./tokens/color.css";
+@import "./tokens/spacing.css";
+@import "./tokens/typography.css";
+@import "./tokens/shadow.css";
+@import "./tokens/animation.css";
+
+/* Layer 2: Semantic Tokens (依赖 Layer 1) */
+@import "./tokens/semantic.css";
+
+/* Layer 3: Component Tokens (依赖 Layer 1 & 2) */
+@import "./tokens/component.css";
+
+/* Legacy Compatibility Aliases */
+@import "./tokens/legacy.css";
+
+/* Theme Variants (依赖所有基础 token) */
+@import "./tokens/themes.css";
+
+/* AI Semantic Tokens (依赖语义层 + 主题层，供所有 AI 组件共享) */
+@import "./tokens/ai.css";
+
+/* Global Base Styles */
+@import "./tokens/base.css";

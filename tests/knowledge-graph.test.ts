@@ -1,0 +1,226 @@
+import { afterEach, describe, expect, test } from "vite-plus/test";
+import { mount } from "@vue/test-utils";
+import { nextTick, reactive } from "vue";
+import YdKnowledgeGraph from "../src/components/data-display/knowledge-graph/knowledge-graph.vue";
+import type { KnowledgeGraphData } from "../src/components/data-display/knowledge-graph/types";
+import { aggregateRelations } from "../src/components/data-display/knowledge-graph/utils";
+
+function makeData(): KnowledgeGraphData {
+  return {
+    schema: {
+      entityTypes: {
+        person: { label: "人物", color: "#3b82f6", shape: "circle" },
+        org: { label: "组织", color: "#22c55e", shape: "rect" },
+      },
+      relationTypes: { worksAt: { label: "任职于", color: "#94a3b8" } },
+    },
+    entities: [
+      { id: "u1", type: "person", label: "张三" },
+      { id: "u2", type: "person", label: "李四" },
+      { id: "o1", type: "org", label: "某科技公司" },
+    ],
+    relations: [
+      { id: "r1", source: "u1", target: "o1", type: "worksAt" },
+      { id: "r2", source: "u2", target: "o1", type: "worksAt" },
+    ],
+  };
+}
+
+describe("YdKnowledgeGraph", () => {
+  let w: ReturnType<typeof mount> | null = null;
+  afterEach(() => {
+    w?.unmount();
+    w = null;
+    document.body.innerHTML = "";
+  });
+
+  test("渲染画布与实体节点", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    expect(w.find(".yd-knowledge-graph").exists()).toBe(true);
+    expect(w.find(".yd-knowledge-graph__canvas").exists()).toBe(true);
+    expect(w.findAll(".yd-knowledge-graph__entity").length).toBe(3);
+  });
+
+  test("原地 push 新实体后自动重算布局并渲染（回归：展开邻居场景）", async () => {
+    // 消费者（如 demo）持有 reactive 数据，靠原地 push 追加节点，数组引用不变
+    const data = reactive(makeData());
+    w = mount(YdKnowledgeGraph, { props: { data } });
+    await nextTick();
+    expect(w.findAll(".yd-knowledge-graph__entity").length).toBe(3);
+
+    data.entities.push({ id: "u3", type: "person", label: "王五" });
+    data.relations.push({ id: "r3", source: "u3", target: "o1", type: "worksAt" });
+    await nextTick();
+    await nextTick();
+
+    expect(w.findAll(".yd-knowledge-graph__entity").length).toBe(4);
+    expect(w.find('[data-entity-id="u3"]').exists()).toBe(true);
+  });
+
+  test("空数据显示空状态", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: { entities: [], relations: [] } } });
+    await nextTick();
+    expect(w.find(".yd-knowledge-graph__empty").exists()).toBe(true);
+    expect(w.find(".yd-knowledge-graph__canvas").exists()).toBe(false);
+  });
+
+  test("点击实体触发 entity-click 事件", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    await w.findAll(".yd-knowledge-graph__entity")[0]!.trigger("click");
+    expect(w.emitted("entity-click")).toBeTruthy();
+    expect((w.emitted("entity-click")![0] as unknown[])[0]).toMatchObject({ id: "u1" });
+  });
+
+  test("getNeighbors 返回相邻实体", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const neighbors = (w.vm as unknown as { getNeighbors: (id: string) => unknown[] }).getNeighbors(
+      "o1",
+    );
+    expect(neighbors).toHaveLength(2);
+  });
+
+  test("findPath 返回最短路径（BFS）", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const path = (
+      w.vm as unknown as { findPath: (s: string, t: string) => unknown[] | null }
+    ).findPath("u1", "u2");
+    expect(path).not.toBeNull();
+    expect((path as unknown[]).map((p) => (p as { id: string }).id)).toEqual(["u1", "o1", "u2"]);
+  });
+
+  test("findPath 不可达时返回 null", async () => {
+    const data = makeData();
+    data.relations = []; // 断开全部关系
+    w = mount(YdKnowledgeGraph, { props: { data } });
+    await nextTick();
+    const path = (
+      w.vm as unknown as { findPath: (s: string, t: string) => unknown[] | null }
+    ).findPath("u1", "u2");
+    expect(path).toBeNull();
+  });
+
+  test("搜索框实时弱化不匹配实体", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData(), showSearch: true } });
+    await nextTick();
+    const input = w.find("input.yd-knowledge-graph__search-input");
+    expect(input.exists()).toBe(true);
+    await input.setValue("李四");
+    await nextTick();
+    const u1 = w
+      .findAll(".yd-knowledge-graph__entity")
+      .find((el) => el.attributes("data-entity-id") === "u1");
+    const u2 = w
+      .findAll(".yd-knowledge-graph__entity")
+      .find((el) => el.attributes("data-entity-id") === "u2");
+    expect(u2!.classes()).not.toContain("is-dimmed");
+    expect(u1!.classes()).toContain("is-dimmed");
+  });
+
+  test("showDetailPanel 点击实体后展示详情面板", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData(), showDetailPanel: true } });
+    await nextTick();
+    await w.findAll(".yd-knowledge-graph__entity")[0]!.trigger("click");
+    await nextTick();
+    expect(w.find(".yd-knowledge-graph__detail").exists()).toBe(true);
+    expect(w.find(".yd-knowledge-graph__detail").text()).toContain("张三");
+  });
+
+  test("未标记 expandable 的实体不显示展开徽标", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData(), expandable: true } });
+    await nextTick();
+    expect(w.find(".yd-knowledge-graph__entity-toggle").exists()).toBe(false);
+  });
+
+  test("展开徽标点击触发 entity-expand", async () => {
+    const data = makeData();
+    data.entities[0]!.expandable = true;
+    w = mount(YdKnowledgeGraph, { props: { data, expandable: true } });
+    await nextTick();
+    const toggle = w.find(".yd-knowledge-graph__entity-toggle");
+    expect(toggle.exists()).toBe(true);
+    await toggle.trigger("click");
+    await nextTick();
+    expect(w.emitted("entity-expand")).toBeTruthy();
+  });
+
+  test("highlightPath 高亮路径节点", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const path = (
+      w.vm as unknown as { highlightPath: (s: string, t: string) => unknown[] | null }
+    ).highlightPath("u1", "u2");
+    expect(path).not.toBeNull();
+    await nextTick();
+    const u1 = w
+      .findAll(".yd-knowledge-graph__entity")
+      .find((el) => el.attributes("data-entity-id") === "u1");
+    expect(u1!.classes()).toContain("is-highlighted");
+  });
+
+  test("fitSelected 在有选中时不会抛错", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    await w.findAll(".yd-knowledge-graph__entity")[0]!.trigger("click");
+    await nextTick();
+    expect(() => (w.vm as unknown as { fitSelected: () => void }).fitSelected()).not.toThrow();
+  });
+
+  test("exportSvg 返回带 XML 声明的完整 SVG", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const svg = await (w.vm as unknown as { exportSvg: () => Promise<string> }).exportSvg();
+    expect(typeof svg).toBe("string");
+    expect(svg.startsWith("<?xml")).toBe(true);
+    expect(svg).toContain("<svg");
+  });
+
+  test("exportPng 返回 Promise<string>（happy-dom 不触发图片加载，不 await 结果）", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const png = (w.vm as unknown as { exportPng: () => Promise<string> }).exportPng();
+    expect(typeof (png as unknown as { then: unknown }).then).toBe("function");
+  });
+
+  test("点击关系触发 relation-click 并高亮两端", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const rel = w.findAll("g.yd-knowledge-graph__relation")[0]!;
+    await rel.trigger("click");
+    await nextTick();
+    expect(w.emitted("relation-click")).toBeTruthy();
+    const calls = w.emitted("relation-click") as unknown[][];
+    const payload = calls[0]![0] as { id: string };
+    expect(payload.id).toBe("r1");
+    expect(rel.classes()).toContain("is-highlighted");
+  });
+
+  test("aggregateRelations 按 (sourceType→targetType) 归并边并统计数量", () => {
+    const data = {
+      entities: [
+        { id: "a", type: "person" },
+        { id: "b", type: "org" },
+        { id: "c", type: "person" },
+        { id: "d", type: "org" },
+      ],
+      relations: [
+        { source: "a", target: "b" },
+        { source: "c", target: "d" },
+        { source: "a", target: "d" },
+      ],
+    };
+    const positions = {
+      a: { x: 0, y: 0 },
+      b: { x: 10, y: 0 },
+      c: { x: 0, y: 10 },
+      d: { x: 10, y: 10 },
+    };
+    const agg = aggregateRelations(data as never, positions);
+    const po = agg.find((x) => x.sourceType === "person" && x.targetType === "org");
+    expect(po?.count).toBe(3);
+    expect(agg.find((x) => x.sourceType === "org")).toBeUndefined();
+  });
+});

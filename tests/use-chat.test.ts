@@ -1,0 +1,342 @@
+/**
+ * useChat 表征测试 — 锁死消息列表/流式追加/中止/重新生成等 AI 对话状态逻辑。
+ */
+import { expect, test, describe } from "vite-plus/test";
+import {
+  useChat,
+  toAiFileItem,
+  toAiFileItems,
+  type AiChatMessage,
+  type AiChatStreamChunk,
+} from "../src/composables/use-chat";
+
+const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function* fromChunks(chunks: AiChatStreamChunk[]): AsyncGenerator<AiChatStreamChunk> {
+  for (const chunk of chunks) {
+    await wait(0);
+    yield chunk;
+  }
+}
+
+function requestWith(chunks: AiChatStreamChunk[], log?: string[]) {
+  return (opts: { signal: AbortSignal }) => {
+    log?.push("request");
+    return (async function* () {
+      for (const chunk of chunks) {
+        if (opts.signal.aborted) throw new DOMException("Aborted", "AbortError");
+        await wait(0);
+        yield chunk;
+      }
+    })();
+  };
+}
+
+describe("useChat send & streaming", () => {
+  test("send appends user message then streams into assistant message", async () => {
+    const { messages, send } = useChat({
+      request: () => fromChunks(["Hello", " ", "World"]) as never,
+    });
+
+    await send("Hi");
+
+    expect(messages.value).toHaveLength(2);
+    expect(messages.value[0]).toMatchObject({ role: "user", content: "Hi" });
+    expect(messages.value[1]).toMatchObject({ role: "assistant", content: "Hello World" });
+  });
+
+  test("structured chunks merge text and reasoning separately", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "reasoning", content: "Let me think" },
+          { type: "text", content: "Answer" },
+        ]) as never,
+    });
+
+    await send("q");
+
+    const last = messages.value[messages.value.length - 1];
+    expect(last.content).toBe("Answer");
+    expect(last.reasoning).toBe("Let me think");
+  });
+
+  test("tool_call chunks accumulate into toolCalls", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", id: "t1", name: "search", arguments: { q: "vue" } },
+          {
+            type: "tool_call",
+            id: "t2",
+            name: "read",
+            arguments: { path: "a.ts" },
+            status: "success",
+          },
+        ]) as never,
+    });
+
+    await send("q");
+
+    const last = messages.value[messages.value.length - 1];
+    expect(last.toolCalls).toHaveLength(2);
+    expect(last.toolCalls?.[0]).toMatchObject({ name: "search", status: "running" });
+    expect(last.toolCalls?.[1]).toMatchObject({ name: "read", status: "success" });
+  });
+
+  test("sources chunks accumulate incrementally", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "sources", items: [{ title: "A", url: "https://a" }] },
+          { type: "sources", items: [{ title: "B" }] },
+        ]) as never,
+    });
+
+    await send("q");
+
+    const last = messages.value[messages.value.length - 1];
+    expect(last.sources).toHaveLength(2);
+    expect(last.sources?.[0].title).toBe("A");
+    expect(last.sources?.[1].title).toBe("B");
+  });
+
+  test("token chunks set usage", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([{ type: "token", usage: { input: 10, output: 5, total: 15 } }]) as never,
+    });
+
+    await send("q");
+
+    const last = messages.value[messages.value.length - 1];
+    expect(last.usage).toEqual({ input: 10, output: 5, total: 15 });
+  });
+
+  test("send falls back to input ref content and clears it", async () => {
+    const { messages, input, send } = useChat({ request: () => fromChunks(["ok"]) as never });
+
+    input.value = "from input";
+    await send();
+
+    expect(messages.value[0].content).toBe("from input");
+    expect(input.value).toBe("");
+  });
+
+  test("empty input never appends messages", async () => {
+    let called = 0;
+    const { messages, send } = useChat({
+      request: () => {
+        called++;
+        return undefined;
+      },
+    });
+
+    await send("   ");
+    expect(messages.value).toHaveLength(0);
+    expect(called).toBe(0);
+  });
+
+  test("isStreaming toggles true during stream and false after", async () => {
+    const { isStreaming, send } = useChat({
+      request: () => fromChunks(["a", "b"]) as never,
+    });
+
+    expect(isStreaming.value).toBe(false);
+    const p = send("x");
+    expect(isStreaming.value).toBe(true);
+    await p;
+    expect(isStreaming.value).toBe(false);
+  });
+});
+
+describe("useChat error & stop", () => {
+  test("error chunk sets global error and message.error", async () => {
+    const { messages, error, send } = useChat({
+      request: () => fromChunks([{ type: "error", message: "boom" }]) as never,
+    });
+
+    await send("q");
+    expect(error.value).toBe("boom");
+    expect(messages.value[1]).toMatchObject({ role: "assistant", error: "boom" });
+  });
+
+  test("request throw sets error", async () => {
+    const { error, send } = useChat({
+      request: () => {
+        throw new Error("network down");
+      },
+    });
+
+    await send("q");
+    expect(error.value).toBe("network down");
+  });
+
+  test("stop aborts active stream without error", async () => {
+    const { messages, isStreaming, error, send, stop } = useChat({
+      request: requestWith(["a", "b", "c"], undefined),
+    });
+
+    const p = send("q");
+    await wait(0);
+    await wait(0); // R2.3 语义修正：等首个 chunk 落地后再 stop（此前 stop 早于任何写入，测试靠 stop 后仍写入才通过）
+    stop();
+    await p;
+
+    expect(isStreaming.value).toBe(false);
+    expect(error.value).toBeNull();
+    expect(messages.value[1].content).toBe("a");
+  });
+
+  test("isStreaming blocks parallel send", async () => {
+    const log: string[] = [];
+    const { messages, send } = useChat({
+      request: requestWith(["x"], log),
+    });
+
+    const p = send("a");
+    await send("b");
+    await p;
+
+    expect(log).toHaveLength(1);
+    expect(messages.value).toHaveLength(2);
+  });
+});
+
+describe("useChat management APIs", () => {
+  test("regenerate re-runs the last user message", async () => {
+    const log: string[] = [];
+    const { messages, send, regenerate } = useChat({ request: requestWith(["answer"], log) });
+
+    await send("question");
+    const userId = messages.value[0].id;
+    expect(log).toHaveLength(1);
+    expect(messages.value).toHaveLength(2);
+
+    regenerate();
+    await wait(0);
+    // runAssistant 经异步生成器逐块推送，首个 chunk 在第二个 tick 落地
+    await wait(0);
+
+    expect(log).toHaveLength(2);
+    expect(messages.value.filter((m) => m.role === "user")).toHaveLength(1);
+    // 保留原 user 消息 id/timestamp，避免 UI 以 id 为 key 时整条闪烁
+    expect(messages.value[0].id).toBe(userId);
+    expect(messages.value[1].content).toBe("answer");
+  });
+
+  test("regenerate trims replies after the user message only", async () => {
+    const { messages, send, regenerate } = useChat({
+      request: requestWith(["r1"], undefined),
+    });
+
+    await send("first");
+    await send("second");
+    expect(messages.value).toHaveLength(4);
+
+    const secondUserId = messages.value[2].id;
+    regenerate(messages.value[2].id);
+    await wait(0);
+
+    expect(messages.value).toHaveLength(4);
+    expect(messages.value[0].content).toBe("first");
+    expect(messages.value[1].content).toBe("r1");
+    expect(messages.value[2].id).toBe(secondUserId);
+    expect(messages.value[3].role).toBe("assistant");
+  });
+
+  test("removeMessage deletes a single message", async () => {
+    const { messages, pushMessage, removeMessage } = useChat({
+      request: () => undefined,
+    });
+
+    pushMessage({ id: "m1", role: "user", content: "one" });
+    pushMessage({ id: "m2", role: "user", content: "two" });
+    removeMessage("m1");
+
+    expect(messages.value.map((m) => m.id)).toEqual(["m2"]);
+  });
+
+  test("clearConversation empties and stops", async () => {
+    const { messages, pushMessage, clearConversation, isStreaming } = useChat({
+      request: () => undefined,
+    });
+
+    pushMessage({ id: "x", role: "user", content: "hi" });
+    clearConversation();
+
+    expect(messages.value).toHaveLength(0);
+    expect(isStreaming.value).toBe(false);
+  });
+
+  test("setMessages replaces the whole list", async () => {
+    const { messages, setMessages } = useChat({ request: () => undefined });
+    const next: AiChatMessage[] = [{ id: "n1", role: "system", content: "sys" }];
+
+    setMessages(next);
+
+    expect(messages.value).toEqual(next);
+  });
+});
+
+describe("useChat stop 写保护（R2.3 回归）", () => {
+  test("stop() 后不协作的 iterable 继续吐 chunk 也不再写入消息", async () => {
+    let pushNext: (() => void) | null = null;
+    const iterable: AsyncIterable<AiChatStreamChunk> = {
+      // 故意无视 signal：每次被要求推进才 yield，永不因 abort 结束
+      async *[Symbol.asyncIterator]() {
+        let i = 0;
+        while (true) {
+          await new Promise<void>((r) => (pushNext = r));
+          yield { type: "text", content: `c${i++}` };
+        }
+      },
+    };
+    const { messages, isStreaming, send, stop } = useChat({ request: () => iterable });
+    const done = send("q");
+    await wait(0);
+    pushNext!();
+    await wait(0);
+    expect(messages.value[messages.value.length - 1].content).toBe("c0");
+
+    stop();
+    pushNext!();
+    await done;
+
+    expect(isStreaming.value).toBe(false);
+    const last = messages.value[messages.value.length - 1];
+    expect(last.content).toBe("c0");
+    expect(last.content).not.toContain("c1");
+  });
+
+  test("runAssistant 复位 stopped：stop 后新的 send 正常流式", async () => {
+    const { messages, send, stop } = useChat({
+      request: () => fromChunks(["A", "B"]) as never,
+    });
+    await send("q1");
+    stop(); // 置位 stopped，下一次 runAssistant 须复位
+    await send("q2");
+    const last = messages.value[messages.value.length - 1];
+    expect(last.role).toBe("assistant");
+    expect(last.content).toBe("AB");
+  });
+});
+
+describe("toAiFileItem 适配（R4a File ↔ AiFileItem）", () => {
+  test("File 映射为 name/size/type，url 留空由调用方补填", () => {
+    const f = new File(["abc"], "a.txt", { type: "text/plain" });
+    expect(toAiFileItem(f)).toEqual({ name: "a.txt", size: 3, type: "text/plain" });
+  });
+
+  test("toAiFileItems 批量映射且保留顺序", () => {
+    const files = [new File(["x"], "one.png", { type: "image/png" }), new File(["yy"], "two.md")];
+    const items = toAiFileItems(files);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ name: "one.png", type: "image/png" });
+    expect(items[1]!.name).toBe("two.md");
+  });
+
+  test("空列表返回空数组", () => {
+    expect(toAiFileItems([])).toEqual([]);
+  });
+});

@@ -1,0 +1,537 @@
+/* ============================================
+   CSS Variables
+   ============================================ */
+.yd-calendar {
+  --cal-bg: var(--yd-color-bg, #ffffff);
+  --cal-text: var(--yd-color-fg, #111827);
+  --cal-text-secondary: var(--yd-color-fg-muted, #6b7280);
+  --cal-text-muted: var(--yd-color-fg-subtle, #9ca3af);
+  --cal-border: var(--yd-color-border, #e5e7eb);
+  --cal-border-light: var(--yd-color-border-muted, #f3f4f6);
+  --cal-hover: var(--yd-color-muted, #f3f4f6);
+  --cal-accent: var(--yd-color-primary-500, #3b82f6);
+  --cal-accent-light: var(--yd-color-primary-alpha-10, rgba(59, 130, 246, 0.1));
+  --cal-radius: var(--yd-radius-base, 4px);
+  --cal-font-size: var(--yd-font-size-base, 14px);
+
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: var(--cal-bg);
+  border: 1px solid var(--cal-border);
+  border-radius: var(--cal-radius);
+  font-size: var(--cal-font-size);
+  color: var(--cal-text);
+  user-select: none;
+}
+
+/* Screen reader only */
+.yd-calendar__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* ============================================
+   Header (通用)
+   ============================================ */
+.yd-calendar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--yd-spacing-base) var(--yd-spacing-lg);
+  border-bottom: 1px solid var(--cal-border);
+}
+
+.yd-calendar__header-left,
+.yd-calendar__header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yd-calendar__header-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--yd-spacing-md);
+  font-weight: 600;
+}
+
+.yd-calendar__year,
+.yd-calendar__month {
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.yd-calendar__year:hover,
+.yd-calendar__month:hover {
+  color: var(--cal-accent);
+}
+
+.yd-calendar__nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--cal-border);
+  background: var(--cal-bg);
+  color: var(--cal-text);
+  cursor: pointer;
+  border-radius: var(--cal-radius);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.yd-calendar__nav-btn:hover {
+  background: var(--cal-hover);
+  border-color: var(--cal-accent);
+  color: var(--cal-accent);
+}
+
+.yd-calendar__today-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--cal-border);
+  background: var(--cal-bg);
+  color: var(--cal-text);
+  cursor: pointer;
+  border-radius: var(--cal-radius);
+  font-size: var(--yd-font-size-sm, 12px);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.yd-calendar__today-btn:hover {
+  background: var(--cal-accent);
+  border-color: var(--cal-accent);
+  color: white;
+}
+
+/* ============================================
+   Year / Month View (通用)
+   ============================================ */
+.yd-calendar__view {
+  padding: var(--yd-spacing-lg);
+}
+
+.yd-calendar__year-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.yd-calendar__year-cell {
+  padding: 10px;
+  border: 1px solid var(--cal-border);
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--cal-radius);
+  font-size: var(--cal-font-size);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.yd-calendar__year-cell:hover {
+  background: var(--cal-hover);
+  border-color: var(--cal-accent);
+}
+
+.yd-calendar__year-cell--selected {
+  background: var(--cal-accent);
+  border-color: var(--cal-accent);
+  color: white;
+}
+
+.yd-calendar__year-cell--current {
+  font-weight: 600;
+  color: var(--cal-accent);
+}
+
+.yd-calendar__month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.yd-calendar__month-cell {
+  padding: var(--yd-spacing-base);
+  border: 1px solid var(--cal-border);
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--cal-radius);
+  font-size: var(--cal-font-size);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.yd-calendar__month-cell:hover {
+  background: var(--cal-hover);
+  border-color: var(--cal-accent);
+}
+
+.yd-calendar__month-cell--selected {
+  background: var(--cal-accent);
+  border-color: var(--cal-accent);
+  color: white;
+}
+
+.yd-calendar__month-cell--current {
+  font-weight: 600;
+  color: var(--cal-accent);
+}
+
+/* ============================================
+   小日历模式
+   ============================================ */
+.yd-calendar__mini {
+  padding: var(--yd-spacing-md);
+}
+
+.yd-calendar__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: var(--yd-spacing-sm);
+  text-align: center;
+}
+
+.yd-calendar__weekdays span {
+  padding: 6px 0;
+  font-size: var(--yd-font-size-sm, 12px);
+  font-weight: 500;
+  color: var(--cal-text-secondary);
+}
+
+.yd-calendar__weekend {
+  color: var(--cal-text-muted);
+}
+
+.yd-calendar__days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--yd-spacing-xs);
+}
+
+.yd-calendar__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-xs);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--yd-radius-md, 6px);
+  transition: background-color 0.15s;
+}
+
+.yd-calendar__day:hover {
+  background: var(--cal-hover);
+}
+
+.yd-calendar__day--other {
+  color: var(--cal-text-muted);
+}
+
+.yd-calendar__day--today .yd-calendar__day-number {
+  background: var(--cal-accent);
+  color: white;
+  border-radius: 50%;
+}
+
+.yd-calendar__day--selected {
+  background: var(--cal-accent-light);
+}
+
+.yd-calendar__day--selected .yd-calendar__day-number {
+  color: var(--cal-accent);
+  font-weight: 600;
+}
+
+.yd-calendar__day--disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.yd-calendar__day-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  font-size: var(--yd-font-size-sm, 12px);
+  border-radius: 50%;
+}
+
+/* 事件指示点 */
+.yd-calendar__dots {
+  display: flex;
+  gap: 3px;
+  margin-top: var(--yd-spacing-xs);
+}
+
+.yd-calendar__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+/* ============================================
+   大日历模式
+   ============================================ */
+.yd-calendar__full {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 600px;
+}
+
+.yd-calendar--full .yd-calendar__full {
+  min-height: calc(100vh - 200px);
+}
+
+.yd-calendar__weekday-row {
+  display: grid;
+  grid-template-columns: 48px repeat(7, 1fr);
+  border-bottom: 1px solid var(--cal-border);
+  background: var(--cal-hover);
+}
+
+.yd-calendar__weekday-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 4px;
+  font-size: var(--yd-font-size-sm, 12px);
+  font-weight: 500;
+  color: var(--cal-text-secondary);
+}
+
+.yd-calendar__weekday-cell--weekend {
+  color: var(--cal-text-muted);
+}
+
+.yd-calendar__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.yd-calendar__week-row {
+  display: grid;
+  grid-template-columns: 48px repeat(7, 1fr);
+  flex: 1;
+  border-bottom: 1px solid var(--cal-border-light);
+}
+
+.yd-calendar__week-row:last-child {
+  border-bottom: none;
+}
+
+.yd-calendar__week-number {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--yd-spacing-md);
+  font-size: var(--yd-font-size-xs, 11px);
+  color: var(--cal-text-muted);
+  border-right: 1px solid var(--cal-border-light);
+  background: var(--cal-hover);
+}
+
+.yd-calendar__day-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100px;
+  padding: var(--yd-spacing-sm);
+  border-right: 1px solid var(--cal-border-light);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.yd-calendar__day-cell:last-child {
+  border-right: none;
+}
+
+.yd-calendar__day-cell:hover {
+  background: var(--cal-hover);
+}
+
+.yd-calendar__day-cell--other {
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.yd-calendar__day-cell--weekend {
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.yd-calendar__day-cell--today {
+  background: var(--cal-accent-light);
+}
+
+.yd-calendar__day-cell--selected {
+  outline: 2px solid var(--cal-accent);
+  outline-offset: -2px;
+}
+
+.yd-calendar__day-header {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm);
+}
+
+.yd-calendar__day-cell--today .yd-calendar__day-number {
+  background: var(--cal-accent);
+  color: white;
+  border-radius: 50%;
+}
+
+.yd-calendar__today-badge {
+  font-size: 10px;
+  color: var(--cal-accent);
+}
+
+.yd-calendar__day-events {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px;
+  overflow: hidden;
+}
+
+.yd-calendar__event {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  padding: 2px 5px;
+  border-radius: var(--yd-radius-sm, 3px);
+  font-size: var(--yd-font-size-xs, 11px);
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    filter 0.15s,
+    opacity 0.15s;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.yd-calendar__event:hover {
+  filter: brightness(0.95);
+}
+
+.yd-calendar__event--default {
+  background: var(--cal-accent-light);
+  color: var(--cal-accent);
+  border-left: 3px solid var(--cal-accent);
+}
+
+.yd-calendar__event--todo {
+  background: var(--yd-color-warning-50, #fffbeb);
+  color: var(--yd-color-warning-600, #d97706);
+  border-left: 3px solid var(--yd-color-warning-500, #f59e0b);
+}
+
+.yd-calendar__event--event {
+  background: var(--yd-color-primary-100, #dbeafe);
+  color: var(--yd-color-primary-800, #1e40af);
+  border-left: 3px solid var(--yd-color-primary-500, #3b82f6);
+}
+
+.yd-calendar__event--deadline {
+  background: var(--yd-color-error-50, #fef2f2);
+  color: var(--yd-color-error-600, #dc2626);
+  border-left: 3px solid var(--yd-color-error-500, #ef4444);
+}
+
+.yd-calendar__event--reminder {
+  background: var(--yd-color-success-50, #f0fdf4);
+  color: var(--yd-color-success-600, #16a34a);
+  border-left: 3px solid var(--yd-color-success-500, #22c55e);
+}
+
+.yd-calendar__event--completed {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.yd-calendar__event-title {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.yd-calendar__event-time {
+  flex-shrink: 0;
+  font-size: var(--yd-font-size-xs, 11px);
+  opacity: 0.8;
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.yd-calendar__more-events {
+  padding: 2px 5px;
+  font-size: var(--yd-font-size-xs, 11px);
+  color: var(--cal-text-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+  border-radius: var(--yd-radius-sm, 3px);
+}
+
+.yd-calendar__more-events:hover {
+  color: var(--cal-accent);
+  background-color: var(--cal-accent-light);
+}
+
+/* ============================================
+   Footer (通用)
+   ============================================ */
+.yd-calendar__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  border-top: 1px solid var(--cal-border);
+}
+
+.yd-calendar__footer-today-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--cal-border);
+  background: transparent;
+  color: var(--cal-text-secondary);
+  cursor: pointer;
+  border-radius: var(--cal-radius);
+  font-size: var(--yd-font-size-sm, 12px);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.yd-calendar__footer-today-btn:hover {
+  background: var(--cal-hover);
+  color: var(--cal-text);
+}

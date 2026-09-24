@@ -1,0 +1,351 @@
+.yd-prompt-input {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md);
+}
+
+.yd-prompt-input__drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yd-spacing-sm);
+  background-color: color-mix(in srgb, var(--yd-color-primary) 8%, transparent);
+  border: 2px dashed var(--yd-color-primary);
+  border-radius: var(--yd-ai-radius-lg);
+  color: var(--yd-color-primary);
+  font-size: var(--yd-font-size-sm);
+  pointer-events: none;
+}
+
+.yd-prompt-input__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-md);
+  padding: 6px var(--yd-spacing-md);
+  background-color: var(--yd-color-bg-secondary);
+  border-radius: var(--yd-radius-md);
+}
+
+/* R10：附件胶囊由 YdAttachmentPreview variant="chip" 承载，此处不再自绘 */
+
+.yd-prompt-input__container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md);
+  padding: var(--yd-spacing-md) var(--yd-spacing-base) var(--yd-spacing-sm);
+  background-color: var(--yd-color-bg-secondary);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius-lg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  transition:
+    border-color var(--yd-motion-duration-standard),
+    box-shadow var(--yd-motion-duration-standard);
+}
+
+.yd-prompt-input__container:focus-within {
+  border-color: var(--yd-color-primary);
+  box-shadow: var(--yd-ai-glow-strong, 0 0 0 4px rgba(99, 102, 241, 0.18));
+}
+
+/* 上行：附件按钮 + 文本域主体 */
+.yd-prompt-input__main {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--yd-spacing-md);
+}
+
+/* 下行操作栏：左侧工具行 + 右侧发送/停止 */
+.yd-prompt-input__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-md);
+  padding-top: var(--yd-spacing-sm);
+  border-top: 1px solid var(--yd-color-border);
+}
+
+.yd-prompt-input__toolbar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-md);
+}
+
+.yd-prompt-input__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.yd-prompt-input--disabled .yd-prompt-input__container {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.yd-prompt-input--streaming .yd-prompt-input__textarea {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.yd-prompt-input__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--yd-radius-md);
+  cursor: pointer;
+  transition: background-color var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__action:hover:not(:disabled) {
+  background-color: var(--yd-color-bg-tertiary);
+}
+
+.yd-prompt-input__action:focus-visible,
+.yd-prompt-input__submit:focus-visible,
+.yd-prompt-input__stop:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-prompt-input__action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.yd-prompt-input__action .yd-icon {
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-prompt-input__textarea {
+  flex: 1;
+  min-height: 52px;
+  padding: var(--yd-spacing-xs) 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font-family: var(--yd-font-sans);
+  font-size: var(--yd-font-size-base);
+  line-height: 1.5;
+  color: var(--yd-color-text-primary);
+}
+
+.yd-prompt-input__textarea::placeholder {
+  color: var(--yd-color-text-placeholder);
+}
+
+.yd-prompt-input__textarea--mini {
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-prompt-input__textarea--small {
+  font-size: var(--yd-font-size-sm);
+}
+
+.yd-prompt-input__textarea--medium {
+  font-size: var(--yd-font-size-base);
+}
+
+.yd-prompt-input__textarea--large {
+  font-size: var(--yd-font-size-lg);
+}
+
+.yd-prompt-input__streaming {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: var(--yd-spacing-sm);
+}
+
+.yd-prompt-input__streaming-dot {
+  width: 4px;
+  height: 4px;
+  background-color: var(--yd-color-text-secondary);
+  border-radius: 50%;
+  animation: yd-prompt-input__bounce var(--yd-duration-pulse) infinite ease-in-out both;
+}
+
+.yd-prompt-input__streaming-dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.yd-prompt-input__streaming-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes yd-prompt-input__bounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.yd-prompt-input__submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background-color: var(--yd-color-primary);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__submit:hover:not(:disabled) {
+  background-color: var(--yd-color-primary-hover);
+  transform: scale(1.05);
+}
+
+.yd-prompt-input__submit:disabled {
+  background-color: var(--yd-color-bg-tertiary);
+  cursor: not-allowed;
+  opacity: 0.6;
+  transform: none;
+}
+
+.yd-prompt-input__submit .yd-icon {
+  color: white;
+}
+
+.yd-prompt-input__stop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background-color: var(--yd-color-danger);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__stop:hover:not(:disabled) {
+  background-color: var(--yd-color-danger-hover);
+  transform: scale(1.05);
+}
+
+.yd-prompt-input__stop:disabled {
+  background-color: var(--yd-color-bg-tertiary);
+  cursor: not-allowed;
+}
+
+.yd-prompt-input__stop-square {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background-color: white;
+}
+
+.yd-prompt-input__file-input {
+  display: none;
+}
+
+.yd-prompt-input__commands {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--yd-spacing-md));
+  z-index: 10;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--yd-spacing-xs);
+  background-color: var(--yd-color-bg-primary);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.yd-prompt-input__command {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  width: 100%;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--yd-radius-md);
+  cursor: pointer;
+  transition: background-color var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__command:hover,
+.yd-prompt-input__command--active {
+  background-color: var(--yd-color-bg-tertiary);
+}
+
+.yd-prompt-input__command-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-prompt-input__command-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yd-prompt-input__command-label {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-prompt-input__command-desc {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-prompt-input__command-key {
+  flex-shrink: 0;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-prompt-input,
+  .yd-prompt-input * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

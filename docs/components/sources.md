@@ -1,0 +1,60 @@
+# Sources 引用来源展示
+
+用于展示 AI 引用的来源信息。
+
+## 基本用法
+
+:::demo
+
+<div style="max-width: 400px;">
+  <YdSources :sources="sources" />
+</div>
+:::
+
+<script setup>
+import { ref } from 'vue'
+import YdSources from '../../src/components/base/sources/sources.vue'
+
+const sources = ref([
+  { title: '文档标题 1', url: 'https://example.com/1', snippet: '这是来源 1 的摘要内容...' },
+  { title: '文档标题 2', url: 'https://example.com/2', snippet: '这是来源 2 的摘要内容...' },
+])
+</script>
+
+## 属性
+
+| 属性名          | 类型            | 默认值      | 说明                     |
+| --------------- | --------------- | ----------- | ------------------------ |
+| sources         | `Source[]`      | `[]`        | 来源列表                 |
+| label           | `string`        | `''`        | 标签（默认取自 i18n）    |
+| external        | `boolean`       | `true`      | 是否新窗口打开           |
+| size            | `ComponentSize` | config.size | 尺寸                     |
+| collapsible     | `boolean`       | `true`      | 是否可折叠               |
+| defaultExpanded | `boolean`       | `true`      | 是否默认展开             |
+| loading         | `boolean`       | `false`     | 是否显示加载状态         |
+| showEmpty       | `boolean`       | `true`      | 是否显示空状态           |
+| maxCount        | `number`        | `0`         | 最大显示数量（0 = 全部） |
+
+## Source 类型
+
+| 属性    | 类型     | 说明     |
+| ------- | -------- | -------- |
+| title   | `string` | 标题     |
+| url     | `string` | 链接地址 |
+| snippet | `string` | 摘要内容 |
+
+## 插槽
+
+| 插槽名 | 说明       |
+| ------ | ---------- |
+| empty  | 空状态内容 |
+
+## 事件
+
+| 事件名 | 参数                              | 说明       |
+| ------ | --------------------------------- | ---------- |
+| select | `(source: Source, index: number)` | 点击来源时 |
+
+## 无障碍
+
+折叠头部渲染为 `<button>`（含 `aria-expanded` / `aria-controls`）；不安全协议（`javascript:`、`data:` 等）的 URL 不会渲染为链接。

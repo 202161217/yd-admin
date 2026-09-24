@@ -1,0 +1,147 @@
+.yd-split {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.yd-split--dragging {
+  cursor: col-resize;
+}
+
+.yd-split--vertical.yd-split--dragging {
+  cursor: row-resize;
+}
+
+.yd-split--disabled {
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+/* ===== Panels ===== */
+.yd-split__pane {
+  position: relative;
+}
+
+.yd-split--dragging .yd-split__pane {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ===== Divider / Trigger ===== */
+.yd-split__divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  outline: none;
+  background: var(--yd-color-muted, #f5f5f5);
+  border: solid var(--yd-color-border, #e8e8e8);
+  border-width: 0 1px;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.yd-split--horizontal .yd-split__divider {
+  cursor: col-resize;
+}
+
+.yd-split--vertical .yd-split__divider {
+  cursor: row-resize;
+  border-width: 1px 0;
+}
+
+.yd-split__divider:hover {
+  border-color: var(--yd-color-primary-300, #93c5fd);
+}
+
+.yd-split__divider--active {
+  background: var(--yd-color-primary-50, #eff6ff);
+  border-color: var(--yd-color-primary-400, #60a5fa);
+}
+
+.yd-split__divider:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--yd-color-primary-400, #60a5fa),
+    0 0 0 4px rgba(96, 165, 250, 0.15);
+  border-radius: 2px;
+}
+
+/* ===== Visual Drag Bars ===== */
+.yd-split__divider-bars {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.yd-split__divider-bars--h {
+  flex-direction: column;
+}
+
+.yd-split__divider-bars--v {
+  flex-direction: row;
+}
+
+.yd-split__divider-bar {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 1px;
+  background: var(--yd-color-neutral-400, rgba(0, 0, 0, 0.12));
+  transition: background 200ms ease;
+}
+
+/* horizontal split → short horizontal bars stacked vertically */
+.yd-split__divider-bars--h .yd-split__divider-bar {
+  width: 4px;
+  height: 1px;
+}
+
+/* vertical split → short vertical bars laid horizontally */
+.yd-split__divider-bars--v .yd-split__divider-bar {
+  width: 1px;
+  height: 4px;
+}
+
+.yd-split__divider--active .yd-split__divider-bar {
+  background: var(--yd-color-primary-500, #3b82f6);
+  opacity: 0.6;
+}
+
+/* ===== Collapse Buttons ===== */
+.yd-split__collapse-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+  background: var(--yd-color-bg);
+  color: var(--yd-color-muted-fg);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+  z-index: 1;
+  transition:
+    background var(--yd-transition-fast),
+    color var(--yd-transition-fast);
+}
+.yd-split__collapse-btn:hover {
+  background: var(--yd-color-primary-50);
+  color: var(--yd-color-primary-600);
+}
+.yd-split__collapse-btn--first {
+  top: 50%;
+  transform: translateY(-50%);
+  right: 24px;
+}
+.yd-split__collapse-btn--second {
+  top: 50%;
+  transform: translateY(-50%);
+  left: 24px;
+}

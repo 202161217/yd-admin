@@ -1,0 +1,7 @@
+.yd-watermark {
+  position: relative;
+}
+
+.yd-watermark__overlay {
+  display: block;
+}

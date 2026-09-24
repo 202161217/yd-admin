@@ -1,0 +1,255 @@
+.yd-chat-bubble {
+  display: flex;
+  gap: var(--yd-spacing-md);
+  max-width: 100%;
+  padding: var(--yd-spacing-sm) 0;
+}
+
+.yd-chat-bubble--user {
+  flex-direction: row-reverse;
+  margin-left: auto;
+}
+
+.yd-chat-bubble--system {
+  justify-content: center;
+  max-width: 100%;
+}
+
+.yd-chat-bubble__avatar {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+/* Blue-tinted circular avatar for the AI assistant */
+.yd-chat-bubble--assistant .yd-chat-bubble__avatar .yd-avatar {
+  background: var(--yd-chat-assistant-avatar-bg, #eff6ff);
+  color: var(--yd-chat-assistant-avatar-fg, #2563eb);
+}
+
+.yd-chat-bubble__content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.yd-chat-bubble--user .yd-chat-bubble__content {
+  align-items: flex-end;
+}
+
+.yd-chat-bubble--assistant .yd-chat-bubble__content {
+  max-width: calc(100% - 48px);
+}
+
+.yd-chat-bubble__name {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+  padding-left: var(--yd-spacing-sm);
+}
+
+.yd-chat-bubble__bubble {
+  padding: var(--yd-spacing-base) var(--yd-spacing-base);
+  border-radius: var(--yd-radius-xl);
+  font-size: var(--yd-font-size-sm);
+  line-height: 1.7;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.yd-chat-bubble--assistant .yd-chat-bubble__bubble {
+  background-color: var(--yd-chat-assistant-msg-bg, #ffffff);
+  border: 1px solid transparent;
+  color: var(--yd-color-text-primary, #1a1a1a);
+  box-shadow:
+    var(--yd-ai-glow, 0 1px 2px rgba(0, 0, 0, 0.04)),
+    0 8px 24px rgba(99, 102, 241, 0.06);
+}
+
+.yd-chat-bubble--user .yd-chat-bubble__bubble {
+  background: linear-gradient(
+    135deg,
+    var(--yd-chat-user-bubble-start, #6366f1),
+    var(--yd-chat-user-bubble-end, #8b5cf6)
+  );
+  border: 1px solid transparent;
+  color: #fff;
+}
+
+.yd-chat-bubble--system .yd-chat-bubble__bubble {
+  background-color: transparent;
+  color: var(--yd-color-text-secondary, #666);
+  font-size: var(--yd-font-size-sm);
+  font-style: italic;
+}
+
+/* ===== R10 compact 变体：会话流（YdChatPage 消息区）专用 =====
+   原 chat-page 自有 __message-bubble 视觉迁移至此，token 取值保持一致：
+   内边距 sm/md、圆角 --yd-ai-radius、助手描边 --yd-chat-assistant-msg-border、
+   用户渐变 --yd-chat-user-bubble-*。 */
+.yd-chat-bubble--compact {
+  gap: var(--yd-spacing-sm);
+  padding: 0;
+}
+
+.yd-chat-bubble--compact .yd-chat-bubble__content {
+  max-width: 75%;
+}
+
+.yd-chat-bubble--compact .yd-chat-bubble__bubble {
+  position: relative;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  border-radius: var(--yd-ai-radius);
+  font-size: var(--yd-font-size-base);
+  line-height: 1.7;
+  color: var(--yd-color-neutral-900);
+  transition: all var(--yd-transition-base);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.yd-chat-bubble--compact.yd-chat-bubble--assistant .yd-chat-bubble__bubble {
+  background: var(--yd-chat-assistant-msg-bg, #ffffff);
+  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+}
+
+.yd-chat-bubble--compact.yd-chat-bubble--user .yd-chat-bubble__bubble {
+  background: linear-gradient(
+    135deg,
+    var(--yd-chat-user-bubble-start, #6366f1),
+    var(--yd-chat-user-bubble-end, #8b5cf6)
+  );
+  border-color: transparent;
+  color: #fff;
+}
+
+/* compact 下 system 走助手气泡视觉（与原 chat-page 一致：无 system 专属样式，
+   因此保持白底描边的助手外观，而非 default 变体的透明斜体） */
+.yd-chat-bubble--compact.yd-chat-bubble--system .yd-chat-bubble__content {
+  max-width: 100%;
+}
+
+.yd-chat-bubble--compact.yd-chat-bubble--system .yd-chat-bubble__bubble {
+  background: var(--yd-chat-assistant-msg-bg, #ffffff);
+  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+  color: var(--yd-color-neutral-900);
+  font-style: normal;
+}
+
+/* tool 角色同样沿用助手气泡视觉（R10 前 chat-page 无 tool 专属样式，
+   工具消息按助手外观渲染，此处保持一致） */
+.yd-chat-bubble--compact.yd-chat-bubble--tool .yd-chat-bubble__bubble {
+  background: var(--yd-chat-assistant-msg-bg, #ffffff);
+  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+  color: var(--yd-color-neutral-900);
+}
+
+/* compact 变体下 size 修饰不再改写内边距（由 compact 统一约束） */
+.yd-chat-bubble--compact.yd-chat-bubble--mini .yd-chat-bubble__bubble,
+.yd-chat-bubble--compact.yd-chat-bubble--small .yd-chat-bubble__bubble,
+.yd-chat-bubble--compact.yd-chat-bubble--medium .yd-chat-bubble__bubble,
+.yd-chat-bubble--compact.yd-chat-bubble--large .yd-chat-bubble__bubble {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  font-size: var(--yd-font-size-base);
+}
+
+/* compact 变体下的 Markdown 排版（原 chat-page__message-bubble .yd-markdown 覆盖） */
+.yd-chat-bubble--compact .yd-markdown {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content {
+  padding: 0;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content p {
+  margin: 0 0 var(--yd-spacing-xs);
+}
+
+.yd-chat-bubble--compact .yd-markdown__content p:last-child {
+  margin-bottom: 0;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content code {
+  padding: 2px 6px;
+  background: var(--yd-color-neutral-100);
+  border-radius: var(--yd-radius-sm);
+  font-size: var(--yd-font-size-sm);
+}
+
+.yd-chat-bubble--compact .yd-markdown__content pre {
+  margin: var(--yd-spacing-xs) 0;
+  padding: var(--yd-spacing-sm);
+  background: var(--yd-color-neutral-900);
+  border-radius: var(--yd-radius-base);
+  overflow-x: auto;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content pre code {
+  padding: 0;
+  background: transparent;
+  color: var(--yd-color-neutral-300);
+  font-size: var(--yd-font-size-sm);
+}
+
+.yd-chat-bubble--compact .yd-markdown__content ul,
+.yd-chat-bubble--compact .yd-markdown__content ol {
+  margin: 0 0 var(--yd-spacing-xs);
+  padding-left: 20px;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content a {
+  color: var(--yd-color-primary-500);
+  text-decoration: none;
+}
+
+.yd-chat-bubble--compact .yd-markdown__content a:hover {
+  text-decoration: underline;
+}
+
+/* 用户气泡内的行内代码底色（原 chat-page 用户态覆盖） */
+.yd-chat-bubble--compact.yd-chat-bubble--user .yd-markdown__content code {
+  background: var(--yd-color-neutral-200);
+}
+
+.yd-chat-bubble--compact.yd-chat-bubble--user .yd-markdown__content pre code {
+  color: var(--yd-color-neutral-300);
+}
+
+.yd-chat-bubble__time {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary, #999);
+  padding: 0 var(--yd-spacing-sm);
+}
+
+/* Size variants */
+.yd-chat-bubble--mini .yd-chat-bubble__bubble {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-chat-bubble--small .yd-chat-bubble__bubble {
+  padding: 6px 10px;
+  font-size: var(--yd-font-size-sm);
+}
+
+.yd-chat-bubble--medium .yd-chat-bubble__bubble {
+  padding: var(--yd-spacing-md) var(--yd-spacing-base);
+  font-size: var(--yd-font-size-base);
+}
+
+.yd-chat-bubble--large .yd-chat-bubble__bubble {
+  padding: var(--yd-spacing-base) var(--yd-spacing-base);
+  font-size: var(--yd-font-size-base);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-chat-bubble,
+  .yd-chat-bubble * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

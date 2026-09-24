@@ -1,0 +1,295 @@
+/**
+ * Design Tokens - Theme Variants
+ * 设计令牌 - 主题变体
+ * ============================================================
+ * 亮色、暗色、企业（corporate）三套主题覆盖。
+ * 必须在前置 token 文件之后加载。
+ *
+ * ⚠️ 设计原则：
+ * - 各主题仅覆盖自己的差异值，共享值继承自 :root / light
+ * - corporate 主题仅定义与 light 不同的变量，其余自动继承
+ * - 新增主题时同理，只写差异部分
+ */
+
+/* ============================================================
+ * 默认 & 亮色主题
+ * ============================================================ */
+:root,
+[data-theme="light"] {
+  --yd-color-bg: #ffffff;
+  --yd-color-bg-elevated: #ffffff;
+  --yd-color-bg-overlay: #f9fafb;
+  --yd-color-fg: #111827;
+  --yd-color-fg-muted: #6b7280;
+  --yd-color-fg-subtle: #9ca3af;
+  --yd-color-muted: #f3f4f6;
+  --yd-color-muted-fg: #6b7280;
+  --yd-color-border: #e5e7eb;
+  --yd-color-border-muted: #f3f4f6;
+  --yd-color-success: #22c55e;
+  --yd-color-success-muted: rgba(34, 197, 94, 0.1);
+  --yd-color-success-alpha-10: rgba(34, 197, 94, 0.1);
+  --yd-color-success-alpha-30: rgba(34, 197, 94, 0.3);
+  --yd-color-warning: #f59e0b;
+  --yd-color-warning-muted: rgba(245, 158, 11, 0.1);
+  --yd-color-warning-alpha-10: rgba(245, 158, 11, 0.1);
+  --yd-color-warning-alpha-30: rgba(245, 158, 11, 0.3);
+  --yd-color-error: #ef4444;
+  --yd-color-error-muted: rgba(239, 68, 68, 0.1);
+  --yd-color-error-alpha-10: rgba(239, 68, 68, 0.1);
+  --yd-color-error-alpha-30: rgba(239, 68, 68, 0.3);
+  --yd-color-info: #3b82f6;
+  --yd-color-info-muted: rgba(59, 130, 246, 0.1);
+  --yd-color-info-alpha-10: rgba(59, 130, 246, 0.1);
+  --yd-color-info-alpha-30: rgba(59, 130, 246, 0.3);
+  --yd-color-rate: #fbbf24;
+  --yd-overlay-bg: rgba(0, 0, 0, 0.45);
+  --yd-modal-overlay: rgba(0, 0, 0, 0.45);
+  --yd-border-light: #f9fafb;
+}
+
+/* ============================================================
+ * 企业主题
+ * 混合设计：侧边栏深色，内容区域与 light 主题一致
+ * 只定义与 light 不同的变量，其余自动从 :root 继承
+ * ============================================================ */
+[data-theme="corporate"] {
+  /* 混合设计：侧边栏深蓝 + 浅色头部，内容区域与 light 主题一致 */
+  /* 只定义与 light 不同的变量，其余自动从 :root 继承 */
+
+  /* 侧边栏深蓝色（企业品牌色） */
+  --yd-layout-sidebar-bg: #0060ab;
+  --yd-layout-sidebar-fg: #ffffff;
+  --yd-layout-sidebar-fg-muted: rgba(255, 255, 255, 0.65);
+  --yd-layout-sidebar-hover-bg: rgba(255, 255, 255, 0.1);
+  --yd-layout-sidebar-active-bg: rgba(255, 255, 255, 0.2);
+  --yd-layout-sidebar-active-fg: #ffffff;
+  --yd-layout-sidebar-border: rgba(255, 255, 255, 0.15);
+  /* 侧边栏背景图（支持 url() 或 linear-gradient，默认 none） */
+  --yd-layout-sidebar-bg-image: none;
+
+  /* 头部浅色（与 light 主题保持一致） */
+  --yd-layout-header-bg: var(--yd-surface-default);
+  --yd-layout-header-border: var(--yd-color-border);
+
+  /* 企业主题按钮 hover 色微调 */
+  --yd-color-btn-success-bg-hover: #2da854;
+  --yd-color-btn-warning-bg-hover: #c08a1e;
+  --yd-color-btn-error-bg-hover: #dc3535;
+}
+
+/* ============================================================
+ * 暗色主题
+ * ============================================================ */
+[data-theme="dark"] {
+  --yd-overlay-bg: rgba(0, 0, 0, 0.65);
+  --yd-modal-overlay: rgba(0, 0, 0, 0.65);
+
+  --yd-color-bg: #111827;
+  --yd-color-bg-elevated: #1f2937;
+  --yd-color-bg-overlay: #374151;
+  --yd-color-fg: #f9fafb;
+  --yd-color-fg-muted: #9ca3af;
+  --yd-color-fg-subtle: #6b7280;
+  --yd-color-muted: #1f2937;
+  --yd-color-muted-fg: #9ca3af;
+  --yd-color-border: #374151;
+  --yd-color-border-muted: #1f2937;
+
+  /* Primary palette - 暗色模式用 alpha 透明度替代浅色色阶 */
+  --yd-color-primary-50: rgba(96, 165, 250, 0.12);
+  --yd-color-primary-100: rgba(96, 165, 250, 0.2);
+  --yd-color-primary-200: rgba(96, 165, 250, 0.3);
+  --yd-color-primary-300: #93c5fd;
+  --yd-color-primary-400: #60a5fa;
+  --yd-color-primary-500: #60a5fa;
+  --yd-color-primary-600: #3b82f6;
+  --yd-color-primary-700: #93c5fd;
+  --yd-color-primary-800: #bfdbfe;
+  --yd-color-primary-900: #dbeafe;
+
+  --yd-color-primary-alpha-10: rgba(96, 165, 250, 0.1);
+  --yd-color-primary-alpha-15: rgba(96, 165, 250, 0.15);
+  --yd-color-primary-alpha-20: rgba(96, 165, 250, 0.2);
+  --yd-color-primary-alpha-30: rgba(96, 165, 250, 0.3);
+  --yd-color-primary-alpha-50: rgba(96, 165, 250, 0.5);
+
+  /* 语义色暗色适配 */
+  --yd-color-success: #4ade80;
+  --yd-color-success-muted: rgba(74, 222, 128, 0.15);
+  --yd-color-success-alpha-10: rgba(74, 222, 128, 0.1);
+  --yd-color-success-alpha-30: rgba(74, 222, 128, 0.3);
+  --yd-color-warning: #fbbf24;
+  --yd-color-warning-muted: rgba(251, 191, 36, 0.15);
+  --yd-color-warning-alpha-10: rgba(251, 191, 36, 0.1);
+  --yd-color-warning-alpha-30: rgba(251, 191, 36, 0.3);
+  --yd-color-error: #f87171;
+  --yd-color-error-muted: rgba(248, 113, 113, 0.15);
+  --yd-color-error-alpha-10: rgba(248, 113, 113, 0.1);
+  --yd-color-error-alpha-30: rgba(248, 113, 113, 0.3);
+  --yd-color-info: #60a5fa;
+  --yd-color-info-muted: rgba(96, 165, 250, 0.15);
+  --yd-color-info-alpha-10: rgba(96, 165, 250, 0.1);
+  --yd-color-info-alpha-30: rgba(96, 165, 250, 0.3);
+  --yd-color-rate: #fbbf24;
+
+  /* Neutral palette - 暗色模式反转色阶（浅→深 变为 深→浅） */
+  --yd-color-neutral-50: #1f2937;
+  --yd-color-neutral-100: #111827;
+  --yd-color-neutral-200: #374151;
+  --yd-color-neutral-300: #4b5563;
+  --yd-color-neutral-400: #6b7280;
+  --yd-color-neutral-500: #9ca3af;
+  --yd-color-neutral-600: #d1d5db;
+  --yd-color-neutral-700: #e5e7eb;
+  --yd-color-neutral-800: #f3f4f6;
+  --yd-color-neutral-900: #f9fafb;
+
+  /* 语义色色阶暗色适配 */
+  --yd-color-success-50: rgba(74, 222, 128, 0.12);
+  --yd-color-warning-50: rgba(251, 191, 36, 0.12);
+  --yd-color-error-50: rgba(248, 113, 113, 0.12);
+  --yd-color-error-100: rgba(248, 113, 113, 0.2);
+  --yd-color-info-50: rgba(96, 165, 250, 0.12);
+  --yd-color-danger-200: rgba(248, 113, 113, 0.25);
+  --yd-color-warning-100: rgba(251, 191, 36, 0.2);
+  --yd-color-warning-800: #fbbf24;
+  --yd-color-error-700: #fca5a5;
+  --yd-color-info-700: #93c5fd;
+  --yd-color-success-700: #86efac;
+  --yd-color-warning-700: #fcd34d;
+
+  /* 图表色板暗色适配 - 提高亮度/饱和度以在深色背景上保持可读性 */
+  --yd-chart-color-1: #60a5fa;
+  --yd-chart-color-2: #f87171;
+  --yd-chart-color-3: #4ade80;
+  --yd-chart-color-4: #fbbf24;
+  --yd-chart-color-5: #a78bfa;
+  --yd-chart-color-6: #22d3ee;
+  --yd-chart-color-7: #f472b6;
+  --yd-chart-color-8: #2dd4bf;
+  --yd-chart-color-9: #fb923c;
+  --yd-chart-color-10: #818cf8;
+
+  --yd-chart-heatmap-1: #0c4a6e;
+  --yd-chart-heatmap-2: #0284c7;
+  --yd-chart-heatmap-3: #38bdf8;
+  --yd-chart-heatmap-4: #bae6fd;
+  --yd-chart-heatmap-5: #f0f9ff;
+
+  --yd-chart-diverging-1: #60a5fa;
+  --yd-chart-diverging-2: #93c5fd;
+  --yd-chart-diverging-3: #1f2937;
+  --yd-chart-diverging-4: #fca5a5;
+  --yd-chart-diverging-5: #f87171;
+
+  --yd-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --yd-shadow-base: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --yd-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --yd-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+}
+
+/* ============================================================
+ * 系统级暗色模式（OS 偏好）
+ * 未显式设置 data-theme 时（未使用 ConfigProvider 或 auto 模式），
+ * 跟随操作系统的 prefers-color-scheme。纯 CSS、SSR 安全。
+ * token 取值与 [data-theme="dark"] 保持一致。
+ * ============================================================ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --yd-overlay-bg: rgba(0, 0, 0, 0.65);
+    --yd-modal-overlay: rgba(0, 0, 0, 0.65);
+
+    --yd-color-bg: #111827;
+    --yd-color-bg-elevated: #1f2937;
+    --yd-color-bg-overlay: #374151;
+    --yd-color-fg: #f9fafb;
+    --yd-color-fg-muted: #9ca3af;
+    --yd-color-fg-subtle: #6b7280;
+    --yd-color-muted: #1f2937;
+    --yd-color-muted-fg: #9ca3af;
+    --yd-color-border: #374151;
+    --yd-color-border-muted: #1f2937;
+
+    --yd-color-primary-50: rgba(96, 165, 250, 0.12);
+    --yd-color-primary-100: rgba(96, 165, 250, 0.2);
+    --yd-color-primary-200: rgba(96, 165, 250, 0.3);
+    --yd-color-primary-300: #93c5fd;
+    --yd-color-primary-400: #60a5fa;
+    --yd-color-primary-500: #60a5fa;
+    --yd-color-primary-600: #3b82f6;
+    --yd-color-primary-700: #93c5fd;
+    --yd-color-primary-800: #bfdbfe;
+    --yd-color-primary-900: #dbeafe;
+
+    --yd-color-primary-alpha-10: rgba(96, 165, 250, 0.1);
+    --yd-color-primary-alpha-15: rgba(96, 165, 250, 0.15);
+    --yd-color-primary-alpha-20: rgba(96, 165, 250, 0.2);
+    --yd-color-primary-alpha-30: rgba(96, 165, 250, 0.3);
+    --yd-color-primary-alpha-50: rgba(96, 165, 250, 0.5);
+
+    --yd-color-success: #4ade80;
+    --yd-color-success-muted: rgba(74, 222, 128, 0.15);
+    --yd-color-warning: #fbbf24;
+    --yd-color-warning-muted: rgba(251, 191, 36, 0.15);
+    --yd-color-error: #f87171;
+    --yd-color-error-muted: rgba(248, 113, 113, 0.15);
+    --yd-color-info: #60a5fa;
+    --yd-color-info-muted: rgba(96, 165, 250, 0.15);
+    --yd-color-rate: #fbbf24;
+
+    /* Neutral palette - 暗色模式反转色阶 */
+    --yd-color-neutral-50: #1f2937;
+    --yd-color-neutral-100: #111827;
+    --yd-color-neutral-200: #374151;
+    --yd-color-neutral-300: #4b5563;
+    --yd-color-neutral-400: #6b7280;
+    --yd-color-neutral-500: #9ca3af;
+    --yd-color-neutral-600: #d1d5db;
+    --yd-color-neutral-700: #e5e7eb;
+    --yd-color-neutral-800: #f3f4f6;
+    --yd-color-neutral-900: #f9fafb;
+
+    /* 语义色色阶暗色适配 */
+    --yd-color-success-50: rgba(74, 222, 128, 0.12);
+    --yd-color-warning-50: rgba(251, 191, 36, 0.12);
+    --yd-color-error-50: rgba(248, 113, 113, 0.12);
+    --yd-color-error-100: rgba(248, 113, 113, 0.2);
+    --yd-color-info-50: rgba(96, 165, 250, 0.12);
+    --yd-color-danger-200: rgba(248, 113, 113, 0.25);
+    --yd-color-warning-100: rgba(251, 191, 36, 0.2);
+    --yd-color-warning-800: #fbbf24;
+    --yd-color-error-700: #fca5a5;
+    --yd-color-info-700: #93c5fd;
+    --yd-color-success-700: #86efac;
+    --yd-color-warning-700: #fcd34d;
+
+    --yd-chart-color-1: #60a5fa;
+    --yd-chart-color-2: #f87171;
+    --yd-chart-color-3: #4ade80;
+    --yd-chart-color-4: #fbbf24;
+    --yd-chart-color-5: #a78bfa;
+    --yd-chart-color-6: #22d3ee;
+    --yd-chart-color-7: #f472b6;
+    --yd-chart-color-8: #2dd4bf;
+    --yd-chart-color-9: #fb923c;
+    --yd-chart-color-10: #818cf8;
+
+    --yd-chart-heatmap-1: #0c4a6e;
+    --yd-chart-heatmap-2: #0284c7;
+    --yd-chart-heatmap-3: #38bdf8;
+    --yd-chart-heatmap-4: #bae6fd;
+    --yd-chart-heatmap-5: #f0f9ff;
+
+    --yd-chart-diverging-1: #60a5fa;
+    --yd-chart-diverging-2: #93c5fd;
+    --yd-chart-diverging-3: #1f2937;
+    --yd-chart-diverging-4: #fca5a5;
+    --yd-chart-diverging-5: #f87171;
+
+    --yd-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --yd-shadow-base: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+    --yd-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+    --yd-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+  }
+}

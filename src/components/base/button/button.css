@@ -1,0 +1,350 @@
+.yd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yd-spacing-sm);
+  padding: 0 var(--yd-spacing-base);
+  height: 32px;
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-medium);
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: var(--yd-radius-base);
+  cursor: pointer;
+  transition:
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.yd-button:focus-visible {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  position: relative;
+  z-index: 2;
+}
+
+.yd-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.yd-button:disabled,
+.yd-button[disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.yd-button:disabled > *,
+.yd-button[disabled] > * {
+  pointer-events: none;
+}
+
+/* Block (full width) */
+.yd-button--block {
+  width: 100%;
+}
+
+/* Variant styles */
+.yd-button--primary {
+  color: var(--yd-color-btn-primary-color);
+  background-color: var(--yd-color-btn-primary-bg);
+  border-color: var(--yd-color-btn-primary-bg);
+}
+
+.yd-button--primary:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-primary-bg-hover);
+}
+
+.yd-button--primary:active:not(:disabled) {
+  background-color: var(--yd-color-primary-700, #0958d9);
+}
+
+.yd-button--success {
+  color: var(--yd-color-btn-success-color);
+  background-color: var(--yd-color-btn-success-bg);
+  border-color: var(--yd-color-btn-success-bg);
+}
+
+.yd-button--success:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-success-bg-hover);
+}
+
+.yd-button--success:active:not(:disabled) {
+  background-color: var(--yd-color-success-700, #389e0d);
+}
+
+.yd-button--warning {
+  color: var(--yd-color-btn-warning-color);
+  background-color: var(--yd-color-btn-warning-bg);
+  border-color: var(--yd-color-btn-warning-bg);
+}
+
+.yd-button--warning:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-warning-bg-hover);
+}
+
+.yd-button--warning:active:not(:disabled) {
+  background-color: var(--yd-color-warning-700, #d48806);
+}
+
+.yd-button--error {
+  color: var(--yd-color-btn-error-color);
+  background-color: var(--yd-color-btn-error-bg);
+  border-color: var(--yd-color-btn-error-bg);
+}
+
+.yd-button--error:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-error-bg-hover);
+}
+
+.yd-button--error:active:not(:disabled) {
+  background-color: var(--yd-color-error-700, #cf1322);
+}
+
+.yd-button--info {
+  color: var(--yd-color-btn-info-color, #fff);
+  background-color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+  border-color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+}
+
+.yd-button--info:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-info-bg-hover, var(--yd-color-info-600, #2563eb));
+}
+
+.yd-button--info:active:not(:disabled) {
+  background-color: var(--yd-color-info-700, #1d4ed8);
+}
+
+.yd-button--default {
+  color: var(--yd-color-btn-default-color);
+  background-color: var(--yd-color-btn-default-bg);
+  border-color: var(--yd-color-btn-default-border);
+}
+
+.yd-button--default:hover:not(:disabled) {
+  background-color: var(--yd-color-btn-default-bg-hover);
+}
+
+.yd-button--default:active:not(:disabled) {
+  background-color: var(--yd-color-neutral-200, #d9d9d9);
+}
+
+/* Dashed variant */
+.yd-button--dashed {
+  border-style: dashed;
+}
+
+/* Text variant */
+.yd-button--text {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--yd-color-btn-primary-bg, #3b82f6);
+}
+
+.yd-button--text:hover:not(:disabled) {
+  color: var(--yd-color-btn-primary-bg-hover, #2563eb);
+}
+
+.yd-button--text.yd-button--success {
+  color: var(--yd-color-btn-success-bg, #52c41a);
+}
+
+.yd-button--text.yd-button--success:hover:not(:disabled) {
+  color: var(--yd-color-btn-success-bg-hover, #73d13d);
+}
+
+.yd-button--text.yd-button--warning {
+  color: var(--yd-color-btn-warning-bg, #faad14);
+}
+
+.yd-button--text.yd-button--warning:hover:not(:disabled) {
+  color: var(--yd-color-btn-warning-bg-hover, #ffc53d);
+}
+
+.yd-button--text.yd-button--error {
+  color: var(--yd-color-btn-error-bg, #ff4d4f);
+}
+
+.yd-button--text.yd-button--error:hover:not(:disabled) {
+  color: var(--yd-color-btn-error-bg-hover, #ff7875);
+}
+
+/* Link variant */
+.yd-button--link {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--yd-color-btn-primary-bg, #3b82f6);
+  padding: 0;
+  height: auto;
+}
+
+.yd-button--link:hover:not(:disabled) {
+  color: var(--yd-color-btn-primary-bg-hover, #2563eb);
+  text-decoration: underline;
+}
+
+/* Plain variants */
+.yd-button--plain {
+  background-color: transparent;
+}
+
+.yd-button--plain.yd-button--primary {
+  color: var(--yd-color-btn-primary-bg);
+  border-color: var(--yd-color-btn-primary-bg);
+}
+
+.yd-button--plain.yd-button--success {
+  color: var(--yd-color-btn-success-bg);
+  border-color: var(--yd-color-btn-success-bg);
+}
+
+.yd-button--plain.yd-button--warning {
+  color: var(--yd-color-btn-warning-bg);
+  border-color: var(--yd-color-btn-warning-bg);
+}
+
+.yd-button--plain.yd-button--error {
+  color: var(--yd-color-btn-error-bg);
+  border-color: var(--yd-color-btn-error-bg);
+}
+
+.yd-button--plain.yd-button--info {
+  color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+  border-color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+}
+
+/* Ghost variants */
+.yd-button--ghost {
+  background-color: transparent;
+}
+
+.yd-button--ghost.yd-button--primary {
+  color: var(--yd-color-btn-primary-bg);
+  border-color: var(--yd-color-btn-primary-bg);
+}
+
+.yd-button--ghost.yd-button--primary:hover:not(:disabled) {
+  color: var(--yd-color-btn-primary-color, #fff);
+  background-color: var(--yd-color-btn-primary-bg);
+}
+
+.yd-button--ghost.yd-button--success {
+  color: var(--yd-color-btn-success-bg);
+  border-color: var(--yd-color-btn-success-bg);
+}
+
+.yd-button--ghost.yd-button--success:hover:not(:disabled) {
+  color: var(--yd-color-btn-success-color, #fff);
+  background-color: var(--yd-color-btn-success-bg);
+}
+
+.yd-button--ghost.yd-button--warning {
+  color: var(--yd-color-btn-warning-bg);
+  border-color: var(--yd-color-btn-warning-bg);
+}
+
+.yd-button--ghost.yd-button--warning:hover:not(:disabled) {
+  color: var(--yd-color-btn-warning-color, #fff);
+  background-color: var(--yd-color-btn-warning-bg);
+}
+
+.yd-button--ghost.yd-button--error {
+  color: var(--yd-color-btn-error-bg);
+  border-color: var(--yd-color-btn-error-bg);
+}
+
+.yd-button--ghost.yd-button--error:hover:not(:disabled) {
+  color: var(--yd-color-btn-error-color, #fff);
+  background-color: var(--yd-color-btn-error-bg);
+}
+
+.yd-button--ghost.yd-button--info {
+  color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+  border-color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+}
+
+.yd-button--ghost.yd-button--info:hover:not(:disabled) {
+  color: var(--yd-color-btn-info-color, #fff);
+  background-color: var(--yd-color-btn-info-bg, var(--yd-color-info));
+}
+
+/* Shape styles */
+.yd-button--round {
+  border-radius: 16px;
+}
+
+.yd-button--circle {
+  border-radius: 50%;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+}
+
+/* Size styles */
+.yd-button--mini {
+  padding: 0 8px;
+  height: 24px;
+  font-size: var(--yd-font-size-sm);
+  border-radius: var(--yd-radius-sm);
+}
+.yd-button--mini.yd-button--circle {
+  width: 24px;
+  height: 24px;
+}
+
+.yd-button--small {
+  padding: 0 10px;
+  height: 28px;
+  font-size: 13px;
+  border-radius: var(--yd-radius-sm);
+}
+.yd-button--small.yd-button--circle {
+  width: 28px;
+  height: 28px;
+}
+
+/* medium is the default (32px) */
+
+.yd-button--large {
+  padding: 0 16px;
+  height: 40px;
+  font-size: var(--yd-font-size-lg);
+  border-radius: var(--yd-radius-md);
+}
+.yd-button--large.yd-button--circle {
+  width: 40px;
+  height: 40px;
+}
+
+/* Loading state */
+.yd-button__loading {
+  display: inline-flex;
+  align-items: center;
+}
+
+.yd-button__spinner {
+  width: 14px;
+  height: 14px;
+  will-change: transform;
+  animation: yd-spin 1s linear infinite;
+}
+
+.yd-button--mini .yd-button__spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.yd-button--small .yd-button__spinner {
+  width: 12px;
+  height: 12px;
+}
+
+@keyframes yd-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

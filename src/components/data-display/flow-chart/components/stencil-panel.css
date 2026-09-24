@@ -1,0 +1,153 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Stencil Panel (Left Sidebar)
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__stencil {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 220px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  background: var(--yd-flow-chart-bg);
+  border: 1px solid var(--yd-flow-chart-border);
+  border-radius: var(--yd-flow-chart-radius-md);
+  box-shadow: var(--yd-flow-chart-shadow-md);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  contain: layout style;
+}
+
+.yd-flow-chart__stencil-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--yd-flow-chart-border-light);
+}
+
+.yd-flow-chart__stencil-search-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.yd-flow-chart__stencil-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--yd-flow-chart-text-tertiary);
+  pointer-events: none;
+}
+
+.yd-flow-chart__stencil-search {
+  width: 100%;
+  padding: 7px 10px 7px 32px;
+  border: 1px solid var(--yd-flow-chart-border);
+  border-radius: var(--yd-flow-chart-radius-sm);
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  color: var(--yd-flow-chart-text-primary);
+  background: var(--yd-flow-chart-bg-canvas);
+  outline: none;
+  transition: all 0.2s;
+}
+
+.yd-flow-chart__stencil-search:focus {
+  border-color: var(--yd-flow-chart-primary);
+  background: var(--yd-flow-chart-bg);
+  box-shadow: 0 0 0 2px var(--yd-flow-chart-primary-light);
+}
+
+.yd-flow-chart__stencil-search::placeholder {
+  color: var(--yd-flow-chart-text-tertiary);
+}
+
+.yd-flow-chart__stencil-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.yd-flow-chart__stencil-group {
+  padding: 0;
+}
+
+.yd-flow-chart__stencil-group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+  user-select: none;
+}
+
+.yd-flow-chart__stencil-group-header:hover {
+  background: var(--yd-flow-chart-bg-canvas);
+}
+
+.yd-flow-chart__stencil-group-arrow {
+  color: var(--yd-flow-chart-text-tertiary);
+  transition: transform 0.2s ease;
+}
+
+.yd-flow-chart__stencil-group-arrow--expanded {
+  transform: rotate(90deg);
+}
+
+.yd-flow-chart__stencil-group-title {
+  flex: 1;
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  font-weight: 500;
+  color: var(--yd-flow-chart-text-secondary);
+}
+
+.yd-flow-chart__stencil-group-count {
+  font-size: var(--yd-flow-chart-font-size-xs, 11px);
+  color: var(--yd-flow-chart-text-tertiary);
+  background: var(--yd-flow-chart-bg-canvas);
+  padding: 2px 8px;
+  border-radius: 10px;
+  line-height: 1.4;
+}
+
+.yd-flow-chart__stencil-nodes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+.yd-flow-chart__stencil-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  background: var(--yd-flow-chart-bg-canvas);
+  border: 1px solid var(--yd-flow-chart-border-light);
+  border-radius: var(--yd-flow-chart-radius-sm);
+  cursor: grab;
+  transition: all 0.2s ease;
+}
+
+.yd-flow-chart__stencil-node:hover {
+  border-color: var(--yd-flow-chart-primary-border);
+  background: var(--yd-flow-chart-primary-light);
+  transform: translateY(-1px);
+  box-shadow: var(--yd-flow-chart-shadow-sm);
+}
+
+.yd-flow-chart__stencil-node:active {
+  cursor: grabbing;
+  transform: scale(0.97);
+}
+
+.yd-flow-chart__stencil-node-icon {
+  flex-shrink: 0;
+}
+
+.yd-flow-chart__stencil-node-label {
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  color: var(--yd-flow-chart-text-secondary);
+  text-align: center;
+  line-height: 1.3;
+  word-break: break-all;
+}

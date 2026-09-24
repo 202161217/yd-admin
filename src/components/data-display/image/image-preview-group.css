@@ -1,0 +1,5 @@
+.yd-image-preview-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-sm);
+}

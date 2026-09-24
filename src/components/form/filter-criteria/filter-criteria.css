@@ -1,0 +1,44 @@
+.yd-filter-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Toolbar */
+.yd-filter-criteria__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--yd-filter-criteria-toolbar-padding, 0 0 12px);
+  flex-shrink: 0;
+}
+
+.yd-filter-criteria__toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-md);
+  flex: 1;
+}
+
+.yd-filter-criteria__toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  margin-left: auto;
+}
+
+/* Filters */
+.yd-filter-criteria__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--yd-spacing-base);
+  padding: var(--yd-filter-criteria-filters-padding, 0);
+  flex-shrink: 0;
+}
+
+.yd-filter-criteria__filter-item {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}

@@ -1,0 +1,59 @@
+.yd-token-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  background-color: var(--yd-color-bg-tertiary);
+  border-radius: var(--yd-radius-base);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-token-counter__icon {
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-token-counter__value {
+  font-weight: 500;
+  color: var(--yd-color-text-primary);
+}
+
+.yd-token-counter__label {
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-token-counter__cost {
+  color: var(--yd-color-success);
+  font-weight: 500;
+}
+
+/* Size variants */
+.yd-token-counter--mini {
+  padding: 2px var(--yd-spacing-xs);
+  font-size: 10px;
+}
+
+.yd-token-counter--mini .yd-token-counter__icon {
+  width: 10px;
+  height: 10px;
+}
+
+.yd-token-counter--small {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-xs);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-token-counter--large {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  font-size: var(--yd-font-size-sm);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-token-counter,
+  .yd-token-counter * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

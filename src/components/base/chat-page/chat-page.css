@@ -1,0 +1,701 @@
+.yd-chat-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--yd-chat-bg, #ffffff);
+}
+
+.yd-chat-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 var(--yd-spacing-lg);
+  border-bottom: 1px solid var(--yd-chat-sidebar-border, #f0f0f0);
+  background: var(--yd-chat-bg, #ffffff);
+}
+
+.yd-chat-page__header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-chat-page__menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  border-radius: var(--yd-radius-base);
+  cursor: pointer;
+  color: var(--yd-color-neutral-700);
+}
+
+.yd-chat-page__menu-btn:hover {
+  background: var(--yd-color-neutral-100);
+}
+
+.yd-chat-page__title {
+  font-size: var(--yd-font-size-xl);
+  font-weight: var(--yd-font-weight-semibold);
+  color: var(--yd-color-neutral-900);
+  margin: 0;
+}
+
+.yd-chat-page__header-right {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-chat-page__main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ===== 侧边栏：会话列表（YdConversationSidebar）+ 底部用户区 ===== */
+.yd-chat-page__sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--yd-chat-sidebar-border, #f0f0f0);
+  background: var(--yd-chat-sidebar-bg, #fafafa);
+}
+
+/* R10：会话列表由 YdConversationSidebar 承载；其自身背景透明，沿用侧栏底色 */
+.yd-chat-page__conversations {
+  flex: 1;
+  min-height: 0;
+  background: transparent;
+}
+
+/* 侧栏底部用户区：头像 + 昵称 + 设置/退出 */
+.yd-chat-page__sidebar-footer {
+  padding: var(--yd-spacing-sm);
+  border-top: 1px solid var(--yd-chat-sidebar-border, #f0f0f0);
+}
+
+.yd-chat-page__user-area {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs);
+}
+
+.yd-chat-page__user-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--yd-color-neutral-200);
+  color: var(--yd-color-neutral-600);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.yd-chat-page__user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.yd-chat-page__user-avatar-fallback {
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-medium);
+}
+
+.yd-chat-page__user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-chat-page__user-name {
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-medium);
+  color: var(--yd-color-neutral-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yd-chat-page__user-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.yd-chat-page__user-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  border-radius: var(--yd-radius-base);
+  cursor: pointer;
+  color: var(--yd-color-neutral-500);
+}
+
+.yd-chat-page__user-btn:hover {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-neutral-700);
+}
+
+/* ===== 聊天区 ===== */
+.yd-chat-page__content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.yd-chat-page__messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--yd-spacing-lg);
+  background: var(--yd-chat-bg, #ffffff);
+}
+
+/* 消息/加载态与输入区统一居中列宽：对齐 ChatGPT/Claude 的 720–768px */
+.yd-chat-page__messages > .yd-chat-page__message,
+.yd-chat-page__messages > .yd-chat-page__loading {
+  width: 100%;
+  max-width: var(--yd-chat-content-width, 768px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* ===== 消息 ===== */
+.yd-chat-page__message {
+  display: flex;
+  gap: var(--yd-spacing-sm);
+  margin-bottom: var(--yd-spacing-xl);
+}
+
+/* R9 消息行入场：轻量一次性（id 已登记过不再挂类，虚拟滚动重挂载不重播） */
+@keyframes yd-chat-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.yd-chat-page__message--enter {
+  animation: yd-chat-message-in var(--yd-motion-duration-standard) var(--yd-motion-easing-standard);
+}
+
+.yd-chat-page__message--user {
+  flex-direction: row-reverse;
+}
+
+/* R10：头像 / 气泡 / Markdown 排版已收敛到 YdChatBubble（variant="compact"），
+   此处仅保留行布局与宽度约束（作为气泡的 flex 子项）。 */
+.yd-chat-page__message-content {
+  max-width: 75%;
+}
+
+/* 流式打字光标指示符（仍由 chat-page 渲染，随流式分支插入气泡内） */
+.yd-chat-page__streaming-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background: var(--yd-ai-accent, #2563eb);
+  animation: yd-chat-cursor-blink var(--yd-ai-blink-duration) steps(2, start) infinite;
+}
+
+@keyframes yd-chat-cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.yd-chat-page__loading {
+  padding: var(--yd-spacing-base);
+  color: var(--yd-color-neutral-500);
+  font-size: var(--yd-font-size-base);
+}
+
+/* ===== 底部输入区：大输入框，底部工具行，居中列宽 ===== */
+.yd-chat-page__composer {
+  width: 100%;
+  max-width: var(--yd-chat-content-width, 768px);
+  margin: 0 auto;
+  padding: 0 var(--yd-spacing-lg) var(--yd-spacing-lg);
+  box-sizing: border-box;
+}
+
+/* 工具行左右分栏：模型选择靠左，权限/用量靠右 */
+.yd-chat-page__toolbar-left {
+  display: flex;
+  align-items: center;
+}
+
+.yd-chat-page__toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+}
+
+.yd-chat-page__toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--yd-spacing-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--yd-ai-radius-sm);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-neutral-500);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-chat-page__toolbar-btn:hover {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-neutral-700);
+}
+
+.yd-chat-page__composer-hint {
+  margin-top: var(--yd-spacing-xs);
+  text-align: center;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-neutral-400);
+}
+
+/* ===== 尺寸变体 ===== */
+.yd-chat-page--mini .yd-chat-page__header {
+  height: 40px;
+}
+.yd-chat-page--small .yd-chat-page__header {
+  height: 48px;
+}
+.yd-chat-page--large .yd-chat-page__header {
+  height: 64px;
+}
+
+/* ===== 双栏工作区（对标 Qoder / Trae / Cursor） ===== */
+.yd-chat-page--workspace .yd-chat-page__main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(360px, 42%);
+}
+
+.yd-chat-page--workspace .yd-chat-page__content {
+  border-right: 1px solid var(--yd-chat-sidebar-border, #f0f0f0);
+}
+
+.yd-chat-page__workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--yd-chat-bg, #ffffff);
+  overflow: hidden;
+}
+
+@media (max-width: 1024px) {
+  .yd-chat-page--workspace .yd-chat-page__main {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .yd-chat-page__workspace {
+    display: none;
+  }
+}
+
+/* ===== 选区浮动工具条（I1）：玻璃拟态 pill ===== */
+.yd-chat-page__selection-toolbar {
+  position: fixed;
+  z-index: 1000;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
+  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  border-radius: 999px;
+  box-shadow:
+    var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14)),
+    0 8px 30px rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  animation: yd-chat-toolbar-in var(--yd-motion-duration-standard) ease;
+}
+
+@keyframes yd-chat-toolbar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -90%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -100%);
+  }
+}
+
+.yd-chat-page__selection-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-neutral-700);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-chat-page__selection-btn:hover {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-neutral-900);
+  transform: translateY(-1px);
+}
+
+/* ===== 快捷键 hint（I9） ===== */
+.yd-chat-page__composer-hint {
+  margin-top: var(--yd-spacing-xs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yd-spacing-sm);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-neutral-400);
+}
+
+.yd-chat-page__keymap-hint {
+  opacity: 0.45;
+  transition: opacity var(--yd-transition-base);
+}
+
+.yd-chat-page__composer:hover .yd-chat-page__keymap-hint {
+  opacity: 1;
+}
+
+/* 根容器作为浮层定位上下文 */
+.yd-chat-page {
+  position: relative;
+}
+
+/* ===== 头部操作按钮 ===== */
+.yd-chat-page__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.yd-chat-page__header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  border-radius: var(--yd-radius-sm);
+  color: var(--yd-color-neutral-500);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-chat-page__header-btn:hover,
+.yd-chat-page__header-btn.is-active {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-primary, #2563eb);
+}
+
+/* ===== 批量操作栏 ===== */
+.yd-chat-page__select-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  border-radius: var(--yd-radius-md);
+  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
+  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  box-shadow: var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14));
+}
+
+.yd-chat-page__select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text, #1f2937);
+  cursor: pointer;
+}
+
+.yd-chat-page__select-count {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text-secondary, #6b7280);
+}
+
+.yd-chat-page__select-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* ===== 消息多选 ===== */
+.yd-chat-page__select-box {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 8px;
+  cursor: pointer;
+}
+
+.yd-chat-page__message.is-selected {
+  border-radius: var(--yd-radius-md);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+/* ===== 内联编辑（I3） ===== */
+.yd-chat-page__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md, 16px);
+  will-change: padding-top, padding-bottom;
+}
+.yd-chat-page__edit-input {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  padding: var(--yd-spacing-sm);
+  border: 1px solid var(--yd-ai-glow-strong, rgba(99, 102, 241, 0.55));
+  border-radius: var(--yd-radius-md);
+  background: var(--yd-color-background, #fff);
+  color: var(--yd-color-text, #1f2937);
+  font: inherit;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--yd-ai-glow, rgba(37, 99, 235, 0.12));
+  transition:
+    box-shadow var(--yd-transition-base),
+    border-color var(--yd-transition-base);
+}
+
+.yd-chat-page__edit-input:focus {
+  border-color: var(--yd-color-primary, #2563eb);
+}
+
+.yd-chat-page__edit-actions {
+  display: flex;
+  gap: var(--yd-spacing-xs);
+  margin-top: var(--yd-spacing-xs);
+}
+
+.yd-chat-page__edit-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 4px;
+  border: none;
+  background: transparent;
+  border-radius: var(--yd-radius-sm);
+  color: var(--yd-color-neutral-400);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-chat-page__edit-trigger:hover {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-neutral-800);
+}
+
+/* ===== R15 用户消息的版本切换器 =====
+   与 __edit-trigger 同几何（26px 盒 / 同样圆角与悬停态），
+   保证「有版本的」和「没版本的」用户消息操作区视觉一致。 */
+.yd-chat-page__version-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 4px;
+  border: none;
+  background: transparent;
+  border-radius: var(--yd-radius-sm);
+  color: var(--yd-color-neutral-400);
+  cursor: pointer;
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-chat-page__version-nav:hover:not(:disabled) {
+  background: var(--yd-color-neutral-100);
+  color: var(--yd-color-neutral-800);
+}
+
+.yd-chat-page__version-nav:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.yd-chat-page__version-count {
+  margin-top: 4px;
+  /* 等宽 + 定宽：位数变化不顶动左右按钮 */
+  min-width: 28px;
+  text-align: center;
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--yd-color-neutral-400);
+  user-select: none;
+}
+
+/* ===== 回到底部浮钮（I4）：玻璃拟态圆形 ===== */
+.yd-chat-page__scroll-fab {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 20;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  border-radius: 50%;
+  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
+  color: var(--yd-color-primary, #2563eb);
+  cursor: pointer;
+  box-shadow:
+    var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14)),
+    0 8px 24px rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  transition:
+    transform var(--yd-transition-fast),
+    opacity var(--yd-transition-base);
+}
+
+.yd-chat-page__scroll-fab:hover {
+  transform: translateY(-2px);
+}
+
+/* fade 过渡（组件命名空间隔离，避免污染宿主） */
+.yd-chat-fade-enter-active,
+.yd-chat-fade-leave-active {
+  transition:
+    opacity var(--yd-transition-fast),
+    transform var(--yd-transition-fast);
+}
+
+.yd-chat-fade-enter-from,
+.yd-chat-fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+/* R13 多模态：图片分片网格 */
+.yd-chat-page__media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.yd-chat-page__media-image {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: var(--yd-radius-md, 8px);
+  border: 1px solid var(--yd-color-border, rgba(15, 23, 42, 0.08));
+  object-fit: cover;
+  background: var(--yd-color-fg-subtle, #f1f5f9);
+}
+
+/* R13 多模态：文件分片列表 */
+.yd-chat-page__attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* R13 状态 UI：失败（可原地重试） */
+.yd-chat-page__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--yd-radius-md, 8px);
+  background: var(--yd-color-error-50, #fef2f2);
+  color: var(--yd-color-error-600, #dc2626);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.yd-chat-page__error-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.yd-chat-page__error-retry {
+  flex-shrink: 0;
+}
+
+/* R13 状态 UI：已中止 */
+.yd-chat-page__aborted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--yd-text-secondary, var(--yd-color-fg-muted, #64748b));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* R14 工具调用与审批 */
+.yd-chat-page__tool-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.yd-chat-page__approval-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--yd-radius-md, 8px);
+  background: var(--yd-color-warning-50, #fffbeb);
+  color: var(--yd-color-warning-600, #d97706);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-chat-page,
+  .yd-chat-page * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,62 @@
+.yd-layout-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  font-size: var(--yd-font-size-base);
+}
+
+.yd-layout-settings__block {
+  padding: var(--yd-spacing-md) 0;
+  border-bottom: 1px solid var(--yd-color-border, var(--yd-color-neutral-200, #f0f0f0));
+}
+
+.yd-layout-settings__block:last-child {
+  border-bottom: none;
+}
+
+.yd-layout-settings__title {
+  display: block;
+  margin-bottom: var(--yd-spacing-sm);
+  color: var(--yd-color-fg);
+  font-weight: 500;
+  font-size: var(--yd-font-size-sm, 13px);
+  white-space: nowrap;
+}
+
+.yd-layout-settings__options {
+  display: flex;
+  gap: 8px;
+}
+
+.yd-layout-settings__option {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 1px solid var(--yd-color-border, var(--yd-color-neutral-200, #e5e7eb));
+  border-radius: 6px;
+  background: var(--yd-color-bg, #fff);
+  color: var(--yd-color-fg);
+  font-size: var(--yd-font-size-xs, 12px);
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.yd-layout-settings__option:hover {
+  border-color: var(--yd-color-primary, #3b82f6);
+  color: var(--yd-color-primary, #3b82f6);
+}
+
+.yd-layout-settings__option-active {
+  border-color: var(--yd-color-primary, #3b82f6);
+  background: var(--yd-color-primary-light, #eff6ff);
+  color: var(--yd-color-primary, #3b82f6);
+  font-weight: 500;
+}
+
+.yd-layout-settings__switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

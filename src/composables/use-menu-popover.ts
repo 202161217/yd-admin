@@ -1,0 +1,273 @@
+/**
+ * useMenuPopover — 菜单弹出层定位（自 use-menu-interactive 拆分，P3.6）
+ *
+ * 职责：子菜单弹出层的宽度/位置计算（computeDropdownStyle）、渲染期只读缓存
+ * （getDropdownStyle）与滚动条宽度探测。计算会触发 reflow，只在打开/滚动时机调用。
+ */
+import { ref, type Ref } from "vue";
+import { Z_INDEX } from "../styles/tokens";
+
+/**
+ * 弹出层定位样式结构（兼容 Vue 的 CSSProperties：自定义 --* 透传）
+ */
+export interface DropdownStyle {
+  position?: "fixed";
+  top?: string;
+  left?: string;
+  width?: string;
+  height?: string;
+  zIndex?: number;
+  [key: `--${string}`]: string | number | undefined;
+}
+
+export interface MenuPopoverOptions {
+  /** menu 组件中与弹出定位相关的 props（只读；字段均可选，使用处以默认值兜底） */
+  props: {
+    waterfall?: boolean;
+    mode?: string;
+    layout?: string;
+    popupAlign?: string;
+    popupFixedTop?: number;
+    popupOffsetY?: number;
+    popupHeightOffset?: number;
+    dropdownGap?: number;
+    dropdownPadding?: number;
+    dropdownCardBorder?: number;
+    dropdownMinColWidth?: number;
+    dropdownMinPopupWidth?: number;
+    dropdownMaxWidth?: number;
+    dropdownBreakpoints?: Array<{ threshold: number; ratio: number }>;
+  };
+  /** 子菜单位置表（key -> top/left） */
+  submenuPositions: Ref<Record<string, { top: number; left: number }>>;
+  /** 菜单根元素 */
+  menuRef: Ref<HTMLElement | undefined>;
+}
+
+export function useMenuPopover(options: MenuPopoverOptions) {
+  const { props, submenuPositions, menuRef } = options;
+  /** 下拉定位样式缓存（key -> style）：仅在打开/滚动子菜单时一次性计算并写入 */
+  const dropdownStyleCache = ref<Record<string, DropdownStyle>>({});
+
+  /** 动态检测滚动条宽度（带缓存） */
+  let cachedScrollbarWidth: number | null = null;
+  function getScrollbarWidth(): number {
+    if (cachedScrollbarWidth !== null) return cachedScrollbarWidth;
+    try {
+      const outer = document.createElement("div");
+      outer.style.visibility = "hidden";
+      outer.style.overflow = "scroll";
+      outer.style.position = "absolute";
+      outer.style.top = "-9999px";
+      document.body.appendChild(outer);
+      const inner = document.createElement("div");
+      outer.appendChild(inner);
+      cachedScrollbarWidth = outer.offsetWidth - inner.offsetWidth;
+      outer.remove();
+    } catch {
+      cachedScrollbarWidth = 17;
+    }
+    return cachedScrollbarWidth;
+  }
+
+  /**
+   * 一次性计算弹出层完整定位样式。
+   *
+   * 注意：本函数会同步读取 DOM（menuRef.closest、getBoundingClientRect、window.innerWidth/height、
+   * getScrollbarWidth），每次调用都会触发 reflow。因此它只在需要更新位置的时机——
+   * 打开子菜单（toggleSubmenu / handleSubmenuEnter）与滚动（handleScroll）时——被调用一次，
+   * 结果写入 dropdownStyleCache，渲染期不再执行。
+   */
+  function computeDropdownStyle(key: string): DropdownStyle {
+    const pos = submenuPositions.value[key];
+    if (!pos) return {};
+
+    const MIN_COL_WIDTH = props.dropdownMinColWidth ?? 140;
+    const CLASSIC_DROPDOWN_WIDTH = 400;
+    const PADDING = 16;
+    const GAP = props.dropdownGap ?? 16;
+    const DROPDOWN_PAD = props.dropdownPadding ?? 16;
+    const HEADER_POPUP_GAP = 2;
+    const CARD_BORDER = props.dropdownCardBorder ?? 2;
+    const DROPDOWN_BORDER = 2;
+    const MIN_POPUP_WIDTH = props.dropdownMinPopupWidth ?? 200;
+    const MAX_POPUP_WIDTH = props.dropdownMaxWidth ?? 800;
+    const SCROLLBAR_WIDTH = getScrollbarWidth();
+
+    // 默认断点配置：屏幕宽度 -> 宽度比例（渐进式）
+    const DEFAULT_BREAKPOINTS: Array<{ threshold: number; ratio: number }> = [
+      { threshold: 500, ratio: 0.95 },
+      { threshold: 700, ratio: 0.9 },
+      { threshold: 900, ratio: 0.85 },
+      { threshold: 1200, ratio: 0.8 },
+      { threshold: 1600, ratio: 0.75 },
+      { threshold: Infinity, ratio: 0.7 },
+    ];
+    const BREAKPOINTS = props.dropdownBreakpoints ?? DEFAULT_BREAKPOINTS;
+
+    let left = 0;
+    let top = 0;
+    let width = CLASSIC_DROPDOWN_WIDTH;
+    let height = 0;
+    let useFullWidth = false;
+
+    const layoutEl = menuRef.value?.closest(".yd-layout") as HTMLElement | null;
+    const layoutRect = layoutEl?.getBoundingClientRect();
+    const boundaryRight = layoutRect ? layoutRect.right : window.innerWidth;
+    const boundaryBottom = layoutRect ? layoutRect.bottom : window.innerHeight;
+    const boundaryLeft = layoutRect ? layoutRect.left : 0;
+    const boundaryTop = layoutRect ? layoutRect.top : 0;
+
+    /**
+     * 根据屏幕宽度获取对应的比例
+     */
+    function getWidthRatio(screenWidth: number): number {
+      for (const bp of BREAKPOINTS) {
+        if (screenWidth <= bp.threshold) return bp.ratio;
+      }
+      return BREAKPOINTS.at(-1)!.ratio;
+    }
+
+    /**
+     * 计算指定列数的内容宽度
+     */
+    function calculateContentWidth(cols: number): number {
+      const totalGaps = (cols - 1) * GAP;
+      const totalPadding = DROPDOWN_PAD * 2;
+      const totalCardBorder = cols * CARD_BORDER;
+      return cols * MIN_COL_WIDTH + totalGaps + totalPadding + totalCardBorder;
+    }
+
+    /**
+     * 计算弹窗宽度（方案B — 一致模式：基于最大可用列数）
+     * 1. 根据屏幕宽度选择渐进式比例
+     * 2. 基于目标宽度计算最多可用列数
+     * 3. 应用最小/最大宽度限制
+     */
+    function calculatePopupWidth(availableWidth: number): { width: number; cols: number } {
+      const screenWidth = window.innerWidth;
+      const widthRatio = getWidthRatio(screenWidth);
+      const targetWidth = availableWidth * widthRatio;
+
+      // 基于目标宽度计算最多可用列数
+      const colWithGap = MIN_COL_WIDTH + GAP;
+      const maxCols = Math.max(1, Math.floor((targetWidth + GAP - DROPDOWN_PAD * 2) / colWithGap));
+
+      // 计算该列数对应的内容宽度
+      const contentWidth = calculateContentWidth(maxCols);
+
+      // 保证最小宽度，并应用最大宽度限制
+      const finalWidth = Math.min(MAX_POPUP_WIDTH, Math.max(MIN_POPUP_WIDTH, contentWidth));
+      return { width: finalWidth, cols: maxCols };
+    }
+
+    if (props.waterfall && props.mode === "vertical") {
+      const sidebarEl = menuRef.value?.closest(".yd-layout-sidebar") as HTMLElement | null;
+      const sidebarRect = sidebarEl?.getBoundingClientRect();
+      const sidebarRight = sidebarRect ? sidebarRect.right : 0;
+
+      if (props.popupAlign === "container" && menuRef.value) {
+        if (props.layout === "auto" || props.layout === "masonry") {
+          // 方案B：基于渐进式比例计算宽度（一致模式，不依赖实际菜单组数）
+          const availableWidth = boundaryRight - sidebarRight - PADDING;
+          const effectiveAvailableWidth = availableWidth - DROPDOWN_BORDER - SCROLLBAR_WIDTH;
+          const result = calculatePopupWidth(effectiveAvailableWidth);
+          width = result.width;
+          useFullWidth = true;
+        } else {
+          // Classic mode：保持固定宽度
+          width = CLASSIC_DROPDOWN_WIDTH;
+          useFullWidth = true;
+        }
+
+        left = sidebarRight;
+        const sidebarTop = sidebarRect ? sidebarRect.top : 0;
+        top = sidebarTop + (props.popupFixedTop ?? 0) + HEADER_POPUP_GAP;
+        height = Math.max(0, boundaryBottom - top - PADDING - (props.popupHeightOffset ?? 0));
+      } else {
+        left = sidebarRight;
+        const sidebarTop = sidebarRect ? sidebarRect.top : pos.top;
+        top = sidebarTop + (props.popupFixedTop ?? 0) + HEADER_POPUP_GAP;
+      }
+    } else {
+      left = pos.left;
+      top = props.popupFixedTop ?? pos.top + (props.popupOffsetY ?? 4);
+
+      // 非瀑布流模式（水平菜单 + 垂直非瀑布流）：基于可用空间计算宽度
+      if (props.layout === "auto" || props.layout === "masonry") {
+        const availableWidth = boundaryRight - boundaryLeft - PADDING * 2;
+        const effectiveAvailableWidth = availableWidth - DROPDOWN_BORDER - SCROLLBAR_WIDTH;
+        const result = calculatePopupWidth(effectiveAvailableWidth);
+        width = result.width;
+        useFullWidth = true;
+      }
+    }
+
+    // Boundary detection — constrain within layout container
+    if (left + width > boundaryRight - PADDING) {
+      left = boundaryRight - width - PADDING;
+    }
+    if (left < boundaryLeft + PADDING) {
+      left = boundaryLeft + PADDING;
+      width = Math.min(width, boundaryRight - boundaryLeft - PADDING * 2);
+    }
+    if (top + height > boundaryBottom - PADDING) {
+      height = boundaryBottom - top - PADDING;
+    }
+    if (top < boundaryTop) {
+      top = boundaryTop;
+    }
+
+    if (props.waterfall && props.mode === "vertical" && props.popupAlign === "container") {
+      return {
+        position: "fixed" as const,
+        top: `${top}px`,
+        left: `${left}px`,
+        width: useFullWidth ? `${width}px` : undefined,
+        height: `${height}px`,
+        zIndex: Z_INDEX.DROPDOWN,
+      };
+    }
+    return {
+      position: "fixed" as const,
+      top: `${top}px`,
+      left: `${left}px`,
+      width: useFullWidth ? `${width}px` : undefined,
+      zIndex: Z_INDEX.DROPDOWN,
+    };
+  }
+
+  /**
+   * 渲染期读取弹出层定位样式。
+   *
+   * 弹出层的位置在菜单打开/滚动时已经固定，并由 updateSubmenuPosition 触发的一次性计算
+   * （computeDropdownStyle）写入 dropdownStyleCache。因此渲染期只需读缓存，实现"渲染期只读缓存"——
+   * 不再逐帧执行 querySelector/getBoundingClientRect 引发 reflow。
+   *
+   * 仅当缓存未命中（如外部直接写入 submenuPositions 的测试场景，或 resize 清空缓存后的
+   * 首次渲染）时才回退到实时计算，保证返回值结构与行为与原来完全一致。
+   */
+  function getDropdownStyle(key: string): DropdownStyle {
+    const cached = dropdownStyleCache.value[key];
+    if (cached) return cached;
+    const style = computeDropdownStyle(key);
+    // 仅在确有定位结果时写回缓存，避免以空对象污染缓存（无位置时保持返回 {} 的语义）
+    if (Object.keys(style).length > 0) {
+      dropdownStyleCache.value[key] = style;
+    }
+    return style;
+  }
+
+  /** 清空定位缓存（菜单关闭/resize 时调用） */
+  function clearStyleCache() {
+    dropdownStyleCache.value = {};
+  }
+
+  return {
+    dropdownStyleCache,
+    getDropdownStyle,
+    computeDropdownStyle,
+    getScrollbarWidth,
+    clearStyleCache,
+  };
+}

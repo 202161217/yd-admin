@@ -1,0 +1,8 @@
+.yd-layout-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--yd-color-bg);
+  /* 确保内容区也紧靠侧边栏 */
+  padding-left: 0;
+}

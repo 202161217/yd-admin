@@ -1,0 +1,25 @@
+.yd-spin {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}
+.yd-spin__icon {
+  color: var(--yd-color-primary-500);
+}
+.yd-spin__icon > svg {
+  animation: yd-spin-rotate var(--yd-duration-pulse) linear infinite;
+  transform-origin: center;
+}
+@keyframes yd-spin-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.yd-spin__text {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+}
+.yd-spin:not(.yd-spin--loading) .yd-spin__icon > svg {
+  animation: none;
+}

@@ -1,0 +1,92 @@
+/**
+ * Design Tokens - Semantic Layer
+ * 设计令牌 - 语义层
+ * ============================================================
+ * Layer 2: 描述用途，不描述具体颜色。
+ * 组件应优先使用语义层而非原始色阶。
+ * 必须在 Layer 1 (color.css 等) 之后加载（引用 Layer 1 的原始色阶）。
+ */
+
+:root {
+  /* 表面色 - 用于背景 */
+  --yd-surface-default: var(--yd-color-bg);
+  --yd-surface-elevated: var(--yd-color-bg-elevated);
+  --yd-surface-overlay: var(--yd-color-bg-overlay);
+  --yd-surface-inverse: var(--yd-color-neutral-800);
+  --yd-surface-muted: var(--yd-color-muted);
+
+  /* 文字色 */
+  --yd-text-default: var(--yd-color-fg);
+  --yd-text-muted: var(--yd-color-muted-fg);
+  --yd-text-subtle: var(--yd-color-fg-subtle);
+  --yd-text-inverse: var(--yd-color-neutral-50);
+
+  /* 边框色 */
+  --yd-border-default: var(--yd-color-border);
+  --yd-border-muted: var(--yd-color-border-muted);
+  --yd-border-strong: var(--yd-color-neutral-300);
+
+  /* 遮罩层 */
+  --yd-overlay-default: var(--yd-overlay-bg);
+  --yd-overlay-light: rgba(0, 0, 0, 0.3);
+  --yd-overlay-medium: rgba(0, 0, 0, 0.5);
+  --yd-overlay-heavy: rgba(0, 0, 0, 0.7);
+
+  /* 按钮覆盖层 - 用于图片预览等场景 */
+  --yd-overlay-button: rgba(255, 255, 255, 0.2);
+  --yd-overlay-button-hover: rgba(255, 255, 255, 0.3);
+
+  /* 加载遮罩层 */
+  --yd-overlay-loading: rgba(255, 255, 255, 0.7);
+  --yd-overlay-loading-dark: rgba(0, 0, 0, 0.5);
+
+  /* 功能色 */
+  --yd-accent-default: var(--yd-color-primary-500);
+  --yd-accent-hover: var(--yd-color-primary-600);
+
+  /* 组件专用语义 token */
+  --yd-tooltip-bg: var(--yd-color-neutral-800);
+  --yd-tooltip-fg: var(--yd-text-inverse);
+  --yd-tooltip-arrow-bg: var(--yd-color-neutral-800);
+  --yd-popover-bg: var(--yd-surface-overlay);
+  --yd-popover-fg: var(--yd-text-default);
+  --yd-popover-border: var(--yd-border-default);
+  --yd-popover-arrow-bg: var(--yd-surface-overlay);
+  --yd-popover-title-fg: var(--yd-text-default);
+  --yd-popover-max-height: 400px;
+
+  /* 文字语义色 */
+  --yd-text-placeholder: var(--yd-color-fg-subtle);
+  --yd-text-secondary: var(--yd-color-fg-muted);
+  --yd-color-text-2: var(--yd-color-fg-subtle);
+
+  /* 交互状态 */
+  --yd-disabled-opacity: 0.5;
+
+  /* 补充颜色别名 - 旧版兼容 */
+  --yd-color-text: var(--yd-color-fg);
+  --yd-color-bg-muted: var(--yd-color-muted);
+  --yd-color-border-strong: var(--yd-color-neutral-300);
+  --yd-color-focus: var(--yd-color-primary-500);
+  --yd-color-primary-light: var(--yd-color-primary-50);
+  --yd-color-danger: var(--yd-color-error);
+  --yd-color-danger-50: var(--yd-color-error-50);
+  --yd-color-danger-200: #fbc4c4;
+  --yd-color-danger-hover: var(--yd-color-error-600);
+  --yd-color-warning-100: #fff3cd;
+  --yd-color-error-700: #cf1322;
+  --yd-color-info-700: #1d4ed8;
+  --yd-color-success-700: #389e0d;
+  --yd-color-warning-700: #d48806;
+  --yd-color-warning-800: #856404;
+
+  /* 历史命名别名（组件曾按这些名字引用、但从未在 token 层定义，
+     导致 CSS 静默回退到各自的浅色 fallback —— 暗色主题下恒为浅色）。
+     统一在此收敛到真实 token，引用方无需改动。 */
+  --yd-color-text-disabled: var(--yd-color-fg-subtle);
+  --yd-color-background: var(--yd-color-bg);
+  --yd-color-danger-600: var(--yd-color-error-600);
+  --yd-font-family: var(--yd-font-sans);
+  --yd-font-family-code: var(--yd-font-mono);
+  --yd-font-family-mono: var(--yd-font-mono);
+}

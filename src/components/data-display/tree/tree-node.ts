@@ -1,0 +1,528 @@
+import {
+  computed,
+  defineComponent,
+  h,
+  markRaw,
+  nextTick,
+  ref,
+  Transition,
+  watch,
+  type VNode,
+} from "vue";
+import { cn } from "../../../utils";
+import type { ContextMenuItem } from "../../feedback/context-menu";
+import YdIcon from "../../base/icon/icon.vue";
+
+export interface TreeNodeType {
+  key: string;
+  title: string;
+  children?: TreeNodeType[];
+  disabled?: boolean;
+  isLeaf?: boolean;
+  loading?: boolean;
+  /** Node icon */
+  icon?: string;
+  /** Expanded icon (overrides icon when expanded) */
+  expandedIcon?: string;
+  /** Collapsed icon (overrides icon when collapsed) */
+  collapsedIcon?: string;
+  /** Leaf node icon */
+  leafIcon?: string;
+  /** Prefix icon */
+  prefixIcon?: string;
+  /** Suffix icon */
+  suffixIcon?: string;
+  /** Prefix text */
+  prefixText?: string;
+  /** Suffix text */
+  suffixText?: string;
+  /** Custom data */
+  [key: string]: unknown;
+}
+
+/**
+ * Tree-level configuration bundled into a single object.
+ * markRaw'd to prevent Vue from tracking it for reactivity —
+ * these values never change during the tree's lifecycle.
+ */
+export interface TreeContext {
+  indent: number;
+  showCheckbox: boolean;
+  checkStrictly: boolean;
+  showIcon: boolean;
+  showLine: boolean;
+  animate: boolean;
+  loadFunction: ((node: TreeNodeType) => Promise<TreeNodeType[]>) | undefined;
+  draggable: boolean;
+  contextMenuItems: ContextMenuItem[];
+  searchValue: string;
+  /**
+   * Rendering strategy:
+   * - 'flat': Parent iterates flattened displayNodes; YdTreeNode must NOT recursively render children.
+   * - 'recursive': Parent renders only root nodes; YdTreeNode recursively renders its own children.
+   */
+  renderMode: "flat" | "recursive";
+}
+
+export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
+  name: "YdTreeNode",
+  props: {
+    node: { type: Object as () => TreeNodeType, required: true },
+    level: { type: Number, default: 0 },
+    treeContext: { type: Object as () => TreeContext, required: true },
+    expandedKeys: { type: Array as () => string[], default: () => [] },
+    selectedKeys: { type: Array as () => string[], default: () => [] },
+    checkedKeys: { type: Array as () => string[], default: () => [] },
+    indeterminateKeys: { type: Array as () => string[], default: () => [] },
+    expandedKeySet: { type: Object as () => Set<string>, default: undefined },
+    selectedKeySet: { type: Object as () => Set<string>, default: undefined },
+    checkedKeySet: { type: Object as () => Set<string>, default: undefined },
+    indeterminateKeySet: { type: Object as () => Set<string>, default: undefined },
+    isLastChild: { type: Boolean, default: false },
+    parentExpanded: { type: Boolean, default: true },
+    /** Set of keys whose title matches the search query */
+    searchMatchKeys: {
+      type: Object as () => Set<string>,
+      default: undefined,
+    },
+  },
+  emits: [
+    "select",
+    "toggle",
+    "check",
+    "load-complete",
+    "drag-start",
+    "drag-over",
+    "drag-end",
+    "drop",
+    "node-contextmenu",
+  ],
+  setup(props, { emit, slots }) {
+    const ctx = props.treeContext;
+    const hasChildren = computed(() => !!props.node.children && props.node.children!.length > 0);
+    const isExpanded = computed(() => {
+      const key = props.node.key;
+      return props.expandedKeySet
+        ? props.expandedKeySet.has(key)
+        : (props.expandedKeys || []).includes(key);
+    });
+    const isSelected = computed(() => {
+      const key = props.node.key;
+      return props.selectedKeySet
+        ? props.selectedKeySet.has(key)
+        : (props.selectedKeys || []).includes(key);
+    });
+    const isChecked = computed(() => {
+      const key = props.node.key;
+      return props.checkedKeySet
+        ? props.checkedKeySet.has(key)
+        : (props.checkedKeys || []).includes(key);
+    });
+    const isIndeterminate = computed(() => {
+      const key = props.node.key;
+      return props.indeterminateKeySet
+        ? props.indeterminateKeySet.has(key)
+        : (props.indeterminateKeys || []).includes(key);
+    });
+    const isLoading = ref(false);
+    const isDragOver = ref(false);
+    /** Drop position: "before" | "after" | "inner" — determines visual indicator */
+    const dropPosition = ref<"before" | "after" | "inner">("inner");
+    const isLeaf = computed(() => {
+      const node = props.node;
+      if (node.isLeaf === true) return true;
+      if (hasChildren.value) return false;
+      if (ctx.loadFunction && node.isLeaf === false) return false;
+      return !hasChildren.value;
+    });
+    const checkboxRef = ref<HTMLInputElement | null>(null);
+
+    const updateCheckboxState = () => {
+      if (checkboxRef.value) {
+        checkboxRef.value.indeterminate = isIndeterminate.value;
+      }
+    };
+
+    watch(isIndeterminate, updateCheckboxState);
+    void nextTick(updateCheckboxState);
+
+    async function handleExpand() {
+      const node = props.node;
+      if (isLeaf.value) return;
+      if (!hasChildren.value && ctx.loadFunction) {
+        isLoading.value = true;
+        try {
+          const children = await ctx.loadFunction(node);
+          emit("load-complete", node.key, children);
+        } finally {
+          isLoading.value = false;
+        }
+      }
+      emit("toggle", node);
+    }
+
+    function handleCheckChange() {
+      emit("check", props.node.key, !isChecked.value);
+    }
+
+    function handleContextmenu(e: MouseEvent) {
+      e.preventDefault();
+      emit("node-contextmenu", e, props.node);
+    }
+
+    // Hoisted event forwarding closures — created once, reused for every child.
+    const forwardSelect = (n: TreeNodeType) => emit("select", n);
+    const forwardToggle = (n: TreeNodeType) => emit("toggle", n);
+    const forwardCheck = (k: string, c: boolean) => emit("check", k, c);
+    const forwardDragStart = (n: TreeNodeType) => emit("drag-start", n);
+    const forwardDragOver = (n: TreeNodeType) => emit("drag-over", n);
+    const forwardDragEnd = () => emit("drag-end");
+    const forwardDrop = (n: TreeNodeType) => emit("drop", n);
+    const forwardNodeContextmenu = (e: MouseEvent, n: TreeNodeType) =>
+      emit("node-contextmenu", e, n);
+
+    // Hoisted drag event handlers — stable references reused across renders.
+    function handleDragstart(e: DragEvent) {
+      const n = props.node;
+      e.dataTransfer?.setData("text/plain", n.key);
+      e.dataTransfer!.effectAllowed = "move";
+      emit("drag-start", n);
+    }
+    function handleDragover(e: DragEvent) {
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "move";
+      const target = e.currentTarget as HTMLElement;
+      const rect = target.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const zone = rect.height / 3;
+      if (y < zone) {
+        dropPosition.value = "before";
+      } else if (y > rect.height - zone) {
+        dropPosition.value = "after";
+      } else {
+        dropPosition.value = "inner";
+      }
+      isDragOver.value = true;
+      emit("drag-over", props.node);
+    }
+    function handleDragleave() {
+      isDragOver.value = false;
+      dropPosition.value = "inner";
+    }
+    function handleDrop(e: DragEvent) {
+      e.preventDefault();
+      isDragOver.value = false;
+      emit("drop", props.node, dropPosition.value);
+      dropPosition.value = "inner";
+    }
+    function handleDragend() {
+      isDragOver.value = false;
+      dropPosition.value = "inner";
+      emit("drag-end");
+    }
+
+    // Hoisted expand icon click handler — stable reference, avoids 3 inline closures per render
+    function _handleExpandClick(e: Event) {
+      e.stopPropagation();
+      void handleExpand();
+    }
+
+    // Hoisted content click handler — avoids per-render closure allocation
+    function _handleContentClick() {
+      if (!props.node.disabled) emit("select", props.node);
+    }
+
+    // Hoisted checkbox click handler — avoids per-render closure allocation in renderCheckbox
+    function _handleCheckboxClick(e: Event) {
+      e.stopPropagation();
+      handleCheckChange();
+    }
+
+    function getExpandIconName(): string {
+      const node = props.node;
+      if (node.icon) return node.icon;
+      if (isExpanded.value && node.expandedIcon) return node.expandedIcon;
+      if (!isExpanded.value && node.collapsedIcon) return node.collapsedIcon;
+      return "tree-expand";
+    }
+
+    function getLeafIconName(): string {
+      const node = props.node;
+      return node.leafIcon || node.icon || "tree-leaf";
+    }
+
+    // Memoized icon name computations — avoid recomputing per render
+    const expandIconName = computed(() => getExpandIconName());
+    const leafIconName = computed(() => getLeafIconName());
+
+    // Memoized search highlight — only recomputes when query or node title changes.
+    // Avoids O(titleLength) string splitting on every render for every visible node.
+    const searchHighlightParts = computed(() => {
+      const query = ctx.searchValue?.trim().toLowerCase();
+      const node = props.node;
+      if (!query || !node.title) return null;
+      const title = node.title;
+      const lowerTitle = title.toLowerCase();
+      const parts: (string | { text: string; match: true })[] = [];
+      let lastIndex = 0;
+      let idx = lowerTitle.indexOf(query);
+      while (idx !== -1) {
+        if (idx > lastIndex) parts.push(title.slice(lastIndex, idx));
+        parts.push({ text: title.slice(idx, idx + query.length), match: true });
+        lastIndex = idx + query.length;
+        idx = lowerTitle.indexOf(query, lastIndex);
+      }
+      if (lastIndex < title.length) parts.push(title.slice(lastIndex));
+      return parts;
+    });
+
+    function renderExpandIcon(): VNode {
+      const node = props.node;
+
+      if (isLoading.value) {
+        return h("span", { class: "yd-tree-node__icon yd-tree-node__icon--loading" }, [
+          h(YdIcon, { name: "spinner", size: 14, spin: true }),
+        ]);
+      }
+
+      if (isLeaf.value) {
+        if (slots.icon) {
+          return h(
+            "span",
+            { class: "yd-tree-node__icon yd-tree-node__icon--leaf" },
+            slots.icon({ node, isExpanded: false, isLeaf: true }),
+          );
+        }
+        const leafName = leafIconName.value;
+        if (slots["expand-icon"]) {
+          return h(
+            "span",
+            { class: "yd-tree-node__icon yd-tree-node__icon--leaf" },
+            slots["expand-icon"]({ node, isExpanded: false, isLeaf: true, isLoading: false }),
+          );
+        }
+        return h("span", { class: "yd-tree-node__icon yd-tree-node__icon--leaf" }, [
+          h(YdIcon, { name: leafName, size: 14 }),
+        ]);
+      }
+
+      if (slots["expand-icon"]) {
+        return h(
+          "span",
+          { class: "yd-tree-node__icon yd-tree-node__icon--toggle", onClick: _handleExpandClick },
+          slots["expand-icon"]({
+            node,
+            isExpanded: isExpanded.value,
+            isLeaf: false,
+            isLoading: false,
+          }),
+        );
+      }
+
+      if (slots.icon) {
+        return h(
+          "span",
+          { class: "yd-tree-node__icon yd-tree-node__icon--toggle", onClick: _handleExpandClick },
+          slots.icon({ node, isExpanded: isExpanded.value, isLeaf: false }),
+        );
+      }
+
+      const iconName = expandIconName.value;
+      const rotate = iconName === "tree-expand" ? (isExpanded.value ? 90 : 0) : 0;
+      return h(
+        "span",
+        { class: "yd-tree-node__icon yd-tree-node__icon--toggle", onClick: _handleExpandClick },
+        [h(YdIcon, { name: iconName, size: 14, rotate })],
+      );
+    }
+
+    function renderCheckbox(): VNode | null {
+      if (!ctx.showCheckbox) return null;
+      const node = props.node;
+
+      if (slots.checkbox) {
+        return h(
+          "span",
+          { class: "yd-tree-node__checkbox-wrapper" },
+          slots.checkbox({ node, checked: isChecked.value, indeterminate: isIndeterminate.value }),
+        );
+      }
+
+      return h("span", { class: "yd-tree-node__checkbox-wrapper" }, [
+        h("input", {
+          ref: checkboxRef,
+          type: "checkbox",
+          checked: isChecked.value,
+          disabled: node.disabled,
+          onClick: _handleCheckboxClick,
+          class: "yd-tree-node__checkbox",
+        }),
+      ]);
+    }
+
+    function renderPrefix(): VNode | null {
+      const node = props.node;
+      if (slots.prefix) {
+        return h(
+          "span",
+          { class: "yd-tree-node__prefix" },
+          slots.prefix({ node, level: props.level }),
+        );
+      }
+      const parts: VNode[] = [];
+      if (node.prefixIcon) {
+        parts.push(
+          h("span", { class: "yd-tree-node__prefix-icon" }, [
+            h(YdIcon, { name: node.prefixIcon, size: 14 }),
+          ]),
+        );
+      }
+      if (node.prefixText) {
+        parts.push(h("span", { class: "yd-tree-node__prefix-text" }, node.prefixText));
+      }
+      return parts.length > 0 ? h("span", { class: "yd-tree-node__prefix" }, parts) : null;
+    }
+
+    function renderTitle(): VNode {
+      const node = props.node;
+      if (slots.default) {
+        return h(
+          "span",
+          { class: "yd-tree-node__title" },
+          slots.default({ node, level: props.level }),
+        );
+      }
+
+      // Use memoized search highlight — only recomputes when query or title changes
+      const highlightParts = searchHighlightParts.value;
+      if (highlightParts) {
+        const vnodes: (string | VNode)[] = highlightParts.map((part) =>
+          typeof part === "string"
+            ? part
+            : h("mark", { class: "yd-tree-node__title-highlight" }, part.text),
+        );
+        return h("span", { class: "yd-tree-node__title" }, vnodes);
+      }
+
+      return h("span", { class: "yd-tree-node__title" }, node.title);
+    }
+
+    function renderSuffix(): VNode | null {
+      const node = props.node;
+      if (slots.suffix) {
+        return h(
+          "span",
+          { class: "yd-tree-node__suffix" },
+          slots.suffix({ node, level: props.level }),
+        );
+      }
+      const parts: VNode[] = [];
+      if (node.suffixIcon) {
+        parts.push(
+          h("span", { class: "yd-tree-node__suffix-icon" }, [
+            h(YdIcon, { name: node.suffixIcon, size: 14 }),
+          ]),
+        );
+      }
+      if (node.suffixText) {
+        parts.push(h("span", { class: "yd-tree-node__suffix-text" }, node.suffixText));
+      }
+      return parts.length > 0 ? h("span", { class: "yd-tree-node__suffix" }, parts) : null;
+    }
+
+    // Cache slots reference wrapped with markRaw — prevents Vue from tracking
+    // slot changes as reactive dependencies, avoiding unnecessary child re-renders.
+    const _cachedSlots = markRaw(slots);
+
+    return (): VNode | null => {
+      const node = props.node;
+      const indentPadding = props.level * ctx.indent;
+
+      // Only compute childNodes in recursive mode — flat mode skips this entirely
+      // because the parent tree.vue iterates displayNodes instead.
+      const childNodes: (VNode | null)[] =
+        ctx.renderMode === "recursive"
+          ? (node.children?.map((child: TreeNodeType, index: number) => {
+              const isLast = index === (node.children?.length ?? 0) - 1;
+              return h(
+                YdTreeNode,
+                {
+                  node: child,
+                  level: props.level + 1,
+                  treeContext: ctx,
+                  expandedKeys: props.expandedKeys,
+                  selectedKeys: props.selectedKeys,
+                  checkedKeys: props.checkedKeys,
+                  indeterminateKeys: props.indeterminateKeys,
+                  expandedKeySet: props.expandedKeySet,
+                  selectedKeySet: props.selectedKeySet,
+                  checkedKeySet: props.checkedKeySet,
+                  indeterminateKeySet: props.indeterminateKeySet,
+                  isLastChild: isLast,
+                  parentExpanded: isExpanded.value,
+                  searchMatchKeys: props.searchMatchKeys,
+                  key: child.key,
+                  onSelect: forwardSelect,
+                  onToggle: forwardToggle,
+                  onCheck: forwardCheck,
+                  onDragStart: forwardDragStart,
+                  onDragOver: forwardDragOver,
+                  onDragEnd: forwardDragEnd,
+                  onDrop: forwardDrop,
+                  onNodeContextmenu: forwardNodeContextmenu,
+                },
+                _cachedSlots,
+              );
+            }) ?? [])
+          : [];
+
+      return h(
+        "div",
+        {
+          class: cn(
+            "yd-tree-node",
+            `yd-tree-node--level-${props.level}`,
+            isDragOver.value && `yd-tree-node--drag-over yd-tree-node--drag-${dropPosition.value}`,
+            ctx.showLine && "yd-tree-node--show-line",
+          ),
+          "data-node-key": node.key,
+          draggable: ctx.draggable ? "true" : undefined,
+          onDragstart: handleDragstart,
+          onDragover: handleDragover,
+          onDragleave: handleDragleave,
+          onDrop: handleDrop,
+          onDragend: handleDragend,
+          onContextmenu: handleContextmenu,
+        },
+        [
+          h(
+            "div",
+            {
+              class: cn(
+                "yd-tree-node__content",
+                isSelected.value && "yd-tree-node__content--selected",
+                node.disabled && "yd-tree-node__content--disabled",
+              ),
+              style: { paddingLeft: `${indentPadding}px` },
+              onClick: _handleContentClick,
+            },
+            [renderExpandIcon(), renderCheckbox(), renderPrefix(), renderTitle(), renderSuffix()],
+          ),
+          // In flat mode, the parent tree.vue iterates displayNodes — do NOT recursively render children here.
+          // In recursive mode, each YdTreeNode renders its own expanded children.
+          hasChildren.value && isExpanded.value && ctx.renderMode === "recursive"
+            ? ctx.animate
+              ? h(
+                  Transition,
+                  { name: "yd-tree-expand" },
+                  {
+                    default: () => h("div", { class: "yd-tree-node__children" }, childNodes),
+                  },
+                )
+              : h("div", { class: "yd-tree-node__children" }, childNodes)
+            : null,
+        ],
+      );
+    };
+  },
+});

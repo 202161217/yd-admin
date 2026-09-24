@@ -1,0 +1,84 @@
+.yd-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yd-suggestion__label {
+  font-size: var(--yd-font-size-xs);
+  font-weight: 500;
+  color: var(--yd-color-muted-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.yd-suggestion__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.yd-suggestion__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background-color: var(--yd-color-muted);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast);
+}
+
+.yd-suggestion__item:hover:not(:disabled) {
+  background-color: var(--yd-color-primary-50);
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-600);
+}
+
+.yd-suggestion__item:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-suggestion__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.yd-suggestion__item-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.yd-suggestion__item-text {
+  white-space: nowrap;
+}
+
+/* Size variants */
+.yd-suggestion--mini .yd-suggestion__item {
+  padding: 4px 8px;
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-suggestion--small .yd-suggestion__item {
+  padding: 6px 10px;
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-suggestion--large .yd-suggestion__item {
+  padding: 10px 14px;
+  font-size: var(--yd-font-size-sm);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-suggestion,
+  .yd-suggestion * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

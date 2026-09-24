@@ -1,0 +1,15 @@
+.yd-generative-ui {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-generative-ui,
+  .yd-generative-ui * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

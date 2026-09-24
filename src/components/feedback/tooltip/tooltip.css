@@ -1,0 +1,71 @@
+.yd-tooltip__wrapper {
+  position: relative;
+  display: inline-block;
+}
+.yd-tooltip {
+  position: absolute;
+  z-index: var(--yd-z-index-overlay);
+  padding: 4px 8px;
+  background: var(--yd-color-neutral-800);
+  color: var(--yd-text-inverse);
+  font-size: var(--yd-font-size-xs);
+  border-radius: var(--yd-radius-sm);
+  white-space: nowrap;
+  max-width: 300px;
+}
+[data-theme="dark"] .yd-tooltip {
+  background: var(--yd-color-neutral-200);
+  color: var(--yd-color-neutral-900);
+}
+
+/* Arrow - seamless triangle */
+.yd-tooltip__arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--yd-color-neutral-800);
+}
+.yd-tooltip__arrow::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--yd-color-neutral-800);
+  border-radius: 2px;
+}
+.yd-tooltip__arrow--top {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+}
+.yd-tooltip__arrow--bottom {
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+}
+.yd-tooltip__arrow--left {
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+.yd-tooltip__arrow--right {
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+[data-theme="dark"] .yd-tooltip__arrow {
+  background: var(--yd-color-neutral-200);
+}
+[data-theme="dark"] .yd-tooltip__arrow::before {
+  background: var(--yd-color-neutral-200);
+}
+
+.yd-tooltip-enter-active,
+.yd-tooltip-leave-active {
+  transition: opacity var(--yd-transition-base);
+}
+.yd-tooltip-enter-from,
+.yd-tooltip-leave-to {
+  opacity: 0;
+}

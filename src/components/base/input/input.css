@@ -1,0 +1,222 @@
+@keyframes yd-autofill-detected {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.yd-input:-webkit-autofill {
+  animation-name: yd-autofill-detected;
+  animation-duration: 50ms;
+}
+
+.yd-input-wrapper {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  position: relative;
+  transition: all var(--yd-transition-base);
+}
+
+.yd-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--yd-font-sans);
+  color: var(--yd-color-fg);
+  transition: all var(--yd-transition-base);
+}
+
+.yd-input::placeholder {
+  color: var(--yd-color-muted-fg);
+}
+
+.yd-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Size variants */
+.yd-input--mini,
+.yd-input-wrapper--mini .yd-input__prefix,
+.yd-input-wrapper--mini .yd-input__suffix {
+  font-size: var(--yd-font-size-xs);
+  padding: var(--yd-input-padding-y-mini) var(--yd-input-padding-x-mini);
+}
+
+.yd-input--small {
+  font-size: var(--yd-font-size-sm);
+  padding: var(--yd-input-padding-y-small) var(--yd-input-padding-x-small);
+}
+
+.yd-input--medium {
+  font-size: var(--yd-font-size-base);
+  padding: var(--yd-input-padding-y-medium) var(--yd-input-padding-x-medium);
+}
+
+.yd-input--large {
+  font-size: var(--yd-font-size-lg);
+  padding: var(--yd-input-padding-y-large) var(--yd-input-padding-x-large);
+}
+
+/* Variant: outlined (default - full border) */
+.yd-input--outlined {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+}
+
+.yd-input--outlined:focus {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+
+[data-theme="dark"] .yd-input--outlined:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+
+/* Variant: bordered */
+.yd-input--bordered {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+}
+
+.yd-input--bordered:focus {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+
+[data-theme="dark"] .yd-input--bordered:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+
+/* Variant: filled */
+.yd-input--filled {
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-base);
+}
+
+.yd-input--filled:focus {
+  background: var(--yd-color-bg);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+
+[data-theme="dark"] .yd-input--filled:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+
+/* Variant: underlined */
+.yd-input--underlined {
+  border-bottom: 2px solid var(--yd-color-border);
+  padding-bottom: var(--yd-spacing-sm);
+}
+
+.yd-input--underlined:focus {
+  border-bottom-color: var(--yd-color-primary-500);
+}
+
+/* Prefix and Suffix */
+.yd-input__prefix,
+.yd-input__suffix {
+  display: inline-flex;
+  align-items: center;
+  color: var(--yd-color-muted-fg);
+  flex-shrink: 0;
+}
+
+.yd-input__prefix {
+  margin-right: var(--yd-spacing-sm);
+}
+
+.yd-input__suffix {
+  margin-left: var(--yd-spacing-sm);
+}
+
+/* Clear button */
+.yd-input__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  margin-left: var(--yd-spacing-sm);
+  transition: color var(--yd-transition-fast);
+  flex-shrink: 0;
+}
+
+.yd-input__clear:hover {
+  color: var(--yd-color-fg);
+}
+
+/* Word limit */
+.yd-input__word-limit {
+  position: absolute;
+  right: var(--yd-spacing-sm);
+  bottom: var(--yd-spacing-xs);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  pointer-events: none;
+  background: var(--yd-color-bg);
+  padding: 0 4px;
+  border-radius: var(--yd-radius-sm);
+}
+
+/* Disabled state */
+.yd-input-wrapper--disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Disabled filled variant - stronger visual distinction */
+[data-theme="dark"] .yd-input--filled:disabled,
+.yd-input-wrapper--disabled .yd-input--filled {
+  background: var(--yd-color-muted);
+  opacity: 0.5;
+}
+
+/* Error state */
+.yd-input-wrapper--error .yd-input--outlined,
+.yd-input-wrapper--error .yd-input--bordered {
+  border-color: var(--yd-color-error);
+}
+
+.yd-input-wrapper--error .yd-input--outlined:focus,
+.yd-input-wrapper--error .yd-input--bordered:focus {
+  border-color: var(--yd-color-error);
+  box-shadow: 0 0 0 2px var(--yd-color-error-100);
+}
+
+.yd-input-wrapper--error .yd-input--filled {
+  background: var(--yd-color-error-50);
+}
+
+.yd-input-wrapper--error .yd-input--underlined {
+  border-bottom-color: var(--yd-color-error);
+}
+
+/* Message */
+.yd-input__message {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  margin-top: var(--yd-spacing-xs);
+}
+.yd-input__message--error {
+  color: var(--yd-color-error);
+}
+
+/* Password toggle */
+.yd-input__password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  margin-left: var(--yd-spacing-sm);
+  transition: color var(--yd-transition-fast);
+  flex-shrink: 0;
+}
+.yd-input__password-toggle:hover {
+  color: var(--yd-color-fg);
+}

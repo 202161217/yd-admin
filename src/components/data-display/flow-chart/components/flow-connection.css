@@ -1,0 +1,88 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Connections — scoped to FlowConnection component
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__connection-label {
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  fill: var(--yd-flow-chart-text-tertiary);
+  pointer-events: none;
+}
+
+.yd-flow-chart__connection-label-bg {
+  fill: var(--yd-flow-chart-bg, #fff);
+  stroke: var(--yd-flow-chart-border-light, #f2f3f5);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.yd-flow-chart__connection-hit-area {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.yd-flow-chart__connection-path {
+  transition:
+    stroke 0.15s ease,
+    stroke-width 0.15s ease,
+    filter 0.15s ease;
+}
+
+.yd-flow-chart__connection:hover .yd-flow-chart__connection-path {
+  stroke: var(--yd-flow-chart-primary);
+  stroke-width: 2.5;
+}
+
+.yd-flow-chart__branch-marker {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.yd-flow-chart__connection:hover .yd-flow-chart__branch-marker {
+  opacity: 1;
+}
+
+.yd-flow-chart__connection--animated path {
+  stroke-dasharray: 8 4;
+  animation: fc-flow-dash 1s linear infinite;
+}
+
+@keyframes fc-flow-dash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+.yd-flow-chart__connection--selected path {
+  stroke: var(--yd-flow-chart-primary);
+  stroke-width: 2.5;
+}
+
+/* Connection endpoint handles (for reconnection) */
+.yd-flow-chart__connection-endpoint {
+  cursor: grab;
+  transition:
+    r 0.15s ease,
+    filter 0.15s ease;
+}
+
+.yd-flow-chart__connection-endpoint:hover {
+  r: 8;
+}
+
+.yd-flow-chart__connection-endpoint:active {
+  cursor: grabbing;
+}
+
+/* Connection validation indicator */
+.yd-flow-chart__connection-validation-indicator {
+  pointer-events: none;
+}
+
+.yd-flow-chart__connection--validation-error .yd-flow-chart__connection-path {
+  stroke: var(--yd-color-danger-500, #f53f3f) !important;
+  stroke-width: 2.5 !important;
+}
+
+.yd-flow-chart__connection--validation-warning .yd-flow-chart__connection-path {
+  stroke: var(--yd-color-warning-500, #ff7d00) !important;
+  stroke-width: 2.5 !important;
+}

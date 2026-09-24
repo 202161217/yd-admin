@@ -1,0 +1,138 @@
+.yd-chart-bar {
+  position: relative;
+}
+
+.yd-chart-bar__rect {
+  cursor: pointer;
+}
+
+.yd-chart-bar__zoom-overlay {
+  cursor: crosshair;
+}
+
+.yd-chart-bar__tooltip {
+  position: absolute;
+  z-index: 10;
+  min-width: 120px;
+  padding: 8px 12px;
+  background: var(--yd-surface-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.yd-chart-bar__tooltip-title {
+  font-weight: 600;
+  color: var(--yd-color-fg, #111827);
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--yd-color-border-muted, #f3f4f6);
+  padding-bottom: 4px;
+}
+
+.yd-chart-bar__tooltip-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--yd-color-fg-muted, #374151);
+}
+
+.yd-chart-bar__tooltip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.yd-chart-bar__zoom-reset {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--yd-color-primary, #3b82f6);
+  background: var(--yd-color-primary-alpha-10, rgba(59, 130, 246, 0.1));
+  border: 1px solid var(--yd-color-primary-alpha-30, rgba(59, 130, 246, 0.3));
+  border-radius: 4px;
+  cursor: pointer;
+  z-index: 11;
+}
+
+.yd-chart-bar__zoom-reset:hover {
+  background: var(--yd-color-primary-alpha-20, rgba(59, 130, 246, 0.2));
+}
+
+/* Racing controls */
+.yd-chart-bar__racing-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--yd-surface-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 6px;
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.yd-chart-bar__racing-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 4px;
+  background: var(--yd-color-bg, #ffffff);
+  color: var(--yd-color-fg, #111827);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.yd-chart-bar__racing-btn:hover {
+  background: var(--yd-color-bg-muted, #f3f4f6);
+}
+
+.yd-chart-bar__racing-slider {
+  width: 100px;
+  height: 4px;
+  cursor: pointer;
+  accent-color: var(--yd-color-primary, #3b82f6);
+}
+
+.yd-chart-bar__racing-info {
+  font-size: 11px;
+  color: var(--yd-color-fg-muted, #374151);
+  white-space: nowrap;
+  min-width: 48px;
+  text-align: center;
+}
+
+@keyframes yd-chart-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes yd-chart-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}

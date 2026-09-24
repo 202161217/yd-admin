@@ -1,0 +1,194 @@
+.yd-streaming-markdown {
+  --yd-streaming-cursor-color: var(--yd-color-primary, #409eff);
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+
+.yd-streaming-markdown__content {
+  width: 100%;
+}
+
+/* 块级增量渲染（R6）的包装层：布局透明，子节点直接参与内容流排版 */
+.yd-streaming-markdown__block {
+  display: contents;
+}
+
+.yd-streaming-markdown__content pre {
+  margin: 0.5em 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.yd-streaming-markdown__content pre code {
+  display: block;
+  padding: 1em;
+  background: var(--yd-color-bg-elevated, #fff);
+  border: 1px solid var(--yd-color-border-muted, #e4e7ed);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.yd-streaming-markdown__content code {
+  padding: 0.2em 0.4em;
+  background: var(--yd-color-bg-overlay, #f5f7fa);
+  border-radius: 3px;
+  font-size: 0.9em;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+.yd-streaming-markdown__content .hljs-pre {
+  position: relative;
+  margin: 0.5em 0;
+  background: var(--yd-color-bg-elevated, #fff);
+  border: 1px solid var(--yd-color-border-muted, #e4e7ed);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.yd-streaming-markdown__content .hljs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5em 1em;
+  background: var(--yd-color-bg-overlay, #f5f7fa);
+  border-bottom: 1px solid var(--yd-color-border-muted, #e4e7ed);
+}
+
+.yd-streaming-markdown__content .hljs-lang {
+  font-size: 0.85em;
+  color: var(--yd-color-fg-muted, #909399);
+}
+
+.yd-streaming-markdown__content .hljs-copy {
+  padding: 0.25em 0.75em;
+  background: var(--yd-color-bg-elevated, #fff);
+  border: 1px solid var(--yd-color-border, #dcdfe6);
+  border-radius: 4px;
+  font-size: 0.8em;
+  color: var(--yd-color-fg, #606266);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-standard);
+}
+
+.yd-streaming-markdown__content .hljs-copy:hover {
+  background: var(--yd-color-bg-overlay, #f5f7fa);
+  border-color: var(--yd-color-primary, #409eff);
+  color: var(--yd-color-primary, #409eff);
+}
+
+.yd-streaming-markdown__content pre code.hljs {
+  padding: 1em;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.yd-streaming-markdown__content blockquote {
+  margin: 0.5em 0;
+  padding: 0.5em 1em;
+  border-left: 4px solid var(--yd-color-primary, #409eff);
+  background: var(--yd-color-bg-overlay, #f2f3f5);
+  color: var(--yd-color-fg-muted, #909399);
+}
+
+.yd-streaming-markdown__content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5em 0;
+}
+
+.yd-streaming-markdown__content th,
+.yd-streaming-markdown__content td {
+  padding: 0.5em 1em;
+  border: 1px solid var(--yd-color-border-muted, #e4e7ed);
+  text-align: left;
+}
+
+.yd-streaming-markdown__content th {
+  background: var(--yd-color-bg-overlay, #f5f7fa);
+  font-weight: 600;
+}
+
+.yd-streaming-markdown__content img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.yd-streaming-markdown__content .task-list-item {
+  list-style: none;
+}
+
+.yd-streaming-markdown__content .task-list-item input {
+  margin-right: 0.5em;
+}
+
+.yd-streaming-markdown__cursor {
+  display: inline;
+  color: var(--yd-streaming-cursor-color);
+  animation: yd-streaming-cursor-blink var(--yd-ai-blink-duration) infinite;
+}
+
+@keyframes yd-streaming-cursor-blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Dark mode 增强：暗色下代码块/头部背景加深，与内容区形成对比 */
+.yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content pre code,
+.yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .hljs-pre {
+  background: #0d1117;
+  border-color: #30363d;
+}
+
+.yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .hljs-header {
+  background: #161b22;
+  border-color: #30363d;
+}
+
+/* R7d shiki 双主题产物：token 携带 --shiki-light/--shiki-dark 变量对，
+   主题切换只由容器 data-theme 驱动 CSS，水合结果与主题无关 */
+.yd-streaming-markdown__content .yd-shiki {
+  overflow-x: auto;
+}
+
+.yd-streaming-markdown__content .yd-shiki pre {
+  margin: 0;
+  padding: 1em;
+  overflow-x: visible;
+  color: var(--shiki-light);
+  background-color: var(--shiki-light-bg);
+}
+
+.yd-streaming-markdown__content .yd-shiki pre code span {
+  color: var(--shiki-light);
+}
+
+.yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .yd-shiki pre {
+  background: transparent;
+  color: var(--shiki-dark);
+  background-color: var(--shiki-dark-bg);
+}
+
+.yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .yd-shiki pre code span {
+  color: var(--shiki-dark);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-streaming-markdown,
+  .yd-streaming-markdown * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

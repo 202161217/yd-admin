@@ -1,0 +1,112 @@
+.yd-thought-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--yd-font-family, inherit);
+}
+
+.yd-thought-chain__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--yd-color-text, #1f2937);
+}
+
+.yd-thought-chain__list,
+.yd-thought-chain__children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.yd-thought-chain__children {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--yd-color-border, #e5e7eb);
+}
+
+.yd-thought-chain__item {
+  position: relative;
+  padding: 4px 0;
+}
+
+.yd-thought-chain__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yd-thought-chain__dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--yd-color-text-disabled, #cbd5e1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-text-disabled, #cbd5e1) 18%, transparent);
+}
+
+.yd-thought-chain__dot.is-success {
+  background: var(--yd-color-success, #22c55e);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-success, #22c55e) 18%, transparent);
+}
+
+.yd-thought-chain__dot.is-error {
+  background: var(--yd-color-error, #ef4444);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-error, #ef4444) 18%, transparent);
+}
+
+.yd-thought-chain__dot.is-running {
+  background: var(--yd-color-primary, #6366f1);
+  animation: yd-thought-pulse var(--yd-duration-pulse) ease-in-out infinite;
+}
+
+.yd-thought-chain__label {
+  font-size: 14px;
+  color: var(--yd-color-text, #1f2937);
+}
+
+/* 节点自定义图标（R11-3：`ThoughtNode.icon` 此前只声明未渲染） */
+.yd-thought-chain__icon {
+  flex: 0 0 auto;
+  color: var(--yd-color-text-secondary, #6b7280);
+}
+
+.yd-thought-chain__toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--yd-color-text-secondary, #6b7280);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.yd-thought-chain__toggle:hover {
+  background: var(--yd-ai-surface-muted, #eef2ff);
+}
+
+.yd-thought-chain__desc {
+  margin: 4px 0 4px 18px;
+  font-size: 13px;
+  color: var(--yd-color-text-secondary, #6b7280);
+  line-height: 1.6;
+}
+
+@keyframes yd-thought-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-primary, #6366f1) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--yd-color-primary, #6366f1) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-thought-chain__dot.is-running {
+    animation: none;
+  }
+}

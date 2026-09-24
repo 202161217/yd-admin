@@ -1,0 +1,90 @@
+.yd-button-group {
+  display: inline-flex;
+  gap: 0;
+}
+
+.yd-button-group--vertical {
+  flex-direction: column;
+}
+
+/* Handle border radius for horizontal groups */
+.yd-button-group .yd-button {
+  border-radius: 0;
+}
+
+.yd-button-group .yd-button:first-child {
+  border-top-left-radius: var(--yd-radius-base);
+  border-bottom-left-radius: var(--yd-radius-base);
+}
+
+.yd-button-group .yd-button:last-child {
+  border-top-right-radius: var(--yd-radius-base);
+  border-bottom-right-radius: var(--yd-radius-base);
+}
+
+/* Handle border radius for vertical groups */
+.yd-button-group--vertical .yd-button:first-child {
+  border-top-left-radius: var(--yd-radius-base);
+  border-top-right-radius: var(--yd-radius-base);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.yd-button-group--vertical .yd-button:last-child {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: var(--yd-radius-base);
+  border-bottom-right-radius: var(--yd-radius-base);
+}
+
+/* Remove borders between buttons - 使用负margin合并边框 */
+.yd-button-group .yd-button + .yd-button {
+  margin-left: -1px;
+}
+
+.yd-button-group--vertical .yd-button + .yd-button {
+  margin-left: 0;
+  margin-top: -1px;
+}
+
+/* 确保hover时z-index正确 */
+.yd-button-group .yd-button:hover {
+  z-index: 1;
+}
+
+.yd-button-group .yd-button:active {
+  z-index: 2;
+}
+
+/* Size variants - mini */
+.yd-button-group--mini .yd-button:first-child {
+  border-top-left-radius: var(--yd-radius-sm);
+  border-bottom-left-radius: var(--yd-radius-sm);
+}
+
+.yd-button-group--mini .yd-button:last-child {
+  border-top-right-radius: var(--yd-radius-sm);
+  border-bottom-right-radius: var(--yd-radius-sm);
+}
+
+/* Size variants - small */
+.yd-button-group--small .yd-button:first-child {
+  border-top-left-radius: var(--yd-radius-sm);
+  border-bottom-left-radius: var(--yd-radius-sm);
+}
+
+.yd-button-group--small .yd-button:last-child {
+  border-top-right-radius: var(--yd-radius-sm);
+  border-bottom-right-radius: var(--yd-radius-sm);
+}
+
+/* Size variants - large */
+.yd-button-group--large .yd-button:first-child {
+  border-top-left-radius: var(--yd-radius-md);
+  border-bottom-left-radius: var(--yd-radius-md);
+}
+
+.yd-button-group--large .yd-button:last-child {
+  border-top-right-radius: var(--yd-radius-md);
+  border-bottom-right-radius: var(--yd-radius-md);
+}

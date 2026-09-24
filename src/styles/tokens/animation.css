@@ -1,0 +1,72 @@
+/**
+ * Design Tokens - Animation & Transitions
+ * 设计令牌 - 过渡与动画
+ * ============================================================
+ */
+
+:root {
+  --yd-duration-fast: 150ms;
+  --yd-duration-normal: 250ms;
+  --yd-duration-slow: 300ms;
+  --yd-ease-in-out: ease;
+  --yd-transition-fast: 150ms ease;
+  --yd-transition-base: 200ms ease;
+  --yd-transition-normal: 250ms ease;
+  --yd-transition-slow: 300ms ease;
+  --yd-duration-pulse: 1400ms;
+
+  /* R9 动效基座：时长/缓动分离的三档体系（旧 --yd-transition-* 保留兼容） */
+  --yd-motion-duration-fast: 150ms;
+  --yd-motion-duration-standard: 200ms;
+  --yd-motion-duration-emphasis: 300ms;
+  --yd-motion-duration-spring: 450ms;
+  --yd-motion-easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --yd-motion-easing-emphasis: cubic-bezier(0.2, 0, 0, 1);
+  --yd-motion-easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* R9 统一折叠过渡（grid-template-rows 测高方案）：
+   <Transition name="yd-expand"> 包动画容器，容器唯一直接子元素挂
+   .yd-expand-inner（overflow 裁剪由它承担，padding 也必须放内层，
+   否则 0fr 收拢时残留 padding 造成跳变）。 */
+.yd-expand-enter-active,
+.yd-expand-leave-active {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--yd-motion-duration-standard) var(--yd-motion-easing-standard),
+    opacity var(--yd-motion-duration-fast) var(--yd-motion-easing-standard);
+}
+
+.yd-expand-enter-from,
+.yd-expand-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.yd-expand-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 全局动画 */
+@keyframes yd-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 无障碍：减少动画 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

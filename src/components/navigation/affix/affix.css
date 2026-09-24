@@ -1,0 +1,3 @@
+.yd-affix.is-fixed {
+  will-change: top, bottom;
+}

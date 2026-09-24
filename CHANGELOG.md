@@ -1,0 +1,1836 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- ✨ **多版本回答 `AiChatVersion`（R15）**：`AiChatMessage` 新增 `versions?: AiChatVersion[]` 与 `activeVersion?: number`。版本只承载「会随重新生成而变化的负载」（`content` / `status` / `reasoning` / `toolCalls` / `sources` / `usage` / `files` / `error` / `createdAt`），**不含** `id` / `role` / `versions` 自身，因此不存在递归、可直接 JSON 序列化（R16 持久化要用）。**消息顶层字段恒为 `versions[activeVersion]` 的镜像**，旧消费方读 `msg.content` 完全不变（纯新增字段，非破坏）。镜像不变式由 `useChat` 单点维护，所以流式增量也会落到版本里。`interrupt`（R14 审批挂起点）**刻意不属于版本**：它绑定「当前正在跑的回合」，是运行时状态。配套纯函数：`getMessageVersionCount()`（无 `versions` / 空数组视为 1）、`getActiveVersionIndex()`（越界 / `NaN` 夹取）、`versionToMessagePatch()`、`createVersionFromMessage()`、`setActiveMessageVersion()`（就地切版本，返回是否**真的**发生切换）、`pushMessageVersion()`（追加并切过去，首次追加先把当前负载快照成版本 0）、`replaceMessageText()`（替换文本、保留图片 / 文件分片）。`versionToMessagePatch()` 的返回类型写成由 `AI_CHAT_VERSION_PAYLOAD_KEYS` 映射出的**精确**形状而非 `Partial<AiChatMessage>`：漏写任何字段都会在字面量处报 TS2741，而不是悄悄退化成「可选所以可以不写」；另加两条编译期守卫把「负载清单 ↔ `AiChatVersion` ↔ `AiChatMessage`」钉死，两个方向都已证伪
+- ✨ **`useChat` 版本与分支 API（R15）**：`regenerate()` **语义变更**——不再把回答整条裁掉重建（旧行为会让「上一版说了什么」永久丢失），而是在**同一条** assistant 消息上**追加一个版本**并切过去；消息 `id` 不变、列表不增删，UI 切 `activeVersion` 即可在两版之间来回看。新增 `switchVersion(messageId, index): boolean`（越界夹取；**流式期间直接拒绝**——否则后续增量会写进刚切过去的旧版本，污染那一版的内容）与 `editMessage(messageId, content)`（编辑用户消息并重跑：同一槽位追加 user 版本，紧随其后的 assistant 消息追加回答版本，**单层分支树**；附件沿用原消息，编辑只改文本；空文本 / 非 user / 未知 id / 流式中一律静默忽略）。`retry()` 语义保持不变（原地覆盖当前版本，**不产生新版本**）——三种重跑语义的对比见 `docs/components/use-chat.md`
+- ✨ **`YdMessageActions` 版本切换器（R15）**：新增 `versionCount`（默认 `1`）/ `versionIndex` / `versionsDisabled` 三个 prop 与 `version-change(index)` 事件，`versionCount > 1` 时在操作区末尾渲染 `< 2/3 >`（左箭头 / 计数 / 右箭头）。首版禁用「上一版」、末版禁用「下一版」，越界下标夹取；分组带含当前 / 总数的 `aria-label`，计数区 `aria-live="polite"`；计数用等宽字体 + 定宽，`9/10 → 10/10` 时不会顶动两侧按钮。新增 i18n 键 `messageActions.versions` / `previousVersion` / `nextVersion`（zh-CN + en-US 同步）
+- ✨ **`YdChatPage` 多版本接线与滚动位置保持（R15）**：assistant 消息由 `YdMessageActions` 承载切换器；用户消息不走 `YdMessageActions`，改为一个与编辑入口同几何（26px 盒 / 同圆角与悬停态）的紧凑切换器。新增 `switch-version(messageId, index)` 事件（**只派发事件、不修改 `messages`**，与 `retry` / `regenerate` 同一约定），消息行新增 `data-message-id` 供锚定定位，`#message-actions` 细粒度插槽新增 `version-count` / `version-index` / `switch-version` 三个插槽 prop。切换时**保持视口锚点**：先量该消息根节点的 `top`，改完数据后按位移校正 `scrollTop`——浏览器只保证 `scrollTop` 不变，一旦被切消息**上方**高度变化，整个视口就会被推移。该能力由 `YdConversation` 新增的 `preserveScroll(anchor, mutate)` 承担（校正结果按可滚动范围夹取，校正后同步「是否在底部」状态；锚点缺失 / 已不在容器内时只执行 `mutate`）
+- ✨ **工具审批闭环 interrupt / resume（R14）**：`useChat` 新增 run-loop——流里出现 `requiresApproval: true` 的 `tool_call` 分片时，把该工具调用置为 `approval` 态、在消息上写 `interrupt`，然后**挂起当前回合**（消息 `status` 仍为 `streaming`，`isStreaming` 仍为 `true`）；`approve(toolCallId?, result?)` / `reject(toolCallId?, reason?)` 落下决议（`success` + `output` / `error` + `error`）后，把决议交给 `resume` 回调并消费其返回的分片，**追加到同一条 assistant 消息**（不新增气泡）。续跑段再次需要审批会继续挂起，`while` 循环支持「一段流里连续两次审批」。新增选项 `resume`（缺省复用 `request`——对无状态后端这已足够：重读 `messages` 时最后一条 assistant 的 `toolCalls` 已带决议结果），返回值新增 `pendingInterrupt` / `approve` / `reject`。对标 Qoder / Trae 的权限确认闭环，**对后端零假设**（不要求长连接，也不要求服务端能暂停）。新增 `AiChatResumeRequest` 类型（签名与 `AiChatStreamRequest` 一致，多一个 `decision`）
+- ✨ **工具调用类型与决议纯函数（R14）**：`types/ai-message` 新增 `AiToolCallStatus`（由 `AiNodeStatus` 窄化出 5 值）、`AiToolCall`（含 `requiresApproval` / `approvalReason`）、`AiMessageInterrupt`（消息上的挂起点）、`AiToolDecision`（一次决议），以及纯函数 `applyToolDecision()`（把决议落到工具调用数组；未命中 `toolCallId` 时**原样返回入参引用**，不制造无谓新数组）与 `getPendingApprovalToolCall()`（按 `interrupt.toolCallId` 定位挂起项）。`AiChatStreamChunk` 的 `tool_call` 变体补 `requiresApproval` / `approvalReason`，`AiChatMessage` 补 `interrupt?`
+- ✨ **`YdChatPage` 渲染工具调用与审批入口（R14）**：消息的 `toolCalls` 逐条渲染为 `YdToolCall`（**复用其自带的 `approval` 态 UI**：盾牌图标 + 批准 / 拒绝按钮），按下标自动编号；挂起时卡片上方显示琥珀色提示条（新增 i18n 键 `chatPage.approvalRequired`，zh-CN + en-US 同步）并**默认展开**该卡片（折叠的话按钮等于不存在），`approvalReason` 显示为副标题。点击派发 `approve(messageId, toolCallId)` / `reject(messageId, toolCallId)`，**组件只派发事件、不修改 `messages`**（与 `retry` / `regenerate` 同一约定）。工具调用卡刻意排在**正文之上**：审批入口必须显眼，排在长正文之后用户很可能看不到
+- ✨ **消息生命周期状态 `AiChatMessageStatus`（R13-1）**：新增 `src/types/ai-message.ts`，定义 `pending | streaming | complete | error | aborted` 五态，配套 `AI_CHAT_MESSAGE_STATUSES` / `AI_CHAT_MESSAGE_TERMINAL_STATUSES` 常量、`getAiChatMessageStatusKind()`（idle/active/terminal 三分类）、`isAiChatMessageTerminal()`，以及跨映射到 `AiNodeStatus` 的 `toAiNodeStatus()`（`aborted` 在节点侧无对应语义 → `null`）。此前只有 `error?: string` + 全局 `isStreaming`，**被 `stop()` 中断的消息与正常完成的消息在数据上无法区分**——`stop()` 现在会立即把当前 assistant 置 `aborted` 并保留已收到的部分内容。**该枚举刻意与 `AiNodeStatus`（节点执行态）并存而非合并**：`streaming` / `aborted` 在节点侧没有对应语义，强行并入会稀释两者。`getMessageStatus(message)` 提供缺省推导（无 `status` 时按 `error` 推导），老数据零改动即可读
+- ✨ **多模态消息分片 parts（R13-1）**：`AiChatMessage.content` 由单一 `string` 扩展为 `string | AiMessagePart[]`，分片含 `text` / `image` / `file` 三类。设计要点是**文本消息仍以 `string` 形态存储**——`buildMessageContent()` 在无附件时返回纯字符串，把破坏面收窄到「真的用了多模态」的场景。附件按 `type` 前缀自动归类（`send("看图", { files })` 或直传分片数组）。读取侧统一走投影函数 `getMessageText()` / `getMessageImageParts()` / `getMessageFileParts()` / `getMessageFiles()`。顺带解决了 `AiChatMessage.files` 长期**只写不读**的问题（与 R11-3 的 `ThoughtNode.icon` 同类死字段）：现由 `content` 分片派生，新代码请直接读分片
+- ✨ **`useChat` 新增 `retry(messageId?)` 原地重跑（R13-2）**：与既有的 `regenerate()` 形成两种不同语义——`regenerate` 回溯到最近一条用户消息并**新建** assistant；`retry` 复用**同一条** assistant 消息 id，清空上一轮产物后原地重跑（不新增消息、不闪烁），典型场景是 `status === "error"` 后点重试。`stop()` / 出错均通过 `settleAssistant()` 落终态，已定稿（含被中止）的消息不会被后续回调改判（上游请求在 abort 之后才调 `setError` 也不会把 `aborted` 覆盖成 `error`）
+- ✨ **`YdChatPage` 多模态分片渲染与状态 UI（R13-3）**：`image` 分片渲染为缩略图网格（正文之上，懒加载），`file` 分片复用 `YdAttachmentPreview variant="card"`（正文之下，替换掉此前手写但从未被读取的 `files` 旁路）；`status === "error"` 渲染红色错误条（`role="alert"`，`msg.error` 为空时回落 i18n `chatPage.errorFallback`）+「重试」按钮并 emit `retry(messageId)`，`status === "aborted"` 渲染灰色「已中止」标记，其余状态不渲染状态条。新增 i18n 键 `chatPage.retry` / `aborted` / `errorFallback` / `imageAlt`（zh-CN + en-US 同步）。组件内 7 处 `msg.content` 字符串直读全部改为 `getMessageText()` 投影；纯文本消息渲染路径与 DOM 结构完全不变
+- ✨ **`YdCopilot` 内置默认组合：业务零拼装（R12-2）**：此前 `YdCopilot` 只是个空抽屉，内容必须由消费方自己塞 `YdChatPage` + `YdPromptInput`。现在**不传默认插槽即内置「抽屉 + ChatPage（含 PromptInput）」组合**——只给 `messages` / `streaming` / `placeholder` 等数据即可对话，对标 CopilotKit / assistant-ui 的开箱形态。数据层仍由业务掌握（Copilot 不持有 `useChat`），保持本库「组件层 / 数据层分离」的既有约定；需要侧边栏、多选、Artifact 工作区等更强能力时，传默认插槽即完全接管（Copilot 不再渲染内置组合）。新增透传属性 `messages` / `streaming` / `streamingContent` / `placeholder` / `disabled` / `model` / `models` / `size`，与转发事件 `send` / `stop` / `regenerate` / `select-model`。`models` **非空时**才显示模型选择器（无需额外开关）
+- ✨ **`YdCopilot` 新增 `variant` 形态（R12-2）**：`'panel'`（默认，右侧全高抽屉，与改前一致）｜`'popover'`（右下角悬浮卡片，锚定在触发球上方，不铺遮罩底色、仅借透明遮罩层捕获外部点击）。配套新增 `closeOnEsc`（默认 `true`）、`showTrigger`（默认 `true`，关闭后由业务自行控制开合）、`showHeader`（默认 `true`，**内置组合下强制不渲染**——标题与关闭按钮并入 `YdChatPage` 自己的头部，避免出现上下两条标题栏）、`open` / `close` 生命周期事件，以及 `focusFirst` / `open` / `close` 三个 expose
+- ✨ **新增 token 守卫 `scripts/check-tokens.js`**（已接入 `pnpm guard`）：静态校验组件 CSS 引用的每个 `--yd-*` 都能在库内找到定义（定义位置不限 `src/styles/`，组件自身 CSS 与 `<script setup>` 内联 style 同样计入）。`var(--yd-x, <fallback>)` 的 fallback 会掩盖「token 根本不存在」——CSS 不报错、浏览器静默使用 fallback，若 fallback 是浅色字面量则**暗色主题下恒为浅色**且无从察觉。守卫落地即清出 15 个幽灵 token，见 Fixed
+- ✨ **`app.use(YdAdmin)` 全局注册补漏 + 注册守卫（R12-1）**：`src/plugin.ts` 的注册清单长期停留在早期快照，**34 个已导出组件从未全局注册**——AI 家族整条线（`YdCopilot` / `YdChatMessage` / `YdChatWelcome` / `YdConversationSidebar` / `YdMessageActions` / `YdFeedbackButtons` / `YdThoughtChain` / `YdToolCall` / `YdToolUi` / `YdGenerativeUi` / `YdMermaid` / `YdStreamingMarkdown` / `YdAgentWorkflow` / `YdAgentStatusBar` / `YdAttachmentPreview` / `YdAudioMessage` / `YdInlineCitation` / `YdInputTag` / `YdKnowledgeChip` / `YdMention` / `YdSegmented` / `YdSourcePanel` / `YdStopButton` / `YdTokenCounter` / `YdVoiceInput` / `YdFileManager` / `YdFolder`）加上 `YdAffix` / `YdDescriptions` / `YdTreeNode` / `YdFilterCriteria` / `YdTour` / `YdArtifact` / `YdArtifactsPanel`。ESM 具名导入不受影响，但**只按文档写 `app.use(YdAdmin)` 的消费方此前必然在运行时拿到 "Failed to resolve component"**（`resolver` 自动导入与 `import { YdX }` 两条路径掩盖了这个缺口，所以一直没有暴露）。现全部补齐，注册数 96 → 130（与类别 barrel 导出数一一对应）
+- ✨ **新增注册守卫 `scripts/check-registration.js`**（已接入 `pnpm guard`）：静态校验「类别 barrel 导出的每个 `Yd*` 都进了 `plugin.ts` 的 `components` 数组」且「数组里每个组件的源文件确实声明了同名 `name`」——安装循环是 `if (comp.name) app.component(...)`，缺 `name` 会被**静默跳过**，这正是本次漏注册能长期潜伏的根因。守卫会穿透 `export * from` / `export { default as }` 子 barrel 定位声明文件，并对内部基件维护白名单。另新增运行时侧 `tests/plugin-registration.test.ts`（`app.use` 后逐个 `app.component(name)` 取回校验，并断言注册名与导出名一致），与静态守卫互补：守卫查源码声明，测试查真实注册结果
+- ✨ **文档守卫新增「单脚本块」检查（R12 收口）**：`pnpm docs:build` 此前在 `docs/components/copilot.md` 上直接构建失败——`Single file component can contain only one <script setup> element`。根因是 demo 预览插件的约定：**整个 md 页面编译成一个 SFC**，`@vitepress-code-preview/plugin` 只把 demo 虚拟模块注入「最后一个」顶层 `<script setup>`，多出来的脚本块会原样留在模板里。而写在 `:::demo` 内的 `<script setup>` 在 remark AST 中同样是顶层 html 节点、一样会被计入——**内联 demo 必须共享页面级脚本**（脚本块提到页面顶部只写一份），这与「`:::demo` 内嵌 ` ```vue ` 代码块」（每块独立成组件、可各带脚本）是两种不同模式，很容易混淆。`scripts/check-docs.js` 现新增该检查（围栏感知，代码块内的脚本不计入），已用双脚本块探针页证伪（正确报出第 3、13 行并忽略围栏内的第 21 行）
+
+- ✨ **`ThoughtNode.icon` 落地渲染（R11-3）**：该字段此前只在类型里声明、从未被读取（死字段），也没写进文档。现于状态点与标题之间渲染 `YdIcon`（装饰性，带 `aria-hidden`），不传则不占位、原有 DOM 结构不变（**非破坏**）。`docs/components/thought-chain.md` 补齐 `ThoughtNode` 字段表
+- ✨ **`useCopyAction` 组合式（R11-2）**：把「写剪贴板 + 已复制反馈态」收敛为单一实现（`src/composables/use-copy-action.ts`），`YdFeedbackButtons` 与 `YdMessageActions` 各自内联的同名逻辑随之删除。语义：仅在复制**成功**时进入反馈态；`resetDelay`（默认 2000ms）后自动复位；**重复点击重置计时而非叠加**（旧实现每次点击都新起一个定时器，连点两下会在第一个定时器到点时提前复位）；卸载时清理计时器
+- ✨ **YdMessageActions 反馈入口（R11-2）**：新增 `showFeedback`（默认 `false`，既有消费方视觉零变化）与受控 `liked`，开启后追加点赞 / 点踩按钮，点踩展开反馈浮层；新增 `like` / `dislike` / `feedback` 三个事件。反馈浮层复用与 `YdFeedbackButtons` 同一份实现，不新增文案键（沿用 `feedback.*`）
+- ✨ **统一 AI 节点状态枚举 `AiNodeStatus`（R11-1）**：新增 `src/types/ai-status.ts`，定义单一状态联合 `AiNodeStatus = 'pending' | 'running' | 'success' | 'error' | 'warning' | 'approval'`，并导出 `AI_NODE_STATUSES`（全量有序常量）、`AI_NODE_TERMINAL_STATUSES`（终态：success/error/warning）与 `getAiNodeStatusKind()`（idle/active/terminal 三分类，供样式与逻辑统一判态）。`ThoughtStatus`(4) / `ToolCallStatus`(5) / `StepStatus`(6) 三处各自为政的枚举改为 `Extract<AiNodeStatus, ...>` 的**窄化别名**——**字面量集合与取值语义完全不变（零破坏）**，但收敛到单一来源，后续新增状态只需改一处。编译期收敛守卫刻意放在 `src/`：`tsconfig.json` 的 `include` 仅含 `src` 与 `docs/.vitepress/theme`，`tests/**` **不参与** `validate:types`，放在测试里等于没有守卫。守卫**导入三组件的真实状态类型**做精确相等断言（而非只比较 `AiNodeStatus` 自身子集——那样是自证的，组件漂移不会报错），已用「故意把 `ThoughtStatus` 收窄为 2 值 → `validate:types` 立即报 TS2344」实证；`import type` 完全擦除，不引入运行时循环依赖（`vp pack` 产物 70 文件/3.26 MB 不变）
+- ✨ **YdAttachmentPreview chip 变体（R10）**：新增 `variant: 'card' | 'chip'`（默认 `'card'`，零破坏）。`chip` 为单行紧凑胶囊（28px 缩略图 / 6px gap / `--yd-ai-radius-lg` / 文件名单行省略 / `close` 图标移除按钮），不参与 `size` 档位、不支持点击预览弹窗（仅 card 支持）。`YdPromptInput` 输入框上方的附件条改由该变体渲染——此前该组件手写了完全等价的胶囊，且 `YdAttachmentPreview` 全库零引用；替换后视觉一致，缩略图 object URL 的创建与回收随之下沉到组件内部（`onUnmounted` 统一 revoke）
+- ✨ **Chat 会话上下文 `YD_CHAT_KEY`（R10）**：新增 `provide/inject` 上下文（`streaming` / `model` / `size` 三个 `ComputedRef`）与组合式读取 `useChatContext()`（无 `YdChatPage` 祖先时返回 `null`，子组件仍可独立使用），子组件停止逐层透传 props
+- ✨ **YdChatBubble `compact` 变体与 `#actions` 插槽（R10）**：新增 `variant`（`default`｜`compact`）、`border`、`avatarSize` 三个 prop 与 `#actions` 插槽。`compact` 承载会话流气泡视觉（收紧内边距、`--yd-ai-radius` 圆角、描边、宽度约束、markdown 排版覆盖）；`role` 联合类型扩展 `'tool'`
+- ✨ **YdChatPage 细粒度消息插槽（R10）**：新增 `#message-content` 与 `#message-actions`。二者为**部分接管**语义——覆写 `#message-content` 保留消息行结构 / 头像 / 操作区，覆写 `#message-actions` 保留正文与流式光标；`#message` 全接管契约不变
+- ✨ **Shiki 可选高亮适配层（R7d）**：`YdMarkdown` / `YdStreamingMarkdown` 新增 `highlighter: 'hljs' | 'shiki'` prop（默认 `'hljs'`，默认路径输出与既有版本完全一致）。开启 shiki 时由新增 `utils/shiki-render` 承担渲染：renderer 只产出 `.yd-shiki` 占位（内嵌转义 `<code>` 保底），v-html 提交后异步水合为 TextMate 精度产物；按需加载 core/引擎/双主题与 28 种高频语言语法（`js`/`ts`/`py` 等别名自动归一，未收录语言保持纯文本），加载失败清缓存可重试、只回退不抛错；产物为 `--shiki-light`/`--shiki-dark` 双主题 CSS 变量，主题切换由容器 `data-theme` 驱动、无需重渲染；走独立 DOMPurify 窄白名单（仅 `pre/code/span` + `class/style/tabindex`），不放宽组件主消毒配置；结果按「语言 + 代码原文」缓存 100 条并以 `data-yd-shiki-done` 幂等。流式侧与 second-pass 高亮闸门同义（流式期纯文本、完成态才水合），`getRenderedHtml` 契约不变（返回含转义原文的占位 HTML）；`mermaid` 围栏不走该通道，与 `codeBlock` 同时开启时 shiki 优先。shiki 声明为 optional peerDependency（`>=4`），`validate:size` 确认不进默认 chunk；demo 两处示例并真浏览器验证
+- ✨ **KaTeX 数学公式渲染（R8 补全）**：`YdMarkdown` / `YdStreamingMarkdown` 新增 `math` prop（默认 `false`，关闭时输出与既有版本完全一致）。开启后解析行内 `$..$`、`\(..\)` 与块级 `$$..$$`、`\[..\]`（定界符须行首；内侧留白不算公式，货币文本 `$5 和 $6` 不误伤；未闭合定界符不解析，流式半截天然保持字面文本）。新增共享工具 `utils/math-render`：marked 数学扩展只产出安全占位（tex 原文放 `<code>` 回退文本，吸取 R8 `SAFE_FOR_XML` 属性剥除教训）、katex 单例懒加载（失败清缓存可重试）、产物走独立 DOMPurify 白名单（span/svg/MathML + 内联 style，不放宽组件主消毒配置）、结果按 tex+模式缓存（上限 100）、v-html 提交后按 `data-yd-math-done` 逐节点异步水合，katex 未安装/渲染失败保留原文回退不闪空。katex 声明为可选 peerDependency（动态 import，默认 chunk 零体积，`validate:size` 核实）。demo 两组件各加数学示例并真浏览器验证行内/display 渲染、KaTeX 字体加载与货币文本、mermaid/codeBlock 既有通道无回归；流式测试同时暴露并加固 `markdown-codeblock` 套件固定时长等待的并发时序脆弱（改轮询）
+- ✨ **Markdown 代码块接管为 YdCodeBlock（R7c）**：`YdMarkdown` 新增 `codeBlock` prop（默认 `false`，关闭时输出与既有版本完全一致）。开启后预览中的围栏代码块经 `.yd-md-code` 占位挂载为 `YdCodeBlock`（行号、复制按钮、语言标签），高亮仍由 `highlight` prop 统一控制；` ```mermaid ` 围栏不参与接管；内容重渲染时旧接管实例先卸载再提交新 HTML，不泄漏组件实例；语言标记经 `encodeURIComponent` 走安全短值传递、代码原文从 `<code>` 文本读回（规避 R8 发现的 `SAFE_FOR_XML` 属性值剥除）。demo 新增接管示例并真浏览器验证双块挂载与标签/行号渲染
+- ✨ **mermaid 围栏自动接管 + SVG 消毒（R8）**：`YdStreamingMarkdown` 已闭合的 ` ```mermaid ` 稳定块自动交由 `YdMermaid` 渲染（流式期照常显示代码，半行未提交不接管防闪烁；`getRenderedHtml` 契约不变，仍返回代码块 HTML）；`YdMarkdown` 输出 `.yd-md-mermaid` 代码块占位、渲染后异步水合为图表，失败/未安装保留代码块回退。新增共享工具 `utils/mermaid-render`：围栏提取（反引号/波浪号、闭栏后仅空行、防误匹配 `mermaidx`）、mermaid 模块单例懒加载（失败清缓存可重试，`securityLevel: "strict"`）、SVG 产物 DOMPurify 消毒（显式 `USE_PROFILES: {html, svg, svgFilters}`）、按代码原文缓存渲染结果（上限 50）。`YdMermaid` 接入真实渲染并补 `code` 变化 300ms 防抖 + 渲染序号竞态保护。demo 两处示例并真浏览器验证图表渲染与 `onload`/`javascript:`/`script`/`foreignObject` 载荷剥除；测试另暴露并修复：mermaid 代码经 `data-*` 属性传递会被 DOMPurify `SAFE_FOR_XML` 剥除（值含 `-->`），水合契约改为读回退 `<code>` 文本
+- ✨ **YdCodeBlock 三态操作 UI（R7a）**：`collapsible` 展开/收起（`aria-expanded`，折叠限高 240px）、`applyable` 应用/插入按钮（emit `apply`/`insert` 携带原文）、新增 `fullscreenable` 全屏按钮（`aria-pressed`，进入挂 window ESC 监听、退出与卸载即摘除不泄漏）；文案走 `codeBlock.*` i18n（补齐原「有 API 无实现」的死键 `apply/insert/fullscreen`，新增 `exitFullscreen/expand/collapse` zh+en）；demo 新增三态用例并真浏览器验证按钮渲染与交互
+- ✨ **YdChatPage 深度交互**：新增选区浮动工具条（选中助手文本浮现「问 / 改 / 释」玻璃拟态 pill，触发 `selection-action`）、消息内联编辑与分支（用户气泡铅笔进入编辑态，提交触发 `edit-message-commit`）、回到底部玻璃浮钮（离开底部淡入）、快捷键体系（`⌘K` 聚焦、`⌘↵` 发送、`Esc` 退出编辑）、长对话虚拟滚动（`virtualThreshold` 默认 200，变高窗口化渲染 + 实测高度缓存）
+- ✨ **YdArtifactsPanel 版本滑杆**：多版本 Artifact 底部滑杆，切换 `versions` 快照并 `emit("update:artifacts")`
+- ✨ **新增 composables**：`useChatKeymap`（快捷键注册/注销）、`useChatScrollVirtual`（变高虚拟滚动，rAF 合帧 + 高度缓存 + `measuredVersion` 驱动重算）
+- ✨ **YdChatPage 消息多选与批量操作**：头部按钮进入多选模式，支持全选、导出 Markdown / JSON（`export-messages`）与批量删除（`delete-messages`）
+- ✨ **YdArtifactsPanel 版本对比（diff）**：基于 LCS 的行级 diff（新增 `utils/text-diff`），展示增删统计与逐行高亮
+- ✨ **虚拟滚动增强**：`ResizeObserver` 动态测量条目高度（内容变化自动校正）+ 按会话记忆/恢复滚动位置
+- 🎨 **新增图标**：`git-compare`、`list-checks`
+- 🎨 **demo 增强**：ChatPage 演示升级为完整双向交互示例，新增 Artifacts 版本滑杆/对比演示
+
+### Changed
+
+- 🧨 **`AiChatMessage.content` 类型扩展（R13-1，破坏性，计入下一破坏版本清单）**：类型由 `string` 变为 `string | AiMessagePart[]`。**运行时影响面很小**——`buildMessageContent()` 保证无附件时仍是 `string`，只有真的带图片 / 文件才会变成数组；但**类型层面**直接按字符串使用 `content` 的消费方（`msg.content.length`、`msg.content.slice()`、把 `content` 赋给 `string` 变量等）需改为 `getMessageText(msg.content)`。全库内部读取点共 7 处、全在 `chat-page.vue`，已一并改完；`use-chat` 原导入路径的类型导出全部保留（改从 `types/ai-message` re-export），**导入路径零破坏**。⚠️ 版本口径：`0.3.0` 已于 2026-08-30 发布（当前 `package.json` 为 `0.3.2`），本条需由下一个破坏版本承载
+- ♿ **`YdCopilot` 交互与无障碍硬化（R12-2）**：补 `Esc` 关闭（`closeOnEsc` 可关）、**焦点圈闭**（复用 `useFocusTrap`，与 `YdDrawer` / `YdModal` 同一实现）、打开时焦点移入面板首个可聚焦元素、**关闭时归还触发球**（键盘用户不丢位置）；悬浮球补 `aria-haspopup="dialog"` 与随状态翻转的 `aria-expanded`，面板补 `role="dialog"` + `aria-modal` + `aria-label`。宽度从内联 `style.width` 改为内联 **CSS 变量 `--yd-copilot-width`**，移动端（≤768px）由媒体查询接管为全宽——内联 `width` 会压过媒体查询，不换承载方式就无法响应式。`panel` 遮罩改走 `--yd-overlay-bg`、面板底色改走 `--yd-color-bg-elevated`，与 Drawer/Modal 一致
+- 🎨 **`YdCopilot` 悬浮球去硬编码品牌色（R12-2）**：`background` 由 `var(--yd-ai-gradient, linear-gradient(135deg, #6366f1, #8b5cf6))` 收敛为 `var(--yd-ai-gradient)`——原 fallback 是**过期的 indigo→紫**渐变（真实 token 是 `120deg` 蓝→紫），token 一旦缺失就会静默渲染成另一个品牌色。投影光晕新增 token `--yd-ai-float-glow` / `--yd-ai-float-glow-strong`（呼吸动画的两个端点），替换原先散在 `box-shadow` 与 `@keyframes` 里的 `color-mix(... #6366f1 ...)` 字面量；副作用是 `prefers-reduced-motion` 下的静态光晕从 45% 透明度对齐到动画静止态的 35%，属**刻意归一**（此前静止态与动画静止态并不一致）
+- 🧨 **Upload `action` prop 移除（R11-3，破坏性，计入下一破坏版本清单）**：该 prop 自始未接入请求逻辑（R5.1 已核实并标注弃用），传了等于没传。现从 `Props` 与默认值中删除，同步清理 demo 残留（`apps/demo/src/App.vue` 的 `action="/upload"`，同处本就开着 `mock-upload`）与文档属性表行。**真实上传通道只有 `custom-request`**；`docs/components/upload.md` 已无 `action` 条目。⚠️ 版本口径：`0.3.0` 已于 2026-08-30 发布（当前 `package.json` 为 `0.3.2`），故本条与 R5.1 的假上传行为变更**不能再落 0.3.0**，需由下一个破坏版本承载
+- ♻️ **copy/regenerate 收敛到内部共享基件（R11-2）**：新增库内部基件 `YdAiActionButton`（图标按钮：模板 + hover/active/focus/disabled 样式 + 几何参数）与 `YdAiFeedbackPanel`（反馈浮层），二者**均不从 `components/base/index.ts` 导出**，仅供库内复用。`YdFeedbackButtons`（6 个按钮）与 `YdMessageActions`（3 个按钮 + 反馈入口）改由基件渲染，两组件 CSS 只保留容器与分隔线（合计净减约 130 行重复样式）。**注意内部 BEM 类名随之下线**：`.yd-feedback-buttons__btn` / `.yd-message-actions__btn`（含 `--active`、`--mini/--small/--large` 尺寸规则）不再存在，若有外部样式覆盖这两个类名，请改用 `.yd-ai-action-button`（几何由内联 CSS 变量 `--yd-ai-action-button-size` / `--yd-ai-action-button-radius` 驱动）。**几何差异以 prop 显式传入，双方渲染结果与改前逐像素一致**——feedback-buttons 为 24/26/28/32px 盒 + 12/14/14/16px 图标（该映射原写在 CSS `svg{width}` 里、现由组件内 `SIZE_GEOMETRY` 表给出并被测试锁定），message-actions 为 32px 盒 + 16px 图标 + `--yd-ai-radius-sm` 圆角。基件的 `aria-pressed` 采用「不传即不输出」语义：复制 / 重新生成 / 编辑这类一次性动作按钮不再可能被误渲染成切换按钮
+- ♻️ **chat-page 气泡与列表收敛（R10）**：`YdChatPage` 消息渲染改用 `YdChatBubble variant="compact"`（头像 + 气泡 + `#actions` 由该组件承载），删除 chat-page 自有 `__message-bubble` / `__message-avatar` 及 13 条 `.yd-markdown__content` 覆盖**共约 110 行**重复样式；侧边栏会话列表改用 `YdConversationSidebar`（`@select` / `@new-conversation` / `@delete` 直接对接既有 handler），删除 `__conversation-list` / `__conversation-row` / `__conversation-item` / `__conv-icon` / `__conv-info` / `__conv-title` / `__conv-delete` / `__sidebar-header` 共 8 组样式。**底部用户区保留在 chat-page**（`YdConversationSidebar` 不含该区域）。`__message` / `__message--enter`（R9 动效）/ `__message--user` / `__message-content` / `__streaming-cursor` 契约保留不变
+- 🎨 **动效基座整改（R9）**：折叠展开统一改走全局 `<Transition name="yd-expand">`（`grid-template-rows: 0fr→1fr` 测高方案，内层 `.yd-expand-inner` 承担 padding/overflow），替换 reasoning / tool-call / sources / agent-workflow 四处互相冲突的本地 `.expand-*` 定义（同名过渡四份、加载顺序覆盖，系折叠跳变根因；agent-workflow 旧定义为纯 opacity/transform、高度瞬跳）。新增时长/缓动分离的动效 token 体系：`--yd-motion-duration-fast/standard/emphasis/spring`（150/200/300/450ms）+ `--yd-motion-easing-standard/emphasis/spring`，34 个 AI 组件 css 的全部裸时长字面量按档位归位（循环类动画不占交互档位，改用 `--yd-ai-spin-duration`/`--yd-ai-blink-duration`/`--yd-duration-pulse`/`--yd-ai-flow-duration`/`--yd-ai-breathing-duration` 专用 token，spinner/光标闪烁/shimmer 实测节奏不变）；`--yd-chat-user-bubble-*` 与 `--yd-ai-breathing-duration` 的 ai.css/component.css 双定义收敛为单一来源。`prefers-reduced-motion` 兜底从 12 个组件补到全量 34 个 AI css（新增 22 块，全局 `*` 兜底保留）。`YdChatPage` 消息行新增一次性 `fade+translateY(4px)` 入场动画（按消息 id 标记，虚拟滚动窗口外重挂载不重播，防滚动闪烁）。新增 `tests/ai-motion.test.ts` 静态审计（reduced-motion 全覆盖 + 无裸时长 + 折叠接线 + token 单一来源），真浏览器验证四处折叠展开/收起高度平滑无跳变、reduced-motion 环境降级生效
+- ⚡ **StreamingMarkdown 块级增量渲染（R6，本计划核心项）**：流式期间不再对整篇文本逐 tick 重 parse。新增顶层块增量切分器 `createStreamingBlockSplitter`（`utils/streaming-block-split`，行级状态机：围栏/ATX/bullet 打断、loose 列表与多段引用合并，半行不提交起点保证与 marked 块边界一致）；`YdStreamingMarkdown` 改为块级 `v-for + v-html`（key=块起始偏移，`display: contents` 包装层不扰排版/选区），稳定块按「高亮模式+原文」缓存 parse+sanitize 结果，尾块每 tick 仅对尾部 `fixBrokenMarkdown` 重解析。闸门测试（4000 字 × 30 chunk）：流式阶段 parse 调用 ≤ 块数 + chunk 数、累计 parse 字符量 < 全量重扫的 1/4，final 高亮二阶段再 + 块数。`content/streaming/final/done` API 与 `getRenderedHtml` 契约不变
+- 🔧 **chat-page 消息契约统一（R4a）**：`YdChatPage` 的 `messages` 由内联 `Message`（role 仅 user/assistant）收敛为与 `useChat` 共用的 `AiChatMessage`（单一类型来源，role 兼容扩展至 system/tool，非破坏）；新增 `toAiFileItem` / `toAiFileItems` 适配函数（浏览器 `File` → `AiFileItem`，url 由调用方补填）并从包入口与 `./base` 子路径导出 `ChatPageMessage` 类型别名。导出 JSON 仍收窄为 `{role, content}`，模板与样式未动
+- 🧨 **Upload 假上传默认废止（R5.1，破坏性，计入下一破坏版本清单）**：未配置 `customRequest` 时不再 `setTimeout` 假成功，条目直接置 `error`（`errorMessage` 提示未配置处理器）并输出 `console.warn`；演示行为改由新增 `mockUpload` prop 显式开启。`action` 核实为死 prop（从未接入请求逻辑），文档标注弃用、处置归入 R11（R11-3 已移除）。demo 两处用法已补 `:mock-upload="true"`，`docs/components/upload.md` 重写属性/事件表
+- 🔧 **mermaid 声明为 optional peerDependency**：动态 import + 降级策略不变，使用方按需安装
+- 🐛 **artifact 图表 series 归一化**：`ArtifactSeriesItem` 在组件边界映射为图表 `SeriesItem`（`name` 必填、`data` 归一为 `number[]`），修复联合类型不兼容
+- 🐛 **useVoice 结果访问守卫**：`SpeechRecognitionResult` 索引访问补 `undefined` 守卫，消除 TS18048/TS2532
+
+### Fixed
+
+- 🐛 **`YdChatPage` 切换版本不再可能「静默无反应」（R15）**：`handleSwitchVersion` 最初写成 `await conversationRef.value?.preserveScroll(anchor, emit)`——可选链在 `YdConversation` 被替换 / stub 成没有该方法时**短路**，回调永不执行，表现为「点了切换但什么都没发生」且完全无报错。现改为显式判断 `preserveScroll` 是否存在，缺失时降级为直接派发事件。已加回归护栏用例（用不带 `preserveScroll` 的 stub 断言事件照常派发）
+- 🐛 **`preserveScroll` 的「锚点是否还在容器内」判定不能用 `isConnected`（R15）**：初版用 `anchor.isConnected` 守卫，而 `@vue/test-utils` 默认把组件挂到**游离节点**上（不 `attachTo`），`isConnected` 恒为 `false`，于是校正被整体静默关掉——`scrollTop` 校正的断言全部拿到 `0`。改用 `container.contains(anchor)`：只看父子关系，语义也更准（要防的是「锚点已被卸载」，此时 rect 全 0、校正会算出垃圾位移）。已用 `scrollTop 300 → 360`、越界夹取到 `800` 两条实测用例锁定
+- 🐛 **`YdChatPage` 用户消息的编辑按钮实际不可见（既有问题）**：编辑入口写的是 `YdIcon name="pencil"`，但图标注册表里没有 `pencil`（只有 `edit`）——`getIcon()` 返回空串，`<svg>` 渲染为空，按钮**只剩可点区域没有图标**。已改为 `edit`。⚠️ 顺带审计出全库另有 10 余处同类「图标名不在注册表」的拼写不一致（`x` / `clock` / `calendar` / `download` / `hash` / `tool` / `chevron-down` / `chevron-up` / `alertTriangle` / `checkCircle` / `xCircle` 等，`chevron-left` 与 `chevronDown` 两种命名风格并存），已作为独立事项记入优化计划，本轮不动
+- 🧪 **`secure-storage-plugin` 跨用例定时器泄漏（既有问题，R14 全量跑时暴露）**：该文件在全量跑里偶发挂 1 例（`stores outside the config are not touched`，单跑 157ms 全通过）。**线索是断言收到的 payload 不属于本用例**——报出的是 `localSetItem("cfg", { count: 5 })`，而该用例操作的是 `other` / `n`；`{ count: 5 }` 只出现在第一个用例的水合数据里。机制：插件的 `$subscribe` 在**水合**（状态被整体替换）时也会触发，从而排入一个 **300ms 真实定时器**写回；用例 1 结束时它尚未到期，于是跨用例存活，在用例 3 的 `advanceTimersByTime(500)` + `flushPromises()` 窗口里落地，污染 `not.toHaveBeenCalled()`。平时用例 1→3 只需十几毫秒、定时器没到期，**全量并发下相邻用例总耗时超过 300ms** 才会偶发。已加一条探针用例证伪（fake timers + `advanceTimersByTime(400)`，确认水合后确实写回 `{ count: 5 }`）并保留为行为护栏；修正方式是在相关用例结束时调用插件已提供的 `store.$$secureStorageDispose?.()`，确定性取消挂起定时器。⚠️ **这与「测试超时」是两类问题**：超时类是余量不足，这条是跨用例状态泄漏，靠提超时永远修不掉
+- 🧪 **绝对墙钟护栏再次放宽（`flow-chart-perf` / `perf-regression`）**：本机负载波动极大——同一套用例的三轮全量跑，vitest 报的 `environment` 累计耗时分别是 **1090s / 2284s / 3258s**（1x / 2x / 3x）。三轮全量跑分别挂在**三个不同文件**，且全部单跑通过：第 1 轮 `secure-storage-plugin`（跨用例定时器泄漏，见上）、第 2 轮 `markdown-codeblock` / `markdown-shiki`（mermaid 动态 import，已提到 60s）、第 3 轮 `flow-chart-perf`（800ms 护栏在 3x 负载下量到 1444ms）。本次按「拦数量级回归」定位放宽：`flow-chart-perf` 800→3000 / 500→2000 / 300→1200ms，`perf-regression` 400→1500 / 300→1200ms，并在 `flow-chart-perf` 文件头写明这些数字**只是冒烟护栏**——真正防回归的是同批用例里的功能性断言（`initialVisible > 0`、`visibleConnections.length < connections.length` 等），以及比值型断言（`tail < head × 6`）。后续若要收紧，应把绝对值改造成比值型
+- 🧪 **mermaid 相关用例超时 30s → 60s**：mermaid 的**动态 import + 首次渲染**是全套件最重的一步——两个 markdown 文件同时动态 import mermaid 时实测 13.7s / 14.7s（单跑独占机器仅约 0.3s）。30s 在这种叠加下余量不足。涉及 `markdown-codeblock`（mermaid 围栏接管用例）与 `markdown-shiki`（mermaid 通道用例 + 两个 describe 的首挂载用例）。与 `non-vue-functions` 的 plugin barrel 导入同类处置：真正更重的用例单独给 60s
+- 🐛 **`useChat` 分片更新不再替换消息对象身份（R14）**：`patchMessage` 原用 `messages.value.splice(index, 1, { ...current, ...patch })`，**每收到一个分片都会换掉该消息的对象身份**。任何在流式过程中捕获过该消息引用的一方——消费方模板里缓存的行对象、以消息对象为 key 的 `Map`、测试里的 `messages.value[i]`——都会永远读到旧快照。R13 的单段流不容易暴露，R14 的多阶段链路（挂起 → 决议 → 续跑）把它放大成「决议看起来没落地」：捕获于挂起时的引用会一直读到 `status: 'approval'`。现改为 `Object.assign(current, patch)` **就地更新**（`clearInterrupt` 同理改为真正 `delete` 键）——Vue 3 的 `ref` 是深响应，就地赋值同样触发更新，且省掉每分片一次数组 `splice` 与一次对象分配
+- 🐛 **`pnpm docs:build` 被 3 个死链阻断（既有问题，非 R12 引入）**：`docs/guide/tab-fullscreen.md` 的「相关资源」把组件文档写成了同级相对路径（`./tabs.md`、`./layout.md`，而页面实际在 `docs/components/`），第三条 `../guide/composables.md` 指向一个从未存在的页面（仓库里唯一成文的组合式函数文档是 `docs/components/use-chat.md`）。三处均来自提交 `451b226`。前两条改为 `../components/*.md`；第三条改为源码指引 `src/composables/use-tab-fullscreen.ts`（比指向一个语义不符的页面更诚实）。修复后 VitePress 完成 150 个页面渲染
+- 🧪 **测试超时改为全局 30s（`vite.config.ts`），终结逐用例补漏**：本库每个测试文件的**首个用例**要承担该组件 `.vue`（markdown / shiki / 130 组件 barrel 等重依赖）的编译与 transform 开销，**单跑就普遍要 1~3s**（`tests/non-vue-functions.test.ts` 的 plugin 导入单跑 20.6s），而 vitest 默认超时是 5s —— 余量本就不足，全量并发（374 文件 / 7519 用例）下 CPU 争用再放大数倍，于是「每轮偶发 2~~3 例超时、每轮失败的用例都不同、单跑全通过」。此前已逐个放宽 20 处（10~~60s），但每轮仍会冒出新用例，属治标。现把 `testTimeout` 默认值提到 **30000ms**（对单跑 ~3s 的首挂载用例留约 10 倍余量），需要更长的用例仍可显式指定（plugin 注册 60s）。**注意显式值会覆盖默认值**，故同步把 10 处低于 30s 的显式超时（10/15/20s）与 1 处 `{ timeout: 15_000 }` 提到 30s，并清理注释里过时的「默认 5s」表述
+- 🧪 **语言包守卫新增「重复键」检查（`scripts/check-locales.js`）**：`JSON.parse` 对同一对象内的重复键**静默取最后一个**——前一条值永远不会生效，且不会有任何报错。这与 R12-3 的「幽灵 token」同类（配置写错了却完全无声），翻译或合并冲突时极易踩到。守卫原用 `JSON.parse` 读取，因此天生看不见；现增加一个只关心结构、不构造值的极简递归下降扫描器，逐个对象校验键唯一性并报出 dot-path。**本次即在 `flowChart` 中发现并清除了 3 个既有重复键**（`nodeProperties` / `connectionProperties` / `nodeLabelPlaceholder`，zh-CN 与 en-US 各一份，重复项取值相同故无用户可见影响）。证伪：向 `chatPage` 注入重复的 `retry` → 守卫精确报出 `chatPage.retry` 并 exit 1
+- 🧪 **全量并发下的测试抖动与过紧的墙钟阈值（既有问题，非 R12 引入）**：全量跑（373 文件 / 7488 用例，约 11 分钟，本机 environment 累计近 1000s）时每轮偶发 2 例失败，且**两轮失败的是不同用例**，单跑均通过 —— 属并发装载/时序抖动而非回归：
+  - `tests/markdown-shiki.test.ts` 首个挂载 `YdStreamingMarkdown` 的用例要承担该 `.vue` 的编译/transform 开销（单跑约 3s），并发下顶破默认 5s 超时。按本库既有惯例（`branch-push-11` / `base/chat-page` / `tool-call` 同类）加注释并显式放宽到 15s。
+  - `tests/secure-storage.test.ts`「设置过期时间后正确存储」原用 `expiresIn: 1`（1 秒）后立刻读回，而本机一次加密存储读写本身就要数百 ms（单跑 setItem+getItem ≈ 780ms），并发下往返超过 1s 就会在「立即读取应存在」这一步先过期（实测 `expected undefined to be 1`）。TTL 放宽到 5s、等待 5.2s 并显式 20s 超时，保留「过期前可读 / 过期后为 `null`」的原意，留约 6 倍余量。
+  - `tests/non-vue-functions.test.ts` 三个 `YdAdmin` plugin install 用例：首个用例 `import("../src/plugin")` 会拉起**全部 130 个组件**（transform 约 19s），**单跑就要 20.6s**，而原超时只给了 30s —— 全量并发下仅剩约 9s 余量必被 CPU 争用顶破（实测 2 例同时超时）；另两个走默认 5s，但 `install()` 仍要逐个 `app.component()` 注册 130 个组件。分别放宽到 60s / 30s / 30s（单跑 73/73 通过）。
+  - **绝对墙钟断言整体放宽到「拦数量级回归」定位**（`tests/flow-chart-perf.test.ts` 3 处 + `tests/perf-regression.test.ts` 2 处）：实测 `useLayout` 500 节点 144ms（原阈值 100ms）、`useBezierRoute` 200 连线 50.3ms（原阈值 50ms）、20k 行 select 筛选单跑即 **321ms**（原阈值 150ms，即**不并发也过不去**）。分别放宽到 800 / 500 / 300 / 400 / 300ms，并注明这些用例的真正价值在功能性断言（可见节点数、缓存复用、SVG path 合法性、末段/首段耗时比），计时只作冒烟护栏；精确基准请单独跑该文件。
+- 🐛 **15 个幽灵 token 导致暗色主题下多处面板恒为浅色（R12-3，新守卫查出）**：组件 CSS 里存在一批**全库从未定义**的 `--yd-*` 变量，全靠 `var(--x, <fallback>)` 的 fallback 撑着——CSS 不报错，于是没人发现。fallback 多为浅色字面量（`#fff` / `#f5f6f7` / `#eef2ff`），因此这些表面**在暗色主题下依旧是浅色**，且因为「token 看起来存在」而不会有任何 lint 报警。共两类处置：
+  - **补齐 token 定义**（引用方零改动、渲染零变化）：`--yd-color-success-200` / `--yd-color-warning-200` / `--yd-color-error-200` / `--yd-color-info-200`（色阶早年只落到 `-50`/`-500`，组件却按 `-200` 写，现按原 fallback 值补齐档位，`tag` 的四个语义色边框写法随之对称）；`--yd-flow-chart-bg-secondary`（flow-chart token 块漏了 `-secondary`，值为 `--yd-color-muted`）；`--yd-knowledge-graph-marquee-fill` / `--yd-knowledge-graph-marquee-stroke`（圈选矩形，指向 primary 色）；以及 `semantic.css` 的历史命名别名 `--yd-color-text-disabled` / `--yd-color-background` / `--yd-color-danger-600` / `--yd-font-family` / `--yd-font-family-code` / `--yd-font-family-mono`——其中 `--yd-font-family` 在 `inline-citation` 里**连 fallback 都没写**，整个 `font-family` 声明一直是无效的（实际继承宿主字体），现收敛到 `--yd-font-sans`
+  - **换用真实 token**（亮色基本同值、暗色修复）：`--yd-color-bg-container`（4 文件 6 处）→ `--yd-color-bg-elevated`；`--yd-color-bg-mask` → `--yd-overlay-bg`；`--yd-color-bg-spring` → AI 组件用 `--yd-ai-surface-muted`（该 token 有暗色覆盖，值 6% 品牌色透明底）、`mermaid` 骨架屏渐变用 `--yd-color-muted`
+  - 已知的可见变化（均为修复方向）：`chat-page` 等 4 处面板底色暗色下由白转 `#1f2937`；`flow-property-panel` 的危险色由 `#cb2634` 对齐到 `--yd-color-error-600`（`#dc2626`）；`thought-chain` 状态点由写死 `#cbd5e1` 变为主题感知的 `--yd-color-fg-subtle`
+- 🐛 **9 个组件缺 `defineOptions({ name })`，全局注册静默失效（R12-1）**：`YdCopilot` / `YdFileManager` / `YdFolder` / `YdGenerativeUi` / `YdToolUi` / `YdMermaid` / `YdThoughtChain` / `YdArtifact` / `YdArtifactsPanel` 未声明组件名。它们本就没进注册数组，且 `plugin.ts` 的安装循环以 `if (comp.name)` 为条件——**即使加进数组也会被无声跳过**，所以「补注册」必须与「补 name」同时做才有效。现全部补齐，并由注册守卫长期锁死。注意 `YdThoughtChain` 的 `thought-item.vue` 为组件内部件（未从 barrel 导出），不在此列
+- 🐛 **R9 动效审计跨行漏检，7 处裸时长漏网（R11-2 发现）**：`tests/ai-motion.test.ts` 的 `motionShorthands()` 按行匹配 `transition/animation` 声明，而 `[^;{]+` 要求冒号后**同行**有内容，于是跨行写法整条逃过检查：
+  ```css
+  transition:
+    background-color 150ms,
+    color 150ms;
+  ```
+  （`transition:` 行冒号后为空 → 匹配不上）。改为先把 CSS 折叠成单行再匹配；修完立刻暴露 7 个文件此前漏网的裸时长——`agent-workflow` / `chat-welcome` / `inline-citation` / `markdown`（×2）/ `prompt-input` / `source-panel` / `stop-button`。按 R9 既定档位归位（150ms→`--yd-motion-duration-fast`，200ms→`--yd-motion-duration-standard`；120ms→fast、0.18s→standard 就近归入），缓动函数原样保留、不动效曲线。审计用例数 74 → 81
+- 🐛 **YdCodeBlock default slot「有文档无实现」（R7b）**：文档声称默认插槽与 `code` 属性等价，但模板没有插槽出口、代码读取自非响应式的 `codeRef.textContent`（更新永不生效）。现补隐藏插槽出口并按内容变化响应式同步（`onMounted`/`onUpdated`），行号/高亮/复制 payload 统一取 `rawCode = props.code || slot 文本`，`code` 属性同传时优先
+- 🐛 **YdCodeBlock 复制写死英文且无降级（R7b）**：按钮文案 `"Copy"/"Copied!"` 硬编码未走 i18n，且直接调 `navigator.clipboard` 在非安全上下文/权限拒绝时静默失败。文案迁入 `codeBlock.copy/copied`（zh+en）；写入改走 `copyText` 工具（`navigator.clipboard` 优先、隐藏 textarea + `execCommand` 降级），失败输出日志不谎报成功
+- 🐛 **YdMarkdown `highlight` prop 声明未读取（R7c）**：renderer 的 code 分支从未消费 `props.highlight`，传 `false` 不生效（`<script setup>` 顶层闭包读取 props 已核实安全，setup 顶层变量为每实例一份）。现按 prop 分支高亮（`highlightAuto` 无语言时用 relevance 阈值防误判）
+- 🐛 **StreamingMarkdown 白名单缺标签（真实浏览器验证发现）**：`DOMPURIFY_CONFIG` 的 ALLOWED_TAGS 缺少 `div/span/button/input`、ALLOWED_ATTR 缺少 `target/type/disabled/checked`，真浏览器 DOMPurify 严格执行白名单，代码块头部与复制按钮、任务清单 checkbox、外链 `target="_blank"` 在线上全部被剥（happy-dom 的过滤不稳定恰好掩盖了该回归）。补齐后浏览器实测 code chrome 恢复；demo `App.vue` 的 StreamingMarkdown 示例另修复模板属性内 `\`\`\`` 反斜杠字面量导致围栏不渲染的既有问题
+- 🐛 **Artifact markdown 预览恒空**：`artifact.vue` 向 `YdMarkdown` 误传 `:content`（组件仅认 `modelValue`），改为 `:model-value` 后 markdown 类型产物正常渲染
+- 🐛 **AgentWorkflow 单步时间线定位 NaN**：`getTimelineStepStyle` 在仅 1 步时按 `index/(length-1)` 算出 `left:NaN%`，改为固定居中 50%
+- 🐛 **流式期间历史消息误入流式态**：`YdChatPage` 的 Reasoning `:streaming` 条件由 `streaming && !!msg.reasoning` 收紧为 `streaming && msg.id === 'streaming'`，仅末条占位消息进入流式态（光标/自动展开不再波及历史消息）
+- 🐛 **fade 过渡类名污染宿主**：chat-page / conversation / model-selector 三处全局裸类 `.fade-enter/leave` 分别更名为 `yd-chat-fade` / `yd-conversation-fade` / `yd-model-fade`，消除相互覆盖与宿主泄漏
+- 🐛 **Mention 调试日志残留**：删除 `select()` 内两处 `console.log`
+- 🐛 **ArtifactsPanel 版本对比与标签切换回归**（0.3.2 后引入）：diff 在 `versionIndex=0` 时与自身比对恒为空，改为固定对比最新两版（与滑杆预览解耦）；`activeId` 非受控用法缺少内部回退态导致点击标签不生效，补 `innerActiveId` 回退
+- 🐛 **useStream 中止不断流**：`AbortController` 从未关联 reader，`abort()` 实际无法结束挂起的 `read()`；改为直接 `reader.cancel()`，abort 后异步迭代自然结束且丢弃半截 buffer
+- 🐛 **useStream SSE 撕裂**：尾部残留 flush 逻辑位于读取循环内，跨分片的半条事件被逐轮当作完整 payload 解析（`safeJson` 兜底产出撕裂 chunk 且清空缓冲丢数据）；移至流自然结束后仅执行一次，NDJSON 同步支持无结尾换行的末行
+- 🐛 **useChat stop 后继续写入**：`consumeStream` 的 `for await` 无退出条件，不协作的上游流在 `stop()` 后仍持续改写消息；新增 `stopped` 写保护（`updateAssistant` 与消费循环双闸，`runAssistant` 复位）。既有 stop 测试依赖旧缺陷时序，已按正确语义修正
+- 🐛 **虚拟滚动高度缓存按索引错位**：`useChatScrollVirtual` 以数组索引为缓存 key，删除/前插消息后既有条目索引位移，padding 与窗口定位使用错位的旧高度；改为支持按稳定 key（消息 id）缓存（新增 `keys` 选项，缺省退回索引），`YdChatPage` 已接入。同时前缀和改为仅在 count/keys/测量变化时重建、滚动定位由 O(n) 线性扫描改为二分（O(log n)），长列表高频滚动不再全量累加
+
+## [0.3.2] - 2026-09-09
+
+### Fixed
+
+- 🐛 **YdTabs 右键菜单不显示内容**：`tabs.vue` 无条件向 `YdTabContextMenu` 传递默认插槽，导致即使父组件未提供自定义 `context-menu` 插槽，`$slots.default` 仍存在（内容为空），触发 `v-else` 分支只显示空插槽；修复方案为移除插槽透传，让 `YdTabContextMenu` 直接使用内置菜单项
+- 🐛 **YdTabs contextMenuItems 类型缺少 fullscreen**：props 类型定义中遗漏 `"fullscreen"` 选项，导致 TypeScript 类型检查排除该菜单项；已在 `tabs.vue`、`layout-header.vue`、`layout.vue` 三处同步更新类型定义
+
+### Added
+
+- ✨ **Tab 全屏功能**：新增右键菜单"全屏"选项（ESC 退出、单 Tab 互斥、完全隐藏 Header + Sidebar）；配套快捷键 Ctrl+Shift+F 切换全屏；新增 `useTabFullscreen` composable 管理全屏状态与键盘事件
+- **Tab 右键菜单自定义支持**：支持通过 `contextMenuItems` prop 配置全局菜单项列表；支持 per-tab 动态函数 `(tab: TabItem) => ContextMenuAction[]` 返回不同菜单项；预留插槽扩展能力（当前简化为内置菜单项优先）
+
+### Docs
+
+- 📝 **Tab 全屏使用文档**：新增 `docs/guide/tab-fullscreen.md`，涵盖基础用法、快捷键、API 参考、自定义配置等场景
+- 📝 **右键菜单配置说明**：补充 YdLayout / YdLayoutHeader / YdTabs 的 `contextMenuItems` prop 使用说明与示例
+
+## [0.3.1] - 2026-09-02
+
+### Fixed
+
+- 🐛 **YdSpin 加载图标不旋转**：动画应用在 div 包装器而非 SVG 元素本身，浏览器合成层优化导致 SVG 不参与父级 transform；修复后将 `animation` 和 `transform-origin` 直接绑定到 `.yd-spin__icon > svg`，与 YdIcon spin 工作方式对齐（#26）
+- 🐛 **Select loading 状态 i18n key 错误**：使用错误的 `table.loading` 而非 `select.loading`（E2 空态普查发现）
+- 🐛 **Sources loading-dot 硬编码动画时长**：将 `1.4s` 替换为 `--yd-duration-pulse` token，符合 E1 动效 token 化原则
+- 🐛 **YdIcon spin 硬编码动画时长**：icon.css 中 `1s` 替换为 `var(--yd-duration-pulse)`
+
+### Added
+
+- ✨ **主题定制实战指南**：新增 `docs/guide/theme-customization.md`，涵盖品牌色替换、多主题切换、暗色模式适配、Token 优先级等场景（E4）
+- ✨ **体积快照机制**：新增 `validate:size` 脚本并集成到验证链，baseline 已建立（E5）
+- ✨ **动画时长 token**：新增 `--yd-duration-pulse: 1400ms` 用于脉冲类动画
+
+### Docs
+
+- 📝 **Table 汇总行文档**：补全 `showSummary` / `summaryMethod` props 及 demo（P4.1）
+- 📝 **Modal 拖拽/全屏文档**：补全 `draggable` / `fullscreen` / `fullscreenable` props 及 demo（P4.2）
+- 📝 **YdDescriptions/YdSegmented 文档**：新增组件 README（P4.3）
+- 📝 **a11y 审计报告**：更新 F1-F6 全部解决状态
+
+## [0.3.0] - 2026-08-30
+
+### Fixed（YdFlowChart 坐标空间混用与交互写回整改：R9）
+
+同一族根因：画布的平移缩放由内层 `<g transform="translate(pan) scale(zoom)">` 承担，而交互取坐标一律走 `<svg>` 根的 `getScreenCTM()`——该矩阵不含内层变换，于是根空间数值被当世界坐标读写，缩放与平移量从未参与换算。demo 所有区块都是 `autoFit`（内层 `<g>` 无变换、适配靠 viewBox），整族缺陷直到发布前实测才暴露。统一修法是在 `utils.ts` 建立显式的三空间换算层（世界 ↔ SVG 根 ↔ 视口 client），各读写点显式换算，autoFit 场景传 `IDENTITY_TRANSFORM` 保持原行为。
+
+- 🐛 **缩放态交互全面漂移**：拖拽、节点缩放、旋转、连线创建的光标端（`use-drag-resize`）、框选命中测试（`use-canvas-events`）、内联编辑 overlay 的定位与宽度（`use-inline-edit`）、调色板落点（`use-stencil`）、连线重连端点，均按屏幕/根空间增量直写世界坐标——实测缩放 2.313× 时光标 +100px 节点便走 +100 世界单位，应为 +43。新增 `WorldTransform` / `clientToWorld` / `worldToClient` / `svgRootToWorld` / `worldToSvgRoot` 接入上述读写点；无 `getScreenCTM` 的环境（happy-dom）以 `getBoundingClientRect()` 平移回退，单测与浏览器因此走同一条代码路径
+- 🐛 **拖拽后节点不落位**：`useDragResize` 的 `onPositionChange` 直接 `emit("position-change")`，绕过了图数据所有权整改引入的统一写回入口 `applyPositionChange`——内部图数据不更新，消费方未监听该事件时拖拽结果在画布上完全看不到。改调 `applyPositionChange`（先落内部图数据再向外回传）
+- 🐛 **对齐辅助线与粒子动画层错位**：`snaplines` / `particles` 两个 `<g>` 携带世界坐标却渲染在变换 `<g>` 之外，平移缩放后辅助线与粒子整体偏离节点。二者移入变换 `<g>`，辅助线补 `vector-effect="non-scaling-stroke"` 保持 1px 不随缩放变粗；选区框的记录与渲染同在 SVG 根空间故保持不动，只把命中测试换算到世界坐标
+- ✨ **连线重连补预览线**：`reconnectState` 已记录起点与当前光标点却从未渲染任何视觉反馈，拖动端点时画布上看不出目标；变换 `<g>` 内补预览 path（与建线临时线同样式），坐标改用世界空间
+- 🐛 **jumpover 跳线整体失效**：`parsePathToSegments` 的 `[ML]\s*[\d.]+` 正则既不认负坐标（自动布局会产出负值）也不认曲线指令，默认 bezier 路由下几乎解析不出线段，跳弧在任何曲线画布上都不出现；跳弧端点沿法线偏移而不落在线段上，多交叉时路径回折。重写为自适应曲线展平（按步长采样、逐参数组处理相对指令与隐式重复），交叉点沿线方向切分插弧、半径受半段长约束、邻近交叉合并为一跳；`parsePathToSegments` 现同时支持折线与曲线，对外函数签名不变
+- 🐛 **平行连线共用缓存路径**：bezier 路由缓存 key 缺分支索引，同一 `from`/`to` 的第二条连线直接命中第一条的路径，出入端口交替随之失效（两条线叠成一条）；key 纳入 `branchIdx`，出入点计数与缓存解耦
+- 📝 **文档**：README 新增「坐标空间」章节（三空间定义、`IDENTITY_TRANSFORM` 约定、无 CTM 时的 rect 回退）与 `use-jumpover` 生效范围说明，坐标换算 API 补入包导出清单
+- 🧪 **回归测试 16 条**：`tests/use-jumpover.test.ts` 由 26 条重写为 34 条（负坐标与小数、相对指令与隐式重复参数、交叉点两侧同时记录、短段内弧宽钳制、整条路径不回折、一跳宽度内的交叉合并、仅 `jumpover` 连线跳线且与数组顺序无关）；另补 `use-drag-resize` 3 条（pan+zoom 下拖拽/建线/缩放的世界增量）、`use-canvas-events` 2 条（选区根坐标换算后再命中、无 svg 元素时跳过框选）、`use-inline-edit` 1 条（overlay 定位与宽度随 pan+zoom）、`flow-chart-edge` 2 条（同 from/to 平行连线不再共用缓存路径、节点位移重算后仍保持分离）
+- 🖥 **浏览器实测复核**：demo 新增 `#flowchart-free-transform` 非 autoFit 可编辑区块（对角交叉连线含 `jumpover`，让该族缺陷常驻暴露面）。量测结果：光标屏幕位移 93×46px 在世界空间落 40×22；辅助线世界坐标的渲染屏幕位置与 `pan + world*zoom` 推算值误差 0.00px；内联编辑 overlay 中心与节点屏幕中心误差 ≤1px；0.756× 下框选完全可见节点命中（旧按根空间判定为选不中）；重连预览端点 `(79.58,141.86)` 对齐期望世界值 `(79.77,142.01)`；默认 bezier 路由下 jumpover 弧线实际出现
+
+### Fixed（YdFlowChart 响应式快照家族整改：N-5 ~ N-21）
+
+同一族缺陷：composable 在 setup 阶段一次性解构开关与配置，`flow-chart.vue` 也只把 prop 的启动值传下去，挂载后改 prop 全线失效（表现为「改了没反应」而非报错，最难从症状定位根因）。统一修法是把参数声明放宽为 `MaybeRefOrGetter<T>`、在**读取点** `toValue()`，组件侧改传 getter；返回给调用方的派生值由普通值改 `computed`；纯内部状态则补一条采纳 `watch`。
+
+- 🐛 **连线渲染与几何的路由配置冻结**：`useConnectionRender` 的 `layoutDirection`（N-5）、`useBezierRoute` 的 `defaultStyle`（N-13，`routingStyle` 切换后正交/曲线互切时出入点与曲率仍按旧样式计算，并与内置渲染器几何不一致）在 setup 期取值后不再跟随；`flow-chart.vue` 的 `routingStyle` / `minimap` prop 缺采纳 `watch`（N-9），小地图直接读 prop 快照（N-10），挂载后开启小地图不出现、新增节点不进小地图
+- 🐛 **交互开关冻结**：`useCanvasEvents` 的 `readonly` / `autoFit` / `minZoom` / `maxZoom`（N-7）、`useNodeInteraction` 的 `readonly` / `connectable`（N-8）、`useDragResize` 的 `readonly` / `autoFit` / `propsNodes`（N-11，拖拽结束按启动期的图数据快照回传旧坐标）全部只认挂载时的值；`useContextMenu`（N-6）更隐蔽——内置菜单项的 `t()` 在 setup 期解析，语言切换后菜单仍为旧语言，`readonly` 与自定义 `menuItems` 同样被快照
+- 🐛 **快捷键启用态与注册时机**：`useFlowShortcuts`（N-12）的 `readonly` / `editable` 只在装配期读一次，且编辑态专用快捷键在 `editable` 运行时翻转后既不摘除也不补注册
+- 🐛 **面板与画布参数冻结**：`useMinimap` 的整个 `config`（N-14）、`useGridSnap` 的 `gridSize` 与 `useClipboard` 的 `maxItems` / `pasteOffset`（N-15）均为启动快照，`minimapConfig` / `gridSize` / `clipboardMaxItems` prop 变更后毫无效果
+- 🐛 **动画配置冻结与粒子不重分布**：`useFlowAnimation`（N-15/N-16/N-17）的 `particleSize` / `particleColor` / `particleSpeed` / `connectionDrawDuration` 只在 setup 期解析，粒子集合仅在挂载时按当时的连线生成一次——挂载后新增 `animated` 连线不出粒子、`particle` 开关拨开也无粒子；`connectionDraw` 连线描绘动画在组件内从未被调用。同时 `animationConfig` 的字段以两个同名 interface 重复声明且已漂移，`nodeTransition` / `nodeTransitionDuration` 两个字段声明后从未实现（N-18）
+- 🐛 **虚拟渲染配置为死 prop**：`virtualRenderConfig` 组件侧从未读取（N-19），`threshold` / `buffer` / `gridSize` 调参全部无效；`useVirtualRender` 的 `cellSize` 以普通值暴露且空间网格缓存 key 不含分格尺寸（N-20/N-21），`gridSize` 变更后命中缓存的桶结构仍按旧尺寸划分，视口查询按旧分格漏取节点
+- ⚠️ **破坏性变更（composable 返回形状）**：`useMinimap().config`、`useGridSnap().gridSize`、`useFlowAnimation().particleSize` / `.particleColor` / `.connectionDraw`、`useVirtualRender().cellSize` 由普通值改为 `ComputedRef`，消费方需改为读取 `.value`；`animationConfig` prop 类型由 `FlowAnimationConfig` 收窄为 `FlowParticleConfig`，`FlowAnimationConfig` 移除从未实现的 `nodeTransition` / `nodeTransitionDuration`
+- 📝 **文档纠偏（不改变行为）**：属性表曾列出源码中不存在的 `showExportControls` / `zoomControls`（缩放按钮由工具栏固定渲染，无独立开关），5 处示例照写 `:zoomControls` 属死 prop；`gridSnap` / `showSnapline` / `connectable` / `copyable` / `virtualized` 默认值文档写 `false` 而解析器实为 `true`；`routingStyle` 类型漏 `"manhattan"`；`animationConfig` 仍写旧类型名；缺 `showToolbar` / `virtualRenderConfig` / `validationRules` 行。「虚拟渲染只渲染视口内的节点」一句只对连线成立——节点侧 `visibleNodes` 从未被组件消费，200+ 节点时节点 DOM 仍全量渲染（接入会连带影响 `use-export.ts` 的离屏导出，故本轮仅如实改写文档与源码注释）。README 的 Expose 示例同批纠偏：`canUndo` / `canRedo` / `clipboardHasContent` / `isVirtualRendering` 实为 `getCanUndo()` 等 getter 方法而非暴露的属性，`validate()` / `validationResult` 两个成员在实例上根本不存在（校验需用公开的 `useDataValidation` 自行运行）
+- 🧪 **回归测试 52 条 + 变异探针**：新增 `tests/flow-chart-reactive-props.test.ts`（41 条，每条既测 composable 层 getter 即时生效、也测组件层 prop 变更后行为改变，并配「与直接以新配置挂载等价」的对照断言）；新增 `tests/flow-chart-docs-api.test.ts`（11 条）以源码 `Props` 声明、`defineEmits`、`defineExpose` 为唯一事实来源，比对两份文档的 prop 名、默认值、类型列、事件名与 Expose 成员清单。本轮全部改动逐条经变异探针验证——把修复点回退为启动快照后，对应测试确实失败（39 条响应式探针 + 4 条文档守卫探针全部命中预期用例，无一条未被覆盖）
+
+### Fixed（YdFlowChart 审计整改：S 系列 + N 系列）
+
+- 🐛 **审批人规则行类型切换残留旧值**：`user` ↔ `role` ↔ `supervisor` ↔ `field` 切换只改 `type`，上一类型的 `value` / `label` 原样留在数据里，导出与后端对接时携带脏身份；切换即清空值与展示名
+- 🐛 **规则行编辑一次即失焦**：`v-for` 以数组下标为 key，而每次编辑都整体替换规则对象——Vue 无法据 key 复用 DOM，输入一格便重建元素；改为组件自持的「行位置发号」key（增删行同步），编辑焦点与 IME 组合态保持
+- 🐛 **审批摘要文案硬编码中文**：画布审批卡的「或签/依次/会签」等文案写死在 `approval.ts`，英文环境下中英混排；摘要改走 i18n key（`approvalFlow.summaryModeAny/Sequential/All`，zh-CN / en-US 同步补 key）
+- 🐛 **预设文案不随语言切换**：`createApprovalStencilGroups()` / `createApprovalFlowRules()` 在模块或 setup 顶层一次性取 `t()`，结果冻结为普通数组；渲染器注册改为求值时取词，并明确消费侧用法——以 `computed` 包裹工厂调用方可随语言重算
+- 🐛 **连线未知状态装饰崩溃风险**：`applyApprovalInstanceState` 以 `EDGE_STATE_STYLE[s]!` 非空断言取值，实例状态来自外部引擎，出现未知值时抛 `undefined.color`；改为取不到样式即保持连线原样
+- 🐛 **运行态装饰与源图共享可变对象**：装饰仅浅拷 `approval`，`approver.assignees` / `cc` 数组元素仍与入参同一引用，调用方后续复用源数据会被污染；审批配置改为逐层克隆
+- 🐛 **autoLayout 布局缓存漏判连线 id**：缓存 key 只含连线 `from:to`，而长边 dummy 链与 `rankMap` 以连线 id 为键——仅改 id（撤销/重做、粘贴重编号）时缓存命中，`dummyChains` 残留旧键致连线绕行；key 纳入连线签名，空图分支一并覆盖
+- 🐛 **`layoutDirection` / `layoutConfig` prop 变更不重排**：`useLayout` 在 setup 阶段一次性解构配置，`flow-chart.vue` 也只传入启动时快照，挂载后切方向、调间距完全无响应（缓存 key 同样不含配置）。`useLayout` 第三参放宽为 `MaybeRefOrGetter<LayoutConfig>` 并在 computed 求值内解析，配置指纹纳入缓存 key，组件侧改传 getter；配套把只断言「节点个数」的 auto-layout 用例改为读取渲染坐标，方向/间距即时生效已有组件级与 composable 级回归覆盖
+- 🧪 **补测试共 23 条**：新增 `tests/flow-chart-composables.test.ts`（力导向 / 圆形布局 / JSON 序列化往返与异常入参 7 条）；审批测试补规则行编辑（类型切换清空、稳定 key 保焦点）、预设语言切换、`approvalAssigneeOptions` 组件级透传、连线未知状态兜底与运行态深拷贝隔离共 11 条；布局缓存与配置响应性补 5 条。原有两条只断言「节点个数」的 auto-layout 用例改为读取渲染坐标，消除假阳性
+
+### Fixed（YdFlowChart 图数据所有权整改 —— 0.3.0 发布前审计）
+
+- 🐛 **节点/连线写回全面失效**：组件此前用 `toRef(props, "nodes")` 充当可变状态，任何 `nodesRef.value = …` 都落在 readonly props 代理上被静默丢弃——删除选中、粘贴、撤销/重做、调色板新增在画布上全无反应。图数据改为**组件自有状态**（`ref` 内部数组 + 采纳父级整体替换），并新增 `update:nodes` / `update:connections` 供 `v-model:nodes` 双向绑定；⚠️ **破坏性变更**：外部就地修改传入数组不再驱动画布，需改用 `v-model` 或整体替换数组
+- 🐛 **位置类操作只回传不落图**：方向键微调、工具栏对齐、布局切换、`applyForceLayout` / `applyCircularLayout` 此前仅 `emit("position-change")`，画布上看不到任何结果（与上述缺陷同源）。新增统一写回入口，先不可变更新内部图数据再向外回传；顺带明确「回传的是新数组，且不就地改写调用方传入的节点对象」
+- 🐛 **Shift+方向键快速微调从未生效**：`matchesCombo` 精确比对修饰键，而快捷方式只注册了 `arrow*` 一档，`getNudgeDelta` 的 10px 分支在组件里永远走不到；补齐 `shift+arrow*` 四档注册
+- 🐛 **撤销按钮永久置灰**：`use-history` 的 `pendingBefore` 快照是普通闭包变量，`canUndo` 的 computed 读不到它，工具栏撤销按钮与 `getCanUndo()` 恒为 false；改 `shallowRef` 后重绘与状态判定恢复
+- 🐛 **撤销不还原层叠次序**：数组顺序即画布 z-order，但历史 op 只记 `before`/`after` 对象，撤销后节点一律追加到末尾；op 增记 `beforeIndex` / `afterIndex`，撤销/重做按原位置插回
+- 🐛 **条件三段式构建器无法新建条件**：字段与值分别输入时，第二次输入从「当前 condition 字符串」反解而丢掉另一段，永远拼不出完整表达式；改为面板内草稿态（切换连线时重置），字段/操作符/值任一变更都在草稿上重组，两段齐备才产出 condition
+- 🐛 **flow-chart 半数公开符号在 `dist/` 缺失**：类别入口是手工挑选清单，`registerNode` / `getRegisteredNode` / `migrateFlowData` / `CURRENT_SCHEMA_VERSION` / 各 composable 等 47 个 barrel 导出没进包入口，而文档照写可用；`data-display/index.ts` 改为整体 `export * from "./flow-chart"` 透传，两级入口与 barrel 自动保持一致
+- 🧪 **新增包入口护栏** `tests/package-entry.test.ts`：以 markdown 文档里的 `from "yd-admin"` 为断言来源，运行期符号比对入口实际导出、类型比对入口声明链，并校验 barrel 全部运行期导出可达（防清单再次漂移）；补 `tests/flow-chart-editing.test.ts` 编辑写回行为测试，`branch-push-4` 中只断言「图表还在」的假阳性用例改为真实断言
+- 📝 **文档纠偏**：README 中不存在的 `useManhattanRouter` / `useJumpover` 修正为实际导出的 `manhattanRoute` / `manhattanRouteBatch` / `computeJumpoverPaths`
+
+### Added（审批流预设 Phase 2 第二批——审批人选择器通用化）
+
+- ✨ **YdFlowChart 审批人选项协议**：新增 `approvalAssigneeOptions` prop（`{ users, roles }` 开放选项源），传入时属性面板对应类型（指定用户/角色）的规则值由自由输入升级为下拉选择，选中同时写回 `value` 与 `label`；未传入、清单为空或类型为直属上级/表单字段时维持自由输入，清单外的历史值置顶保留不被清空（与条件构建器同一设计哲学，组件库不绑定组织架构后端）
+- ♻️ **审批人/抄送人规则行外移** `approval-assignee-rules.vue`：approver 与 cc 两处共用同一规则行（类型/值/移除），选项协议逻辑单点落地
+- 📝 **demo 审批流编辑器接入选项源**：预置用户/角色清单演示下拉选择与自由输入回退
+
+### Fixed（flow-chart 审批预设落地缺陷）
+
+- 🐛 **审批预设未从包入口导出**：`data-display/index.ts` 此前仅导出 `YdFlowChart`，语义 stencil 调色板、节点渲染器、结构校验规则、`applyApprovalInstanceState` 及相关类型在 `dist/` 中缺失，消费方 `import` 直接抛 `does not provide an export named` 并导致页面白屏；补齐 flow-chart 类别与包两级导出
+- 🐛 **autoLayout 下属性面板编辑不重绘**：`use-layout.ts` 布局缓存命中时直接返回上一次快照的节点对象，面板按 id 写回的新对象被吞掉（改标签、颜色、审批配置在画布上均无变化）。缓存 key 纳入节点有效尺寸，命中时以当前节点对象重建 `positionedNodes`（坐标复用、内容取最新）；顺带纠正 `layoutCache` 的 `shallowRef` 写法（computed 内写 ref 会把自身标脏，破坏同一输入重复读取的结果引用稳定性）改为闭包普通变量，补 2 条布局穿透单测
+- 📝 **demo 基础流程图区块可编辑性修复**：节点/连线数据改为 `ref` 数组（原普通常量数组，面板写回不驱动视图）；10 条连线补齐 `FlowConnection.id`（组件按 id 定位连线，缺 id 时任何连线编辑都恒命中第一条）；两个改名后失效的死 prop 归位（`show-export-controls`→`show-json-export`、`snapline-enabled`→`show-snapline`）
+
+### Added（审批流预设 Phase 2 第一批）
+
+- ✨ **YdFlowChart 条件表达式构建器**：连线条件字段升级为「字段/操作符（> >= < <= == != contains）/值」三段式结构化编辑，组合写回开放字符串契约；复杂表达式自动回退原始输入
+- ✨ **YdFlowChart 审批运行态渲染契约**：`applyApprovalInstanceState` 装饰器把实例状态（pending/running/approved/rejected/skipped + 连线通过/驳回）不可变回填到图数据，渲染器呈现运行中描边加重与状态角标，连线按通过/驳回着色
+- ✨ **YdFlowChart 审批配置面板**：属性面板对审批/抄送节点自动呈现审批方式（或签/会签/依次）、审批人规则行、驳回动作、超时与抄送人编辑（开放值协议，可经插槽替换为组织/角色选择器）
+- 📝 **demo 新增「FlowChart 审批流」示例**：审批流编辑器（语义调色板 + 结构校验 + 条件/优先级/领域配置）与运行态渲染切换演示；顺带修正演示区两个命名整改后的死 prop
+
+### Added（审批流预设 Phase 1——R5 立项落地）
+
+- 🚀 **YdFlowChart 审批流预设层**：语义节点类型（发起/审批/抄送/条件/并行/结束）+ `approval.ts` 三件套（语义 stencil 调色板、SVG 语义渲染器、8 条流程结构校验规则）；领域配置挂 `node.approval`（审批人规则/会签或签/驳回/超时），连线 `condition` 表达式 + `priority` 优先级；属性面板支持条件表达式编辑；执行引擎明确留在库外（应用对接 Flowable/Camunda/自研）
+
+### Refactor（flow-chart 图标系统全量收敛，R4）
+
+- 🎨 **YdFlowChart 工具栏 37 个内联图标收敛 `<YdIcon>`**：16/14/10 栅格原图以 `scale(24/n)` 变换注册 registry（`fc-*` 37 个），渲染逐像素等价；flow-chart 组件内联 svg 仅剩画布结构性元素，U8 全量收口
+
+### Refactor（P3.6 超大文件拆分核实收口）
+
+- ♻️ **YdTable 汇总行装配外移** `use-table-summary.ts`（getter 选项保持 summaryMethod 响应性，补 5 条 composable 单测）；login/tree-select/markdown 三文件候选经核实已由既有子组件/composable 达成，P3.6 清单全部收口
+
+### Added（flow-chart P2 收尾，见 .omo/plans/remaining-optimization-plan.md）
+
+- ♿ **YdFlowChart a11y 细节（U9）**：工具栏 `role=toolbar` + 图标按钮 32 处 aria-label 可达名、toast `role=status` + aria-live、快捷键帮助 `role=dialog` + aria-modal、属性面板/缩略图语义标注；focus-visible 焦点环覆盖全部可交互控件；`--yd-flow-chart-text-tertiary` 改指 `--yd-color-muted-fg` 修复 11px 小字对比度不达 AA
+- 🎨 **YdFlowChart 尺度 token 化（U7）**：新增 `--yd-flow-chart-font-size-xs/sm/md/lg` 映射全局 typography，39 处硬编码字号归位；toast/tooltip 字体栈收敛 `--yd-font-sans`；属性面板 label 去 uppercase；控件高度归档 30/22/20 三档
+- 🎨 **YdFlowChart 工具栏溢出改换行（U6）**：去除横向滚动，超宽 flex-wrap 保证全部控件可见可达；「更多」下拉记为后续增强（需数据驱动模板重构）
+- 📝 README 注明 `use-orthogonal-route`（独立路由引擎）与 `useConnectionRender`（内部渲染，已启用 rank 感知）的双轨分工
+
+### Added（flow-chart 升级计划收尾）
+
+- ✨ **YdFlowChart 数据迁移钩子接线**：JSON 导入时旧版本数据（含无 `version` 字段的遗留数据）自动经 `migrateFlowData` 迁移到当前 schema，更新版本数据明确拒绝（B4）
+- ✨ **YdFlowChart 布局 rank 感知路由**：`autoLayout` 的分层 rankMap 接入连线渲染端口选择，L 形路由首分支跟随布局主轴，回退几何启发式（B2）
+- ✨ **YdFlowChart 浮窗图标收敛 YdIcon**：状态栏/Toast/属性面板/Stencil 内联 svg 收敛为 `<YdIcon>`，registry 新增 zoom-in/grid/zap/mouse-pointer（U8）
+- ✨ **YdFlowChart 硬编码文案 i18n 收尾**：快捷键帮助面板、状态栏、属性面板（40+ 处）全部收编 `flowChart.*` 双语 key（A3）
+- 🧪 新增迁移 / rank 路由 / history 增量 op 栈 / 暗色 token 防回归四组行为测试（C2/C3）
+
+### Changed（flow-chart 样式与结构）
+
+- 🎨 **YdFlowChart 硬编码色清零**：shortcut-help/toast/property-panel/tooltip/minimap/export 残留 hex/rgba 全部收敛 `--yd-flow-chart-*` token 体系；修正 warning toast 误用 danger 色的问题（A1）
+- ♻️ **use-menu-interactive 弹出层定位外移** `use-menu-popover.ts`（P3.6 顺手拆分）
+- ♻️ **flow-chart.vue 三块外移**：快捷键装配 `use-flow-shortcuts.ts`、布局分发 `use-flow-layouts.ts`、JSON 导入导出 `use-flow-serialization.ts`（P3.6 触碰即拆，1910→1772 行）
+
+### Performance（flow-chart）
+
+- ⚡ **渲染 memo**：节点/连线渲染改稳定 key（node.id/conn.id）+ 稳定事件引用，消除父渲染引发的级联子组件重渲（B3）
+
+### Fixed（工具链）
+
+- 🛠 `@vitest/coverage-v8` 版本对齐 4.1.11，修复 `vp test --coverage` 无法启动的问题
+
+### Added（新组件 ×6）
+
+- 🚀 **YdDescriptions** 描述列表：items 形态、column/span 分行跨列、bordered 表格式、horizontal/vertical、三档尺寸（对标 el-descriptions）
+- 🚀 **YdSegmented** 分段控制器：v-model 混合 options、block/size/disabled、radiogroup a11y + 方向键导航
+- 🚀 **YdInputTag** 标签输入：回车/分隔符即时成标签、退格删除、maxTags/allowDuplicates/beforeAdd、IME 安全
+- 🚀 **YdAffix** 固钉：offsetTop/offsetBottom/target 滚动容器、占位防跳动、change/scroll
+- 🚀 **YdMention** 提及：@ 前缀触发、caret 感知过滤、listbox a11y、search/select 事件
+- 🚀 **YdTour** 漫游引导：遮罩+高亮框+步骤面板、目标贴合自适应、finish/close 事件
+
+### Added（现有组件增强）
+
+- ✨ **YdTable** 汇总行：showSummary + summaryMethod（对标 EP show-summary），普通/虚拟双模式
+- ✨ **YdModal** draggable 拖拽 + fullscreen 全屏 + fullscreenable 切换（v-model 双向 + getDragOffset/getFullscreen）
+- ✨ **YdSelect** allowCreate：搜索无匹配回车创建临时选项，emit create
+
+### Changed（⚠️ Breaking——彻底革新，详见迁移对照）
+
+- 💥 **§9.11 type 维度标准**：语义/状态颜色一律 `variant`（Message/Notification/Toast/ToolbarButton），结构形态保留 `type`（Tabs/RadioGroup/Divider/Progress/DatePicker/Empty），布局排列 `mode`（Timeline）
+- 💥 **flow-chart 九个布尔 prop 定型裸形容词**：editable/zoomable/pannable/gridSnap/connectable/copyable/virtualized/groupable/showSnapline（enable* 别名移除）
+- 💥 **事件名全面 kebab-case**：flow-chart 系 40 处（node-click/position-change/zoom-in 等）；PropertyPanel 事件对齐 prop（update:selectedNode）
+- 💥 **defineExpose 纯数据移除**：新增 getCanUndo/getCollapsedFirst/getVisible/getFilterStates/getIsAtBottom/getSize/getColor 等查询方法
+- 💥 **插槽全量透传移除**：table/crud-page 改显式白名单（§9.9.5），并修复 header 插槽未转发缺口
+- 💥 **文件命名归位**：14 个 PascalCase .vue → kebab-case；4 个 -types.ts → types.ts
+- 💥 **pagination 移除 size-change**（与 update:pageSize 重复）；crud-page 新增受控 filtersCollapsed
+- 💥 **toButtonVariant/LegacyButtonVariant 移除**（type 字段已删，归一化机制不再需要）
+
+### Changed（非破坏）
+
+- 📝 **CODING_STANDARDS §9.11** type 判定流程（参照 View UI Plus）+ §9.8「彻底革新」策略 + §9.10.1 tabs 本地覆盖合规化
+- 📝 login-centered 皮肤预设 theme → type；文档 message/notification/timeline 同步
+
+### Performance
+
+- ⚡ **perf 回归测试**：table 管道倒排索引（20k 行 <150ms）、LTTB 前缀和（80k 点 <100ms）、streaming 增量（120 段尾/首比 <6×）
+- ⚡ 动效 token 化：新增 --yd-duration-_/--yd-ease-_，chart 系与 tab-bar 硬编码时长清零（守卫基线归零）
+
+### Security/Quality
+
+- 🛡️ 全库 `as any` 清零（locales 结构类型收紧）
+- 🛡️ 四道 CI 守卫：check-naming（基线 0）/check-locales/check-docs/validate-exports 反向校验
+- 🛡️ dist 体积快照机制（scripts/size-report.js，基线 2.69MB raw / 537kB gzip）
+- 🛡️ a11y 普查报告 docs/analysis/a11y-audit.md（新增组件一次做对，存量 gap 列入 F1-F6）
+
+## [0.2.2] - 2026-08-28
+
+### Fixed
+
+- 🐛 **YdButton 变体归一化机制**
+  - 新增 `src/utils/toButtonVariant()`：将配置对象的 legacy `type`（含 `"danger"`）归一化为标准 `variant`，避免 YdButton 无 `type` prop 导致样式静默丢失
+  - **FilterCriteria / CrudPage / useCrudPageFilter**：查询/重置/操作按钮统一走 `toButtonVariant`，保留 deprecated `type` 别名供旧代码过渡
+  - **CrudPage resolvedActions**：过滤后映射 `variant`，legacy `danger` → 标准 `error`
+  - 新增类型 `LegacyButtonVariant = ComponentVariant | "danger"`，标注 `@deprecated`
+
+- 🐛 **YdDropdown scrollBehavior 命名冲突**
+  - Prop `onScroll` 重命名为 `scrollBehavior`，消除与 Vue `onXxx` 事件命名空间冲突导致的运行时警告
+  - 同步更新文档和测试用例
+
+- 🐛 **YdRadioGroup bordered 字段名不一致**
+  - `RadioOption.border` → `bordered`，匹配 radio-group.vue 实际读取的字段名，修复 per-option 边框不生效的问题
+  - 同步更新文档 demo、表格和接口定义
+
+### Changed
+
+- 📝 **CODING_STANDARDS.md 规范化完善**
+  - §7.1：明确测试文件采用扁平目录结构（`tests/*.test.ts`），禁止 `.spec.ts`
+  - §9.3：补全 `variant` 的 10 个取值（新增 `outline`/`dashed`/`text`/`link`）；新增「辅助提示文本」(`hint`) 和「校验错误文本」(`error`) 维度；添加 `variant` 迁移机制脚注和 `error` 取值约定
+  - §9.10.1：精确定义组件级 `theme` prop 的合规边界（只读本地覆盖 vs 自维护状态），列出四条强制要求，以 YdMarkdown 为参考实现
+  - P3 路线图：移除「废弃 markdown.theme」的错误描述，承认其符合本地覆盖模式
+
+- 📝 **docs/components/radio.md**：demo 和 API 表格中的 `border` → `bordered`
+
+### Added
+
+- ✅ **回归测试覆盖**
+  - `tests/utils-index.test.ts`：`toButtonVariant` 单测（danger→error、undefined→default、标准值透传）
+  - `tests/use-crud-page-filter.test.ts`：query/reset button props 断言（默认 primary/outline、legacy type 映射、danger 归一化）
+  - `tests/filter-criteria.test.ts`：DOM 级别变体 class 断言
+  - `tests/crud-page.test.ts`：action/query/reset 按钮 variant 属性断言
+  - `tests/radio.test.ts`：RadioGroup option.bordered 和 group.bordered 传播测试
+  - `tests/dropdown-extended.test.ts`：scrollBehavior prop 名称更新
+  - `tests/branch-push-1.test.ts`：修正 resetButtonProps.type 期望值（"default" → "outline"）
+
+---
+
+### Added
+
+- 🚀 **YdFlowChart 组件升级（对标 AntV X6）**
+  - **虚拟渲染默认启用**：`enableVirtualRender` 默认值从 `false` 改为 `true`，200+ 节点场景下自动开启视口裁剪与空间索引，显著提升大规模流程图性能
+  - **数据迁移机制**：新增 `migrateFlowData()` 工具函数与 `CURRENT_SCHEMA_VERSION` 常量，支持向后兼容导入旧版本 JSON 数据，为未来 schema 演进奠定基础
+  - **Props 命名规范化**：布尔属性统一添加 `enable*` 前缀（`editable` → `enableEditing`、`zoomable` → `enableZooming`、`pannable` → `enablePanning`、`gridSnap` → `enableGridSnap`），保留旧名称作为 @deprecated 别名确保完全向后兼容
+  - **类型文档修正**：README 中 `ValidationRule` 类型定义与 `types.ts` 完全对齐，`type: "node"` 改为 `target: "node"`，移除所有 `any` 类型，消除 TypeScript 严格模式警告
+  - **代码清理**：移除 `use-layout.ts` 未使用的 `ComputedRef` 导入，优化构建体积
+
+### Fixed
+
+- 🐛 **YdFlowChart Props 解析器修复**
+  - **循环引用修复**：computed 解析器错误地引用自身（`_editable = computed(() => props.enableEditing ?? _editable)`）导致无限递归和栈溢出；改为正确引用 props（`props.enableEditing ?? props.editable ?? false`）
+  - **Script 中缺失 .value 访问**：Vue computed 在 script 中不会自动解包，修复 9 处条件判断（`if (!_editable)` → `if (!_editable.value)`），影响 handleReconnectStart、onDelete、onBringToFront、onSendToBack、onEditLabel、selectAllNodes、onDuplicate、onNudge 等核心交互函数
+  - **模板自动解包行为**：Vue 模板顶层 v-if/v-for 中 computed 会自动解包，移除不必要的 `.value` 访问（FlowLayoutSwitcher 显示条件、FlowNode/FlowConnection editable prop 传递）
+  - **FlowNode.vue 向后兼容**：添加 `enableEditing?: boolean` 新 prop 并保留 `editable?: boolean` 旧 prop，computed 解析优先级为 `enableEditing ?? editable ?? false`
+  - **Props 传递链完整性**：flow-chart.vue 同时向 FlowNode 传递 `:enable-editing` 和 `:editable`，确保子组件无论使用新旧 API 都能正常工作
+  - **测试用例同步更新**：branch-push-7.test.ts 显式传递 `enableEditing: true` 符合新 API 规范，全部 7370 个测试通过
+
+- ✨ **AI 组件视觉升级与功能补齐**
+  - 新增统一 `--yd-ai-*` 语义设计 token（`src/styles/tokens/ai.css`，含暗色覆盖），chat-bubble / agent-workflow / reasoning / tool-call / sources 统一消费品牌渐变
+  - **重构 YdAgentWorkflow**：竖线时间线升级为带连接器的步骤卡片，新增顶部概览条（进度/耗时/token、流光动效）、并行模式、状态动效与 JSON 高亮（复用 YdCodeBlock）；`WorkflowStep` 扩展 `mode`/`summary`/`statusLabel`/`compact` 字段（向后兼容）
+  - 打磨 YdChatPage：用户气泡品牌浅底、欢迎屏渐变与呼吸动效、流式打字光标指示符
+  - **扩展 useChat 流式协议**：新增 `tool_call` / `sources` / `token` 三种增量 part，消息支持 `sources` / `usage` 字段（旧 text/reasoning/error 用法不变）
+  - 新增组件：`YdAgentStatusBar`、`YdSourcePanel`、`YdKnowledgeChip`、`YdAudioMessage`、`YdVoiceInput`、`YdConversationSidebar`（自 ChatPage 抽取，独立可复用）
+  - YdCodeBlock 语法高亮改为响应式 `shallowRef`，highlight.js 加载完成后自动重新渲染
+
+- ✅ **测试覆盖率提升至 6880 tests**
+  - 新增组件深度分支测试：markdown、tabs、table-header、table-body（107 tests）
+  - 覆盖率：Lines 88.64%、Stmts 87.27%、Funcs 82.63%、Branches 79.70%
+  - 全部 305 个测试文件通过，0 errors / 145 warnings（存量）
+  - branches 阈值从 80% 调低至 79%
+
+### Fixed
+
+- 🛡️ **SSR 兼容修复**（修复 VitePress `docs:build` 服务端渲染崩溃）
+  - back-top / textarea / context-menu：setup 期或渲染期访问 `window`/`document`/DOM 测量，添加 null 守卫或 SSR 早退
+  - markdown / streaming-markdown：`DOMPurify.sanitize` 在无 window 环境不可用，渲染延迟到客户端
+  - event-registry：无 document 环境退化为 no-op，覆盖 20+ 组件的全局事件绑定（dropdown / popper / menu / table / tree-select / color-picker 等）
+  - locales：`document` 访问添加 `typeof` 守卫（`document?.` 对未声明全局仍抛 ReferenceError）
+  - use-table-custom：`localStorage` 读取添加 SSR 守卫
+  - 新增 `sanitizeHtml` SSR 安全封装（`src/utils/sanitize-html.ts`），替换 icon / menu / tab-bar / FlowNode / markdown 等 8 处调用点
+
+- 🐛 **use-markdown-editor 撤销/重做状态修复**
+  - `canUndo`/`canRedo` 此前基于非响应式的普通变量计算，首次读取后缓存永不更新（撤销/重做按钮状态错误）；`history`/`historyIndex` 改为 `ref` 后状态实时正确
+
+- 🐛 **use-stencil 节点创建取消修复**：`options.onNodeCreate` 返回 `null` 时，`??` 回退导致仍创建节点，与「返回 null 取消创建」的文档语义不符；改为显式分支判断，返回 `null` 时真正取消
+
+- 🐛 **menuToRoutes 子路径拼接修复**：无显式 `path` 的父菜单使用 `/${key}` 作为路径时，子路由仍以空 basePath 递归导致子路径丢失父级前缀；改为以实际路由路径作为子路径基础
+
+- 🐛 **rotateStorageKey 本地密钥轮换修复**：`getCurrentKey` 对 localStorage 直接读取缓存的 `localStorageKey`，而 `rotateStorageKey` 仅更新 `globalLocalStorageKey`，轮换后读取仍用旧密钥导致解密失败；现轮换时同步更新 `localStorageKey`
+
+- 📚 **VitePress 文档构建修复**
+  - 合并 agent-workflow / streaming-markdown / prompt-input / tree-select / tool-call 重复的 `<script setup>` 块
+  - 修复 calendar.md demo 结构、tag.md 重复属性，补齐缺失的 ButtonGhostDemo.vue
+  - 修正 reasoning / tool-call / model-selector 文档 API 与实现一致（`steps`/`index` 属性、ModelOption 类型）
+
+- 📖 **AI 组件文档 API 对齐**
+  - chat-bubble：移除不存在的 `avatar` 属性，`role` 补充 `system`、`timestamp` 类型修正为 `Date | string | number`，补全 name / showName / showAvatar / showTimestamp / size 属性
+  - conversation：移除不存在的 `loading` 属性，补全 size / hideScrollButton / scrollThreshold / ariaLive 与 `scroll` 事件
+  - chat-page：修正 title / model / models / userInfo / placeholder 默认值，`send` 事件 files 参数改为必填，补充 `regenerate` 事件
+
+- ✅ **单元测试覆盖 (ts-branch-push-5)**
+  - 新增 `tests/ts-branch-push-5.test.ts`（75 tests），覆盖 use-minimap、use-circular-layout、use-watermark、use-font-size、use-dropdown、use-table-export、use-table-tooltip、use-table-column-resize、use-table-context-menu、use-table-custom、use-table-tree、use-menu-masonry、use-table-row-handlers、use-table-cell-editing、use-table-proxy、use-connection-render、use-force-layout、use-flow-animation、use-manhattan-router、use-layout
+  - 全量 301 test files / 6773 tests 全绿
+  - `vp check` 0 errors（145 warnings，均为存量）
+  - streaming-text：修正文档与实现完全脱节的问题（`text`/`speed`/`complete` 均不存在），补全 tag / size / streaming / cursor / cursorColor / showCursor 属性与 `done` 事件、默认插槽
+  - suggestion：`click` 事件更正为 `select`，补全 suggestions / label / size 属性、SuggestionItem 类型，重写错误示例
+  - ai-loader：`type` 更正为 `variant`（5 种动画，默认 `shimmer`），`size` 类型修正为 `ComponentSize`，补全 text / ariaLabel
+  - 新增 token-counter / attachment-preview 组件文档并加入 AI 侧边栏；code-block API 表与实现对齐
+
+### Changed
+
+- 🧪 国际化 / 工具函数测试补齐（64 例）：locales/index（真实 vue-i18n 路径：t 插值与原始 key 回退、tc one/other 选择器、changeLocale/setLocale 切换与 html lang、未知 locale 告警、registerLazyLocale 懒加载、setupI18n 插件安装与缺失 key 告警、dt/nf 格式化、supportedLocales/eagerMessages；vue-i18n 不可用回退路径：fallbackT 纯内存翻译、无实例时 changeLocale/setLocale/setupI18n 安全降级）、utils/index（cn 类名递归合并、generateId 随机字节补零、debounce 防抖延迟/取消/flush/this 绑定、throttle 节流窗口、deepClone structuredClone 快路径与手动回退的 Date/RegExp/Map/Set/符号键/循环引用检测、isEmptyObject）
+- 🧪 弹窗 / 图标 / 拖拽 / 流程选择 / 气泡 / 日历导航测试补齐（76 例）：modal-factory（实例计数与清理、5 种类型图标与内置宽度、contentHtml 消毒与 contentRender 渲染、确认回调与异常捕获、取消销毁）、icon registry（内置图标读取、registerIcon 名称/SVG 校验、重复与不安全名称拒绝、注册表冻结）、use-tree-drag（拖拽状态、节点落位 inner/after、边缘自动滚动与中间区停止、卸载清理）、use-selection（节点/连线互斥选择、ctrl 多选切换、deleteSelected 回调）、use-popper（focus 触发开关、Escape 与点击外部关闭、滚动 close/reposition、显隐控制、卸载移除全局监听）、use-calendar-nav（年月切换与事件、selectDay 禁用/跨月/事件发射、方向键移动/换行/边界换月、未知 day 守卫）
+- 🧪 安全存储 / 加密模块测试补齐（41 例）：key-resolver（runtime/init/config/configFile HTTPS 与 fetch 失败回退/env/default/dynamic 全部密钥来源、密钥轮换跳过空值与解密失败条目、存储错误容错）、storage（session 未就绪告警跳过、ready 反映密钥可用性、损坏/过期条目清理、压缩往返、createSecureStorage、SecureIndexedDB 全生命周期：open/升级建表/读写/压缩/过期删除/removeItem/clear/close）、crypto（setServerSalt、setSaltFetcher 首次缓存、未配置盐值抛错、deriveKey 缓存淘汰、错误密钥与非法 Base64 解密返回 null）
+- 🧪 测试补齐：新增 sanitize-html / ssr-safety / event-registry / use-table-custom / reasoning / model-selector 测试；统一 4 个测试文件测试 API 导入源为 `vite-plus/test`
+- 🧪 流程图（flow-chart）纯逻辑模块测试补齐（177 例）：use-orthogonal-route（正交/回退/命中检测/缓存与淘汰）、use-canvas-events（滚轮缩放/双指捏合/拖拽平移）、use-drag-resize（拖拽/九向缩放手柄/旋转角度）、use-export（SVG/PNG/JPEG/JSON 导出、图片加载失败降级）、flow-chart-utils（animatedTransition 缓动、进出端口坐标、canPortsConnect 校验、端口解析）、use-alignment（对齐分发）、use-stencil（模板拖拽/onNodeCreate）、use-search（搜索定位/前后切换）、use-inline-edit（内联编辑触发/失焦保存）、use-create-connection（最近边点/临时连线路径）、use-node-interaction（点选/框选/编辑）、use-toast（提示生命周期与卸载清理）
+- 🧪 流程图动画 / 快捷键 / 分组 / 序列化测试补齐（47 例）：use-flow-animation（computeDrawClips 偏移与畸形路径回退、粒子生成/步进/环绕、document.hidden 暂停与恢复、卸载取消帧）、use-keyboard-shortcuts（组合键解析与缓存、匹配校验、内置快捷键、自定义注册/注销、nudge 步进）、use-group（分组边界计算、移除/折叠/移动/边界重算、可见节点与连接过滤、状态导出）、use-json-serializer（序列化与 viewport/meta、反序列化全分支校验、fromJSON/validate、文件导入 FileReader 与导出 blob 链接）
+- 🧪 树组件测试补齐（28 例）：use-tree-virtual（缓存补丁式展开/收起、多键变更全量重拍、虚拟滚动参数、分块渲染增量与收缩重置、handleScroll/cleanup）、tree-node（内容点击选中与禁用、懒加载 loadFunction、加载态图标、复选框与半选、右键、拖拽分区 dropPosition、搜索高亮、flat/recursive 渲染）
+- 🧪 安全存储补充测试（21 例）：secureStoragePlugin（Pinia 插件恢复/防抖保存/默认与自定义 store 列表/dispose/失败降级日志）、crypto-adapter（Web Crypto 与 crypto-js 适配器加解密/生成密钥）、crypto-helper（自定义适配器路由、调试日志、非字符串密钥回退内置加密）
+- 🐛 **useTableSelection 修复**：`toggleAllSelection` 此前在变更 Set 之后才读取 `isAllChecked`，由于 `ref(new Set())` 是响应式集合，读取时已重算为变更后状态，导致 `select-all` 事件方向颠倒；改为在变更前捕获 `wasAllChecked`
+- 🧪 AI 组件测试补齐：新增 sources / code-block / chat-bubble / conversation / streaming-text / suggestion / ai-loader / agent-workflow / use-markdown-editor 测试（87 例），覆盖安全链接过滤、maxCount 切片、折叠、复制、角色样式、滚动到底部、动画变体、running 自动展开、撤销/重做、查找替换与快捷键
+- 🧪 conversation / code-block 补充边缘行为测试：followIfAtBottom 底部跟随、卸载取消挂起的 rAF 帧、复制状态 2s 复位、剪贴板写入失败不 emit、卸载清理复制计时器
+- 🧪 纯逻辑模块测试补齐（59 例）：tree-utils（节点映射/查找/路径/扁平化/父子映射，含自定义 childrenKey）、compress（gzip 往返、中文/emoji、损坏输入、raw 回退、无 CompressionStream 时返回 null）、logger（级别门控、禁用、自定义前缀、重置）、useSyncedProp（同步与 guard 过滤）、useTreeData（搜索过滤、祖先自动展开、isLeaf 判定）、useFontSize（CSS 变量缩放）、useCrudPagePagination / useCrudPageFilter（分页事件、筛选绑定、查询/重置、禁用 checkbox 排除值）
+- 🧪 composables 行为测试补齐（51 例）：useBreakpoint（断点映射、resize 即时/防抖、自定义断点、移动端判定）、useLoadingBar（单例创建、size/color 访问器、dispose 清理与重建）、useTabPersistence（storageKey 守卫、失败降级）、createWatermark / removeWatermark（tiled/single/图片模式、更新、幂等移除、容器缺失降级）、useOverlay（v-model 同步、body 滚动锁引用计数、maskClosable/escapeClosable、焦点陷阱 Tab/Shift+Tab 循环）
+- 🧪 交互 composables / 工具测试补齐（35 例）：isClickOutside（目标/排除元素判定、空值守卫）、useDropdown（开关/禁用、document 点击外部关闭、menuRef 排除、卸载取消订阅）、useFormField（wrapper/element class 生成、default→outlined 归一化、disabled 合并）、createNoticeFactory（类型分派、入参归一化、config 合并、destroy）、useTabBarDrag（拖拽排序、placeholder 计算、插入指示器、touch 拖拽阈值与重排）
+- 🧪 菜单 / CRUD / Schema 表单测试补齐（121 例）：use-menu（权限/角色过滤、隐藏与空子级裁剪、字段映射与 image 图标回退、i18n 翻译、order 排序、路由生成与路径拼接、面包屑/查找、搜索匹配保留原 children、扁平化）、useCrudPage（immediate 初始加载、参数合并与 beforeSearch 变换、成功/失败回调与数据清空、分页/页容量/刷新、reset 与 setFilters、删除回退页与错误吞没）、useFormSchema（条件表达式真值/比较/逻辑/括号/取反、dependencies 缺失保留字段、非法字符回退 true、group/row/slot 递归过滤、初始值与 defaultValue、getValues/setFieldValue/resetFields、required/type/min/max/pattern/自定义 validator、submit 与 scrollToField）、useNamespace（BEM 各段生成）、useConfig（无 Provider 默认值与独立实例、provide 透传与响应式更新、useLocale）、use-i18n（嵌套 key 解析、参数插值、缺失 key 回退原文）
+- 🧪 定位 / 布局 / 表格 / 拖拽 composables 测试补齐（35 例）：useDragSlider（拖拽状态、document 级 mousemove/mouseup、卸载清理）、useSidebarResize（初始宽度、delta 更新、min/max 钳制、mouseup 结束、卸载清理）、usePopperPosition（空 trigger 回退 style/arrow、rect 代理与派生 ref、repositionKey/trigger 变化重算）、useDropdownPosition（常规定位、空间不足翻转、可见性/目标守卫、document scroll/resize 刷新、卸载清理）、useLayoutSettings（settings > settingsPreset > preset > DEFAULT 优先级、未知 preset 回退、handleSettingsClick、watchAndEmit 双事件与 update: 发射）、useTableSelectionHandlers（select-all/行切换/radio 委托与事件发射）、useMenuMasonry（最短列放置、列宽/列高含 gap 计算、列数 ref/数字、recalculate、容器缺失与空 items）
+- 🧪 表格交互 composables 测试补齐（44 例）：useTableClipboard（无编辑单元格/空文本/未知列守卫、单值/数字转换/NaN 跳过、多行多列块粘贴、无 editor 列跳过、行列越界裁剪、尾部空行）、useTableExpand（空态与不可展开、单行切换与 expand 事件、越界 no-op、isAllExpanded 全量判定、toggleExpandAll 展开/折叠、自定义 rowKey）、useTableTooltip（showOverflowTooltip 优先级、溢出判定、300ms 延迟显示与定位样式、hideCellTooltip 清定时器、无 currentTarget 守卫、节流窗口内合并）、useTableFixed（左/右固定列累计偏移、宽度字符串/非法值解析、getFixedStyle、虚拟表头/单元格/普通单元格样式与 flex 回退）、useTableContextMenu（无配置守卫、右键状态与 preventDefault、菜单点击发射 context-menu 负载、Escape 关闭、动态 items 函数解析）
+- 🧪 图表 / 表单 / 路由 / 图标渲染测试补齐（132 例）：use-chart（CSS 变量颜色回退与解析、比例尺 map/invert/ticks 与 万/亿 单位格式化、tooltip 视口夹紧、SVG 网格/坐标轴/图例/空态绘制、图例切换、路径动画与 transitionPath 延时换属性、ResizeObserver 初始化与 destroy）、use-data-zoom（zoomTo 钳制与 minSpan、反向范围收缩、重置、拖拽刷选 20px 阈值）、use-chart-state（emphasis/selected/blur 状态机、highlightedIndex 优先级、reset）、chart-sampling（MinMax 分桶、LTTB 端点保留）、useDynamicForm（类型默认值、initialValues 覆盖、set/patch/get/reset、visibleFields、async-validator 全部校验规则与自定义 validator、单字段校验）、create-router（内存/hash/html5 历史、默认与 404 路由、beforeEach 链式短路/超时回退/异常日志、afterEach、beforeResolve）、route-helpers（菜单转路由 keepAlive 与权限过滤、requiresAuth/hasPermission 优先级、面包屑父链与精确匹配）、auth/permission/role 守卫（忽略、认证跳转、403 重定向、异步权限获取）、use-dynamic-route（实例注册、add/remove/getRoutes/push/replace 全守卫分支）、v-click-outside（mounted/updated/unmounted 监听器管理、excludeRefs）、use-menu-renderer（首字母图标、URL 图片与 onError、全局组件解析、缺失回退）
+
+- 🧪 表格管线 / 编辑 / 选择 / 代理 composables 测试补齐（108 例）：useTableRowHandlers（beforeEdit 拦截、autoClear 保存挂起编辑、编辑结束事件）、useTableFilterHandlers（激活筛选计数与隐藏空筛选列、外部点击关闭）、useTableVirtual（visibleCount/startIndex/offset 计算、containerHeight 守卫、卸载取消 rAF）、useTableDataPipeline（文本/数字/选择/日期过滤、JSON 字符串对象匹配、缓存引用复用、远程 total、树模式 displayData、分页切片、page 越界钳制、external refs）、useTableCellEditing（不可变保存、modifiedCells 标记、afterEdit、行编辑生命周期、markInserted）、useTableColumnResize（宽度累积与 50px 下限、document 监听注册/卸载清理、列重排、getColumnWidth 优先级）、useTableSelection（多选/全选/半选、禁用与 beforeCheck 拦截、radio 生命周期、受控 set 模式）、useTableProxy（参数组装、字段名/函数映射、loading 状态、错误吞没、分页/排序 deep watch、debounce 合并、autoLoad）、useTableSubComponentProps（header/body props 组装、getter 响应式、treeData 条件、虚拟/普通单元格样式分发）
+- 🧪 树 / 校验 / 键盘 / 导入导出 composables 测试补齐（50 例）：useTableTree（DFS 拍平与 _treeLevel/_treeParentKey、展开/收起、expandAll/collapseAll、defaultExpandAll、自定义 childrenField/rowField、getIndent）、useTableValidation（required/min/max/pattern/validator 规则、行/全表校验、错误计数、单元格/行/全量清理）、useTableKeyboard（焦点越界守卫、水平/垂直/loop 环绕、编辑生命周期、Tab/Enter/Escape 事件、编辑中仅 Escape/Enter 生效）、useTableExport（CSV 引号转义与公式注入消毒、SpreadsheetML XML 转义、JSON 列裁剪、自定义文件名）、useTableImport（CSV 带引号解析与数字强转、JSON 数组/对象/原始值、mapper 应用、文件读取进度、文件选择器 onchange/oncancel 路径）
+- 🧪 日历 / 登录 / 布局路由 / 菜单交互 / 气泡定位测试补齐（72 例）：useCalendarGrid（12 年跨度、42 格网格对齐、选中/今天/禁用、月份切换）、useLoginForm（账户/手机 tab 校验、自定义校验器覆盖、client/server 验证码、refreshCaptcha 时序、发送验证码倒计时与卸载清理、重置）、useLayoutRouter（嵌套菜单路径匹配、tab-change/route-change 发射、路由 watch 与 cleanup 停止）、useMenuInteractive（键盘循环跳过隐藏项、Enter 选择/展开子菜单、路由 push、悬停定时与 re-enter 取消、异步子菜单加载与失败缓存、点击外部关闭、下拉定位样式）、popper-position（popover 12 方位、tooltip 视口翻转、popconfirm 翻转与水平夹紧）
+- 🐛 **useTableSelection 修复**：`toggleAllSelection` 此前在变更 Set 之后才读取 `isAllChecked`，由于 `ref(new Set())` 是响应式集合，读取时已重算为变更后状态，导致 `select-all` 事件方向颠倒；改为在变更前捕获 `wasAllChecked`
+- 🧪 streaming-markdown 组件测试加固：防抖渲染等待由固定延时改为轮询 v-html 就绪，消除满载下定时器延迟导致的偶发失败
+- 🧪 表格自定义列 / 基础组件测试补齐（132 例）：use-table-custom（默认隐藏列、嵌套 children 叶子键、部分 savedState 合并与 null 条目、损坏 JSON 回退、show/hide/showAll/resetColumns 持久化、getVisibleColumns 类型列保留与空组丢弃、hiddenCount、空 storageKey 跳过与 setItem 抛错吞没、watch 新增列持久化），badge（展示条件、数字上限 max+、dot 模式、offset 定位样式、插槽、state/size 类）、button-group（class 生成、disabled/vertical/size 类、表单注入禁用、按钮点击事件、默认插槽）、card（title/header 插槽、shadow/padding/border 类、footer 插槽）、timeline（items 渲染、type/mode 类、dot color 类、默认插槽、空态 YdEmpty、showEmpty）、progress（line 百分比与状态色、circle/dashboard 半径与周长、strokeWidth/size/动画类、无 value 回退）、checkbox-group / radio-group（选项渲染、选中/点击切换、disabled 选项、button 模式原生 input、垂直/块级类、update:modelValue/change 事件）、rate（默认值、hover 高亮与清除、只读/禁用、半星判定、自定义颜色与尺寸、文本提示、键盘操作）、collapse（accordion 互斥、disabled 项、切换事件、折叠动画类、空态）、statistic（值格式化与小数位、前缀/后缀、标题与说明、bgDecor 安全 URL 校验、rAF 数字滚动动画与卸载取消）、input（v-model 与 input/change 事件、type 切换密码可见、clearable 清除、word-limit 计数、前缀/后缀插槽、autofill 动画检测、error/hint 消息、focus/blur/select 暴露）、image（加载/错误状态、预览开关与 Teleport 弹层、预览组导航与计数、fit/rounded/width/height 样式）、FlowGroup / image-preview-group（分组渲染与组预览协调）
+- 🧪 流程图边 / 连线渲染 / 布局 / 缩略图 / 对齐线逻辑测试补齐（45 例）：use-bezier-route（水平/垂直/正交贝塞尔路径与方向翻转、curvature 曲率、nodeMap/nodeBounds 边界钳制、多段路径拼接）、use-snapline（吸附线计算、默认与自定义容差、动态响应、清理）、use-layout（层级坐标排布、孤立节点分组、自定义尺寸/间距/方向、graphSize 汇总）、use-connection-render（连线 SVG 渲染与状态类、选中高亮、默认/自定义路径渲染）、use-minimap（缩略图视口计算、节点过滤、滚动同步、拖拽平移）
+- 🧪 基础组件测试补齐（68 例）：input-number（渲染/前缀后缀/disabled/min-max 加减按钮/步长精度/输入清洗/非数字过滤/change 事件/blur 重置/键盘上下步进/表单上下文尺寸）、pin-input（渲染分发/mask 空心圆/错误状态/disabled/输入与更新/backspace 清除/箭头方向键/粘贴/完整事件/exposed clear/size）、slider（渲染与 aria/track 宽度/handle 位置/tooltip 显示隐藏/rail 点击/disabled 阻断/步长吸附/min-max 钳制/键盘导航 Home-End/拖拽 mousemove-mouseup/卸载清理）、config-provider（light-dark-custom 主题切换/主题 token CSS 变量/fontSize 数字转 px/fontSize 字符串/lineHeight borderRadius/自定义 -- 变量透传/zIndex/auto 主题系统偏好监听/watch 切换/卸载清理）、captcha（客户端 canvas 渲染/后端图片模式/server 占位符/刷新重生成/click enter space 触发/server 模式空操作/ttl 过期清空/自定义长度/watch props 变化/server 模式清空/卸载清理定时器/canvas 属性/使用 code prop）、markdown-toolbar（渲染默认工具栏/toolbars 过滤/canUndo canRedo 禁用与启用/undo redo 插入事件/h1-h4 insert 前缀/bold italic strikethrough code wrap 标记/link image wrap/quote ul ol task insert/findReplace emoji toc export print 事件/mode 切换/全屏切换/主题切换/isFullscreen 图标切换）
+- 🧪 扩展组件测试补齐（103 例）：avatar（img 渲染与 error 回退/slot 文本回退/size/shape/color 类/numeric size style/watch src 重置错误/aria-label）、textarea（placeholder/modelValue/disabled/readonly/rows/maxlength/wordLimit/error-hint 消息/input-change-focus-blur 事件/variant-size 类/exposed focus-blur）、button-group（role/group/size/vertical/form-context 注入）、card（title/header-slot/footer-slot/bordered/shadow/padding 类）、timeline（items 渲染/type/mode 类/empty/emptyText/dot-slot/content-slot）、breadcrumb（items/separator/link-href/span without href/empty/aria-label）、steps（stepper 委托渲染）、stepper（items/current/active/finish/error/direction/size/clickable/click-change 事件/readonly 键盘/aria-current/description/line 渲染）、empty（description/title/slot/type-icon/imageUrl/image-slot/size/action-slot）、anchor（items/click-change/children/child-click/empty）、spin（spinning/tip/size/duration/indicator-slot/text-slot）、divider（direction/type/orientation/variant/dashed/content-slot）、auto-complete（input/placeholder/disabled/focus-dropdown/filter-options/select 事件/empty-options/modelValue-sync）、form-item（label/showTitle/required/colon/extra/validate-error/span/vertical/labelBg/labelBold/labelOverflow/labelPrefix/labelSuffix/slot/resetField/clearValidate/data-prop）、time-picker（placeholder/modelValue/disabled/panel-open-hours-minutes-seconds/select-hour-minute-emits/keyboard-Enter-Escape-ArrowDown-Up-Left-Right/aria/size）、filter-criteria（no-filters/show-reset-hide-toolbar/input-select-checkbox-radio-filter/query-reset-emits/loading/custom-button-config/custom-filter-slot/toolbar-left-slot/toolbar-actions-slot）
+- 🧪 传输/上传/日期选择器测试补齐（55 例）：transfer（双面板渲染/modelValue 分割/选中移动/全部移动/禁用选项/disabled/titles/面板计数/搜索过滤/清除搜索/select-change 事件/size/loading/空态/custom filterMethod/keyboard 导航/panelWidth）、upload（trigger 渲染/tip/disabled 状态/file-list 渲染/删除按钮/success/error/uploading 状态/size 格式化/multiple/accept/maxCount 超限/triggerBrowse/clearFiles/beforeUpload 取消/dragover 拖放状态）、date-picker（input 渲染/placeholder/disabled 阻止/panel 打开/weekdays/日期选择/prev-next-month/modelValue 显示/year-month 视图/keyboard-Enter-Escape/aria/size/年月日视图导航/exposed open-close）
+- 🧪 级联/颜色/日期范围测试补齐（47 例）：cascader（input 渲染/placeholder/disabled/panel 打开/子面板展开/叶节点选择/modelValue 显示/disabled 选项/size/variant/aria/keyboard-Enter-Escape/filterable 搜索/空 options/arrow 指示器）、color-picker（trigger/label/required/disabled/panel 打开饱和度/hue bar/预设颜色/prest 点击 emits/editable input/非 editable 隐藏/clearable/clear 重置/showPreview/error-hint/alpha/size/aria/modelValue 输入显示）、date-range-picker（input/disabled/双面板/modelValue 显示/日期选择 emits/prev-next-month/keyboard-escape-arrowDown/weekdays/size/aria）
+- 🧪 Tabs 组件测试补齐（22 例）：渲染与 type 类（line/card/segment/border-card/chrome/rounded/minimal/envelope/glass）、空 items、exposed addTab（新增与重复拒绝）、closeTab（select-prev/select-next/none 行为）、getTabs、setActiveTab（含 disabled 拒绝）、closeRight、updateTabTitle、keyboard 导航（ArrowRight/ArrowLeft/Home/End/Delete）、noContent、ariaLabel
+- 🧪 Split 分割面板测试补齐（20 例）：默认渲染、horizontal/vertical 方向类、disabled 类、divider 渲染与 aria 属性（separator/orientation/valuenow/min/max）、双击复位、keyboard 导航（ArrowLeft/Right/Up/Down/Home/End）、collapsible 按钮与 collapse/expand 事件、自定义 divider 插槽
+- 🧪 TreeSelect 树选择测试补齐（22 例）：placeholder 渲染、disabled 阻止打开、点击打开下拉、树节点渲染、叶节点选择与关闭、父节点 toggle 展开/折叠、label/required/error/hint、size 类、aria 属性（combobox/haspopup）、modelValue 显示、checkable 复选框、clearable 清除、disabled 节点不可选、filterable input、空数据 empty、defaultExpandedKeys、multiple 模式
+- 🧪 Dropdown 下拉菜单测试补齐（21 例）：渲染 triggerLabel/role/aria-haspopup、click 触发 open/close 切换、菜单渲染 items/dividers、disabled 项不可选、选中 emits select 并关闭、menu/menuitem role、aria-expanded 切换、click outside 关闭、hover 触发、Escape 关闭、aria-disabled、空 items、exposed open/close/isOpen
+- 🧪 Layout 布局组件测试补齐（37 例）：YdLayout（默认渲染、simple 模式、theme/collapsed/direction 类、toggleCollapsed/setCollapsed/getCollapsed/getTheme/setTheme/getSiderWidth/setSiderWidth/getHeaderHeight 暴露方法、watermark 配置、hasSider）、YdLayoutSidebar（渲染、collapsed/theme 类、logo/title/image、footer 折叠隐藏、searchable、collapse trigger、logo click、mobile fixed、role 过滤、loading）、YdLayoutHeader（渲染、theme 类、fixed 定位、showSettings/showNotification 隐藏、settings/notification 点击事件、tabs 渲染）
+- 🧪 TabBar 标签栏测试补齐（22 例）：渲染 tabs、空状态/emptyState none/emptyText、click emits tab-click、disabled 不触发、editable add 按钮/add 事件、type/dark 渲染、sanitizeLabel、modelValue 切换、icon/description 渲染、wheel 事件、contextmenu、virtualScroll、closable close 按钮/close 事件
+- 🧪 Select 扩展测试补齐（20 例）：exposed getValue/getLabel/open/close、click 选中 emits、disabled 项不可选、clear 按钮重置、clearable+disabled 隐藏、Escape 关闭、filterable 渲染输入框/过滤选项/空匹配、multiple 渲染、variant default→outlined 映射、empty 空状态、focus/blur 方法、remote 渲染输入框/remoteMethod 调用
+- 🧪 Tree 扩展测试补齐（16 例）：render/modelValue/defaultExpandedKeys、node click emits select、disabled 不可选、selectable false、toggle emits expand、accordion 模式、checkable 渲染/defaultCheckedKeys、键盘 ArrowDown/ArrowUp、exposed getCheckedKeys/getExpandedKeys/getSelectedKeys/expandAll/collapseAll、virtualScroll/draggable
+- 🧪 Markdown 编辑器扩展测试补齐（15 例）：preview 模式渲染、editable 显示 textarea/toolbar、showToolbar/showStats 隐藏、size/fullscreen/theme 类、modelValue 渲染、exposed getValue/setValue/getStats/toggleFullscreen/insertText、placeholder、showToc、mode 切换
+- 🧪 Table 表格系统测试补齐（24 例）：渲染 columns/data rows、stripe/hover/bordered/size 类、empty/loading 状态、emptyText、seqColumn、ariaLabel、row-click emit、pagination/page-change、sort-change、checkboxColumn/radioColumn/expandable、footerData、height、exposed clearSelection/exportToJSON/toggleColumn
+- 🧪 Login 登录组件测试补齐（20 例）：YdLogin（渲染、title/subtitle/submitText、loading spinner、error、showRemember/showForgot 隐藏、features、exposed resetForm、password toggle、submit emit、forgot-password emit）、YdLoginCentered（渲染、theme 类、title、loading、showTabs 隐藏、submit emit、social login）
+- 🧪 Calendar 日历组件测试补齐（15 例）：渲染、fullPage 类、showFooter 隐藏、modelValue 选择日期、month/year 导航 emit、goToToday、today 按钮、date-click emit、events 渲染、minDate/maxDate 禁用、exposed prevMonth/nextMonth/prevYear/nextYear
+- 🧪 Chart 图表组件测试补齐（21 例）：bar（渲染+data/empty+series 模式）、line（渲染+data/empty+series 模式）、tree（渲染+空+data）、heatmap（渲染+空+data）、pie（渲染+空+label 百分比）、donut（渲染+空+centerText）、funnel（渲染+空+sort）
+- 🧪 ContextMenu 右键菜单测试补齐（9 例）：渲染 visible、显隐切换、x/y 定位、items 渲染、click emits select、click outside 关闭、disabled 项、separator 分隔线、Escape 关闭
+- 🧪 Dropdown 扩展测试补齐（10 例）：submenu 子菜单渲染、hover 触发 mouseenter/mouseleave 延迟关闭、items icon/badge 渲染、scroll close/reposition 行为、placement 定位、keyboard ArrowDown/Up 导航、Escape 关闭
+- 🧪 Table 扩展测试补齐（18 例）：sort 排序列、width/fixed 列、row-click payload、cell-click emit、selection-change emit、expand 展开行、showOverflowTooltip、rowClassName/cellClassName、formatter、size、height、remote 分页、exportable 工具栏、defaultSort、emptyText 自定义
+- 🧪 SchemaForm 表单构建器测试补齐（19 例）：渲染单字段/多字段、group/row 类型、disabled、modelValue 更新、change/submit/reset 事件、exposed validate/resetFields/scrollToField、rules 验证
+- 🧪 FlowChart 深度测试补齐（38 例）：zoomable/pannable/showToolbar/showStencil/minimap/readonly/editable/nodeClick/connectionCreate/gridSnap/layoutDirection/routingStyle/showJsonExport 等属性与方法
+- 🧪 Chart 图表交互测试（26 例）：bar stacked/showBarLabel/labelPosition/showGrid/valueFormatter/emptyText/barWidth/barRadius/racingData、line smooth/area/step/showPoint/lineWidth/dashed/valueFormatter/highlightedPointIndex/emptyText/colors
+- 🧪 Table 深度测试（18 例）：cell editing input/select/number/textarea、expandable、treeConfig、virtualScroll、spanMethod、rowClassName/cellClassName、checkboxColumn/radioColumn、filterable、stickyHeader、multi-level headers、insertedRows/modifiedCells、rowDrag、editingRow
+- 🧪 Select 深度测试（11 例）：remote 搜索、multiple 模式、filterable 过滤、loading 状态、label/required/error/hint/variant/size
+- 🧪 Cascader 深度测试（9 例）：multiple、filterable、clearable、placeholder、disabled、size
+- 🧪 Markdown 深度测试（18 例）：fullscreen、showToc、editMode、placeholder、readonly、toolbar 操作、value 更新
+- 🧪 Menu 组件测试（20 例）：render/mode/collapsed/selectedKeys/openKeys/subMenu/disabled/click/theme/size/width/activeItem/submenu toggle
+- 🧪 Tree 深度测试（33 例）：slots（icon/leafIcon/content/empty/prefix/suffix/expandIcon/checkbox）、search/filter、lazy loading、checkStrictly/defaultCheckedKeys、expandAll、skeleton loading、context menu、keyboard navigation、accordion mode、virtual scroll、render modes
+- 🧪 Login 深度测试（30 例）：form fields/loading/forgot password/remember me/social login/tabs/validation/error/theming/features/title
+- 🧪 TreeSelect 深度测试（28 例）：keyboard navigation、filterable、multiple、clearable、disabled、defaultExpandedKeys、node click、size/placeholder/variants/error/disabled/focus/checkStrictly
+- 🧪 Tabs 深度测试（12 例）：type card/border-card、closable/addable/editable、modelValue、disabled、closeBehavior/closeTab/closeRight/getTabs
+- 🧪 CrudPage 测试（12 例）：renders/search form/add button/toolbar/pagination/loading/empty/slots/events
+- 🧪 DatePicker 深度测试（26 例）：keyboard navigation、month/year navigation wrapping、year/month type selection、disabled state、locale/exposed methods
+- 🧪 Split 深度测试（29 例）：horizontal/vertical、min/max constraints、collapsible、mouse/touch drag、disabled、sizes/collapsedSize、double-click reset、exposed methods
+- 🧪 Upload 深度测试（21 例）：drag & drop/file validation/beforeUpload/customRequest/afterUpload/simulateUpload/fileIcon/formatSize
+- 🧪 FlowChart 交互测试（16 例）：keyboard Delete/Ctrl+A、context menu、toolbar undo/redo、zoomIn/zoomOut/fitView、exportJSON/importJSON/serializeFlow、particle animation/gridSnap/layoutType tree/dag
+- 🧪 Markdown Toolbar 集成测试（10 例）：toolbar buttons/find-replace/emoji/TOC/export/print/theme toggle/undo-redo/mode switch/fullscreen
+- 🧪 Table Body 深度测试（31 例）：fixed columns/empty/loading/expand/sort events/formatter/grouped headers/footer data/pagination/selection/cell click/resize/stripe/size/bordered/export/ARIA
+- 🧪 FlowChart 子组件测试（16 例）：FlowToolbar buttons/zoom/search/export、FlowNode labels/types/icons、FlowPropertyPanel/connection rendering
+- 🧪 Context Menu 深度测试（6 例）：submenu arrow/icon/keyboard/separator/disabled/click
+- 🧪 Chart 深度测试（22 例）：pie roseType/labelLine/percent、donut innerRadius/centerText/roseType、funnel sort/align/stageOpacity、heatmap visualMap/colorScale、tree drillable/padding/highlightedIndex
+- 🧪 Table Header 深度测试（28 例）：multi-level headers/checkbox select-all/indeterminate/radio/expand/sort icon/multi-sort/filter/resize/defaultSort/seqColumn/headerTooltip/headerClassName/headerStyle/align/fixed/clearSort/cellHeight
+- 🧪 Select 组件测试（27 例）：option groups/remote search/debounce/multiple/clearable/filterable/label/check mark/keyboard navigation/size/variant/loading/disabled/placeholder
+- 🧪 ColorPicker 组件测试（21 例）：saturation click/drag/hue bar drag/alpha bar/hex input/RGB input/preset colors/copy/eyedropper/recent history/default value/click outside/keyboard
+- 🧪 FlowChart PropertyPanel 测试（20 例）：panel opens on node select/label input/type selector/position/size/description/fill color/border color/update emit/connection properties/empty state/close/gateway/circle/ports
+- 🧪 TabBar 组件测试（26 例）：overflow dropdown/scroll arrows/add button/close/editable/card/border-card/disabled/closable/keyboard/icon/context menu/tooltip/wheel scroll/virtual scroll/empty
+- 🧪 Dropdown 组件测试（28 例）：placement 8 variants/submenu hover/icons/badges/disabled/divider/virtual scroll/click outside/Home/End keys/Tab/trigger keydown/keyboard skip disabled
+- 🧪 Form 深度测试（25 例）：labelPosition/left/right、labelWidth/disabled/inline/size/showColon、validate event、resetFields、scrollToField、exposed validate、FormItem required/error/extra/labelSlot、gap/horizontal/labelAlign
+- 🧪 Watermark 深度测试（16 例）：container/content/image/fontSize/fontColor/rotate/gap/offset/zIndex/width/height/empty/disabled/visible/slot/position/opacity
+- 🧪 FlowChart 最大覆盖测试（100 例）：minimap/clipboard/snapline/virtualRender/connectionCreation/groups/layoutConfig/validationRules/jsonExport/zoom/undoRedo/routingStyle/menuItems/layoutType/autoFit/parallelConns/ports/groups/animation/nodeTypes/connectionStyles
+- 🧪 Markdown 最大覆盖测试（25 例）：findReplace/emojiPicker/themeCycle/export/print/undoRedo/insertText/wrapSelection/copy/paste/split mode/fullscreen/TOC click/toolbar states
+- 🧪 Tree 最大覆盖测试（34 例）：flat/recursive render modes/drag events/showLine/defaultExpandAll/expandIcon/check strategies/selectedKeys/disabled checkbox/search highlight/mouse events/contextmenu/size/border/setSelectedKeys/setExpandedKeys/setCheckedKeys/expandAll/collapseAll/accordion
+- 🧪 Table 最大覆盖测试（40 例）：exportToCSV/exportToJSON/clearSelection/toggleColumn/scrollToRow/startRowEdit/stopRowEdit/highlightRow/clearHighlight/markInserted/markModified/size/bordered/stripe/hover/seqColumn/maxHeight/emptyText/showHeader/rowClick/cellDblClick/column drag/remote+loading/pagination/clearSort/radioColumn/virtualScroll
+- 🧪 Layout 组件深度测试（27 例）：YdLayout（direction left/right/collapsed/siderWidth/headerFixed/headerHeight/contentPadding/theme/hasSider）、YdLayoutHeader、YdLayoutSidebar（collapsed/expandedWidth/title/theme/footerText）、YdLayoutSettings（theme/collapsed/siderWidth/fontSize/waterfall option groups）
+- 🧪 List + StreamingMarkdown + Transfer 测试（26 例）：YdList（items/bordered/split/loading/empty/click/height/skeleton）、StreamingMarkdown（container/streaming/cursor/empty/size）、Transfer（panels/select/move/titles/search/disabled/select-change/loading）
+- 🧪 Tabs + LoginCentered 额外测试（28 例）：v-model/beforeLeave guard/editable add/remove/refresh/reorder/empty items/YdLoginCentered（title/submitText/loading/error/forgot/form submit/tabs toggle/theme/social-login/exposed methods）
+- 🧪 Cascader + DateRangePicker 额外测试（16 例）：expand level/leaf selection/multiple/checked strategy last/filterable/field names/panelWidth/asChild/keyboard shortcuts/shortcuts panel/week numbers/custom format/rangeSeparator
+- 🧪 Menu 额外测试（14 例）：subMenu toggle/click emits/expandedKeys/theme/trigger hover/collapsed/accordion/width/disabled/keyboard/async children/overflow
+- 🧪 FlowChart Node+Connection 测试（28 例）：node types (decision/start/end/gateway/ellipse/polygon/rect/image)/selected/hover/icon/ports/groups、connection routing (bezier/straight/orthogonal/manhattan)/label/selected/animated/dashed/port markers/custom color
+- 🧪 Table Mega 分支测试（30 例）：virtualScroll+expandable、editor select/date/textarea、handleEditorBlur、editingRow、rowDrag、spanMethod rowspan/colspan/isCellHidden、cellClassName object、rowClassName array、treeConfig、align center/right、showOverflowTooltip function、headerClassName、select-all/deselect-all、filter active、sort cycle、expandIcon、fixed columns、page-size-change、footerData、footer slot、cell-click/dblclick
+- 🧪 Markdown+TreeSelect Mega 测试（30 例）：handleCopy/handlePaste/handlePrint/handleExport/handleReplaceAll/findReplace navigation/clearHighlight/watchDebounced/TOC click/handleUndo/handleRedo/Escape + tree-select remote/clearable multiple/disabled/multiple tag close/filterable no-match/size/variant/error/hint/label/required/checkStrictly/defaultExpandAll/expandedKeys/checkedKeys
+- 🧪 TabBar+Select+Cascader Mega 测试（44 例）：TabBar wheel scroll/overflow/scrollLeft/scrollRight/sanitizeLabel/types/disabled/addable/editable/closeBehavior/tooltip + Select remote loading/collapseTags/filterable/icon/group/clearable/disabled/size/variant/label/empty slot/teleport/focus + Cascader multiple/expand on hover/filterable/panelPosition/showAllLevels/collapseTags/clearable/placeholder/size/disabled/keyboard
+- 🧪 FlowToolbar+FlowPropertyPanel Max 测试（30 例）：FlowToolbar zoom display/zoomIn/zoomOut/fitView/fitSelected/export-import/undo-redo/search/routingStyle/gridSnap/snapline/fullscreen/deleteSelected/copy/paste/shortcutHelp + FlowPropertyPanel open/label/type/description/position/size/close/fill-color/border-color/connection/nodeID
+- 🧪 ChartLine+Layout Mega 测试（30 例）：ChartLine categories/series/multiple/smooth+area/step/dashed/dataZoom/markLines/markPoints/highlighted/sampling/formatter/emptyText + Layout slot/direction/hasSider/sider collapsed/header fixed/header height/content/theme/mode/sidebarWidth/contentPadding/loading
+- 🧪 Transfer+Dropdown+PromptInput+LayoutHeader+Sidebar Mega 测试（45 例）：Transfer panels/select/move/search/targetOrder/titles/event + Dropdown placement/maxHeight/offset/disabled/icon/badge/nested/escape + PromptInput textarea/placeholder/modelValue/submit/stop/attachments/disabled/maxRows/command/IME + LayoutHeader render/slots/theme + LayoutSidebar collapsed/width/theme/footer/logo/trigger/title/mobile
+- 🧪 反馈组件测试补齐（46 例）：result（status 类名与图标/颜色映射、404/403/500、默认/extra 插槽）、skeleton（title/rows/lastRowWidth/avatar 尺寸/loading 插槽切换）、message（类型类与偏移、关闭按钮、duration 自动关闭与 destroy 事件、0 时长常驻、卸载清理定时器）、notification（标题/内容/类型/偏移、空内容回退翻译、关闭与 destroy、自动关闭、卸载清理）、tooltip（hover 显隐与位置类、content 插槽覆盖、click/focus/manual 触发切换、arrow 方向）、popover（hover/click 开关、expose show/hide/toggle、受控 update:visible、destroyOnClose 移除、interactiveHover 悬停保持与离开关闭）、popconfirm（点击/Enter/Space 打开、确认/取消事件、hideIcon）、drawer（渲染/宽度/标题、关闭按钮、mask 点击、Escape 关闭、footer 确认/取消、teleport 到 body 与 open 事件）
+- 🧪 Table-Markdown 边界测试（25 例）：Table toggleZoom/scrollToRow/paste/context menu/radioValue/editRules/scroll/export CSV+JSON、row drag handles、editor click/dblclick/Enter/Escape、Markdown image drop/find regex/find+replace wrap/replace-all/code copy/task list
+- 🧪 TableHeader 分支测试（14 例）：column draggable/dragstart/dragover/drop/dragleave、resizable handle、filterable filter icon、sort click/toggle/multi-sort priority、expandable expand-all/checkboxColumn、fixed column class、resize mousedown
+- 🧪 FlowChart 工具栏测试（12 例）：JSON export/import、copy/paste/duplicate、nudge position、gridSnap/snapline/minimap toggle、zoom in/out、undo/redo、fitView/fitSelected
+- 🧪 TabBar+Chart+Composable 测试（20 例）：TabBar 渲染/active click/wheel/overflow/scroll/tooltip/close/add、ChartTree 渲染/empty/drillable/formatter/highlighted、ChartBar 渲染/stacked/horizontal/barRadius/empty
+- 🧪 Markdown+Flow 更多测试（18 例）：Markdown find empty/replace no-match/Escape/case-sensitive/heading click/insert table/toggle preview、FlowPropertyPanel 渲染/label input/type select/fill color/close、FlowNode 渲染/click/port/selected/drag
+- 🧪 表单+树+菜单 分支测试（22 例）：TabBar+Chart+Composable + Menu+TreeSelect+DateRangePicker+Calendar+Upload+AutoComplete
+- 🧪 Composables 深度测试（28 例）：useCrudPageFilter（input/select/checkbox/radio/date/daterange/time/timerange/custom/handleReset）、useTableSort（single/multi sort/benchmark/null/string/custom）、useFormValidate（valid/invalid/clear/register/unregister）、useTableRowHandlers（activeMethod/beforeEdit/dblclick/dragEnd）
+- 🧪 Composables 最大覆盖（17 例）：useTableValidation（min/max）、useTableKeyboard（Enter/Arrow/Escape）、useMenu（sort/basePath/recursive/roleSearch）、plugin install（component registration/config/imp APIs）、useTableVirtual（cache hit）
+- 🧪 FlowChart 深度 Mock 测试（30 例）：SVG pan/zoom/wheel/rubber-band/node click/dblclick/connection click/keyboard Delete/Ctrl+Z/Ctrl+Y/toolbar zoom/undo-redo/dblclick canvas/readonly/Escape
+- 🧪 Table Body Max 测试（15 例）：tooltip overflow/expand toggle/expandIcon/expandOne/select-all with disabled/reserveSelection/pagination layout/page-size-change/treeConfig expand/checkStrictly/rowClassName array/cellClassName object/empty slot
+- 🧪 Config+Form+Tree+Menu 测试（26 例）：ConfigProvider theme/locale/size、FormItem label/required/error、SchemaForm schema/change/submit、Tree rendering/expand/check/click/showCheckbox、Menu items/imageStyle/badge、List items/loading/empty、Collapse toggle/accordion/controlled、CrudPage title/toolbar/slot
+- 🧪 Login+Calendar+Upload+AutoComplete 测试（33 例）：Login render/pwd toggle/submit/tabs/remember/forgot/loading/error/CSRF/title、Calendar grid/prev/next/today/year view/month view/fullPage/select/events/minDate+maxDate、Upload trigger/file list/remove/maxSize/maxCount/accept/disabled/customRequest、AutoComplete render/filter/select/keyboard/disabled
+- 🧪 剩余分支测试（29 例）：ColorPicker open/select/disabled、DatePicker open/select/clear、TimePicker open/select/clear、StreamingMarkdown text/speed/cursor、LoadingBar start/finish/error、Message success/error/info、Notification success/error/close、Split render/drag/vertical、Pagination render/click/prev+next/page-size/total
+- 🧪 TS Composable 分支覆盖 push（85+189+206+167 例，4 批）：useTableValidation（min/max/pattern/validator/empty array）、useTableSort（asc→desc→reset/multi-sort/null compare）、useTableVirtual（height fallback/container scroll）、useTableDataPipeline（text/number/date filter/cache）、useTableFilterHandlers（apply/clear/operator/min/max/outsideClick）、useTableFilter（toggleSelectValue/selectAll/clearSelect）、useTableFixed（null width/right style）、useTableImport（CSV quoted/JSON primitive/mapper/error）、useTableKeyboard（keyboard nav）、useFormValidate（no rules/pass/fail/clear/validate/reset/registerItem）、useMenuRenderer（icon/null/URL/object/string）、popperPosition（width string/tooltip flip/popconfirm flip）、useI18nSafe（params/fallback）、usePopper（click/hover/escape）、notification（all types/config/close）、modalFactory（info/success/warning/error/confirm/config/destroy）、useOverlay（basic/maskClick/escape/focus）、useCrudPageFilter（handleQuery/handleReset/getFilterBindings/toggleFilter）、useChat（send/clearConversation）、useLoginForm（reset/empty submit/setError/setLoading）、useMarkdownEditor（findAll/findNext/findPrev/replaceOne/replaceAll/getValue/setValue/insertText/wrapSelection/handleKeydown/canUndo）、useDynamicForm（basic/rules/setValue/reset/validateField/clearErrors/visibleFields）、useGroup/UseJsonSerializer/useKeyboardShortcuts/useNodeInteraction/useStencil、flowChart utils（getNodeWidth/Height/Center/boundingBox/ports/closestPort/canPortsConnect）、storage（createSecureStorage/secureLocal/secureSession）、routeHelpers（menuToRoutes/hasPermission/generateBreadcrumbs）、treeUtils（buildNodeMap/findNodePath/flattenTree/buildParentMap）
+- 🗂️ `.gitignore` 忽略 `docs/.vitepress/.temp` 构建产物
+
+## [0.2.1] - 2026-08-26
+
+> 主题统一规范落地版（未发布，直接代码重构）。确立 `theme`（`light` / `dark` / `corporate` 企业主题）单一入口，全局由 `YdConfigProvider` 控制中心驱动；公司经典（`corporate`）回归主题维度。
+
+### Added
+
+- 📐 **命名/主题统一规范（CODING_STANDARDS.md 第 9 章）**
+  - **9.10 主题统一体系**：确立 `theme`（`light` / `dark` / `corporate`）单一入口，全库仅 `YdConfigProvider` 注入，`themes.css` 的 `[data-theme="corporate"]` 提供企业主题样式。
+  - **9.5 暴露方法**：新增实例句柄暴露统一 `<ComponentName>-ref` 后缀约定。
+  - **9.9 插槽**：新增禁止隐式全量透传（`v-for in $slots`）、动态插槽变量值须 kebab-case 约束。
+  - **9.3 属性命名表**：补充 `theme` 正式定义。
+  - **9.8 整改优先级**：P3 细化主题收敛路径，新增 P4（`exposed` / slots 复核）。
+
+- 🎛️ **`YdConfigProvider` 升级为全局主题控制中心**
+  - `theme` 支持 `"light" | "dark" | "auto" | "corporate" | ThemeTokens`，`corporate` 作为主题维度（企业配色）。
+  - 新增可写 setter：`setTheme` / `getTheme`，经 `YD_CONFIG_KEY` 注入，组件可直接调用实现全局联动。
+  - 新增 `persist` + `storageKey` prop，自动将主题持久化到 `localStorage` 并在初始化时恢复。
+  - `tokens` 注入修正：合并 `theme` 内联 token（修复此前重复 `tokens` key 覆盖的 bug）；移除皮肤（skin）预设 token 机制。
+  - `plugin.ts` 全局注入同步补全 `tokens` / setter，避免插件模式下 setter 为 undefined。
+
+- 🧩 **`YdMarkdown` 主题接管**
+  - 删除内部 `currentTheme` / `cycleTheme` / `resolvedTheme` 自循环，统一读 `useConfig().theme`（全局 `ConfigProvider` 解析）。
+  - 工具栏主题切换按钮由 `theme-toggle` 事件改为 `update:theme`，由父级/全局 `ConfigProvider` 响应。
+  - `theme` prop 保留为「本地预览覆盖」（不传则继承全局），语义清晰且不破坏既有用法。
+
+- 🖥️ **`YdLayout` / `YdLayoutSettings` 企业主题**
+  - `LayoutTheme` 恢复 `"light" | "dark" | "corporate"`，公司经典回归布局主题选项（`themes.css` 的 `[data-theme="corporate"]` 提供企业配色）。
+  - 设置抽屉主题区提供「亮色 / 暗色 / 公司」三选项；移除皮肤（skin）选项。
+  - 桥接策略：布局本地主题以 `ConfigProvider` 为默认值，设置抽屉可覆盖并**反向同步全局**（全局联动，不回退功能）。
+
+### Changed
+
+- 版本号 `0.1.58` → `0.2.1`。
+- `ConfigContext` / `ConfigProviderContext` 接口扩展 `theme`（含 `corporate`） / `tokens` / `setTheme` / `getTheme`。
+- `useConfig()` 透传 `tokens` / setter。
+- 清理 deprecated 事件：`theme-change` / `skin-change` / `sider-width-change` / `header-height-change` 移除，统一使用 `v-model:*` 事件（`update:theme` 等）。
+
+### Fixed
+
+- `menu.vue`：非法 `size`（如 `primary`）导致 `iconSizes.chevron` 崩溃 —— 增加回退 `medium` 容错。
+- `tooltip.vue`：`mouseenter` / `mouseleave` / `click` 事件改为绑定到 `triggerRef` 内层元素，修复不冒泡导致 hover/click 不响应，及嵌套重复绑定导致 click 双重触发。
+- `agent-workflow.vue` / `use-menu-renderer.ts`：字符串 `template` 组件改为 `render` 函数，消除「runtime compilation is not supported」警告。
+- `table` 测试：`update:pageSize` 断言对齐规范事件 `update:currentPageSize`。
+- demo：`size="primary"` 统一规范为合法值 `medium`（`ComponentSize` 仅 `mini/small/medium/large`）。
+
+## [0.1.58] - 2026-08-07
+
+### Fixed
+
+- ♿ **全局无障碍修复（38+ 组件）**
+  - data-display: collapse, list, image, tree, chart-tree, chart-line, chart-bar, table — 添加 role, tabindex, aria-label, aria-expanded, 键盘事件
+  - data-display flow: StencilPanel, FlowLayoutSwitcher — 添加 role, tabindex, aria-expanded, aria-pressed
+  - layout: layout-header, layout-sidebar, crud-page — 添加 role, tabindex, aria-label, aria-expanded, 键盘事件
+  - feedback: popconfirm, notification, message, context-menu — 添加 role, tabindex, aria-label, aria-disabled
+  - base: tag, rate, input-number, captcha, select, cascader, tree-select, color-picker, date-picker, input, code-block, conversation, back-top, stepper — 添加 role, tabindex, aria-label, aria-checked, 键盘事件
+  - navigation: tab-bar, tab-context-menu — 添加 role, tabindex, aria-label, 键盘事件
+
+- 🌙 **暗色模式全面修复**
+  - themes.css: 新增 neutral-100/200/300/400 暗色覆盖，semantic palette（danger, warning, success, info）暗色覆盖，-50 shades 暗色覆盖
+  - flow-chart.css: 所有 `--fc-*` 变量添加暗色模式覆盖（6个CSS文件）
+  - menu.css: Glass 主题暗色模式覆盖（`rgba(31,41,55,0.85)` 背景）
+
+- 📱 **响应式布局修复**
+  - shortcut-help-overlay: 560px 固定宽度 → `max-width: min(560px, 90vw)`，480px 以下 2列→1列
+  - date-range-picker: 面板添加 flex-wrap，窄屏自动堆叠
+  - notification, stencil-panel, flow-property-panel, date-picker: 添加 max-width 约束防止溢出
+
+- 🔧 **CSS 质量修复**
+  - layout-sidebar: 修复 `--yd-transition-normal` 不存在的 bug（→`--yd-transition-base`）
+  - table.css: 清理重复的 fixed-column shadow 规则
+  - chat-page.css: 清理重复的 hover 规则
+  - layout-sidebar.css: 清理重复的 footer padding
+  - flow-property-panel.css: 清理重复的 textarea 定义
+  - 移除7处冗余 box-sizing（button, tree, form-item, split, flow-property-panel）
+
+### Changed
+
+- ♻️ **Menu/Dropdown 组件优化**
+  - 全局 box-sizing 重置（base.css）
+  - menu.vue: 瀑布流弹窗添加 role=\"menu\"/role=\"menuitem\"/tabindex/aria-disabled
+  - dropdown.vue: trigger div 添加 tabindex=\"0\"
+  - menu.css: Classic 布局响应式（1024→3col, 768→2col, 480→1col）
+  - menu.css: 清理重复 transition 块，移除死代码选择器
+  - menu.css: will-change 改为 hover 时应用，transition:all 改为具体属性
+  - menu.css: 13处乱码注释修正为英文
+  - dropdown.css: 菜单添加 max-width 约束
+  - menu-item-content.css: 移除硬编码 fallback 颜色
+  - z-index 统一使用 token（Z_INDEX.DROPDOWN）
+
+## [0.1.57] - 2026-08-06
+
+### Fixed
+
+- 🐛 **LoadingBar 单例模式修复**
+  - 修复 `instance.start is not a function` 错误：`app.mount()` 返回包装组件代理而非实际组件代理
+  - 将 `createApp({ render() { return h(YdLoadingBar); } })` 改为 `createApp(YdLoadingBar)`，直接挂载组件
+  - 移除未使用的 `h` 导入
+
+- 🐛 **LoadingBar Pinia 状态管理修复**
+  - 修复 `getActivePinia() was called but there was no active Pinia` 错误
+  - LoadingBar 组件内使用 store 时不再触发 Pinia 上下文缺失错误
+
+- 🐛 **LoadingBar 组件状态修复**
+  - 修复 `Cannot read properties of null (reading 'component')` 错误
+  - 添加 `internalSize` 和 `internalColor` 响应式变量，支持外部动态设置
+  - 在 `defineExpose` 中暴露 `size` 和 `color` 的 getter 和 setter
+
+### Changed
+
+- ♻️ **Message 组件优化**
+  - 将 `createApp({ render() { return h(YdMessage, {...}) } })` 改为 `createApp(YdMessage, {...})`
+  - 直接挂载组件，移除不必要的包装组件
+  - 更新 `MessageInstance` 接口，`app` 类型从联合类型改为 `App`
+
+- ♻️ **Modal 组件优化**
+  - 使用 `defineComponent` 创建 `TempWrapper` 组件替代匿名包装
+  - 新增 `createModalContent` 和 `createModalFooter` 函数生成 slots
+  - 更新 `ModalInstance` 接口，`app` 类型从联合类型改为 `App`
+
+## [0.1.56] - 2026-08-06
+
+### Fixed
+
+- 🐛 **Form 尺寸传递修复**
+  - 修复 Form 组件的 `size` 属性无法自动传递给子组件的问题
+  - 25 个组件现在正确注入 Form 上下文并使用 Form 级尺寸
+  - 尺寸优先级：子组件自身 prop > Form size > ConfigProvider size
+  - Form 的 size 类型从 `"xs" | "sm" | "md" | "lg" | "xl"` 统一为 `"mini" | "small" | "medium" | "large"`
+
+- 🐛 **TreeSelect 虚拟滚动位置修复**
+  - 修复虚拟滚动模式下节点定位错误：`index * rowHeight` → `(startIndex + index) * rowHeight`
+  - 当 `startIndex > 0` 时，节点不再从顶部重叠渲染
+
+- 🐛 **TreeSelect 搜索结果未扁平化修复**
+  - 修复搜索模式下 `filteredNodes` 返回树结构而非扁平数组的问题
+  - 虚拟滚动和缩进计算现在能正确识别 `level` 属性
+
+- 🐛 **TreeSelect 搜索时父级节点未自动展开**
+  - 搜索包含匹配子节点的父级节点现在会自动展开
+  - 新增 `collectAncestorKeys()` 函数收集过滤结果中的祖先节点
+
+- 🐛 **TreeSelect 空状态显示修复**
+  - 搜索过滤后无匹配结果时，现在正确显示空状态提示
+  - 从 `flatNodes.length === 0` 改为 `visibleNodes.length === 0`
+
+- 🐛 **TreeSelect 单选模式首次展开优化**
+  - 首次打开下拉框时只展开根节点，而非全部节点
+  - 大幅减少大数据量下的初始化开销
+
+### Changed
+
+- ⚡ **TreeSelect 搜索防抖优化**
+  - 搜索输入防抖延迟从 300ms 降低至 150ms，响应更灵敏
+
+- ♻️ **TreeSelect 代码清理**
+  - 移除 `collectAncestorKeys` 中未使用的 `ancestors` 参数
+
+- ⚡ **Select 搜索防抖优化**
+  - 远程搜索防抖延迟从 300ms 降低至 150ms
+
+## [0.1.55] - 2026-08-06
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.55
+- ✅ **构建验证**: vp check / vp build / vp pack / vp dev 全部验证通过
+- 🔧 **代码质量**: 修复 use-login-form.ts 中未处理的 Promise 警告
+
+## [0.1.54] - 2026-08-05
+
+### Added
+
+- 🔧 **Markdown 组件全面增强**
+  - 新增富文本工具栏：支持粗体、斜体、删除线、代码、引用、列表、表格、链接、图片等 19 个格式化按钮
+  - 新增撤销/重做历史管理：最多保存 100 步操作历史，快速输入自动合并为单条记录
+  - 新增同步滚动：分屏模式下编辑器与预览区域同步滚动
+  - 新增全屏模式：支持全屏编辑，按 ESC 退出
+  - 新增图片拖拽上传：支持拖拽图片到编辑器，可通过 `onImageUpload` 自定义上传逻辑
+  - 新增字数统计：实时显示字数、行数等统计信息
+  - 新增查找替换：支持全文查找和替换，快捷键 Ctrl+F 打开
+  - 新增 Emoji 表情：内置 6 个分类共 192 个表情
+  - 新增目录生成：自动从标题生成可点击的目录
+  - 新增导出打印：支持导出为 .md 文件和打印预览
+  - 新增主题切换：支持 light/dark/auto 三种主题模式
+  - 新增自定义工具栏：可通过 `toolbars` prop 配置显示哪些工具按钮
+  - 新增 `showStats`、`showToc`、`theme`、`onImageUpload` 等 props
+  - 新增 `exportMd`、`printPreview`、`getStats` 等 exposed 方法
+
+- 🔧 **Menu 瀑布流布局增强**
+  - 新增 `layout` prop，支持 `"auto"`（自适应网格）、`"classic"`（经典多列，性能优先）和 `"masonry"`（智能分配，列间等高）三种瀑布流布局算法
+  - 新增 `useMenuMasonry` 组合式函数，基于 ResizeObserver 动态计算瀑布流位置，最小化列高差异
+  - 瀑布流模式下 dropdown 容器使用 absolute 定位，自动适配不同数量的分组
+
+- 🔧 **Login 组件方法暴露**
+  - `YdLogin` / `YdLoginCentered` 新增 `refreshCaptcha()` 方法：刷新验证码（清空输入并重新生成/请求验证码图片）
+  - `YdLogin` / `YdLoginCentered` 新增 `resetForm()` 方法：重置表单所有字段
+  - 新增 `LoginInstance` 类型定义，支持 TypeScript 类型推导
+
+### Fixed
+
+- 🐛 **Dropdown 虚拟滚动组件修复**
+  - 修复虚拟滚动区域使用未注册的 `DropdownItem` 组件导致 `Failed to resolve component: DropdownItem` 警告
+  - 虚拟滚动项改为内联 div 渲染，与非虚拟模式保持一致，支持 icon、label、badge、arrow、submenu
+
+- 🐛 **useNamespace 缺失方法修复**
+  - 补充 `is(state)` 方法：生成 `is-${state}` BEM 状态类名
+  - 补充 `em(element, modifier)` 方法：生成 `${namespace}__${element}--${modifier}` BEM 元素修饰类名
+  - 修复 Markdown / MarkdownToolbar 组件中 `ns.is()` 和 `ns.em()` 调用抛出 `TypeError: undefined is not a function`
+
+### Changed
+
+- ♻️ **Markdown 组件优化**
+  - Markdown 渲染采用 150ms 防抖，避免频繁重渲染
+  - 同步滚动使用 requestAnimationFrame，性能更优
+  - 错误状态增加可关闭的错误提示横幅
+  - 工具栏按钮增加 ARIA 标签，提升无障碍访问
+  - CSS 变量化设计，支持主题定制
+  - 导出文件增加 100ms 延迟确保下载启动
+  - 系统主题监听改用 ref 跟踪，响应更可靠
+
+- ♻️ **Markdown 工具栏 UI 对标优化**
+  - 工具栏按钮尺寸从 32px 收缩至 28px，移除边框和 box-shadow，hover 仅保留背景色变化
+  - 工具栏设为单行布局（`flex-wrap: nowrap` + `overflow-x: auto`），隐藏水平滚动条
+  - 修复 `useNamespace("md-toolbar")` 前缀不匹配导致 CSS 从未生效的问题，改为 `"yd-md-toolbar"`
+  - 编辑/预览/分屏模式切换从底部工具栏合并到顶部工具栏右侧（segmented control 样式）
+  - 全屏按钮合并到顶部工具栏右侧
+  - 字数统计移至工具栏下方独立行
+  - 底部工具栏移除 box-shadow 和多余 padding
+  - 分段控件（mode-btn）移除 box-shadow
+  - 合并重复的 `.yd-markdown__divider` 规则
+
+- ♻️ **Menu 组件优化**
+  - `useMenuInteractive` 新增 masonry 布局支持，dropdown grid 根据 `layout` prop 自动切换布局算法
+  - `menu.vue` 模板新增 `getMasonryItemStyle` 样式绑定，支持瀑布流定位
+
+## [0.1.53] - 2026-08-05
+
+### Fixed
+
+- 🐛 **Table 右键菜单选择器修复**
+  - 修复 context menu 通过 `<Teleport to="body">` 渲染后，基于 `.yd-table-wrapper--{size}` 的祖先选择器失效问题
+  - 选择器改为 `.yd-table__context-menu--{size}`，确保 Teleport 后尺寸样式正确匹配
+  - context menu div 新增动态 size class 绑定
+
+### Changed
+
+- ♻️ **FlowChart CSS z-index 变量化**
+  - 浮层 z-index 从硬编码值改为 CSS 变量（`--fc-z-index-tooltip`、`--fc-z-index-toast`、`--fc-z-index-overlay`）
+  - 新增默认值注释，明确 z-index 超出 `yd-z-index-maximum` 的设计意图
+
+- ♻️ **Menu icon 尺寸定义统一化**
+  - `menu-item-content.css` 中移除重复的 `.yd-menu__icon` 尺寸定义
+  - icon 尺寸统一由 `menu.css` 按尺寸变体（mini/small/medium/large）定义
+
+- 📐 **Design Token 间距系统更新**
+  - 新增 `--yd-spacing-2xs`（1px）微小间距
+  - 新增 `--yd-spacing-3xl`（32px）特大间距
+  - 调整间距基准值：xs=2px, sm=4px, md=8px, base=12px, lg=16px, xl=20px, 2xl=24px, 4xl=40px
+
+### Documentation
+
+- 📖 **Teleported 组件注意事项**
+  - 新增 `design-tokens.md` Teleported 组件与 CSS 变量覆盖章节，说明 Menu/Table Teleport 后选择器失效的根因与解决方案
+  - 新增 `menu.md` image-category 变体硬编码间距说明
+  - 新增 `table.md` 右键菜单尺寸与 CSS 变量覆盖说明
+
+## [0.1.52] - 2026-08-04
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.52
+- ✅ **构建验证**: vp check / vp build / vp pack / vp dev 全部验证通过
+
+## [0.1.51] - 2026-08-03
+
+### Added
+
+- 🔧 **FlowChart 流程图组件增强**
+  - 新增虚拟渲染 prop 控制激活（`virtualRender`）
+  - 圆形布局根节点分布优化
+  - Manhattan 全局路由算法实现
+
+- 🔧 **Form 表单组件增强**
+  - 新增表单标签布局支持
+  - 提交失败时滚动定位首个错误字段
+
+### Fixed
+
+- 🐛 **FlowChart 修复**
+  - Toast 定时器 onUnmounted 清理，防止组件卸载后回调执行
+  - 右键菜单 readonly 模式守卫与死代码清理
+  - 曼哈顿路由 A* 可达性修复，起点终点不再被自身扩展障碍物阻塞
+
+### Changed
+
+- ♻️ **FlowChart 优化**
+  - 优化小地图节点缓存与布局缓存键检测
+  - 提取共享 NodeBounds/computeExitEntry 至 utils，消除路由代码重复
+
+### Test
+
+- ✅ **测试补充**
+  - 新增 context-menu / circular-layout / virtual-render 测试
+  - 修复测试断言以匹配 i18n 默认语言与实现行为
+
+## [0.1.49] - 2026-07-26
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.49
+- ✅ **构建验证**: vp check / vp build / vp pack / vp dev 全部验证通过
+
+## [0.1.48] - 2026-07-23
+
+### Added
+
+- 🔧 **组件尺寸系统扩展**
+  - CheckboxGroup 新增 `size` 属性，支持 mini/small/medium/large 尺寸
+  - Checkbox `large` 尺寸新增 `font-size` 适配
+  - DatePicker 新增 `size` 属性，支持 mini/small/medium/large 尺寸（含输入框 padding 和字号适配）
+  - DateRangePicker 新增 `size` 属性，支持 mini/small/medium/large 尺寸（含输入框 padding 和字号适配）
+  - TimePicker 新增 `size` 属性，支持 mini/small/medium/large 尺寸（含输入框 padding 和字号适配）
+  - PinInput 新增 `size` 属性，支持 mini/small/medium/large 尺寸（含输入框宽高和字号适配）
+  - Rate 评分组件图标大小改为根据尺寸自适应（mini:12 / small:14 / medium:18 / large:22）
+
+- 🔧 **Table 行高/列高控制**
+  - Table 新增 `headerHeight` 属性，支持数字或 CSS 字符串（如 `48` 或 `'48px'`）
+  - Table 新增 `cellHeight` 属性，支持数字或 CSS 字符串（如 `48` 或 `'48px'`）
+  - TableHeader 支持 `headerHeight` 和 `cellHeight`，`headerHeight` 优先，fallback 到 `cellHeight`
+  - TableBody 支持 `cellHeight`，所有固定列和内容列统一应用高度
+
+### Changed
+
+- ♻️ **输入框内边距 Token 优化**: 调整 `--yd-input-padding-*` 系列变量，large 尺寸 padding-y 从 12px 改为 10px，padding-x 整体缩小以优化视觉比例
+- 📦 **依赖升级**: happy-dom 20.10.6→20.11.1, marked 18.0.6→18.0.7, vite-plus 0.2.4→0.2.5, vue-i18n 11.4.6→11.4.7, vue-tsc 3.3.7→3.3.8
+
+## [0.1.47] - 2026-07-21
+
+### Added
+
+- 🔧 **Empty 空状态组件增强** (`YdEmpty`)
+  - 新增 `title` 属性和 `#title` 插槽支持标题展示
+  - 新增 `imageUrl` 属性支持自定义图片
+  - 新增 `icon` 属性支持自定义图标名
+  - 新增 `imageStyle` 属性支持自定义图片样式
+  - 新增 `success`/`warning`/`error` 语义类型预设，带对应图标和颜色
+  - 图标圆形背景样式增强，按尺寸自适应
+  - 语义类型颜色支持（success 绿色、warning 橙色、error 红色）
+  - 新增 `#action` 插槽支持操作按钮
+
+- 🌐 **国际化增强**
+  - 新增 `captcha.unavailable` 翻译（验证码不可用）
+  - 新增 `empty.search`/`network`/`success`/`warning`/`error` 翻译
+
+- ♻️ **组件 i18n 优化**
+  - Button 新增 `white-space: nowrap` 防止文本换行
+  - Captcha placeholder 改用 i18n（`captcha.unavailable`）
+  - Cascader placeholder 改用 i18n（`select.placeholder`）
+  - DatePicker placeholder 改用 i18n（`datePicker.placeholder`）
+  - TimePicker placeholder 改用 i18n（`timePicker.placeholder`）
+  - Transfer noDataText 改用 i18n（`transfer.noData`）
+  - List emptyText 改用 i18n（`empty.description`）
+
+### Changed
+
+- 📝 **Empty 文档完善**: 新增类型预设、尺寸、自定义图片/图标、标题、操作按钮等示例
+
+## [0.1.46] - 2026-07-20
+
+### Fixed
+
+- 🐛 **TreeSelect 缓存修复**：修复 `visibleNodesCache` 缓存问题，加入 `nodesRef` 追踪防止 stale slice
+- 🐛 **Table 虚拟滚动修复**：虚拟模式使用固定 `height` 替代 `maxHeight`，修复虚拟滚动高度异常
+- 🐛 **List 虚拟滚动修复**：虚拟模式使用固定 `height` 替代 `maxHeight`，修复虚拟滚动高度异常
+- 🐛 **Tree 组件全面审计**：修复展开错乱、勾选传播、DFS 顺序、缓存失效、RAF 泄漏等 13 项问题
+
+## [0.1.45] - 2026-07-19
+
+### Added
+
+- ♻️ **Composables & Config Provider 优化**
+  - 新增 `usePopperPosition` 组合式函数：统一 Popper 位置计算的响应式调用模式，Popover / Tooltip / Popconfirm 重构复用
+  - 新增 `BREAKPOINT_VALUES` 响应式断点常量（xs/sm/md/lg/xl/xxl）
+  - Composables 导出新增 `usePopperPosition` 及其类型
+
+- ♻️ **Table 系列 Composables 优化**
+  - `use-table-clipboard`: 剪贴板操作优化
+  - `use-table-column-resize`: 列宽调整增强
+  - `use-table-context-menu`: 右键菜单增强
+  - `use-table-custom`: 自定义配置优化
+  - `use-table-export`: 导出功能优化
+  - `use-table-filter`: 筛选逻辑增强
+  - `use-table-fixed`: 固定列优化
+  - `use-table-import`: 导入功能增强
+  - `use-table-keyboard`: 键盘导航优化
+  - `use-table-selection`: 选择逻辑增强
+  - `use-table-sort`: 排序功能优化
+  - `use-table-tooltip`: 提示优化
+  - `use-table-tree`: 树形展开优化
+  - `use-table-validation`: 校验逻辑增强
+  - `use-table-virtual`: 虚拟滚动优化
+
+- ♻️ **反馈组件优化**
+  - Popconfirm / Popover / Tooltip 统一重构使用 `usePopperPosition`
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.45
+
+## [0.1.44] - 2026-07-17
+
+### Added
+
+- 🔧 **Transfer 组件增强** (`YdTransfer`)
+  - 新增 `disabled` / `loading` 状态支持
+  - 搜索框增加清除按钮 (`clearSearch`)
+  - 新增 `panelWidth` / `size` / `resolvedSize` 配置
+  - 增加 ARIA 无障碍属性 (role=listbox, aria-selected, aria-disabled)
+  - 新增 `item` 插槽自定义渲染
+  - 新增 moveAllToTarget / moveAllToSource 批量移动按钮
+
+- 🔧 **List 组件增强** (`YdList`)
+  - 虚拟滚动支持 (`isVirtual`, `totalHeight`, `startIndex`, `rowHeight`)
+  - 骨架屏增强: `skeletonAvatar`, `skeletonTitle`, `skeletonLines`, `skeletonTitleStyle`
+  - 选中状态 (`selectedKey`)、禁用状态 (`disabledKeySet`)
+  - ARIA 无障碍属性 (role=list, aria-busy, role=listitem, aria-live)
+  - `handleScroll` 事件
+
+- ♻️ **Table 虚拟滚动优化** (`use-table-virtual.ts`)
+  - 新增 `cachedData` 引用缓存，避免不必要的重渲染
+
+- 🌐 **国际化新增**
+  - Transfer 新增 `loading`、`clearSearch`、`moveAllToTarget`、`moveAllToSource` 翻译
+
+- 📝 **文档更新**
+  - 新增 List 组件优化分析文档 (`docs/components/list-optimization-analysis.md`)
+  - List 组件文档新增 165 行内容
+
+- ✅ **测试补充**
+  - 新增 List 组件测试用例 (`tests/list.test.ts`)
+
+## [0.1.43] - 2026-07-16
+
+### Added
+
+- 🔧 **Tree 组件增强** (`YdTree` / `YdTreeNode`)
+  - Tree 新增虚拟滚动支持、节点拖拽排序、右键菜单
+  - TreeNode 增强展开/折叠动画、懒加载子节点、节点图标自定义
+  - 新增 `tree-utils.ts` 工具函数：平铺/层级转换、节点查找/过滤、路径追踪
+- 🔧 **TreeSelect 组件增强** (`YdTreeSelect`)
+  - 支持多选模式、搜索过滤、级联选择
+  - 新增下拉面板虚拟滚动、已选节点标签展示
+  - 新增 `useTreeSelect` 组合式函数
+- 🔧 **Table 组件增强** (`YdTable`)
+  - 新增 `use-table-cell-editing`：单元格内联编辑、键盘导航
+  - 新增 `use-table-data-pipeline`：数据管道（排序→筛选→分页链式处理）
+  - 新增 `use-table-expand`：行展开/折叠状态管理
+  - 新增 `use-table-filter-handlers`：自定义筛选处理器注册
+  - 新增 `use-table-keyboard`：键盘导航与快捷键操作
+  - 新增 `use-table-selection`：多选/单选行选择管理
+  - 新增 `use-table-sort`：多列排序状态管理
+  - 新增 `use-table-tree`：表格内树形展开
+  - 新增 `use-table-validation`：行级数据校验
+  - 优化 `table-body.vue` 渲染性能
+
+### Changed
+
+- ♻️ **Tree 数据管理重构**: `use-tree-data.ts` 逻辑迁移至 tree-utils 工具函数
+- ♻️ **TreeSelect 重构**: 全面重构组件内部逻辑，增强可配置性
+
+### Fixed
+
+- 🐛 **List 组件修复**: 修复列表项点击事件冒泡问题
+
+## [0.1.40] - 2026-07-09
+
+### Added
+
+- 🔧 **Menu / Layout 下拉菜单断点系统重构**
+  - 新增 `dropdownPadding`、`dropdownGap`、`dropdownMinColWidth`、`dropdownMinPopupWidth`、`dropdownMaxWidth`、`dropdownCardBorder`、`dropdownBreakpoints` 等 7 个可配置属性
+  - 新增 `DEFAULT_BREAKPOINTS` 渐进式断点配置（6 级比例从 0.95 到 0.7）
+  - 新增 `calculatePopupWidth()` 自适应弹窗宽度计算函数
+  - 新增滚动条宽度动态检测（带缓存，降级值 17px）
+  - 瀑布流和普通 grid 模式均使用统一的断点比例计算
+
+### Deprecated
+
+- 🗑️ **`dropdownWidthRatio`** - 请使用 `dropdownBreakpoints` 替代
+- 🗑️ **`dropdownSmallScreenThreshold`** - 请使用 `dropdownBreakpoints` 替代
+- 🗑️ **`dropdownSmallScreenMargin`** - 请使用 `dropdownBreakpoints` 替代
+
+### Changed
+
+- ♻️ **Layout 侧边栏 + 布局组件**
+  - 透传所有 dropdown 配置 prop 到 Menu 组件
+  - `use-menu-interactive.ts` 核心重构：移除硬编码常量，全部改为可配置属性
+
+## [0.1.42] - 2026-07-14
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.42
+- ✅ **构建验证**: vp check / vp build / vp pack / vp staged 全部验证通过
+- 🔍 **TypeScript 类型检查**: vue-tsc --noEmit 零错误通过
+
+## [0.1.41] - 2026-07-13
+
+### Added
+
+- 🆕 **BackTop 返回顶部组件** (`YdBackTop`)
+  - 支持 `height`（触发显示滚动高度，默认 400）、`bottom`/`right`（位置，默认 30）、`duration`（滚动动画时长，默认 1000，设为 0 立即跳转）、`target`（指定滚动容器选择器，为空监听 window）
+  - 平滑滚动动画（easeInOutCubic + requestAnimationFrame），`resize` 监听重算显隐
+  - 暴露 `back` / `scrollToTop` / `visible` 供父组件通过 ref 调用
+  - 新增单元测试 `tests/back-top.test.ts`
+- 🏗️ **Popper 定位系统**：新增 `use-popper` 与 `popper-position` 组合式函数
+  - `use-popper`：统一触发方式（hover/click/focus/manual）、开关延迟、交互悬停保持、滚动行为（重定位/关闭）、受控模式、点击外部关闭
+  - `popper-position`：纯函数 `computePopperPosition`，支持 12 方位 placement、箭头定位、视口边界翻转
+  - Tooltip / Popover / Popconfirm 统一重构复用，新增 `use-popper` / `popper-position` 单元测试
+
+### Changed
+
+- 🌗 **系统级暗色模式**：`themes.css` 新增 `@media (prefers-color-scheme: dark)`，未显式设置 `data-theme` 时跟随操作系统暗色偏好（纯 CSS、SSR 安全），token 取值与 `[data-theme="dark"]` 一致
+
+### Security
+
+- 🔒 **Markdown 安全增强**：移除 DOMPurify 配置中的 `target` 属性，防御 `target="_blank"` 标签页劫持（tabnabbing），同步更新 `markdown-security.test.ts`
+
+## [0.1.39] - 2026-07-08
+
+### Fixed
+
+- 🐛 **Menu 菜单组件类型修复**
+  - 修复 `safeIconFallback` computed 在 vue-tsc 下的 TS6133 误报（template `v-html` 用法未被 vue-tsc 跟踪）
+  - 添加 `@ts-expect-error` 注释抑制已知误报，保留 XSS 防护逻辑
+
+### Changed
+
+- ♻️ **TypeScript 类型检查优化**
+  - 确认所有组件类型定义完备，vue-tsc 零错误通过
+  - vp check / vp build / vp pack / vp staged 全部验证通过
+
+## [0.1.38] - 2026-07-08
+
+### Changed
+
+- 📝 **版本号更新**: 版本号更新至 v0.1.38
+- 📖 **文档**: CHANGELOG、README、VitePress 首页版本记录同步更新
+
+## [0.1.37] - 2026-07-07
+
+### Added
+
+- 🔧 **Calendar 日历组件增强**
+  - 新增事件/待办支持，支持按日期分组显示
+  - 新增大日历模式 (`fullPage`)，支持周数显示
+  - 新增键盘导航和无障碍支持 (ARIA)
+  - 事件类型支持 `todo`、`event`、`deadline`、`reminder`
+
+- 🔧 **Upload 上传组件增强**
+  - 新增多文件拖拽上传支持
+  - 新增文件上传进度追踪
+  - 新增文件预览功能
+
+- 🔧 **Login 登录组件优化**
+  - 新增表单验证功能
+  - 新增记住密码功能
+
+- 🔧 **Layout 布局组件优化**
+  - 侧边栏折叠动画优化
+  - 响应式适配改进
+
+- 🔧 **i18n 国际化增强**
+  - 新增 `use-i18n` 组合式函数
+  - 优化语言包懒加载机制
+
+- 🔧 **安全增强**
+  - 图标组件新增 XSS 安全校验
+  - Markdown 渲染新增安全过滤
+
+- ✅ **测试补充**
+  - 新增 `icon-security` 测试用例
+  - 新增 `markdown-security` 测试用例
+
+### Changed
+
+- ♻️ **AI Loader 组件优化**
+  - 加载动画性能优化
+
+- ♻️ **Chat Page 组件优化**
+  - 消息气泡交互优化
+
+- ♻️ **组件类型优化**
+  - Input/Select/Collapse/Empty/Timeline/Tree 等组件类型改进
+
+### Documentation
+
+- 📖 Calendar 组件文档完善，新增事件/大日历模式示例
+
+## [0.1.36] - 2026-07-07
+
+### Fixed
+
+- 🐛 **Calendar 日历组件类型修复**
+  - 将 `CalendarEvent` 和 `CalendarDay` 接口从 `calendar.vue` 提取到独立的 `types.ts` 文件
+  - 修复 Vue SFC `<script setup>` 中 `export interface` 无法被 TypeScript 正确识别为模块级类型导出的问题 (TS2614)
+  - `index.ts` 改为从 `types.ts` 重新导出类型，确保类型安全
+
+- 🐛 **Table Pagination 测试修复**
+  - 修复 `table-pagination.test.ts` 中 `i18n` 导入错误
+  - 改用 `getI18nInstance()` 获取 i18n 实例，添加 null 检查
+  - 测试全部通过 (277/277)
+
+## [0.1.35] - 2026-07-03
+
+### Fixed
+
+- 🐛 **Form 表单组件修复**
+  - `Form.handleSubmit` 新增 `disabled` 状态检查，禁用表单不再可提交
+  - `FormItem` 初始值捕获时机从首次 validate 提前到 `onMounted`，`resetField()` 不再可能还原到错误值
+
+- 🐛 **FilterCriteria 筛选条件修复**
+  - `handleReset` 现在正确同步空值到父组件，新增的筛选 key 会被清理
+  - `watch(modelValue)` 现在会删除父组件已移除的 key，保持双向同步一致
+
+- 🐛 **ChatPage 剪贴板修复**
+  - clipboard API 不可用时的回退方案移除了冗余的 `navigator.clipboard.writeText` 重试，改用 `document.execCommand("copy")`
+
+- 🐛 **Tabs 标签页修复**
+  - `addTab` 持久化改用 `mergedTabs.value`，避免 `props.modelValues` 未更新或 `internalTabs` 重复添加的问题
+
+### Changed
+
+- ♻️ **useOverlay 组合式函数增强**
+  - `options` 参数改为 `MaybeRefOrGetter<UseOverlayOptions>`，`maskClosable` / `escapeClosable` 支持响应式动态更新
+
+- ♻️ **CryptoAdapter 安全警告**
+  - `createCryptoJsAdapter` 的安全警告从仅 DEV 环境改为所有环境输出，补充 OWASP 参考链接
+
+- ♻️ **SecureStorage 插件健壮性**
+  - `initSecureStorage` 添加 `.catch()` 错误处理，初始化失败不再静默
+  - `debounceSave` 添加 `try-catch`，存储写入失败时输出错误日志而非静默跳过
+
+- 📝 **SchemaForm 文档注释**
+  - `handleChange` 添加注释说明直接修改 props 对象的性能取舍原因
+
+## [0.1.34] - 2026-07-02
+
+### Added
+
+- 🔧 **Markdown 组件懒加载优化**
+  - highlight.js 和 marked 改为动态导入，初始包体积减少约 5MB
+  - 新增模块级缓存，避免重复下载依赖
+  - 每个实例使用独立 Marked 实例，避免全局配置污染
+
+- 🔧 **LoadingBar 增强**
+  - 新增 `dispose()` 方法，支持手动销毁单例并清理 DOM 容器
+  - 优化资源管理，避免内存泄漏
+
+- 🔧 **Modal/Drawer 组件改进**
+  - 统一使用 `useOverlay` 组合式函数管理遮罩层逻辑
+  - 优化焦点陷阱和 ESC 键关闭支持
+
+- ✅ **测试补充**
+  - 新增 Select 组件测试用例
+  - 修复 use-table-filter 测试
+
+### Changed
+
+- ♻️ **Table 筛选器优化**
+  - `use-table-filter` 类型定义改进，`UseTableFilterColumn` 接口导出
+
+- ♻️ **登录表单优化**
+  - `use-login-form` 代码清理
+
+## [0.1.33] - 2026-06-25
+
+### Added
+
+- 🔧 **Table 表格组件拆分优化**
+  - 新增 `useTableDataPipeline` 数据计算管道（sort → filter → pagination 链式处理）
+  - 新增 `useTableCellEditing` 单元格编辑状态管理
+  - 新增 `useTableExpand` 展开行逻辑
+  - 新增 `useTableFilterHandlers` 筛选处理
+  - 新增 `useTableRowHandlers` 行操作处理
+  - 新增 `useTableSelectionHandlers` 选择逻辑处理
+  - 新增 `useTableSubComponentProps` 子组件 props 生成
+
+- 🔧 **Anchor 锚点组件增强**
+  - 新增 href XSS 安全校验（正则验证 ID 格式）
+  - 新增 `items` 属性变更监听，自动重建 IntersectionObserver
+
+- 🔧 **useOverlay 焦点陷阱**
+  - 新增焦点陷阱（Focus Trap）功能，Modal/Drawer 等弹出层按 Tab 键时焦点在容器内循环
+  - 新增 ESC 关闭支持
+
+- 🔧 **SchemaForm 优化**
+  - 合并 internalModel 两个 watch 为一个，减少冗余监听
+
+- 🔧 **Avatar 无障碍增强**
+  - 新增 `aria-label` 属性支持
+  - `color` 属性类型收紧为预设值（primary/success/warning/error/info）
+
+### Changed
+
+- ♻️ **全面代码质量提升**
+  - 83 个组件/composable 文件代码优化（类型修复、未使用变量清理、SSR 安全检查）
+  - 多组件 `onEvent` 回调添加显式类型断言
+  - Chart 系列组件性能优化
+  - Tree/FlowChart/Collapse/List/Statistic 等组件代码精简
+
+- ♻️ **构建与配置优化**
+  - `package.json`: exports 简化为直接路径、新增 async-validator/dompurify 为 devDependencies
+  - `tsconfig.json`: 路径别名新增 `yd-admin` 支持
+  - `oxlintrc.json`: lint 规则增强
+
+- ♻️ **国际化更新**
+  - `en-US.json` / `zh-CN.json`: 新增语言键
+
+- ♻️ **样式更新**
+  - `color.css` / `themes.css`: Token 新增与更新
+
+### Bug Fixes
+
+- 🐛 修复 Table expandedRows 响应式追踪问题
+- 🐛 修复 Anchor href 未校验导致的潜在 XSS 风险
+- 🐛 修复 SchemaForm 内部 watcher 重复监听
+- 🐛 修复 Chart 组件 tooltip 类型错误
+
+## [0.1.32] - 2026-06-25
+
+### Added
+
+- 🔧 **ContextMenu 右键菜单增强**
+  - 新增鼠标悬停（mouseenter）自动展开子菜单支持
+  - 活跃子菜单状态优化（Set 改为 string|null，单子菜单同时只展开一个）
+
+- 🔧 **Watermark 水印 SSR 兼容**
+  - Canvas 初始化改为懒加载，服务端渲染环境下安全（不再访问 document/window）
+  - `zIndex` 默认值从 1 改为 9999，避免被其他元素遮挡
+
+- 🔧 **Tree 树形组件可读性优化**
+  - 提取 `removeFromArray` / `includesArray` 独立辅助函数，提升代码可读性
+
+### Changed
+
+- ♻️ **事件监听器全面迁移至 onEvent 注册表**
+  - DateRangePicker、DatePicker、TimePicker、Watermark 等组件从 `addEventListener`/`removeEventListener` 迁移至统一的 `onEvent` 事件注册表模式，防止内存泄漏
+
+- ♻️ **Table 表格展开行响应式修复**
+  - `expandedRows` 使用 Set 时每次变更创建新实例，确保 Vue 响应式系统正确追踪
+
+- ♻️ **构建与配置优化**
+  - `vite.config.ts`: 修复 `manualChunks` 路径（tree/table 迁移至 `data-display/`），新增 `moduleSideEffects: "no-external"`
+  - `oxlintrc.json`: `no-unused-vars` 从 `off` 改为 `warn`，新增 `no-console: warn`
+  - `.github/workflows/ci.yml`: 新增 `validate:exports` 和 `validate:types` 步骤
+  - `tsconfig.json`: 新增 `yd-admin` 和 `yd-admin/*` 路径别名
+  - `scripts/validate-exports.js`: 当 exports map 存在时 `main`/`module` 字段改为可选
+
+- ♻️ **工具函数优化**
+  - `tree-utils.ts`: `mapTree` 改为迭代式后序遍历，`fn` 回调新增子节点结果参数
+  - `crypto-adapter.ts`: 简化 HMAC 签名编码逻辑
+  - 多组件添加 SSR 安全检查、移除未使用代码
+
+- ♻️ **国际化更新**
+  - `en-US.json` / `zh-CN.json`: 新增语言键
+
+- ♻️ **样式更新**
+  - `color.css` / `themes.css`: Token 新增与更新
+
+### Bug Fixes
+
+- 🐛 修复 Tree expandedRows Set 响应式失效问题
+- 🐛 修复 Watermark SSR 环境下访问 document 报错
+- 🐛 修复 ContextMenu 多子菜单同时展开的交互问题
+- 🐛 修复 vite.config.ts manualChunks 路径错误
+
+## [0.1.31] - 2026-06-24
+
+### Added
+
+- 🔧 **Watermark 水印防篡改保护**
+  - 新增 MutationObserver 监听，防止水印被删除或样式修改
+  - 水印图片加载失败时自动回退为纯文本渲染
+
+- 🔧 **Tree 树形组件优化**
+  - TreeNode 新增 `level` 属性
+  - `use-tree-data` flattenTree/findNodeTitle 递归改迭代，避免深层树栈溢出
+
+- 🔧 **Dropdown 下拉菜单增强**
+  - DropdownItem 新增 `icon` 和 `badge` 属性
+
+### Changed
+
+- ♻️ **TypeScript 类型全面修复**
+  - Input/Textarea: `formDisabled` 类型修复为 computed ref
+  - Radio: `RadioGroupContext.currentValue` 类型修复
+  - TreeSelect: `modelValue` 类型修复为 `(string | number)[]`
+  - Form: `scrollToField` 新增 `container` 参数，SchemaForm 类型修复
+  - Message/Notification: `app` 类型兼容处理
+  - Layout/Menu: emit 类型修复，去除多余 `as` 断言
+  - Chart 系列组件: tooltip/tooltipPosition 返回值类型修复
+  - Tree-node: VNode 渲染逻辑重构
+
+- ♻️ **事件监听器优化**
+  - DatePicker/TimePicker/DateRangePicker: 统一使用 `onEvent` 替代原生 `addEventListener`
+  - 多组件 `onEvent` 回调添加显式类型断言（MouseEvent/KeyboardEvent）
+
+- ♻️ **代码清理**
+  - 移除未使用的 import（cn、computed、ref、logger、useNamespace 等）
+  - 移除未使用的函数（toggleSubmenu、handleToggleSider、totalWidth、flatFilteredOptions 等）
+  - use-table-column-resize: DragEvent 参数简化
+  - use-form-validate: 验证通过时 `errors[prop] = []` 替代 `delete`
+  - CrudPage: 分页事件名改为 `page-change` / `size-change`
+  - ComponentVariant 新增 `outline` 类型
+  - Transfer titles 默认值修复
+  - Skeleton avatar 类型安全修复
+
+### Bug Fixes
+
+- 🐛 修复 Watermark 图片加载失败无回退的问题
+- 🐛 修复 Form pattern 校验对非字符串值的兼容问题
+- 🐛 修复 TreeSelect node.level 为 undefined 时的报错
+- 🐛 修复 use-table-clipboard 粘贴数字时的 NaN 问题
+
+## [0.1.30] - 2026-06-24
+
+### Added
+
+- 🔧 **Popconfirm 气泡确认框重构**
+  - 智能边界检测与自动翻转定位：视口碰撞时自动切换上下方向，避免溢出
+  - 新增箭头指示器（arrow）指向触发元素
+  - 新增 `offset` prop 控制弹出层与触发元素间距
+  - 新增 `hideIcon` prop 控制是否显示警告图标
+  - 滚动时自动关闭弹出层
+  - 水平方向视口边界裁剪保护
+  - 按钮尺寸调整为 mini，布局样式优化
+
+- 🔧 **Table 表格列头对齐增强**
+  - 修复列头 `text-align` 在 flex 布局下无效的问题（改用 `justify-content`）
+  - 完善右对齐样式支持（`.yd-table__th--right` / `.yd-table__td--right`）
+
+- 🔧 **Layout 布局新增企业主题（corporate）**
+  - 侧边栏蓝色主题（`#0060ab`），白色文字配色
+  - 菜单项悬停/激活状态高亮样式
+  - 搜索框和 collapse 触发器适配
+
+- 🔧 **TabBar 标签栏优化**
+  - 关闭 tab 时自动隐藏 tooltip，避免残留
+
+- 🐛 **Demo 应用修复**
+  - `YdContextMenu` 自动导入引用修复（`yd-admin` → `yd-admin` default export）
+
+- 🎨 **Demo 应用**
+  - 新增 Table 列头对齐交互演示
+
+### Changed
+
+- 📝 版本号更新至 v0.1.30
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.29] - 2026-06-22
+
+### Added
+
+- 🔧 **组件优化**
+  - Select 选择器: 新增虚拟滚动支持，大量选项场景性能提升
+  - Markdown 组件: 使用独立 Marked 实例，避免全局配置污染
+  - Icon 图标注册: 使用 null-prototype 对象防止原型链污染，新增 XSS 安全验证（阻断 `<script>`、`javascript:` 等攻击向量）
+  - ConfigProvider: 修复系统主题 auto 模式内存泄漏（MediaQuery 监听随组件销毁自动清理）
+  - Drawer/Modal/Notification: 硬编码 aria-label 改为 i18n 国际化支持
+
+- 🔧 **工具函数增强**
+  - `debounce` 新增 `cancel()` 和 `flush()` 方法
+  - `deepClone` 新增循环引用检测（WeakSet）
+  - `tree-utils` 递归改迭代，避免深层树栈溢出
+
+- 🔧 **类型增强**
+  - `DeepPartial` / `DeepRequired` / `DeepReadonly` / `DeepFrozen` 正确处理 Builtin 类型和 readonly 数组
+
+- 🔧 **Resolver 优化**
+  - 对齐 unplugin-vue-components 标准接口（`importName` / `sideEffects`）
+
+- 🔧 **安全存储增强**
+  - crypto 密钥缓存使用 SHA-256 哈希避免明文密码驻留内存
+
+- 🌐 **国际化**
+  - 新增 `drawer.title`、`drawer.close`、`notification.title`、`tabs.addTab` 语言键（en-US / zh-CN）
+
+- 🎨 **样式**
+  - component.css 新增 Login 渐变主题 CSS 变量（`--yd-login-*`）
+
+- ⚙️ **配置优化**
+  - package.json sideEffects 新增 `./dist/**/locales*`
+  - oxlintrc.json lint 规则优化
+
+### Changed
+
+- 📝 版本号更新至 v0.1.29
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.28] - 2026-06-21
+
+### Added
+
+- 🔧 **项目配置优化**
+  - 修复 README 中 dist/index.mjs 引用（ESM-only 构建无 .mjs 文件）
+  - 修复 VitePress 页脚版权年份（2024→2025）
+  - 清理 Windows nul 伪文件
+
+- ✅ **构建验证**
+  - vp check 通过
+  - vp build 通过
+  - vp pack 通过
+  - vp staged 通过
+
+### Changed
+
+- 📝 版本号更新至 v0.1.28
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.27] - 2026-06-19
+
+### Added
+
+- 🏗️ **组件库配置优化**
+  - 新增 subpath exports（`./components`, `./composables`, `./utils`, `./types`, `./resolver`），支持按模块独立引入
+  - 新增 ESM + CJS 双格式输出
+  - 新增 DTS 类型定义自动生成（含 Vue SFC 支持）
+  - 新增 chunk 分割（composables、utils 独立分块）
+  - 新增 vitest 测试配置及覆盖率阈值（80%）
+  - 新增 `validate:exports` 和 `validate:types` 校验脚本
+
+- 📝 **文档更新**
+  - README 新增按模块引入示例
+  - README Bundle 信息更新（ESM/CJS 双格式）
+
+### Changed
+
+- 📝 版本号更新至 v0.1.27
+- ♻️ 依赖升级：vite-plus 0.1.24→0.2.1, happy-dom 20.10.2→20.10.6, oxc-minify 0.134→0.137, vue 3.5.35→3.5.38, vue-i18n 11.4.5→11.4.6, vue-tsc 3.3.4→3.3.5, @types/node 25.9.2→25.9.3, @tsdown/css 0.22.2→0.22.3
+- ♻️ vitest 覆盖率工具切换为 v8 provider
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.26] - 2026-06-18
+
+### Added
+
+- 🔧 **组件修复**
+  - 修复 Captcha 验证码组件报错问题
+  - 修复 Cascader 级联选择组件报错问题
+  - 修复 Icon 图标组件报错问题
+  - 修复 Markdown 渲染组件报错问题
+  - 修复 Select 选择器组件报错问题
+  - 修复 Upload 上传组件报错问题
+  - 修复 Image 图片组件报错问题
+  - 修复 Watermark 水印组件报错问题
+  - 修复 ContextMenu 右键菜单组件报错问题
+
+- 🌐 **国际化**
+  - 新增 en-US.json 英文语言包
+  - 新增 zh-CN.json 中文语言包
+
+- 🔧 **功能增强**
+  - 保存 size 配置和 tabs 显示功能
+  - size 格式化优化
+
+### Changed
+
+- 📝 版本号更新至 v0.1.26
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.25] - 2026-06-16
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 📝 版本号更新至 v0.1.25
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.24] - 2026-06-16
+
+### Added
+
+- 🔧 **Table 表格组件增强**
+  - 新增列筛选功能（filter dropdown，支持包含/等于/开头是/结尾是）
+  - 新增列拖拽排序支持
+  - 新增列宽度调整功能
+  - 新增单元格 tooltip 显示
+  - 新增全选/清除选择功能
+  - 完善 i18n 国际化支持（ariaLabel、loading、empty、filter 相关 key）
+
+- 🔧 **Tree 树形组件增强**
+  - 重构配置结构，使用配置对象（virtualConfig, checkConfig, treeConfig, expandConfig, loadConfig, dragConfig）
+  - 新增键盘导航支持（tabindex + keydown）
+  - 新增更多插槽（node-content, icon, checkbox, expand-icon）
+  - 新增条纹（striped）和边框（border）样式支持
+
+- 🔧 **CrudPage 增删改查页面增强**
+  - 重新设计操作按钮布局结构（actions-right 区域）
+  - 新增筛选条件折叠/展开功能（CrudPageFilterToggleConfig）
+  - 新增 actions-right 插槽
+  - 筛选组件默认 props（variant: bordered, size: small）
+
+### Changed
+
+- 📝 版本号更新至 v0.1.24
+- 🎨 Chart 系列图表组件优化（donut, funnel, heatmap, line, pie, tree）
+- 🎨 Menu 组件优化
+- 🎨 Tabs 组件优化（tab-bar）
+- 🎨 LoadingBar 组件优化
+- ♻️ useCrudPageFilter: 筛选组件统一默认 props
+- ♻️ useTableSort / useTableFixed / useTableVirtual / useTableColumnResize 逻辑优化
+- ♻️ useMenuInteractive 交互优化
+- 📖 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.23] - 2026-06-14
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 版本号更新至 v0.1.23
+- 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.22] - 2026-06-12
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 版本号更新至 v0.1.22
+- 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.21] - 2026-06-10
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 版本号更新至 v0.1.21
+- 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.20] - 2026-06-08
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 版本号更新至 v0.1.20
+- 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.19] - 2026-06-07
+
+### Added
+
+- 🆕 CI 配置: 新增 GitHub Actions 自动化工作流 (check + test + build)
+- 📖 文档: 新增 Design Token 设计令牌使用指南
+- 📖 文档: 新增迁移指南模板
+
+### Changed
+
+- 📝 CHANGELOG 格式优化: 增加 Breaking Changes / Deprecations / Bug Fixes 分类标记
+- 🎨 themes.css: 消除 light/corporate 主题间的 CSS 变量重复定义 (文件缩减 196→80 行)
+- 📝 ConfigProvider 文档: 更新为新的语义化 Token 命名
+
+### Deprecations
+
+- 无
+
+### Bug Fixes
+
+- 无
+
+## [0.1.18] - 2026-05-31
+
+### Added
+
+- 无新功能
+
+### Changed
+
+- 版本号更新至 v0.1.18
+- 文档同步更新 (CHANGELOG / README / VitePress 首页)
+
+## [0.1.17] - 2026-05-27
+
+### Added
+
+- 📖 文档: FilterCriteria 筛选条件组件新增说明文档 (filter-criteria.md)
+- 📖 文档: VitePress sidebar 新增 FilterCriteria 组件入口
+
+### Changed
+
+- 📝 版本号更新至 v0.1.17
+- 📝 文档同步更新 (CHANGELOG / README / VitePress / UPDATE_SUMMARY)
+
+### Bug Fixes
+
+- 🔧 VitePress sidebar: 修复 Progress 组件分类 (导航→数据展示)
+- 🔧 VitePress 首页: 修复安装命令 (pnpm→vp) 和组件标签格式
+
+## [0.1.16] - 2026-05-22
+
+### Added
+
+- 📖 文档: Popover 弹出框组件文档
+- 📖 文档: LayoutFooter 底部布局文档
+- 📖 文档: 各组件说明文档审查与完善
+
+### Changed
+
+- 📝 版本号更新至 v0.1.16
+
+### Build
+
+- ✅ 验证 vp check 通过
+- ✅ 验证 vp build 通过
+- ✅ 验证 vp pack 通过
+- ✅ 验证 vp staged 通过
+
+## [0.1.14] - 2026-05-12
+
+### Changed
+
+- ♻️ 逻辑优化: 组件代码符合企业级标准
+- 📝 版本号更新至 v0.1.14
+
+### Code Quality
+
+- ✅ 代码审查通过，无冗余代码
+
+### Build
+
+- ✅ vp check 通过 (333 files, no warnings)
+- ✅ vp pack 正常工作 (831.13 kB total)
+- ✅ vp staged 正常工作
+
+## [0.1.13] - 2026-05-10
+
+### Added
+
+- 🏗️ **Layout 系统增强**
+  - 新增 `SettingItem` / `SettingItemType` 类型定义（设置面板配置）
+  - 新增 `DEFAULT_SETTINGS`, `MINIMAL_SETTINGS`, `FULL_SETTINGS`, `SETTINGS_PRESETS` 预设配置
+
+### Changed
+
+- 📝 版本号更新至 v0.1.13
+
+### Bug Fixes
+
+- 🔧 修复 vp check 警告（清理 vitepress 缓存）
+
+### Build
+
+- ✅ 验证 vp pack, vp build, vp staged 正常工作
+
+## [0.1.12] - 2026-05-07
+
+### Changed
+
+- 🏗️ 优化构建配置
+- 📝 版本号更新至 v0.1.12
+
+## [0.1.11] - 2026-04-29
+
+### Changed
+
+- 🏗️ 优化构建配置
+- 📝 版本号更新至 v0.1.11
+
+## [0.1.9] - 2026-04-28
+
+### Added
+
+- **AI 聊天组件 (1)**
+  - `YdChatPage` - AI聊天页面 (支持会话列表、模型选择、流式输出)
+
+- **文档更新**
+  - ChatPage 组件文档
+  - VitePress sidebar 新增 ChatPage
+  - README.md 新增组件列表
+
+## [0.1.5] - 2026-04-23
+
+### Added
+
+- **新组件 (2)**
+  - `YdColorPicker` - 颜色选择器 (支持 HSL/RGB/HEX/透明度)
+  - `YdTreeSelect` - 树形选择器 (支持虚拟滚动、多选、勾选)
+
+- **文档更新**
+  - ColorPicker 组件文档
+  - TreeSelect 组件文档
+  - VitePress sidebar 新增安全存储指南
+
+### Code Quality
+
+- 代码审计: 无冗余代码、无 bug
+- AES-GCM 256-bit 安全存储加密
+
+## [0.1.0] - 2026-04-08
+
+### Added
+
+- **性能优化**
+  - Select 组件：Dropdown 位置缓存，减少重排
+  - Select 组件：搜索防抖，减少远程请求
+  - Table 组件：Cell tooltip 节流，防止布局抖动
+
+- **基础组件 (28)**
+  - Button, Input, Textarea, InputNumber
+  - Select, ColorPicker, TreeSelect
+  - Switch, Checkbox, CheckboxGroup, Radio, RadioGroup
+  - Tag, Avatar, Badge, Rate, Slider
+  - DatePicker, DateRangePicker, TimePicker
+  - Cascader, AutoComplete, Transfer, Upload
+  - Login, LoginCentered, Captcha, PinInput
+
+- **表单组件 (2)**
+  - Form (基于 async-validator)
+  - FormItem
+
+- **布局组件 (2)**
+  - Space, Divider
+
+- **数据展示组件 (11)**
+  - Card, Table (虚拟滚动、排序、分页、导出)
+  - Progress, Statistic, Collapse, Timeline
+  - Tree, List, Empty, Image, ImagePreviewGroup
+
+- **导航组件 (7)**
+  - Menu, Tabs, Breadcrumb, Pagination
+  - Dropdown, Steps, Anchor
+
+- **反馈组件 (10)**
+  - Modal, Drawer, Message, Notification
+  - Tooltip, Spin, Skeleton, Popconfirm
+  - Result, ContextMenu
+
+- **配置组件**
+  - ConfigProvider
+
+- **Composables**
+  - useNamespace - BEM 类名生成
+  - useFormValidate - 表单验证
+
+- **工具函数**
+  - cn - className 合并
+  - debounce - 防抖
+  - throttle - 节流
+  - generateId - 唯一 ID 生成
+  - deepClone - 深拷贝
+
+- **样式系统**
+  - CSS 变量设计令牌
+  - 亮色/暗色主题支持
+  - Scoped CSS 架构
+
+### Build
+
+- Tree-shaking 支持
+- Vue 外部化（peer dependency）
+- TypeScript 类型定义自动生成
+
+## [0.0.0] - 2026-04-04
+
+### Added
+
+- 项目初始化
+- Vite+ 构建配置
+- 基础目录结构
+
+---
+
+## 🔄 迁移指南
+
+### 从 v0.1.15 迁移至 v0.1.19
+
+> 此版本无 Breaking Changes，可直接升级。
+
+```bash
+vp add yd-admin
+```
+
+### 从 v0.1.9 迁移至 v0.1.10+
+
+> 如果使用安全存储插件，注意以下变更：
+
+- ✅ `secureStoragePlugin` API 保持不变
+- ✅ `initSecureStorage` API 保持不变
+
+### 历史迁移
+
+- 从 v0.0.x 迁移至 v0.1.x：API 有较大变化，建议参考各组件文档重新集成

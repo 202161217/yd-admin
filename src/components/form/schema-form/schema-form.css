@@ -1,0 +1,23 @@
+.yd-schema-form__row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.yd-schema-form__group {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  padding: var(--yd-spacing-md);
+  margin: 0;
+}
+
+.yd-schema-form__group-title {
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-semibold);
+  color: var(--yd-color-fg);
+  padding: 0 var(--yd-spacing-sm);
+}
+
+.yd-schema-form__group-desc {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+}

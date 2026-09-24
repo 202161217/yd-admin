@@ -1,0 +1,39 @@
+.yd-captcha {
+  display: inline-block;
+  cursor: pointer;
+  border-radius: var(--yd-radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--yd-color-border);
+  transition: border-color var(--yd-transition-fast);
+}
+.yd-captcha:hover {
+  border-color: var(--yd-color-primary-500);
+}
+.yd-captcha__canvas {
+  display: block;
+}
+.yd-captcha__image {
+  display: block;
+  object-fit: contain;
+}
+.yd-captcha__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--yd-color-muted);
+  color: var(--yd-color-muted-fg);
+  cursor: default;
+  user-select: none;
+}
+.yd-captcha__placeholder-icon {
+  width: 20px;
+  height: 20px;
+  opacity: 0.5;
+}
+.yd-captcha__placeholder-text {
+  font-size: var(--yd-font-size-xs);
+  line-height: 1;
+  opacity: 0.6;
+}

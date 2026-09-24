@@ -1,0 +1,232 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Nodes — scoped to FlowNode component
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__node-shape {
+  stroke-width: 1.5;
+  transition: all 0.2s ease;
+}
+
+.yd-flow-chart__node-text {
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  font-family: var(--yd-font-sans, sans-serif);
+  fill: var(--yd-flow-chart-text-primary);
+  pointer-events: none;
+}
+
+.yd-flow-chart--editable .yd-flow-chart__node {
+  cursor: pointer;
+}
+
+.yd-flow-chart--editable .yd-flow-chart__node:hover .yd-flow-chart__node-shape {
+  stroke: var(--yd-flow-chart-primary);
+  stroke-width: 2;
+}
+
+.yd-flow-chart__node--selected .yd-flow-chart__node-shape {
+  stroke: var(--yd-flow-chart-primary);
+  stroke-width: 2;
+}
+
+.yd-flow-chart__node--selected {
+  outline: none;
+}
+
+.yd-flow-chart__node--selected::after {
+  content: "";
+  pointer-events: none;
+}
+
+/* Connection target highlight — 干净外框，去光晕/脉冲（克制动画） */
+.yd-flow-chart__node--connection-target .yd-flow-chart__node-shape {
+  stroke: var(--yd-flow-chart-primary);
+  stroke-width: 2.5;
+}
+
+/* Search match highlight */
+.yd-flow-chart__node--search-match .yd-flow-chart__node-shape {
+  stroke: var(--yd-color-warning-600);
+  stroke-width: 2;
+}
+
+/* Active search match (current result) — 去脉冲，用危险信号色 */
+.yd-flow-chart__node--search-active .yd-flow-chart__node-shape {
+  stroke: var(--yd-color-danger-500);
+  stroke-width: 2.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-flow-chart__node-shape {
+    transition: none;
+  }
+}
+
+@supports (content-visibility: auto) {
+  .yd-flow-chart__node {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+  }
+}
+
+/* Connection port indicators */
+.yd-flow-chart__node-ports {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.yd-flow-chart--editable .yd-flow-chart__node:hover .yd-flow-chart__node-ports {
+  opacity: 1;
+}
+
+.yd-flow-chart__port {
+  pointer-events: all;
+  cursor: crosshair;
+  transition: all 0.15s ease;
+}
+
+.yd-flow-chart__port:hover {
+  r: 7;
+  fill: var(--yd-flow-chart-primary-light, #e8f3ff);
+  stroke-width: 2;
+}
+
+/* Node resize handles */
+.yd-flow-chart__node-resize-handles {
+  pointer-events: all;
+}
+
+.yd-flow-chart__resize-handle {
+  fill: var(--yd-flow-chart-bg, #fff);
+  stroke: var(--yd-flow-chart-primary, #3b82f6);
+  stroke-width: 1.5;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.yd-flow-chart__node--selected .yd-flow-chart__resize-handle {
+  opacity: 1;
+}
+
+.yd-flow-chart__resize-handle:hover {
+  fill: var(--yd-flow-chart-primary-light, #e8f3ff);
+  stroke-width: 2;
+}
+
+.yd-flow-chart__resize-handle--nw {
+  cursor: nwse-resize;
+}
+.yd-flow-chart__resize-handle--ne {
+  cursor: nesw-resize;
+}
+.yd-flow-chart__resize-handle--sw {
+  cursor: nesw-resize;
+}
+.yd-flow-chart__resize-handle--se {
+  cursor: nwse-resize;
+}
+
+/* Gateway symbol */
+.yd-flow-chart__gateway-symbol {
+  pointer-events: none;
+}
+
+/* Rotation handle */
+.yd-flow-chart__rotation-handle-line {
+  stroke: var(--yd-flow-chart-primary, #3b82f6);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+.yd-flow-chart__rotation-handle {
+  fill: var(--yd-flow-chart-bg, #fff);
+  stroke: var(--yd-flow-chart-primary, #3b82f6);
+  stroke-width: 1.5;
+  cursor: grab;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    fill 0.15s;
+}
+
+.yd-flow-chart__node--selected .yd-flow-chart__rotation-handle-line,
+.yd-flow-chart__node--selected .yd-flow-chart__rotation-handle {
+  opacity: 1;
+}
+
+.yd-flow-chart__rotation-handle:hover {
+  fill: var(--yd-flow-chart-primary-light, #e8f3ff);
+  stroke-width: 2;
+}
+
+.yd-flow-chart__rotation-handle:active {
+  cursor: grabbing;
+}
+
+/* ─── Validation Indicators ──────────────────────────────────────── */
+
+.yd-flow-chart__node--validation-error .yd-flow-chart__node-shape {
+  stroke: var(--yd-color-danger-500, #f53f3f) !important;
+  stroke-width: 2 !important;
+}
+
+.yd-flow-chart__node--validation-warning .yd-flow-chart__node-shape {
+  stroke: var(--yd-color-warning-500, #ff7d00) !important;
+  stroke-width: 2 !important;
+}
+
+.yd-flow-chart__node-validation-indicator {
+  pointer-events: none;
+}
+
+/* ─── HTML Node ──────────────────────────────────────────────── */
+
+.yd-flow-chart__node-html {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.yd-flow-chart__node-html-content {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  font-family: var(
+    --yd-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif
+  );
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  color: var(--yd-flow-chart-text, #1f2329);
+  line-height: 1.5;
+  overflow: auto;
+}
+
+.yd-flow-chart__node-html-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+.yd-flow-chart__node-html-content table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+}
+
+.yd-flow-chart__node-html-content th,
+.yd-flow-chart__node-html-content td {
+  border: 1px solid var(--yd-flow-chart-border, #dee0e3);
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.yd-flow-chart__node-html-content th {
+  background: var(--yd-flow-chart-bg-secondary, #f5f6f7);
+  font-weight: 600;
+}

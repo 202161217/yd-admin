@@ -1,0 +1,171 @@
+/* YdCopilot — 展开面板在两个 variant 下共用 __drawer 元素：
+   panel   = 右侧全高抽屉（默认，与改前一致）
+   popover = 右下角悬浮卡片，锚定在触发球上方
+   宽度经内联 CSS 变量 --yd-copilot-width 传入，便于移动端断点覆盖。 */
+
+.yd-copilot {
+  position: relative;
+}
+
+.yd-copilot__trigger {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1000;
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  background: var(--yd-ai-gradient);
+  box-shadow: var(--yd-ai-float-glow);
+  transition: transform var(--yd-motion-duration-standard) var(--yd-motion-easing-standard);
+  animation: yd-copilot-breathe var(--yd-ai-breathing-duration) ease-in-out infinite;
+}
+
+.yd-copilot__trigger:hover {
+  transform: translateY(-2px) scale(1.05);
+}
+
+.yd-copilot__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+
+.yd-copilot__drawer {
+  display: flex;
+  flex-direction: column;
+  width: var(--yd-copilot-width, 420px);
+  max-width: 100vw;
+  background: var(--yd-color-bg-elevated);
+}
+
+/* ── panel：右侧全高抽屉 ─────────────────────────────────────────── */
+.yd-copilot--panel .yd-copilot__overlay {
+  background: var(--yd-overlay-bg);
+  backdrop-filter: blur(4px);
+}
+
+.yd-copilot--panel .yd-copilot__drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  box-shadow: -20px 0 50px rgba(15, 23, 42, 0.18);
+  animation: yd-copilot-slide var(--yd-motion-duration-standard) var(--yd-motion-easing-standard);
+}
+
+/* ── popover：右下角悬浮卡片（不铺遮罩底色，仅借它捕获外部点击） ──── */
+.yd-copilot--popover .yd-copilot__overlay {
+  background: transparent;
+}
+
+.yd-copilot--popover .yd-copilot__drawer {
+  position: absolute;
+  /* 触发球：24px 外边距 + 52px 直径 + 16px 间隙 = 92px */
+  right: 24px;
+  bottom: 92px;
+  max-height: calc(100vh - 116px);
+  border: 1px solid var(--yd-ai-border);
+  border-radius: var(--yd-ai-radius-lg);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  transform-origin: bottom right;
+  animation: yd-copilot-pop var(--yd-motion-duration-standard) var(--yd-motion-easing-emphasis);
+}
+
+.yd-copilot__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  font-weight: 600;
+  color: var(--yd-color-text, #1f2937);
+}
+
+.yd-copilot__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--yd-color-text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.yd-copilot__close:hover {
+  background: var(--yd-color-bg-overlay);
+  color: var(--yd-color-primary);
+}
+
+.yd-copilot__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 内置组合里 YdChatPage 自带滚动容器，避免双层滚动条 */
+.yd-copilot--builtin .yd-copilot__body {
+  overflow: hidden;
+}
+
+@keyframes yd-copilot-breathe {
+  0%,
+  100% {
+    box-shadow: var(--yd-ai-float-glow);
+  }
+  50% {
+    box-shadow: var(--yd-ai-float-glow-strong);
+  }
+}
+
+@keyframes yd-copilot-slide {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes yd-copilot-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 移动端：抽屉/卡片一律全宽 */
+@media (max-width: 768px) {
+  .yd-copilot--panel .yd-copilot__drawer {
+    width: 100vw;
+  }
+
+  .yd-copilot--popover .yd-copilot__drawer {
+    right: 12px;
+    left: 12px;
+    bottom: 88px;
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-copilot__trigger,
+  .yd-copilot__drawer {
+    animation: none;
+  }
+}

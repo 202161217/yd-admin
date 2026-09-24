@@ -1,0 +1,88 @@
+.yd-input-number {
+  display: inline-flex;
+}
+.yd-input-number__controls {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  overflow: hidden;
+  transition: all var(--yd-transition-base);
+}
+.yd-input-number__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  border: none;
+  background: var(--yd-color-muted);
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  transition: all var(--yd-transition-fast);
+}
+.yd-input-number__btn:hover:not(:disabled) {
+  background: var(--yd-color-primary-50);
+  color: var(--yd-color-primary-600);
+}
+.yd-input-number__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.yd-input-number__input {
+  width: 60px;
+  border: none;
+  outline: none;
+  text-align: center;
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-base);
+  color: var(--yd-color-fg);
+  background: var(--yd-color-bg);
+}
+.yd-input-number__input:disabled {
+  background: var(--yd-color-muted);
+  cursor: not-allowed;
+}
+.yd-input-number__prefix,
+.yd-input-number__suffix {
+  display: flex;
+  align-items: center;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+  white-space: nowrap;
+}
+.yd-input-number__prefix {
+  margin-right: var(--yd-spacing-xs);
+}
+.yd-input-number__suffix {
+  margin-left: var(--yd-spacing-xs);
+}
+.yd-input-number--mini .yd-input-number__input {
+  width: 48px;
+  font-size: var(--yd-font-size-xs);
+}
+.yd-input-number--mini .yd-input-number__btn {
+  width: 22px;
+}
+.yd-input-number--small .yd-input-number__input {
+  width: 50px;
+  font-size: var(--yd-font-size-sm);
+}
+.yd-input-number--small .yd-input-number__btn {
+  width: 24px;
+}
+.yd-input-number--medium .yd-input-number__input {
+  width: 60px;
+  font-size: var(--yd-font-size-base);
+}
+.yd-input-number--large .yd-input-number__input {
+  width: 80px;
+  font-size: var(--yd-font-size-lg);
+}
+.yd-input-number--large .yd-input-number__btn {
+  width: 32px;
+}
+.yd-input-number--disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}

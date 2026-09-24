@@ -1,0 +1,78 @@
+import { computed, type Ref } from "vue";
+import { flattenTree } from "../utils/tree-utils";
+
+export interface TreeNode {
+  key: string;
+  title: string;
+  children?: TreeNode[];
+  disabled?: boolean;
+  isLeaf?: boolean;
+  level?: number;
+}
+
+export interface FlatNode extends TreeNode {
+  level: number;
+}
+
+export function useTreeData(
+  treeData: Ref<TreeNode[]>,
+  expandedKeys: Ref<string[]>,
+  searchText: Ref<string>,
+  filterable: Ref<boolean>,
+) {
+  const flatNodes = computed(() => flattenTree(treeData.value, new Set(expandedKeys.value)));
+
+  function filterNodes(nodes: TreeNode[], query: string): TreeNode[] {
+    const result: TreeNode[] = [];
+    for (const node of nodes) {
+      const titleMatch = node.title.toLowerCase().includes(query);
+      const children = node.children ? filterNodes(node.children, query) : [];
+      if (titleMatch || children.length > 0) {
+        result.push({
+          ...node,
+          children: children.length > 0 ? children : node.children,
+        });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Collect all ancestor keys from a filtered tree so that flattenTree
+   * expands every parent that contains a matching descendant.
+   */
+  function collectAncestorKeys(nodes: TreeNode[]): Set<string> {
+    const keys = new Set<string>();
+    function walk(nodeList: TreeNode[]) {
+      for (const node of nodeList) {
+        // If this node has children in the filtered result, it must be expanded
+        if (node.children && node.children.length > 0) {
+          keys.add(node.key);
+          walk(node.children);
+        }
+      }
+    }
+    walk(nodes);
+    return keys;
+  }
+
+  const filteredNodes = computed(() => {
+    if (!filterable.value || !searchText.value) return flatNodes.value;
+    const query = searchText.value.toLowerCase();
+    const filtered = filterNodes(treeData.value, query);
+    // Merge user-expanded keys with ancestor keys from filtered results
+    // so that all matching nodes are visible in the flat list
+    const searchExpandedKeys = new Set([...expandedKeys.value, ...collectAncestorKeys(filtered)]);
+    return flattenTree(filtered, searchExpandedKeys);
+  });
+
+  function hasChildren(node: TreeNode): boolean {
+    return !!(node.children && node.children.length > 0) && node.isLeaf !== true;
+  }
+
+  return {
+    flatNodes,
+    filteredNodes,
+    hasChildren,
+  };
+}

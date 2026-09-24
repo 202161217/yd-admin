@@ -1,0 +1,52 @@
+/**
+ * overlay-shared.css
+ *
+ * Modal 和 Drawer 共享的样式片段。
+ * 在两个组件中通过非 scoped <style> 块导入。
+ *
+ * 提取规则：
+ * - 关闭按钮（14 行）：100% 一致
+ * - 标题（4 行）：100% 一致
+ * - body（3 行）：modal 多一个 min-height:0，对 drawer 无害（防止 flex 溢出）
+ * - header/footer 因 padding/布局有差异，各自保留在 scoped 中
+ */
+
+/* ===== Shared Close Button ===== */
+.yd-modal__close,
+.yd-drawer__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  border-radius: var(--yd-radius-sm);
+  transition: all var(--yd-transition-fast);
+}
+
+.yd-modal__close:hover,
+.yd-drawer__close:hover {
+  background: var(--yd-color-muted);
+  color: var(--yd-color-fg);
+}
+
+/* ===== Shared Title ===== */
+.yd-modal__title,
+.yd-drawer__title {
+  font-size: var(--yd-font-size-base);
+  font-weight: var(--yd-font-weight-semibold);
+  color: var(--yd-color-fg);
+  margin: 0;
+}
+
+/* ===== Shared Body ===== */
+.yd-modal__body,
+.yd-drawer__body {
+  padding: var(--yd-spacing-xl);
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}

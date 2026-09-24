@@ -1,0 +1,213 @@
+<template>
+  <div :class="classes">
+    <!-- Trigger -->
+    <button
+      v-if="collapsible && !isExpanded"
+      type="button"
+      :class="ns.e('trigger')"
+      aria-expanded="false"
+      :aria-controls="contentId"
+      @click="expand"
+    >
+      <YdIcon
+        :name="streaming ? 'loader' : 'lightbulb'"
+        :size="16"
+        :class="ns.e('icon')"
+        aria-hidden="true"
+      />
+      <span :class="ns.e('trigger-text')">{{ displayTriggerText }}</span>
+      <span :class="ns.e('trigger-badge')">{{ displayLabel }}</span>
+      <span v-if="duration" :class="ns.e('duration')">{{ formatDuration(duration) }}</span>
+    </button>
+
+    <!-- Content -->
+    <Transition name="yd-expand">
+      <div v-if="!collapsible || isExpanded" :class="ns.e('content')" :id="contentId">
+        <div class="yd-expand-inner">
+          <!-- Header -->
+          <button
+            v-if="collapsible"
+            type="button"
+            :class="ns.e('header')"
+            aria-expanded="true"
+            :aria-controls="contentId"
+            @click="collapse"
+          >
+            <YdIcon
+              :name="streaming ? 'loader' : 'lightbulb'"
+              :size="16"
+              :class="ns.e('icon')"
+              aria-hidden="true"
+            />
+            <span :class="ns.e('label')">{{ displayLabel }}</span>
+            <span v-if="duration" :class="ns.e('duration')">{{ formatDuration(duration) }}</span>
+            <YdIcon name="chevronUp" :size="14" :class="ns.e('collapse-icon')" aria-hidden="true" />
+          </button>
+
+          <!-- Non-collapsible duration -->
+          <div v-if="!collapsible && duration" :class="ns.e('inline-duration')">
+            {{ formatDuration(duration) }}
+          </div>
+
+          <!-- Streaming indicator -->
+          <div v-if="streaming" :class="ns.e('streaming-indicator')" aria-hidden="true">
+            <span :class="ns.e('streaming-dot')"></span>
+            <span :class="ns.e('streaming-dot')"></span>
+            <span :class="ns.e('streaming-dot')"></span>
+          </div>
+
+          <!-- Reasoning text -->
+          <div :class="textClasses">
+            <slot v-if="hasSlot">{{ content }}</slot>
+            <YdStreamingMarkdown
+              v-else-if="streaming"
+              :content="content"
+              :streaming="true"
+              :final="false"
+            />
+            <YdMarkdown v-else :model-value="content" :editable="false" :show-toolbar="false" />
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./reasoning.css";
+import { ref, computed, watch, useSlots } from "vue";
+import { cn, generateId } from "../../../utils";
+import { useConfig } from "../../../composables/use-config";
+import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
+import YdIcon from "../icon/icon.vue";
+import YdMarkdown from "../markdown/markdown.vue";
+import YdStreamingMarkdown from "../streaming-markdown/streaming-markdown.vue";
+import type { ComponentSize } from "../../../types";
+
+defineOptions({
+  name: "YdReasoning",
+});
+
+interface Props {
+  /** 是否可折叠 */
+  collapsible?: boolean;
+  /** 标签 */
+  label?: string;
+  /** 折叠时显示的提示文本 */
+  triggerText?: string;
+  /** 尺寸 */
+  size?: ComponentSize;
+  /** 推理内容（也可通过 slot 传入） */
+  content?: string;
+  /** 是否正在流式输出 */
+  streaming?: boolean;
+  /** 推理耗时（毫秒） */
+  duration?: number;
+  /** 外部控制的展开状态（v-model:expanded） */
+  expanded?: boolean;
+}
+
+const { t } = useI18nSafe();
+
+const props = withDefaults(defineProps<Props>(), {
+  collapsible: true,
+  label: "",
+  triggerText: "",
+  content: "",
+  streaming: false,
+  duration: 0,
+  expanded: undefined,
+});
+
+const emit = defineEmits<{
+  /** 展开时触发 */
+  expand: [];
+  /** 折叠时触发 */
+  collapse: [];
+  /** v-model 更新 */
+  "update:expanded": [value: boolean];
+}>();
+
+const ns = useNamespace("yd-reasoning");
+const { size: configSize } = useConfig();
+const slots = useSlots();
+const isExpanded = ref(false);
+const contentId = generateId("yd-reasoning");
+
+const hasSlot = computed(() => Boolean(slots.default));
+
+const displayLabel = computed(() => props.label || t("reasoning.label"));
+const displayTriggerText = computed(() => props.triggerText || t("reasoning.triggerText"));
+
+const resolvedSize = computed(() => props.size ?? configSize.value);
+
+const classes = computed(() =>
+  cn(
+    "yd-reasoning",
+    `yd-reasoning--${resolvedSize.value}`,
+    props.streaming && "yd-reasoning--streaming",
+    isExpanded.value && "yd-reasoning--expanded",
+  ),
+);
+
+const textClasses = computed(() =>
+  cn("yd-reasoning__text", !hasSlot.value && "yd-reasoning__text--markdown"),
+);
+
+function expand() {
+  if (props.collapsible && !isExpanded.value) {
+    isExpanded.value = true;
+    emit("expand");
+  }
+}
+
+function collapse() {
+  if (props.collapsible && isExpanded.value) {
+    isExpanded.value = false;
+    emit("collapse");
+  }
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${ms}ms`;
+  }
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+// 同步外部 expanded 状态（v-model:expanded 受控）
+watch(
+  () => props.expanded,
+  (val) => {
+    if (typeof val === "boolean" && val !== isExpanded.value) {
+      isExpanded.value = val;
+    }
+  },
+);
+
+// 内部状态变化通知外部
+watch(isExpanded, (value) => {
+  emit("update:expanded", value);
+});
+
+// 流式输出时自动展开；结束且由流式自动展开时自动收起
+let autoOpened = false;
+
+watch(
+  () => props.streaming,
+  (isStreaming, wasStreaming) => {
+    if (isStreaming && !wasStreaming) {
+      if (props.collapsible && !isExpanded.value) {
+        expand();
+        autoOpened = true;
+      }
+    } else if (!isStreaming && wasStreaming) {
+      if (autoOpened && isExpanded.value && props.collapsible) {
+        collapse();
+      }
+      autoOpened = false;
+    }
+  },
+);
+</script>

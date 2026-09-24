@@ -1,0 +1,33 @@
+.yd-loading-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--yd-z-index-maximum);
+  pointer-events: none;
+}
+.yd-loading-bar__inner {
+  height: 100%;
+  transition: width var(--yd-loading-bar-duration) ease;
+  border-radius: 0 9999px 9999px 0;
+}
+.yd-loading-bar--mini {
+  height: 2px;
+}
+.yd-loading-bar--small {
+  height: 3px;
+}
+.yd-loading-bar--medium {
+  height: 4px;
+}
+.yd-loading-bar--large {
+  height: 5px;
+}
+.yd-loading-bar-enter-active,
+.yd-loading-bar-leave-active {
+  transition: opacity var(--yd-transition-fast);
+}
+.yd-loading-bar-enter-from,
+.yd-loading-bar-leave-to {
+  opacity: 0;
+}

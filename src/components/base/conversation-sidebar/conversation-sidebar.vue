@@ -1,0 +1,135 @@
+<template>
+  <div :class="classes" role="navigation" :aria-label="t('conversationSidebar.label')">
+    <!-- 新建会话 -->
+    <div v-if="showNewChat" :class="ns.e('header')">
+      <YdButton variant="primary" block @click="$emit('new-conversation')">
+        <YdIcon name="plus" :size="16" />
+        {{ newChatLabel || t("conversationSidebar.newChat") }}
+      </YdButton>
+    </div>
+
+    <!-- 会话列表 -->
+    <div :class="ns.e('list')" role="list">
+      <div
+        v-for="conv in conversations"
+        :key="conv.id"
+        :class="[ns.e('row'), conv.id === currentConversationId && ns.e('row--active')]"
+        role="listitem"
+      >
+        <button
+          type="button"
+          :class="ns.e('item')"
+          :aria-current="conv.id === currentConversationId ? 'page' : undefined"
+          @click="$emit('select', conv.id)"
+        >
+          <div :class="ns.e('icon')">
+            <slot name="icon" :conversation="conv">
+              <YdIcon name="message-circle" :size="18" />
+            </slot>
+          </div>
+          <div :class="ns.e('info')">
+            <slot name="title" :conversation="conv">
+              <div :class="ns.e('title')">{{ conv.title }}</div>
+            </slot>
+            <div v-if="showTimestamp && conv.updatedAt" :class="ns.e('time')">
+              {{ formatTime(conv.updatedAt) }}
+            </div>
+          </div>
+        </button>
+        <button
+          v-if="deletable"
+          type="button"
+          :class="ns.e('delete')"
+          :aria-label="t('conversationSidebar.delete', { title: conv.title })"
+          @click="$emit('delete', conv.id)"
+        >
+          <YdIcon name="trash" :size="14" />
+        </button>
+      </div>
+    </div>
+
+    <!-- 空状态 -->
+    <div v-if="!conversations.length" :class="ns.e('empty')">
+      <slot name="empty">
+        {{ t("conversationSidebar.empty") }}
+      </slot>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./conversation-sidebar.css";
+import { computed } from "vue";
+import { cn } from "../../../utils";
+import { useConfig } from "../../../composables/use-config";
+import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
+import YdButton from "../button/button.vue";
+import YdIcon from "../icon/icon.vue";
+import type { ComponentSize } from "../../../types";
+
+defineOptions({
+  name: "YdConversationSidebar",
+});
+
+export interface ConversationSidebarItem {
+  id: string;
+  title: string;
+  updatedAt?: number | string | Date;
+  [key: string]: unknown;
+}
+
+interface Props {
+  /** 会话列表 */
+  conversations?: ConversationSidebarItem[];
+  /** 当前选中会话 id */
+  currentConversationId?: string;
+  /** 是否显示新建会话按钮 */
+  showNewChat?: boolean;
+  /** 新建会话按钮文案 */
+  newChatLabel?: string;
+  /** 是否可删除 */
+  deletable?: boolean;
+  /** 是否显示时间戳 */
+  showTimestamp?: boolean;
+  /** 尺寸 */
+  size?: ComponentSize;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  conversations: () => [],
+  currentConversationId: "",
+  showNewChat: true,
+  newChatLabel: "",
+  deletable: true,
+  showTimestamp: false,
+  size: undefined,
+});
+
+defineEmits<{
+  (e: "select", id: string): void;
+  (e: "new-conversation"): void;
+  (e: "delete", id: string): void;
+}>();
+
+const ns = useNamespace("yd-conversation-sidebar");
+const { size: configSize } = useConfig();
+const { t } = useI18nSafe();
+
+const resolvedSize = computed(() => props.size ?? configSize.value);
+
+const classes = computed(() =>
+  cn("yd-conversation-sidebar", `yd-conversation-sidebar--${resolvedSize.value}`),
+);
+
+function formatTime(value: number | string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = Date.now();
+  const diff = now - date.getTime();
+  if (diff < 60000) return t("conversationSidebar.justNow");
+  if (diff < 3600000) return t("conversationSidebar.minutesAgo", { n: Math.floor(diff / 60000) });
+  if (diff < 86400000) return t("conversationSidebar.hoursAgo", { n: Math.floor(diff / 3600000) });
+  return date.toLocaleDateString();
+}
+</script>

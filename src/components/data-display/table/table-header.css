@@ -1,0 +1,7 @@
+input:where([class*="select-all-checkbox"]) {
+  accent-color: var(--yd-color-primary, #409eff);
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}

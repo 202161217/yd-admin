@@ -1,0 +1,77 @@
+.yd-input-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: 4px var(--yd-spacing-sm);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-bg);
+  cursor: text;
+  transition: border-color var(--yd-transition-fast);
+}
+
+.yd-input-tag--focused {
+  border-color: var(--yd-color-primary-500);
+}
+
+.yd-input-tag--disabled {
+  background: var(--yd-color-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.yd-input-tag__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--yd-spacing-sm);
+  background: var(--yd-color-muted);
+  color: var(--yd-color-fg);
+  border-radius: var(--yd-radius-sm);
+  font-size: var(--yd-font-size-xs);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-input-tag__tag-remove {
+  border: none;
+  background: transparent;
+  color: var(--yd-color-muted-fg);
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  line-height: 1;
+  padding: 0;
+}
+
+.yd-input-tag__tag-remove:hover {
+  color: var(--yd-color-error);
+}
+
+.yd-input-tag__input {
+  flex: 1 1 auto;
+  min-width: 60px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--yd-color-fg);
+  font-size: var(--yd-font-size-sm);
+  padding: 2px 0;
+}
+
+.yd-input-tag__clear {
+  margin-left: auto;
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+}
+
+.yd-input-tag__clear:hover {
+  color: var(--yd-color-fg);
+}
+
+.yd-input-tag--small .yd-input-tag__input,
+.yd-input-tag--small .yd-input-tag__tag {
+  font-size: var(--yd-font-size-xs);
+}

@@ -1,0 +1,126 @@
+/**
+ * Data Types / 数据类型
+ */
+
+import type { Alignment } from "./base";
+
+/** 树节点 */
+export interface TreeNode<T = unknown> {
+  /** 唯一键 */
+  key: string | number;
+  /** 显示标题 */
+  title: string;
+  /** 子节点 */
+  children?: TreeNode<T>[];
+  /** 数据 */
+  data?: T;
+  /** 是否禁用 */
+  disabled?: boolean;
+  /** 是否叶子 */
+  isLeaf?: boolean;
+  /** 是否加载中 */
+  loading?: boolean;
+  /** 展开 */
+  expanded?: boolean;
+  /** 选择 */
+  selected?: boolean;
+  /** 勾选 */
+  checked?: boolean;
+}
+
+/** 级联节点 */
+export interface CascaderNode<T = unknown> {
+  /** 值 */
+  value: string | number;
+  /** 标签 */
+  label: string;
+  /** 子节点 */
+  children?: CascaderNode<T>[];
+  /** 数据 */
+  data?: T;
+  /** 是否禁用 */
+  disabled?: boolean;
+  /** 是否叶子 */
+  isLeaf?: boolean;
+}
+
+/** 级联路径 */
+export type CascaderOption<T = unknown> = CascaderNode<T> | CascaderNode<T>[];
+
+/** 表格列（公共 API 类型，内部使用 Column from table/types.ts） */
+export interface TableColumn<T = Record<string, unknown>> {
+  /** 列键 */
+  key?: string;
+  /** 标题 */
+  title: string;
+  /** 宽度 */
+  width?: number | string;
+  /** 最小宽度 */
+  minWidth?: number | string;
+  /** 对齐 */
+  align?: Alignment;
+  /** 固定列 */
+  fixed?: "left" | "right";
+  /** 排序 */
+  sortable?: boolean;
+  /** 筛选 */
+  filterable?: boolean;
+  /** 自定义渲染 */
+  render?: (value: unknown, row: T, index: number) => unknown;
+  /** 插槽 */
+  slot?: string;
+}
+
+/** 表格行 */
+export interface TableRow<T = Record<string, unknown>> extends Record<string, unknown> {
+  /** 唯一键 */
+  __key?: string | number;
+  /** 展开 */
+  __expanded?: boolean;
+  /** 层级 */
+  __level?: number;
+  /** 子行 */
+  __children?: TableRow<T>[];
+  /** 虚拟索引 (内部使用) */
+  __virtualIndex?: number;
+}
+
+/** 分页参数 */
+export interface PaginationParams {
+  /** 当前页 */
+  page: number;
+  /** 每页条数 */
+  pageSize: number;
+}
+
+/** 分页结果 */
+export interface PaginationResult<T> {
+  /** 数据 */
+  list: T[];
+  /** 总数 */
+  total: number;
+  /** 当前页 */
+  page: number;
+  /** 每页条数 */
+  pageSize: number;
+}
+
+/** 分页配置 */
+export interface PaginationConfig extends PaginationParams {
+  /** 总数 */
+  total: number;
+  /** 快速跳转 */
+  showQuickJumper?: boolean;
+  /** 选择器 */
+  showSizeChanger?: boolean;
+  /** 页面大小选项 */
+  pageSizeOptions?: number[];
+  /** 渲染器 */
+  pageSizeRender?: (total: number, range: [number, number]) => string;
+}
+
+/** Empty 组件类型 */
+export type EmptyType = "default" | "search" | "network" | "none" | "success" | "warning" | "error";
+
+/** Empty 组件尺寸 */
+export type EmptySize = "small" | "medium" | "large";

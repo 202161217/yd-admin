@@ -1,0 +1,64 @@
+.yd-chart-heatmap {
+  position: relative;
+}
+
+.yd-chart-heatmap__cell {
+  cursor: pointer;
+  transition:
+    opacity 200ms ease,
+    stroke 150ms ease,
+    stroke-width 150ms ease;
+  animation: yd-chart-enter 0.4s ease-out both;
+  animation-delay: calc(var(--i) * 20ms);
+}
+
+.yd-chart-heatmap__cell--highlighted {
+  stroke: var(--yd-color-fg, #111827);
+  stroke-width: 2;
+}
+
+.yd-chart-heatmap__cell--dimmed {
+  opacity: 0.4 !important;
+}
+
+.yd-chart-heatmap__cell:hover {
+  stroke: var(--yd-color-fg, #111827);
+  stroke-width: 2;
+}
+
+@keyframes yd-chart-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.yd-chart-heatmap__tooltip {
+  position: absolute;
+  z-index: 10;
+  min-width: 120px;
+  padding: 8px 12px;
+  background: var(--yd-surface-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.yd-chart-heatmap__tooltip-title {
+  font-weight: 600;
+  color: var(--yd-color-fg, #111827);
+  margin-bottom: 4px;
+}
+
+.yd-chart-heatmap__tooltip-value {
+  color: var(--yd-color-fg-muted, #374151);
+  font-size: 14px;
+}

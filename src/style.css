@@ -1,0 +1,6 @@
+/**
+ * style.css - Library entry point for CSS
+ * Used by unplugin-vue-components resolver via "yd-admin/style.css"
+ * 在开发模式下，通过 alias 指向此文件
+ */
+@import "./styles/tokens.css";

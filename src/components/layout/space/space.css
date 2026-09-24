@@ -1,0 +1,24 @@
+.yd-space {
+  display: inline-flex;
+}
+.yd-space--horizontal {
+  flex-direction: row;
+}
+.yd-space--vertical {
+  flex-direction: column;
+}
+.yd-space--wrap {
+  flex-wrap: wrap;
+}
+.yd-space--align-start {
+  align-items: flex-start;
+}
+.yd-space--align-end {
+  align-items: flex-end;
+}
+.yd-space--align-center {
+  align-items: center;
+}
+.yd-space--align-baseline {
+  align-items: baseline;
+}

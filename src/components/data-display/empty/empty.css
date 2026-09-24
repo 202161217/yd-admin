@@ -1,0 +1,128 @@
+.yd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--yd-spacing-3xl);
+}
+.yd-empty--small {
+  padding: var(--yd-spacing-lg);
+}
+.yd-empty--medium {
+  padding: var(--yd-spacing-3xl);
+}
+.yd-empty--large {
+  padding: var(--yd-spacing-4xl);
+}
+
+/* 图标容器 */
+.yd-empty__icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.yd-empty--small .yd-empty__icon-wrapper {
+  margin-bottom: var(--yd-spacing-xs);
+}
+.yd-empty--medium .yd-empty__icon-wrapper {
+  margin-bottom: var(--yd-spacing-base);
+}
+.yd-empty--large .yd-empty__icon-wrapper {
+  margin-bottom: var(--yd-spacing-lg);
+}
+
+/* 图标圆形背景 */
+.yd-empty__icon-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--yd-color-neutral-50);
+  color: var(--yd-color-muted-fg);
+}
+.yd-empty--small .yd-empty__icon-circle {
+  width: 64px;
+  height: 64px;
+}
+.yd-empty--medium .yd-empty__icon-circle {
+  width: 96px;
+  height: 96px;
+}
+.yd-empty--large .yd-empty__icon-circle {
+  width: 128px;
+  height: 128px;
+}
+
+/* 自定义图片 */
+.yd-empty__image {
+  max-width: 100%;
+  height: auto;
+}
+.yd-empty--small .yd-empty__image {
+  max-height: 80px;
+}
+.yd-empty--medium .yd-empty__image {
+  max-height: 160px;
+}
+.yd-empty--large .yd-empty__image {
+  max-height: 240px;
+}
+
+/* 标题 */
+.yd-empty__title {
+  font-weight: 600;
+  color: var(--yd-color-fg);
+  text-align: center;
+  margin-bottom: var(--yd-spacing-xs);
+}
+.yd-empty--small .yd-empty__title {
+  font-size: var(--yd-font-size-sm);
+}
+.yd-empty--medium .yd-empty__title {
+  font-size: var(--yd-font-size-base);
+}
+.yd-empty--large .yd-empty__title {
+  font-size: var(--yd-font-size-lg);
+}
+
+/* 描述文本 */
+.yd-empty__description {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-muted-fg);
+  text-align: center;
+  line-height: 1.6;
+}
+.yd-empty--small .yd-empty__description {
+  font-size: var(--yd-font-size-xs);
+}
+.yd-empty--large .yd-empty__description {
+  font-size: var(--yd-font-size-base);
+}
+
+/* 操作按钮区 */
+.yd-empty__action {
+  margin-top: var(--yd-spacing-base);
+}
+
+/* 语义类型颜色 */
+.yd-empty--type-success .yd-empty__icon-circle {
+  background: var(--yd-color-success-50);
+  color: var(--yd-color-success);
+}
+.yd-empty--type-warning .yd-empty__icon-circle {
+  background: var(--yd-color-warning-50);
+  color: var(--yd-color-warning);
+}
+.yd-empty--type-error .yd-empty__icon-circle {
+  background: var(--yd-color-error-50);
+  color: var(--yd-color-error);
+}
+.yd-empty--type-success .yd-empty__description {
+  color: var(--yd-color-success-600);
+}
+.yd-empty--type-warning .yd-empty__description {
+  color: var(--yd-color-warning-600);
+}
+.yd-empty--type-error .yd-empty__description {
+  color: var(--yd-color-error-600);
+}

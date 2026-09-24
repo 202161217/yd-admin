@@ -1,0 +1,394 @@
+/* Unscoped styles are required because:
+   1. Tab sub-components (tab-bar, tab-content, tab-context-menu) share the same BEM namespace
+   2. BEM naming (.yd-tabs__*) reduces global conflict risk */
+/* ====== Root & Layout ====== */
+.yd-tabs {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.yd-tabs__header {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  /* 不设置 display: flex。让 nav 作为普通块级子元素，
+     宽度由其内容(white-space: nowrap)决定。
+     使用 overflow: hidden 仅用于裁剪溢出内容，
+     实际滚动通过 nav 的 transform: translateX() 实现。 */
+}
+
+/* 在 Header 布局中，让 tabs 填满 header 高度，active 指示器底部与 header 底部对齐。
+   注意：layout-header.vue 的 scoped CSS 无法穿透到子组件内部，
+   所以所有 height 传播规则必须在此 unscoped CSS 中定义。 */
+.yd-layout-header__tabs .yd-tabs {
+  height: 100%;
+}
+.yd-layout-header__tabs .yd-tabs__header {
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  padding-right: 24px;
+}
+.yd-layout-header__tabs .yd-tabs--line .yd-tabs__header {
+  border-bottom: none;
+}
+.yd-layout-header__tabs .yd-tabs__bar {
+  height: 100%;
+}
+.yd-layout-header__tabs .yd-tabs__nav {
+  height: 100%;
+  align-items: stretch;
+}
+.yd-layout-header__tabs .yd-tabs__tab {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.yd-tabs__nav {
+  display: flex;
+  white-space: nowrap;
+  position: relative;
+  flex-shrink: 0;
+  width: max-content;
+  will-change: transform;
+  /* 用 transform 平移实现平滑滚动，避免原生 scrollLeft 的 Chrome flex bug */
+  transition: transform 0.3s ease;
+}
+.yd-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-text-muted);
+  border-bottom: 2px solid transparent;
+  transition: all var(--yd-transition-fast);
+  user-select: none;
+  position: relative;
+  flex-shrink: 0;
+}
+.yd-tabs__tab:hover {
+  color: var(--yd-color-fg);
+}
+.yd-tabs__tab--active {
+  color: var(--yd-color-primary);
+  font-weight: 600;
+  border-bottom-color: var(--yd-color-primary);
+}
+.yd-tabs__tab--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.yd-tabs__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.yd-tabs__icon {
+  font-size: var(--yd-font-size-lg);
+}
+.yd-tabs__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 16px;
+  /* 收起时用负 margin 抵消 label 与 close 之间的 flex gap，
+     使未悬停时右侧只保留 padding，文字在 tab 内真正居中 */
+  margin-left: calc(var(--yd-spacing-xs) * -1);
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--yd-text-muted);
+  transition:
+    width var(--yd-transition-fast),
+    margin-left var(--yd-transition-fast),
+    opacity var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
+}
+/* hover / 键盘聚焦时图标平滑展开（width 0→16，margin 恢复，× 淡入），
+   不会在未悬停时留下右侧空当 */
+.yd-tabs__tab:hover .yd-tabs__close,
+.yd-tabs__close:focus-visible {
+  width: 16px;
+  margin-left: 0;
+  opacity: 1;
+}
+.yd-tabs__close:hover {
+  background: var(--yd-color-muted);
+  color: var(--yd-color-fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .yd-tabs__close {
+    transition: none;
+  }
+}
+.yd-tabs__content {
+  padding: var(--yd-spacing-base);
+}
+.yd-tabs__add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  align-self: center;
+  border: 1px dashed var(--yd-border-default);
+  border-radius: var(--yd-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  color: var(--yd-text-muted);
+  margin-left: var(--yd-spacing-xs);
+  margin-right: var(--yd-spacing-xs);
+  flex-shrink: 0;
+  transition: all var(--yd-transition-fast);
+}
+.yd-tabs__add:hover {
+  color: var(--yd-color-primary);
+  border-color: var(--yd-color-primary);
+}
+
+/* ====== line type ====== */
+.yd-tabs--line .yd-tabs__header {
+  border-bottom: 1px solid var(--yd-border-default);
+}
+
+/* ====== card type ====== */
+.yd-tabs--card .yd-tabs__header {
+  border-bottom: none;
+}
+.yd-tabs--card .yd-tabs__tab {
+  border-bottom: none;
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-sm) var(--yd-radius-sm) 0 0;
+}
+.yd-tabs--card .yd-tabs__tab--active {
+  background: var(--yd-color-bg);
+  border-bottom: none;
+  border-top: 2px solid var(--yd-color-primary);
+  border-radius: var(--yd-radius-sm) var(--yd-radius-sm) 0 0;
+  box-shadow:
+    0 -1px 0 var(--yd-color-bg),
+    0 0 0 1px var(--yd-border-default);
+  z-index: 1;
+}
+
+/* ====== segment type ====== */
+.yd-tabs--segment .yd-tabs__header {
+  border-bottom: none;
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-md);
+  padding: 2px;
+}
+.yd-tabs--segment .yd-tabs__nav {
+  gap: 2px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.yd-tabs--segment .yd-tabs__tab {
+  border-bottom: none;
+  border-radius: var(--yd-radius-sm);
+  flex: 1;
+  justify-content: center;
+  min-width: 60px;
+}
+.yd-tabs--segment .yd-tabs__tab--active {
+  background: var(--yd-color-bg);
+  border-radius: var(--yd-radius-sm);
+  box-shadow: var(--yd-shadow-sm);
+  color: var(--yd-color-primary-600);
+  font-weight: 600;
+}
+.yd-tabs--segment .yd-tabs__tab:hover:not(.yd-tabs__tab--active) {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* ====== border-card type ====== */
+.yd-tabs--border-card {
+  border: 1px solid var(--yd-border-default);
+  border-radius: var(--yd-radius-md);
+}
+.yd-tabs--border-card .yd-tabs__header {
+  border-bottom: 1px solid var(--yd-border-default);
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-md) var(--yd-radius-md) 0 0;
+}
+.yd-tabs--border-card .yd-tabs__tab {
+  border-bottom: none;
+  border-right: 1px solid var(--yd-border-default);
+}
+.yd-tabs--border-card .yd-tabs__tab:last-child {
+  border-right: none;
+}
+.yd-tabs--border-card .yd-tabs__tab--active {
+  background: var(--yd-color-bg);
+  border-bottom: none;
+  border-top: 2px solid var(--yd-color-primary);
+}
+
+/* ====== Tab Bar (flex row wrapping arrows + header) ====== */
+.yd-tabs__bar {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+}
+/* ====== Scroll Arrows ====== */
+.yd-tabs__arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  cursor: pointer;
+  color: var(--yd-text-muted);
+  background: var(--yd-color-bg);
+  border: 1px solid var(--yd-border-default);
+  border-radius: var(--yd-radius-sm);
+  box-shadow: var(--yd-shadow-sm);
+  z-index: 2;
+  transition: all var(--yd-transition-fast);
+}
+.yd-tabs__arrow:hover {
+  color: var(--yd-color-primary);
+  border-color: var(--yd-color-primary);
+  background: var(--yd-color-muted);
+  box-shadow: var(--yd-shadow-md);
+}
+.yd-tabs__arrow--left {
+  left: 4px;
+}
+.yd-tabs__arrow--right {
+  right: 4px;
+}
+/* ====== Context Menu ====== */
+.yd-tabs__context-menu {
+  min-width: 140px;
+  padding: var(--yd-spacing-xs);
+  background: var(--yd-surface-elevated);
+  border: 1px solid var(--yd-border-default);
+  border-radius: var(--yd-radius-md);
+  box-shadow: var(--yd-shadow-lg);
+}
+.yd-tabs__ctx-item {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  transition: background var(--yd-transition-fast);
+  border-radius: var(--yd-radius-sm);
+}
+.yd-tabs__ctx-item:hover {
+  background: var(--yd-color-muted);
+}
+
+/* ====== Tooltip ====== */
+.yd-tabs__tooltip {
+  position: fixed;
+  z-index: var(--yd-z-index-maximum);
+  min-width: 160px;
+  max-width: 280px;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  background: var(--yd-surface-elevated);
+  border: 1px solid var(--yd-border-default);
+  border-radius: var(--yd-radius-md);
+  box-shadow: var(--yd-shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--yd-transition-fast);
+}
+.yd-tabs__tooltip--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.yd-tabs__tooltip--dark {
+  background: #2a2a2e;
+  border-color: #3a3a3e;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.yd-tabs__tooltip-title {
+  font-weight: 600;
+  font-size: var(--yd-font-size-sm);
+  margin-bottom: 4px;
+}
+.yd-tabs__tooltip-desc {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-text-muted);
+  margin-bottom: 8px;
+}
+.yd-tabs__tooltip-actions {
+  display: flex;
+  gap: 8px;
+}
+.yd-tabs__tooltip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-primary);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--yd-radius-sm);
+  pointer-events: auto;
+}
+.yd-tabs__tooltip-action:hover {
+  background: var(--yd-color-muted);
+}
+
+/* ====== Drag States ====== */
+.yd-tabs__tab--dragging {
+  opacity: 0.5;
+}
+.yd-tabs__tab--placeholder {
+  position: relative;
+}
+.yd-tabs__tab--placeholder::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 60%;
+  background: var(--yd-color-primary-500);
+  border-radius: 2px;
+  animation: yd-tabs-placeholder-pulse 0.6s ease-in-out infinite;
+}
+.yd-tabs__tab--touch-dragging {
+  opacity: 0.8;
+  transform: scale(1.02);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+@keyframes yd-tabs-placeholder-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.yd-tabs__insert-indicator {
+  position: fixed;
+  pointer-events: none;
+  z-index: 100;
+  transition:
+    left var(--yd-transition-fast),
+    height var(--yd-transition-fast);
+}
+
+/* ====== Virtual Scroll ====== */
+.yd-tabs__virtual-spacer {
+  flex-shrink: 0;
+}

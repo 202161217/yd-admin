@@ -1,0 +1,133 @@
+.yd-voice-input {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  font-family: var(--yd-font-sans);
+}
+
+.yd-voice-input__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1px solid var(--yd-ai-border);
+  border-radius: 50%;
+  background: var(--yd-ai-surface-elevated);
+  color: var(--yd-ai-text-muted);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast) ease;
+}
+
+.yd-voice-input__btn:hover:not(:disabled) {
+  border-color: var(--yd-ai-border-focus);
+  color: var(--yd-ai-accent);
+  box-shadow: var(--yd-ai-glow-strong);
+}
+
+.yd-voice-input__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.yd-voice-input__btn:focus-visible {
+  outline: 2px solid var(--yd-ai-accent);
+  outline-offset: 2px;
+}
+
+.yd-voice-input__btn--recording {
+  background: var(--yd-ai-status-error);
+  border-color: var(--yd-ai-status-error);
+  color: var(--yd-ai-text-inverse);
+  animation: yd-voice-input-pulse var(--yd-duration-pulse) ease-in-out infinite;
+}
+
+@keyframes yd-voice-input-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--yd-ai-status-error-bg);
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--yd-ai-status-error-bg);
+  }
+}
+
+.yd-voice-input__timer {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--yd-ai-text);
+  min-width: 44px;
+}
+
+.yd-voice-input__wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+}
+
+.yd-voice-input__bar {
+  width: 3px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-status-running-bg);
+}
+
+.yd-voice-input__bar--active {
+  background: var(--yd-ai-gradient);
+  animation: yd-voice-input-bounce var(--yd-duration-pulse) ease-in-out infinite;
+}
+
+@keyframes yd-voice-input-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.5);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.yd-voice-input__cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--yd-ai-status-error-bg);
+  color: var(--yd-ai-status-error);
+  cursor: pointer;
+  transition: all var(--yd-motion-duration-fast) ease;
+}
+
+.yd-voice-input__cancel:hover {
+  background: var(--yd-ai-status-error);
+  color: var(--yd-ai-text-inverse);
+}
+
+.yd-voice-input__cancel:focus-visible {
+  outline: 2px solid var(--yd-ai-accent);
+  outline-offset: 2px;
+}
+
+/* Size variants */
+.yd-voice-input--small .yd-voice-input__btn {
+  width: 30px;
+  height: 30px;
+}
+
+.yd-voice-input--large .yd-voice-input__btn {
+  width: 42px;
+  height: 42px;
+}
+
+/* 尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-voice-input__btn--recording,
+  .yd-voice-input__bar--active {
+    animation: none;
+  }
+}

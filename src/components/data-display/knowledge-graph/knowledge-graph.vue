@@ -1,0 +1,994 @@
+<template>
+  <div ref="containerRef" :class="ns.b()" :style="containerStyle">
+    <!-- 空状态 -->
+    <div v-if="isEmpty" :class="ns.e('empty')">
+      <slot name="empty">
+        {{ emptyTextLocal }}
+      </slot>
+    </div>
+
+    <template v-else>
+      <svg
+        ref="svgRef"
+        :class="ns.e('canvas')"
+        @wheel="onWheel"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @click="onCanvasClick"
+        @touchstart="onTouchStart"
+        @touchmove.prevent="onTouchMove"
+        @touchend="onTouchEnd"
+        @touchcancel="onTouchEnd"
+      >
+        <defs>
+          <marker
+            :id="markerId"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M0,0 L10,5 L0,10 z" :fill="`var(--yd-knowledge-graph-relation-stroke)`" />
+          </marker>
+        </defs>
+        <g :transform="panTransform">
+          <g :class="ns.e('relations')">
+            <kg-relation-node
+              v-for="r in relationsForRender"
+              :key="r.id"
+              :id="r.id"
+              :source="r.source"
+              :target="r.target"
+              :color="r.color"
+              :dashed="r.dashed"
+              :label="r.label"
+              :highlighted="r.highlighted"
+              :dimmed="
+                !r.aggregated &&
+                searchActive &&
+                !(matchedIds.has(r.sourceId) || matchedIds.has(r.targetId))
+              "
+              :aggregated="r.aggregated"
+              :count="r.count"
+              :show-label="showLabels"
+              :marker-id="markerId"
+              @relation-click="onRelationClick"
+            />
+          </g>
+          <g :class="ns.e('entities')">
+            <kg-entity-node
+              v-for="item in renderedEntities"
+              :key="item.entity.id"
+              :id="item.entity.id"
+              :x="item.position.x"
+              :y="item.position.y"
+              :radius="item.radius"
+              :color="item.config.color!"
+              :shape="item.config.shape ?? 'circle'"
+              :label="item.entity.label"
+              :selected="selectedIds.has(item.entity.id)"
+              :focused="focusedId === item.entity.id"
+              :highlighted="highlightedIds.has(item.entity.id)"
+              :hovered="hoveredId === item.entity.id"
+              :loading="item.entity.loading"
+              :expandable="expandable"
+              :expandable-entity="item.entity.expandable"
+              :expanded="expandedIds.has(item.entity.id)"
+              :dimmed="searchActive && !matchedIds.has(item.entity.id)"
+              :show-label="showLabels"
+              @pointerdown.stop="(ev: PointerEvent) => onEntityPointerDown(item.entity.id, ev)"
+              @click="(ev: MouseEvent) => onEntityClick(item.entity, ev)"
+              @dblclick="(ev: MouseEvent) => onEntityDblclick(item.entity, ev)"
+              @hover="(v: boolean) => onEntityHover(item.entity.id, v)"
+              @toggle="() => onEntityToggle(item.entity)"
+            />
+          </g>
+        </g>
+        <!-- 拖拽圈选矩形（屏幕坐标，置于变换之外） -->
+        <rect
+          v-if="marqueeBox"
+          :class="ns.e('marquee')"
+          :x="marqueeBox.x"
+          :y="marqueeBox.y"
+          :width="marqueeBox.width"
+          :height="marqueeBox.height"
+        />
+      </svg>
+
+      <kg-toolbar
+        v-if="showToolbar"
+        :class="ns.e('overlay-toolbar')"
+        :active="pathPickMode"
+        @zoom-in="viewport.zoomIn()"
+        @zoom-out="viewport.zoomOut()"
+        @fit-view="fitView()"
+        @fit-selected="fitSelected()"
+        @find-path="onFindPathClick()"
+        @reset-zoom="viewport.resetZoom()"
+      />
+
+      <kg-legend
+        v-if="showLegend"
+        :class="ns.e('overlay-legend')"
+        :schema="data.schema"
+        :hidden-entity-types="hiddenEntityTypes"
+        :hidden-relation-types="hiddenRelationTypes"
+        @toggle-entity-type="toggleEntityType"
+        @toggle-relation-type="toggleRelationType"
+      />
+
+      <kg-minimap
+        v-if="showMinimap"
+        :class="ns.e('overlay-minimap')"
+        :entities="data.entities"
+        :positions="positions"
+        :transform="viewport.transform.value"
+        :view-size="viewport.viewSize.value"
+        :schema="data.schema"
+        @navigate="onMinimapNavigate"
+      />
+
+      <div v-if="showSearch" :class="ns.e('search')">
+        <input
+          ref="searchInputRef"
+          :class="ns.e('search-input')"
+          v-model="searchQuery"
+          type="search"
+          :placeholder="t('knowledgeGraph.searchPlaceholder')"
+        />
+        <span v-if="searchActive" :class="ns.e('search-count')">
+          {{ matchedIds.size }} / {{ data.entities.length }}
+        </span>
+      </div>
+
+      <div v-if="showDetailPanel && detailEntity" :class="ns.e('detail')">
+        <div :class="ns.e('detail-header')">
+          <strong>{{ detailEntity.label }}</strong>
+          <button
+            type="button"
+            :class="ns.e('detail-close')"
+            :title="t('knowledgeGraph.close')"
+            @click="closeDetail"
+          >
+            ×
+          </button>
+        </div>
+        <div :class="ns.e('detail-type')">
+          {{ resolveEntityType(data.schema, detailEntity.type).label }}
+        </div>
+        <div :class="ns.e('detail-section')">
+          <div :class="ns.e('detail-section-title')">{{ t("knowledgeGraph.properties") }}</div>
+          <table
+            v-if="detailEntity.properties && Object.keys(detailEntity.properties).length"
+            :class="ns.e('detail-table')"
+          >
+            <tr v-for="(val, key) in detailEntity.properties" :key="key">
+              <td :class="ns.e('detail-key')">{{ key }}</td>
+              <td :class="ns.e('detail-val')">{{ val }}</td>
+            </tr>
+          </table>
+          <div v-else :class="ns.e('detail-empty')">—</div>
+        </div>
+        <div :class="ns.e('detail-section')">
+          <div :class="ns.e('detail-section-title')">{{ t("knowledgeGraph.relations") }}</div>
+          <button
+            v-for="rel in detailRelations"
+            :key="rel.id + rel.direction"
+            type="button"
+            :class="ns.e('detail-rel')"
+            @click="focus(rel.other.id)"
+          >
+            <span :class="ns.e('detail-rel-dir')">{{ rel.direction === "in" ? "←" : "→" }}</span>
+            {{ rel.relationTypeLabel }}: {{ rel.other.label }}
+          </button>
+          <div v-if="detailRelations.length === 0" :class="ns.e('detail-empty')">—</div>
+        </div>
+      </div>
+
+      <div v-if="toastMsg" :class="ns.e('toast')">{{ toastMsg }}</div>
+
+      <slot />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  toRef,
+  useId,
+  watch,
+} from "vue";
+import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales";
+import { useViewport } from "./use-viewport";
+import { useGraphLayout } from "./use-graph-layout";
+import { useVirtualRender } from "./use-virtual-render";
+import { useCanvasEvents } from "./use-canvas-events";
+import { resolveEntityType, resolveRelationType, KG_DEFAULT_ENTITY_SIZE } from "./kg-schema";
+import { aggregateRelations, clientToWorld, computeBoundingBox } from "./utils";
+import type {
+  KgEntity,
+  KgLayoutConfig,
+  KgLayoutType,
+  KgPoint,
+  KgPositions,
+  KgRelation,
+  KnowledgeGraphData,
+} from "./types";
+import KgEntityNode from "./components/kg-entity.vue";
+import KgRelationNode from "./components/kg-relation.vue";
+import KgLegend from "./components/kg-legend.vue";
+import KgToolbar from "./components/kg-toolbar.vue";
+import KgMinimap from "./components/kg-minimap.vue";
+import { useMarquee } from "./use-marquee";
+import type { GraphLayoutEngine } from "./engines/types";
+import "./knowledge-graph.css";
+
+defineOptions({ name: "YdKnowledgeGraph" });
+
+const props = withDefaults(
+  defineProps<{
+    data: KnowledgeGraphData;
+    type?: KgLayoutType;
+    size?: "small" | "default" | "large";
+    rootId?: string;
+    expandDepth?: number;
+    mode?: "single" | "multiple" | "none";
+    showLegend?: boolean;
+    showMinimap?: boolean;
+    showToolbar?: boolean;
+    showSearch?: boolean;
+    showDetailPanel?: boolean;
+    expandable?: boolean;
+    highlightNeighbors?: boolean;
+    zoomable?: boolean;
+    pannable?: boolean;
+    layoutConfig?: KgLayoutConfig;
+    /** 可插拔的力导向布局引擎（默认 kg-force） */
+    engine?: GraphLayoutEngine;
+    emptyText?: string;
+  }>(),
+  {
+    type: "force",
+    size: "default",
+    rootId: undefined,
+    expandDepth: 0,
+    mode: "single",
+    showLegend: true,
+    showMinimap: false,
+    showToolbar: true,
+    showSearch: false,
+    showDetailPanel: false,
+    expandable: false,
+    highlightNeighbors: false,
+    zoomable: true,
+    pannable: true,
+    layoutConfig: () => ({}),
+    emptyText: "",
+  },
+);
+
+const emit = defineEmits<{
+  (e: "entity-click", entity: KgEntity): void;
+  (e: "entity-dblclick", entity: KgEntity): void;
+  (e: "entity-expand", entity: KgEntity, direction?: "in" | "out"): void;
+  (e: "relation-click", relation: KgRelation): void;
+  (e: "selection-change", entities: KgEntity[]): void;
+  (e: "canvas-click"): void;
+  (e: "layout-end", positions: KgPositions): void;
+}>();
+
+const ns = useNamespace("yd-knowledge-graph");
+const uid = useId();
+const markerId = `yd-kg-arrow-${uid}`;
+
+const svgRef = ref<SVGSVGElement | null>(null);
+const containerRef = ref<HTMLElement | null>(null);
+
+const viewport = useViewport();
+const zoomableRef = toRef(props, "zoomable");
+const pannableRef = toRef(props, "pannable");
+
+const { positions, relayout } = useGraphLayout({
+  data: toRef(props, "data"),
+  type: toRef(props, "type"),
+  config: toRef(props, "layoutConfig"),
+  rootId: toRef(props, "rootId"),
+  viewport,
+  engine: props.engine,
+  onLayoutEnd: (pos) => emit("layout-end", pos),
+});
+
+// 交互状态
+const selectedIds = shallowRef<Set<string>>(new Set());
+const focusedId = ref<string | null>(null);
+const hoveredId = ref<string | null>(null);
+const highlightedIds = shallowRef<Set<string>>(new Set());
+const expandedIds = shallowRef<Set<string>>(new Set());
+const hiddenEntityTypes = shallowRef<Set<string>>(new Set());
+const hiddenRelationTypes = shallowRef<Set<string>>(new Set());
+
+// 探索能力状态
+const searchQuery = ref("");
+const detailEntityId = ref<string | null>(null);
+const pathSource = ref<string | null>(null);
+const pathPickMode = ref(false);
+const toastMsg = ref("");
+const searchInputRef = ref<HTMLInputElement | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+const isEmpty = computed(() => props.data.entities.length === 0);
+
+const emptyTextLocal = computed(() => props.emptyText || t("knowledgeGraph.empty"));
+
+const containerStyle = computed(() => {
+  const heightMap = { small: "320px", default: "480px", large: "640px" } as const;
+  return { width: "100%", height: heightMap[props.size], position: "relative" } as Record<
+    string,
+    string
+  >;
+});
+
+const panTransform = computed(
+  () =>
+    `translate(${viewport.transform.value.x}, ${viewport.transform.value.y}) scale(${viewport.transform.value.scale})`,
+);
+
+// ── 渲染计算 ────────────────────────────────────────────────
+const renderEntities = computed<KgEntity[]>(() =>
+  props.data.entities.filter((e) => !hiddenEntityTypes.value.has(e.type) && positions.value[e.id]),
+);
+
+const { visibleIds, markGridDirty } = useVirtualRender({
+  entities: renderEntities,
+  positions,
+  transform: viewport.transform,
+  viewSize: viewport.viewSize,
+  config: toRef(props, "layoutConfig") as never,
+});
+
+const visibleSet = computed(() => new Set(visibleIds.value));
+
+const renderedEntities = computed(() =>
+  renderEntities.value
+    .filter((e) => visibleSet.value.has(e.id))
+    .map((entity) => {
+      const config = resolveEntityType(props.data.schema, entity.type);
+      const radius = (config.size ?? KG_DEFAULT_ENTITY_SIZE) / 2;
+      return { entity, position: positions.value[entity.id] as KgPoint, config, radius };
+    }),
+);
+
+interface RenderedRelation {
+  id: string;
+  source: KgPoint;
+  target: KgPoint;
+  sourceId: string;
+  targetId: string;
+  color: string;
+  dashed?: boolean;
+  label?: string;
+  highlighted: boolean;
+  aggregated: boolean;
+  count?: number;
+}
+
+const relationsToRender = computed<RenderedRelation[]>(() => {
+  const pos = positions.value;
+  return props.data.relations
+    .filter((r) => {
+      if (hiddenRelationTypes.value.has(r.type)) return false;
+      const s = pos[r.source];
+      const t = pos[r.target];
+      if (!s || !t) return false;
+      if (!visibleSet.value.has(r.source) && !visibleSet.value.has(r.target)) return false;
+      return true;
+    })
+    .map((r) => {
+      const cfg = resolveRelationType(props.data.schema, r.type);
+      const isHi = highlightedIds.value.has(r.source) || highlightedIds.value.has(r.target);
+      return {
+        id: r.id,
+        source: pos[r.source] as KgPoint,
+        target: pos[r.target] as KgPoint,
+        sourceId: r.source,
+        targetId: r.target,
+        color: isHi ? "var(--yd-knowledge-graph-relation-active)" : cfg.color!,
+        dashed: cfg.dashed,
+        label: r.label,
+        highlighted: isHi,
+        aggregated: false,
+        count: undefined,
+      };
+    });
+});
+
+// ── 渲染关系项（统一形状：单条 / 聚合） ──────────────────────────
+// 边聚合 LOD：缩放到阈值以下且实体量较大时，按 (sourceType → targetType) 归并为质心连线
+const AGGREGATE_LOD_SCALE = 0.3;
+const AGG_ENTITY_THRESHOLD = 60;
+const useAggregation = computed(
+  () =>
+    viewport.transform.value.scale <= AGGREGATE_LOD_SCALE &&
+    props.data.entities.length > AGG_ENTITY_THRESHOLD,
+);
+const aggregatedRelations = computed<RenderedRelation[]>(() =>
+  aggregateRelations(props.data, positions.value).map((a) => ({
+    id: a.id,
+    source: a.source,
+    target: a.target,
+    sourceId: "",
+    targetId: "",
+    color: a.color,
+    dashed: false,
+    label: undefined,
+    highlighted: false,
+    aggregated: true,
+    count: a.count,
+  })),
+);
+const relationsForRender = computed<RenderedRelation[]>(() =>
+  useAggregation.value ? aggregatedRelations.value : relationsToRender.value,
+);
+
+function onRelationClick(id: string): void {
+  const r = props.data.relations.find((x) => x.id === id);
+  if (!r) return;
+  const ends = new Set([r.source, r.target]);
+  highlightedIds.value = ends;
+  if (props.mode !== "none") selectedIds.value = ends;
+  emit("relation-click", r);
+}
+
+// ── 探索能力派生数据 ───────────────────────────────────────────
+const LABEL_LOD_SCALE = 0.45;
+
+const searchActive = computed(() => searchQuery.value.trim().length > 0);
+
+const matchedIds = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return new Set<string>();
+  const set = new Set<string>();
+  for (const e of props.data.entities) {
+    const typeLabel = resolveEntityType(props.data.schema, e.type).label.toLowerCase();
+    if (
+      e.label.toLowerCase().includes(q) ||
+      e.id.toLowerCase().includes(q) ||
+      typeLabel.includes(q)
+    ) {
+      set.add(e.id);
+    }
+  }
+  return set;
+});
+
+const showLabels = computed(() => viewport.transform.value.scale > LABEL_LOD_SCALE);
+
+const detailEntity = computed(
+  () => props.data.entities.find((e) => e.id === detailEntityId.value) ?? null,
+);
+
+// 邻接表与实体索引：随 data 变化重算一次，供高亮/路径/详情复用（避免每次查询全量扫边）。
+const adjacency = computed(() => adjacencyMap());
+const entityById = computed(() => new Map(props.data.entities.map((e) => [e.id, e])));
+
+const detailRelations = computed(() => {
+  const e = detailEntity.value;
+  if (!e) return [];
+  const out: { id: string; direction: "in" | "out"; other: KgEntity; relationTypeLabel: string }[] =
+    [];
+  for (const r of props.data.relations) {
+    if (r.source === e.id) {
+      const other = entityById.value.get(r.target);
+      if (other) {
+        out.push({
+          id: r.target,
+          direction: "out",
+          other,
+          relationTypeLabel: resolveRelationType(props.data.schema, r.type).label,
+        });
+      }
+    } else if (r.target === e.id) {
+      const other = entityById.value.get(r.source);
+      if (other) {
+        out.push({
+          id: r.source,
+          direction: "in",
+          other,
+          relationTypeLabel: resolveRelationType(props.data.schema, r.type).label,
+        });
+      }
+    }
+  }
+  return out;
+});
+
+// ── 交互 ─────────────────────────────────────────────────────
+const canvasEvents = useCanvasEvents({
+  svgRef,
+  viewport,
+  zoomable: zoomableRef,
+  pannable: pannableRef,
+  onCanvasClick: () => {
+    if (props.mode === "none") return;
+    selectedIds.value = new Set();
+    emit("canvas-click");
+  },
+});
+
+// 拖拽圈选（多选模式）：与平移互斥，空白处按住拖动即框选
+const marquee = useMarquee({
+  svgRef,
+  enabled: computed(() => props.mode === "multiple"),
+  transform: viewport.transform,
+  positions,
+  getSelectableIds: () => renderedEntities.value.map((item) => item.entity.id),
+  getRadii: () => {
+    const m = new Map<string, number>();
+    for (const item of renderedEntities.value) m.set(item.entity.id, item.radius);
+    return m;
+  },
+  onSelect: (ids, additive) => {
+    const next = additive ? new Set(selectedIds.value) : new Set<string>();
+    for (const id of ids) next.add(id);
+    selectedIds.value = next;
+    const picked = props.data.entities.filter((e) => next.has(e.id));
+    if (picked.length) emit("selection-change", picked);
+  },
+});
+
+/** 圈选矩形 → 屏幕坐标样式（世界坐标 × scale + 平移） */
+const marqueeBox = computed(() => {
+  const r = marquee.rect.value;
+  if (!r) return null;
+  const { scale, x, y } = viewport.transform.value;
+  const left = Math.min(r.x0, r.x1);
+  const top = Math.min(r.y0, r.y1);
+  return {
+    x: left * scale + x,
+    y: top * scale + y,
+    width: Math.abs(r.x1 - r.x0) * scale,
+    height: Math.abs(r.y1 - r.y0) * scale,
+  };
+});
+
+const onWheel = canvasEvents.handleWheel;
+const onPointerDown = (e: PointerEvent): void => {
+  // 触摸手势交由 touch 事件处理器接管，避免与单指平移/捏合冲突。
+  if (e.pointerType === "touch") return;
+  if (marquee.handlePointerDown(e)) return;
+  canvasEvents.handlePointerDown(e);
+};
+const onPointerMove = (e: PointerEvent): void => {
+  if (marquee.active.value) {
+    marquee.handlePointerMove(e);
+    return;
+  }
+  canvasEvents.handlePointerMove(e);
+};
+const onPointerUp = (e: PointerEvent): void => {
+  if (marquee.active.value) {
+    marquee.handlePointerUp(e);
+    return;
+  }
+  canvasEvents.handlePointerUp(e);
+};
+const onCanvasClick = (): void => {
+  // 圈选刚结束时不要触发空白点击清空选中
+  if (marquee.active.value) return;
+  canvasEvents.handleCanvasClick();
+};
+// 触摸手势（单指平移 / 双指捏合）由 useCanvasEvents 统一管理，与 pointer 事件分离。
+const onTouchStart = (e: TouchEvent): void => canvasEvents.handleTouchStart(e);
+const onTouchMove = (e: TouchEvent): void => canvasEvents.handleTouchMove(e);
+const onTouchEnd = (e: TouchEvent): void => canvasEvents.handleTouchEnd(e);
+
+function onEntityClick(entity: KgEntity, ev: MouseEvent): void {
+  if (suppressClick) {
+    suppressClick = false; // 刚结束拖拽，忽略本次 click 选中
+    return;
+  }
+  if (pathPickMode.value) {
+    handlePathPick(entity);
+    ev?.stopPropagation();
+    return;
+  }
+  if (props.mode === "none") {
+    emit("entity-click", entity);
+    return;
+  }
+  const next = new Set(selectedIds.value);
+  if (props.mode === "multiple" && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
+    if (next.has(entity.id)) next.delete(entity.id);
+    else next.add(entity.id);
+  } else {
+    next.clear();
+    next.add(entity.id);
+  }
+  selectedIds.value = next;
+  if (props.showDetailPanel) detailEntityId.value = entity.id;
+  emit("entity-click", entity);
+}
+
+function onEntityDblclick(entity: KgEntity, _ev: MouseEvent): void {
+  emit("entity-dblclick", entity);
+}
+
+function onEntityHover(id: string, value: boolean): void {
+  hoveredId.value = value ? id : null;
+  if (props.highlightNeighbors) {
+    if (value) highlightedIds.value = new Set(neighborIds(id));
+    else highlightedIds.value = new Set();
+  }
+}
+
+// ── 节点拖拽（手动重定位 + 固定） ──────────────────────────────
+// 拖拽仅移动节点坐标；其坐标已写入 positions，后续增量布局（preserveExisting）
+// 会自动将其固定，避免回弹。拖拽结束后不重跑全量力导，邻居保持原位（手动编排）。
+const draggingId = ref<string | null>(null);
+let dragPointerId = -1;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragMoved = false;
+let suppressClick = false;
+
+function onEntityPointerDown(id: string, e: PointerEvent): void {
+  if (e.pointerType === "touch") return; // 触摸拖拽由 touch 手势接管
+  e.stopPropagation(); // 阻止触发画布平移 / 圈选
+  draggingId.value = id;
+  dragPointerId = e.pointerId;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragMoved = false;
+  window.addEventListener("pointermove", onDragMove);
+  window.addEventListener("pointerup", onDragUp);
+}
+
+function onDragMove(e: PointerEvent): void {
+  if (!draggingId.value) return;
+  if (Math.abs(e.clientX - dragStartX) + Math.abs(e.clientY - dragStartY) > 3) dragMoved = true;
+  const svg = svgRef.value;
+  if (!svg) return;
+  const world = clientToWorld(svg, e.clientX, e.clientY, viewport.transform.value);
+  const id = draggingId.value;
+  positions.value = { ...positions.value, [id]: { x: world.x, y: world.y } };
+}
+
+function onDragUp(e: PointerEvent): void {
+  if (e.pointerId !== dragPointerId) return;
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", onDragUp);
+  if (dragMoved) suppressClick = true; // 拖拽后抑制紧随的 click 选中
+  draggingId.value = null;
+}
+
+function toggleEntityType(type: string): void {
+  const next = new Set(hiddenEntityTypes.value);
+  if (next.has(type)) next.delete(type);
+  else next.add(type);
+  hiddenEntityTypes.value = next;
+  markGridDirty();
+}
+
+function toggleRelationType(type: string): void {
+  const next = new Set(hiddenRelationTypes.value);
+  if (next.has(type)) next.delete(type);
+  else next.add(type);
+  hiddenRelationTypes.value = next;
+}
+
+function onMinimapNavigate(world: { x: number; y: number }): void {
+  viewport.centerOn(world.x, world.y);
+}
+
+// ── 探索能力（搜索 / 详情 / 路径） ────────────────────────────
+function showToast(msg: string): void {
+  toastMsg.value = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastMsg.value = "";
+  }, 2200);
+}
+
+function onEntityToggle(entity: KgEntity): void {
+  if (expandedIds.value.has(entity.id)) collapse(entity.id);
+  else expand(entity.id);
+}
+
+function highlightPath(sourceId: string, targetId: string): KgEntity[] | null {
+  const path = findPath(sourceId, targetId);
+  if (path && path.length) {
+    highlightedIds.value = new Set(path.map((e) => e.id));
+    return path;
+  }
+  highlightedIds.value = new Set();
+  return null;
+}
+
+function clearHighlight(): void {
+  highlightedIds.value = new Set();
+  pathPickMode.value = false;
+  pathSource.value = null;
+}
+
+function fitSelected(): void {
+  const ids = [...selectedIds.value];
+  if (ids.length === 0) return;
+  const pos = positions.value;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const id of ids) {
+    const p = pos[id];
+    if (!p) continue;
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  if (!isFinite(minX)) return;
+  viewport.fitView({ minX, minY, maxX, maxY }, 60);
+}
+
+function handlePathPick(entity: KgEntity): void {
+  if (pathSource.value == null) {
+    pathSource.value = entity.id;
+    showToast(t("knowledgeGraph.pathTarget"));
+    return;
+  }
+  const path = highlightPath(pathSource.value, entity.id);
+  if (!path) showToast(t("knowledgeGraph.pathNotFound"));
+  pathPickMode.value = false;
+  pathSource.value = null;
+}
+
+function onFindPathClick(): void {
+  pathPickMode.value = !pathPickMode.value;
+  pathSource.value = null;
+  if (pathPickMode.value) showToast(t("knowledgeGraph.pathSource"));
+}
+
+function closeDetail(): void {
+  detailEntityId.value = null;
+}
+
+function focusSearch(): void {
+  searchInputRef.value?.focus();
+  searchInputRef.value?.select();
+}
+
+function onGlobalKeydown(ev: KeyboardEvent): void {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f" && props.showSearch) {
+    ev.preventDefault();
+    focusSearch();
+  }
+}
+
+// ── 图查询（纯逻辑） ─────────────────────────────────────────
+function adjacencyMap(): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  for (const e of props.data.entities) map.set(e.id, new Set());
+  for (const r of props.data.relations) {
+    map.get(r.source)?.add(r.target);
+    map.get(r.target)?.add(r.source);
+  }
+  return map;
+}
+
+function neighborIds(id: string): string[] {
+  return [...(adjacency.value.get(id) ?? [])];
+}
+
+function findPath(sourceId: string, targetId: string): KgEntity[] | null {
+  if (sourceId === targetId) return [entityById.value.get(sourceId)!].filter(Boolean) as KgEntity[];
+  const adj = adjacency.value;
+  const prev = new Map<string, string>();
+  const visited = new Set<string>([sourceId]);
+  const queue = [sourceId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (cur === targetId) break;
+    for (const nb of adj.get(cur) ?? []) {
+      if (!visited.has(nb)) {
+        visited.add(nb);
+        prev.set(nb, cur);
+        queue.push(nb);
+      }
+    }
+  }
+  if (!visited.has(targetId)) return null;
+  const path: string[] = [];
+  let cur: string | undefined = targetId;
+  while (cur) {
+    path.unshift(cur);
+    cur = prev.get(cur);
+  }
+  return path.map((id) => entityById.value.get(id)).filter((e): e is KgEntity => Boolean(e));
+}
+
+// ── 暴露在模板上的事件别名（useCanvasEvents 返回函数，已绑定） ──
+function fitView(): void {
+  const box = computeBoundingBox(props.data.entities, positions.value);
+  viewport.fitView(box);
+}
+
+// ── Expose（§9.5 命令式动词 + get 前缀） ────────────────────
+function focus(id: string): void {
+  const p = positions.value[id];
+  if (p) {
+    focusedId.value = id;
+    viewport.centerOn(p.x, p.y);
+  }
+}
+
+function expand(id: string, direction: "in" | "out" = "out"): void {
+  const next = new Set(expandedIds.value);
+  next.add(id);
+  expandedIds.value = next;
+  emit(
+    "entity-expand",
+    props.data.entities.find((e) => e.id === id)!,
+    direction,
+  );
+}
+
+function collapse(id: string): void {
+  const next = new Set(expandedIds.value);
+  next.delete(id);
+  expandedIds.value = next;
+}
+
+function expandAll(): void {
+  const next = new Set(expandedIds.value);
+  for (const e of props.data.entities) {
+    if (!next.has(e.id)) {
+      next.add(e.id);
+      emit("entity-expand", e, "out");
+    }
+  }
+  expandedIds.value = next;
+}
+
+function collapseAll(): void {
+  expandedIds.value = new Set();
+}
+
+function getNeighbors(id: string): KgEntity[] {
+  return neighborIds(id)
+    .map((nid) => entityById.value.get(nid))
+    .filter((e): e is KgEntity => Boolean(e));
+}
+
+function getSelected(): KgEntity[] {
+  return [...selectedIds.value]
+    .map((id) => props.data.entities.find((e) => e.id === id))
+    .filter((e): e is KgEntity => Boolean(e));
+}
+
+async function exportSvgString(full = true): Promise<string> {
+  const svg = svgRef.value;
+  if (!svg) return "";
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  if (full) {
+    const b = computeBoundingBox(props.data.entities, positions.value);
+    if (b) {
+      const pad = 40;
+      const w = b.maxX - b.minX + pad * 2;
+      const h = b.maxY - b.minY + pad * 2;
+      clone.setAttribute("viewBox", `${b.minX - pad} ${b.minY - pad} ${w} ${h}`);
+      clone.setAttribute("width", String(w));
+      clone.setAttribute("height", String(h));
+      const world = clone.querySelector("g[transform]");
+      if (world) world.setAttribute("transform", "translate(0,0) scale(1)");
+    }
+  }
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+}
+
+async function exportSvg(): Promise<string> {
+  return exportSvgString(true);
+}
+
+async function exportPng(scale = 2): Promise<string> {
+  const svg = svgRef.value;
+  if (!svg) return "";
+  const xml = await exportSvgString(true);
+  const b = computeBoundingBox(props.data.entities, positions.value);
+  const pad = 40;
+  const w = b ? b.maxX - b.minX + pad * 2 : 800;
+  const h = b ? b.maxY - b.minY + pad * 2 : 480;
+  const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/png"));
+      } else {
+        reject(new Error("canvas context unavailable"));
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("svg render failed"));
+    };
+    img.src = url;
+  });
+  return dataUrl;
+}
+
+defineExpose({
+  fitView,
+  zoomIn: viewport.zoomIn,
+  zoomOut: viewport.zoomOut,
+  resetZoom: viewport.resetZoom,
+  focus,
+  expand,
+  collapse,
+  expandAll,
+  collapseAll,
+  findPath,
+  getNeighbors,
+  getSelected,
+  highlightPath,
+  clearHighlight,
+  fitSelected,
+  exportPng,
+  exportSvg,
+});
+
+// ── 视图尺寸观测 ─────────────────────────────────────────────
+let resizeObserver: ResizeObserver | null = null;
+
+onMounted(() => {
+  const el = containerRef.value;
+  if (el) {
+    const rect = el.getBoundingClientRect();
+    viewport.setViewSize(rect.width || 800, rect.height || 480);
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          const cr = entry.contentRect;
+          viewport.setViewSize(cr.width || 800, cr.height || 480);
+        }
+      });
+      resizeObserver.observe(el);
+    }
+  }
+  nextTick(() => relayout());
+  if (typeof window !== "undefined") window.addEventListener("keydown", onGlobalKeydown);
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (typeof window !== "undefined") window.removeEventListener("keydown", onGlobalKeydown);
+  if (toastTimer) clearTimeout(toastTimer);
+});
+
+// 选择变化通知
+watch(selectedIds, () => {
+  emit("selection-change", getSelected());
+});
+
+void containerRef;
+</script>

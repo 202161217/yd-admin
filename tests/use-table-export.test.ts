@@ -1,0 +1,107 @@
+/**
+ * useTableExport 测试 — CSV/Excel/JSON 导出内容、文件名与下载触发。
+ */
+import { describe, test, expect, vi, afterEach } from "vite-plus/test";
+import { useTableExport } from "../src/composables/use-table-export";
+import type { Column } from "../src/components/data-display/table/types";
+
+const COLS: Column[] = [
+  { title: "Name", key: "name" },
+  { title: "Age", key: "age" },
+];
+
+const ROWS = [
+  { name: "Alice", age: 30 },
+  { name: 'Bob, "the" <Builder>', age: 40 },
+  { name: "=SUM(A1:A2)", age: 5 },
+];
+
+function setup() {
+  const captured: { blob: Blob | null; anchor: HTMLAnchorElement | null } = {
+    blob: null,
+    anchor: null,
+  };
+  const realCreate = document.createElement.bind(document);
+  const createSpy = vi.spyOn(document, "createElement").mockImplementation((tag?: string) => {
+    const el = realCreate(tag as string);
+    if (tag === "a") captured.anchor = el;
+    return el;
+  });
+  const urlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    captured.blob = blob as Blob;
+    return "blob:mock";
+  });
+  const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const api = useTableExport({ columns: () => COLS, data: () => ROWS, filename: "report" });
+  return { api, captured, createSpy, urlSpy, revokeSpy, clickSpy };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("useTableExport — CSV", () => {
+  test("exportToCSV writes BOM-prefixed content and triggers download", async () => {
+    const { api, captured, urlSpy, clickSpy } = setup();
+    api.exportToCSV();
+    expect(urlSpy).toHaveBeenCalled();
+    expect(captured.anchor!.download).toBe("report.csv");
+    expect(captured.blob!.type).toBe("text/csv;charset=utf-8;");
+    expect(clickSpy).toHaveBeenCalled();
+    const text = await captured.blob!.text();
+    expect(text.startsWith("\uFEFFName,Age")).toBe(true);
+    expect(text).toContain("Alice,30");
+  });
+
+  test("quoted CSV cells are escaped", async () => {
+    const { api, captured } = setup();
+    api.exportToCSV();
+    const text = await captured.blob!.text();
+    expect(text).toContain('"Bob, ""the"" <Builder>",40');
+  });
+
+  test("formula-like cells are sanitized against CSV injection", async () => {
+    const { api, captured } = setup();
+    api.exportToCSV();
+    const text = await captured.blob!.text();
+    expect(text).toContain("\t=SUM(A1:A2)");
+  });
+
+  test("custom filename overrides the default", () => {
+    const { api, captured } = setup();
+    api.exportToCSV("custom");
+    expect(captured.anchor!.download).toBe("custom.csv");
+  });
+});
+
+describe("useTableExport — Excel", () => {
+  test("exportToExcel produces SpreadsheetML XML with escaped content", async () => {
+    const { api, captured } = setup();
+    api.exportToExcel();
+    expect(captured.anchor!.download).toBe("report.xls");
+    expect(captured.blob!.type).toBe("application/vnd.ms-excel");
+    const text = await captured.blob!.text();
+    expect(text).toContain('<?xml version="1.0"');
+    expect(text).toContain('<Data ss:Type="String">Name</Data>');
+    expect(text).toContain('<Data ss:Type="Number">30</Data>');
+    expect(text).toContain("&lt;Builder&gt;");
+    expect(text).toContain("&quot;");
+  });
+});
+
+describe("useTableExport — JSON", () => {
+  test("exportToJSON only includes column keys and uses custom name", async () => {
+    const { api, captured } = setup();
+    api.exportToJSON("data-export");
+    expect(captured.anchor!.download).toBe("data-export.json");
+    expect(captured.blob!.type).toBe("application/json");
+    const text = await captured.blob!.text();
+    const parsed = JSON.parse(text);
+    expect(parsed).toEqual([
+      { name: "Alice", age: 30 },
+      { name: 'Bob, "the" <Builder>', age: 40 },
+      { name: "=SUM(A1:A2)", age: 5 },
+    ]);
+  });
+});

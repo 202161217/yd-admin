@@ -1,0 +1,100 @@
+.yd-chat-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  padding: var(--yd-spacing-xl);
+}
+
+.yd-chat-welcome__icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  margin-bottom: var(--yd-spacing-xl);
+  color: var(--yd-ai-accent, #2563eb);
+  background: var(--yd-ai-surface-muted, transparent);
+  animation: yd-chat-welcome-breathe var(--yd-ai-breathing-duration) ease-in-out infinite;
+}
+
+.yd-chat-welcome__icon::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: var(--yd-ai-gradient-soft, transparent);
+  filter: blur(12px);
+  z-index: -1;
+}
+
+@keyframes yd-chat-welcome-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.yd-chat-welcome__title {
+  font-size: var(--yd-font-size-2xl);
+  font-weight: var(--yd-font-weight-semibold);
+  color: var(--yd-color-neutral-900);
+  margin: 0 0 var(--yd-spacing-sm);
+}
+
+.yd-chat-welcome__desc {
+  font-size: var(--yd-font-size-base);
+  color: var(--yd-color-neutral-500);
+  margin: 0 0 var(--yd-spacing-xl);
+}
+
+.yd-chat-welcome__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-sm);
+  justify-content: center;
+  max-width: 500px;
+}
+
+/* 尊重系统减少动效偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-chat-welcome__icon {
+    animation: none;
+  }
+}
+
+/* 标题渐变填充（品牌感） */
+.yd-chat-welcome__title {
+  background: linear-gradient(
+    135deg,
+    var(--yd-chat-user-bubble-start, #6366f1),
+    var(--yd-chat-user-bubble-end, #8b5cf6)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 建议 prompt 卡片：玻璃质感 + hover 抬升（对标 Qoder/Trae 空态） */
+.yd-chat-welcome .yd-suggestion__item {
+  border: 1px solid var(--yd-ai-glass-border, var(--yd-color-border));
+  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.7));
+  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  transition:
+    transform var(--yd-motion-duration-standard) cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow var(--yd-motion-duration-standard);
+}
+
+.yd-chat-welcome .yd-suggestion__item:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--yd-ai-glow-strong, 0 10px 24px rgba(99, 102, 241, 0.16));
+}

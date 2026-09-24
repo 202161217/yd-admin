@@ -1,0 +1,49 @@
+.yd-badge {
+  position: relative;
+  display: inline-flex;
+}
+.yd-badge--standalone {
+  margin-right: var(--yd-spacing-sm);
+}
+
+.yd-badge__dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--yd-radius-full);
+  background: var(--yd-color-error);
+  transform: translate(50%, -50%);
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-medium);
+  color: var(--yd-color-bg);
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 0 0 2px var(--yd-color-bg);
+}
+
+.yd-badge--dot .yd-badge__dot {
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+}
+
+/* Variant colors */
+.yd-badge--primary .yd-badge__dot {
+  background: var(--yd-color-primary-500);
+}
+.yd-badge--success .yd-badge__dot {
+  background: var(--yd-color-success);
+}
+.yd-badge--warning .yd-badge__dot {
+  background: var(--yd-color-warning);
+}
+.yd-badge--error .yd-badge__dot {
+  background: var(--yd-color-error);
+}
+.yd-badge--info .yd-badge__dot {
+  background: var(--yd-color-info);
+}

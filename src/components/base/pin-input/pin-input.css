@@ -1,0 +1,62 @@
+.yd-pin-input {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-sm);
+}
+.yd-pin-input__group {
+  display: flex;
+  gap: var(--yd-spacing-sm);
+}
+.yd-pin-input__input {
+  width: 48px;
+  height: 56px;
+  text-align: center;
+  font-size: var(--yd-font-size-xl);
+  font-weight: var(--yd-font-weight-semibold);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-md);
+  background: var(--yd-color-bg);
+  color: var(--yd-color-fg);
+  transition: all var(--yd-transition-fast);
+  outline: none;
+}
+.yd-pin-input__input:focus {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 3px var(--yd-color-primary-100);
+}
+.yd-pin-input__input--filled {
+  border-color: var(--yd-color-primary-300);
+  background: var(--yd-color-primary-50);
+}
+.yd-pin-input__input--error {
+  border-color: var(--yd-color-error);
+  background: var(--yd-color-error-50);
+}
+.yd-pin-input__input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.yd-pin-input--mini .yd-pin-input__input {
+  width: 36px;
+  height: 40px;
+  font-size: var(--yd-font-size-lg);
+}
+.yd-pin-input--small .yd-pin-input__input {
+  width: 40px;
+  height: 48px;
+  font-size: var(--yd-font-size-xl);
+}
+.yd-pin-input--medium .yd-pin-input__input {
+  width: 48px;
+  height: 56px;
+  font-size: var(--yd-font-size-xl);
+}
+.yd-pin-input--large .yd-pin-input__input {
+  width: 56px;
+  height: 64px;
+  font-size: var(--yd-font-size-2xl);
+}
+.yd-pin-input__error {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-error);
+}

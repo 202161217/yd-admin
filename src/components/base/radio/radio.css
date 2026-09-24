@@ -1,0 +1,175 @@
+.yd-radio-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  cursor: pointer;
+  color: var(--yd-color-fg);
+  transition: color var(--yd-transition-fast);
+  user-select: none;
+  line-height: 1;
+}
+
+/* Hide native radio input — visually hidden but still focusable for keyboard a11y */
+.yd-radio__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Sizes */
+.yd-radio-wrapper--mini {
+  font-size: var(--yd-font-size-xs);
+}
+.yd-radio-wrapper--small {
+  font-size: var(--yd-font-size-sm);
+}
+.yd-radio-wrapper--medium {
+  font-size: var(--yd-font-size-base);
+}
+.yd-radio-wrapper--large {
+  font-size: var(--yd-font-size-lg);
+}
+
+/* Dot */
+.yd-radio__dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--yd-color-neutral-400);
+  border-radius: 50%;
+  background: var(--yd-color-bg);
+  transition: all var(--yd-transition-fast);
+  flex-shrink: 0;
+}
+.yd-radio-wrapper--medium .yd-radio__dot {
+  width: 16px;
+  height: 16px;
+}
+.yd-radio-wrapper--large .yd-radio__dot {
+  width: 20px;
+  height: 20px;
+}
+
+/* Inner dot */
+.yd-radio__inner {
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: all var(--yd-transition-fast);
+}
+.yd-radio-wrapper--mini .yd-radio__inner {
+  width: 4px;
+  height: 4px;
+}
+.yd-radio-wrapper--small .yd-radio__inner {
+  width: 6px;
+  height: 6px;
+}
+.yd-radio-wrapper--medium .yd-radio__inner {
+  width: 8px;
+  height: 8px;
+}
+.yd-radio-wrapper--large .yd-radio__inner {
+  width: 10px;
+  height: 10px;
+}
+
+/* Hover */
+.yd-radio-wrapper:not(.yd-radio-wrapper--disabled):hover .yd-radio__dot {
+  border-color: var(--yd-color-primary-500);
+}
+
+/* Checked */
+.yd-radio-wrapper--checked .yd-radio__dot {
+  border-color: var(--yd-color-primary-500);
+}
+.yd-radio-wrapper--checked .yd-radio__inner {
+  background: var(--yd-color-primary-500);
+}
+
+/* Focus visible */
+.yd-radio__input:focus-visible + .yd-radio__dot {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+[data-theme="dark"] .yd-radio__input:focus-visible + .yd-radio__dot {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+
+/* Disabled */
+.yd-radio-wrapper--disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.yd-radio-wrapper--disabled .yd-radio__dot {
+  background: var(--yd-color-muted);
+  border-color: var(--yd-color-neutral-300);
+}
+.yd-radio-wrapper--disabled.yd-radio-wrapper--checked .yd-radio__inner {
+  background: var(--yd-color-neutral-400);
+}
+
+/* Border variant */
+.yd-radio-wrapper--border {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  padding: 0 var(--yd-spacing-md);
+  height: 32px;
+  transition: all var(--yd-transition-fast);
+}
+.yd-radio-wrapper--border:not(.yd-radio-wrapper--disabled):hover {
+  border-color: var(--yd-color-primary-500);
+}
+.yd-radio-wrapper--border.yd-radio-wrapper--checked {
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-500);
+}
+.yd-radio-wrapper--border.yd-radio-wrapper--disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Button mode (inside RadioGroup type="button") */
+.yd-radio-wrapper--button {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  padding: 0 var(--yd-spacing-lg);
+  height: 32px;
+  background: var(--yd-color-bg);
+  transition: all var(--yd-transition-fast);
+}
+.yd-radio-wrapper--button:not(.yd-radio-wrapper--disabled):hover {
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-500);
+}
+.yd-radio-wrapper--button.yd-radio-wrapper--checked {
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-500);
+  background: var(--yd-color-primary-50);
+}
+[data-theme="dark"] .yd-radio-wrapper--button.yd-radio-wrapper--checked {
+  background: rgba(96, 165, 250, 0.15);
+}
+.yd-radio-wrapper--button.yd-radio-wrapper--disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Hide dot in button mode */
+.yd-radio-wrapper--button .yd-radio__dot {
+  display: none;
+}
+
+/* Label */
+.yd-radio__label {
+  white-space: nowrap;
+}

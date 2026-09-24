@@ -1,0 +1,84 @@
+.yd-descriptions {
+  width: 100%;
+}
+
+.yd-descriptions__title {
+  font-size: var(--yd-font-size-base);
+  font-weight: 600;
+  color: var(--yd-color-fg);
+  margin-bottom: var(--yd-spacing-md);
+}
+
+.yd-descriptions__extra {
+  float: right;
+  margin-bottom: var(--yd-spacing-md);
+}
+
+.yd-descriptions__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: var(--yd-radius-base);
+}
+
+.yd-descriptions--bordered-root .yd-descriptions__body {
+  border: 1px solid var(--yd-color-border);
+  overflow: hidden;
+}
+
+.yd-descriptions__row {
+  display: flex;
+}
+
+.yd-descriptions--direction-vertical .yd-descriptions__row {
+  display: grid;
+  grid-template-columns: repeat(v-bind("String(props.column)"), minmax(0, 1fr));
+}
+
+.yd-descriptions__label {
+  flex-shrink: 0;
+  color: var(--yd-color-muted-fg);
+  background: var(--yd-color-muted);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  font-size: var(--yd-font-size-sm);
+  box-sizing: border-box;
+}
+
+.yd-descriptions__content {
+  flex: 1;
+  min-width: 0;
+  color: var(--yd-color-fg);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
+  font-size: var(--yd-font-size-sm);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.yd-descriptions--bordered-root .yd-descriptions__label,
+.yd-descriptions--bordered-root .yd-descriptions__content {
+  border-bottom: 1px solid var(--yd-color-border);
+  border-right: 1px solid var(--yd-color-border);
+}
+
+.yd-descriptions--bordered-root .yd-descriptions__row:last-child .yd-descriptions__label,
+.yd-descriptions--bordered-root .yd-descriptions__row:last-child .yd-descriptions__content {
+  border-bottom: none;
+}
+
+.yd-descriptions--direction-vertical .yd-descriptions__label,
+.yd-descriptions--direction-vertical .yd-descriptions__content {
+  flex: none;
+  width: auto;
+}
+
+.yd-descriptions__label--small,
+.yd-descriptions__content--small {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  font-size: var(--yd-font-size-xs);
+}
+
+.yd-descriptions__label--large,
+.yd-descriptions__content--large {
+  padding: var(--yd-spacing-md) var(--yd-spacing-lg);
+  font-size: var(--yd-font-size-sm);
+}

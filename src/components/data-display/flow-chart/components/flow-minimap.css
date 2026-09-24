@@ -1,0 +1,33 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Minimap (Bottom Right)
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__minimap {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  left: auto;
+  background: var(--yd-flow-chart-bg);
+  border: 1px solid var(--yd-flow-chart-border);
+  border-radius: var(--yd-flow-chart-radius-md);
+  box-shadow: var(--yd-flow-chart-shadow-md);
+  z-index: 10;
+  cursor: pointer;
+  opacity: 0.9;
+  transition:
+    opacity 0.2s ease,
+    box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.yd-flow-chart__minimap:hover {
+  opacity: 1;
+  box-shadow: var(--yd-flow-chart-shadow-lg);
+}
+
+.yd-flow-chart__minimap-svg {
+  display: block;
+}
+
+.yd-flow-chart__minimap-viewport {
+  transition: all 0.1s ease-out;
+}

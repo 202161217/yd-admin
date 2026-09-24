@@ -1,0 +1,142 @@
+<template>
+  <div :ref="setPlaceholderRef" :style="placeholderStyle">
+    <div
+      :ref="setRootRef"
+      :class="fixed ? 'yd-affix is-fixed' : 'yd-affix'"
+      :style="fixed ? fixedStyle : undefined"
+    >
+      <slot />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./affix.css";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import type { AffixEmits, AffixProps } from "./types";
+
+defineOptions({
+  name: "YdAffix",
+});
+
+interface Props extends AffixProps {}
+
+const props = withDefaults(defineProps<Props>(), {
+  offsetTop: 0,
+  offsetBottom: undefined,
+  target: undefined,
+  position: "top",
+});
+
+const emit = defineEmits<AffixEmits>();
+
+const rootRef = shallowRef<HTMLElement | null>(null);
+const placeholderRef = shallowRef<HTMLElement | null>(null);
+const fixed = ref(false);
+
+const placeholderStyle = computed(() =>
+  fixed.value
+    ? { width: `${placeholderWidth.value}px`, height: `${placeholderHeight.value}px` }
+    : undefined,
+);
+
+const placeholderWidth = ref(0);
+const placeholderHeight = ref(0);
+
+const fixedStyle = computed(() => {
+  const style: Record<string, string> = { position: "fixed", zIndex: "100" };
+  if (props.position === "bottom") {
+    style.bottom = `${props.offsetBottom ?? 0}px`;
+  } else {
+    style.top = `${props.offsetTop}px`;
+  }
+  return style;
+});
+
+function setRootRef(el: unknown) {
+  rootRef.value = el as HTMLElement | null;
+}
+function setPlaceholderRef(el: unknown) {
+  placeholderRef.value = el as HTMLElement | null;
+}
+
+function getScrollContainer(): HTMLElement | Window {
+  if (props.target) {
+    const el = document.querySelector<HTMLElement>(props.target);
+    if (el) return el;
+  }
+  return window;
+}
+
+function update() {
+  const root = rootRef.value;
+  const placeholder = placeholderRef.value;
+  if (!root || !placeholder) return;
+
+  if (fixed.value) {
+    // 已固定：用占位元素的位置判断是否还原
+    const rect = placeholder.getBoundingClientRect();
+    const containerTop = getContainerTop();
+    if (props.position === "bottom") {
+      if (
+        rect.bottom - containerTop <
+        window.innerHeight - (props.offsetBottom ?? 0) - rect.height
+      ) {
+        setFixed(false);
+      }
+    } else if (rect.top - containerTop > props.offsetTop) {
+      setFixed(false);
+    }
+    return;
+  }
+
+  const rect = root.getBoundingClientRect();
+  const containerTop = getContainerTop();
+  if (props.position === "bottom") {
+    if (rect.bottom - containerTop > window.innerHeight - (props.offsetBottom ?? 0)) {
+      captureSize();
+      setFixed(true);
+    }
+  } else if (rect.top - containerTop <= props.offsetTop) {
+    captureSize();
+    setFixed(true);
+  }
+}
+
+function getContainerTop(): number {
+  if (!props.target) return 0;
+  const el = document.querySelector<HTMLElement>(props.target);
+  return el?.getBoundingClientRect().top ?? 0;
+}
+
+function captureSize() {
+  const root = rootRef.value;
+  if (!root) return;
+  placeholderWidth.value = root.offsetWidth;
+  placeholderHeight.value = root.offsetHeight;
+}
+
+function setFixed(value: boolean) {
+  if (fixed.value === value) return;
+  fixed.value = value;
+  emit("change", value);
+}
+
+function onScroll(e: Event) {
+  emit("scroll", e);
+  update();
+}
+
+let container: HTMLElement | Window | null = null;
+
+onMounted(() => {
+  container = getScrollContainer();
+  container.addEventListener("scroll", onScroll, { passive: true });
+  update();
+});
+
+onBeforeUnmount(() => {
+  container?.removeEventListener("scroll", onScroll);
+  document.removeEventListener("scroll", onScroll);
+});
+</script>

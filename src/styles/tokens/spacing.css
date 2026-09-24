@@ -1,0 +1,43 @@
+/**
+ * Design Tokens - Spacing, Border Radius & Z-Index
+ * 设计令牌 - 间距、圆角、层级
+ * ============================================================
+ */
+
+:root {
+  /* 间距 */
+  --yd-spacing-2xs: 1px;
+  --yd-spacing-xs: 2px;
+  --yd-spacing-sm: 4px;
+  --yd-spacing-md: 8px;
+  --yd-spacing-base: 12px;
+  --yd-spacing-lg: 16px;
+  --yd-spacing-xl: 20px;
+  --yd-spacing-2xl: 24px;
+  --yd-spacing-3xl: 32px;
+  --yd-spacing-4xl: 40px;
+
+  /* 圆角 */
+  --yd-radius-none: 0px;
+  --yd-radius-xs: 2px;
+  --yd-radius-sm: 3px;
+  --yd-radius-base: 4px;
+  --yd-radius-md: 6px;
+  --yd-radius-lg: 8px;
+  --yd-radius-xl: 12px;
+  --yd-radius-full: 9999px;
+  --yd-border-radius-full: 9999px;
+
+  /* z-index */
+  --yd-z-index-dropdown: 1000;
+  --yd-z-index-affix: 1000;
+  --yd-z-index-sticky: 1020;
+  --yd-z-index-fixed: 1030;
+  --yd-z-index-modal-backdrop: 1040;
+  --yd-z-index-modal: 1050;
+  --yd-z-index-popover: 1060;
+  --yd-z-index-tooltip: 1070;
+  --yd-z-index-overlay: 2000;
+  --yd-z-index-top-layer: 3000;
+  --yd-z-index-maximum: 9999;
+}

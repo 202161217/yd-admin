@@ -1,0 +1,113 @@
+---
+title: ConfigProvider 全局配置
+description: 提供全局配置能力，支持主题、语言、尺寸等设置
+---
+
+<script setup>
+import YdConfigProvider from '../../src/components/config-provider/config-provider.vue'
+import YdButton from '../../src/components/base/button/button.vue'
+</script>
+
+# ConfigProvider 全局配置
+
+用于提供全局配置能力，可以通过它配置主题、语言、组件尺寸等。
+
+## 基础用法
+
+:::demo
+<YdConfigProvider>
+<YdButton>默认按钮</YdButton>
+</YdConfigProvider>
+:::
+
+## API
+
+### Props
+
+| 属性   | 类型                           | 默认值    | 说明             |
+| ------ | ------------------------------ | --------- | ---------------- |
+| theme  | `'light' \| 'dark' \| 'auto'`  | `'light'` | 主题模式         |
+| locale | `string`                       | `'zh-CN'` | 语言设置         |
+| size   | `'xs' \| 'sm' \| 'md' \| 'lg'` | `'md'`    | 组件尺寸         |
+| zIndex | `number`                       | `1000`    | 弹层基础 z-index |
+
+### 主题
+
+支持 `light`（亮色）、`dark`（暗色）和 `auto`（跟随系统）三种主题模式。
+
+```vue
+<template>
+  <!-- 暗色主题 -->
+  <YdConfigProvider theme="dark">
+    <App />
+  </YdConfigProvider>
+</template>
+```
+
+### 尺寸
+
+全局设置组件尺寸：
+
+```vue
+<template>
+  <YdConfigProvider size="large">
+    <App />
+  </YdConfigProvider>
+</template>
+```
+
+## Design Token 体系
+
+yd-admin 采用三层 Design Token 架构（详见 [Design Token 指南](/guide/design-tokens)）：
+
+- **Layer 1 - Primitive**: 原始色阶、间距、圆角 (`--yd-color-primary-500`, `--yd-spacing-base`)
+- **Layer 2 - Semantic**: 语义化颜色、边框、文字 (`--yd-surface-default`, `--yd-text-default`)
+- **Layer 3 - Component**: 组件级变量 (`--yd-color-btn-primary-bg`, `--yd-layout-sidebar-bg`)
+
+### 覆盖 CSS 变量
+
+配置主题后会自动应用对应的 CSS 变量：
+
+```css
+/* 亮色主题（使用新版语义化 Token 名称） */
+:root,
+[data-theme="light"] {
+  --yd-color-bg: #ffffff;
+  --yd-color-fg: #111827;
+  --yd-color-border: #e5e7eb;
+}
+
+/* 暗色主题 */
+[data-theme="dark"] {
+  --yd-color-bg: #111827;
+  --yd-color-fg: #f9fafb;
+  --yd-color-border: #374151;
+}
+
+/* 企业主题 - 混合设计 */
+[data-theme="corporate"] {
+  --yd-layout-sidebar-bg: #0f1419;
+  --yd-layout-sidebar-fg: #ffffff;
+}
+```
+
+### 通过 ConfigProvider ThemeTokens 定制
+
+ConfigProvider 接受对象形式的 `theme` 属性，支持细粒度覆盖：
+
+```vue
+<template>
+  <YdConfigProvider
+    :theme="{
+      colorPrimary: '#6366f1',
+      sidebarBg: '#0f1419',
+      sidebarFg: '#ffffff',
+      borderRadius: 8,
+    }"
+  >
+    <App />
+  </YdConfigProvider>
+</template>
+```
+
+支持的 Token 列表见 [Design Token 完整参考](/guide/design-tokens#完整-token-列表)。

@@ -1,0 +1,70 @@
+.yd-conversation {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.yd-conversation__scroll-btn {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background-color: var(--yd-color-bg-primary);
+  border: 1px solid var(--yd-color-border);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: var(--yd-shadow-base);
+  transition: all var(--yd-transition-base);
+  z-index: 10;
+}
+
+.yd-conversation__scroll-btn:hover {
+  background-color: var(--yd-color-bg-secondary);
+  transform: scale(1.05);
+}
+
+.yd-conversation__scroll-btn svg {
+  color: var(--yd-color-text-secondary);
+}
+
+/* Size variants */
+.yd-conversation--mini {
+  padding: 8px;
+}
+
+.yd-conversation--small {
+  padding: 12px;
+}
+
+.yd-conversation--medium {
+  padding: 16px;
+}
+
+.yd-conversation--large {
+  padding: 20px;
+}
+
+/* Transition（组件命名空间隔离，避免污染宿主） */
+.yd-conversation-fade-enter-active,
+.yd-conversation-fade-leave-active {
+  transition: opacity var(--yd-motion-duration-standard) ease;
+}
+
+.yd-conversation-fade-enter-from,
+.yd-conversation-fade-leave-to {
+  opacity: 0;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-conversation,
+  .yd-conversation * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

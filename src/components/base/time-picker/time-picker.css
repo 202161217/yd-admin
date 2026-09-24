@@ -1,0 +1,74 @@
+.yd-time-picker {
+  position: relative;
+  display: inline-block;
+}
+.yd-time-picker__input {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-bg);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  cursor: pointer;
+  width: 140px;
+}
+.yd-time-picker--mini .yd-time-picker__input {
+  padding: 6px 12px;
+  font-size: var(--yd-font-size-xs);
+}
+.yd-time-picker--small .yd-time-picker__input {
+  padding: 8px 14px;
+  font-size: var(--yd-font-size-sm);
+}
+.yd-time-picker--medium .yd-time-picker__input {
+  padding: 10px 16px;
+  font-size: var(--yd-font-size-base);
+}
+.yd-time-picker--large .yd-time-picker__input {
+  padding: 12px 20px;
+  font-size: var(--yd-font-size-lg);
+}
+.yd-time-picker__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: var(--yd-z-index-dropdown);
+  margin-top: 4px;
+  padding: var(--yd-spacing-base);
+  background: var(--yd-color-bg);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-md);
+  box-shadow: var(--yd-shadow-lg);
+}
+.yd-time-picker__columns {
+  display: flex;
+  gap: var(--yd-spacing-sm);
+}
+.yd-time-picker__column {
+  width: 56px;
+  height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+}
+.yd-time-picker__column:focus-within {
+  border-color: var(--yd-color-primary);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+.yd-time-picker__item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  cursor: pointer;
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  transition: all var(--yd-transition-fast);
+}
+.yd-time-picker__item:hover {
+  background: var(--yd-color-muted);
+}
+.yd-time-picker__item--active {
+  background: var(--yd-color-primary-500);
+  color: var(--yd-color-bg);
+}

@@ -1,0 +1,143 @@
+.yd-ai-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Spinner */
+.yd-ai-loader__spinner {
+  color: var(--yd-color-text-secondary);
+}
+
+/* Shimmer */
+.yd-ai-loader__shimmer-wrapper {
+  overflow: hidden;
+}
+
+.yd-ai-loader__shimmer {
+  width: 100px;
+  height: 16px;
+  background: linear-gradient(
+    90deg,
+    var(--yd-color-bg-tertiary) 25%,
+    var(--yd-color-bg-quaternary) 50%,
+    var(--yd-color-bg-tertiary) 75%
+  );
+  background-size: 200% 100%;
+  animation: yd-shimmer var(--yd-duration-pulse) ease-in-out infinite;
+  border-radius: 4px;
+}
+
+@keyframes yd-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Dots */
+.yd-ai-loader__dots {
+  display: flex;
+  gap: 4px;
+}
+
+.yd-ai-loader__dot {
+  width: 8px;
+  height: 8px;
+  background-color: var(--yd-color-text-secondary);
+  border-radius: 50%;
+  animation: yd-bounce var(--yd-duration-pulse) infinite ease-in-out both;
+}
+
+@keyframes yd-bounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0);
+  }
+  40% {
+    transform: scale(1);
+  }
+}
+
+/* Pulse */
+.yd-ai-loader__pulse {
+  width: 32px;
+  height: 32px;
+  background-color: var(--yd-color-primary);
+  border-radius: 50%;
+  animation: yd-pulse var(--yd-duration-pulse) infinite;
+}
+
+@keyframes yd-pulse {
+  0% {
+    transform: scale(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* Typing */
+.yd-ai-loader__typing {
+  display: flex;
+  gap: 3px;
+}
+
+.yd-ai-loader__typing-dot {
+  width: 4px;
+  height: 4px;
+  background-color: var(--yd-color-text-secondary);
+  border-radius: 50%;
+  animation: yd-typing var(--yd-duration-pulse) infinite ease-in-out both;
+}
+
+@keyframes yd-typing {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-4px);
+  }
+}
+
+.yd-ai-loader__text {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text-secondary);
+}
+
+/* Size variants */
+.yd-ai-loader--mini .yd-ai-loader__dot,
+.yd-ai-loader--mini .yd-ai-loader__typing-dot {
+  width: 4px;
+  height: 4px;
+}
+
+.yd-ai-loader--small .yd-ai-loader__dot,
+.yd-ai-loader--small .yd-ai-loader__typing-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.yd-ai-loader--large .yd-ai-loader__dot,
+.yd-ai-loader--large .yd-ai-loader__typing-dot {
+  width: 10px;
+  height: 10px;
+}
+
+/* Respect prefers-reduced-motion (WCAG 2.1 SC 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  .yd-ai-loader__spinner,
+  .yd-ai-loader__shimmer,
+  .yd-ai-loader__dot,
+  .yd-ai-loader__pulse,
+  .yd-ai-loader__typing-dot {
+    animation: none !important;
+  }
+}

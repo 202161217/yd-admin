@@ -1,0 +1,149 @@
+/* ══════════════════════════════════════════════════════════════════════
+   AntV X6-aligned Design Tokens
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart {
+  /* 组件 token 统一指向 --yd-* 语义层，亮/暗自动跟随全局主题（tokens/themes.css） */
+  --yd-flow-chart-bg: var(--yd-color-bg-elevated);
+  --yd-flow-chart-bg-canvas: var(--yd-color-bg);
+  --yd-flow-chart-bg-elevated: var(--yd-color-bg-overlay);
+  --yd-flow-chart-bg-secondary: var(--yd-color-muted);
+  --yd-flow-chart-bg-hover: var(--yd-color-muted);
+  --yd-flow-chart-border: var(--yd-color-border);
+  --yd-flow-chart-border-light: var(--yd-color-border-muted);
+  --yd-flow-chart-text: var(--yd-color-fg);
+  --yd-flow-chart-text-primary: var(--yd-color-fg);
+  --yd-flow-chart-text-secondary: var(--yd-color-muted-fg);
+  --yd-flow-chart-text-tertiary: var(--yd-color-muted-fg);
+  --yd-flow-chart-primary: var(--yd-color-primary-500);
+  --yd-flow-chart-primary-light: color-mix(in srgb, var(--yd-color-primary-500) 12%, transparent);
+  --yd-flow-chart-primary-border: color-mix(in srgb, var(--yd-color-primary-500) 30%, transparent);
+  --yd-flow-chart-color-danger: var(--yd-color-danger-500);
+  /* 彩色信号底（校验 badge / toast / 开关旋钮）上的恒白前景，亮暗主题同值 */
+  --yd-flow-chart-on-signal: #ffffff;
+  --yd-flow-chart-shadow-sm: var(--yd-shadow-sm);
+  --yd-flow-chart-shadow-md: var(--yd-shadow-md);
+  --yd-flow-chart-shadow-lg: var(--yd-shadow-lg);
+  --yd-flow-chart-radius-sm: 4px;
+  --yd-flow-chart-radius-md: 8px;
+  --yd-flow-chart-radius-lg: 12px;
+  /* 字号档位统一映射全局 typography 层（R2）：xs=11 注记 / sm=12 常规 UI / md=14 正文输入 / lg=16 标题 */
+  --yd-flow-chart-font-size-xs: var(--yd-font-size-xs);
+  --yd-flow-chart-font-size-sm: var(--yd-font-size-sm);
+  --yd-flow-chart-font-size-md: var(--yd-font-size-base);
+  --yd-flow-chart-font-size-lg: var(--yd-font-size-lg);
+  /* z-index — 超出 yd-z-index-maximum 以确保浮层始终在画布之上 */
+  --yd-flow-chart-z-index-tooltip: 10000;
+  --yd-flow-chart-z-index-toast: 10001;
+  --yd-flow-chart-z-index-overlay: 9999;
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+  background: var(--yd-flow-chart-bg);
+  border: 1px solid var(--yd-flow-chart-border);
+  border-radius: var(--yd-flow-chart-radius-md);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   主题说明：组件仅使用 --yd-* 语义 token 单源，
+   亮/暗切换交由 tokens/themes.css 的 [data-theme="dark"] 与 prefers-color-scheme 处理。
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════════════
+   SVG Canvas
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__svg {
+  display: block;
+  contain: layout style;
+  will-change: transform;
+  background: var(--yd-flow-chart-bg-canvas);
+  cursor: default;
+  touch-action: none;
+}
+
+.yd-flow-chart__svg.panning {
+  cursor: grabbing;
+}
+
+.yd-flow-chart__svg.creating-connection {
+  cursor: crosshair;
+}
+
+.yd-flow-chart__canvas-grid {
+  pointer-events: none;
+}
+
+.yd-flow-chart--readonly .yd-flow-chart__svg {
+  cursor: grab;
+}
+
+.yd-flow-chart--readonly .yd-flow-chart__svg:active {
+  cursor: grabbing;
+}
+
+.yd-flow-chart:focus-visible {
+  outline: 2px solid var(--yd-flow-chart-primary);
+  outline-offset: 2px;
+}
+
+/* focus-visible 协同（U9）：可交互控件统一焦点环，替代根元素单点样式 */
+.yd-flow-chart__toolbar-btn:focus-visible,
+.yd-flow-chart__toolbar-search-input:focus-visible,
+.yd-flow-chart__toolbar-zoom-input:focus-visible,
+.yd-flow-chart__stencil-group-header:focus-visible,
+.yd-flow-chart__stencil-search:focus-visible,
+.yd-flow-chart__property-input:focus-visible,
+.yd-flow-chart__property-select:focus-visible,
+.yd-flow-chart__property-textarea:focus-visible,
+.yd-flow-chart__property-panel-close:focus-visible,
+.yd-flow-chart__shortcut-help-close:focus-visible {
+  outline: 2px solid var(--yd-flow-chart-primary);
+  outline-offset: 1px;
+}
+
+.yd-flow-chart__snaplines {
+  pointer-events: none;
+}
+
+.yd-flow-chart__snapline {
+  opacity: 0.5;
+}
+
+.yd-flow-chart__temp-connection {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+/* Groups container (individual group styles are in flow-group.vue) */
+.yd-flow-chart__groups {
+  pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Particle Animation
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__particles {
+  pointer-events: none;
+}
+
+.yd-flow-chart__particle {
+  opacity: 0.8;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--yd-color-primary-500) 50%, transparent));
+}
+
+/* Rubber band selection box */
+.yd-flow-chart__selection-box {
+  pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Performance
+   ══════════════════════════════════════════════════════════════════════ */
+.yd-flow-chart__nodes,
+.yd-flow-chart__connections {
+  will-change: auto;
+}
+
+.yd-flow-chart__minimap-svg {
+  contain: layout style paint;
+}

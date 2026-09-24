@@ -1,0 +1,35 @@
+.yd-chat-message {
+  /* 单条富消息容器：仅负责纵向间距，横向布局交给内部 YdChatBubble */
+  width: 100%;
+}
+
+.yd-chat-message + .yd-chat-message {
+  margin-top: 16px;
+}
+
+.yd-chat-message__citations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.yd-chat-message__citation-label {
+  font-size: 12px;
+  color: var(--yd-color-text-secondary, #666);
+}
+
+.yd-chat-message__feedback {
+  margin-top: 8px;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-chat-message,
+  .yd-chat-message * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,48 @@
+/**
+ * YdMessageActions
+ *
+ * R11-2：按钮本体样式已收敛到内部共享基件 `YdAiActionButton`（几何由 prop 传入：
+ * 盒 32px / 图标 16px / 圆角 `--yd-ai-radius-sm`），反馈浮层收敛到 `YdAiFeedbackPanel`。
+ * 此处只保留容器。
+ */
+
+.yd-message-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  /* 反馈浮层（YdAiFeedbackPanel）以此为定位祖先 */
+  position: relative;
+}
+
+/* ── 版本切换器（R15）`< 2/3 >` ──
+   全部使用语义 token，暗色主题由 token 层自动接管，无需 `[data-theme="dark"]` 覆盖。 */
+.yd-message-actions__versions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  /* 与左侧按钮做视觉分组：细分割线比留白更能说明「这几个是一组」 */
+  margin-left: var(--yd-spacing-xs);
+  padding-left: var(--yd-spacing-xs);
+  border-left: 1px solid var(--yd-color-border);
+}
+
+.yd-message-actions__version-label {
+  /* 等宽 + 定宽：`9/10` → `10/10` 时数字位数变化不会顶动左右两个按钮 */
+  min-width: 28px;
+  text-align: center;
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--yd-color-text-secondary);
+  user-select: none;
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-message-actions,
+  .yd-message-actions * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

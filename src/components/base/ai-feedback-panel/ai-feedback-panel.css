@@ -1,0 +1,69 @@
+/**
+ * YdAiFeedbackPanel — 库内部共享基件（R11-2）
+ *
+ * 浮层绝对定位于**最近的定位祖先**（触发按钮容器，需 position: relative）。
+ */
+
+.yd-ai-feedback-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-base);
+  background-color: var(--yd-color-bg-primary);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg);
+  box-shadow: var(--yd-shadow-lg);
+  z-index: 1000;
+  min-width: 240px;
+}
+
+.yd-ai-feedback-panel__textarea {
+  width: 100%;
+  padding: var(--yd-spacing-sm);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  background-color: var(--yd-color-bg-secondary);
+  color: var(--yd-color-text-primary);
+  font-size: var(--yd-font-size-sm);
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--yd-motion-duration-fast);
+}
+
+.yd-ai-feedback-panel__textarea:focus {
+  border-color: var(--yd-color-primary);
+}
+
+.yd-ai-feedback-panel__textarea::placeholder {
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-ai-feedback-panel__submit-btn {
+  width: 100%;
+  margin-top: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  border: none;
+  border-radius: var(--yd-radius-base);
+  background-color: var(--yd-color-primary);
+  color: var(--yd-text-inverse);
+  font-size: var(--yd-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--yd-motion-duration-fast);
+}
+
+.yd-ai-feedback-panel__submit-btn:hover {
+  background-color: var(--yd-color-primary-hover);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-ai-feedback-panel,
+  .yd-ai-feedback-panel * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

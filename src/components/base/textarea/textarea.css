@@ -1,0 +1,130 @@
+.yd-textarea-wrapper {
+  display: inline-flex;
+  flex-direction: column;
+  width: 100%;
+  position: relative;
+}
+.yd-textarea {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--yd-font-sans);
+  color: var(--yd-color-fg);
+  transition: all var(--yd-transition-base);
+  resize: vertical;
+}
+.yd-textarea::placeholder {
+  color: var(--yd-color-muted-fg);
+}
+.yd-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.yd-textarea--mini {
+  font-size: var(--yd-font-size-xs);
+  padding: var(--yd-input-padding-y-mini) var(--yd-input-padding-x-mini);
+}
+.yd-textarea--small {
+  font-size: var(--yd-font-size-sm);
+  padding: var(--yd-input-padding-y-small) var(--yd-input-padding-x-small);
+}
+.yd-textarea--medium {
+  font-size: var(--yd-font-size-base);
+  padding: var(--yd-input-padding-y-medium) var(--yd-input-padding-x-medium);
+}
+.yd-textarea--large {
+  font-size: var(--yd-font-size-lg);
+  padding: var(--yd-input-padding-y-large) var(--yd-input-padding-x-large);
+}
+
+.yd-textarea--outlined {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+}
+.yd-textarea--outlined:focus {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+.yd-textarea--bordered {
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+}
+.yd-textarea--bordered:focus {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+.yd-textarea--filled {
+  background: var(--yd-color-muted);
+  border-radius: var(--yd-radius-base);
+}
+.yd-textarea--filled:focus {
+  background: var(--yd-color-bg);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+.yd-textarea--underlined {
+  border-bottom: 2px solid var(--yd-color-border);
+}
+.yd-textarea--underlined:focus {
+  border-bottom-color: var(--yd-color-primary-500);
+}
+
+[data-theme="dark"] .yd-textarea--outlined:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+[data-theme="dark"] .yd-textarea--bordered:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+[data-theme="dark"] .yd-textarea--filled:focus {
+  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+}
+
+.yd-textarea__word-limit {
+  position: absolute;
+  right: var(--yd-spacing-sm);
+  bottom: var(--yd-spacing-xs);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  pointer-events: none;
+  background: var(--yd-color-bg);
+  padding: 0 4px;
+  border-radius: var(--yd-radius-sm);
+}
+.yd-textarea-wrapper--disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Error state */
+.yd-textarea-wrapper--error .yd-textarea--outlined,
+.yd-textarea-wrapper--error .yd-textarea--bordered {
+  border-color: var(--yd-color-error);
+}
+.yd-textarea-wrapper--error .yd-textarea--outlined:focus,
+.yd-textarea-wrapper--error .yd-textarea--bordered:focus {
+  border-color: var(--yd-color-error);
+  box-shadow: 0 0 0 2px var(--yd-color-error-100);
+}
+.yd-textarea-wrapper--error .yd-textarea--filled {
+  background: var(--yd-color-error-50);
+}
+.yd-textarea-wrapper--error .yd-textarea--underlined {
+  border-bottom-color: var(--yd-color-error);
+}
+
+/* Message */
+.yd-textarea__message {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  margin-top: var(--yd-spacing-xs);
+}
+.yd-textarea__message--error {
+  color: var(--yd-color-error);
+}
+
+/* Disabled filled variant */
+.yd-textarea-wrapper--disabled .yd-textarea--filled {
+  background: var(--yd-color-muted);
+  opacity: 0.5;
+}

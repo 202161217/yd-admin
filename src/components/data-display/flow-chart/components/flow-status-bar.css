@@ -1,0 +1,44 @@
+.yd-flow-chart__status-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--yd-flow-chart-bg);
+  border: 1px solid var(--yd-flow-chart-border);
+  border-radius: var(--yd-flow-chart-radius-sm, 4px);
+  box-shadow: var(--yd-flow-chart-shadow-sm);
+  z-index: 10;
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  color: var(--yd-flow-chart-text-secondary);
+  user-select: none;
+}
+
+.yd-flow-chart__status-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.yd-flow-chart__status-item svg {
+  opacity: 0.6;
+}
+
+.yd-flow-chart__status-separator {
+  width: 1px;
+  height: 14px;
+  background: var(--yd-flow-chart-border);
+}
+
+.yd-flow-chart__status-item--selected {
+  color: var(--yd-flow-chart-primary);
+  font-weight: 500;
+}
+
+.yd-flow-chart__status-item--virtual {
+  color: var(--yd-flow-chart-text-tertiary);
+  font-style: italic;
+}

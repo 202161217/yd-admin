@@ -1,0 +1,139 @@
+<template>
+  <div :class="classes" role="listitem">
+    <!-- Avatar -->
+    <div v-if="showAvatar" :class="ns.e('avatar')" :style="avatarStyle">
+      <YdAvatar v-if="role === 'assistant'" :size="resolvedAvatarSize">
+        <YdIcon name="sparkles" />
+      </YdAvatar>
+      <YdAvatar v-else :size="resolvedAvatarSize">
+        <YdIcon name="user" />
+      </YdAvatar>
+    </div>
+
+    <!-- Content -->
+    <div :class="ns.e('content')">
+      <!-- Name -->
+      <div v-if="name || showName" :class="ns.e('name')">
+        {{ displayName }}
+      </div>
+
+      <!-- Message bubble -->
+      <div :class="ns.e('bubble')" :aria-label="displayName">
+        <slot />
+        <!-- R10：操作区（消息操作 / 编辑触发）随气泡内联，保持原 chat-page 结构契约 -->
+        <slot name="actions" />
+      </div>
+
+      <!-- Timestamp -->
+      <div v-if="showTimestamp" :class="ns.e('time')">
+        {{ formattedTime }}
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import "./chat-bubble.css";
+import { computed } from "vue";
+import { cn } from "../../../utils";
+import { useConfig } from "../../../composables/use-config";
+import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
+import type { ComponentSize } from "../../../types";
+import YdAvatar from "../../base/avatar/avatar.vue";
+import YdIcon from "../icon/icon.vue";
+
+defineOptions({
+  name: "YdChatBubble",
+});
+
+/**
+ * 气泡角色。`tool` 供会话流渲染工具消息（R10 起 chat-page 的 AiChatRole 含 tool），
+ * 视觉上沿用 assistant 样式（与 R10 前 chat-page 的实际表现一致）。
+ */
+type BubbleRole = "user" | "assistant" | "system" | "tool";
+
+interface Props {
+  /** 消息角色 */
+  role?: BubbleRole;
+  /** 显示名称 */
+  name?: string;
+  /** 是否显示头像 */
+  showAvatar?: boolean;
+  /** 是否显示名称 */
+  showName?: boolean;
+  /** 是否显示时间 */
+  showTimestamp?: boolean;
+  /** 时间戳 */
+  timestamp?: Date | string | number;
+  /** 尺寸 */
+  size?: ComponentSize;
+  /**
+   * 视觉变体（R10）：
+   * - `default` 独立气泡：宽松内边距 + --yd-radius-xl 圆角
+   * - `compact` 会话流专用：收紧内边距 + --yd-ai-radius 圆角 + 描边 + 宽度约束
+   *   对齐 YdChatPage 的消息区排版，供 chat-page 复用同一套气泡视觉
+   */
+  variant?: "default" | "compact";
+  /** 是否显示描边（compact 变体默认带描边，与 chat-page 原视觉一致） */
+  bordered?: boolean;
+  /** 头像尺寸覆盖（像素）；不传则按 size 映射 */
+  avatarSize?: number;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  role: "assistant",
+  showAvatar: true,
+  showName: false,
+  showTimestamp: false,
+  variant: "default",
+});
+
+const ns = useNamespace("yd-chat-bubble");
+const { size: configSize } = useConfig();
+const { t } = useI18nSafe();
+
+const resolvedSize = computed(() => props.size ?? configSize.value);
+
+const displayName = computed(() => {
+  if (props.name) return props.name;
+  return props.role === "assistant" ? t("chatBubble.assistant") : t("chatBubble.user");
+});
+
+const avatarSize = computed((): ComponentSize => {
+  const sizeMap: Record<string, ComponentSize> = {
+    mini: "mini",
+    small: "mini",
+    medium: "small",
+    large: "medium",
+  };
+  return sizeMap[resolvedSize.value] || "small";
+});
+
+/** 头像尺寸：显式像素优先，否则按 size 映射到 ComponentSize */
+const resolvedAvatarSize = computed(
+  (): ComponentSize | number => props.avatarSize ?? avatarSize.value,
+);
+
+/** 显式像素头像时需同时约束容器盒（YdAvatar 数字尺寸与容器对齐） */
+const avatarStyle = computed(() => {
+  if (props.avatarSize == null) return undefined;
+  return { width: `${props.avatarSize}px`, height: `${props.avatarSize}px` };
+});
+
+const formattedTime = computed(() => {
+  if (!props.timestamp) return "";
+  const date = new Date(props.timestamp);
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+});
+
+const classes = computed(() =>
+  cn(
+    "yd-chat-bubble",
+    `yd-chat-bubble--${props.role}`,
+    `yd-chat-bubble--${resolvedSize.value}`,
+    `yd-chat-bubble--${props.variant}`,
+    props.bordered && "yd-chat-bubble--bordered",
+  ),
+);
+</script>

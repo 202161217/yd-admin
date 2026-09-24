@@ -1,0 +1,70 @@
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--yd-primary-color, #409eff);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.yd-table__editor-input,
+.yd-table__editor-select {
+  width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--yd-color-primary-400, #409eff);
+  border-radius: var(--yd-radius-sm, 4px);
+  font-size: inherit;
+  font-family: inherit;
+  color: var(--yd-color-fg, #303133);
+  background: var(--yd-color-bg, #fff);
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color var(--yd-transition-fast);
+}
+.yd-table__editor-input:focus,
+.yd-table__editor-select:focus {
+  border-color: var(--yd-color-primary-500);
+}
+.yd-table__editor-select {
+  cursor: pointer;
+}
+.yd-table__editor-textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 4px 6px;
+  border: 1px solid var(--yd-color-primary-400, #409eff);
+  border-radius: var(--yd-radius-sm, 4px);
+  font-size: inherit;
+  font-family: inherit;
+  color: var(--yd-color-fg, #303133);
+  background: var(--yd-color-bg, #fff);
+  outline: none;
+  box-sizing: border-box;
+  resize: vertical;
+  transition: border-color var(--yd-transition-fast);
+}
+.yd-table__editor-textarea:focus {
+  border-color: var(--yd-color-primary-500);
+}
+.yd-table__error-tip {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-danger);
+  margin-top: 2px;
+}
+
+/* Row drag styles */
+.yd-table__tr--drag-over {
+  box-shadow: inset 0 2px 0 0 var(--yd-primary-color, #409eff);
+}
+.yd-table__td--drag-handle {
+  user-select: none;
+  opacity: 0.5;
+  transition: opacity var(--yd-transition-fast);
+}
+.yd-table__tr:hover .yd-table__td--drag-handle {
+  opacity: 1;
+}

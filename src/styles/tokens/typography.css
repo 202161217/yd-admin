@@ -1,0 +1,35 @@
+/**
+ * Design Tokens - Typography
+ * 设计令牌 - 字体
+ * ============================================================
+ */
+
+:root {
+  /* 字体 */
+  --yd-font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --yd-font-display: "Fraunces", system-ui, -apple-system, sans-serif;
+  --yd-font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+  /* 字号 */
+  --yd-font-size-xs: 11px;
+  --yd-font-size-sm: 12px;
+  --yd-font-size-base: 14px;
+  --yd-font-size-lg: 16px;
+  --yd-font-size-xl: 18px;
+  --yd-font-size-2xl: 20px;
+  --yd-font-size-3xl: 28px;
+  --yd-font-size-4xl: 40px;
+
+  /* 字重 */
+  --yd-font-weight-normal: 400;
+  --yd-font-weight-medium: 500;
+  --yd-font-weight-semibold: 600;
+  --yd-font-weight-bold: 700;
+  --yd-weight-medium: 500;
+
+  /* 行高 */
+  --yd-line-height-tight: 1.25;
+  --yd-line-height-normal: 1.5;
+  --yd-line-height-relaxed: 1.625;
+  --yd-line-height-loose: 1.75;
+}

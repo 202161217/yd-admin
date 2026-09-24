@@ -1,0 +1,138 @@
+{
+  "name": "yd-admin",
+  "version": "0.3.2",
+  "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
+  "keywords": [
+    "admin",
+    "component-library",
+    "typescript",
+    "ui-framework",
+    "vue",
+    "vue3",
+    "后台管理"
+  ],
+  "license": "MIT",
+  "author": "JYD <1585337481@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://gitee.com/yuandingjyd/yd-admin.git",
+    "directory": "."
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/style.css"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./base": "./dist/base/index.js",
+    "./config-provider": "./dist/config-provider/index.js",
+    "./data-display": "./dist/data-display/index.js",
+    "./data-display/chart": "./dist/data-display/chart.js",
+    "./data-display/flow-chart": "./dist/data-display/flow-chart.js",
+    "./data-display/knowledge-graph": "./dist/data-display/knowledge-graph.js",
+    "./engines/kg-force": "./dist/engines/kg-force.js",
+    "./feedback": "./dist/feedback/index.js",
+    "./form": "./dist/form/index.js",
+    "./layout": "./dist/layout/index.js",
+    "./navigation": "./dist/navigation/index.js",
+    "./resolver": "./dist/resolver.js",
+    "./package.json": "./package.json",
+    "./style.css": "./dist/style.css"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check && pnpm guard",
+    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-registration.js && node scripts/check-tokens.js",
+    "guard:naming": "node scripts/check-naming.js",
+    "guard:naming:update": "node scripts/check-naming.js --update-baseline",
+    "prepublishOnly": "vp pack --clean",
+    "prepare": "vp config",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "validate:exports": "node scripts/validate-exports.js",
+    "validate:types": "vue-tsc --noEmit",
+    "validate:size": "node scripts/size-report.js",
+    "size-report": "node scripts/size-report.js",
+    "size-report:save": "node scripts/size-report.js --save"
+  },
+  "devDependencies": {
+    "@oxfmt/binding-win32-x64-msvc": "0.68.0",
+    "@oxlint-tsgolint/win32-x64": "7.0.2001",
+    "@oxlint/binding-win32-x64-msvc": "1.83.0",
+    "@types/node": "^26.6.1",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "@vitepress-code-preview/container": "^1.0.8",
+    "@vitepress-code-preview/plugin": "^1.0.6",
+    "@vitest/coverage-v8": "catalog:",
+    "@voidzero-dev/vite-plus-win32-x64-msvc": "0.3.3",
+    "@vue/test-utils": "^2.5.1",
+    "async-validator": "^4.2.5",
+    "dompurify": "^3.4.15",
+    "happy-dom": "^20.14.5",
+    "highlight.js": "^11.12.0",
+    "katex": "^0.18.7",
+    "marked": "^18.0.13",
+    "pinia": "^4.0.3",
+    "shiki": "^4.4.3",
+    "typescript": "^6.0.3",
+    "unplugin-vue": "^7.2.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitepress": "2.0.0-alpha.18",
+    "vitest": "catalog:",
+    "vue": "^3.5.43",
+    "vue-i18n": "^11.4.12",
+    "vue-router": "^5.3.1",
+    "vue-tsc": "^3.3.11"
+  },
+  "peerDependencies": {
+    "async-validator": "^4.2.5",
+    "dompurify": "^3.4.12",
+    "highlight.js": "^11.0.0",
+    "katex": ">=0.16.0",
+    "marked": "^18.0.0",
+    "mermaid": "^11.0.0",
+    "pinia": "^4.0.0",
+    "shiki": ">=4.0.0",
+    "vue": "^3.5.0",
+    "vue-i18n": "^11.0.0",
+    "vue-router": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pinia": {
+      "optional": true
+    },
+    "vue-i18n": {
+      "optional": true
+    },
+    "highlight.js": {
+      "optional": true
+    },
+    "katex": {
+      "optional": true
+    },
+    "shiki": {
+      "optional": true
+    },
+    "marked": {
+      "optional": true
+    },
+    "mermaid": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "packageManager": "pnpm@11.16.0"
+}

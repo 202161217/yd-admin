@@ -1,0 +1,381 @@
+/*
+ * knowledge-graph.css — 非 scoped
+ *
+ * 例外说明（§2.2）：详情面板、小地图浮层通过绝对定位渲染于组件根
+ * 之内，但 scoped 生成的 data-v 属性无法作用于动态插入的浮层节点，
+ * 故采用 useNamespace 生成的 BEM 类配合全局样式。所有颜色/间距/圆角/
+ * 过渡均引用 --yd-* token，禁止硬编码（规则 6/7）。
+ */
+
+.yd-knowledge-graph {
+  --kg-entity-stroke: rgba(15, 23, 42, 0.25);
+  position: relative;
+  overflow: hidden;
+  background: var(--yd-knowledge-graph-canvas-bg, #ffffff);
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.08));
+  border-radius: var(--yd-radius-base, 8px);
+}
+
+.yd-knowledge-graph__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.yd-knowledge-graph__canvas:active {
+  cursor: grabbing;
+}
+
+/* 拖拽圈选矩形 */
+.yd-knowledge-graph__marquee {
+  fill: var(--yd-knowledge-graph-marquee-fill, rgba(59, 130, 246, 0.12));
+  stroke: var(--yd-knowledge-graph-marquee-stroke, #3b82f6);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.yd-knowledge-graph__entity {
+  cursor: grab;
+  transition: opacity var(--yd-transition-fast);
+}
+
+.yd-knowledge-graph__entity:active {
+  cursor: grabbing;
+}
+
+.yd-knowledge-graph__entity.is-selected {
+  filter: drop-shadow(0 0 2px var(--yd-knowledge-graph-selected-ring, #3b82f6));
+}
+
+.yd-knowledge-graph__entity-label {
+  font-size: 12px;
+  fill: var(--yd-knowledge-graph-entity-label, #334155);
+  user-select: none;
+  pointer-events: none;
+}
+
+.yd-knowledge-graph__entity-badge {
+  fill: var(--yd-color-primary-500, #3b82f6);
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+
+.yd-knowledge-graph__relation-label {
+  font-size: 11px;
+  fill: var(--yd-knowledge-graph-relation-stroke, #94a3b8);
+  user-select: none;
+  pointer-events: none;
+}
+
+.yd-knowledge-graph__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--yd-color-muted, #94a3b8);
+  font-size: 14px;
+}
+
+.yd-knowledge-graph__overlay-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.yd-knowledge-graph__tool-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  background: var(--yd-color-bg, #ffffff);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--yd-color-fg, #0f172a);
+}
+
+.yd-knowledge-graph__tool-btn:hover {
+  background: var(--yd-color-muted, #f1f5f9);
+}
+
+.yd-knowledge-graph__overlay-legend {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: 200px;
+  background: var(--yd-color-bg, #ffffff);
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.yd-knowledge-graph__legend-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.yd-knowledge-graph__legend-section {
+  margin-bottom: 6px;
+}
+
+.yd-knowledge-graph__legend-section-label {
+  display: block;
+  color: var(--yd-color-muted, #94a3b8);
+  margin-bottom: 2px;
+}
+
+.yd-knowledge-graph__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--yd-color-fg, #0f172a);
+}
+
+.yd-knowledge-graph__legend-item:hover {
+  background: var(--yd-color-muted, #f1f5f9);
+}
+
+.yd-knowledge-graph__legend-item.is-hidden {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.yd-knowledge-graph__legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.yd-knowledge-graph__legend-line {
+  width: 16px;
+  height: 0;
+  flex: none;
+}
+
+.yd-knowledge-graph__legend-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yd-knowledge-graph__overlay-minimap {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--yd-color-bg, #ffffff);
+  cursor: pointer;
+}
+
+.yd-knowledge-graph__minimap-bg {
+  fill: var(--yd-knowledge-graph-canvas-bg, #ffffff);
+}
+
+.yd-knowledge-graph__minimap-view {
+  fill: rgba(59, 130, 246, 0.12);
+  stroke: var(--yd-color-primary-500, #3b82f6);
+  stroke-width: 1;
+}
+
+/* 弱化（搜索不匹配 / 路径外） */
+.yd-knowledge-graph__entity.is-dimmed {
+  opacity: 0.12;
+  transition: opacity var(--yd-transition-fast);
+}
+
+.yd-knowledge-graph__relation.is-dimmed {
+  opacity: 0.08;
+}
+
+/* 聚合边（LOD）：质心连线，不可点选，弱化指针 */
+.yd-knowledge-graph__relation.is-aggregated {
+  cursor: default;
+  pointer-events: none;
+}
+
+/* 展开/收起徽标 */
+.yd-knowledge-graph__entity-toggle {
+  cursor: pointer;
+}
+
+.yd-knowledge-graph__entity-toggle-text {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--yd-color-fg, #0f172a);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* 加载指示 */
+.yd-knowledge-graph__entity-spinner {
+  animation: yd-kg-spin 1s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes yd-kg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 工具栏激活态 */
+.yd-knowledge-graph__tool-btn.is-active {
+  background: var(--yd-color-primary-500, #3b82f6);
+  color: #ffffff;
+  border-color: var(--yd-color-primary-500, #3b82f6);
+}
+
+/* 搜索框 */
+.yd-knowledge-graph__search {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+}
+
+.yd-knowledge-graph__search-input {
+  height: 28px;
+  width: 200px;
+  padding: 0 12px;
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  border-radius: 14px;
+  background: var(--yd-color-bg, #ffffff);
+  font-size: 12px;
+  outline: none;
+  color: var(--yd-color-fg, #0f172a);
+}
+
+.yd-knowledge-graph__search-input:focus {
+  border-color: var(--yd-color-primary-500, #3b82f6);
+}
+
+.yd-knowledge-graph__search-count {
+  font-size: 11px;
+  color: var(--yd-color-muted, #94a3b8);
+}
+
+/* 详情面板 */
+.yd-knowledge-graph__detail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 248px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  background: var(--yd-color-bg, #ffffff);
+  border-left: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  z-index: 3;
+}
+
+.yd-knowledge-graph__detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yd-knowledge-graph__detail-close {
+  border: none;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--yd-color-muted, #94a3b8);
+}
+
+.yd-knowledge-graph__detail-type {
+  font-size: 12px;
+  color: var(--yd-color-muted, #94a3b8);
+}
+
+.yd-knowledge-graph__detail-section-title {
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.yd-knowledge-graph__detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.yd-knowledge-graph__detail-key {
+  width: 40%;
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: top;
+  color: var(--yd-color-muted, #94a3b8);
+}
+
+.yd-knowledge-graph__detail-val {
+  padding: 2px 6px;
+}
+
+.yd-knowledge-graph__detail-rel {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.12));
+  border-radius: 6px;
+  background: var(--yd-color-bg, #ffffff);
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--yd-color-fg, #0f172a);
+}
+
+.yd-knowledge-graph__detail-rel:hover {
+  background: var(--yd-color-muted, #f1f5f9);
+}
+
+.yd-knowledge-graph__detail-rel-dir {
+  margin-right: 4px;
+  color: var(--yd-color-primary-500, #3b82f6);
+}
+
+.yd-knowledge-graph__detail-empty {
+  font-size: 12px;
+  color: var(--yd-color-muted, #94a3b8);
+}
+
+/* 轻提示 */
+.yd-knowledge-graph__toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-size: 12px;
+  z-index: 4;
+  pointer-events: none;
+}

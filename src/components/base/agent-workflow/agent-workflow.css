@@ -1,0 +1,736 @@
+/* ============================================================
+ * YdAgentWorkflow — 紧凑步骤行 + 单焦点动效
+ * 遵循主流 Agent 工作流设计：克制动效、层级清晰、按需展开
+ * 统一消费 --yd-ai-* 语义 token（含暗色自动覆盖）
+ * ============================================================ */
+.yd-agent-workflow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-base);
+  font-family: var(--yd-font-sans);
+  color: var(--yd-ai-text);
+  contain: layout style;
+}
+
+/* ============================================================
+ * 概览条
+ * ============================================================ */
+.yd-agent-workflow__overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-base);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-ai-surface);
+  border: 1px solid var(--yd-ai-border);
+}
+
+.yd-agent-workflow__overview-main {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow__overview-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.yd-agent-workflow__overview-status--running {
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__overview-status--success {
+  background: var(--yd-ai-status-success-bg);
+  color: var(--yd-ai-status-success);
+}
+
+.yd-agent-workflow__overview-status--error {
+  background: var(--yd-ai-status-error-bg);
+  color: var(--yd-ai-status-error);
+}
+
+.yd-agent-workflow__overview-status--warning {
+  background: var(--yd-ai-status-warning-bg);
+  color: var(--yd-ai-status-warning);
+}
+
+.yd-agent-workflow__overview-status--approval {
+  background: var(--yd-ai-status-approval-bg);
+  color: var(--yd-ai-status-approval);
+}
+
+.yd-agent-workflow__overview-spin {
+  animation: yd-agent-workflow-spin var(--yd-ai-spin-duration) linear infinite;
+}
+
+.yd-agent-workflow__overview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.yd-agent-workflow__overview-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yd-ai-text);
+  line-height: 1.5;
+}
+
+.yd-agent-workflow__overview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-sm);
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+}
+
+/* 概览停止按钮（复用 YdButton，仅弱化空闲色 + 悬停转错误色） */
+.yd-button.yd-agent-workflow__overview-stop {
+  color: var(--yd-ai-text-muted);
+  flex-shrink: 0;
+}
+
+.yd-button.yd-agent-workflow__overview-stop:hover {
+  color: var(--yd-ai-status-error);
+  border-color: var(--yd-ai-status-error);
+  background: var(--yd-ai-status-error-bg);
+}
+
+/* 进度条 - 纯色，克制 */
+.yd-agent-workflow__progress {
+  height: 4px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-border);
+  overflow: hidden;
+  contain: layout paint;
+}
+
+.yd-agent-workflow__progress-bar {
+  height: 100%;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-accent);
+  transition: width var(--yd-motion-duration-emphasis) var(--yd-motion-easing-standard);
+  position: relative;
+  will-change: width;
+}
+
+.yd-agent-workflow__progress-bar--running {
+  background: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__progress-bar--running::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: yd-agent-workflow-shimmer var(--yd-duration-pulse) linear infinite;
+}
+
+/* ============================================================
+ * 步骤列表（紧凑行）
+ * ============================================================ */
+.yd-agent-workflow__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+  contain: layout style;
+}
+
+.yd-agent-workflow__step {
+  position: relative;
+  border: 1px solid var(--yd-ai-border);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-ai-surface);
+  overflow: hidden;
+  transition:
+    border-color var(--yd-motion-duration-fast) ease,
+    background var(--yd-motion-duration-fast) ease;
+  contain: layout style;
+}
+
+/* 运行态：左侧强调条 + 轻微底色调，靠 spinner 传递“进行中” */
+.yd-agent-workflow__step--running {
+  border-color: var(--yd-ai-status-running-border);
+  background: var(--yd-ai-status-running-bg);
+}
+
+.yd-agent-workflow__step--running::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__step--success {
+  border-color: var(--yd-ai-border-strong);
+}
+
+.yd-agent-workflow__step--error {
+  border-color: var(--yd-ai-status-error-border);
+}
+
+.yd-agent-workflow__step--warning {
+  border-color: var(--yd-ai-status-warning-border);
+}
+
+.yd-agent-workflow__step--approval {
+  border-color: var(--yd-ai-status-approval-border);
+}
+
+/* ============================================================
+ * 步骤头部（紧凑行）
+ * ============================================================ */
+.yd-agent-workflow__step-header {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: var(--yd-spacing-sm);
+  width: 100%;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-base);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: background var(--yd-motion-duration-fast) ease;
+}
+
+.yd-agent-workflow__step-header:hover {
+  background: var(--yd-ai-surface-muted);
+}
+
+.yd-agent-workflow__step-header:active {
+  transform: scale(0.998);
+}
+
+.yd-agent-workflow__step-header:focus-visible {
+  outline: 2px solid var(--yd-ai-accent);
+  outline-offset: -2px;
+  border-radius: var(--yd-ai-radius);
+}
+
+/* 状态圆形 - 无外圈，仅状态色徽章（图标自带 outline 圆环） */
+.yd-agent-workflow__step-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  flex-grow: 0;
+  transition: all var(--yd-motion-duration-fast) ease;
+}
+
+.yd-agent-workflow__step--running .yd-agent-workflow__step-icon {
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__step--success .yd-agent-workflow__step-icon {
+  background: var(--yd-ai-status-success-bg);
+  color: var(--yd-ai-status-success);
+}
+
+.yd-agent-workflow__step--error .yd-agent-workflow__step-icon {
+  background: var(--yd-ai-status-error-bg);
+  color: var(--yd-ai-status-error);
+}
+
+.yd-agent-workflow__step--warning .yd-agent-workflow__step-icon {
+  background: var(--yd-ai-status-warning-bg);
+  color: var(--yd-ai-status-warning);
+}
+
+.yd-agent-workflow__step--approval .yd-agent-workflow__step-icon {
+  background: var(--yd-ai-status-approval-bg);
+  color: var(--yd-ai-status-approval);
+}
+
+/* 状态图标 SVG：block 化以消除 inline 基线偏移，确保在圆形内真居中 */
+.yd-agent-workflow__step-icon svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* 内容区 */
+.yd-agent-workflow__step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-agent-workflow__step-title {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yd-ai-text);
+  line-height: 1.5;
+}
+
+/* 状态徽标（折叠态摘要） */
+.yd-agent-workflow__status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 10px;
+  border-radius: var(--yd-ai-radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.667;
+}
+
+.yd-agent-workflow__status-badge--pending {
+  background: var(--yd-ai-status-pending-bg);
+  color: var(--yd-ai-status-pending);
+}
+
+.yd-agent-workflow__status-badge--running {
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__status-badge--success {
+  background: var(--yd-ai-status-success-bg);
+  color: var(--yd-ai-status-success);
+}
+
+.yd-agent-workflow__status-badge--error {
+  background: var(--yd-ai-status-error-bg);
+  color: var(--yd-ai-status-error);
+}
+
+.yd-agent-workflow__status-badge--warning {
+  background: var(--yd-ai-status-warning-bg);
+  color: var(--yd-ai-status-warning);
+}
+
+.yd-agent-workflow__status-badge--approval {
+  background: var(--yd-ai-status-approval-bg);
+  color: var(--yd-ai-status-approval);
+}
+
+.yd-agent-workflow__step-summary {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-agent-workflow__step-description {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+  line-height: 1.5;
+}
+
+/* 元信息区 */
+.yd-agent-workflow__step-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+  flex-shrink: 0;
+}
+
+.yd-agent-workflow__parallel-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-status-approval-bg);
+  color: var(--yd-ai-status-approval);
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+
+.yd-agent-workflow__step-duration,
+.yd-agent-workflow__step-tokens {
+  padding: 1px 8px;
+  border-radius: var(--yd-ai-radius-sm);
+  background: var(--yd-ai-surface-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.yd-agent-workflow__step-toggle {
+  display: flex;
+  align-items: center;
+  color: var(--yd-ai-text-subtle);
+  transition: transform var(--yd-motion-duration-fast) ease;
+}
+
+.yd-agent-workflow__step--expanded .yd-agent-workflow__step-toggle {
+  transform: rotate(180deg);
+}
+
+/* ============================================================
+ * 展开体
+ * ============================================================ */
+.yd-agent-workflow__step-body {
+  background: var(--yd-ai-surface-muted);
+}
+
+/* R9：padding/分隔线挂内层，grid 0fr 收拢时不残留盒高（跳变根因） */
+.yd-agent-workflow__step-body .yd-expand-inner {
+  padding: var(--yd-spacing-base);
+  border-top: 1px solid var(--yd-ai-border);
+}
+
+.yd-agent-workflow__step-section {
+  margin-top: var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow__step-section:first-child {
+  margin-top: 0;
+}
+
+.yd-agent-workflow__step-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--yd-ai-text-muted);
+  margin-bottom: var(--yd-spacing-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+}
+
+.yd-agent-workflow__step-label::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--yd-ai-accent);
+}
+
+.yd-agent-workflow__step-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--yd-spacing-xs);
+  margin-top: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  background: var(--yd-ai-status-error-bg);
+  border: 1px solid transparent;
+  border-left: 3px solid var(--yd-ai-status-error);
+  border-radius: var(--yd-ai-radius-sm);
+  color: var(--yd-ai-status-error);
+  font-size: 13px;
+}
+
+/* 状态操作区（重试 / 审批），置于步骤行尾部、头部按钮之外，避免按钮嵌套 */
+.yd-agent-workflow__step-row {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow__step-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  flex-shrink: 0;
+  padding-right: var(--yd-spacing-sm);
+}
+
+/* 状态操作按钮：复用 YdButton，仅保留语义着色 */
+.yd-button.yd-agent-workflow__step-action--retry {
+  color: var(--yd-ai-status-error);
+}
+
+.yd-button.yd-agent-workflow__step-action--retry:hover {
+  border-color: var(--yd-ai-status-error);
+  background: var(--yd-ai-status-error-bg);
+}
+
+.yd-button.yd-agent-workflow__step-action--approve {
+  color: var(--yd-ai-status-success);
+}
+
+.yd-button.yd-agent-workflow__step-action--approve:hover {
+  border-color: var(--yd-ai-status-success);
+  background: var(--yd-ai-status-success-bg);
+}
+
+.yd-button.yd-agent-workflow__step-action--reject {
+  color: var(--yd-ai-status-error);
+}
+
+.yd-button.yd-agent-workflow__step-action--reject:hover {
+  border-color: var(--yd-ai-status-error);
+  background: var(--yd-ai-status-error-bg);
+}
+
+.yd-agent-workflow__step-children {
+  margin-top: var(--yd-spacing-base);
+  padding-top: var(--yd-spacing-base);
+  border-top: 1px dashed var(--yd-ai-border);
+}
+
+/* ============================================================
+ * 并行模式
+ * ============================================================ */
+.yd-agent-workflow__steps--parallel {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow__step--parallel {
+  animation: yd-agent-workflow-fade-in var(--yd-motion-duration-standard) ease both;
+}
+
+@media (min-width: 640px) {
+  .yd-agent-workflow__steps--parallel {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--yd-spacing-md);
+  }
+}
+
+/* ============================================================
+ * 动效（仅保留单焦点）
+ * ============================================================ */
+@keyframes yd-agent-workflow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes yd-agent-workflow-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes yd-agent-workflow-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 展开过渡：走全局 .yd-expand-* grid 测高方案（styles/tokens/animation.css，R9） */
+
+/* ============================================================
+ * 尺寸变体
+ * ============================================================ */
+.yd-agent-workflow--small .yd-agent-workflow__step-header {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow--small .yd-agent-workflow__step-title {
+  font-size: 13px;
+}
+
+.yd-agent-workflow--small .yd-agent-workflow__step-summary,
+.yd-agent-workflow--small .yd-agent-workflow__step-description {
+  font-size: 11px;
+}
+
+.yd-agent-workflow--large .yd-agent-workflow__step-header {
+  padding: var(--yd-spacing-base) var(--yd-spacing-md);
+}
+
+.yd-agent-workflow--large .yd-agent-workflow__step-title {
+  font-size: 16px;
+}
+
+.yd-agent-workflow--large .yd-agent-workflow__step-summary,
+.yd-agent-workflow--large .yd-agent-workflow__step-description {
+  font-size: 13px;
+}
+
+/* ============================================================
+ * 执行时间线
+ * ============================================================ */
+.yd-agent-workflow__timeline {
+  margin-top: var(--yd-spacing-base);
+  padding: var(--yd-spacing-base);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-ai-surface);
+  border: 1px solid var(--yd-ai-border);
+  contain: layout style paint;
+}
+
+.yd-agent-workflow__timeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--yd-spacing-sm);
+}
+
+.yd-agent-workflow__timeline-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--yd-ai-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.yd-agent-workflow__timeline-duration {
+  font-size: 12px;
+  color: var(--yd-ai-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.yd-agent-workflow__timeline-track {
+  position: relative;
+  height: 40px;
+  display: flex;
+  align-items: center;
+}
+
+.yd-agent-workflow__timeline-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-border);
+  z-index: 0;
+}
+
+.yd-agent-workflow__timeline-progress-bar {
+  height: 100%;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-ai-status-running);
+  transition: width var(--yd-motion-duration-emphasis) var(--yd-motion-easing-standard);
+}
+
+.yd-agent-workflow__timeline-step {
+  position: absolute;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.yd-agent-workflow__timeline-step-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--yd-ai-surface-elevated);
+  border: 2px solid var(--yd-ai-border);
+}
+
+.yd-agent-workflow__timeline-step--running .yd-agent-workflow__timeline-step-dot {
+  border-color: var(--yd-ai-status-running);
+  background: var(--yd-ai-status-running);
+}
+
+.yd-agent-workflow__timeline-step--success .yd-agent-workflow__timeline-step-dot {
+  border-color: var(--yd-ai-status-success);
+  background: var(--yd-ai-status-success);
+}
+
+.yd-agent-workflow__timeline-step--error .yd-agent-workflow__timeline-step-dot {
+  border-color: var(--yd-ai-status-error);
+  background: var(--yd-ai-status-error);
+}
+
+.yd-agent-workflow__timeline-step--warning .yd-agent-workflow__timeline-step-dot {
+  border-color: var(--yd-ai-status-warning);
+  background: var(--yd-ai-status-warning);
+}
+
+.yd-agent-workflow__timeline-step--approval .yd-agent-workflow__timeline-step-dot {
+  border-color: var(--yd-ai-status-approval);
+  background: var(--yd-ai-status-approval);
+}
+
+.yd-agent-workflow__timeline-step-label {
+  position: absolute;
+  top: 16px;
+  font-size: 10px;
+  color: var(--yd-ai-text-muted);
+  white-space: nowrap;
+  max-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .yd-agent-workflow__timeline-step-label {
+    max-width: 100px;
+    font-size: 11px;
+  }
+}
+
+/* ============================================================
+ * 无障碍
+ * ============================================================ */
+.yd-agent-workflow__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .yd-agent-workflow__progress-bar--running::after,
+  .yd-agent-workflow__overview-spin,
+  .yd-agent-workflow__step-icon .yd-icon__svg--spin {
+    animation: none;
+  }
+
+  .yd-agent-workflow__step--parallel {
+    animation: none;
+  }
+}

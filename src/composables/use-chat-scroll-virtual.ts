@@ -1,0 +1,223 @@
+import { ref, computed, onUnmounted, type Ref, type ComputedRef } from "vue";
+
+/** 解析索引 → 元素，供 ResizeObserver 动态测量（消费者可返回 null） */
+export type ItemResolver = (index: number) => HTMLElement | null;
+
+/** 条目稳定标识（如消息 id）；缺省时退化为按索引缓存 */
+export type VirtualItemKey = string | number;
+
+export interface ChatScrollVirtualOptions {
+  /** 消息总数 */
+  count: Ref<number> | ComputedRef<number>;
+  /** 滚动容器元素 */
+  container: Ref<HTMLElement | null> | ComputedRef<HTMLElement | null>;
+  /**
+   * 与索引对齐的稳定 key 列表。提供后高度缓存按 key 存取：
+   * 删除/前插导致索引位移时，已测高度仍跟随其条目，不会错位。
+   */
+  keys?: Ref<readonly VirtualItemKey[]> | ComputedRef<readonly VirtualItemKey[]>;
+  /** 上下各预留的缓冲条数，减少快速滚动白屏 */
+  overscan?: number;
+  /** 未测量时的估算条目高度（px） */
+  estimatedItemHeight?: number;
+}
+
+/**
+ * 变高列表虚拟滚动：通过已测高度缓存 + 估算高度累加定位可见窗口。
+ * - 高度缓存 Map（key → height；无 keys 时 key 即索引），仅首次渲染时测量
+ * - 滚动事件用 rAF 合帧，避免高频重算
+ * - 前缀和缓存仅在 count / keys / 测量结果变化时重建（O(n)），
+ *   滚动定位走二分（O(log n)），长列表高频滚动不退化
+ */
+export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
+  const { count, container, keys, overscan = 3, estimatedItemHeight = 120 } = options;
+
+  const scrollTop = ref(0);
+  const viewportHeight = ref(0);
+  // 高度缓存：Map 本身非响应式，用版本号驱动 computed 失效
+  const heights = new Map<VirtualItemKey, number>();
+  const measuredVersion = ref(0);
+
+  function cacheKeyOf(index: number): VirtualItemKey {
+    return keys?.value[index] ?? index;
+  }
+
+  function heightAt(index: number): number {
+    return heights.get(cacheKeyOf(index)) ?? estimatedItemHeight;
+  }
+
+  /** 前缀和：prefix[i] = 前 i 项累计高度 */
+  const prefix = computed(() => {
+    void measuredVersion.value;
+    const n = count.value;
+    const arr: number[] = [];
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      arr.push(acc);
+      acc += heightAt(i);
+    }
+    arr.push(acc);
+    return arr;
+  });
+
+  /** 二分：首个满足 prefix[i+1] 越过（或触及）offset 的条目索引 */
+  function indexAtOffset(offset: number, orEqual: boolean): number {
+    const n = count.value;
+    if (n === 0) return 0;
+    const p = prefix.value;
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const bottom = p[mid + 1] as number;
+      if (orEqual ? bottom >= offset : bottom > offset) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  const totalHeight = computed(() => prefix.value[count.value] ?? 0);
+
+  const startIndex = computed(() => {
+    void measuredVersion.value;
+    return Math.max(0, indexAtOffset(scrollTop.value, false) - overscan);
+  });
+
+  const endIndex = computed(() => {
+    void measuredVersion.value;
+    const limit = scrollTop.value + (viewportHeight.value || 0);
+    return Math.min(Math.max(0, count.value - 1), indexAtOffset(limit, true) + overscan);
+  });
+
+  const topPad = computed(() => prefix.value[startIndex.value] ?? 0);
+  const bottomPad = computed(() => {
+    const total = totalHeight.value;
+    return Math.max(0, total - (prefix.value[endIndex.value + 1] ?? total));
+  });
+
+  let rafId = 0;
+  function sync() {
+    const el = container.value;
+    if (el) {
+      scrollTop.value = el.scrollTop;
+      viewportHeight.value = el.clientHeight;
+    }
+  }
+
+  function onScroll() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      sync();
+    });
+  }
+
+  /** 记录单条实测高度（按 key 缓存），仅在变化时写入，避免无谓触发 */
+  function measureItem(index: number, el: HTMLElement | null) {
+    if (!el) return;
+    const h = el.getBoundingClientRect().height;
+    const key = cacheKeyOf(index);
+    if (h > 0 && heights.get(key) !== h) {
+      heights.set(key, h);
+      measuredVersion.value++;
+      sync();
+    }
+  }
+
+  // ===== ResizeObserver 动态测量：条目内容变化（如流式输出/图片加载）时自动更新缓存 =====
+  let observer: ResizeObserver | null = null;
+  const observed = new WeakSet<HTMLElement>();
+  let resolveItem: ItemResolver | null = null;
+
+  function observeElement(index: number, el: HTMLElement) {
+    el.dataset.ydVirtualIndex = String(index);
+    if (!observer || observed.has(el)) return;
+    observed.add(el);
+    observer.observe(el);
+  }
+
+  /** 绑定元素并纳入 ResizeObserver 动态测量（替代一次性 measureItem） */
+  function bindItem(index: number, el: HTMLElement | null) {
+    if (!el) return;
+    measureItem(index, el);
+    observeElement(index, el);
+  }
+
+  function ensureObserver() {
+    if (observer || typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        const idx = Number(el.dataset.ydVirtualIndex);
+        if (Number.isNaN(idx)) continue;
+        const key = cacheKeyOf(idx);
+        const h = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+        if (h > 0 && heights.get(key) !== h) {
+          heights.set(key, h);
+          measuredVersion.value++;
+        }
+      }
+      sync();
+    });
+  }
+
+  /** 启动观察器（需配合 bindItem 使用；SSR / 无 ResizeObserver 时静默降级） */
+  function startObserving(resolver?: ItemResolver) {
+    resolveItem = resolver ?? null;
+    ensureObserver();
+  }
+
+  function stopObserving() {
+    observer?.disconnect();
+    observer = null;
+  }
+
+  // ===== 滚动位置记忆（按 key 存取，切会话时恢复） =====
+  const savedPositions = new Map<string, number>();
+  function savePosition(key: string) {
+    savedPositions.set(key, container.value?.scrollTop ?? scrollTop.value);
+  }
+  function restorePosition(key: string): number {
+    const top = savedPositions.get(key);
+    const el = container.value;
+    if (top !== undefined && el) {
+      el.scrollTop = top;
+      sync();
+    }
+    return top ?? 0;
+  }
+
+  function refresh() {
+    if (resolveItem && startIndex.value <= endIndex.value) {
+      for (let i = startIndex.value; i <= endIndex.value; i++) {
+        const el = resolveItem(i);
+        if (el) observeElement(i, el);
+      }
+    }
+    sync();
+  }
+
+  onUnmounted(() => {
+    if (rafId) cancelAnimationFrame(rafId);
+    stopObserving();
+  });
+
+  return {
+    scrollTop,
+    totalHeight,
+    startIndex,
+    endIndex,
+    topPad,
+    bottomPad,
+    onScroll,
+    measureItem,
+    bindItem,
+    startObserving,
+    stopObserving,
+    savePosition,
+    restorePosition,
+    refresh,
+    /** 测试用：暴露高度缓存 */
+    _heights: heights,
+  };
+}

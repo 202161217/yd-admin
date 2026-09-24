@@ -1,0 +1,103 @@
+/**
+ * Design Tokens - Colors
+ * 设计令牌 - 颜色系统
+ * ============================================================
+ * Layer 1: Primitive Color Tokens (原始色阶)
+ */
+
+:root {
+  /* 评星颜色 */
+  --yd-color-rate: #fbbf24;
+
+  /* 颜色系统 - Primary */
+  --yd-color-primary-50: #eff6ff;
+  --yd-color-primary-100: #dbeafe;
+  --yd-color-primary-200: #bfdbfe;
+  --yd-color-primary-300: #93c5fd;
+  --yd-color-primary-400: #60a5fa;
+  --yd-color-primary-500: #3b82f6;
+  --yd-color-primary-600: #2563eb;
+  --yd-color-primary-700: #1d4ed8;
+  --yd-color-primary-800: #1e40af;
+  --yd-color-primary-900: #1e3a8a;
+
+  /* 颜色系统 - Neutral */
+  --yd-color-neutral-50: #f9fafb;
+  --yd-color-neutral-100: #f3f4f6;
+  --yd-color-neutral-200: #e5e7eb;
+  --yd-color-neutral-300: #d1d5db;
+  --yd-color-neutral-400: #9ca3af;
+  --yd-color-neutral-500: #6b7280;
+  --yd-color-neutral-600: #4b5563;
+  --yd-color-neutral-700: #374151;
+  --yd-color-neutral-800: #1f2937;
+  --yd-color-neutral-900: #111827;
+
+  /* 颜色系统 - Semantic (非 -500 版本为 -500 的别名，避免重复定义) */
+  --yd-color-success-50: #f0fdf4;
+  --yd-color-success-200: #bbf7d0;
+  --yd-color-success-500: #22c55e;
+  --yd-color-success-600: #16a34a;
+  --yd-color-success: var(--yd-color-success-500);
+  --yd-color-warning-50: #fffbeb;
+  --yd-color-warning-200: #fde68a;
+  --yd-color-warning-500: #f59e0b;
+  --yd-color-warning-600: #d97706;
+  --yd-color-warning: var(--yd-color-warning-500);
+  --yd-color-error-50: #fef2f2;
+  --yd-color-error-100: #fecaca;
+  /* error-200 与 error-100 同值：色阶早年只落到 100，组件侧一直按 -200 引用，
+     此处补齐档位以保证 tag 的四个语义色边界写法一致（值不变、渲染不变）。 */
+  --yd-color-error-200: #fecaca;
+  --yd-color-error-500: #ef4444;
+  --yd-color-error-600: #dc2626;
+  --yd-color-error: var(--yd-color-error-500);
+  --yd-color-danger-500: var(--yd-color-error-500);
+  --yd-color-info-50: #eff6ff;
+  --yd-color-info-200: #bfdbfe;
+  --yd-color-info-500: #3b82f6;
+  --yd-color-info-600: #2563eb;
+  --yd-color-info: var(--yd-color-info-500);
+
+  /* Primary 别名 */
+  --yd-color-primary: var(--yd-color-primary-500);
+
+  /* 图表默认色板 - 用于所有图表组件的默认颜色，支持暗色模式覆盖 */
+  --yd-chart-color-1: #3b82f6;
+  --yd-chart-color-2: #ef4444;
+  --yd-chart-color-3: #22c55e;
+  --yd-chart-color-4: #f59e0b;
+  --yd-chart-color-5: #8b5cf6;
+  --yd-chart-color-6: #06b6d4;
+  --yd-chart-color-7: #ec4899;
+  --yd-chart-color-8: #14b8a6;
+  --yd-chart-color-9: #f97316;
+  --yd-chart-color-10: #6366f1;
+
+  /* 图表热力图色阶 - 用于 heatmap 等渐变色图表 */
+  --yd-chart-heatmap-1: #f0f9ff;
+  --yd-chart-heatmap-2: #bae6fd;
+  --yd-chart-heatmap-3: #38bdf8;
+  --yd-chart-heatmap-4: #0284c7;
+  --yd-chart-heatmap-5: #0c4a6e;
+
+  /* 图表发散色阶 - 用于 diverging 模式（蓝→白→红） */
+  --yd-chart-diverging-1: #3b82f6;
+  --yd-chart-diverging-2: #93c5fd;
+  --yd-chart-diverging-3: #ffffff;
+  --yd-chart-diverging-4: #fca5a5;
+  --yd-chart-diverging-5: #ef4444;
+
+  /* Tailwind 风格色板 - 用于 chat-page 等组件 */
+  --yd-color-indigo-50: #eef2ff;
+  --yd-color-indigo-100: #e0e7ff;
+  --yd-color-indigo-600: #4f46e5;
+  --yd-color-red-50: #fef2f2;
+  --yd-color-red-100: #fee2e2;
+  --yd-color-red-500: #ef4444;
+  --yd-color-sky-50: #f0f9ff;
+  --yd-color-sky-100: #e0f2fe;
+  --yd-color-sky-300: #7dd3fc;
+  --yd-color-sky-700: #0369a1;
+  --yd-color-sky-800: #075985;
+}

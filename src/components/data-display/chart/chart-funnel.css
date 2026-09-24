@@ -1,0 +1,67 @@
+.yd-chart-funnel {
+  position: relative;
+}
+
+.yd-chart-funnel__stage {
+  cursor: pointer;
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease;
+  animation: yd-chart-enter 0.4s ease-out both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.yd-chart-funnel__stage--highlighted {
+  filter: brightness(1.2);
+}
+
+.yd-chart-funnel__stage--dimmed {
+  opacity: 0.3 !important;
+}
+
+.yd-chart-funnel__stage:hover {
+  opacity: 1 !important;
+  filter: brightness(1.1);
+}
+
+@keyframes yd-chart-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.yd-chart-funnel__tooltip {
+  position: absolute;
+  z-index: 10;
+  min-width: 120px;
+  padding: 8px 12px;
+  background: var(--yd-surface-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.yd-chart-funnel__tooltip-title {
+  font-weight: 600;
+  color: var(--yd-color-fg, #111827);
+  margin-bottom: 4px;
+}
+
+.yd-chart-funnel__tooltip-value {
+  color: var(--yd-color-fg-muted, #374151);
+  font-size: 14px;
+}
+
+.yd-chart-funnel__tooltip-percent {
+  color: var(--yd-color-fg-subtle, #6b7280);
+  font-size: 11px;
+}

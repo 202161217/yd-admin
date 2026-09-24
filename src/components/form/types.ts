@@ -1,0 +1,288 @@
+/**
+ * 表单校验规则类型
+ */
+import type { ComponentSize } from "../../types";
+
+export interface FormRule {
+  required?: boolean;
+  type?: string;
+  min?: number;
+  max?: number;
+  pattern?: RegExp;
+  message?: string;
+  trigger?: "blur" | "change" | ("blur" | "change")[];
+  validator?: (rule: FormRule, value: unknown, callback: (error?: string) => void) => void;
+}
+
+export type FormRules = Record<string, FormRule | FormRule[]>;
+
+/**
+ * 校验错误信息
+ */
+export interface ValidateError {
+  message: string;
+  field: string;
+}
+
+/**
+ * 校验结果
+ */
+export interface ValidateResult {
+  valid: boolean;
+  errors: ValidateError[];
+}
+
+/**
+ * 表单实例接口
+ */
+export interface FormInstance {
+  validate: () => Promise<ValidateResult>;
+  validateField: (prop: string) => Promise<ValidateError | null>;
+  resetFields: () => void;
+  clearValidate: (fields?: string[]) => void;
+}
+
+/**
+ * 表单上下文接口 — form.vue provide / form-item.vue inject
+ */
+export interface FormContext {
+  layout: { value: "horizontal" | "vertical" | "inline" };
+  labelWidth: { value: string };
+  labelPosition: { value: "left" | "right" | "top" };
+  labelAlign: { value: "left" | "center" | "right" };
+  labelColon: { value: boolean };
+  disabled: { value: boolean };
+  size: { value: ComponentSize };
+  model: { value: Record<string, unknown> };
+  rules: { value: FormRules };
+  errors: Record<string, ValidateError[]>;
+  registerItem: (instance: FormItemInstance) => void;
+  unregisterItem: (instance: FormItemInstance) => void;
+  validateField?: (prop: string) => Promise<ValidateError | null>;
+}
+
+/**
+ * 表单项实例接口
+ */
+export interface FormItemInstance {
+  validate: (value: unknown) => Promise<ValidateError | null>;
+  resetField: () => void;
+  clearValidate: () => void;
+  prop: string;
+  modelValue: unknown;
+}
+
+/**
+ * 标签前缀/后缀配置
+ */
+export interface LabelAffix {
+  /** 图标类名 */
+  icon?: string;
+  /** 文本内容 */
+  content?: string;
+}
+
+// ============================================
+// FormSchema 类型定义 - Schema驱动的表单生成
+// ============================================
+
+/**
+ * 支持的表单项组件类型
+ */
+export type FieldComponent =
+  | "Input"
+  | "InputNumber"
+  | "Textarea"
+  | "Select"
+  | "RadioGroup"
+  | "CheckboxGroup"
+  | "Switch"
+  | "DatePicker"
+  | "DateRangePicker"
+  | "TimePicker"
+  | "Cascader"
+  | "AutoComplete"
+  | "Rate"
+  | "Slider";
+
+/**
+ * 基础字段接口 - 所有字段schema的公共部分
+ */
+export interface BaseFieldSchema {
+  /** 字段名 */
+  name: string;
+  /** 标签文本 */
+  label?: string;
+  /** 默认值 */
+  defaultValue?: unknown;
+  /** 字段校验规则 */
+  rules?: FormRule[];
+  /** 提示文本 */
+  placeholder?: string;
+  /** 组件类型 */
+  component?: FieldComponent;
+  /** 传递给组件的props */
+  componentProps?: Record<string, unknown>;
+  /** 栅格配置 (ColProps) */
+  colProps?: {
+    span?: number;
+    offset?: number;
+    xs?: number;
+    sm?: number;
+    md?: number;
+    lg?: number;
+    xl?: number;
+  };
+  /** 栅格占位数（24列栅格，传给 FormItem） */
+  span?: number;
+  /** 条件显示 */
+  if?: string | ((values: Record<string, unknown>) => boolean);
+  /** 依赖字段 (用于条件显示) */
+  dependencies?: string[];
+  /** 是否禁用 */
+  disabled?: boolean;
+  /** 是否隐藏 (保留值但不渲染) */
+  hidden?: boolean;
+  /** 标签宽度 */
+  labelWidth?: string;
+  /** 标签对齐方式 */
+  labelAlign?: "left" | "center" | "right";
+  /** 是否显示标签冒号 */
+  labelColon?: boolean;
+  /** 标签背景 */
+  labelBackground?: boolean;
+  /** 标签加粗 */
+  labelBold?: boolean;
+  /** 标签溢出处理 */
+  labelOverflow?: "ellipsis" | "clip" | "wrap";
+  /** 标签前缀 */
+  labelPrefix?: { icon?: string; content?: string };
+  /** 标签后缀 */
+  labelSuffix?: { icon?: string; content?: string };
+  /** 内容对齐方式 */
+  contentAlign?: "left" | "center" | "right";
+  /** 内容区域自定义类名 */
+  contentClassName?: string;
+  /** 内容区域自定义样式 */
+  contentStyle?: Record<string, string>;
+  /** 标签区域自定义类名 */
+  titleClassName?: string;
+  /** 标签区域自定义样式 */
+  titleStyle?: Record<string, string>;
+  /** 是否显示标签 */
+  showTitle?: boolean;
+  /** 是否使用垂直布局 */
+  vertical?: boolean;
+  /** 是否有内边距 */
+  padding?: boolean;
+}
+
+/**
+ * 选择类组件选项
+ */
+export interface SelectOption {
+  label: string;
+  value: string | number;
+  disabled?: boolean;
+}
+
+/**
+ * RadioGroup选项
+ */
+export interface RadioOption {
+  label: string;
+  value: string | number;
+  disabled?: boolean;
+}
+
+/**
+ * CheckboxGroup选项
+ */
+export interface CheckboxOption {
+  label: string;
+  value: string | number;
+  disabled?: boolean;
+}
+
+/**
+ * 基础字段schema
+ */
+export interface FieldSchema extends BaseFieldSchema {
+  /** 下拉选项 (Select/Radio/Checkbox用) */
+  options?: SelectOption[] | RadioOption[] | CheckboxOption[];
+}
+
+/**
+ * 分组schema - 用于渲染字段组/fieldset
+ */
+export interface GroupSchema {
+  /** 分组类型标识 */
+  type: "group";
+  /** 分组标题 */
+  title?: string;
+  /** 分组描述 */
+  description?: string;
+  /** 是否可折叠 */
+  collapsible?: boolean;
+  /** 默认折叠状态 */
+  defaultCollapsed?: boolean;
+  /** 组内字段 */
+  children: FormSchema[];
+}
+
+/**
+ * 行容器schema - 用于在一行内渲染多个字段
+ */
+export interface RowSchema {
+  /** 行类型标识 */
+  type: "row";
+  /** 行内 gutter */
+  gutter?: number;
+  /** 行内字段 */
+  children: FormSchema[];
+}
+
+/**
+ * 自定义slot schema
+ */
+export interface SlotSchema {
+  /** slot类型标识 */
+  type: "slot";
+  /** slot名称 */
+  name: string;
+}
+
+/**
+ * Schema表单可用的schema类型
+ */
+export type FormSchema = FieldSchema | GroupSchema | RowSchema | SlotSchema;
+
+/**
+ * 表单操作类型 - 暴露给外部的控制方法
+ */
+export interface FormActionType {
+  /** 获取表单值 */
+  getValues: () => Record<string, unknown>;
+  /** 设置单个字段值 */
+  setFieldValue: (name: string, value: unknown) => void;
+  /** 重置表单 */
+  resetFields: () => void;
+  /** 验证表单 */
+  validate: () => Promise<ValidateResult>;
+  /** 滚动到指定字段 */
+  scrollToField: (name: string, container?: HTMLElement) => void;
+  /** 提交表单 */
+  submit: () => Promise<Record<string, unknown>>;
+}
+
+/**
+ * useFormSchema 返回类型
+ */
+export interface UseFormSchemaReturn {
+  /** 当前表单值 */
+  modelValue: Record<string, unknown>;
+  /** 解析后的schema (已处理条件逻辑)，响应式 Ref */
+  schema: import("vue").Ref<FormSchema[]>;
+  /** 表单操作方法 */
+  actions: FormActionType;
+}
