@@ -198,6 +198,7 @@ export default defineConfig({
             { text: "FeedbackButtons 反馈按钮", link: "/components/feedback-buttons" },
             { text: "MessageActions 消息操作", link: "/components/message-actions" },
             { text: "useChat 对话状态管理", link: "/components/use-chat" },
+            { text: "useChatStore 会话持久化", link: "/components/chat-store" },
           ],
         },
       ],

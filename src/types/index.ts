@@ -15,6 +15,7 @@
  * - ai-status.ts - AI 节点统一状态（AiNodeStatus，R11）
  * - ai-message.ts - AI 对话消息与多模态分片（AiChatMessage / AiMessagePart，R13）
  *                   + 多版本回答（AiChatVersion，R15）
+ * - ai-session.ts - AI 会话与持久化（AiChatSession，R16）
  */
 
 export type { AiNodeStatus, AiNodeStatusKind } from "./ai-status";
@@ -71,6 +72,30 @@ export {
   toAiNodeStatus,
   versionToMessagePatch,
 } from "./ai-message";
+
+export type {
+  AiChatSession,
+  AiChatSessionFile,
+  AiChatSessionParseError,
+  AiChatSessionParseResult,
+  AiChatSessionSnapshot,
+  AiChatSnapshotParseResult,
+} from "./ai-session";
+export {
+  AI_CHAT_SESSION_FORMAT,
+  AI_CHAT_SESSION_TITLE_MAX,
+  AI_CHAT_SESSION_VERSION,
+  createChatSession,
+  deriveSessionTitle,
+  isEphemeralUrl,
+  parseChatSnapshot,
+  parseChatSessions,
+  sanitizeAttachmentUrl,
+  sanitizeMessageForStorage,
+  sanitizeSessionForStorage,
+  serializeChatSnapshot,
+  serializeChatSessions,
+} from "./ai-session";
 
 export type {
   ComponentSize,

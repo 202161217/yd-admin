@@ -40,6 +40,7 @@
     "./layout": "./dist/layout/index.js",
     "./navigation": "./dist/navigation/index.js",
     "./resolver": "./dist/resolver.js",
+    "./stores/chat": "./dist/stores/chat.js",
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css"
   },

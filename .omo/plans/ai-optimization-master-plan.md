@@ -574,12 +574,117 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   必须同时等 `status === "complete"`。同理，所有会起流的用例都要等到终态，否则在途的流会
   泄漏到下一个用例（跨用例异步尾巴，见 R14 教训）。
 
-### R16. 会话持久化 ⏳🚧R15
-- 接现成 `secure-storage`（AES-GCM pinia 插件）：`useChatStore`（pinia）管理会话列表/消息/activeId，持久化默认关、`persist: true` 开启；导出/导入 JSON（chat-page 已有 `export-messages` 事件，补默认实现）。
-- 附件 File 不入库，只存元数据 + objectURL 失效标记。
-- 验收：刷新恢复实测（demo）；加密存储单测（复用 secure-storage 测试模式）。
+### R16. 会话持久化 ✅
 
-### R17. 语音链路打通 ⏳
+接现成 `secure-storage`：`useChatStore`（pinia）管理会话列表 / 消息 / activeId，持久化默认关、显式 action 开启；导出 / 导入 JSON（chat-page 已有的 `export-messages` 事件补默认实现）。附件 File 不入库，只存元数据 + objectURL 失效标记。
+
+#### R16-1 ✅ 已完成（类型层 `src/types/ai-session.ts`）
+- 常量 `AI_CHAT_SESSION_FORMAT = "yd-admin.chat-session"` / `AI_CHAT_SESSION_VERSION = 1` /
+  `AI_CHAT_SESSION_TITLE_MAX = 30`；类型 `AiChatSession` / `AiChatSessionFile` /
+  `AiChatSessionSnapshot`（多 `activeId`）/ `AiChatSessionParseError` /
+  `AiChatSessionParseResult` / `AiChatSnapshotParseResult`。
+- 纯函数：`createChatSession` / `deriveSessionTitle`（取**首条 user 消息**文本、压缩空白、
+  超 30 字截断加 `…`）/ `isEphemeralUrl` / `sanitizeAttachmentUrl` / `sanitizeMessageForStorage`
+  （剥 `interrupt`、`pending|streaming` → `aborted`、附件 URL 打标）/ `sanitizeSessionForStorage` /
+  `serializeChatSessions` / `serializeChatSnapshot` / `parseChatSessions` / `parseChatSnapshot`。
+- 附件 URL 的落盘决策：`blob:` **保留原串** + `expired: true`（objectURL 生命周期绑定创建它的
+  document，刷新必然失效，但保留原串便于调试）；`data:` **剥离**（体积可能极大，且等价于把文件
+  内容写进存储）+ `expired: true`；`http(s):` 等原样保留。`AiImagePart` / `AiFilePart` /
+  `AiFileItem` 因此新增 `expired?: boolean`。
+- **`_Equals` / `_Expect` 改为 `export type`**（从 `ai-message.ts` 导出，供本文件复用同一份定义）：
+  各文件自带一份实现会随时间漂移，而这类工具类型一旦不一致，守卫的结论就不可比。
+- 三条编译期守卫：`_SessionSerializable`（会话链路不得含 `File` / `Blob` / 函数）、
+  `_ExpiredFlagsAgree`、`_SessionMessagesAreChatMessages`。
+- **一处容易漏的边界**：数组的 `typeof` 同样是 `"object"`，但绝不可能是会话文件——必须**单独挡掉**，
+  否则会一路走到 `format-mismatch`，把「传错了东西」误报成「格式版本不对」。
+
+#### R16-2 ✅ 已完成（`useChatStore`）
+- **与 `useChat` 并列，不互相包**（已确认的设计分叉）。三条理由写进了模块头注释：`useChat` 保持
+  **零 pinia 依赖**；pinia store 里跑流式副作用（定时器 / `AbortController` / 订阅）很难测；
+  消费方经常只用其一。接线由消费方 `watch(chat.messages, (m) => store.setMessages(id, m))` 完成。
+- **不复用 `secureStoragePlugin`**：插件的模型是「在 store 名单里就自动持久化」，没有运行时开关，
+  且保存 `{ ...store.$state }` 全量（运行时字段与派生状态一起进去）。R16 的安全约束是
+  「**持久化默认关闭**」，必须是显式 action。
+- **走子路径 `yd-admin/stores/chat` 发布，主 barrel 不导出**：pinia 在 `peerDependenciesMeta`
+  里是 `optional: true`，主 barrel 目前对 pinia 只有 `import type`、产物里没有 `from "pinia"` 的
+  运行时 import——不装 pinia 也能用本库组件；把 `defineStore` 挂进主 barrel 会断掉这条。
+- 状态 `sessions` / `activeId` / `persistenceEnabled`，派生 `activeSession` / `sessionCount`；
+  CRUD `findSession` / `touch` / `createSession` / `deleteSession`（删当前会话时 `activeId` 落到
+  相邻会话，删空置空串）/ `renameSession` / `setActiveSession` / `setMessages`（与 `useChat` 的
+  **主要接缝**，标题为空时自动推导）/ `appendMessages` / `updateSession`（**不接受 `messages`**，
+  避免两条路径）/ `clearAll`；持久化 `enablePersistence` / `disablePersistence` /
+  `restoreFromStorage` / `saveNow` / `clearPersisted`；导入导出 `exportSessions` /
+  `exportSnapshot` / `importSessions`（`replace` | `merge` 按 id 去重，失败走
+  `{ ok: false, error }` 不抛异常）。
+- **🐛 修掉两个自己在实现里引入的缺陷**（详见 CHANGELOG「Fixed」）：
+  1. `createSession` 初版返回 `createChatSession()` 的产物（游离副本）——pinia 的 `ref` 会把数组元素
+     包成响应式代理，调用方改标题改的是副本，store / 界面 / 持久化**三者都看不到且零报错**。
+     改为从 `sessions.value` 取回。与 R15 的「镜像不变式」同类陷阱。
+  2. `disablePersistence()` 无法取消在途写入——`secureLocal.setItem` 内部 AES-GCM 是异步的，
+     落盘期间用户关掉持久化后那次写入仍会落地（「关了之后还写了一次」是很难被发现的隐私问题）。
+     引入自增代次号 `saveEpoch`：`saveNow` 落盘后若代次已变则 `removeItem` 撤销这次写入。
+
+#### R16-3 ✅ 已完成（导出下载工具）
+- `src/utils/chat-export.ts`：`downloadChatExport` / `sanitizeFilename` / `buildChatExportFilename`。
+  `YdChatPage` 的 `export-messages` 只派发**文本**（组件不碰 `window` / 不碰 DOM 下载，单测里就不必
+  mock 一堆浏览器 API），「默认实现」因此落在工具函数里。
+- 无 `document` / `URL.createObjectURL` 时返回 `false` 而**不抛错**；`revokeObjectURL` 放在宏任务里
+  （部分浏览器在下载真正开始前释放 blob 会拿到空文件）；`sanitizeFilename` 替换
+  `/ : * ? " < > |` 与控制字符（消费方常拿会话标题当文件名，而标题来自用户输入）。
+
+#### R16-4 ✅ 已完成（文档）
+- 新增 `docs/components/chat-store.md`（与 `use-chat.md` 同级，AI 界面分组），含职责对照表、
+  接线示例、安全约束表、状态 / 方法 / 选项表、存储格式与版本、附件失效标记规则、
+  `downloadChatExport` 参数表。已接入 `docs/.vitepress/config.ts` 侧边栏。
+
+#### R16-5 验收
+- 新增 `tests/ai-session.test.ts`（**57 用例**）：类型 / 纯函数 / 序列化往返 / 解析错误码 /
+  附件 URL 分类 / 标题推导边界 / 版本过新拒绝。
+- 新增 `tests/chat-store.test.ts`（**50 用例**）：默认状态、CRUD 与 `activeId` 语义、持久化默认关闭
+  （安全约束）、持久化开启与**加密落盘**、导入导出。
+- **⚠️ 本轮的测试环境陷阱（已写入测试文件头，务必先读再改该文件）**：
+  1. **首次加密写入要 ~760ms**：实测本环境**第一次** `secureLocal.setItem` 耗时 **762ms**
+     （密钥派生 + WebCrypto 初始化），之后每次只要 2~3ms。**依赖精确时序的断言必须先预热**
+     （`beforeAll` 里写一次 + `localStorage.clear()`），否则测量窗口被这一次性开销整段吃掉、
+     采样什么都看不到。这条也解释了本文件历史上那些「功能明明正常却断言不到」的诡异失败。
+  2. **`vi.spyOn(Storage.prototype, ...)` 拦不到 store 的落盘**：happy-dom 的
+     `Storage.prototype.setItem` 是 **bound function**
+     （`localStorage.setItem.name === "bound setItem"`，且 `localStorage.setItem !== Storage.prototype.setItem`），
+     于是原型 spy 只拦得到**测试文件自己**发起的 `localStorage.setItem(...)`。后果是两类假结果：
+     计数型断言「明明落盘了却断言只写一次 → 得到 0 次」；注入失败型断言**异常根本不会被抛出**
+     （看似通过、实际什么都没测）。反过来 `vi.spyOn(localStorage, "setItem")` 虽能拦到，但
+     `vi.restoreAllMocks()` 在本环境**恢复不掉**实例上的 spy，会泄漏到同文件后续用例
+     （实测：前一个用例的 `throw` 实现让后面的用例集体失败）。
+  3. **`vi.mock("../src/utils/secure-storage")` 其实是生效的**（vite 会归一模块 id）——
+     本文件**刻意不用**它，是为了能真正验证「加密落盘」与「数据损坏」这两条只有真实实现
+     才能覆盖的约束。⚠️ 若日后改成 mock：mock 的 `setItem` **必须真的写入**，用 `vi.fn()`
+     空实现会让所有「等落盘」的用例超时（这才是本文件最初 14 例失败的根因，**与模块解析无关**）。
+- **两条准则**：(1) 要验证「只写了一次」用**观测断言**——AES-GCM 每次加密用新的随机 IV，
+  「采样窗口内出现过多少个不同密文」就是写入次数的下界，比 spy 计数更直接（采样间隔必须小于
+  被观测写入之间的最小间隔，所以调用方要把改动在时间上拉开）；(2) 要制造失败在**协作方**边界注入：
+  `vi.spyOn(secureLocal, "setItem" | "getItem")` + `mockRejectedValue`，**只 mock、不 pass-through**
+  （实测 pass-through spy 会吞掉调用、静默不落盘）。
+- **⚠️ 一条被自己证伪掉的假护栏（值得记住）**：最初用「密文是否稳定」判据写防抖用例，
+  把 `scheduleSave` 的 `clearTimeout` 删掉后**用例依然通过**——因为 4 次改动在同一 tick 里
+  起 4 个定时器、4 次写入挤在一起落盘，首次采样读到的已经是最新值。改成「改动之间拉开 25ms +
+  采样不同密文个数」后才真正证伪成功（`expected 4 to be 1`，精确采到 4 次写入）。
+  **教训：断言写完必须证伪；证伪不出来的断言等于没有。**
+- 另修一处**探针串过短导致的假断言**：`expect(raw).not.toContain("s1")` 里 `"s1"` 只有 2 字符，
+  在几百字符的 base64 密文里几乎必然作为子串出现——既会假失败，也**测不出真正的明文泄漏**。
+  改为有辨识度的长串并补上会话正文。
+- **一条刻意不写的断言**：`enablePersistence` 的「不重建订阅」**没有可观测的行为差异**——
+  `scheduleSave` 共用同一个 `saveTimer`（后一次 `clearTimeout` 掉前一次），即便真的注册了
+  两个 `watch` 也只会落盘一次。硬凑一条断言只会得到永远为真的假护栏。真正的防线是
+  `enablePersistence` 开头那句 early-return，改由「第二次的 `key` 不生效」这条断言守住
+  （已证伪：把 early-return 移到配置赋值之后，用例失败）。
+- 回归：`vp test` 全量通过；`pnpm check` / `vp pack` / `validate:exports` / `validate:types` 全绿。
+- **⚠️ 原验收项「刷新恢复实测（demo）」未在本轮做，已显式转交 R23**：demo（`apps/demo`）目前
+  `main.ts` 未注册 pinia，而 `useChatStore` 走子路径、需要 pinia 运行时。本轮以「加密落盘 +
+  `restoreFromStorage` 往返 + 清洗规则」的单测覆盖同一不变式；浏览器侧的刷新恢复实测与
+  showcase 页一起在 R23 做（R23 本来就要补 demo 示例页，届时 `main.ts` 一并加 `app.use(createPinia())`）。
+  **不做静默丢弃**——此处显式记账，R23 收口时须核对本项。
+
+### R17. 语音链路打通 ⏳（前置：R16 ✅）
 - voice-input（MediaRecorder 录音）↔ use-voice（Web Speech 识别）合成一条链：`use-voice-chat` composable（录音→识别→转 text 填入 PromptInput；不支持 Web Speech 时降级为纯附件上传）；波形改 `AnalyserNode` 真实振幅；`audio/webm` 硬编码改 `MediaRecorder.isTypeSupported` 协商。
 - audio-message：watch `src` 重载 + 进度 seek（点击进度条）。
 - 验收：happy-dom 下 mock MediaRecorder/SpeechRecognition 单测；真机 Chrome 手测记录（浏览器实测项）。
@@ -660,8 +765,8 @@ Phase0(R1 R2 R3 R4a R5) ─┬─ R6 ─┬─ R7 ──┐
                           │      ├─ R8 ──┤(mermaid消毒/安全项可提前单发)
                           │      └─ R9 ──┴─ R10 ─ R12
                           └────────────────── R11
-R10/R13 合流后: R13 ─┬─ R14 ─ R15 ─ R16
-                     ├─ R17  R18  R19（R17/18/19 不依赖 R13 的部分可提前）
+R10/R13 合流后: R13 ─┬─ R14 ─ R15 ─ R16 ✅
+                     ├─ R17（前置 R16 ✅）  R18  R19（不依赖 R13 的部分可提前）
 Phase4: R20/21/22 随批并行；R23 R24 最后
 ```
 

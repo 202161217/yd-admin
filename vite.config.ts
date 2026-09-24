@@ -65,6 +65,10 @@ export default defineConfig({
       "navigation/index": resolve(root, "src/components/navigation/index.ts"),
       "feedback/index": resolve(root, "src/components/feedback/index.ts"),
       "config-provider/index": resolve(root, "src/components/config-provider/index.ts"),
+      // 会话 store（R16）——走独立子路径而非主 barrel：
+      // pinia 是 optional peer，主 barrel 目前对它只有 `import type`（产物无运行时依赖）。
+      // `defineStore` 是运行时调用，挂进主 barrel 会让「不装 pinia 也能用组件」失效。
+      "stores/chat": resolve(root, "src/stores/chat/index.ts"),
     },
     platform: "neutral",
     format: "esm",

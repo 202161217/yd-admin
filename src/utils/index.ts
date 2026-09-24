@@ -231,3 +231,13 @@ export {
   type StoredItem,
   type SignedData,
 } from "./secure-storage/index.js";
+
+// Re-export chat export helpers（R16）
+// `YdChatPage` 的 `export-messages` 只派发文本，浏览器下载的「默认实现」落在这里
+export {
+  buildChatExportFilename,
+  downloadChatExport,
+  sanitizeFilename,
+  // Types
+  type ChatExportDownloadOptions,
+} from "./chat-export.js";

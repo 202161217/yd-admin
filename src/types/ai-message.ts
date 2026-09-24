@@ -122,6 +122,13 @@ export interface AiImagePart {
   mimeType?: string;
   width?: number;
   height?: number;
+  /**
+   * 该分片从持久化存储恢复后，原 `url` 已不可用（R16）。
+   *
+   * `blob:` objectURL 绑定创建它的 document，刷新即失效；`data:` 体积过大不入库。
+   * 渲染侧见到 `true` 应显示「附件已失效，请重新上传」占位，**不要**直接拿 `url` 当图片源。
+   */
+  expired?: boolean;
 }
 
 /** 文件分片 */
@@ -131,6 +138,8 @@ export interface AiFilePart {
   url?: string;
   size?: number;
   mimeType?: string;
+  /** 同 `AiImagePart.expired`（R16） */
+  expired?: boolean;
 }
 
 /** 消息内容分片 */
@@ -147,6 +156,8 @@ export interface AiFileItem {
   size?: number;
   type?: string;
   url?: string;
+  /** 同 `AiImagePart.expired`（R16）：持久化恢复后原 `url` 已不可用 */
+  expired?: boolean;
 }
 
 /** 浏览器 File → AiFileItem（url 需调用方按上传结果补填） */
@@ -732,11 +743,17 @@ export type AiChatResumeRequest = (options: {
  * 不会被 `validate:types` 检查，故放在 src。
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** 严格类型相等判定 */
-type _Equals<A, B> =
+/**
+ * 严格类型相等判定。
+ *
+ * 导出供其它类型文件（如 `ai-session.ts`）复用**同一份**定义——各文件自带一份实现
+ * 会随时间漂移，而这类工具类型一旦不一致，守卫的结论就不可比。
+ * `src/types/index.ts` 是**显式列举**导出名的，不会把 `_` 前缀的工具类型带进公共 API。
+ */
+export type _Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 /** 编译期断言 */
-type _Expect<T extends true> = T;
+export type _Expect<T extends true> = T;
 
 /** 运行时状态常量必须与联合类型精确一致（漏一个 / 多一个都报错） */
 export type _StatusConstantsCoverAll = _Expect<
