@@ -1,0 +1,46 @@
+# Agent 闭环接入
+
+Agent 不是「发一句、回一句」。它会在中途**调用工具**、遇到高风险操作**挂起等人审批**、拿到结果后**继续**。这条 interrupt → resume 的闭环，是接 Agent 时最容易被忽略、也最容易写错的地方。
+
+## 时序图
+
+:::demo
+
+<AgentLoopDemo />
+:::
+
+## interrupt / resume 的关键不变式
+
+1. **interrupt 必须可恢复**：挂起时要把「做到哪一步、上下文是什么」一起保存，resume 时从断点继续，而不是从头重跑。
+2. **审批状态要可观测**：挂起点要带 `interrupt` 标记（如 `msg.interrupt.toolCallId`），UI 才能把那条工具调用渲染成「待审批」而不是普通消息。
+3. **resume 是显式动作**：批准 / 拒绝是用户事件，不是模型自动决定的。`YdChatPage` 内置了 `tool.status === "approval"` 的判定与批准 / 拒绝按钮，挂起点指向它且自身仍是 approval 态时才显示。
+4. **拒绝也要收敛**：拒绝后 Agent 必须给出替代路径或明确结束，不能卡在「等你批准」的死循环里。
+
+## 用 `YdAgentWorkflow` 展示步骤
+
+多步骤任务用 `YdAgentWorkflow` 展示顶概览 + 串行 / 并行步骤 + 运行中停止 / 失败重试 / 待审批，避免自己用一堆 `YdChatBubble` 拼状态条。
+
+## 接一条工具调用的最小骨架
+
+```ts
+// 1. 模型返回一个带 tool_calls 的消息
+const toolCall = message.toolCalls[0];
+
+// 2. 高风险操作：先 interrupt，不立即执行
+if (isHighRisk(toolCall)) {
+  await requestApproval({ toolCallId: toolCall.id, reason: summarize(toolCall) });
+  // 此刻消息挂起，UI 显示「待审批」
+}
+
+// 3. 用户批准后 resume，才真正执行
+onApproval(({ toolCallId, approved }) => {
+  if (approved) runTool(toolCallId);
+  else fallbackOrAbort(toolCallId);
+});
+```
+
+> ⚠️ 不要把「轮询工具结果」和「等用户审批」混在同一个 await 里——前者是机器对机器（自动收敛），后者是人机交互（必须显式）。两者用不同的状态机，否则会出现「审批还没点、工具已经跑了」的竞态。
+
+<script setup>
+import AgentLoopDemo from "./demos/AgentLoopDemo.vue";
+</script>

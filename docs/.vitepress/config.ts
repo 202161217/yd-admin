@@ -30,10 +30,24 @@ export default defineConfig({
     nav: [
       { text: "首页", link: "/" },
       { text: "指南", link: "/guide/introduction" },
+      { text: "AI 指南", link: "/ai/" },
       { text: "组件", link: "/components/button" },
     ],
 
     sidebar: {
+      "/ai/": [
+        {
+          text: "AI 指南",
+          items: [
+            { text: "总览", link: "/ai/" },
+            { text: "流式渲染架构", link: "/ai/streaming-architecture" },
+            { text: "Agent 闭环接入", link: "/ai/agent-loop" },
+            { text: "Copilot 快速接入", link: "/ai/copilot" },
+            { text: "安全模型", link: "/ai/security" },
+            { text: "Showcase", link: "/ai/showcase" },
+          ],
+        },
+      ],
       "/guide/": [
         {
           text: "指南",
