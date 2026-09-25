@@ -172,6 +172,11 @@ import MarkdownReadonlyDemo from './demos/MarkdownReadonlyDemo.vue'
 - 组件使用 **DOMPurify** 对渲染的 HTML 进行净化，防御 XSS 攻击。
 - **v0.1.41 起**，净化配置中移除 `target` 属性：渲染的链接不再携带 `target="_blank"`，从而防御标签页劫持（tabnabbing / 反向劫持）。如确需在新窗口打开链接，请在内容中自行附加 `rel="noopener noreferrer"` 等安全属性。
 
+## 无障碍
+
+- 渲染失败时的错误条正文走语言包（键 `markdown.renderFailed`），不再写死英文。
+- 错误条的关闭按钮唯一内容是装饰性 `×`，因此带 `aria-label`（键 `markdown.dismissError`），且 `×` 本身包在 `aria-hidden="true"` 的 `span` 里——否则读屏会念出「乘号」。
+
 <style scoped>
 .demo-box {
   padding: 20px;

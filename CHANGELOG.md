@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ✨ **naming 守卫新增第 9 条 `literal-i18n-attr`（R21）**：扫描模板上 `placeholder` / `title` / `label` / `aria-label` / `alt` / `empty-text` / `description` 的**未绑定字面量英文**文案。§8 只拦 CJK，**英文硬编码此前完全静默通过**——`aria-label="Clear selection"` 这类写法既不会被 lint 抓到、也不会被快照覆盖，只有真的用读屏走一遍才会发现，而那时它已经在线上跑很久了。三个刻意设计：① 只匹配**未绑定**属性，`:aria-label="t(...)"` 因为属性名前是 `:` 而被正则的 `\s` 天然排除，不会误报；② 值要过一层「像散文」判定，`#ffffff` / `rgba(...)` / `100%` 这类符号型占位被豁免；③ 存量 26 处（全部在**非 AI 家族**）显式记进 `scripts/naming-baseline.json` 记账，基线**只能收缩、不能新增**——AI 家族必须为零，另有测试钉死这条
+- ✨ **新增 i18n 键（R21）**：`markdown.renderFailed` / `markdown.dismissError`、`chatPage.selectionActions`、`artifact.previewFrame`、`mermaid.loading`，zh-CN + en-US 同步
+
 - ✨ **流式输出区 live region（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 新增 `live` prop（`'polite' | 'off'`，默认 `'polite'`），开启时根节点挂 `role="log"` + `aria-live="polite"` + `aria-busy`，`aria-busy` 跟随「是否还在流」。`YdConversation` 新增 `ariaBusy` prop（与既有 `ariaLive` 命名对称），`YdChatPage` 改为 `:aria-busy="streaming"`。**用 `aria-busy` 而不是自己写节流定时器**：`aria-busy="true"` 会让辅助技术**挂起播报**、翻回 `false` 时把这段时间的更新**整体播报一次**，这恰好就是「流式不刷屏、结束后念一遍」；而「什么时候该念」是辅助技术自己的判断，组件只需给对信号。⚠️ **不能用「流式中把 `aria-live` 设成 `off`、结束时设回 `polite`」替代**——切换 live region 的**取值不会播报已有内容**，播报只在该区域生效**之后**发生的变化上触发，那样写的结果是全程静音、结束时也不播（`YdChatPage` 原先正是这么写的，本轮修正）
 - ✨ **滚动锁抽为 `src/composables/use-body-scroll-lock.ts`（R20）**：导出 `lockBodyScroll` / `unlockBodyScroll` / `useBodyScrollLock(active)`。`useOverlay` 的引用计数此前是**私有**的，其他浮层无法参与，各自直接写 `body.style.overflow` → 两个浮层同时打开时**先关的那个会把后关的解锁**，背后重新变成可滚动。现在全局共用同一个计数，且还原的是**首次上锁之前**的原值（而不是无条件写 `""`）。顺带修掉 `useOverlay` 的一个计数泄漏：`watch` 里写的是 `if (val) { lockBodyScroll(); didLockScroll = true; }`，`modelValue` 往返 `true → false → true` 时会重复上锁而只在 `onAfterLeave` 解锁一次，计数永久不为零、`body` 从此再也滚不动；改为按「当前是否持锁」的状态翻转去重
 - 🎨 **新增 i18n 键（R20）**：`inputNumber.increase` / `inputNumber.decrease`（加减按钮可访问名）、`select.clear`（清空选择）、`attachmentPreview.removeGeneric` / `previewGeneric`（无文件名时的通用可访问名），zh-CN + en-US 同步
@@ -79,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 🔧 **AI 家族四处硬编码英文改为走语言包（R21）**：`YdMarkdown` 渲染失败的错误条正文 `"Markdown rendering failed"` → `t('markdown.renderFailed')`；错误条关闭按钮（唯一内容是装饰性 `×`）补 `:aria-label="t('markdown.dismissError')"` 且把 `×` 包进 `aria-hidden` 的 `span`；`YdChatPage` 选区浮动工具条的 `aria-label="selection actions"` → `t('chatPage.selectionActions')`；`YdArtifact` 的 html 沙箱 `iframe` 的 `title="artifact-preview"` → `t('artifact.previewFrame')`；`YdMermaid` 骨架屏的 `aria-label="loading"` → `t('mermaid.loading')` 并补 `role="status"`（`aria-label` 挂在无 `role` 的 `div` 上会被忽略）。⚠️ `YdMarkdown` 里的 `t` 是从 `src/locales` 直接导入的**非响应式**版本（文件内既有 11 处同款用法），错误条是瞬时状态、不随语言切换重渲染，**这是可接受的取舍**而非遗漏
 - 🔧 **`YdChatBubble` 根节点语义由 `listitem` 改为 `article`（R20）**：气泡挂在 `YdConversation` 里，而它的根节点是 `role="log"`、**不是** `role="list"` —— 孤立的 `listitem` 属于**无效 ARIA**，辅助技术会直接忽略它，既拿不到列表语义也拿不到可访问名。现改为 `role="article"` + `aria-label`（取 `name`，未传时按角色取 i18n 文案），并把可访问名从无语义的 `__bubble` div 提到根节点（挂在无 `role` 的 div 上会被忽略）。头像容器补 `aria-hidden="true"`。⚠️ 纯 ARIA 语义调整，**不改视觉、不改 DOM 结构层级**
 - 🔧 **`YdInputNumber` / `YdSelect` 新增 `ariaLabel` prop 并接到内层可聚焦元素（R20，向后兼容）**：`YdInputNumber` 同时挂到内层 `<input>` 与 `role="group"` 的控件容器（容器复用同一个名字，读屏念「增加数值」时才知道加的是哪个字段）；`YdSelect` 接到内层 `<input>` / `div[role="combobox"]`。`YdSelect` 的可访问名解析改为 **`ariaLabel` > `label` > `placeholder` > 语言包兜底**，并把 `label[for]` 关联到控件 `id`（点可视标签即可聚焦控件）。不传 `ariaLabel` 时行为与改前一致
 - 🔧 **`YdStreamingText` / `YdStreamingMarkdown` / `YdAttachmentPreview` / `YdArtifactsPanel` 的模态浮层接入焦点圈闭（R20）**：`YdAttachmentPreview` 的图片预览浮层、`YdArtifactsPanel` 的全屏浮层此前只声明了 `aria-modal="true"` 却没圈闭焦点 —— 键盘用户 Tab 会漏到浮层背后的页面，关闭后焦点还掉回 `body`。现两处接 `useFocusTrap`：打开后聚焦浮层内第一个可聚焦元素、`Tab`/`Shift+Tab` 在浮层内循环、`Esc` 关闭、关闭后把焦点**归还给触发元素**（WAI-ARIA dialog pattern 的收尾要求）。`YdArtifactsPanel` 全屏额外用 `useBodyScrollLock` 锁定 `body` 滚动。⚠️ **声明了 `aria-modal="true"` 就必须真的圈闭焦点，否则比不声明更糟**
@@ -111,6 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 🐛 **中文界面下有五处控件对读屏念英文（R21）**：markdown 渲染失败时错误条整句是英文、关闭按钮只有一个 `×`（读屏念「乘号」或干脆不念）、选区工具条念 "selection actions"、artifact 沙箱 iframe 念 "artifact-preview"、mermaid 骨架屏念 "loading"。这类缺陷**没有任何报错、视觉上也看不出来**，只有切到中文 + 开读屏才会暴露。根因是 naming 守卫 §8 只把 CJK 当硬编码，**英文被当成了「合法默认值」**
 - 🐛 **流式输出对读屏完全静音（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 此前没有任何 live region 声明，读屏用户听不到回答在生成；`YdChatPage` 试图用 `:aria-live="streaming ? 'off' : 'polite'"` 防刷屏，但**切换 live region 的取值不会播报已有内容**（播报只在该区域生效**之后**发生的变化上触发），实际结果是全程静音、结束时也不播。现改为 `aria-live` 常驻 `polite`、用 `aria-busy` 控制播报时机。另修正 `YdStreamingMarkdown` 的「还在流」判定：必须用 `streaming && !final`，只判 `streaming` 会让「已 `final` 但 `streaming` 尚未复位」的那一帧仍显示 `aria-busy="true"`，辅助技术于是永远不播报
 - 🐛 **流式光标被读屏念出来（R20）**：光标字符（`|` / `▋`）是纯装饰，未加 `aria-hidden` 时会被念成「竖线 / 黑色方块」，且每次块重渲染都念一遍。两处光标均已隐藏
 - 🐛 **图标按钮没有可访问名（R20）**：`YdAttachmentPreview` 的移除按钮、`YdArtifactsPanel` 的工具栏按钮只挂了 `title` —— `title` 在触屏与部分读屏下不呈现，读屏只能念出「按钮」。现补 `aria-label`（带文件名 / 走 i18n），`title` 保留供鼠标悬停提示

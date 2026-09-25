@@ -1010,7 +1010,7 @@ defineExpose({ scrollToBottom });
             :class="ns.e('selection-toolbar')"
             :style="{ top: `${selectionState.top}px`, left: `${selectionState.left}px` }"
             role="toolbar"
-            aria-label="selection actions"
+            :aria-label="t('chatPage.selectionActions')"
           >
             <button
               type="button"

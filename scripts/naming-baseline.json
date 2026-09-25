@@ -1,3 +1,30 @@
 {
-  "entries": []
+  "entries": [
+    "src/components/base/captcha/captcha.vue::literal-i18n-attr::alt: captcha",
+    "src/components/base/captcha/captcha.vue::literal-i18n-attr::aria-label: Click to refresh captcha",
+    "src/components/base/captcha/captcha.vue::literal-i18n-attr::aria-label: captcha",
+    "src/components/base/color-picker/color-picker.vue::literal-i18n-attr::aria-label: Clear color",
+    "src/components/base/date-picker/date-picker.vue::literal-i18n-attr::aria-label: Next month",
+    "src/components/base/date-picker/date-picker.vue::literal-i18n-attr::aria-label: Next year range",
+    "src/components/base/date-picker/date-picker.vue::literal-i18n-attr::aria-label: Previous month",
+    "src/components/base/date-picker/date-picker.vue::literal-i18n-attr::aria-label: Previous year range",
+    "src/components/base/date-picker/date-picker.vue::literal-i18n-attr::aria-label: Select year",
+    "src/components/base/input/input.vue::literal-i18n-attr::aria-label: Clear input",
+    "src/components/base/tree-select/tree-select.vue::literal-i18n-attr::aria-label: Clear selection",
+    "src/components/data-display/flow-chart/components/flow-property-panel.vue::literal-i18n-attr::placeholder: https://example.com/image.png",
+    "src/components/data-display/image/image.vue::literal-i18n-attr::aria-label: Close preview",
+    "src/components/data-display/image/image.vue::literal-i18n-attr::aria-label: Next image",
+    "src/components/data-display/image/image.vue::literal-i18n-attr::aria-label: Previous image",
+    "src/components/data-display/table/table-header.vue::literal-i18n-attr::aria-label: Select all rows",
+    "src/components/feedback/message/message.vue::literal-i18n-attr::aria-label: Close message",
+    "src/components/feedback/notification/notification.vue::literal-i18n-attr::aria-label: Close notification",
+    "src/components/layout/layout/layout-header.vue::literal-i18n-attr::aria-label: Notifications",
+    "src/components/layout/layout/layout-header.vue::literal-i18n-attr::aria-label: Settings",
+    "src/components/layout/layout/layout-header.vue::literal-i18n-attr::aria-label: Toggle navigation menu",
+    "src/components/layout/layout/layout-sidebar.vue::literal-i18n-attr::aria-label: Clear search",
+    "src/components/navigation/back-top/back-top.vue::literal-i18n-attr::aria-label: Scroll to top",
+    "src/components/navigation/breadcrumb/breadcrumb.vue::literal-i18n-attr::aria-label: Breadcrumb",
+    "src/components/navigation/tabs/tab-bar.vue::literal-i18n-attr::aria-label: Scroll tabs left",
+    "src/components/navigation/tabs/tab-bar.vue::literal-i18n-attr::aria-label: Scroll tabs right"
+  ]
 }

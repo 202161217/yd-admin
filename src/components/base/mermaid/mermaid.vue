@@ -11,7 +11,12 @@
     </div>
 
     <template v-else>
-      <div v-if="loading" :class="ns.e('skeleton')" aria-label="loading" />
+      <div
+        v-if="loading"
+        :class="ns.e('skeleton')"
+        role="status"
+        :aria-label="t('mermaid.loading')"
+      />
       <div v-else-if="error && fallback" :class="ns.e('error')">
         <YdCodeBlock language="mermaid" :code="code" copyable />
       </div>

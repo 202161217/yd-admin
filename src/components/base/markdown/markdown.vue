@@ -33,7 +33,15 @@
     <!-- Error banner -->
     <div v-if="parseError" :class="ns.e('error')">
       <span>{{ parseError }}</span>
-      <button type="button" :class="ns.e('error-dismiss')" @click="parseError = null">×</button>
+      <!-- 关闭按钮只有「×」，必须有可访问名（R21） -->
+      <button
+        type="button"
+        :class="ns.e('error-dismiss')"
+        :aria-label="t('markdown.dismissError')"
+        @click="parseError = null"
+      >
+        <span aria-hidden="true">×</span>
+      </button>
     </div>
 
     <!-- Find & Replace bar -->
@@ -929,7 +937,8 @@ async function renderMarkdown(val: string) {
   } catch (e) {
     const log = logger.create("markdown");
     log.error("Markdown parse error:", e);
-    parseError.value = "Markdown rendering failed";
+    // 错误条是**用户可见**的，不能写死英文（R21）
+    parseError.value = t("markdown.renderFailed");
     renderedHtml.value = sanitizeHtml(val, DOMPURIFY_CONFIG);
   }
   void nextTick(() => {

@@ -872,8 +872,31 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 文档：`streaming-text` / `streaming-markdown` / `conversation` / `input-number` / `select` / `attachment-preview` / `artifact` / `chat-bubble` 八页补「无障碍」节；`docs/analysis/a11y-audit.md` 新增 R20 批次 gap 表（F7~F15）与「编辑陷阱」四条。
 - **新增编辑陷阱（写进 `MEMORY.md`）**：① `<template>` 顶层注释会让组件退化为多根 fragment（`$attrs` 不再透传、VTU `attributes()` 读不到）；② `aria-label=""` 比不挂更糟；③ `YdIcon` 的 `aria-hidden` 落在 `.yd-icon` 包装 span 上而非内层 `<svg>`；④ 切换 live region 取值不播报已有内容。
 
-### R21. i18n/硬编码清零 ⇉
+### R21. i18n/硬编码清零 ✅
 - 普查 AI 组件英文硬编码文案（code-block 复制、upload、chat-page fallback 色注释等），双语 json 补齐（惯例 zh-CN+en-US 双写）。
+- 提交 `（见 R21 收口记录）`，tag `rebuild-r21`。
+
+#### R21-1 普查
+- 写一次性扫描脚本（脚本层字符串字面量 + 模板层未绑定属性两路），扫全库 `.vue`。
+- 结果：AI 家族 **4 处硬编码**（`markdown` 错误条正文 / `chat-page` 选区工具条 / `artifact` 沙箱 iframe / `mermaid` 骨架屏），另 26 处在**非 AI 家族**（captcha / date-picker / image / table / layout / navigation 等），属 R21 范围外的存量债务。
+- 一个**虚警排除**：`flow-chart.vue` 的 `Required Label` 等是校验器内部消息（进的是 `logger` / 校验结果结构，不是直接渲染给用户的 UI 文案），本轮不动，已记账。
+
+#### R21-2 替换与双语补齐
+- 新增 5 键：`markdown.renderFailed` / `markdown.dismissError`、`chatPage.selectionActions`、`artifact.previewFrame`、`mermaid.loading`。
+- 错误条关闭按钮的原内容 `×` 包进 `aria-hidden` 的 `span`（否则读屏念「乘号」）。
+- `mermaid` 骨架屏补 `role="status"` —— `aria-label` 挂在无 `role` 的 `div` 上会被忽略（R20-2 同一类坑）。
+
+#### R21-3 守卫与测试
+- **naming 守卫新增第 9 条 `literal-i18n-attr`**：§8 只拦 CJK，**英文硬编码此前完全静默通过**。只匹配未绑定属性（`:aria-label` 因前导 `:` 被正则 `\s` 天然排除），值过「像散文」判定豁免 `#ffffff` 这类符号型占位。
+- 26 处存量记进 `scripts/naming-baseline.json`（**只能收缩、不能新增**）；另有测试钉死「基线里不得出现 AI 家族条目」。
+- 新增 `tests/i18n-hardcode.test.ts`（15 例）：运行时（mermaid 骨架屏 / artifact iframe / **强制 markdown 解析失败后的错误条**）+ 语言包（5 键双语齐备、当前 locale 真能解析）+ 源码（4 处字面量不得回归）+ 基线。
+- **10 条证伪全部命中**（6 处批量破坏 → 9 红；`role="status"` 单独破坏 → 再红 1 条，证明该断言非空洞；markdown 3 处单独破坏 → 2 红）。
+
+#### R21-4 收口
+- CHANGELOG（Added / Changed / Fixed 各一条）、计划打勾、项目记忆；完整验证链 + 提交打 tag。
+
+**遗留（转交 R22+）**：26 处非 AI 家族存量硬编码（已在基线里记账）；`statistic.vue` 自带一份 `isSafeUrl`（CSS `url()` 场景）仍挂账；真机 Chrome 手测、K1 图标名守卫、gitee 凭据。
+
 ### R22. 性能与体积门禁
 - 固化 R6 流式基准测试为常跑项；`validate:size` 快照基线更新（shiki/katex 均为可选路径，确认不进默认 chunk）；虚拟滚动测高单测（P0 遗留缺口）。
 ### R23. 文档与 showcase

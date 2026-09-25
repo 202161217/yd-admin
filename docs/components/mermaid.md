@@ -22,6 +22,11 @@
 - **自动接管**：`YdMarkdown` / `YdStreamingMarkdown` 遇到 ` ```mermaid ` 围栏块会自动改用本组件渲染——`YdMarkdown` 先输出代码块占位、挂载后水合为消毒 SVG；`YdStreamingMarkdown` 仅在围栏闭合且所在块提交后接管，流式期间照常显示代码。
 - **失败回退**：mermaid 未安装、语法错误等均保留代码块形态，不抛错、不闪空。
 
+## 无障碍
+
+- 骨架屏带 `role="status"` 与 `aria-label`（语言包键 `mermaid.loading`）。`aria-label` 挂在**没有 `role` 的 `div` 上会被辅助技术忽略**，两个必须成对出现。
+- 失败回退时渲染的是 `YdCodeBlock`，其复制按钮自带可访问名。
+
 ## 依赖
 
 `mermaid` 为按需动态加载（可选 peerDependency），需在项目中安装：`npm i mermaid`。未安装时上述自动接管路径退化为普通代码块。

@@ -71,7 +71,7 @@
         <iframe
           :class="ns.e('sandbox')"
           sandbox="allow-scripts"
-          title="artifact-preview"
+          :title="t('artifact.previewFrame')"
           :srcdoc="content"
         />
       </div>

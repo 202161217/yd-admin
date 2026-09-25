@@ -374,7 +374,8 @@
     "errorFallback": "Generation failed",
     "imageAlt": "Image attachment",
     "approvalRequired": "The following actions need your approval before they run",
-    "exitSelectMode": "Exit selection"
+    "exitSelectMode": "Exit selection",
+    "selectionActions": "Selection actions"
   },
   "chatWelcome": {
     "title": "How can I help today?",
@@ -441,7 +442,9 @@
     "lines": "Lines",
     "selectedChars": "Selected",
     "dragDrop": "Drag images here to upload",
-    "dropHere": "Release to upload image"
+    "dropHere": "Release to upload image",
+    "renderFailed": "Markdown rendering failed",
+    "dismissError": "Dismiss error"
   },
   "layout": {
     "settings": {
@@ -950,11 +953,13 @@
     "diff": "Diff",
     "diffHint": "Pick two versions to compare",
     "diffFrom": "Base",
-    "diffTo": "Target"
+    "diffTo": "Target",
+    "previewFrame": "Artifact preview"
   },
   "mermaid": {
     "viewSource": "View source",
-    "render": "Render diagram"
+    "render": "Render diagram",
+    "loading": "Loading chart"
   },
   "fileManager": {
     "download": "Download",

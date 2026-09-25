@@ -182,3 +182,9 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
 1. **Header** - 顶部导航栏，包含标题、模型选择器、设置和登出按钮
 2. **Sidebar** - 左侧会话列表，包含新建会话按钮和历史会话
 3. **Content** - 右侧聊天区域，包含消息列表和输入框
+
+## 无障碍
+
+- 消息列表（`YdConversation`）是 `role="log"` + `aria-live`，流式期间用 `aria-busy` 挂起播报、结束后整体播报一次。
+- **选区浮动工具条**是 `role="toolbar"`，可访问名走语言包（键 `chatPage.selectionActions`）。⚠️ 它 `Teleport` 到 `body`，因此不被消息区的 `overflow` 裁剪，但也意味着它不在消息列表的 DOM 子树里——不要指望它被列表的 live region 带播。
+- 「回到底部」悬浮按钮的可访问名为 `chatPage.backToBottom`。

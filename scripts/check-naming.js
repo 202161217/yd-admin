@@ -13,6 +13,7 @@
  *   6. hardcoded-transition §2.1 过渡时长须用 --yd-* token
  *   7. dark-theme-override  §2.3 组件内 [data-theme="dark"] 须在白名单（应迁移 token 层）
  *   8. template-cjk         §8 模板内用户可见文案不得硬编码 CJK（应走 i18n）
+ *   9. literal-i18n-attr    §8 模板内用户可见属性不得硬编码**字面量**文案（英文同样要 i18n）
  *
  * 基线机制：存量违记录入 scripts/naming-baseline.json；基线外新增违规则阻断 CI。
  * 随 §9.8 整改推进，用 --update-baseline 收缩基线（只允许变小）。
@@ -266,6 +267,23 @@ for (const file of walkVueFiles(SRC)) {
   }
   // cjk 变量仅用于正则构建，避免 lint 误报未使用
   void cjk;
+
+  // 9. 硬编码 i18n：用户可见属性上的**字面量**英文文案
+  //
+  // ⚠️ §8 只拦 CJK，英文硬编码会静默通过。`aria-label="Clear selection"` 这类写法
+  // 对读屏是纯英文，中文界面下同样念英文，而且**不报任何错**——它既不会被 lint 抓到、
+  // 也不会被测试覆盖，只有真正用读屏走一遍才会发现。
+  //
+  // 只匹配**未绑定**的字面量：`:aria-label="t(...)"` 在源码里是 `:aria-label="..."`，
+  // 属性名前是 `:` 而不是空白，正则的 `\s` 天然把它排除在外。
+  // 值域再过一层「像散文」判定，跳过 `#ffffff` / `rgba(...)` / `100%` 这类符号型占位。
+  const PROSE_LIKE = /^[A-Za-z][A-Za-z0-9 ,.'’!?()\-/&%:]*$/;
+  for (const m of template.matchAll(
+    /\s(placeholder|title|label|aria-label|alt|empty-text|description)="([^"]*)"/g,
+  )) {
+    if (!PROSE_LIKE.test(m[2])) continue;
+    push("literal-i18n-attr", `${m[1]}: ${m[2].slice(0, 40)}`);
+  }
 }
 
 // ---------- 基线比对 ----------

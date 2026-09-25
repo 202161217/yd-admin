@@ -40,7 +40,7 @@ const artifacts: ArtifactItem[] = [
 
 ## 安全
 
-`html` 类型通过 `<iframe sandbox="allow-scripts">` 隔离运行，禁止 `allow-same-origin`，防止越权访问父页面。
+`html` 类型通过 `<iframe sandbox="allow-scripts">` 隔离运行，禁止 `allow-same-origin`，防止越权访问父页面。`<iframe>` 的 `title` 走语言包（键 `artifact.previewFrame`）——框架名会被读屏当作该框架的可访问名念出来。
 
 ## 无障碍
 

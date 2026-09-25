@@ -374,7 +374,8 @@
     "errorFallback": "生成失败",
     "imageAlt": "图片附件",
     "approvalRequired": "以下操作需要你确认后才会执行",
-    "exitSelectMode": "退出多选"
+    "exitSelectMode": "退出多选",
+    "selectionActions": "选区操作"
   },
   "chatWelcome": {
     "title": "今天有什么可以帮你的？",
@@ -441,7 +442,9 @@
     "lines": "行数",
     "selectedChars": "选中字符",
     "dragDrop": "拖拽图片到编辑器中上传",
-    "dropHere": "松开鼠标上传图片"
+    "dropHere": "松开鼠标上传图片",
+    "renderFailed": "Markdown 渲染失败",
+    "dismissError": "关闭错误提示"
   },
   "layout": {
     "settings": {
@@ -950,11 +953,13 @@
     "diff": "对比",
     "diffHint": "选择两个版本进行对比",
     "diffFrom": "对比基准",
-    "diffTo": "对比目标"
+    "diffTo": "对比目标",
+    "previewFrame": "产物预览"
   },
   "mermaid": {
     "viewSource": "查看源码",
-    "render": "渲染图表"
+    "render": "渲染图表",
+    "loading": "图表加载中"
   },
   "fileManager": {
     "download": "下载",
