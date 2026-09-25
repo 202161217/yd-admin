@@ -66,6 +66,12 @@
   color: var(--yd-color-primary, #6366f1);
 }
 
+/* 工具栏与浮层关闭按钮共用 __btn，都是纯图标按钮，必须有可见焦点环 */
+.yd-artifacts-panel__btn:focus-visible {
+  outline: 2px solid var(--yd-color-primary, #6366f1);
+  outline-offset: 2px;
+}
+
 .yd-artifacts-panel__body {
   flex: 1 1 auto;
   min-height: 0;

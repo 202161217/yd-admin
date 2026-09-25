@@ -830,10 +830,48 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 
 ## Phase 4 · 打磨与门禁（收尾批，可与 P3 并行启动的部分标 ⇉）
 
-### R20. a11y 专项 ⇉
+### R20. a11y 专项 ✅
 - streaming-text/streaming-markdown 输出区 `role="log"` + `aria-live="polite"`（流式期节流播报或结束后播报一次，避免刷屏读屏）；streaming 光标 `aria-hidden`；chat-message 补关系语义；附件按钮 aria-label；artifact 对话框接 `use-focus-trap`。
 - **R19 转交**：给 `YdInputNumber` / `YdSelect` 补 `ariaLabel` prop 并接到内层可聚焦元素（内层 `<input>` / `div[role="combobox"]`）。现状是外部传入的 `id` / `aria-label` 只落在根 `div` 上、`YdSelect` 的 combobox 还写死了 `select.placeholder`，导致 `YdModelSelector` 参数区的 `number` / `enum` 控件只有视觉标签、没有可访问名。
 - 测试基建：vitest 断言补 aria 属性（现 45 个 AI 测试普遍无 a11y 断言）。
+
+#### R20-1 流式输出区 live region
+- `YdStreamingText` / `YdStreamingMarkdown` 新增 `live?: "polite" | "off"`（默认 `polite`）：开启时挂 `role="log"` + `aria-live` + `aria-busy`，`live="off"` 时三个属性**都不挂**（不是挂空值）。
+- 两处光标加 `aria-hidden="true"`。
+- `YdConversation` 新增 `ariaBusy?: boolean`（与既有 `ariaLive` 命名对称），`chat-page` 改为 `:aria-busy="streaming"`，**删掉原先硬编码的 `aria-live="polite"`** —— 它会通过 prop 驼峰化静默覆盖 `ariaLive`。
+- **核心决策**：播报时机用 `aria-busy` 表达，**不自己写节流定时器**。`aria-busy="true"` 让辅助技术挂起播报、翻假时整体播报一次，这恰好就是「流式不刷屏、结束后念一遍」；「什么时候该念」是辅助技术自己的判断，组件只给信号。
+- **纠正了一个错的写法**：原 `chat-page` 用 `:aria-live="streaming ? 'off' : 'polite'"`，但**切换 live region 的取值不会播报已有内容**（播报只在该区域生效**之后**发生的变化上触发），实际结果全程静音。
+- `YdStreamingMarkdown` 的「还在流」判定改为 `streaming && !final`（原先只看 `streaming`）。
+
+#### R20-2 消息列表与气泡关系语义
+- `YdChatBubble` 根节点 `role="listitem"` → `role="article"` + `aria-label`：祖先 `YdConversation` 是 `role="log"` 而非 `role="list"`，**孤立的 `listitem` 是无效 ARIA**。
+- 可访问名从无语义的 `__bubble` div 提到根节点（挂在无 `role` 的 div 上会被忽略）；头像容器补 `aria-hidden`。
+- `YdChatMessage` 内部的 `YdStreamingMarkdown` 固定传 `live="off"`：它在 `streaming` 翻假的**同一帧**就被 `YdMarkdown` 替换掉，留给自己什么也播不出来，统一交给外层消息列表播报。
+
+#### R20-3 附件预览的可访问名与焦点管理
+- 缩略图补 `role="button"` + `tabindex="0"` + `Enter`/`Space`（`<img>` 不能直接当按钮用）+ `:focus-visible` 焦点环。
+- 移除按钮补 `aria-label`（带文件名）；无文件名时用 `removeGeneric` / `previewGeneric`，避免念出「移除附件 附件」。
+- 移除按钮默认 `opacity: 0` 只靠 `:hover` 显形 → 补 `:focus-within` / `:focus-visible`（否则键盘聚焦到看不见的按钮）。
+- 预览浮层接 `useFocusTrap`：打开 `focusFirst()`、`Escape` 关闭、关闭后焦点归还缩略图。
+
+#### R20-4 artifact 全屏浮层焦点圈闭
+- `YdArtifactsPanel` 工具栏 5 个图标按钮补 `aria-label`（`title` 在触屏/部分读屏下不呈现）；`YdIcon` 补 `aria-hidden`。
+- 全屏浮层接 `useFocusTrap` + `aria-label`（取当前产物标题，无标题回落「全屏」）+ `Escape` + 焦点归还触发按钮。
+- 打开期间锁 `body` 滚动。
+
+#### R20-5 表单控件 `ariaLabel` 通道（R19 转交）
+- `YdInputNumber` 新增 `ariaLabel`：同时挂内层 `<input>` 与 `role="group"` 的控件容器（容器复用同一个名字，读屏念「增加数值」时才知道加的是哪个字段）。
+- `YdSelect` 新增 `ariaLabel`：可访问名解析改为 **`ariaLabel` > `label` > `placeholder` > 语言包兜底**；`label[for]` 关联控件 `id`（`useId()`）；清空按钮补 `tabindex="0"` + `Enter`/`Space`。
+- 硬编码英文可访问名清零：`Decrease` / `Increase` / `Clear selection` → 语言包键。
+- 可选值统一写 `:aria-label="x || undefined"` —— `aria-label=""` 会**覆盖**掉 `label[for]` / `placeholder` 等一切命名来源，反而变成无名。
+
+#### R20-6 测试、文档与验证收口
+- 新增 `tests/a11y-ai.test.ts`（43 例）：live region 三态、`final` 优先于 `streaming`、光标 `aria-hidden`、气泡关系语义、附件可访问名与浮层焦点圈闭、artifact 工具栏与全屏、`ariaLabel` 落到内层元素、`useFocusTrap` 单元契约。
+- **32 条逐条证伪全部命中**（分两批破坏 + 1 条负向守卫单测，改坏 → 确认对应断言变红 → 还原 → md5 校验一致 → 复跑全绿）。
+- 抽出 `src/composables/use-body-scroll-lock.ts`（全局单一计数 + 还原首次上锁前的原值 + 状态翻转去重），`useOverlay` 改为复用；顺带修掉 `useOverlay` 的计数泄漏（`modelValue` 往返会重复上锁而只解锁一次，`body` 从此滚不动）。
+- 文档：`streaming-text` / `streaming-markdown` / `conversation` / `input-number` / `select` / `attachment-preview` / `artifact` / `chat-bubble` 八页补「无障碍」节；`docs/analysis/a11y-audit.md` 新增 R20 批次 gap 表（F7~F15）与「编辑陷阱」四条。
+- **新增编辑陷阱（写进 `MEMORY.md`）**：① `<template>` 顶层注释会让组件退化为多根 fragment（`$attrs` 不再透传、VTU `attributes()` 读不到）；② `aria-label=""` 比不挂更糟；③ `YdIcon` 的 `aria-hidden` 落在 `.yd-icon` 包装 span 上而非内层 `<svg>`；④ 切换 live region 取值不播报已有内容。
+
 ### R21. i18n/硬编码清零 ⇉
 - 普查 AI 组件英文硬编码文案（code-block 复制、upload、chat-page fallback 色注释等），双语 json 补齐（惯例 zh-CN+en-US 双写）。
 ### R22. 性能与体积门禁

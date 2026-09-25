@@ -9,50 +9,66 @@
         :class="cn(ns.e('tab'), { [ns.is('active')]: item.id === activeId })"
         @click="activeId = item.id"
       >
-        <YdIcon :name="iconFor(item.type)" :size="14" />
+        <YdIcon :name="iconFor(item.type)" :size="14" aria-hidden="true" />
         <span :class="ns.e('tab-title')">{{ item.title }}</span>
       </button>
     </div>
 
     <!-- Toolbar -->
+    <!--
+      ⚠️ 这些按钮是纯图标，读屏只能念出「按钮」。
+      `title` 虽然能被当作可访问名的兜底，但它在触屏 / 部分读屏下不呈现，
+      所以显式给 `aria-label`；`title` 保留是为了鼠标悬停提示。
+    -->
     <div :class="ns.e('toolbar')">
       <button
         type="button"
         :class="ns.e('btn')"
         :title="t('artifact.split')"
+        :aria-label="t('artifact.split')"
         :aria-pressed="split"
         @click="split = !split"
       >
-        <YdIcon :name="split ? 'columns' : 'code'" :size="16" />
+        <YdIcon :name="split ? 'columns' : 'code'" :size="16" aria-hidden="true" />
       </button>
-      <button type="button" :class="ns.e('btn')" :title="t('artifact.copy')" @click="copyActive">
-        <YdIcon name="copy" :size="16" />
+      <button
+        type="button"
+        :class="ns.e('btn')"
+        :title="t('artifact.copy')"
+        :aria-label="t('artifact.copy')"
+        @click="copyActive"
+      >
+        <YdIcon name="copy" :size="16" aria-hidden="true" />
       </button>
       <button
         type="button"
         :class="ns.e('btn')"
         :title="t('artifact.download')"
+        :aria-label="t('artifact.download')"
         @click="downloadActive"
       >
-        <YdIcon name="download" :size="16" />
+        <YdIcon name="download" :size="16" aria-hidden="true" />
       </button>
       <button
         v-if="versions.length > 1"
         type="button"
         :class="cn(ns.e('btn'), { [ns.is('active')]: showDiff })"
         :title="t('artifact.diff')"
+        :aria-label="t('artifact.diff')"
         :aria-pressed="showDiff"
         @click="showDiff = !showDiff"
       >
-        <YdIcon name="git-compare" :size="16" />
+        <YdIcon name="git-compare" :size="16" aria-hidden="true" />
       </button>
       <button
+        ref="fullscreenTriggerRef"
         type="button"
         :class="ns.e('btn')"
         :title="t('artifact.fullscreen')"
-        @click="fullscreen = true"
+        :aria-label="t('artifact.fullscreen')"
+        @click="openFullscreen"
       >
-        <YdIcon name="expand" :size="16" />
+        <YdIcon name="expand" :size="16" aria-hidden="true" />
       </button>
     </div>
 
@@ -106,16 +122,25 @@
 
     <!-- Fullscreen overlay -->
     <Teleport to="body">
-      <div v-if="fullscreen" :class="ns.e('fullscreen')" role="dialog" aria-modal="true">
+      <div
+        v-if="fullscreen"
+        ref="fullscreenRef"
+        :class="ns.e('fullscreen')"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="fullscreenLabel"
+        @keydown="onFullscreenKeydown"
+      >
         <div :class="ns.e('fullscreen-bar')">
           <span>{{ activeArtifact?.title }}</span>
           <button
             type="button"
             :class="ns.e('btn')"
             :title="t('artifact.close')"
-            @click="fullscreen = false"
+            :aria-label="t('artifact.close')"
+            @click="closeFullscreen"
           >
-            <YdIcon name="x" :size="16" />
+            <YdIcon name="x" :size="16" aria-hidden="true" />
           </button>
         </div>
         <div :class="ns.e('fullscreen-body')">
@@ -134,10 +159,12 @@
 
 <script setup lang="ts">
 import "./artifacts-panel.css";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { cn, diffLines, diffSummary } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
+import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import YdIcon from "../../base/icon/icon.vue";
 import YdArtifact from "./artifact.vue";
 import type { ArtifactItem, ArtifactType } from "./types";
@@ -182,6 +209,36 @@ const activeId = computed<string>({
 const activeArtifact = computed(() => props.artifacts.find((a) => a.id === activeId.value));
 const split = ref(props.split);
 const fullscreen = ref(false);
+
+// ── 全屏浮层的 a11y（R20-4）─────────────────────────────────────────
+// 声明了 aria-modal="true" 就必须真的圈闭焦点，否则键盘用户会 Tab 到浮层背后。
+const fullscreenRef = ref<HTMLElement | null>(null);
+const { handleTabKey, focusFirst } = useFocusTrap(fullscreenRef);
+// 关闭后把焦点还给「全屏」按钮，否则焦点掉回 body，键盘用户要重新走一遍
+const fullscreenTriggerRef = ref<HTMLElement | null>(null);
+// 浮层铺满整屏，背后不能还能滚（共用全局引用计数锁，见 use-body-scroll-lock）
+useBodyScrollLock(fullscreen);
+
+/** 对话框可访问名：优先用当前 artifact 标题，没有标题时退回「全屏」 */
+const fullscreenLabel = computed(() => activeArtifact.value?.title || t("artifact.fullscreen"));
+
+async function openFullscreen() {
+  fullscreen.value = true;
+  // 浮层是 Teleport 到 body 的，等它进 DOM 之后才找得到可聚焦元素
+  await nextTick();
+  focusFirst();
+}
+
+function closeFullscreen() {
+  fullscreen.value = false;
+  fullscreenTriggerRef.value?.focus();
+}
+
+/** 浮层内键盘：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式） */
+function onFullscreenKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" || e.key === "Esc") closeFullscreen();
+  handleTabKey(e);
+}
 
 // I6 版本滑杆：在 versions 快照间切换，写入当前内容
 const versionIndex = ref(0);

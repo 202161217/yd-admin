@@ -22,12 +22,13 @@ import YdChatBubble from '../../src/components/base/chat-bubble/chat-bubble.vue'
 
 ## 属性
 
-| 属性名           | 类型                               | 默认值     | 说明                     |
-| ---------------- | ---------------------------------- | ---------- | ------------------------ |
-| size             | `ComponentSize`                    | config     | 尺寸                     |
-| hideScrollButton | `boolean`                          | `false`    | 是否隐藏「回到底部」按钮 |
-| scrollThreshold  | `number`                           | `100`      | 距底部多少 px 时显示按钮 |
-| ariaLive         | `'off' \| 'polite' \| 'assertive'` | `'polite'` | 无障碍 aria-live 声明    |
+| 属性名           | 类型                               | 默认值     | 说明                                  |
+| ---------------- | ---------------------------------- | ---------- | ------------------------------------- |
+| size             | `ComponentSize`                    | config     | 尺寸                                  |
+| hideScrollButton | `boolean`                          | `false`    | 是否隐藏「回到底部」按钮              |
+| scrollThreshold  | `number`                           | `100`      | 距底部多少 px 时显示按钮              |
+| ariaLive         | `'off' \| 'polite' \| 'assertive'` | `'polite'` | 无障碍 aria-live 声明                 |
+| ariaBusy         | `boolean`                          | `false`    | 流式输出期置 `true`，挂起播报直到结束 |
 
 ## 事件
 
@@ -73,4 +74,16 @@ async function switchVersion(node: HTMLElement) {
 
 ## 无障碍
 
-容器提供 `aria-live="polite"`（可配置），便于读屏软件播报流式更新的消息。
+容器是一个 live region：`role="log"` + `aria-relevant="additions"`，`aria-live` 默认 `polite`（可用 `ariaLive` 配置为 `off` / `assertive`）。
+
+流式输出期应把 `ariaBusy` 置 `true`：
+
+```vue
+<YdConversation :aria-busy="streaming">
+  <!-- 消息列表 -->
+</YdConversation>
+```
+
+`aria-busy="true"` 会让辅助技术**挂起播报**，直到它翻回 `false` 才把这段时间内的更新**整体播报一次** —— 这正是「流式不刷屏、结束后念一遍」的正确做法。
+
+⚠️ **不要用「流式中把 `ariaLive` 设成 `off`、结束时设回 `polite`」来替代**：切换 live region 的**取值不会播报已有内容**，播报只在该区域生效**之后**发生的变化上触发。那样写的结果是全程静音，结束时也不播。

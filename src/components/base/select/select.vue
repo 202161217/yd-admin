@@ -1,13 +1,19 @@
 <template>
   <div ref="selectRef" :class="wrapperClasses" v-bind="$attrs" @click="toggleDropdown">
     <div v-if="label" :class="e('label')">
-      <label>{{ label }}</label>
+      <!--
+        `for` 只有指向 labelable 元素才生效：filterable 时是 <input>（关联成功），
+        非 filterable 时是 div[role=combobox]（关联无效）——
+        所以两种情况都额外挂了 aria-label，见 accessibleLabel。
+      -->
+      <label :for="controlId">{{ label }}</label>
       <span v-if="required" :class="e('required')">*</span>
     </div>
 
     <div :class="e('control')">
       <input
         v-if="filterable || remote"
+        :id="controlId"
         :class="e('input')"
         :value="searchText"
         :placeholder="displayPlaceholder"
@@ -16,7 +22,7 @@
         role="combobox"
         :aria-expanded="visible"
         aria-haspopup="listbox"
-        :aria-label="t('select.placeholder', { label: '' })"
+        :aria-label="accessibleLabel"
         :aria-activedescendant="focusedIndex >= 0 ? `yd-select-option-${focusedIndex}` : undefined"
         @input="handleSearch"
         @focus="handleFocus"
@@ -25,26 +31,34 @@
       />
       <div
         v-else
+        :id="controlId"
         :class="[e('display'), { [e('display--placeholder')]: !selectedLabel }]"
         role="combobox"
         tabindex="0"
         :aria-expanded="visible"
         aria-haspopup="listbox"
-        :aria-label="t('select.placeholder', { label: '' })"
+        :aria-label="accessibleLabel"
       >
         {{ selectedLabel || resolvedPlaceholder }}
       </div>
+      <!--
+        ⚠️ 这是个 role="button" 的可点元素，之前没有 tabindex / 键盘处理 ——
+        键盘用户根本 Tab 不到它，等于「清空」功能对键盘完全不可用。
+      -->
       <span
         v-if="clearable && selectedLabel && !disabled"
         :class="e('clear')"
         role="button"
-        aria-label="Clear selection"
+        tabindex="0"
+        :aria-label="t('select.clear')"
         @click.stop="handleClear"
+        @keydown.enter.stop.prevent="handleClear"
+        @keydown.space.stop.prevent="handleClear"
       >
-        <YdIcon name="close" :size="14" />
+        <YdIcon name="close" :size="14" aria-hidden="true" />
       </span>
-      <span :class="e('arrow')">
-        <YdIcon name="chevronDown" :size="12" />
+      <span :class="e('arrow')" aria-hidden="true">
+        <YdIcon name="chevronDown" :size="12" aria-hidden="true" />
       </span>
     </div>
 
@@ -136,7 +150,7 @@
 
 <script setup lang="ts">
 import "./select.css";
-import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, useId, watch } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { cn, debounce } from "../../../utils";
@@ -185,6 +199,13 @@ interface Props extends BaseComponentProps {
   virtualScrollThreshold?: number;
   /** Height in pixels of each option row (default: 36) */
   optionHeight?: number;
+  /**
+   * 控件（combobox）的可访问名，优先级高于可视 label / placeholder。
+   *
+   * 表单里若有多个选择器且都没传 label，读屏只会念出「组合框」，
+   * 用户无法区分要选哪个字段 —— 此时必须显式传它。
+   */
+  ariaLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -208,11 +229,30 @@ const props = withDefaults(defineProps<Props>(), {
   virtualScroll: null,
   virtualScrollThreshold: 100,
   optionHeight: 36,
+  ariaLabel: "",
 });
 
 const { t } = useI18nSafe();
 const resolvedPlaceholder = computed(
   () => props.placeholder || t("select.placeholder", { label: "" }),
+);
+
+/** 本实例的唯一 id（Vue 3.5 useId），用于把可视 label 绑到控件上 */
+const uid = useId();
+
+/** 可视 label 与控件的关联 id（`label[for]` ↔ 控件 `id`） */
+const controlId = computed(() => `yd-select-control-${uid}`);
+
+/**
+ * 控件可访问名。
+ *
+ * ⚠️ 之前写的是 `t('select.placeholder', { label: '' })`，会渲染成「请选择」——
+ * 读屏念出来的和视觉提示一模一样，却完全没说「选什么」，等于没名字。
+ * 正确的优先级是：显式 ariaLabel > 可视 label > placeholder > 通用兜底。
+ */
+const accessibleLabel = computed(
+  () =>
+    props.ariaLabel || props.label || props.placeholder || t("select.placeholder", { label: "" }),
 );
 
 interface Emits {

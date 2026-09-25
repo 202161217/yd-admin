@@ -83,12 +83,17 @@
     "search": "搜索{label}",
     "clear": "清空"
   },
+  "inputNumber": {
+    "increase": "增加数值",
+    "decrease": "减少数值"
+  },
   "select": {
     "createPrefix": "按回车创建",
     "placeholder": "请选择{label}",
     "search": "搜索{label}",
     "noData": "暂无数据",
-    "noMatch": "无匹配数据"
+    "noMatch": "无匹配数据",
+    "clear": "清空选择"
   },
   "upload": {
     "upload": "上传文件",
@@ -926,6 +931,13 @@
       "collapsed": "已收起",
       "noNeighbors": "无相邻实体"
     }
+  },
+  "attachmentPreview": {
+    "remove": "移除附件 {name}",
+    "preview": "预览 {name}",
+    "removeGeneric": "移除附件",
+    "previewGeneric": "预览附件",
+    "closePreview": "关闭预览"
   },
   "artifact": {
     "copy": "复制",

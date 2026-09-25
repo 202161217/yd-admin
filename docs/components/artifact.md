@@ -41,3 +41,12 @@ const artifacts: ArtifactItem[] = [
 ## 安全
 
 `html` 类型通过 `<iframe sandbox="allow-scripts">` 隔离运行，禁止 `allow-same-origin`，防止越权访问父页面。
+
+## 无障碍
+
+- 工具栏按钮是纯图标，均带 `aria-label`（同时保留 `title` 供鼠标悬停提示）；`分屏` / `对比` 两个开关额外带 `aria-pressed`。
+- 全屏浮层是 `role="dialog"` + `aria-modal="true"`，可访问名取当前产物标题（无标题时回落「全屏」）：
+  - 打开后聚焦浮层内第一个可聚焦元素；
+  - `Tab` / `Shift+Tab` 圈闭在浮层内；
+  - `Esc` 关闭，并把焦点归还给「全屏」按钮；
+  - 打开期间锁定 `body` 滚动（与 `YdModal` / `YdDrawer` 共用同一个全局引用计数锁，见 `use-body-scroll-lock`）。

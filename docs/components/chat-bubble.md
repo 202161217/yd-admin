@@ -59,3 +59,13 @@ import YdChatBubble from '../../src/components/base/chat-bubble/chat-bubble.vue'
 
 - 头像为内置图标（助手 `sparkles` / 用户 `user`），不提供自定义头像 prop；头像尺寸随 `size` 联动（`mini→mini`、`small→mini`、`medium→small`、`large→medium`）
 - 不传 `name` 时按角色取 i18n 文案（助手「Assistant」/ 用户「You」）
+
+## 无障碍
+
+根节点是 `role="article"` + `aria-label`（取 `name`，未传时按角色取 i18n 文案）。头像容器带 `aria-hidden="true"`。
+
+⚠️ **不要改回 `role="listitem"`**：气泡挂在 `YdConversation` 里，而它的根节点是 `role="log"`、**不是** `role="list"`。孤立的 `listitem` 没有 `list` 祖先属于无效 ARIA，辅助技术会直接忽略它，既拿不到列表语义也拿不到可访问名。会话气泡更贴切的语义是「文章」：有作者（角色）、有正文、可被单独引用。
+
+⚠️ 可访问名必须挂在根节点上：`aria-label` 挂在无语义的 `div`（如 `__bubble`）上会被忽略，等于没写。
+
+⚠️ 说明性注释要写在 `<script>` 里，**不要放在 `<template>` 顶层** —— 模板顶层的注释会让组件变成多根 fragment，后果是 `$attrs` 不再透传到根元素，且 `@vue/test-utils` 的 `attributes()` 直接读不到根节点属性。

@@ -1,7 +1,7 @@
 <template>
-  <div :class="classes" role="listitem">
-    <!-- Avatar -->
-    <div v-if="showAvatar" :class="ns.e('avatar')" :style="avatarStyle">
+  <div :class="classes" role="article" :aria-label="displayName">
+    <!-- 头像纯装饰：可访问名已由根节点的 aria-label 提供，读屏不必再念一遍图标 -->
+    <div v-if="showAvatar" :class="ns.e('avatar')" :style="avatarStyle" aria-hidden="true">
       <YdAvatar v-if="role === 'assistant'" :size="resolvedAvatarSize">
         <YdIcon name="sparkles" />
       </YdAvatar>
@@ -18,7 +18,8 @@
       </div>
 
       <!-- Message bubble -->
-      <div :class="ns.e('bubble')" :aria-label="displayName">
+      <!-- 可访问名已提到 role="article" 的根节点上：aria-label 挂在无语义的 div 上会被忽略 -->
+      <div :class="ns.e('bubble')">
         <slot />
         <!-- R10：操作区（消息操作 / 编辑触发）随气泡内联，保持原 chat-page 结构契约 -->
         <slot name="actions" />
@@ -46,6 +47,19 @@ import YdIcon from "../icon/icon.vue";
 defineOptions({
   name: "YdChatBubble",
 });
+
+/**
+ * 根节点用 `role="article"` 而非 `role="listitem"`（R20）。
+ *
+ * ⚠️ 气泡挂在 `YdConversation` 里，而 `YdConversation` 的根节点是 `role="log"`，
+ * **不是** `role="list"` —— 孤立的 `listitem` 没有 `list` 祖先属于无效 ARIA，
+ * 辅助技术会直接忽略它，既拿不到列表语义也拿不到可访问名。
+ * 会话气泡更贴切的语义是「文章」：有作者（角色）、有正文、可被单独引用。
+ *
+ * ⚠️ 这段说明必须放在 `<script>` 里：写在 `<template>` 顶层会让组件变成多根
+ * fragment，后果是 `$attrs` 不再透传到根元素，且 `@vue/test-utils` 的
+ * `attributes()` 读不到根节点属性（`vm.$el` 指向 fragment 锚点）。
+ */
 
 /**
  * 气泡角色。`tool` 供会话流渲染工具消息（R10 起 chat-page 的 AiChatRole 含 tool），

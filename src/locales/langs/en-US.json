@@ -83,12 +83,17 @@
     "search": "Search {label}",
     "clear": "Clear"
   },
+  "inputNumber": {
+    "increase": "Increase value",
+    "decrease": "Decrease value"
+  },
   "select": {
     "createPrefix": "Press Enter to create",
     "placeholder": "Please select {label}",
     "search": "Search {label}",
     "noData": "No Data",
-    "noMatch": "No matching data"
+    "noMatch": "No matching data",
+    "clear": "Clear selection"
   },
   "upload": {
     "upload": "Upload File",
@@ -926,6 +931,13 @@
       "collapsed": "Collapsed",
       "noNeighbors": "No neighbors"
     }
+  },
+  "attachmentPreview": {
+    "remove": "Remove attachment {name}",
+    "preview": "Preview {name}",
+    "removeGeneric": "Remove attachment",
+    "previewGeneric": "Preview attachment",
+    "closePreview": "Close preview"
   },
   "artifact": {
     "copy": "Copy",

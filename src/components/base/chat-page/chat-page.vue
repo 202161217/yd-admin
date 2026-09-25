@@ -666,11 +666,24 @@ defineExpose({ scrollToBottom });
       <!-- Chat Area -->
       <main :class="ns.e('content')">
         <!-- Messages -->
+        <!--
+          消息列表是本页**唯一**的读屏播报源（`YdConversation` 自带 role="log" +
+          aria-relevant="additions"）。
+
+          ⚠️ 这里原本是 `:aria-live="streaming ? 'off' : 'polite'"`，靠「流式期关掉、
+          结束后打开」来防刷屏 —— 但**切换 aria-live 的取值并不会播报已有内容**，
+          播报只在区域生效**之后**发生的变化上触发，所以那句本意是想在结束时播报一次、
+          实际什么都没播。
+
+          现在改用 `aria-busy`：流式期为 true（辅助技术会等更新结束再整体播报），
+          结束时翻回 false，正好是「结束后播报一次」。`aria-live` 保持 polite，
+          新消息照常播报。
+        -->
         <YdConversation
           ref="conversationRef"
           :class="ns.e('messages')"
           :hide-scroll-button="true"
-          :aria-live="streaming ? 'off' : 'polite'"
+          :aria-busy="streaming"
           @scroll="handleConversationScroll"
         >
           <!-- Welcome Screen (可由 #welcome 插槽完全接管，:select 用于触发发送) -->

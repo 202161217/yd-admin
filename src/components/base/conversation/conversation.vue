@@ -4,6 +4,7 @@
     :class="classes"
     role="log"
     :aria-live="ariaLive"
+    :aria-busy="ariaBusy ? 'true' : undefined"
     aria-relevant="additions"
     @scroll="handleScroll"
   >
@@ -46,12 +47,24 @@ interface Props {
   scrollThreshold?: number;
   /** aria-live 模式（off = 不向辅助技术播报） */
   ariaLive?: "off" | "polite" | "assertive";
+  /**
+   * 是否处于「忙」态（`aria-busy`）。
+   *
+   * 流式输出时必须置 true：辅助技术会**挂起播报**，直到它翻回 false 才把
+   * 这段时间内的更新**整体播报一次**。这是「流式不刷屏、结束后念一遍」的正确做法。
+   *
+   * ⚠️ 不要试图用「流式中把 `ariaLive` 设成 off、结束时设回 polite」来代替：
+   * 切换 live region 的**取值不会播报已有内容**，播报只在该区域生效**之后**
+   * 发生的变化上触发，那样做结果是全程静音、结束时也不播。
+   */
+  ariaBusy?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   hideScrollButton: false,
   scrollThreshold: 100,
   ariaLive: "polite",
+  ariaBusy: false,
 });
 
 const emit = defineEmits<{

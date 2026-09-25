@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ✨ **流式输出区 live region（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 新增 `live` prop（`'polite' | 'off'`，默认 `'polite'`），开启时根节点挂 `role="log"` + `aria-live="polite"` + `aria-busy`，`aria-busy` 跟随「是否还在流」。`YdConversation` 新增 `ariaBusy` prop（与既有 `ariaLive` 命名对称），`YdChatPage` 改为 `:aria-busy="streaming"`。**用 `aria-busy` 而不是自己写节流定时器**：`aria-busy="true"` 会让辅助技术**挂起播报**、翻回 `false` 时把这段时间的更新**整体播报一次**，这恰好就是「流式不刷屏、结束后念一遍」；而「什么时候该念」是辅助技术自己的判断，组件只需给对信号。⚠️ **不能用「流式中把 `aria-live` 设成 `off`、结束时设回 `polite`」替代**——切换 live region 的**取值不会播报已有内容**，播报只在该区域生效**之后**发生的变化上触发，那样写的结果是全程静音、结束时也不播（`YdChatPage` 原先正是这么写的，本轮修正）
+- ✨ **滚动锁抽为 `src/composables/use-body-scroll-lock.ts`（R20）**：导出 `lockBodyScroll` / `unlockBodyScroll` / `useBodyScrollLock(active)`。`useOverlay` 的引用计数此前是**私有**的，其他浮层无法参与，各自直接写 `body.style.overflow` → 两个浮层同时打开时**先关的那个会把后关的解锁**，背后重新变成可滚动。现在全局共用同一个计数，且还原的是**首次上锁之前**的原值（而不是无条件写 `""`）。顺带修掉 `useOverlay` 的一个计数泄漏：`watch` 里写的是 `if (val) { lockBodyScroll(); didLockScroll = true; }`，`modelValue` 往返 `true → false → true` 时会重复上锁而只在 `onAfterLeave` 解锁一次，计数永久不为零、`body` 从此再也滚不动；改为按「当前是否持锁」的状态翻转去重
+- 🎨 **新增 i18n 键（R20）**：`inputNumber.increase` / `inputNumber.decrease`（加减按钮可访问名）、`select.clear`（清空选择）、`attachmentPreview.removeGeneric` / `previewGeneric`（无文件名时的通用可访问名），zh-CN + en-US 同步
+
 - ✨ **token 启发式估算 `src/utils/token-estimate.ts`（R19）**：新增 `TOKEN_LATIN_CHARS_PER_TOKEN`（`4`）/ `TOKEN_OTHER_PER_CHAR`（`1`）/ `estimateTokens(text)` / `resolveTokenCount(input)`。给 `YdTokenCounter` 在拿不到后端真实用量时兜底，也供消费方在发请求前预估用量。优先级 **`count` → `tokenizer(text)` → 内置启发式**；`tokenizer` 抛错或返回非法值时**回退启发式而不是让渲染崩掉**，且回退后 `estimated` 仍为 `true`——回退不是静默降级。两个「合法值被当成缺省」的坑已主动规避：`count: 0`（本轮一条都没用）用 `typeof count === "number" && Number.isFinite(count)` 判定，写成 `if (count)` 会掉进估算分支把「0 token」显示成文本长度；文本长度用 `for...of` 按**码点**迭代，`text.length` 会把代理对（emoji、CJK 扩展 B）算成两个字符。**这是估算不是分词**，整体 ±30% 量级，凡是展示给用户的地方都必须带估算标记
 - ✨ **`YdTokenCounter` 内置估算（R19）**：`count` 变为可选，新增 `text`（待估算文本）与 `tokenizer`（外部真分词器，优先于内置启发式）。估算值前渲染 `≈`（`aria-hidden`）**并**附一段仅读屏可见的说明——**只挂 `title` 不够**，键盘与触屏用户根本触发不到 tooltip。估算出的 count 同时参与上下文占用条，不是两套数
 - ✨ **`YdModelSelector` 参数编辑（R19）**：新增 `params`（`v-model:params`）与 `paramSchema` 两个 prop、`update:params` / `params-change` 两个事件（均回传**完整对象**），以及 `src/utils/model-params.ts` 的 `ModelParamSchema` 与 `defaultParamValue` / `resolveParams` / `clampParamNumber` / `coerceParamValue` / `isSameParams` / `resetParams` / `precisionFromStep` / `isParamDefault`。`type` 决定控件（`number` → `YdInputNumber`、`boolean` → `YdSwitch`、`enum` → `YdSelect`），小数位数由 `step` 推导；**不传 `paramSchema` 就整块不渲染**（不是渲染成空壳）。**组件不内置任何厂商的参数表**——内置表一定会过期，而且过期时不报错，只是静默给出错误的值。三个语义坑各有专门断言：① `params` 里的 `0` / `false` / `''` 是合法值，**不得被 schema 的 `default` 覆盖**；② **schema 之外的键原样保留**（挂在 `params` 上的 `seed` / `stop` 等厂商专有参数不能因为用户动了一下温度就消失，那会表现为「保存后行为变了」但零报错）；③ 外部 `params` / `paramSchema` 变化同步本地状态时带 `isSameParams` 去重，否则消费方传内联对象字面量时每次渲染身份都变，会「边输边被重置」。`ModelOption` 新增 `providerColor` 用于完全自定义品牌色
@@ -75,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 🔧 **`YdChatBubble` 根节点语义由 `listitem` 改为 `article`（R20）**：气泡挂在 `YdConversation` 里，而它的根节点是 `role="log"`、**不是** `role="list"` —— 孤立的 `listitem` 属于**无效 ARIA**，辅助技术会直接忽略它，既拿不到列表语义也拿不到可访问名。现改为 `role="article"` + `aria-label`（取 `name`，未传时按角色取 i18n 文案），并把可访问名从无语义的 `__bubble` div 提到根节点（挂在无 `role` 的 div 上会被忽略）。头像容器补 `aria-hidden="true"`。⚠️ 纯 ARIA 语义调整，**不改视觉、不改 DOM 结构层级**
+- 🔧 **`YdInputNumber` / `YdSelect` 新增 `ariaLabel` prop 并接到内层可聚焦元素（R20，向后兼容）**：`YdInputNumber` 同时挂到内层 `<input>` 与 `role="group"` 的控件容器（容器复用同一个名字，读屏念「增加数值」时才知道加的是哪个字段）；`YdSelect` 接到内层 `<input>` / `div[role="combobox"]`。`YdSelect` 的可访问名解析改为 **`ariaLabel` > `label` > `placeholder` > 语言包兜底**，并把 `label[for]` 关联到控件 `id`（点可视标签即可聚焦控件）。不传 `ariaLabel` 时行为与改前一致
+- 🔧 **`YdStreamingText` / `YdStreamingMarkdown` / `YdAttachmentPreview` / `YdArtifactsPanel` 的模态浮层接入焦点圈闭（R20）**：`YdAttachmentPreview` 的图片预览浮层、`YdArtifactsPanel` 的全屏浮层此前只声明了 `aria-modal="true"` 却没圈闭焦点 —— 键盘用户 Tab 会漏到浮层背后的页面，关闭后焦点还掉回 `body`。现两处接 `useFocusTrap`：打开后聚焦浮层内第一个可聚焦元素、`Tab`/`Shift+Tab` 在浮层内循环、`Esc` 关闭、关闭后把焦点**归还给触发元素**（WAI-ARIA dialog pattern 的收尾要求）。`YdArtifactsPanel` 全屏额外用 `useBodyScrollLock` 锁定 `body` 滚动。⚠️ **声明了 `aria-modal="true"` 就必须真的圈闭焦点，否则比不声明更糟**
+
 - 🔧 **`YdModelSelector` 的提供商配色去硬编码（R19）**：`getProviderColor` 里的 5 个 hex（`#10a37f` / `#d97757` / `#4285f4` / `#ff6d00` / `#39594d`）改为 token 查找，组件不再认识任何具体厂商。要自定义品牌色请传 `ModelOption.providerColor`，或在自己的主题里定义 `--yd-ai-provider-<slug>`
 - 🔧 **`YdTokenCounter` 的 `count` 变为可选（R19，向后兼容）**：此前 `count` 是必填，拿不到后端用量时调用方只能自己估一个数（于是界面上出现一个看起来精确、实则拍脑袋的数字）。现在可改传 `text`，由组件估算并显式标注 `≈`。既有只传 `count` 的用法行为完全不变
 
@@ -102,6 +110,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🐛 **useVoice 结果访问守卫**：`SpeechRecognitionResult` 索引访问补 `undefined` 守卫，消除 TS18048/TS2532
 
 ### Fixed
+
+- 🐛 **流式输出对读屏完全静音（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 此前没有任何 live region 声明，读屏用户听不到回答在生成；`YdChatPage` 试图用 `:aria-live="streaming ? 'off' : 'polite'"` 防刷屏，但**切换 live region 的取值不会播报已有内容**（播报只在该区域生效**之后**发生的变化上触发），实际结果是全程静音、结束时也不播。现改为 `aria-live` 常驻 `polite`、用 `aria-busy` 控制播报时机。另修正 `YdStreamingMarkdown` 的「还在流」判定：必须用 `streaming && !final`，只判 `streaming` 会让「已 `final` 但 `streaming` 尚未复位」的那一帧仍显示 `aria-busy="true"`，辅助技术于是永远不播报
+- 🐛 **流式光标被读屏念出来（R20）**：光标字符（`|` / `▋`）是纯装饰，未加 `aria-hidden` 时会被念成「竖线 / 黑色方块」，且每次块重渲染都念一遍。两处光标均已隐藏
+- 🐛 **图标按钮没有可访问名（R20）**：`YdAttachmentPreview` 的移除按钮、`YdArtifactsPanel` 的工具栏按钮只挂了 `title` —— `title` 在触屏与部分读屏下不呈现，读屏只能念出「按钮」。现补 `aria-label`（带文件名 / 走 i18n），`title` 保留供鼠标悬停提示
+- 🐛 **图片缩略图对键盘完全不可达（R20）**：`YdAttachmentPreview` 的缩略图带 `@click` 打开预览，但 `<img>` 既不可聚焦也不响应键盘 —— 鼠标能点、键盘用户完全用不了。现补 `role="button"` + `tabindex="0"` + `Enter`/`Space` 处理（`<img>` 不能直接当按钮用，只能显式声明语义）并加可见焦点环
+- 🐛 **移除按钮聚焦时不可见（R20）**：`YdAttachmentPreview` 的移除按钮默认 `opacity: 0`，只靠父级 `:hover` 显形 —— 键盘用户 Tab 过来时会聚焦到一个**看不见**的按钮（能按但不知道按了什么）。现补 `:focus-within` / `:focus-visible` 让聚焦时也显形
+- 🐛 **清空按钮键盘不可达（R20）**：`YdSelect` 的清空按钮是 `role="button"` + `@click`，但没有 `tabindex`，键盘用户 Tab 不到，等于「清空」功能对键盘完全不可用。现补 `tabindex="0"` 与 `Enter`/`Space` 处理
+- 🐛 **可访问名硬编码英文（R20）**：`YdInputNumber` 的 `aria-label="Decrease"` / `"Increase"`、`YdSelect` 的 `aria-label="Clear selection"` 写死英文，中文界面读屏念的是英文。现全部改走语言包（zh-CN / en-US 同步）
+- 🐛 **`YdSelect` 的可访问名等于视觉提示（R20）**：此前是 `t('select.placeholder', { label: '' })`，渲染成「请选择」—— 读屏念出来的和界面上的占位文字一模一样，却完全没说「选什么」，等于没名字。现按 `ariaLabel` > `label` > `placeholder` > 兜底解析
+- 🐛 **`aria-label=""` 会抹掉其他命名来源（R20）**：可选的 `ariaLabel` 若直接 `:aria-label="ariaLabel"`，未传时（默认 `''`）会渲染出 `aria-label=""` —— 空串会**覆盖** `label[for]` / `placeholder` 等一切命名来源，控件反而变成无名。现统一写 `:aria-label="x || undefined"`，未传时不渲染该属性
+- 🐛 **附件可访问名出现「移除附件 附件」（R20）**：无文件名时若把通用词填进 `remove` / `preview` 的 `{name}` 占位符，读屏会念出「移除附件 附件」。现改用不带占位符的 `removeGeneric` / `previewGeneric`
+- 🐛 **`<template>` 顶层注释使组件退化为多根 fragment（R20）**：`YdChatBubble` 的模板以一段说明注释开头，Vue 会把「注释 + 元素」当作两个根节点 → 组件变成 fragment，**`$attrs` 不再透传到根元素**，且 `@vue/test-utils` 的 `attributes()` 读不到根节点属性（`vm.$el` 指向 fragment 锚点）。说明注释已移入 `<script>`
+- 🐛 **滚动锁在多个浮层之间互相踩踏（R20）**：见 Added 中的 `use-body-scroll-lock` 条目 —— `useOverlay` 的私有计数导致「先关的浮层把后关的解锁」，且 `modelValue` 往返会重复上锁泄漏计数
 
 - 🐛 **模型选择器的品牌色圆点在暗色主题下几乎看不见（R19）**：`getProviderColor` 内置的 5 个 hex 是亮色主题的取值，暗色下**不会跟着变**——深色底上一颗暗色圆点，而且不报任何错。现改为 token 查找，`--yd-ai-provider-*` 在 `[data-theme="dark"]` 下统一提亮一档
 - 🐛 **token 估算把代理对算成两个字符（R19）**：若用 `text.length` 迭代，`👍`（UTF-16 代理对）会被算成 2 个 token、CJK 扩展 B 汉字同理。现按**码点**迭代（`for...of`），一个 emoji 计 1

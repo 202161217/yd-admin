@@ -8,41 +8,88 @@
         :alt="resolvedName"
         :class="ns.e('chip-thumb')"
       />
-      <YdIcon v-else :name="fileIcon" :size="16" :class="ns.e('chip-icon')" />
+      <YdIcon v-else :name="fileIcon" :size="16" :class="ns.e('chip-icon')" aria-hidden="true" />
       <span :class="ns.e('chip-name')">{{ resolvedName }}</span>
-      <button v-if="removable" type="button" :class="ns.e('chip-remove')" @click="handleRemove">
-        <YdIcon name="close" :size="14" />
+      <button
+        v-if="removable"
+        type="button"
+        :class="ns.e('chip-remove')"
+        :aria-label="removeLabel"
+        @click="handleRemove"
+      >
+        <YdIcon name="close" :size="14" aria-hidden="true" />
       </button>
     </template>
 
     <!-- card 变体（默认） -->
     <template v-else>
       <div v-if="isImage && resolvedUrl" :class="ns.e('image-wrapper')">
-        <img :src="resolvedUrl" :alt="resolvedName" :class="ns.e('image')" @click="handlePreview" />
-        <button v-if="removable" :class="ns.e('remove-btn')" @click="handleRemove">
-          <YdIcon name="x" :size="12" />
+        <!--
+          缩略图本身就是「预览」入口：它带 @click，但对键盘完全不可达。
+          补 role/tabindex/键盘处理（`<img>` 不能直接当按钮用，只能显式声明语义）。
+        -->
+        <img
+          :src="resolvedUrl"
+          :alt="resolvedName"
+          :class="ns.e('image')"
+          ref="imageRef"
+          role="button"
+          tabindex="0"
+          :aria-label="previewLabel"
+          @click="handlePreview"
+          @keydown.enter.prevent="handlePreview"
+          @keydown.space.prevent="handlePreview"
+        />
+        <button
+          v-if="removable"
+          type="button"
+          :class="ns.e('remove-btn')"
+          :aria-label="removeLabel"
+          @click="handleRemove"
+        >
+          <YdIcon name="x" :size="12" aria-hidden="true" />
         </button>
       </div>
       <div v-else :class="ns.e('file')">
         <div :class="ns.e('file-icon')">
-          <YdIcon :name="fileIcon" :size="20" />
+          <YdIcon :name="fileIcon" :size="20" aria-hidden="true" />
         </div>
         <div :class="ns.e('file-info')">
           <span :class="ns.e('file-name')">{{ resolvedName }}</span>
           <span :class="ns.e('file-size')">{{ formattedSize }}</span>
         </div>
-        <button v-if="removable" :class="ns.e('remove-btn')" @click="handleRemove">
-          <YdIcon name="x" :size="12" />
+        <button
+          v-if="removable"
+          type="button"
+          :class="ns.e('remove-btn')"
+          :aria-label="removeLabel"
+          @click="handleRemove"
+        >
+          <YdIcon name="x" :size="12" aria-hidden="true" />
         </button>
       </div>
     </template>
 
     <!-- Preview Modal：仅 card 变体支持点击预览 -->
     <Teleport v-if="!isChip" to="body">
-      <div v-if="showPreview" :class="ns.e('modal')" @click.self="closePreview">
+      <div
+        v-if="showPreview"
+        ref="modalRef"
+        :class="ns.e('modal')"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="previewLabel"
+        @click.self="closePreview"
+        @keydown="onModalKeydown"
+      >
         <div :class="ns.e('modal-content')">
-          <button :class="ns.e('modal-close')" @click="closePreview">
-            <YdIcon name="x" :size="20" />
+          <button
+            type="button"
+            :class="ns.e('modal-close')"
+            :aria-label="t('attachmentPreview.closePreview')"
+            @click="closePreview"
+          >
+            <YdIcon name="x" :size="20" aria-hidden="true" />
           </button>
           <img :src="resolvedUrl" :alt="resolvedName" :class="ns.e('modal-image')" />
         </div>
@@ -53,9 +100,11 @@
 
 <script setup lang="ts">
 import "./attachment-preview.css";
-import { ref, computed, onUnmounted } from "vue";
+import { ref, computed, onUnmounted, nextTick } from "vue";
 import { cn } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
+import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../icon/icon.vue";
 import type { Props } from "./types";
@@ -82,7 +131,16 @@ const emit = defineEmits<{
 
 const ns = useNamespace("yd-attachment-preview");
 const { size: configSize } = useConfig();
+const { t } = useI18nSafe();
 const showPreview = ref(false);
+
+// a11y：预览浮层声明了 aria-modal="true"，就**必须**真的圈闭焦点 ——
+// 只声明不圈闭会让键盘用户 Tab 到浮层背后的内容上，比不声明更糟。
+const modalRef = ref<HTMLElement | null>(null);
+const { handleTabKey, focusFirst } = useFocusTrap(modalRef);
+
+// 关闭后把焦点还给触发它的缩略图（WAI-ARIA dialog pattern 的收尾要求）
+const imageRef = ref<HTMLElement | null>(null);
 
 // File 对象 → object URL 缓存，卸载时统一回收
 const fileObjectUrl = ref<string>("");
@@ -171,12 +229,44 @@ const fileIcon = computed(() => {
   }
 });
 
-function handlePreview() {
+/**
+ * 可访问名：图标按钮 / 缩略图本身都没有文字内容，读屏只能念出「按钮」。
+ * 名字要带上文件名才有意义，所以必须把 `resolvedName` 插进模板串里。
+ *
+ * ⚠️ 不要「用通用词填进 {name} 占位符」来兜底 —— 那会念出「移除附件 附件」。
+ * 没有文件名时改用不带占位符的通用文案（removeGeneric / previewGeneric）。
+ */
+const hasName = computed(() => resolvedName.value !== "");
+
+const removeLabel = computed(() =>
+  hasName.value
+    ? t("attachmentPreview.remove", { name: resolvedName.value })
+    : t("attachmentPreview.removeGeneric"),
+);
+
+const previewLabel = computed(() =>
+  hasName.value
+    ? t("attachmentPreview.preview", { name: resolvedName.value })
+    : t("attachmentPreview.previewGeneric"),
+);
+
+async function handlePreview() {
   showPreview.value = true;
+  // 浮层是 Teleport 出去的，必须等它真正进 DOM 之后才找得到可聚焦元素
+  await nextTick();
+  focusFirst();
 }
 
 function closePreview() {
   showPreview.value = false;
+  // WAI-ARIA dialog pattern：关闭后焦点归还给打开它的元素，否则焦点会掉回 body
+  imageRef.value?.focus();
+}
+
+/** 浮层内的键盘处理：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式） */
+function onModalKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" || e.key === "Esc") closePreview();
+  handleTabKey(e);
 }
 
 function handleRemove() {

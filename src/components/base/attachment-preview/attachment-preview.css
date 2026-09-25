@@ -52,6 +52,12 @@
   opacity: 1;
 }
 
+.yd-attachment-preview__chip-remove:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
 .yd-attachment-preview__image-wrapper {
   position: relative;
   display: inline-block;
@@ -71,6 +77,12 @@
 
 .yd-attachment-preview__image:hover {
   opacity: 0.9;
+}
+
+/* 缩略图现在是 role="button" + tabindex="0"，必须有可见焦点环 */
+.yd-attachment-preview__image:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
 }
 
 .yd-attachment-preview__file {
@@ -137,13 +149,25 @@
   box-shadow: var(--yd-shadow-sm);
 }
 
-.yd-attachment-preview:hover .yd-attachment-preview__remove-btn {
+/*
+ * ⚠️ 移除按钮默认 opacity: 0，靠父级 :hover 显形 —— 但它是可聚焦的，
+ * 键盘用户 Tab 过来时会聚焦到一个「看不见」的按钮（能按但不知道按了什么）。
+ * 所以必须让 :focus-within 与 :focus-visible 也能显形。
+ */
+.yd-attachment-preview:hover .yd-attachment-preview__remove-btn,
+.yd-attachment-preview:focus-within .yd-attachment-preview__remove-btn,
+.yd-attachment-preview__remove-btn:focus-visible {
   opacity: 1;
 }
 
 .yd-attachment-preview__remove-btn:hover {
   background-color: var(--yd-color-error);
   color: var(--yd-text-inverse);
+}
+
+.yd-attachment-preview__remove-btn:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
 }
 
 .yd-attachment-preview__modal {
@@ -180,6 +204,13 @@
 }
 
 .yd-attachment-preview__modal-close:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* 浮层里的第一个可聚焦元素就是它，打开时焦点会落在这里，必须有可见焦点环 */
+.yd-attachment-preview__modal-close:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
   background-color: rgba(255, 255, 255, 0.3);
 }
 

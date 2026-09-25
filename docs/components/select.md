@@ -57,27 +57,28 @@ const sizeValue = ref('')
 
 ## 属性
 
-| 属性名                 | 类型                                       | 默认值      | 说明                       |
-| ---------------------- | ------------------------------------------ | ----------- | -------------------------- |
-| v-model                | `string \| number \| (string \| number)[]` | -           | 绑定值（单选/多选）        |
-| options                | `(Option \| Group)[]`                      | `[]`        | 选项列表                   |
-| placeholder            | `string`                                   | `''`        | 占位符                     |
-| disabled               | `boolean`                                  | `false`     | 是否禁用                   |
-| multiple               | `boolean`                                  | `false`     | 是否多选                   |
-| size                   | `'small' \| 'medium' \| 'large'`           | `'medium'`  | 尺寸                       |
-| variant                | `'default' \| 'bordered' \| 'filled'`      | `'default'` | 外观变体                   |
-| label                  | `string`                                   | `''`        | 标签文本                   |
-| required               | `boolean`                                  | `false`     | 是否必填                   |
-| error                  | `string`                                   | `''`        | 错误提示信息               |
-| hint                   | `string`                                   | `''`        | 辅助提示信息               |
-| filterable             | `boolean`                                  | `false`     | 启用本地搜索               |
-| remote                 | `boolean`                                  | `false`     | 启用远程搜索               |
-| remoteMethod           | `(query: string) => void`                  | -           | 远程搜索方法               |
-| clearable              | `boolean`                                  | `false`     | 是否可清空                 |
-| dropdownHeight         | `number`                                   | `240`       | 下拉框高度（px）           |
-| virtualScroll          | `boolean \| null`                          | `null`      | 强制启用虚拟滚动           |
-| virtualScrollThreshold | `number`                                   | `100`       | 超过此数量自动启用虚拟滚动 |
-| optionHeight           | `number`                                   | `36`        | 选项行高（px）             |
+| 属性名                 | 类型                                       | 默认值      | 说明                             |
+| ---------------------- | ------------------------------------------ | ----------- | -------------------------------- |
+| v-model                | `string \| number \| (string \| number)[]` | -           | 绑定值（单选/多选）              |
+| options                | `(Option \| Group)[]`                      | `[]`        | 选项列表                         |
+| placeholder            | `string`                                   | `''`        | 占位符                           |
+| disabled               | `boolean`                                  | `false`     | 是否禁用                         |
+| multiple               | `boolean`                                  | `false`     | 是否多选                         |
+| size                   | `'small' \| 'medium' \| 'large'`           | `'medium'`  | 尺寸                             |
+| variant                | `'default' \| 'bordered' \| 'filled'`      | `'default'` | 外观变体                         |
+| label                  | `string`                                   | `''`        | 标签文本                         |
+| required               | `boolean`                                  | `false`     | 是否必填                         |
+| error                  | `string`                                   | `''`        | 错误提示信息                     |
+| hint                   | `string`                                   | `''`        | 辅助提示信息                     |
+| filterable             | `boolean`                                  | `false`     | 启用本地搜索                     |
+| remote                 | `boolean`                                  | `false`     | 启用远程搜索                     |
+| remoteMethod           | `(query: string) => void`                  | -           | 远程搜索方法                     |
+| clearable              | `boolean`                                  | `false`     | 是否可清空                       |
+| dropdownHeight         | `number`                                   | `240`       | 下拉框高度（px）                 |
+| virtualScroll          | `boolean \| null`                          | `null`      | 强制启用虚拟滚动                 |
+| virtualScrollThreshold | `number`                                   | `100`       | 超过此数量自动启用虚拟滚动       |
+| optionHeight           | `number`                                   | `36`        | 选项行高（px）                   |
+| ariaLabel              | `string`                                   | `''`        | 控件的可访问名（见下「无障碍」） |
 
 ### Option 类型
 
@@ -110,3 +111,25 @@ const sizeValue = ref('')
 | ------- | -------------- |
 | default | 自定义选项内容 |
 | empty   | 选项为空时     |
+
+## 无障碍
+
+控件（`role="combobox"`）的可访问名按以下优先级解析：
+
+1. `ariaLabel`（显式指定）
+2. `label`（可视标签，同时通过 `label[for]` ↔ 控件 `id` 建立关联，点标签可聚焦控件）
+3. `placeholder`
+4. 语言包的通用兜底文案
+
+```vue
+<!-- 表单里有多个选择器时，必须显式给名字，否则读屏只会念「组合框」 -->
+<YdSelect v-model="city" :options="cities" aria-label="所在城市" />
+```
+
+其他无障碍细节：
+
+- 清空按钮是 `role="button"` + `tabindex="0"`，可 Tab 到达，`Enter` / `Space` 均可触发，可访问名来自语言包 `select.clear`。
+- 下拉箭头图标带 `aria-hidden="true"`。
+- 下拉列表是 `role="listbox"`，选项是 `role="option"` + `aria-selected`；搜索框通过 `aria-activedescendant` 指向当前高亮项。
+
+⚠️ 不要用「把通用词填进 `placeholder` 的 `{label}` 占位符」来兜底 —— `select.placeholder` 是 `请选择{label}`，传空串只会得到「请选择」，读屏念出来的和视觉提示一模一样，却完全没说「选什么」。

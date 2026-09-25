@@ -1,33 +1,41 @@
 <template>
   <div :class="wrapperClasses">
     <span v-if="prefix" :class="e('prefix')">{{ prefix }}</span>
-    <div :class="e('controls')">
+    <!--
+      role="group"：把 +/- 两个按钮与输入框圈成一组，并复用同一个可访问名。
+      否则读屏只会念出孤零零的「增加数值」，用户不知道加的是哪个字段。
+    -->
+    <div :class="e('controls')" role="group" :aria-label="ariaLabel || undefined">
       <button
+        type="button"
         :class="e('btn')"
-        aria-label="Decrease"
+        :aria-label="t('inputNumber.decrease')"
         :disabled="disabled || modelValue <= min"
         @click="handleDecrease"
       >
-        <YdIcon name="minus" :size="14" />
+        <YdIcon name="minus" :size="14" aria-hidden="true" />
       </button>
       <input
         ref="inputRef"
         :class="e('input')"
         type="text"
+        inputmode="decimal"
         :value="displayValue"
         :disabled="disabled"
+        :aria-label="ariaLabel || undefined"
         @input="handleInput"
         @change="handleChange"
         @blur="handleBlur"
         @keydown="handleKeydown"
       />
       <button
+        type="button"
         :class="e('btn')"
-        aria-label="Increase"
+        :aria-label="t('inputNumber.increase')"
         :disabled="disabled || modelValue >= max"
         @click="handleIncrease"
       >
-        <YdIcon name="plus" :size="14" />
+        <YdIcon name="plus" :size="14" aria-hidden="true" />
       </button>
     </div>
     <span v-if="suffix" :class="e('suffix')">{{ suffix }}</span>
@@ -42,6 +50,7 @@ import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
+import { useI18nSafe } from "../../../composables/use-i18n";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 const { e } = useNamespace("yd-input-number");
@@ -58,6 +67,13 @@ interface Props {
   precision?: number;
   prefix?: string;
   suffix?: string;
+  /**
+   * 输入框的可访问名。
+   *
+   * 本组件没有可视 label，读屏用户只能听到「文本 编辑框」——
+   * 表单里若有多个数字输入就完全无法区分。传了它才会念出字段名。
+   */
+  ariaLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -70,6 +86,7 @@ const props = withDefaults(defineProps<Props>(), {
   precision: 0,
   prefix: "",
   suffix: "",
+  ariaLabel: "",
 });
 
 interface Emits {
@@ -79,6 +96,7 @@ interface Emits {
 }
 
 const emit = defineEmits<Emits>();
+const { t } = useI18nSafe();
 const inputRef = ref<HTMLInputElement>();
 const userInput = ref<string | null>(null);
 

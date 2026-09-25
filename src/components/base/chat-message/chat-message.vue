@@ -16,8 +16,21 @@
       :show-timestamp="showTimestamp"
       :timestamp="timestamp"
     >
-      <!-- 流式 Markdown -->
-      <YdStreamingMarkdown v-if="streaming && content" :content="content" :streaming="true" />
+      <!--
+        流式 Markdown。
+
+        ⚠️ `live="off"` 是刻意的：`YdChatPage` 的消息列表（`YdConversation`）已经是一个
+        role="log" 的播报源，本组件在 `streaming` 翻假的**同一帧**就被 `YdMarkdown` 替换掉
+        —— 也就是说这个 live region 会在 `aria-busy` 变回 false 之前被卸载，
+        留在它自己身上什么也播不出来，只会多一份重复播报的风险。
+        独立使用 `YdStreamingMarkdown` 时 `live` 默认仍是 `polite`。
+      -->
+      <YdStreamingMarkdown
+        v-if="streaming && content"
+        :content="content"
+        :streaming="true"
+        live="off"
+      />
       <!-- 普通 Markdown -->
       <YdMarkdown
         v-else-if="content && !code"

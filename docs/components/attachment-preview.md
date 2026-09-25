@@ -45,3 +45,13 @@ import YdAttachmentPreview from '../../src/components/base/attachment-preview/at
 - 非图片附件按扩展名显示对应图标（pdf/docx/xlsx/pptx/zip/mp3/mp4 等），未知类型回退到通用文件图标
 - 提供 `file` 时，内部通过 `URL.createObjectURL` 生成预览地址，组件卸载时自动回收
 - 支持通过 `url` 传入任意类型 URL；删除按钮不处理自身移除逻辑，仅派发 `remove` 事件
+
+## 无障碍
+
+- 缩略图是预览入口，带 `role="button"` + `tabindex="0"`，`Enter` / `Space` 均可打开预览（`<img>` 不能直接当按钮用，只能显式声明语义）。
+- 缩略图与移除按钮的可访问名带文件名（`预览 photo.png` / `移除附件 photo.png`），语言包键为 `attachmentPreview.preview` / `attachmentPreview.remove`；**没有文件名**时改用不带占位符的 `previewGeneric` / `removeGeneric`，避免念出「移除附件 附件」。
+- 预览浮层是 `role="dialog"` + `aria-modal="true"` + `aria-label`：
+  - 打开后焦点落到浮层内第一个可聚焦元素（关闭按钮）；
+  - `Tab` / `Shift+Tab` 在浮层内循环，不会漏到背后的页面；
+  - `Esc` 关闭浮层，并把焦点**归还给缩略图**（WAI-ARIA dialog pattern 的收尾要求）；
+  - 移除按钮默认 `opacity: 0`（靠父级 `:hover` 显形），因此额外用 `:focus-within` / `:focus-visible` 让键盘聚焦时也显形 —— 否则键盘用户会聚焦到一个「看不见」的按钮。

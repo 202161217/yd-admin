@@ -3,6 +3,9 @@
     :class="classes"
     ref="containerRef"
     :data-theme="resolvedTheme"
+    :role="liveRegion ? 'log' : undefined"
+    :aria-live="liveRegion ? live : undefined"
+    :aria-busy="liveRegion ? (isStreaming ? 'true' : 'false') : undefined"
     @click="handleContainerClick"
   >
     <div :class="ns.e('content')">
@@ -14,9 +17,14 @@
         <div v-else :class="ns.e('block')" v-html="block.html" />
       </template>
     </div>
-    <span v-if="!final && streaming && showCursor" :class="ns.e('cursor')" :style="cursorStyle">{{
-      cursor
-    }}</span>
+    <!-- 光标是纯装饰：不隐藏会被读屏念成「黑色方块」，且每次块重渲染都念一遍 -->
+    <span
+      v-if="!final && streaming && showCursor"
+      :class="ns.e('cursor')"
+      :style="cursorStyle"
+      aria-hidden="true"
+      >{{ cursor }}</span
+    >
   </div>
 </template>
 
@@ -242,6 +250,7 @@ const props = withDefaults(defineProps<Props>(), {
   autoScroll: true,
   math: false,
   highlighter: "hljs",
+  live: "polite",
 });
 
 const emit = defineEmits<{
@@ -268,12 +277,18 @@ const resolvedTheme = computed<"light" | "dark">(() =>
   configTheme.value === "dark" ? "dark" : "light",
 );
 
+/** 「还在流」的唯一定义：`final` 一旦为真，即使 `streaming` 还没复位也算结束 */
+const isStreaming = computed(() => props.streaming && !props.final);
+
+/** live region 开关（`live="off"` 时整个不挂 role/aria-live） */
+const liveRegion = computed(() => props.live !== "off");
+
 const classes = computed(() =>
   cn(
     ns.b(),
     `yd-streaming-markdown--${resolvedSize.value}`,
     `yd-streaming-markdown--${resolvedTheme.value}`,
-    { [ns.is("streaming")]: props.streaming && !props.final },
+    { [ns.is("streaming")]: isStreaming.value },
     { [ns.is("final")]: props.final },
   ),
 );

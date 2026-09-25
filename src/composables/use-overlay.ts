@@ -9,24 +9,11 @@
  * - 暴露 open / close 方法
  */
 import { ref, watch, onBeforeUnmount, toValue, type Ref, type MaybeRefOrGetter } from "vue";
+import { lockBodyScroll, unlockBodyScroll } from "./use-body-scroll-lock.js";
 
-/**
- * 全局 Body 滚动锁引用计数
- * 当多个 overlay 同时打开时，仅最后一个关闭时才恢复滚动
- */
-let bodyScrollLockCount = 0;
-
-function lockBodyScroll(): void {
-  bodyScrollLockCount++;
-  document.body.style.overflow = "hidden";
-}
-
-function unlockBodyScroll(): void {
-  bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
-  if (bodyScrollLockCount === 0) {
-    document.body.style.overflow = "";
-  }
-}
+// 滚动锁的引用计数实现见 `use-body-scroll-lock.ts`。
+// ⚠️ 不要在这里另起一套计数：Modal / Drawer / artifact 全屏共用同一个计数器，
+// 各自持有一份的话「谁先关谁解锁」，后关的浮层背后会重新变成可滚动。
 
 export interface UseOverlayOptions {
   /** 是否点击遮罩可关闭 */
@@ -77,17 +64,27 @@ export function useOverlay(
   const previousFocus = ref<HTMLElement | null>(null);
   const containerRef = ref<HTMLElement | undefined>();
 
-  let didLockScroll = false;
+  /**
+   * 滚动锁的「状态翻转」守卫。
+   *
+   * ⚠️ 不能用 `if (val) lock()` 直接调：`modelValue` 可能 true→false→true 往返，
+   * 每次进 true 都上锁、但只在 `onAfterLeave` 解锁一次，计数就会永久泄漏，
+   * body 从此再也滚不动。按「当前是否持锁」去重才安全。
+   */
+  let scrollLocked = false;
+  function setScrollLock(on: boolean) {
+    if (on === scrollLocked) return;
+    scrollLocked = on;
+    if (on) lockBodyScroll();
+    else unlockBodyScroll();
+  }
 
   // 同步外部 v-model → 内部 visibleValue，并控制 body 滚动
   watch(
     () => modelValue.value,
     (val) => {
       visibleValue.value = val;
-      if (val) {
-        lockBodyScroll();
-        didLockScroll = true;
-      }
+      if (val) setScrollLock(true);
       // 注意：不要在 watch 中 unlock，onAfterLeave 中会统一处理
       // 否则多个 overlay 同时打开时，body 滚动锁会被错误释放
     },
@@ -126,10 +123,7 @@ export function useOverlay(
   function onAfterLeave() {
     // 移除焦点陷阱
     document.removeEventListener("keydown", trapFocus);
-    if (didLockScroll) {
-      unlockBodyScroll();
-      didLockScroll = false;
-    }
+    setScrollLock(false);
     previousFocus.value?.focus();
   }
 
@@ -156,10 +150,7 @@ export function useOverlay(
 
   onBeforeUnmount(() => {
     document.removeEventListener("keydown", trapFocus);
-    if (didLockScroll) {
-      unlockBodyScroll();
-      didLockScroll = false;
-    }
+    setScrollLock(false);
   });
 
   return {

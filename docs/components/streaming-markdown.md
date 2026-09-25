@@ -59,6 +59,7 @@ function onDone() {
 | debounceInterval | `number`            | `50`        | 渲染防抖间隔（毫秒）               |
 | math             | `boolean`           | `false`     | 是否渲染数学公式（懒加载 KaTeX）   |
 | highlighter      | `'hljs' \| 'shiki'` | `'hljs'`    | 高亮引擎；`shiki` 为懒加载可选依赖 |
+| live             | `'polite' \| 'off'` | `'polite'`  | 读屏播报策略，`'off'` 不进读屏     |
 
 ## 事件
 
@@ -106,3 +107,18 @@ function onDone() {
 
 - 渲染结果经过 DOMPurify 白名单清洗（`ALLOWED_TAGS` / `ALLOWED_ATTR`）。
 - 链接与图片 src 经 `safeHref` 校验，拦截 `javascript:`、`vbscript:`、`data:`（SVG/HTML）等可编程载体；外链自动追加 `target="_blank" rel="noopener noreferrer"`。
+
+## 无障碍
+
+根节点默认是 live region：`role="log"` + `aria-live="polite"`，`aria-busy` 跟随「是否还在流」：
+
+| 场景                                 | `aria-busy` | 说明                                       |
+| ------------------------------------ | ----------- | ------------------------------------------ |
+| `streaming: true`                    | `"true"`    | 辅助技术挂起播报                           |
+| `streaming: false`                   | `"false"`   | 把这段时间的更新整体播报一次               |
+| `final: true`（streaming 仍为 true） | `"false"`   | `final` 一真即算结束，不能只看 `streaming` |
+| `live: 'off'`                        | 不渲染      | 同时也不挂 `role` / `aria-live`            |
+
+⚠️ 「还在流」的唯一定义是 `streaming && !final`。若只判 `streaming`，那么「已 `final` 但 `streaming` 尚未复位」的那一帧仍会显示 `aria-busy="true"`，辅助技术于是**永远不播报**。
+
+光标是纯装饰，已带 `aria-hidden="true"`。`YdChatMessage` 内部使用本组件时固定传 `live="off"`：它在 `streaming` 翻假的**同一帧**就被 `YdMarkdown` 替换掉，留给自己什么也播不出来，交给外层消息列表统一播报。
