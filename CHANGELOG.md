@@ -5,7 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-09-25
+
+### BREAKING CHANGES
+
+本版本为**破坏性版本**。版本号决策：`0.3.0` 已于 2026-08-30 发布（`0.3.x` 已耗尽），0.x 段按语义化版本以 **minor 位承载破坏**，故本次发 `0.4.0`。此前散落在 [Unreleased] 的三项 🧨 变更在此收敛承载：
+
+1. **Upload `action` prop 移除（R11-3）**：该 prop 自始未接入请求逻辑，传了等于没传。真实上传通道只有 `custom-request`；需要演示假上传请改用 `mockUpload`（见第 2 条）。迁移：删除模板上的 `action="..."`，改为配置 `custom-request`。
+2. **Upload 假上传默认废止（R5.1）**：未配置 `customRequest` 时条目直接置 `error`（`errorMessage` 提示未配置处理器）并输出 `console.warn`，不再 `setTimeout` 假成功。迁移：演示环境显式传 `:mock-upload="true"`；生产环境必须提供 `custom-request`。
+3. **`AiChatMessage.content` 类型扩展（R13-1）**：类型由 `string` 变为 `string | AiMessagePart[]`。**运行时影响面很小**——无附件消息仍以 `string` 形态存储（`buildMessageContent()` 保证）；**类型层面**直接按字符串使用 `content` 的消费方（`msg.content.length` / `msg.content.slice()` / 赋给 `string` 变量等）需改为 `getMessageText(msg.content)` 投影。导入路径零破坏（原路径保留并 re-export）。
+
+非破坏变更（R19~R23：token 估算、模型参数编辑、a11y 专项、i18n 硬编码清零、体积门禁、AI 指南文档与 showcase）随本版本一并发布，明细见下方 Added / Changed / Fixed。
 
 ### Added
 

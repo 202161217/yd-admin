@@ -903,11 +903,10 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - Vitepress 新增「AI 指南」分组（`/ai/` 路由，独立侧边栏 + 导航项，避开组件页 `## 属性` 守卫要求）：`index`（总览）、`streaming-architecture`（块级增量原理图）、`agent-loop`（interrupt/resume 时序图）、`copilot`（快速接入）、`security`（三层消毒+沙箱）、`showcase`。
 - demo 组件放 `docs/ai/demos/*.vue`（沿用 `MarkdownPreviewDemo.vue` 的「独立 .vue + md 导入渲染」约定）：`StreamingDemo` / `ArchDiagramDemo`(YdMermaid 流程图) / `AgentLoopDemo`(YdMermaid 时序图) / `CopilotDemo`(YdChatBubble+YdPromptInput) / `MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo` / `ApprovalFlowDemo`(YdConversation+YdChatBubble)。每页 ≤1 个顶层 `<script setup>`（docs 守卫规则 3）。
 - 真机 Chrome 手测（R16/R17 转交）仍挂账：demo 组件本身已随 `pnpm docs:build` 编译通过，但视觉效果需真机核验。
-### R24. 发版收口
-- 汇总破坏性变更清单（R13 类型、R11-3 `upload.action` 移除、R5.1 假上传行为）→ **由下一个破坏版本承载**。
-  ⚠️ 原写「全部落 0.3.0」，但 `0.3.0` 已于 2026-08-30 发布（当前 `0.3.2`），**该版本号已不可用**。
-  收口时须重新决定版本号（按语义化版本，破坏性变更需 major/minor 递增，不可再发 0.3.x）；
-  非破坏批次可先行发 patch/minor。
+### R24. 发版收口 ✅（2026-09-25，版本 `0.4.0`）
+- 汇总破坏性变更清单（R13 类型、R11-3 `upload.action` 移除、R5.1 假上传行为）→ **已由 `0.4.0` 承载**。
+  ⚠️ 原写「全部落 0.3.0」，但 `0.3.0` 已于 2026-08-30 发布（当时 `0.3.2`），**该版本号已不可用**。
+  **版本决策（已定）**：0.x 段按语义化版本以 **minor 位承载破坏** → 发 **`0.4.0`**（`package.json` 已 bump；CHANGELOG `[Unreleased]` → `[0.4.0] - 2026-09-25`，顶部新增 `### BREAKING CHANGES` 汇总三项破坏与迁移指引，原 🧨 明细条目保留在 Changed）。
 
 ---
 
