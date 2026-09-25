@@ -18,7 +18,7 @@ async function loadUser(id: string): Promise<User> {
 
 <template>
   <div class="ai-demo-box">
-    <YdMarkdown :content="content" highlighter="shiki" />
+    <YdMarkdown :model-value="content" highlighter="shiki" />
   </div>
 </template>
 

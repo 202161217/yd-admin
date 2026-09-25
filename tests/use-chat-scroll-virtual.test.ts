@@ -11,7 +11,7 @@
  * - **key 跟随**：删除 / 前插导致索引位移时，已测高度仍跟随其条目（不是跟随索引）
  * - 兜底：未测量条目用 estimatedItemHeight，不崩、不 0
  */
-import { describe, expect, test, vi } from "vite-plus/test";
+import { describe, expect, test } from "vite-plus/test";
 import { ref } from "vue";
 import { useChatScrollVirtual } from "../src/composables/use-chat-scroll-virtual";
 

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- 🐛 **R23 AI 指南三个 Markdown demo 渲染为空盒子**：`MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo` 误把 `YdMarkdown` 的入参写成 `:content="content"`，而该组件的入参是 **`modelValue`（`v-model`）**——错误的 prop 被 Vue **静默忽略**，`YdMarkdown` 收到空内容后正常渲染出一个空容器：**不报错、不告警、`pnpm check`（含 docs 守卫）与 `vp test` 全绿，单测也看不见**（happy-dom 不执行真实渲染管线，demo 也没有单测）。只有把 `pnpm docs:build` 产物用**真浏览器打开**才暴露。三处统一改为 `:model-value="content"`（对齐 `docs/components/demos/MarkdownReadonlyDemo.vue` 的既有用法）。
+  - **真机核验方式**：系统 Edge headless 打开 `docs/.vitepress/dist/ai/showcase.html` 并 `--dump-dom` 取渲染后 DOM，逐条确认产物而非只看像素——shiki 输出 44 个带 `--shiki-light:#…` 着色变量的 `span`、mermaid 输出 `aria-roledescription="flowchart-v2"` 的 SVG、KaTeX 输出 `class="katex"` / `katex-display` / `katex-html` 节点、三处 `yd-markdown__content` 均非空。同批核验另外五个 AI 页：`streaming-architecture`（flowchart）、`agent-loop`（`aria-roledescription="sequence"` 时序图）、`copilot`（`yd-chat-bubble` + `yd-prompt-input`）、`security`（3 × `yd-markdown`，内嵌 mermaid + KaTeX 均已渲染）、`index`（纯文案，无 demo）。
+  - **教训**：docs 守卫只查「属性表标题 + 每页最多一个顶层 `<script setup>`」，**查不出 demo 传了不存在的 prop**；`tests/**` 又不参与 `validate:types`。这类「传错 prop 被静默忽略」的缺陷目前**整条验证链都拦不住**，只能靠真机渲染——后续考虑为 docs demo 增加 props 存在性守卫。
+
 ## [0.4.0] - 2026-09-25
 
 ### BREAKING CHANGES

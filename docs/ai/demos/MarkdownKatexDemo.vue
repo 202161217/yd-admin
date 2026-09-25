@@ -14,7 +14,7 @@ KaTeX 在水合阶段懒加载，不进入默认打包 chunk。
 
 <template>
   <div class="ai-demo-box">
-    <YdMarkdown :content="content" :math="true" />
+    <YdMarkdown :model-value="content" :math="true" />
   </div>
 </template>
 

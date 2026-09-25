@@ -17,7 +17,7 @@ graph LR
 
 <template>
   <div class="ai-demo-box">
-    <YdMarkdown :content="content" />
+    <YdMarkdown :model-value="content" />
   </div>
 </template>
 
