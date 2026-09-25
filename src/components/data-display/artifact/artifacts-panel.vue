@@ -68,7 +68,7 @@
         :aria-label="t('artifact.fullscreen')"
         @click="openFullscreen"
       >
-        <YdIcon name="expand" :size="16" aria-hidden="true" />
+        <YdIcon name="maximize" :size="16" aria-hidden="true" />
       </button>
     </div>
 
@@ -140,7 +140,7 @@
             :aria-label="t('artifact.close')"
             @click="closeFullscreen"
           >
-            <YdIcon name="x" :size="16" aria-hidden="true" />
+            <YdIcon name="close" :size="16" aria-hidden="true" />
           </button>
         </div>
         <div :class="ns.e('fullscreen-body')">

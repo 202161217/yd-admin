@@ -64,7 +64,7 @@
           :title="t('markdown.findPrev')"
           @click="handleFindPrev"
         >
-          <YdIcon name="chevron-up" :size="14" />
+          <YdIcon name="chevronUp" :size="14" />
         </button>
         <button
           type="button"
@@ -72,7 +72,7 @@
           :title="t('markdown.findNext')"
           @click="handleFindNext"
         >
-          <YdIcon name="chevron-down" :size="14" />
+          <YdIcon name="chevronDown" :size="14" />
         </button>
       </div>
       <div :class="ns.e('find-replace-row')">

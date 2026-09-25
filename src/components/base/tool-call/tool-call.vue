@@ -16,8 +16,8 @@
           :size="14"
           :class="ns.e('spinner')"
         />
-        <YdIcon v-else-if="status === 'success'" name="checkCircle" :size="14" />
-        <YdIcon v-else-if="status === 'error'" name="xCircle" :size="14" />
+        <YdIcon v-else-if="status === 'success'" name="success-circle" :size="14" />
+        <YdIcon v-else-if="status === 'error'" name="error-circle" :size="14" />
         <YdIcon v-else-if="status === 'approval'" name="shield" :size="14" />
       </span>
       <span v-if="index" :class="ns.e('index')">{{ index }}</span>
@@ -78,7 +78,7 @@
 
           <!-- Error -->
           <div v-if="error" :class="ns.e('error')">
-            <YdIcon name="alertTriangle" :size="14" />
+            <YdIcon name="alert-circle" :size="14" />
             <span>{{ error }}</span>
           </div>
 
@@ -97,7 +97,7 @@
               :class="[ns.e('approval-btn'), ns.em('approval-btn', 'reject')]"
               @click="handleReject"
             >
-              <YdIcon name="x" :size="14" />
+              <YdIcon name="close" :size="14" />
               {{ t("toolCall.reject") }}
             </button>
           </div>

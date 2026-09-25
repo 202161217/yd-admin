@@ -317,6 +317,16 @@ const iconRegistry: Record<string, string> = Object.assign(Object.create(null), 
     '<polyline points="4 14 10 14 10 20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline points="20 10 14 10 14 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="14" y1="10" x2="21" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="21" x2="10" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   "maximize-2":
     '<polyline points="15 3 21 3 21 9" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 21 3 21 3 15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="3" x2="14" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="21" x2="10" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  // K1 补齐：此前 date-picker / file-manager / artifacts-panel / token-counter / tool-ui / tool-call
+  // 引用这些名字但注册表里没有 → 图标静默渲染为空（按钮只剩可点区域、零报错）
+  calendar:
+    '<rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="16" y1="2" x2="16" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="2" x2="8" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="10" x2="21" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  download:
+    '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  hash: '<line x1="4" y1="9" x2="20" y2="9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="15" x2="20" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="3" x2="8" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="16" y1="3" x2="14" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  tool: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  clock:
+    '<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 6 12 12 16 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
 });
 
 /**
@@ -353,8 +363,26 @@ export function registerIcon(name: string, svg: string) {
   iconRegistry[name] = svg;
 }
 
+/**
+ * 命名风格归一：注册表历史上 kebab / camel 混存（`chevron-left` 与 `chevronDown` 并存），
+ * 调用方按直觉写哪种都可能踩空。查不到时依次尝试另一种风格，
+ * 而不是静默返回空串——后者表现为「图标消失、按钮只剩可点区域、控制台零报错」（K1 根因）。
+ */
+function alternateNameStyles(name: string): string[] {
+  if (!name) return [];
+  const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const camel = name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+  return kebab === camel ? [] : [kebab, camel].filter((v) => v !== name);
+}
+
 export function getIcon(name: string): string {
-  return iconRegistry[name] || "";
+  const direct = iconRegistry[name];
+  if (direct) return direct;
+  for (const variant of alternateNameStyles(name)) {
+    const svg = iconRegistry[variant];
+    if (svg) return svg;
+  }
+  return "";
 }
 
 export function getIconRegistry(): Readonly<Record<string, string>> {

@@ -52,7 +52,7 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-registration.js && node scripts/check-tokens.js",
+    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-icons.js",
     "guard:naming": "node scripts/check-naming.js",
     "guard:naming:update": "node scripts/check-naming.js --update-baseline",
     "prepublishOnly": "vp pack --clean",

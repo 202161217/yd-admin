@@ -47,7 +47,7 @@
           :aria-label="removeLabel"
           @click="handleRemove"
         >
-          <YdIcon name="x" :size="12" aria-hidden="true" />
+          <YdIcon name="close" :size="12" aria-hidden="true" />
         </button>
       </div>
       <div v-else :class="ns.e('file')">
@@ -65,7 +65,7 @@
           :aria-label="removeLabel"
           @click="handleRemove"
         >
-          <YdIcon name="x" :size="12" aria-hidden="true" />
+          <YdIcon name="close" :size="12" aria-hidden="true" />
         </button>
       </div>
     </template>
@@ -89,7 +89,7 @@
             :aria-label="t('attachmentPreview.closePreview')"
             @click="closePreview"
           >
-            <YdIcon name="x" :size="20" aria-hidden="true" />
+            <YdIcon name="close" :size="20" aria-hidden="true" />
           </button>
           <img :src="resolvedUrl" :alt="resolvedName" :class="ns.e('modal-image')" />
         </div>

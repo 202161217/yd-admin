@@ -912,7 +912,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 
 ## 已知问题（R15 顺带审计发现，**尚未修复**）
 
-### K1. 组件里引用的图标名不在注册表 → 图标静默渲染为空
+### K1. 组件里引用的图标名不在注册表 → 图标静默渲染为空 ✅（2026-09-25，随 0.4.0 后补）
 
 R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="pencil"` 渲染不出来——
 图标注册表（`src/components/base/icon/registry.ts`，158 项）里**没有 `pencil`**，只有 `edit`。
@@ -946,6 +946,12 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 
 ⚠️ 两者都建议配守卫：这个缺陷 lint、`check-tokens`、naming 守卫**全都看不见**，
 与「幽灵 token」是同一类（静默降级为不可见，而非报错）。
+
+**处置（2026-09-25，两条建议都做了）**：
+1. `getIcon()` 加 **kebab ↔ camel 归一化兜底**（精确键优先，查不到试另一风格，仍无才空串）——根因修复，两个方向一次兜住；
+2. 调用方**14 处错名改正**：`x→close`(8)、`pencil→edit`、`checkCircle→success-circle`、`xCircle→error-circle`、`alertTriangle→alert-circle`、`expand→maximize`、`chevron-up/down→chevronUp/Down`(2)；
+3. 注册表**补 5 个缺失图标**：`calendar` / `download` / `hash` / `tool` / `clock`（feather 风格，163 项）；
+4. **新增第 6 个守卫 `scripts/check-icons.js`**（接入 `pnpm guard`）：扫全部字面量图标名（`<YdIcon name=…` / `:name="'…'"` / `getIcon('…')`），按 getIcon 同款归一化解析，落空即 exit 1；解析正则自检（键数 <100 报脚本脱节）。**两层证伪**：拆掉归一化 → 2 测试红；塞回 `pencil` → 守卫红（file:line 精确）。修后 245 处字面量引用全部精确命中。
 
 ---
 

@@ -1027,7 +1027,7 @@ defineExpose({ scrollToBottom });
               :title="t('chatPage.selectionEdit')"
               @click="onSelectionAction('edit')"
             >
-              <YdIcon name="pencil" :size="14" />
+              <YdIcon name="edit" :size="14" />
               <span>{{ t("chatPage.selectionEdit") }}</span>
             </button>
             <button

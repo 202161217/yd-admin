@@ -32,7 +32,7 @@
               :aria-label="t('copilot.close')"
               @click="close"
             >
-              <YdIcon name="x" :size="16" />
+              <YdIcon name="close" :size="16" />
             </button>
           </header>
 
@@ -64,7 +64,7 @@
                     :aria-label="t('copilot.close')"
                     @click="close"
                   >
-                    <YdIcon name="x" :size="16" />
+                    <YdIcon name="close" :size="16" />
                   </button>
                 </template>
               </YdChatPage>
