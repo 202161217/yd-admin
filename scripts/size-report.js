@@ -1,7 +1,16 @@
 /**
- * dist 体积快照（P5 E5）
- * 用法：vp pack 后运行 node scripts/size-report.js [--save]
- * --save 将快照写入 scripts/size-baseline.json，供 CI/评审对比增量。
+ * dist 体积快照 + 门禁（P5 E5 / R22 体积门禁）
+ * 用法：vp pack 后运行
+ *   node scripts/size-report.js          # 仅报告
+ *   node scripts/size-report.js --save    # 写入 snapshots/size-baseline.json
+ *   node scripts/size-report.js --check   # 对比基线 + 重依赖隔离断言，超阈值则退出 1
+ *
+ * 门禁两条线：
+ *  1. 总量天花板：total gzip / raw / files 不得超基线 1.5×（防失控增长，
+ *     例如有人把 highlight.js 静态打进入口 chunk，gzip 会瞬间 +500KB）。
+ *  2. 重依赖隔离：highlight.js / shiki / katex 等**可选**重依赖必须只出现在
+ *     「懒加载 chunk」里，不得出现在 index.js 静态引入的「默认 chunk」里。
+ *     一旦有人把 `import("highlight.js")` 改回静态 `import`，这条就会红。
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "fs";
 import { gzipSync } from "zlib";
@@ -9,12 +18,33 @@ import { resolve, join, relative } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
+/** 真正用于门禁对比的基线文件（与 `size-report:save` 写入的是同一份） */
 const BASELINE = join(ROOT, "scripts", "size-baseline.json");
 const save = process.argv.includes("--save");
+const check = process.argv.includes("--check");
+
+/** 总量天花板：相对基线的增长倍率上限（宽松，正常迭代不会触顶；失控增长才会） */
+const GROWTH_LIMIT = 1.5;
+
+/**
+ * 重依赖清单：这些应**只**以动态 import("x") 形式出现，不允许静态 import（那会把它
+ * 打进默认 chunk，gzip 瞬间 +500KB 且首屏变重）。
+ */
+const LAZY_DEPS = ["highlight.js", "shiki", "katex"];
 
 if (!existsSync(DIST)) {
   console.error("❌ dist/ 不存在，请先运行 vp pack");
   process.exit(1);
+}
+
+/** 递归收集文件 */
+function collectFiles(dir, pred, out = []) {
+  for (const e of readdirSync(dir)) {
+    const f = join(dir, e);
+    if (statSync(f).isDirectory()) collectFiles(f, pred, out);
+    else if (pred(f)) out.push(f);
+  }
+  return out;
 }
 
 function walk(dir, out = []) {
@@ -66,4 +96,80 @@ if (save) {
   }
   writeFileSync(BASELINE, `${JSON.stringify(snapshot, null, 2)}\n`);
   console.log("📝 baseline saved");
+}
+
+if (check) {
+  const failures = [];
+
+  // ── 线 1：总量天花板 ──
+  if (!existsSync(BASELINE)) {
+    console.warn(
+      "⚠️ 体积基线 scripts/size-baseline.json 不存在，仅报告不门禁（先跑 size-report:save 建立基线）",
+    );
+  } else {
+    const prev = JSON.parse(readFileSync(BASELINE, "utf-8"));
+    const dRaw = totalRaw - prev.raw;
+    const dGzip = totalGzip - prev.gzip;
+    const dFiles = rows.length - prev.files;
+    console.log(
+      `\nvs baseline ${prev.date}: files ${dFiles >= 0 ? "+" : ""}${dFiles}, raw ${dRaw >= 0 ? "+" : ""}${(dRaw / 1024).toFixed(2)} kB, gzip ${dGzip >= 0 ? "+" : ""}${(dGzip / 1024).toFixed(2)} kB`,
+    );
+    if (totalGzip > prev.gzip * GROWTH_LIMIT) {
+      failures.push(
+        `gzip 总体积 ${kb(totalGzip)} 超过基线 ${kb(prev.gzip)} 的 ${GROWTH_LIMIT}×（+${((totalGzip / prev.gzip - 1) * 100).toFixed(0)}%）`,
+      );
+    }
+    if (totalRaw > prev.raw * GROWTH_LIMIT) {
+      failures.push(
+        `raw 总体积 ${kb(totalRaw)} 超过基线 ${kb(prev.raw)} 的 ${GROWTH_LIMIT}×（+${((totalRaw / prev.raw - 1) * 100).toFixed(0)}%）`,
+      );
+    }
+    if (rows.length > prev.files * GROWTH_LIMIT) {
+      failures.push(
+        `文件数 ${rows.length} 超过基线 ${prev.files} 的 ${GROWTH_LIMIT}×（+${rows.length - prev.files}）`,
+      );
+    }
+  }
+
+  // ── 线 2：重依赖隔离（源码契约）──
+  // 直接在源码层校验：highlight.js / shiki / katex 只允许动态 import("x")，
+  // 不允许静态 `import x from "x"`（那会把库打进默认 chunk）。
+  // 例外：`.d.ts` 里的类型 import 会被编译擦除，不影响产物体积，放行。
+  {
+    const srcRoot = join(ROOT, "src");
+    const offenders = [];
+    if (existsSync(srcRoot)) {
+      const files = collectFiles(srcRoot, (f) => /\.(ts|vue)$/.test(f));
+      for (const f of files) {
+        if (f.endsWith(".d.ts")) continue; // 类型 import 被擦除，不计入
+        const text = readFileSync(f, "utf-8");
+        for (const dep of LAZY_DEPS) {
+          const escaped = dep.replace(/\./g, "\\.");
+          // 静态 import：import ... from "dep" / import "dep"；
+          // 排除 import type（类型擦除）与 import("dep")（动态，括号在前）
+          const re = new RegExp(
+            `(?:^|[^(\\w])import\\s+(?!type\\b)[^;]*?from\\s*["']${escaped}["']`,
+            "m",
+          );
+          if (re.test(text)) {
+            offenders.push(`${relative(ROOT, f)} → 静态 import "${dep}"`);
+          }
+        }
+      }
+    }
+    if (offenders.length) {
+      failures.push(
+        `重依赖被静态 import（应改为动态 import("x")）：\n      ${offenders.join("\n      ")}`,
+      );
+    } else {
+      console.log(`✓ 重依赖隔离检查通过：${LAZY_DEPS.join(" / ")} 仅以动态 import 形式出现`);
+    }
+  }
+
+  if (failures.length) {
+    console.error(`\n❌ 体积门禁失败（${failures.length} 项）：`);
+    for (const f of failures) console.error(`  • ${f}`);
+    process.exit(1);
+  }
+  console.log("\n✅ 体积门禁通过");
 }

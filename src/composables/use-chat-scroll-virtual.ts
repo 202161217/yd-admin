@@ -39,7 +39,9 @@ export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
   const measuredVersion = ref(0);
 
   function cacheKeyOf(index: number): VirtualItemKey {
-    return keys?.value[index] ?? index;
+    // ⚠️ `keys?.value` 的 `?.` 只保护 `keys` 本身；当 keys 不传（类型为可选）时
+    // `keys.value` 是 undefined，`undefined[index]` 会抛错。必须再跟一层 `?.`。
+    return keys?.value?.[index] ?? index;
   }
 
   function heightAt(index: number): number {

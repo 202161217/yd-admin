@@ -62,7 +62,7 @@
     "docs:preview": "vitepress preview docs",
     "validate:exports": "node scripts/validate-exports.js",
     "validate:types": "vue-tsc --noEmit",
-    "validate:size": "node scripts/size-report.js",
+    "validate:size": "node scripts/size-report.js --check",
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save"
   },

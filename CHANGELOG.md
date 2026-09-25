@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ✨ **体积门禁（R22）**：`validate:size` 不再是「只打印不拦截」——它现在跑 `scripts/size-report.js --check`，两条线都失败即退出 1。① **总量天花板**：gzip / raw / files 任一超过基线 `size-baseline.json` 的 1.5× 即红（防失控增长，例如有人把 `highlight.js` 从动态 import 改回静态、gzip 会瞬间 +500KB）；② **重依赖隔离**：直接查 `src/**` 源码契约，`highlight.js` / `shiki` / `katex` 只允许动态 `import("x")`，**不得**静态 `import x from "x"`（那会把库打进默认 chunk）——`.d.ts` 里的类型 import 因被编译擦除而放行。基线已更新到当前真值（76 files / 3.48 MB / 748 kB gz）。**两条线均已逐条证伪**：临时塞入静态 import → 红；把基线 gzip 改小到 100KB → 三条天花板全红；还原后全绿
+- ✨ **新增性能/体积测试（R22）**：`tests/use-chat-scroll-virtual.test.ts`（5 例，覆盖测高缓存 `measureItem` 写入、前缀和 + 二分定位 `indexAtOffset`、key 跟随缓存错位、`estimatedItemHeight` 兜底、未传 `keys` 时的 `cacheKeyOf` 退化）+ `tests/streaming-block-render.test.ts` 补「文档翻倍时累计 parse 字符量近似翻倍、拒绝平方级」线性增长断言（钉死 R6 规格，回退 O(n²) 必炸）
 - ✨ **naming 守卫新增第 9 条 `literal-i18n-attr`（R21）**：扫描模板上 `placeholder` / `title` / `label` / `aria-label` / `alt` / `empty-text` / `description` 的**未绑定字面量英文**文案。§8 只拦 CJK，**英文硬编码此前完全静默通过**——`aria-label="Clear selection"` 这类写法既不会被 lint 抓到、也不会被快照覆盖，只有真的用读屏走一遍才会发现，而那时它已经在线上跑很久了。三个刻意设计：① 只匹配**未绑定**属性，`:aria-label="t(...)"` 因为属性名前是 `:` 而被正则的 `\s` 天然排除，不会误报；② 值要过一层「像散文」判定，`#ffffff` / `rgba(...)` / `100%` 这类符号型占位被豁免；③ 存量 26 处（全部在**非 AI 家族**）显式记进 `scripts/naming-baseline.json` 记账，基线**只能收缩、不能新增**——AI 家族必须为零，另有测试钉死这条
 - ✨ **新增 i18n 键（R21）**：`markdown.renderFailed` / `markdown.dismissError`、`chatPage.selectionActions`、`artifact.previewFrame`、`mermaid.loading`，zh-CN + en-US 同步
 
@@ -115,6 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 🐛 **虚拟滚动测高组合式在「不传 `keys`」时崩溃（R22）**：`use-chat-scroll-virtual.ts` 的 `cacheKeyOf` 写成 `keys?.value[index] ?? index`，`?.` 只保护了 `keys` 本身却没保护 `keys.value`——当 `keys` 省略（类型上它可选）时 `keys.value` 直接抛 `Cannot read properties of undefined (reading '0')`，整个虚拟滚动失效且**零报错**。改为 `keys?.value?.[index] ?? index`。这个 bug 是本轮补单测时暴露的，现已用「未传 keys」用例钉死
 - 🐛 **中文界面下有五处控件对读屏念英文（R21）**：markdown 渲染失败时错误条整句是英文、关闭按钮只有一个 `×`（读屏念「乘号」或干脆不念）、选区工具条念 "selection actions"、artifact 沙箱 iframe 念 "artifact-preview"、mermaid 骨架屏念 "loading"。这类缺陷**没有任何报错、视觉上也看不出来**，只有切到中文 + 开读屏才会暴露。根因是 naming 守卫 §8 只把 CJK 当硬编码，**英文被当成了「合法默认值」**
 - 🐛 **流式输出对读屏完全静音（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 此前没有任何 live region 声明，读屏用户听不到回答在生成；`YdChatPage` 试图用 `:aria-live="streaming ? 'off' : 'polite'"` 防刷屏，但**切换 live region 的取值不会播报已有内容**（播报只在该区域生效**之后**发生的变化上触发），实际结果是全程静音、结束时也不播。现改为 `aria-live` 常驻 `polite`、用 `aria-busy` 控制播报时机。另修正 `YdStreamingMarkdown` 的「还在流」判定：必须用 `streaming && !final`，只判 `streaming` 会让「已 `final` 但 `streaming` 尚未复位」的那一帧仍显示 `aria-busy="true"`，辅助技术于是永远不播报
 - 🐛 **流式光标被读屏念出来（R20）**：光标字符（`|` / `▋`）是纯装饰，未加 `aria-hidden` 时会被念成「竖线 / 黑色方块」，且每次块重渲染都念一遍。两处光标均已隐藏

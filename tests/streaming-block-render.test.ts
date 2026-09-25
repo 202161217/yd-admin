@@ -120,3 +120,37 @@ describe("R6 稳定块缓存", () => {
     wrapper.unmount();
   });
 });
+
+/** 跑一遍流式，返回累计被 parse 的字符量（用于线性增长断言） */
+async function runStreamingChars(md: string): Promise<number> {
+  const wrapper = mount(YdStreamingMarkdown, {
+    props: { content: "", streaming: true, final: false, debounceInterval: 0 },
+    attachTo: document.body,
+  });
+  resetStreamingRenderStats();
+  const CHUNKS = 30;
+  const size = Math.ceil(md.length / CHUNKS);
+  for (let i = 0; i < CHUNKS; i++) {
+    await wrapper.setProps({ content: md.slice(0, (i + 1) * size) });
+    await waitUntil(() => wrapper.vm.getRenderedHtml().length > 0);
+    await flushPromises();
+  }
+  await waitUntil(() => wrapper.vm.getRenderedHtml().includes(md.slice(-4)));
+  const chars = streamingRenderStats.parsedChars;
+  wrapper.unmount();
+  return chars;
+}
+
+describe("R6 线性增长闸门 — 随长度线性，而非 O(n²) 全量重扫", () => {
+  test("文档翻倍时累计 parse 字符量近似翻倍（≤ 2.5×），拒绝平方级", async () => {
+    const base = buildBenchmarkDoc();
+    const double = base + base; // 约 2× 长度
+    const c1 = await runStreamingChars(base);
+    const c2 = await runStreamingChars(double);
+    expect(c1).toBeGreaterThan(0);
+    // 块级增量：流式阶段每 tick 只扫尾块 + 稳定块各 parse 一次，
+    // 总 parse 字符量 ≈ O(文档长度)，文档翻倍应 ≈ 翻倍；若回退成每 chunk 全量重扫，
+    // 则变成 O(chunk × 文档长度) = O(n²)，翻倍会 ≈ 4× 甚至更多。
+    expect(c2).toBeLessThanOrEqual(c1 * 2.5);
+  });
+});

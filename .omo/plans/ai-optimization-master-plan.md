@@ -897,8 +897,8 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 
 **遗留（转交 R22+）**：26 处非 AI 家族存量硬编码（已在基线里记账）；`statistic.vue` 自带一份 `isSafeUrl`（CSS `url()` 场景）仍挂账；真机 Chrome 手测、K1 图标名守卫、gitee 凭据。
 
-### R22. 性能与体积门禁
-- 固化 R6 流式基准测试为常跑项；`validate:size` 快照基线更新（shiki/katex 均为可选路径，确认不进默认 chunk）；虚拟滚动测高单测（P0 遗留缺口）。
+### R22. 性能与体积门禁 ✅
+- 固化 R6 流式基准测试为常跑项（`tests/streaming-block-render.test.ts` 补「文档翻倍时累计 parse 字符量近似翻倍、拒绝平方级」线性增长断言）；`validate:size` 由「只打印」升级为**门禁**（`scripts/size-report.js --check`）：总量天花板（gzip/raw/files 超基线 1.5× 即红）+ 重依赖隔离（源码契约，highlight.js/shiki/katex 仅允许动态 `import("x")`，静态 `import` 即红）；基线更新到当前真值（76 files / 3.48 MB / 748 kB gz）。虚拟滚动测高单测（`tests/use-chat-scroll-virtual.test.ts`，5 例，P0 缺口）——**补单测时顺带抓出 `cacheKeyOf` 的 `keys?.value[index]` 崩溃 bug 并修复**。两条门禁线均逐条证伪。
 ### R23. 文档与 showcase
 - Vitepress 新增「AI 界面」分组：流式渲染架构说明（块级增量原理图）、Agent 闭环接入指南（interrupt/resume 时序图）、Copilot 快速接入、安全模型（三层消毒+沙箱）文档；demo 补 shiki/mermaid/KaTeX/审批流对话示例页。
 ### R24. 发版收口
