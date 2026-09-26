@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import "./statistic.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn, safeHref } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 
 defineOptions({ name: "YdStatistic" });
@@ -197,22 +197,11 @@ const statisticStyle = computed(() => {
   return style;
 });
 
-function isSafeUrl(url: string): boolean {
-  if (!url) return false;
-  const lower = url.toLowerCase();
-  if (lower.startsWith("javascript:") || lower.startsWith("data:")) return false;
-  try {
-    new URL(url, window.location.origin);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const bgDecorStyle = computed(() => {
   const style: Record<string, string> = {};
-  if (props.bgDecor && isSafeUrl(props.bgDecor)) {
-    style.backgroundImage = `url(${props.bgDecor})`;
+  const safeBgDecor = safeHref(props.bgDecor ?? "");
+  if (props.bgDecor && safeBgDecor) {
+    style.backgroundImage = `url(${safeBgDecor})`;
   }
   if (props.bgDecorColor) {
     style.backgroundColor = props.bgDecorColor;
