@@ -3,6 +3,8 @@
  */
 import { describe, expect, test, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { createSSRApp, nextTick } from "vue";
+import { renderToString } from "vue/server-renderer";
 import YdChatPage from "../src/components/base/chat-page/chat-page.vue";
 
 function makeFile(name: string): File {
@@ -541,41 +543,107 @@ describe("YdChatPage — R9 消息行入场动画", () => {
   });
 
   /**
-   * K2 回归：`--enter` 的标记来源**不能是「读一下就改状态」的 computed**。
+   * K2 相关：`--enter` 一次性标记在 **SSR 与 hydration 两端必须一致**。
    *
-   * 历史实现把 `enteredMessageIds.add()` 写在 computed 的 getter 里。computed 被
-   * Vue 缓存、只在**自身依赖**失效时重算 —— 于是「同一个实例、同一批 id、只是重算一次」
-   * 就会返回空集。SSR 算过一次之后，客户端 hydration 再算拿到的是空集 →
-   * 类名不一致 → `Hydration class mismatch on .yd-chat-page__message`。
+   * ── 背景（含一条重要的否定性结论，别再重复踩） ────────────────────────
    *
-   * ⚠️ 触发条件必须让**消息数组本身换引用**（`renderMessages` 是那个 computed 的
-   * 依赖）：改 `title` 之类的无关 prop 只会重跑 render、不会让 computed 失效，
-   * 那时脏实现也会「看起来正常」。全量替换同 id 的新数组才真正踩到这条路。
+   * K2 排查时曾把 chat-page 的 `enteringMessageIds` 从「computed getter 里做副作用」
+   * 改成 `ref + watch`，理由是「SSR 首次求值填满集合、hydration 再求值返回空集，
+   * 两端类名不一致」。**该推断经实测证伪**：
+   *   - SSR 渲染与客户端 hydration 是**两个独立的组件实例**，各自持有独立的
+   *     `enteredMessageIds` Set → 不存在「一端填满、另一端读到空集」的共享状态；
+   *   - 实测（happy-dom 20.14.5 + `createSSRApp().mount()`）两种实现在
+   *     「SSR 行数 / hydrate 后类名 / 同 id 新数组 / 追加新行」四条路径上**返回值逐字相同**。
+   *
+   * 结论：**这两种实现是可观测等价的**，因此「能区分脏/净实现的单测」在原理上不存在。
+   * 本用例不再假装能证伪实现差异，而是**正面钉死真正要保的两条契约**：
+   *   1. SSR 首屏两条消息行都带 `--enter`（服务端可渲染，不静默丢标记）；
+   *   2. 用同一份 props 真实 hydration 后，客户端首帧的 `--enter` 与 SSR 侧一致
+   *      —— 这一条**是有反例的**：任何「客户端首帧按 `typeof window` 分支」或
+   *      「首帧读取仅浏览器存在的量」的改动都会让它变红。
+   *
+   * ⚠️ 用法要点：必须 `createSSRApp(...).mount(container)` 才是 **hydrate**；
+   * `createApp(...).mount()` 是**替换内容**、测不到任何 mismatch（两者都实测过）。
+   *
+   * ⚠️ `YdChatPage` 模板自身另有一个**既有的** `Hydration node mismatch`
+   * （服务端文本节点 vs 客户端注释节点，与 `--enter` 无关），因此本用例**不能**
+   * 用「无任何 hydration 警告」当断言——那会把无关缺陷也算进来。这里只断言
+   * **类名层面**的一致。
    */
-  test("K2 回归：同 id 新数组触发重算后 --enter 必须仍在（防 computed 求值副作用）", async () => {
+  test("K2 回归：SSR 首屏与 hydration 首帧的 --enter 类名一致", async () => {
+    const buildMessages = () => [
+      { id: "m1", role: "assistant" as const, content: "a" },
+      { id: "m2", role: "user" as const, content: "b" },
+    ];
+
+    // ---- 1. SSR 侧：两条消息行都应带 --enter ----
+    const ssrHtml = await renderToString(createSSRApp(YdChatPage, { messages: buildMessages() }));
+    expect((ssrHtml.match(new RegExp(ENTER, "g")) ?? []).length).toBe(2);
+
+    // ---- 2. 真实 hydration：灌入 SSR HTML 后用 createSSRApp 挂载 ----
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    let app: ReturnType<typeof createSSRApp> | undefined;
+    try {
+      app = createSSRApp(YdChatPage, { messages: buildMessages() });
+      app.mount(container);
+      await nextTick();
+
+      // ---- 3. 客户端首帧类名必须与 SSR 侧一致 ----
+      const enterNow = Array.from(container.querySelectorAll(".yd-chat-page__message")).map((el) =>
+        el.classList.contains(ENTER),
+      );
+      expect(enterNow).toEqual([true, true]);
+    } finally {
+      app?.unmount();
+      document.body.innerHTML = "";
+    }
+  });
+
+  /**
+   * K2 回归（真正有反例的那条）：`--enter` 是**一次性**标记，第二轮必须清空。
+   *
+   * 这条钉的是「每轮整体替换」语义（`enteringMessageIds.value = fresh`），而不是
+   * 「有新增才更新」——后者会让旧行的 `--enter` 永久留在 DOM 上（动画不再重播，
+   * 但类名变成常驻，切主题/截图对比时表现为「所有历史行都带入场态」）。
+   *
+   * 有反例：把 `watch` 里的 `enteringMessageIds.value = fresh` 改成
+   * `if (fresh.size > 0) enteringMessageIds.value = fresh` → 本用例立刻变红。
+   */
+  test("K2 回归：--enter 一次性标记在无新行的下一轮必须清空", async () => {
     const wrapper = mountPage({
       messages: [
         { id: "m1", role: "assistant", content: "a" },
         { id: "m2", role: "user", content: "b" },
       ],
     });
+    expect(
+      wrapper.findAll(".yd-chat-page__message").map((row) => row.classes().includes(ENTER)),
+    ).toEqual([true, true]);
 
-    const before = wrapper
-      .findAll(".yd-chat-page__message")
-      .map((row) => row.classes().includes(ENTER));
-    expect(before).toEqual([true, true]);
-
-    // 换上「同 id、新引用」的数组 → 让 renderMessages 变化，从而重算标记
+    // 同 id、换新引用：本轮没有任何「新入场」的行 → 两行都该摘掉标记
     await wrapper.setProps({
       messages: [
         { id: "m1", role: "assistant", content: "a" },
         { id: "m2", role: "user", content: "b" },
       ],
     });
+    expect(
+      wrapper.findAll(".yd-chat-page__message").map((row) => row.classes().includes(ENTER)),
+    ).toEqual([false, false]);
 
-    const after = wrapper
-      .findAll(".yd-chat-page__message")
-      .map((row) => row.classes().includes(ENTER));
-    expect(after).toEqual(before);
+    // 再追加一条：只有新行带标记，旧行依旧干净
+    await wrapper.setProps({
+      messages: [
+        { id: "m1", role: "assistant", content: "a" },
+        { id: "m2", role: "user", content: "b" },
+        { id: "m3", role: "assistant", content: "c" },
+      ],
+    });
+    expect(
+      wrapper.findAll(".yd-chat-page__message").map((row) => row.classes().includes(ENTER)),
+    ).toEqual([false, false, true]);
   });
 });
