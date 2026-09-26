@@ -93,6 +93,18 @@ export default defineConfig({
   },
   test: {
     pool: "threads",
+    // 并发上限 = 物理核数一半（本机 6 核 → 3）。
+    // 动机：不限并发时 387 个文件的首次 transform 会同时争抢 CPU，把每文件「首挂载」
+    // 的一次性开销放大数倍（见下方 testTimeout 注释），表现为偶发超时 / 墙钟断言抖动。
+    // 实测（同机全量 387 files / 7993 tests）：不限并发 1054s → 限并发均值 1012s
+    // （984 / 1040 两轮，轮间噪声 ~5.6%）。收益偏小但方向一致、从未变差，故保留。
+    // ⚠️ 这不是「修好了超时」，只是把争用压平一点；核更多的机器上可调大或删掉本配置。
+    poolOptions: {
+      threads: {
+        maxThreads: 3,
+        minThreads: 1,
+      },
+    },
     environment: "happy-dom",
     include: ["tests/**/*.test.ts"],
     // 全局超时 30s（vitest 默认 5s 对本库偏紧）。
