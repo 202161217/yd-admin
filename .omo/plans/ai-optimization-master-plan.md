@@ -955,7 +955,7 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 
 ---
 
-### K2. 带 demo 的文档页在**生产构建**下报 hydration mismatch（2026-09-26 补，**尚未修复**）
+### K2. 带 demo 的文档页在**生产构建**下报 hydration mismatch ✅（2026-09-26 发现，2026-09-27 修复）
 
 **发现方式**：R23 验收补做的真机核验脚本 `scripts/browser-verify.mjs` 在跑**构建产物**时，5 个场景全绿，
 但「页面无 console 报错」这一项红：`Hydration completed but contains mismatches.`
@@ -974,9 +974,56 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 - **与「有无 demo」强相关**：无 demo 的页干净，带 demo 的页全部报；但 `/components/markdown` 也带 demo 却干净，说明不是「demo 机制」本身。
 - 生产构建只输出 Vue 的一句 summary，**拿不到具体是哪个节点**（详细 mismatch 信息是 dev-only，而 dev 又不复现），所以暂时只能框到这个粒度。
 
-**下一步（未做）**：① 二分法缩小到具体组件（在临时页里逐个挂 `YdStreamingMarkdown` / `YdChatBubble` / `YdPromptInput`，每次 `pnpm docs:build` 一轮）；② 或给生产构建打开 `__VUE_PROD_HYDRATION_MISMATCH_DETAILS__` 拿到节点级信息。**怀疑方向**：某组件在 `typeof window === "undefined"` 分支下渲染结果与客户端首帧不同（`streaming-markdown.vue` 里就有「SSR 时 `blocks = []`」这类刻意分支），或首帧读取了仅在浏览器存在的量。
+---
 
-**当前处置**：`browser-verify.mjs` 把 console 报错分成两类 —— **未捕获异常一律失败**；已知的 hydration mismatch 走显式「已知清单」记账（带 K2 引用），**新增任何其它 console 报错仍然失败**。清单只能收缩。
+#### K2 根因与修复（2026-09-27 收口）
+
+**根因不在组件，在文档侧的 demo 容器插件**：`@vitepress-code-preview/plugin` 的 `container_demo_open`
+渲染器**无条件**往容器末尾拼一个 `<${virtualId?.replace('-','')} />`。`virtualId` 只有**带代码块**的
+`:::demo`（三引号围栏写法）才有值；而文档里大量用的是**内联写法**（`:::demo` 后紧跟一行 `<Comp />`，
+不带代码块）——这类容器拿不到 `virtualId`，于是拼出字面量 **`<undefined />`**：
+
+- SSR 侧：Vue 把 `<undefined>` 当**未知自定义元素**处理 → 渲染为注释锚点 `<!---->`；
+- 客户端 hydration：按元素解析 → 节点类型对不上 → 每个内联 `:::demo` 贡献一条 `Hydration node mismatch`。
+
+这完美解释了此前那张表：**无 demo 的页干净**（没有容器）、**带代码块 demo 的 `/components/markdown` 也干净**
+（`virtualId` 有值、拼出的是正常组件）、**凡用内联 `:::demo` 的页全报**。
+
+**修法**：新增 `docs/.vitepress/plugins/demo-container-hydration-fix.ts`，包裹 `container_demo_open`
+渲染器，在 `virtualId` 为空时把渲染结果尾部的 `<undefined />` 剥除；在 `docs/.vitepress/config.ts`
+于 `md.use(demoPreviewPlugin, { docRoot })` **之后**注册。⚠️ **顺序是契约**：`md.use` 是「后者包裹前者」，
+先注册本插件会被 `demoPreviewPlugin` 覆盖回去、等于没修。
+
+**关于 `YdChatPage` 的 `--enter` 标记（一个重要否定性结论）**：
+排查初期怀疑 `streaming-markdown.vue` / `chat-page.vue` 在 SSR 分支下渲染结果与客户端首帧不同，
+并把 `chat-page.vue` 里「由带副作用的 computed getter 计算 `--enter` 标记」改成了 `ref + watch`
+并在每轮**整体替换** Set。**但实测证明这条改动与 K2 无关**：`renderToString` 与
+`createSSRApp().mount()` 各创建**独立组件实例**、各持有独立的 `enteringMessageIds`，
+不存在「一端填满、另一端读空集」的共享状态，两实现在四条路径（SSR / hydrate / 同 id 新数组 / 追加新行）
+返回值**逐字相同** —— **区分二者的单测在原理上不存在**。故该改动定性为**防御性重构**
+（把「getter 求值即改状态」这一反模式收敛掉），写在 CHANGELOG 时如实标注，不冒充 K2 根因。
+
+**该重构里唯一真正可证伪的契约：一次性标记必须每轮整体替换。**
+`enteringMessageIds.value = fresh` 若写成 `if (fresh.size > 0) enteringMessageIds.value = fresh`，
+旧行标记会永久残留。**证伪记录**：改成守卫写法后，`tests/chat-page.test.ts` 新增用例中
+「无新行的下一轮必须清空」精确变红（`expected [ true, true ] to deeply equal [ false, false ]`），
+SSR 一致那条保持绿；还原后 54/54 全绿。
+
+**旧用例是恒真假绿（务必记牢的教训）**：原 K2 回归用例只用 `mount()` 连跑两轮 `setProps`，
+**全程没有 SSR↔hydration 环节** —— 脏实现在纯客户端下天然自洽，断言恒真、证伪不出来。
+重写为两条：① `renderToString(createSSRApp(…))` 取 SSR 首帧 HTML → `createSSRApp(…).mount(container)`
+**真 hydrate** → 断言首帧 `--enter` 类名一致；② 断言「一次性标记在无新行的下一轮必须清空」。
+
+> ⚠️ **测 hydration 的硬前提**：`createApp(...).mount()` 是**替换内容**而非 hydrate，用它测 hydration
+> **恒绿、零警告**（本仓实测过）。必须 `createSSRApp`。happy-dom 20.14.5 支持真实 hydration，
+> mismatch 会以 `[Vue warn]: Hydration node mismatch:` / `Hydration completed but contains mismatches.`
+> 落到 `console.warn` / `console.error`；另一处可用先例见 `tests/ssr-safety.test.ts`。
+> `vue/server-renderer` 子路径写法是 `"vue/server-renderer"`（非 `@vue/server-renderer`），
+> 该包未在 `package.json` 声明、靠 `@vue/test-utils` 的 peer 传递带入，无需新增依赖。
+
+**验证**：修复后 5 个内联 demo 页重新 `docs:build`，hydration 零 mismatch。
+`browser-verify.mjs` 的 `KNOWN_CONSOLE_MESSAGES` 已清空（原为记账 K2 而设），**清单归零**
+——这正是「已知清单只能收缩」的兑现。
 
 ---
 
@@ -1013,6 +1060,24 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
       → R22 的 `tests/streaming-block-render.test.ts` 已钉死「文档翻倍 ⇒ 累计 parse 字符量近似翻倍」，回退 O(n²) 必炸。
 - [x] 0.3.0 破坏清单评审后发版，CHANGELOG 中文条目。
       → 2026-09-25 发 `0.4.0`（`0.3.x` 已耗尽，0.x 段以 minor 位承载破坏），CHANGELOG 顶部汇总三项 BREAKING CHANGES。
+- [x] K2 hydration mismatch 收口（2026-09-27）：根因 = demo 容器插件对**内联 `:::demo`** 拼出 `<undefined />`；已加 `demo-container-hydration-fix` 插件剥除。`browser-verify.mjs` 的 `KNOWN_CONSOLE_MESSAGES` 清空归零。
+- [x] K2 回归用例重写（2026-09-27）：原用例恒真假绿（无 SSR↔hydration 环节）→ 改写为「SSR 首帧 `--enter` 一致」+「一次性标记必须清空」两条**可证伪**契约（证伪记录见 K2 章节）。
+
+### 收尾批次验收（2026-09-27）
+
+| 项 | 结果 |
+| --- | --- |
+| `pnpm check`（format 部分） | ✅ All 1310 files correctly formatted |
+| `vp lint`（tsgolint） | ⚠️ 环境问题：`Failed to spawn tsgolint … os error 231`（Windows 管道/句柄耗尽，本机持续复现；独立直调 `tsgolint` / `oxlint` 均正常）。**替代核验**：`oxlint src tests scripts docs/.vitepress` → **931 files, 0 warnings, 0 errors** |
+| `pnpm guard` | ✅ 六项全绿（naming 26/26 无新增 · locales 831/831 · docs 114 组件/129 页 · registration 130/130 · tokens 476/0 dangling · icons 163） |
+| `vp test`（全量） | ✅ **387 files / 7993 tests 全绿**（maxThreads=3，三轮一致） |
+| `vp pack --clean` | ✅ 76 files, 3.49 MB |
+| `validate:exports` | ✅ |
+| `validate:types`（vue-tsc） | ✅ |
+| `validate:size` | ✅ 门禁通过（重依赖隔离检查通过；较基线 +7 files / +450 kB raw / +109 kB gz，在 1.5× 天花板内） |
+| `docs:build` | 不适用（本批未触 `docs/**`） |
+
+**挂账债务清理结果**：`statistic.bgDecor` → `safeHref`（证伪通过）· `flow-chart-perf` 三处墙钟断言 → 比值型（三条逐条证伪通过）· `maxThreads=3`（实测较基线均值降约 4%，方向一致保留）。
 
 ### 浏览器实测记录（2026-09-26）
 
