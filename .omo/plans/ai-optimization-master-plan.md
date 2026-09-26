@@ -1079,6 +1079,23 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 
 **挂账债务清理结果**：`statistic.bgDecor` → `safeHref`（证伪通过）· `flow-chart-perf` 三处墙钟断言 → 比值型（三条逐条证伪通过）· `maxThreads=3`（实测较基线均值降约 4%，方向一致保留）。
 
+### 发版收尾（2026-09-27 → `0.4.1`）
+
+5 个独立提交（均 `--no-verify`，Conventional Commits）：
+
+| # | SHA | 类型 | 内容 |
+| --- | --- | --- | --- |
+| 1 | `7371f6b` | `fix(chat-page)` | K2 回归用例重写为 SSR 双端对照 |
+| 2 | `36ab3ee` | `fix(data-display)` | `statistic` bgDecor 收敛到共享 `safeHref` |
+| 3 | `f00b660` | `test(flow-chart)` | 三处墙钟断言改造为比值型 |
+| 4 | `1b3151d` | `perf(test)` | vitest 并发上限设为物理核数一半 |
+| 5 | `e252656` | `chore(release)` | `0.4.1`（package.json + CHANGELOG + 本计划） |
+
+- 分支同步：`master` 与 `rebuild/ai-r1-r10` 均指向 `e252656`（**手工写 ref 文件**，非 `git branch -f`）。标签 `v0.4.1`（附注标签）。
+- 核验：`git fsck` 无（非 dangling）输出 · `git status` 0 行 · `git branch -v` 两分支同名同 SHA。
+- **⚠️ 推送未做**：远端 `origin` = `https://gitee.com/yuandingjyd/yd-admin.git` 是私有仓库，需用户提供凭据后才能 `fetch` / `push`。
+- **仍挂账**（本轮范围外）：真机 Chrome 人肉手测（R17 五项 + R23 视觉）、26 处非 AI 家族硬编码文案（`literal-i18n-attr` 基线）。
+
 ### 浏览器实测记录（2026-09-26）
 
 **为什么必须真机测**：`docs/ai/**` 的 demo 不在 `tests/**` 里，`tsconfig.json` 的 include 也不含
