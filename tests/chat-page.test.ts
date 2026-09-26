@@ -539,4 +539,43 @@ describe("YdChatPage — R9 消息行入场动画", () => {
     const rows = wrapper.findAll(".yd-chat-page__message");
     expect(rows[0]!.classes()).not.toContain(ENTER);
   });
+
+  /**
+   * K2 回归：`--enter` 的标记来源**不能是「读一下就改状态」的 computed**。
+   *
+   * 历史实现把 `enteredMessageIds.add()` 写在 computed 的 getter 里。computed 被
+   * Vue 缓存、只在**自身依赖**失效时重算 —— 于是「同一个实例、同一批 id、只是重算一次」
+   * 就会返回空集。SSR 算过一次之后，客户端 hydration 再算拿到的是空集 →
+   * 类名不一致 → `Hydration class mismatch on .yd-chat-page__message`。
+   *
+   * ⚠️ 触发条件必须让**消息数组本身换引用**（`renderMessages` 是那个 computed 的
+   * 依赖）：改 `title` 之类的无关 prop 只会重跑 render、不会让 computed 失效，
+   * 那时脏实现也会「看起来正常」。全量替换同 id 的新数组才真正踩到这条路。
+   */
+  test("K2 回归：同 id 新数组触发重算后 --enter 必须仍在（防 computed 求值副作用）", async () => {
+    const wrapper = mountPage({
+      messages: [
+        { id: "m1", role: "assistant", content: "a" },
+        { id: "m2", role: "user", content: "b" },
+      ],
+    });
+
+    const before = wrapper
+      .findAll(".yd-chat-page__message")
+      .map((row) => row.classes().includes(ENTER));
+    expect(before).toEqual([true, true]);
+
+    // 换上「同 id、新引用」的数组 → 让 renderMessages 变化，从而重算标记
+    await wrapper.setProps({
+      messages: [
+        { id: "m1", role: "assistant", content: "a" },
+        { id: "m2", role: "user", content: "b" },
+      ],
+    });
+
+    const after = wrapper
+      .findAll(".yd-chat-page__message")
+      .map((row) => row.classes().includes(ENTER));
+    expect(after).toEqual(before);
+  });
 });

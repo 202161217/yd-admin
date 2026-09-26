@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
 import { demoPreviewPlugin } from "@vitepress-code-preview/plugin";
+import { demoContainerHydrationFix } from "./plugins/demo-container-hydration-fix";
 
 export default defineConfig({
   title: "YD Admin",
@@ -12,6 +13,8 @@ export default defineConfig({
     config(md) {
       const docRoot = fileURLToPath(new URL("../", import.meta.url));
       md.use(demoPreviewPlugin, { docRoot });
+      // 修 K2：内联写法的 :::demo 会多吐一个 <undefined />，导致 SSR/CSR 不一致
+      md.use(demoContainerHydrationFix);
     },
   },
 

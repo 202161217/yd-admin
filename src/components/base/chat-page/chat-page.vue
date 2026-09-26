@@ -518,17 +518,38 @@ const renderMessages = computed(() =>
     : allMessages.value,
 );
 // R9 消息行入场动画：按 id 一次性标记；虚拟滚动窗口外重挂载不重播（防滚动闪烁）
+//
+// ⚠️ 这里**必须**是「显式副作用 + 响应式 ref」，不能写成 computed。
+//
+// 历史实现把标记写进 computed 的求值过程（`if (!set.has(id)) { set.add(id); ... }`），
+// 也就是「读一下这个 computed 就改了状态」。computed 被 Vue 缓存、只在依赖失效时重算，
+// 于是**求值时机决定了返回值**：
+//   - SSR 首次求值 → 全部消息都算「新入场」（拿到 --enter）
+//   - 客户端 hydration 再次求值 → 集合已被上一轮填满 → 返回空集（没有 --enter）
+// 两端类名不一致 → `Hydration class mismatch on .yd-chat-page__message`。
+//
+// 现在改成只管**比较**、把写入放进 watch 的 effect 里：求值纯函数，时机不再影响结果。
+// `enteredMessageIds` 只在 watch 里推进，读的时候永远看到稳定值。
+//
+// ⚠️ 每轮都要**整体替换**（而不是「有新增才更新」）：`--enter` 是一次性标记，
+// 第二轮没有新行时必须清空，否则旧标记会一直留在 DOM 上（用例
+// 「同 id 重渲染不重播入场」钉的就是这条）。
 const enteredMessageIds = new Set<string>();
-const enteringMessageIds = computed<Set<string>>(() => {
-  const fresh = new Set<string>();
-  for (const msg of renderMessages.value) {
-    if (!enteredMessageIds.has(msg.id)) {
-      enteredMessageIds.add(msg.id);
-      fresh.add(msg.id);
+const enteringMessageIds = ref<Set<string>>(new Set());
+watch(
+  renderMessages,
+  (messages) => {
+    const fresh = new Set<string>();
+    for (const msg of messages) {
+      if (!enteredMessageIds.has(msg.id)) {
+        enteredMessageIds.add(msg.id);
+        fresh.add(msg.id);
+      }
     }
-  }
-  return fresh;
-});
+    enteringMessageIds.value = fresh;
+  },
+  { immediate: true },
+);
 const listStyle = computed(() =>
   useVirtualEnabled.value
     ? { paddingTop: `${virtual.topPad.value}px`, paddingBottom: `${virtual.bottomPad.value}px` }

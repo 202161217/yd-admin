@@ -50,15 +50,7 @@ const MIME = {
  * ⚠️ 这是**记账**不是**豁免**：任何不在此清单里的 console 报错都会让核验失败。
  * 加进来之前先确认「确实与本页的验收目标无关、且是存量」。
  */
-const KNOWN_CONSOLE_MESSAGES = [
-  {
-    pattern: "Hydration completed but contains mismatches.",
-    reason:
-      "计划 K2：带 demo 的文档页在生产构建下报 hydration mismatch。" +
-      "R6/R10 时代就存在（/components/streaming-markdown、/components/chat-page 同样复现），" +
-      "且只在生产构建出现（VitePress dev 不做 SSR hydration），与本次 5 个验收场景无关。",
-  },
-];
+const KNOWN_CONSOLE_MESSAGES = [];
 
 const results = [];
 let failures = 0;
@@ -606,7 +598,7 @@ async function main() {
       unexpected.length === 0,
       unexpected.length === 0
         ? known > 0
-          ? `${known} 条已知存量（见 K2），无新增`
+          ? `${known} 条已知存量（见 KNOWN_CONSOLE_MESSAGES 的 reason），无新增`
           : "无任何报错"
         : `新增 ${unexpected.length} 条：\n    ${unexpected.slice(0, 5).join("\n    ")}`,
     );
@@ -630,7 +622,12 @@ async function main() {
   process.exit(failures === 0 ? 0 : 1);
 }
 
-main().catch((error) => {
-  console.error("核验脚本自身出错：", error);
-  process.exit(2);
-});
+export { Cdp, DIST, ROOT, EDGE_CANDIDATES, MIME, delay };
+
+// 仅在直接运行时执行（被 import 时只取工具函数，不跑核验）
+if (import.meta.filename === process.argv[1]) {
+  main().catch((error) => {
+    console.error("核验脚本自身出错：", error);
+    process.exit(2);
+  });
+}
