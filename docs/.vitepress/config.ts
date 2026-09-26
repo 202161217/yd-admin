@@ -45,6 +45,7 @@ export default defineConfig({
             { text: "Copilot 快速接入", link: "/ai/copilot" },
             { text: "安全模型", link: "/ai/security" },
             { text: "Showcase", link: "/ai/showcase" },
+            { text: "交互实验场", link: "/ai/playground" },
           ],
         },
       ],

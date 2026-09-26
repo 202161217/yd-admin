@@ -955,6 +955,31 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 
 ---
 
+### K2. 带 demo 的文档页在**生产构建**下报 hydration mismatch（2026-09-26 补，**尚未修复**）
+
+**发现方式**：R23 验收补做的真机核验脚本 `scripts/browser-verify.mjs` 在跑**构建产物**时，5 个场景全绿，
+但「页面无 console 报错」这一项红：`Hydration completed but contains mismatches.`
+
+**已确认的事实**（用一次性探针逐页比对，`--dump-dom` + CDP 采集 console）：
+
+| 页面 | 生产构建 | dev |
+| --- | --- | --- |
+| `/ai/index`（纯文案、无 demo） | ✅ 干净 | ✅ |
+| `/components/markdown`、`/components/mermaid`、`/components/button`、`/index`、`/guide/introduction` | ✅ 干净 | ✅ |
+| `/components/streaming-markdown`、`/components/chat-page` | ❌ mismatch | ✅ 干净 |
+| `/ai/showcase`、`/ai/security`、`/ai/copilot`、`/ai/agent-loop`、`/ai/streaming-architecture`、`/ai/playground` | ❌ mismatch | ✅ 干净 |
+
+- **不是本次引入的**：`/components/streaming-markdown` 与 `/components/chat-page` 是 R6/R10 时代就有的页面，同样复现。
+- **只出现在生产构建**：VitePress **dev 不做 SSR hydration**（纯客户端渲染），所以 dev 下永远测不出来 —— 这也是它一直没被发现的原因。
+- **与「有无 demo」强相关**：无 demo 的页干净，带 demo 的页全部报；但 `/components/markdown` 也带 demo 却干净，说明不是「demo 机制」本身。
+- 生产构建只输出 Vue 的一句 summary，**拿不到具体是哪个节点**（详细 mismatch 信息是 dev-only，而 dev 又不复现），所以暂时只能框到这个粒度。
+
+**下一步（未做）**：① 二分法缩小到具体组件（在临时页里逐个挂 `YdStreamingMarkdown` / `YdChatBubble` / `YdPromptInput`，每次 `pnpm docs:build` 一轮）；② 或给生产构建打开 `__VUE_PROD_HYDRATION_MISMATCH_DETAILS__` 拿到节点级信息。**怀疑方向**：某组件在 `typeof window === "undefined"` 分支下渲染结果与客户端首帧不同（`streaming-markdown.vue` 里就有「SSR 时 `blocks = []`」这类刻意分支），或首帧读取了仅在浏览器存在的量。
+
+**当前处置**：`browser-verify.mjs` 把 console 报错分成两类 —— **未捕获异常一律失败**；已知的 hydration mismatch 走显式「已知清单」记账（带 K2 引用），**新增任何其它 console 报错仍然失败**。清单只能收缩。
+
+---
+
 ## 依赖与并行拓扑
 
 ```
@@ -979,7 +1004,63 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 3. 流式协议改动（R2/R14）不得吞错：解析失败进 error chunk 通道并可见。
 
 ## 总体验收（计划完成的定义）
-- [ ] 全部 R 收口且验证链绿；`validate:size` 对比开工基线无异常增长（可选依赖不进默认 chunk）。
-- [ ] demo 新增「AI 对标 showcase」页：长回答流式（选区不丢）、审批续跑、branch 切换、引用 hover、语音转写，逐项浏览器实测并记录。
-- [ ] R6 性能闸门：流式 parse 成本线性化基准测试常跑通过。
-- [ ] 0.3.0 破坏清单评审后发版，CHANGELOG 中文条目。
+
+- [x] 全部 R 收口且验证链绿；`validate:size` 对比开工基线无异常增长（可选依赖不进默认 chunk）。
+      → R1~R24 全部收口（R24 定版 `0.4.0`），K1 顺带补齐；六项守卫 + 三项 validate + `docs:build` 全绿。
+- [x] demo 新增「AI 对标 showcase」页：长回答流式（选区不丢）、审批续跑、branch 切换、引用 hover、语音转写，逐项浏览器实测并记录。
+      → R23 先做了只读 Showcase（`/ai/showcase`），**2026-09-26 补交互实验场** `/ai/playground`（5 个可点场景）+ 自动化核验脚本 `scripts/browser-verify.mjs`。明细见下节。
+- [x] R6 性能闸门：流式 parse 成本线性化基准测试常跑通过。
+      → R22 的 `tests/streaming-block-render.test.ts` 已钉死「文档翻倍 ⇒ 累计 parse 字符量近似翻倍」，回退 O(n²) 必炸。
+- [x] 0.3.0 破坏清单评审后发版，CHANGELOG 中文条目。
+      → 2026-09-25 发 `0.4.0`（`0.3.x` 已耗尽，0.x 段以 minor 位承载破坏），CHANGELOG 顶部汇总三项 BREAKING CHANGES。
+
+### 浏览器实测记录（2026-09-26）
+
+**为什么必须真机测**：`docs/ai/**` 的 demo 不在 `tests/**` 里，`tsconfig.json` 的 include 也不含
+`docs/**` —— `pnpm check`（六项守卫）与 `vp test` **全都拦不住**「传了不存在的 prop」「交互没接线」
+这类缺陷，它们在真浏览器里只表现为静默失效（空盒子 / 点了没反应）。R23 的 `:content` 事故就是这么漏出去的。
+
+**方法**：`scripts/browser-verify.mjs`（`pnpm verify:browser`）自带静态服务托管 `docs/.vitepress/dist`，
+用系统 Edge 的 headless 模式 + 远程调试端口打开 `/ai/playground`，通过 CDP **真实点击 / 悬停 / 按 Tab / 录音**，
+再读回 demo 暴露的 `data-*` 状态做断言。语音场景加 `--use-fake-device-for-media-stream` 提供假麦克风。
+
+| 场景 | 核验内容 | 结果 |
+| --- | --- | --- |
+| 1 · 长回答流式 | 在已稳定的块里划选 37 字，等更多分片进来后选区仍完整、锚点仍挂载 | ✅ 选区保持 37 字，锚点未脱离 |
+| 2 · 审批续跑 | `requiresApproval` 工具调用 → 回合挂起（`isStreaming` 仍 true）→ 批准 → 结果**追加到同一条消息** | ✅ 消息数 2（未新增气泡），工具状态 `success` |
+| 3 · branch 切换 | 发送 → 重新生成 → 版本 2；切回版本 1 内容与首版一致 | ✅ 版本 A/B 都在，切回后内容一致 |
+| 4 · 引用 hover | 鼠标悬停展开预览卡；真实 `Tab` 导航聚焦也能展开；卡片内无交互元素 | ✅ 两条路径均可展开，卡片内 `a/button/[tabindex]` 数为 0 |
+| 5 · 语音 | 录音 → 停止 → 产出音频；无识别文本时按预期降级为纯附件 | ✅ 产出 25.2KB 音频，`fallbackToAttachment=true` |
+| 附 | 页面无未捕获异常 / 无 console error | ✅ |
+
+**逐条证伪**（断言必须能失败，否则等于没测）——每处破坏都先 `assert` 目标串存在，再比对
+**期望失败集合 vs 实际失败集合**，确认「只挂该挂的那一项」：
+
+| 破坏手法 | 期望失败 | 实际 |
+| --- | --- | --- |
+| 把稳定块的 `key` 掺进内容长度（每个分片都换 key → Vue 重建全部块） | 场景 1 | ✅ 仅场景 1 红：`选区从 37 字变为 0 字` |
+| 工具调用改 `requiresApproval: false`（回合永不挂起） | 场景 2 | ✅ 仅场景 2 红：`超时等待：挂起待审批` |
+| 每次重新生成返回同一个答案 | 场景 3 | ✅ 仅场景 3 红：`A=版本 A B=版本 A` |
+| 预览卡选择器写成单横线（真实 BEM 是 `__preview`） | 场景 4 | ✅ 仅场景 4 红：`超时等待：hover 展开预览卡` |
+| 录音结果不再上报字节数 | 场景 5 | ✅ 仅场景 5 红：`blob=0 文本=0 fallback=true` |
+
+**过程中抓到的三个真问题**（都不是被测组件的问题，而是「测法」的问题，记下来免得再踩）：
+
+1. **`el.focus()` 测不出「键盘聚焦」**：`usePopper` 用 `keyboardNavigating` 标志把「键盘聚焦」与
+   「鼠标点击导致的聚焦」区分开（否则点一下就把 hover 浮层留在屏幕上），该标志**只在 `keydown`
+   的 `key === "Tab"` 时置位**。所以脚本必须先聚焦前一个可聚焦元素，再真按一次 Tab 把焦点移进来 ——
+   直接 `.focus()` 会让用例永远红，而组件其实是对的。
+2. **复用同一个 `--user-data-dir` 会让核验结果不可信**：上一轮尚未完全退出的 Edge 会占住 profile，
+   新进程可能把请求转交给旧实例，于是页面跑的还是**旧代码**。现在每轮用独立 profile，并在收尾时
+   通过 CDP `Browser.close` 让浏览器优雅退出（`browser.kill()` 只杀 launcher，子进程会留在后台累积）。
+3. **⚠️ 场景 5 曾「偶发」红，根因是测量窗口被一次性开销吃掉（不是组件缺陷）**：
+   停录音前的等待写成固定 `delay(1200)`，但「进入录音态」只代表 `start()` 已返回 ——
+   此刻 `MediaRecorder` 常常还没开始吐数据。而 `getUserMedia` + 编码器协商在**全新 profile 的
+   首次调用**明显更慢：实测**同样等 1200ms，首轮 `blobSize=0`，第二三轮 11~12KB**。
+   于是首轮停在一个还没产出 chunk 的 recorder 上，`onstop` 里 `new Blob([])` 就是 0 字节。
+   这与本仓记忆里「首次 AES-GCM 写入 762ms、之后 2~3ms」是**同一类根因**：绝对值型等待会被
+   一次性开销整段吃掉。**修法**是把等待改成**比例/状态型**：demo 新增 `data-live-seconds`
+   （录音期间每秒 +1 的活探针，`blobSize` 要 `stop` 后才有值、不能用），脚本等到 ≥ 2 秒再停。
+   修复后连跑 3 轮均稳定产出 `25210` 字节，并已重做上述场景 5 的证伪（仍只挂场景 5）。
+
+

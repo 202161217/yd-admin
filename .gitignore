@@ -43,3 +43,5 @@ coverage/
 .qa-artifacts_*.txt
 .env.*.local
 .git-commit-msg.tmp
+# browser-verify.mjs 每次运行创建的截图 / 临时 Edge profile
+.a11y-shots/

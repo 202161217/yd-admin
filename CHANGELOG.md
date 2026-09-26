@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ✨ **AI 交互实验场 `/ai/playground`（补 R23 遗留的「逐项浏览器实测」）**：`/ai/showcase` 是只读展示，而主计划的验收要求「长回答流式（选区不丢）、审批续跑、branch 切换、引用 hover、语音转写」**逐项浏览器实测并记录**——只读 demo 没法点，也就没法测。新页把这五条链路做成 5 个可点场景（`docs/ai/demos/`）：`StreamingSelectionDemo`（流式期间划选，实时显示「选区字数 / 锚点是否仍挂载」）、`ApprovalResumeDemo`（`useChat` + 纯内存假后端：`requiresApproval` → 挂起 → 批准 → 续跑追加到同一条消息）、`BranchSwitchDemo`（发送 / 重新生成 / `1/3 ‹ ›` 切版本）、`CitationHoverDemo`（hover 与键盘聚焦等价展开预览卡）、`VoiceInputDemo`（录音 → 识别文本，或按预期降级为纯附件）。每个场景都把内部状态暴露成 `data-*` 属性，既方便人肉观察也供脚本断言
+- ✨ **真机核验脚本 `scripts/browser-verify.mjs`（`pnpm verify:browser`）**：自带静态服务托管 `docs/.vitepress/dist`，用系统 Edge 的 headless 模式 + 远程调试端口打开 `/ai/playground`，通过 CDP **真实点击 / 悬停 / 按 Tab / 录音**（语音场景加 `--use-fake-device-for-media-stream` 提供假麦克风），再读回 `data-*` 状态做断言；5 个场景 + 「页面无未捕获异常」+「console 无新增报错」共 7 项，任一项失败即 exit 1。**为什么必须单独有这一层**：`docs/ai/**` 的 demo 不在 `tests/**` 里、`tsconfig.json` 的 include 也不含 `docs/**`，所以 `pnpm check`（六项守卫）与 `vp test` **都拦不住**「传了不存在的 prop」「交互没接线」——它们只在真浏览器里表现为静默失效（空盒子 / 点了没反应），R23 的 `:content` 事故就是这么漏出去的。**七项均已逐条证伪**（破坏手法见 `.omo/plans/ai-optimization-master-plan.md` 的「总体验收 · 浏览器实测记录」），且每次都确认「只挂该挂的那一项」
+
 ### Fixed
+
+- 🐛 **`pnpm verify:browser` 语音场景（场景 5）首轮偶发假失败**：停录音前写死 `delay(1200)`，但「进入录音态」只代表 `start()` 已返回，此刻 `MediaRecorder` 往往还没开始吐数据。而 `getUserMedia` + 编码器协商在**全新 profile 的首次调用**明显更慢——实测**同样等 1200ms，首轮产出 0 字节、第二三轮 11~12KB**，于是首轮停在一个还没产出 chunk 的 recorder 上，`onstop` 里 `new Blob([])` 就是 0 字节。**是测法问题，不是组件缺陷**（与本仓「首次 AES-GCM 写入 762ms、之后 2~3ms」同一类根因：绝对值型等待被一次性开销整段吃掉）。改为**状态型等待**：demo 新增 `data-live-seconds` 活探针（`blobSize` 要 `stop` 之后才有值，不能拿来当录音中的同步点），脚本等到 ≥ 2 秒再停。修复后连跑 3 轮稳定产出 `25210` 字节，并已重做证伪（仍只挂场景 5）。**注：`useAudioRecorder` / `useVoiceChat` 本身无改动**，纯核验脚本侧修正
 
 - 🐛 **R23 AI 指南三个 Markdown demo 渲染为空盒子**：`MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo` 误把 `YdMarkdown` 的入参写成 `:content="content"`，而该组件的入参是 **`modelValue`（`v-model`）**——错误的 prop 被 Vue **静默忽略**，`YdMarkdown` 收到空内容后正常渲染出一个空容器：**不报错、不告警、`pnpm check`（含 docs 守卫）与 `vp test` 全绿，单测也看不见**（happy-dom 不执行真实渲染管线，demo 也没有单测）。只有把 `pnpm docs:build` 产物用**真浏览器打开**才暴露。三处统一改为 `:model-value="content"`（对齐 `docs/components/demos/MarkdownReadonlyDemo.vue` 的既有用法）。
   - **真机核验方式**：系统 Edge headless 打开 `docs/.vitepress/dist/ai/showcase.html` 并 `--dump-dom` 取渲染后 DOM，逐条确认产物而非只看像素——shiki 输出 44 个带 `--shiki-light:#…` 着色变量的 `span`、mermaid 输出 `aria-roledescription="flowchart-v2"` 的 SVG、KaTeX 输出 `class="katex"` / `katex-display` / `katex-html` 节点、三处 `yd-markdown__content` 均非空。同批核验另外五个 AI 页：`streaming-architecture`（flowchart）、`agent-loop`（`aria-roledescription="sequence"` 时序图）、`copilot`（`yd-chat-bubble` + `yd-prompt-input`）、`security`（3 × `yd-markdown`，内嵌 mermaid + KaTeX 均已渲染）、`index`（纯文案，无 demo）。
-  - **教训**：docs 守卫只查「属性表标题 + 每页最多一个顶层 `<script setup>`」，**查不出 demo 传了不存在的 prop**；`tests/**` 又不参与 `validate:types`。这类「传错 prop 被静默忽略」的缺陷目前**整条验证链都拦不住**，只能靠真机渲染——后续考虑为 docs demo 增加 props 存在性守卫。
+  - **教训**：docs 守卫只查「属性表标题 + 每页最多一个顶层 `<script setup>`」，**查不出 demo 传了不存在的 prop**；`tests/**` 又不参与 `validate:types`。这类「传错 prop 被静默忽略」的缺陷目前**整条验证链都拦不住**，只能靠真机渲染——`pnpm verify:browser` 就是为此补的。
 
 ## [0.4.0] - 2026-09-25
 

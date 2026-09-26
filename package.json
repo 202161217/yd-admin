@@ -63,6 +63,7 @@
     "validate:exports": "node scripts/validate-exports.js",
     "validate:types": "vue-tsc --noEmit",
     "validate:size": "node scripts/size-report.js --check",
+    "verify:browser": "node scripts/browser-verify.mjs",
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save"
   },
