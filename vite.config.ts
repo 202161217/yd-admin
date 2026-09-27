@@ -96,15 +96,18 @@ export default defineConfig({
     // 并发上限 = 物理核数一半（本机 6 核 → 3）。
     // 动机：不限并发时 387 个文件的首次 transform 会同时争抢 CPU，把每文件「首挂载」
     // 的一次性开销放大数倍（见下方 testTimeout 注释），表现为偶发超时 / 墙钟断言抖动。
-    // 实测（同机全量 387 files / 7993 tests）：不限并发 1054s → 限并发均值 1012s
-    // （984 / 1040 两轮，轮间噪声 ~5.6%）。收益偏小但方向一致、从未变差，故保留。
-    // ⚠️ 这不是「修好了超时」，只是把争用压平一点；核更多的机器上可调大或删掉本配置。
-    poolOptions: {
-      threads: {
-        maxThreads: 3,
-        minThreads: 1,
-      },
-    },
+    //
+    // ⚠️ 历史教训（2026-09-27 修正）：本项曾写作 `poolOptions.threads.maxThreads`，
+    // 但该配置在 vitest 4 已**被移除**（`poolOptions` 整体扁平化为顶层选项，
+    // 见 https://v4.vitest.dev/guide/migration 「Pool Rework」）。旧写法在运行时只打一条
+    // DEPRECATED 警告、**静默失效**，实际跑的是 vitest 内部默认
+    // `Math.min(12, numCpus - 1)`（本机 6 核 → 5 线程），比这里想要的 3 还激进。
+    // 也就是说：在此之前「限并发 vs 不限并发」的对比数据（1054s / 984s / 1040s）
+    // 全部是同一套未限流配置下的轮间噪声，**不构成有效对照**，不能作为调参依据。
+    // 现已改为顶层 `maxWorkers`（vitest 4 唯一生效的并发旋钮；
+    // 旧的 minThreads 无对应项，已删除——它对实际调度无影响）。
+    // 数值仍取 3：这是压平首挂载争用的**起始经验值**，生效后的真实收益待重新实测。
+    maxWorkers: 3,
     environment: "happy-dom",
     include: ["tests/**/*.test.ts"],
     // 全局超时 30s（vitest 默认 5s 对本库偏紧）。

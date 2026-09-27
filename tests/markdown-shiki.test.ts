@@ -28,20 +28,32 @@ vi.mock("highlight.js/lib/common", () => ({
 }));
 vi.mock("highlight.js/styles/github-dark.css", () => ({}));
 
+/**
+ * 轮询等待条件成立。
+ *
+ * 每轮 `flushPromises` + `$nextTick`：shiki 是**动态 import**（optional peer，冷启动
+ * 要加载 core/engine/theme），只推 nextTick 动不了 import 的 promise 链。
+ * 超时**抛带上下文的错误**，而不是静默 return —— 否则失败现场只剩「DOM 断言不符」。
+ *
+ * 默认 60s：shiki 冷启动 + mermaid 动态 import 在并发下可顶破 30s（见本文件多处
+ * 的显式 60s 放宽），统一取 60s。
+ */
 async function waitFor(
   wrapper: { vm: { $nextTick(): Promise<void> } },
   pred: () => boolean,
-  timeout = 15000,
+  label = "渲染条件",
+  timeout = 60000,
 ) {
   const start = Date.now();
   for (;;) {
+    if (pred()) return;
+    if (Date.now() - start > timeout) {
+      throw new Error(`等待超时（${timeout}ms）：${label} 未达成`);
+    }
     await new Promise<void>((r) => setTimeout(r, 50));
     await flushPromises();
     await wrapper.vm.$nextTick();
     await flushPromises();
-    if (pred()) return;
-    // 超时不抛错：交给后续断言以真实 DOM 状态报错
-    if (Date.now() - start > timeout) return;
   }
 }
 
@@ -52,7 +64,7 @@ async function waitFor(
     props: { modelValue: "```js\nconst w = 1;\n```", highlighter: "shiki" },
     global: { stubs: { teleport: true } },
   });
-  await waitFor(warm, () => warm.find(".yd-shiki--done").exists());
+  await waitFor(warm, () => warm.find(".yd-shiki--done").exists(), "shiki 冷启动预热完成");
   warm.unmount();
 }
 
@@ -64,6 +76,7 @@ async function renderMd(modelValue: string, extra: Record<string, unknown> = {})
   await waitFor(
     wrapper,
     () => wrapper.find(".yd-markdown__content").element.textContent!.trim() !== "",
+    "markdown 内容非空",
   );
   return wrapper;
 }
@@ -90,6 +103,7 @@ describe("YdMarkdown — highlighter prop", () => {
     await waitFor(
       wrapper,
       () => mark.find(".yd-shiki--done").exists() || mark.html().includes("--shiki-light:"),
+      "shiki 占位水合出高亮产物",
     );
     expect(mark.html()).toContain("--shiki-light:");
     // 回退 code 已被产物替换（token 化后 shiki-src 消失）
@@ -128,7 +142,11 @@ describe("YdStreamingMarkdown — highlighter prop", () => {
     const wrapper = mount(YdStreamingMarkdown, {
       props: { content: "```ts\nconst a = 1;\n```", final: true, debounceInterval: 0 },
     });
-    await waitFor(wrapper, () => wrapper.html().includes('<span class="tok">'));
+    await waitFor(
+      wrapper,
+      () => wrapper.html().includes('<span class="tok">'),
+      "streaming markdown 走 hljs mock 输出",
+    );
     expect(wrapper.html().includes('<span class="tok">')).toBe(true);
     wrapper.unmount();
   }, 60000);
@@ -146,6 +164,7 @@ describe("YdStreamingMarkdown — highlighter prop", () => {
     await waitFor(
       wrapper,
       () => wrapper.find(".yd-streaming-markdown__content").element.textContent!.trim() !== "",
+      "streaming 内容非空",
     );
     expect(wrapper.find(".yd-shiki").exists()).toBe(false);
     wrapper.unmount();
@@ -160,10 +179,14 @@ describe("YdStreamingMarkdown — highlighter prop", () => {
         highlighter: "shiki",
       },
     });
-    await waitFor(wrapper, () => {
-      const mark = wrapper.find(".yd-shiki");
-      return mark.exists() && mark.html().includes("--shiki-light:");
-    });
+    await waitFor(
+      wrapper,
+      () => {
+        const mark = wrapper.find(".yd-shiki");
+        return mark.exists() && mark.html().includes("--shiki-light:");
+      },
+      "final + shiki 水合出高亮产物",
+    );
     expect(wrapper.find(".yd-shiki").html()).toContain("--shiki-light:");
     wrapper.unmount();
   });
@@ -177,7 +200,11 @@ describe("YdStreamingMarkdown — highlighter prop", () => {
         highlighter: "shiki",
       },
     });
-    await waitFor(wrapper, () => wrapper.find(".yd-shiki").exists());
+    await waitFor(
+      wrapper,
+      () => wrapper.find(".yd-shiki").exists(),
+      "shiki 占位出现（供 getRenderedHtml 契约断言）",
+    );
     const html = (wrapper.vm as unknown as { getRenderedHtml(): string }).getRenderedHtml();
     expect(html).toContain("yd-shiki");
     // 水合完成后块 html 仍是占位串（产物只活在 DOM，导出文本稳定为代码原文）

@@ -8,7 +8,7 @@
  * **运行时**与**源码**两侧钉死本轮已修的四处，防止回退。
  */
 import { describe, expect, test, vi } from "vite-plus/test";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -46,6 +46,61 @@ const ROOT = process.cwd();
 
 function readSrc(rel: string): string {
   return readFileSync(resolve(ROOT, "src", rel), "utf8");
+}
+
+/**
+ * 等待某个条件成立，超时后**抛带上下文的错误**（而不是静默返回）。
+ *
+ * 为什么不用固定 sleep：markdown 组件是 150ms 防抖渲染，且 marked 是**动态 import**
+ * ——只推 `nextTick` 动不了 import 的 promise 链，必须 `flushPromises`。
+ *
+ * ⚠️ 默认超时 60s（不是 15s）的原因：实测在本文件里，这条 markdown 用例**单跑就要 ~8s**
+ * 才能等到错误条。经分阶段计时定位，耗时**不在防抖、也不在 import**，而是
+ * `setTimeout(25)` 被 happy-dom 事件循环的**长阻塞**拖成 1.1s+（探针实测某轮 sleep=1120ms），
+ * 多轮累加即 ~8s —— 这是环境固有开销，不是等待条件写错。
+ * 全量并发下该开销会被 CPU 争用进一步放大，故沿用本仓库既有做法（重型用例显式放宽到 30~60s，
+ * 见 `markdown-codeblock` 的 mermaid 用例、`non-vue-functions` 的 plugin 导入）取 60s。
+ */
+async function waitForCondition(
+  pred: () => boolean,
+  message: string,
+  timeout = 60000,
+): Promise<void> {
+  const start = Date.now();
+  let rounds = 0;
+  for (;;) {
+    if (pred()) return;
+    if (Date.now() - start > timeout) {
+      // 带上轮数：轮数极少说明「每轮本身就很慢」（如 flushPromises 卡住），
+      // 轮数很多说明「条件一直不成立」（如 DOM 压根没渲染）—— 两者的排查方向完全不同。
+      throw new Error(`等待超时（${timeout}ms / 已轮询 ${rounds} 轮）：${message}`);
+    }
+    await new Promise<void>((r) => setTimeout(r, 25));
+    await flushPromises();
+    await nextTick();
+    rounds++;
+  }
+}
+
+/**
+ * 冷启动预热：`YdMarkdown` 首次渲染要 `await ensureDeps()` —— 动态 import
+ * marked / DOMPurify / highlight.js 等重依赖。`depsCache` 是**模块级单例**，
+ * 但本文件在此之前没有任何用例渲染过 markdown，于是这条用例吃下了完整的冷启动开销：
+ * 实测**单跑（独占机器）就要 8.8s**，全量并发下所有文件首挂载争抢 CPU 时倍增，
+ * 直接顶破这条用例的等待上限 → 表现为「错误条不出现」的假失败。
+ *
+ * 预热一次即可把这份一次性开销移出被测用例（shiki / math 等文件同款策略）。
+ * 注意：本文件的 marked 被 mock 成「parse 必抛」，预热走的正是被测同款错误路径，
+ * 预热完 `depsCache` 直接可复用。
+ */
+{
+  const warm = mount(YdMarkdown, { props: { modelValue: "# warm", editable: false } });
+  await waitForCondition(
+    () => warm.find(".yd-markdown__error").exists(),
+    "markdown 冷启动预热未完成（ensureDeps 动态 import 超时）",
+    30000,
+  );
+  warm.unmount();
 }
 
 /** 本轮新抽出的文案键（R21-2） */
@@ -100,11 +155,14 @@ describe("R21 运行时：新抽文案确实来自语言包", () => {
     const wrapper = mount(YdMarkdown, {
       props: { modelValue: "# hi", editable: false },
     });
-    // 渲染是 150ms 防抖的，轮询到错误条出现为止（上限 1s）
-    for (let i = 0; i < 40 && !wrapper.find(".yd-markdown__error").exists(); i++) {
-      await new Promise((r) => setTimeout(r, 25));
-      await nextTick();
-    }
+    // 渲染是 150ms 防抖 + marked 动态 import：轮询到错误条出现为止。
+    // 实测单跑 ~8s（happy-dom 事件循环长阻塞导致 setTimeout 被拖长，详见 waitForCondition 注释），
+    // 全量并发下更久 → 显式放宽到 60s。
+    await waitForCondition(
+      () => wrapper.find(".yd-markdown__error").exists(),
+      "markdown 错误条未渲染（疑似 happy-dom 事件循环长阻塞或 marked 未 settle）",
+      60000,
+    );
     const banner = wrapper.find(".yd-markdown__error");
     expect(banner.exists()).toBe(true);
     expect(banner.text()).toContain(t("markdown.renderFailed"));

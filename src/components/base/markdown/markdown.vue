@@ -216,6 +216,7 @@ import {
   getCurrentInstance,
 } from "vue";
 import YdCodeBlock from "../code-block/code-block.vue";
+import { getImportedModules } from "./markdown-deps";
 import { logger } from "../../../utils/logger";
 import { cn, copyText } from "../../../utils";
 import { escapeHtml } from "../../../utils/escape-html.js";
@@ -296,28 +297,6 @@ const DOMPURIFY_CONFIG = {
     "data-yd-shiki-lang",
   ],
 };
-
-// Module-level cache for dynamic imports
-interface ImportedModules {
-  MarkedClass: typeof import("marked").Marked;
-  hljs: typeof import("highlight.js").default;
-}
-let importCache: ImportedModules | null = null;
-
-async function getImportedModules(): Promise<ImportedModules> {
-  if (importCache) return importCache;
-
-  // Critical imports — failure here means markdown cannot render at all.
-  // 使用完整 highlight.js（已含全部语言自动注册）；下方无需再手动注册语言。
-  const [{ Marked }, { default: hljs }, _css] = await Promise.all([
-    import("marked"),
-    import("highlight.js"),
-    import("highlight.js/styles/github-dark.css"),
-  ]);
-
-  importCache = { MarkedClass: Marked, hljs };
-  return importCache;
-}
 
 interface MarkdownDeps {
   markedInstance: import("marked").Marked;

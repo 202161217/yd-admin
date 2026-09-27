@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- ⚡ **vitest 并发上限设为物理核数一半（`poolOptions.threads.maxThreads`）**：本机 6 核 → `3`。此前不限制并发，387 个测试文件会同时争抢 CPU，把「每文件首个用例」承担的 `.vue` 编译 / 大 barrel transform 一次性开销放大数倍（这也是历史上「每轮偶发 2~3 例超时、每轮不同、单跑全通过」的根因）。**实测（同机全量 387 files / 7993 tests，各轮全绿）**：不限并发 `1054.36s`（`environment` 2188.76s）→ 限并发三轮 `984.46s` / `1040.45s`（`environment` 1999.55s / 2116.74s），**均值约 `1012s`，较基线降约 4%**。收益偏小、且在轮间噪声范围内（两轮相差 5.6%），但**方向一致、从未变差**，留一半核心给主线程与系统是稳妥默认，故保留。⚠️ **这不是「修好了超时」**，只是把争用压平了一点；真要在更多核机器上跑，可把该值调大或直接删掉该配置。
+- ⚡ **vitest 并发上限改为顶层 `maxWorkers`（本机 6 核 → `3`）**，并**修正了一个静默失效数月的配置**：本项此前写作 `poolOptions.threads.maxThreads`，但该选项在 **vitest 4 已被移除**（`poolOptions` 整体扁平化为顶层选项，见 https://v4.vitest.dev/guide/migration 的「Pool Rework」），运行时只打一条 `DEPRECATED` 警告、**实际静默失效** —— 真正生效的是 vitest 内部默认 `Math.min(12, numCpus - 1)`（本机 6 核 → **5 线程**），比想要的 3 还激进。**因此本节此前记录的「限并发 vs 不限并发」对比数据（`1054.36s` / `984.46s` / `1040.45s`）全部是同一套未限流配置下的轮间噪声，不构成有效对照，已作废。** 改为顶层 `maxWorkers: 3`（`minThreads` 无对应项，一并删除）后警告消失、配置真实生效。
+  - **生效后的实测（同机全量 387 files / 7993 tests，全绿）**：`environment` 累计耗时 **2036.75s → 1443.26s（降 29%）**，`import` **773.60s → 525.38s（降 32%）** —— 这是配置真正生效的端到端证据，也说明此前「限流」从未起作用。
+  - ⚠️ 3 只是压平首挂载争用的**起始经验值**，不是调优结论；核更多的机器上可调大或直接删除该配置。
 - 🔧 **`tests/flow-chart-perf.test.ts` 的三处墙钟断言改造为比值型（2026-09-27）**：原先三处是绝对阈值（`expect(elapsed).toBeLessThan(3000 | 2000 | 1200)`，标题却写 `<50ms` / `<50ms` / `<30ms` —— 标题与实际阈值早已脱节），被反复放宽到「拦不住任何东西、只会在负载波动时误报」。本机负载会剧烈波动（同一套用例三轮全量跑，vitest 报的 `environment` 累计耗时分别为 1090s / 2284s / 3258s，即 1x / 2x / 3x），绝对耗时随之放大数倍。改为**比值型**后机器速度被约掉，天生抗负载差异：
   1. `useVirtualRender` —— **同一次运行内「全扫描 vs 空间索引」的比值**（各平移 20 次）。实测索引 ≈7ms、扫描 ≈80~~110ms、比值 8.8~~16.7；断言 `scanned > indexed * 3`。
   2. `useLayout` —— **规模比值**（500 vs 2000 节点，4× 输入）。线性约 4×、平方级约 16×，断言 `< 12`。
@@ -23,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **⚠️ 改造途中踩到一个坑值得记下**：第一版 `useVirtualRender` 用的是「平移 vs 首次构建」的比值，实测脏实现（破坏缓存）比值 0.77~~0.92、干净实现 0.11~~0.24 —— 中间只隔 0.7 一条线，且「平移」一侧耗时接近 0、被噪声淹没，**证伪不出可靠区分**。换成「同一次运行内两种配置」的比值后两侧才拉开到 3 倍余量。**比值型断言的前提是分子分母都是「有意义的量级」**，一边趋近 0 时比值不再稳定。
 
 ### Fixed
+
+- 🐛 **`YdMarkdown` 的动态依赖缓存从未命中——每个组件实例都重新加载 `highlight.js`（数 MB）**：`getImportedModules()` 与 `importCache` 原先写在 `markdown.vue` 的 **`<script setup>`** 内（注释还自称 "Module-level cache for dynamic imports"），但 `<script setup>` 的顶层代码**每个组件实例的 setup 都会重新执行**，因此 `importCache` 每次都从 `null` 起步、**缓存一次都没命中过**。测试里实测单次首挂载要 **~8s**（`import("highlight.js")` 的真实加载开销），全量并发下直接顶破用例超时。
+  - **修法**：抽出 `src/components/base/markdown/markdown-deps.ts`，把 `getImportedModules()` 与模块级 `importCache` 移入（该目录已有 `use-markdown-editor.ts` 等外部模块先例）。**只移无 props 依赖的部分**：`depsCache`（缓存 `markedInstance`，其 `Renderer.code` 按 `props.highlight` / `props.highlighter` 定制）**特意留在 `<script setup>` 内保持实例级**——把它缓存成单例会**让不同 props 的实例互相污染**，这是另一个独立的潜在缺陷，本次只记下不动（改动会触及渲染语义）。
+  - **为什么不加一个普通 `<script>` 块**（更直觉的做法）：`<script>` 与 `<script setup>` 共存时，volar 会为普通块生成 `__VLS_export`，与 `defineProps<Props>()` 的私有类型冲突，`vue-tsc` 直接报 `TS4025: Exported variable '__VLS_export' has or is using private name 'Props'`（实测确认，且把接口 `export` 出去也无效——报的是 `Props` 而非接口名）。抽成外部模块可彻底避开。
+  - **收益（实测）**：`i18n-hardcode.test.ts` 的 markdown 用例单跑耗时 **8959ms → 4032ms**（降 55%）。`validate:size` 的「重依赖隔离检查」仍通过（`highlight.js / shiki / katex 仅以动态 import 形式出现`），证明外移未破坏动态 import 隔离性；产物体积 76 files / 3408 kB（较基线 +6.34 kB raw / +1.68 kB gz，即新模块的正常增量）。
+
+- 🐛 **3 个 markdown/i18n 测试文件的等待上限过紧（全量并发下假失败）+ `flow-chart-perf` 的比值测量被单次噪声污染**：
+  - **`i18n-hardcode` / `markdown-codeblock` / `markdown-shiki`**：此前它们是「每轮全量偶发失败、单跑全通过」的三例，一直被归因为「并发时序抖动」。本次用**分阶段计时探针**定位到真实机制：不是等待条件写错，而是 **happy-dom 事件循环的长阻塞把 `setTimeout(25)` 拖到 1120ms**（探针实测某轮 `sleep=1120`），多轮累加即 ~8s。三个文件里耗时最长的用例单跑就要 **7.5~10.2s**（`markdown-codeblock` 的 mermaid 围栏用例 10167ms、`i18n-hardcode` 的 markdown 错误条 8959ms、`markdown-shiki` 的 shiki mermaid 7552ms），而等待上限只设了 **15s —— 余量仅 1.5~2 倍**，全量并发一放大必然爆。修法：统一抬到 **60s**（与两文件内既有 mermaid 用例的 60s 显式放宽对齐，也与 `non-vue-functions` 的 plugin 导入同类处置），并给等待函数加**超时带上下文**（含已轮询轮数：轮数少 = 每轮慢，轮数多 = 条件不成立，两者排查方向不同）。同时把 `i18n-hardcode` 里那条「只 `nextTick` 不 `flushPromises`、上限仅 1s」的手写轮询收敛为同款（`flushPromises` 是必须的——marked 走动态 import，只推 nextTick 动不了 import 的 promise 链）。
+  - **`flow-chart-perf` 的 `useLayout` 规模比值断言**：`large < small * 12` 偶发失败（实测 `expected 1168.29 to be less than 812.12`，即比值虚高到 ~17.3，逼近平方级区间）。**先排除算法退化**：单跑 9/9 通过，且用证伪法测得真实比值 **≈3.37**（`small≈28ms` / `large≈96ms`），与线性实现（4×）完全吻合。**根因是测量噪声**：原实现 `small` 只测一次，被测到 67ms 的冷态值——单次测量只会被噪声**拉长**（GC / CPU 抢占只会让耗时变大），分母偏小就使比值虚高（与「分母趋近 0 时比值不稳」同一条规则）。修法：改为 **best-of-5 取最小值**（最小值最接近「无干扰时的真实能力」），两侧都稳定后比值反映真实复杂度，阈值 12 **保持不变**（不去放宽阈值——那正是本文件顶部注释已批判过的老路）。连跑 5 轮全绿，阈值余量约 3.5 倍。
 
 - 🐛 **5 个加密族测试文件依赖本地 `.env` 才能通过（CI 上必然失败）**：`secure-storage` / `secure-storage-extended` / `crypto-adapter` / `non-vue-functions`（SecureStorage 段）/ `chat-store` 共 **33 个用例**在缺 `.env` 的机器上全红，症状是 `setItem` 后 `getItem` 返回 `null`（`expected null to deeply equal { value: 42 }`）。
   - **根因两段式叠加，第二段让排查变得困难**：① `src/utils/crypto.ts` 的 `getCryptoSalt()` 在 `VITE_CRYPTO_SALT` 未配置时**直接 `throw`**；② `secure-storage` 的 `setItem` 把加密异常**静默吞掉**（`catch` 里只有 `logger.storage.warn`）→ 最终表现为「写入报告成功、localStorage 却为空、读回 `null`」，**没有任何可见报错**。真正的错误串只有直接调 `encrypt()` 才看得到：`[crypto] 加密盐值未配置…请设置 VITE_CRYPTO_SALT`。
@@ -33,7 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - 另需注意 `vi.restoreAllMocks()` **不清理 `stubEnv`**（两者生命周期独立），故 `afterEach` 只有 `restoreAllMocks` 的文件放顶层即可。
   - **证伪记录**：把 `secure-storage.test.ts` 的 `VITE_CRYPTO_SALT` stub 注释掉后，**精确复现原来的 9 个失败用例**（用例名逐条一致），还原后重新全绿——这是因果关系的硬证据，而非「改完碰巧绿了」。
   - **同批排除的假线索**（记下来避免后人重走）：曾探针确认 happy-dom 下 Web Crypto **可用**（`subtle` + `importKey` 均正常），故不是运行环境不支持加密。
-  - **附带发现**：全量跑时另见 3 例失败（`i18n-hardcode` / `markdown-codeblock` / `markdown-shiki` 各一），单跑与连跑 3 轮均 **29/29 全绿**，且这 3 个文件不在本次改动范围内 → 属全量并发下的时序抖动（相关用例耗时 10~11s，贴近 30s `testTimeout`；等待方式为固定 50ms / 有限轮询，被并发放大的首次 transform 开销吃掉）。
 
 - 🐛 **26 处硬编码可访问文案清零（`literal-i18n-attr` 基线归零）**：`scripts/naming-baseline.json` 里挂账的 26 条 `literal-i18n-attr` 全部改为 `t()` 绑定，基线从 **26 条收缩到 0 条**（语言包 831 → 854 键，zh-CN / en-US 完全对称）。这是 R21 遗留的**非 AI 家族**存量债务——naming §9 只拦「新增」，这 26 条一直被基线豁免着。**为什么它值得单独修**：`aria-label="Clear selection"` 这类**字面量英文**既不会被 lint 抓（§8 只拦 CJK）、也不会被任何测试覆盖，中文界面下读屏念出的是一串英文，且**零报错**——只有真的用读屏走一遍才会发现。
   - 覆盖 13 个文件：`captcha`（3）、`date-picker`（5）、`input`（2）、`color-picker`、`tree-select`、`image`（3）、`table-header`、`message`、`notification`、`layout-header`（3）、`layout-sidebar`（2）、`back-top`、`breadcrumb`、`tab-bar`（2）、`flow-property-panel`。

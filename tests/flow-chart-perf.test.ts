@@ -236,8 +236,8 @@ describe("Performance Benchmarks", () => {
 
   describe("useLayout — layout caching", () => {
     it("layout cost scales sub-quadratically with node count (500 vs 2000 nodes)", () => {
-      /** 量一次「N 节点链式布局」的耗时（含 warmup，避免首次模块开销污染比值） */
-      const measure = (n: number): number => {
+      /** 量一次「N 节点链式布局」的耗时；顺带断言节点数正确 */
+      const once = (n: number): number => {
         const { nodes, connections } = makeChain(n);
         const start = performance.now();
         const { positionedNodes } = withSetup(() =>
@@ -252,13 +252,29 @@ describe("Performance Benchmarks", () => {
         return performance.now() - start;
       };
 
-      measure(500); // warmup（丢弃）
+      /**
+       * best-of-N 采样取**最小值**。
+       *
+       * 为什么不单次测：单次测量只会被噪声**拉长**（GC、CPU 抢占、其他线程排队都只会
+       * 让耗时变大，不会变小），所以最小值最接近「无干扰时的真实能力」。
+       * 实测教训：单次测量下 small(500) 曾被测到 67ms（冷态），而 large(2000) 被测到
+       * 1168ms，比值虚高到 17.3 —— 逼近平方级阈值，触发假失败；`small` 分母偏小是主因
+       * （与「分母趋近 0 时比值不稳」同一条规则）。两侧都取 min 后比值才反映真实复杂度。
+       */
+      const measure = (n: number, samples = 5): number => {
+        let best = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < samples; i++) best = Math.min(best, once(n));
+        return best;
+      };
+
+      measure(500, 2); // warmup（丢弃，让 JIT 热起来）
 
       const small = measure(500);
       const large = measure(2000); // 输入是 4×
 
       // 比值断言：线性实现约 4×，平方级退化会是 16×。阈值 12 在两者之间。
-      // 实测比值 1.1 ~ 4.8（4 轮采样，含 warmup 后的冷/热态波动）。
+      // best-of-5 取最小值后实测比值约 3.4（证伪法测得 small≈28ms / large≈96ms），
+      // 与线性实现吻合；阈值 12 有约 3.5 倍余量。
       expect(large).toBeLessThan(small * 12);
     });
 

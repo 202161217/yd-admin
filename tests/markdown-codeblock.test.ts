@@ -17,20 +17,35 @@ vi.mock("highlight.js", () => ({
 }));
 vi.mock("highlight.js/styles/github-dark.css", () => ({}));
 
+/**
+ * 轮询等待条件成立。
+ *
+ * 每轮都 `flushPromises` + `$nextTick`：marked 是**动态 import**，只推 nextTick
+ * 动不了 import 的 promise 链。超时**抛带上下文的错误**，而不是静默 return ——
+ * 否则失败现场只剩「DOM 断言不符」，看不出真实原因是等超时。
+ *
+ * 默认 60s：本文件多条用例要触发 markdown 首次渲染 / mermaid 动态 import，
+ * 单跑就要数秒，全量并发下（多个 markdown 文件同时 import mermaid）实测到十数秒，
+ * 与文件内既有 mermaid 用例的 60s 显式放宽保持一致。
+ *
+ * @param label 超时信息里的人读描述（例如「codeBlock 挂载为 2 个」）
+ */
 async function waitForRender(
   wrapper: { vm: { $nextTick(): Promise<void> } },
   pred: () => boolean,
-  timeout = 15000,
+  label = "渲染条件",
+  timeout = 60000,
 ) {
   const start = Date.now();
   for (;;) {
+    if (pred()) return;
+    if (Date.now() - start > timeout) {
+      throw new Error(`等待超时（${timeout}ms）：${label} 未达成`);
+    }
     await new Promise<void>((r) => setTimeout(r, 50));
     await flushPromises();
     await wrapper.vm.$nextTick();
     await flushPromises();
-    if (pred()) return;
-    // 超时不抛错：交给后续断言以真实 DOM 状态报错
-    if (Date.now() - start > timeout) return;
   }
 }
 
@@ -44,6 +59,7 @@ async function renderMd(modelValue: string, extra: Record<string, unknown> = {})
   await waitForRender(
     wrapper,
     () => wrapper.find(".yd-markdown__content").element.textContent!.trim() !== "",
+    "markdown 内容非空",
   );
   return wrapper;
 }
@@ -93,7 +109,11 @@ describe("YdMarkdown — codeBlock 接管为 YdCodeBlock", () => {
     await wrapper.setProps({
       modelValue: "概述\n\n```ts\nlet b = 2;\n```\n\n```ts\nlet c = 3;\n```",
     });
-    await waitForRender(wrapper, () => wrapper.findAll(".yd-code-block").length === 2);
+    await waitForRender(
+      wrapper,
+      () => wrapper.findAll(".yd-code-block").length === 2,
+      "重新挂载后 codeBlock 实例数为 2",
+    );
     expect(wrapper.findAll(".yd-code-block")).toHaveLength(2);
     wrapper.unmount();
   });
