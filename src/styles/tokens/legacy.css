@@ -10,7 +10,15 @@
   --yd-bg-hover: var(--yd-color-muted);
   --yd-bg-secondary: var(--yd-color-bg-elevated);
   --yd-bg-tertiary: var(--yd-color-bg-overlay);
-  --yd-color-bg-primary: var(--yd-color-primary-500);
+  /* ⚠️ 修正（v0.6.0）：原值 `var(--yd-color-primary-500)`（#3b82f6 纯蓝）是**错的**。
+     名字里的 `bg` 明确表示「背景/表面」，与相邻的 bg-secondary(elevated 白)、
+     bg-tertiary(overlay 灰) 构成同一族；把它指到 primary 色是历史误命名。
+     实际后果：5 处消费方（attachment chip / 删除钮、prompt 命令菜单、
+     conversation 回底浮钮、ai-feedback-panel）本意都是**白/表面底**，
+     却渲染成**蓝色实心块** —— 用户反馈的「附件删除按钮全是蓝色看不出图标」
+     「审批按钮深蓝背景很奇怪」都是这一个令牌串出来的。
+     改为 elevated 表面后：明暗两态各自跟随主题，且这 5 处一次性全部纠正。 */
+  --yd-color-bg-primary: var(--yd-color-bg-elevated);
   --yd-color-bg-quaternary: var(--yd-color-muted);
   --yd-color-bg-secondary: var(--yd-color-bg-elevated);
   --yd-color-bg-tertiary: var(--yd-color-bg-overlay);

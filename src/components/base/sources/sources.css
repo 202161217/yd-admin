@@ -42,7 +42,8 @@
 .yd-sources__count {
   padding: var(--yd-spacing-xs) 6px;
   background-color: var(--yd-ai-status-running-bg, var(--yd-color-primary-alpha-10));
-  border-radius: 10px;
+  /* 计数徽标：胶囊形比固定 10px 更贴合「徽标」语义，且随尺寸令牌统一 */
+  border-radius: var(--yd-ai-radius-pill);
   font-size: var(--yd-font-size-xs);
   font-weight: 600;
   color: var(--yd-ai-accent, var(--yd-color-primary));

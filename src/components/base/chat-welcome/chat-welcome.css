@@ -72,23 +72,24 @@
   }
 }
 
-/* 标题渐变填充（品牌感） */
+/* 标题：纯色（P2-3）
+   ⚠️ 原实现是 `background: linear-gradient(...)` + `background-clip: text` +
+   `-webkit-text-fill-color: transparent`。三个问题：
+     ① 降级失败 —— 引擎不支持 `background-clip:text` 时会渲染成**一整块渐变色块**，
+        而 `-webkit-text-fill-color: transparent` 已把文字设为透明 → 文字直接消失；
+     ② 它此前绑定的正是用户气泡那组端点（`--yd-chat-user-bubble-*`），
+        P2-1 把气泡改纯色后若不改这里，会出现「气泡纯色 / 标题渐变」的新不同源；
+     ③ 标题是**正文语义**（页面主标题），渐变填充会削弱可读编码。
+   改纯色后复用基础层的中性色（第 47 行的基础样式已给出 `--yd-color-neutral-900`），
+   故此处只需移除渐变三件套，无需重复声明颜色。 */
 .yd-chat-welcome__title {
-  background: linear-gradient(
-    135deg,
-    var(--yd-chat-user-bubble-start, #6366f1),
-    var(--yd-chat-user-bubble-end, #8b5cf6)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  /* 无额外声明：颜色继承上方基础样式（--yd-color-neutral-900，随主题翻转） */
 }
 
-/* 建议 prompt 卡片：玻璃质感 + hover 抬升（对标 Qoder/Trae 空态） */
+/* 建议 prompt 卡片（对标 Qoder/Trae 空态）；P2-0：去玻璃拟态改不透明表面 */
 .yd-chat-welcome .yd-suggestion__item {
-  border: 1px solid var(--yd-ai-glass-border, var(--yd-color-border));
-  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.7));
-  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
+  border: 1px solid var(--yd-ai-border, var(--yd-color-border));
+  background: var(--yd-ai-surface-elevated);
   transition:
     transform var(--yd-motion-duration-standard) cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow var(--yd-motion-duration-standard);

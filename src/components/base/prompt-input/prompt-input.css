@@ -25,9 +25,10 @@
 .yd-prompt-input__attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--yd-spacing-md);
-  padding: 6px var(--yd-spacing-md);
-  background-color: var(--yd-color-bg-secondary);
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  background-color: var(--yd-prompt-input-attach-bg, var(--yd-color-bg-overlay, #f9fafb));
+  border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-md);
 }
 
@@ -36,36 +37,50 @@
 .yd-prompt-input__container {
   display: flex;
   flex-direction: column;
-  gap: var(--yd-spacing-md);
-  padding: var(--yd-spacing-md) var(--yd-spacing-base) var(--yd-spacing-sm);
-  background-color: var(--yd-color-bg-secondary);
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-ai-radius-lg);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-base);
+  /* v0.6.0：白卡 + 细描边 + 柔和投影（原为灰底 + 硬边框 + 更重的投影）。
+     灰底让人以为输入框"还不可用"；白卡才是现代输入器的默认态。
+     v0.6.1：纵向间距 sm(4) 保持不变（太紧会失去分区感），左侧给到 base(12)
+     与文本域首行文字对齐。 */
+  background-color: var(--yd-prompt-input-bg, var(--yd-color-bg-elevated, #ffffff));
+  border: 1px solid var(--yd-prompt-input-border, var(--yd-color-border));
+  border-radius: var(--yd-prompt-input-radius, var(--yd-ai-radius-lg, 12px));
+  box-shadow: var(--yd-prompt-input-shadow, 0 2px 8px rgba(15, 23, 42, 0.06));
   transition:
     border-color var(--yd-motion-duration-standard),
     box-shadow var(--yd-motion-duration-standard);
 }
 
-.yd-prompt-input__container:focus-within {
-  border-color: var(--yd-color-primary);
-  box-shadow: var(--yd-ai-glow-strong, 0 0 0 4px rgba(99, 102, 241, 0.18));
+.yd-prompt-input__container:hover:not(:focus-within) {
+  border-color: var(--yd-ai-border-strong, var(--yd-color-border));
 }
 
-/* 上行：附件按钮 + 文本域主体 */
+.yd-prompt-input__container:focus-within {
+  border-color: var(--yd-color-primary);
+  box-shadow: var(--yd-prompt-input-shadow-focus, 0 4px 16px rgba(37, 99, 235, 0.12));
+}
+
+/* 上行：文本域主体（独占全宽）。
+   v0.6.1：附件按钮已移到底部工具行 → 这里只剩 textarea，不再需要 align-items: flex-end
+   的"贴底对齐"（那是为了对齐跨行的附件按钮）。 */
 .yd-prompt-input__main {
   display: flex;
   align-items: flex-end;
-  gap: var(--yd-spacing-md);
+  gap: var(--yd-spacing-xs);
 }
 
-/* 下行操作栏：左侧工具行 + 右侧发送/停止 */
+/* 下行操作栏：左侧工具行（附件 + 业务插槽）+ 右侧发送/停止。
+   v0.6.0：去掉顶部那条硬分隔线 —— 分隔线让输入器看起来像"上下两块拼起来"，
+   现代输入器一律靠留白分区。
+   v0.6.1：行高对齐 28px 级控件（原 min-height 32px 高于按钮本身，形成空档）；
+   左内边距用 -2px 抵消 28px 图标按钮自身的内视觉边距，使图标与上方文字左缘对齐。 */
 .yd-prompt-input__actions {
   display: flex;
   align-items: center;
   gap: var(--yd-spacing-md);
-  padding-top: var(--yd-spacing-sm);
-  border-top: 1px solid var(--yd-color-border);
+  min-height: var(--yd-ai-control-sm);
+  margin-left: calc(-1 * var(--yd-spacing-xs));
 }
 
 .yd-prompt-input__toolbar {
@@ -74,7 +89,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--yd-spacing-md);
+  gap: var(--yd-spacing-xs);
 }
 
 .yd-prompt-input__controls {
@@ -95,22 +110,30 @@
   pointer-events: none;
 }
 
+/* 工具按钮（附件等）：与 --yd-ai-control-sm(28px) 对齐。
+   v0.6.1：原为 --yd-ai-control(32px)，比同行的工具栏按钮(28px)高出一档，
+   且圆角用的是 radius-md(全圆角感)、图标 16px —— 三点叠加显得"这件更大件"。
+   现统一为 28px + ai-radius-sm + 14px 图标，与 chat-page 工具栏同一尺度。 */
 .yd-prompt-input__action {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--yd-ai-control-sm);
+  height: var(--yd-ai-control-sm);
   padding: 0;
   background: none;
   border: none;
-  border-radius: var(--yd-radius-md);
+  border-radius: var(--yd-ai-radius-sm);
+  color: var(--yd-color-text-tertiary);
   cursor: pointer;
-  transition: background-color var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast);
 }
 
 .yd-prompt-input__action:hover:not(:disabled) {
-  background-color: var(--yd-color-bg-tertiary);
+  background-color: var(--yd-color-bg-overlay);
+  color: var(--yd-color-text-primary);
 }
 
 .yd-prompt-input__action:focus-visible,
@@ -126,13 +149,13 @@
 }
 
 .yd-prompt-input__action .yd-icon {
-  color: var(--yd-color-text-secondary);
+  color: inherit;
 }
 
 .yd-prompt-input__textarea {
   flex: 1;
-  min-height: 52px;
-  padding: var(--yd-spacing-xs) 0;
+  min-height: 44px;
+  padding: 0;
   background: transparent;
   border: none;
   outline: none;
@@ -199,58 +222,65 @@
   }
 }
 
-.yd-prompt-input__submit {
+/* 发送 / 停止：共用几何，只换配色。
+   v0.6.0：去掉 `transform: scale(1.05)` 的悬停放大 —— 圆形主按钮在悬停时
+   放大 5% 会让相邻元素产生轻微抖动，现代输入器一律用「加深底色」表达悬停。
+   v0.6.1：36px → **32px**。虽然 36 在 28/40 之间自成一级，但工具行按钮已统一 28px 后，
+   32px 的圆钮仍高出一档且视觉重量明显 —— 主操作靠「实心主色 + 圆形」表达，
+   不需要靠比邻居大一圈来强调。与 --yd-ai-control 对齐。 */
+.yd-prompt-input__submit,
+.yd-prompt-input__stop {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   padding: 0;
-  background-color: var(--yd-color-primary);
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    opacity var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__submit {
+  background-color: var(--yd-color-primary);
+  box-shadow: var(--yd-shadow-sm);
 }
 
 .yd-prompt-input__submit:hover:not(:disabled) {
   background-color: var(--yd-color-primary-hover);
-  transform: scale(1.05);
 }
 
 .yd-prompt-input__submit:disabled {
-  background-color: var(--yd-color-bg-tertiary);
+  background-color: var(--yd-color-bg-quaternary);
+  color: var(--yd-color-text-tertiary);
+  box-shadow: none;
   cursor: not-allowed;
-  opacity: 0.6;
-  transform: none;
+  opacity: 0.7;
 }
 
 .yd-prompt-input__submit .yd-icon {
   color: white;
 }
 
+.yd-prompt-input__submit:disabled .yd-icon {
+  color: var(--yd-color-text-tertiary);
+}
+
 .yd-prompt-input__stop {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  background-color: var(--yd-color-danger);
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  background-color: var(--yd-color-error);
 }
 
 .yd-prompt-input__stop:hover:not(:disabled) {
-  background-color: var(--yd-color-danger-hover);
-  transform: scale(1.05);
+  background-color: var(--yd-color-error-600, var(--yd-color-error));
 }
 
 .yd-prompt-input__stop:disabled {
-  background-color: var(--yd-color-bg-tertiary);
+  background-color: var(--yd-color-bg-quaternary);
   cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .yd-prompt-input__stop-square {
@@ -269,15 +299,15 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + var(--yd-spacing-md));
+  bottom: calc(100% + var(--yd-spacing-sm));
   z-index: 10;
   max-height: 240px;
   overflow-y: auto;
   padding: var(--yd-spacing-xs);
-  background-color: var(--yd-color-bg-primary);
+  background-color: var(--yd-color-bg-elevated, #ffffff);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--yd-shadow-lg, 0 4px 16px rgba(0, 0, 0, 0.12));
 }
 
 .yd-prompt-input__command {
@@ -298,7 +328,7 @@
 
 .yd-prompt-input__command:hover,
 .yd-prompt-input__command--active {
-  background-color: var(--yd-color-bg-tertiary);
+  background-color: var(--yd-color-bg-overlay);
 }
 
 .yd-prompt-input__command-icon {

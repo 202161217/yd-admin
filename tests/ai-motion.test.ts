@@ -127,10 +127,30 @@ describe("R9 — token 单一来源", () => {
   const aiCss = readFileSync("src/styles/tokens/ai.css", "utf8");
   const componentCss = readFileSync("src/styles/tokens/component.css", "utf8");
 
-  test("--yd-chat-user-bubble-* 只在 component.css 定义", () => {
-    expect(aiCss).not.toContain("--yd-chat-user-bubble-start:");
-    expect(componentCss).toContain("--yd-chat-user-bubble-start:");
-    expect(componentCss).toContain("--yd-chat-user-bubble-end:");
+  /**
+   * ⚠️ 断言写法（P0-3 别名层引入后修订）：
+   *
+   * 单来源的**本质**是「值只定义一处」，而不是「标识符只出现在一个文件」。
+   * 别名层会让 `ai.css` 出现 `--yd-chat-user-bubble-start: var(--yd-ai-...)`
+   * 这种**间接**声明。若仍直接 `not.toContain("--yd-chat-user-bubble-start:")`
+   * 就会把「别名」误判成「重复定义」——而字面量只定义在 component.css 这一点
+   * 依然成立。故改为：**只禁字面量，允许别名**。
+   *
+   * ⚠️ 正则必须**整体匹配「值」**再判断首位，不能只写 `:\s*(?!var\()`——
+   * 负向前瞻可回溯：`--x: #fff` 会在 `\s*` 匹配 0 个字符后因「# 也不是 var(」
+   * 而满足前瞻，导致**任何字面量都被判成非字面量**（已实测证伪）。
+   */
+  const isLiteralDecl = (css: string, token: string): boolean => {
+    const decl = new RegExp(`^\\s*${token}\\s*:\\s*([^;\\n]*)`, "m").exec(css);
+    if (!decl) return false; // 未声明 → 不是字面量
+    return !decl[1]!.trimStart().startsWith("var(");
+  };
+
+  test("--yd-chat-user-bubble-* 字面量只在 component.css（ai.css 只允许别名）", () => {
+    for (const token of ["--yd-chat-user-bubble-start", "--yd-chat-user-bubble-end"]) {
+      expect(isLiteralDecl(aiCss, token)).toBe(false);
+      expect(isLiteralDecl(componentCss, token)).toBe(true);
+    }
   });
 
   test("--yd-ai-breathing-duration 单一定义", () => {

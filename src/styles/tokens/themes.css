@@ -147,12 +147,17 @@
 
   /* 语义色色阶暗色适配 */
   --yd-color-success-50: rgba(74, 222, 128, 0.12);
+  --yd-color-success-100: rgba(74, 222, 128, 0.2);
   --yd-color-warning-50: rgba(251, 191, 36, 0.12);
   --yd-color-error-50: rgba(248, 113, 113, 0.12);
   --yd-color-error-100: rgba(248, 113, 113, 0.2);
   --yd-color-info-50: rgba(96, 165, 250, 0.12);
   --yd-color-danger-200: rgba(248, 113, 113, 0.25);
   --yd-color-warning-100: rgba(251, 191, 36, 0.2);
+  /* -800 档在暗色下语义反转 → 取同色族"浅"档（与 warning-800=#fbbf24 同一策略）。
+     用途：muted 底 + 深字 的 tag 模式在暗色侧要的是**浅字**，故 -800 在此变浅。 */
+  --yd-color-success-800: #86efac;
+  --yd-color-error-800: #fca5a5;
   --yd-color-warning-800: #fbbf24;
   --yd-color-error-700: #fca5a5;
   --yd-color-info-700: #93c5fd;
@@ -252,12 +257,15 @@
 
     /* 语义色色阶暗色适配 */
     --yd-color-success-50: rgba(74, 222, 128, 0.12);
+    --yd-color-success-100: rgba(74, 222, 128, 0.2);
     --yd-color-warning-50: rgba(251, 191, 36, 0.12);
     --yd-color-error-50: rgba(248, 113, 113, 0.12);
     --yd-color-error-100: rgba(248, 113, 113, 0.2);
     --yd-color-info-50: rgba(96, 165, 250, 0.12);
     --yd-color-danger-200: rgba(248, 113, 113, 0.25);
     --yd-color-warning-100: rgba(251, 191, 36, 0.2);
+    --yd-color-success-800: #86efac;
+    --yd-color-error-800: #fca5a5;
     --yd-color-warning-800: #fbbf24;
     --yd-color-error-700: #fca5a5;
     --yd-color-info-700: #93c5fd;

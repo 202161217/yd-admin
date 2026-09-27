@@ -132,32 +132,36 @@ describe("YdFeedbackButtons — like/dislike/share/bookmark/regenerate", () => {
 });
 
 /**
- * R11-2：几何从 `.yd-feedback-buttons--{size} .__btn` 的 CSS 规则搬到了
+ * R11-2 / P1-1：几何从 `.yd-feedback-buttons--{size} .__btn` 的 CSS 规则搬到了
  * 组件内的 SIZE_GEOMETRY 表（并换算为 `YdIcon` 的 `size`，因为改前写的是
  * `svg { width }`、覆盖 icon.css 的 100%）。此处锁定映射，防止后续漂移。
+ *
+ * P1-1 起取值是**尺寸令牌**而非 px 数字——故断言的是 CSS 变量里出现了哪个
+ * token，而非数值。这样「对齐 4px 阶梯」这件事本身被测试钉住。
  */
-describe("YdFeedbackButtons — 尺寸几何（R11-2）", () => {
-  const CASES: Array<[string, number, number]> = [
-    ["mini", 24, 12],
-    ["small", 26, 14],
-    ["medium", 28, 14],
-    ["large", 32, 16],
+describe("YdFeedbackButtons — 尺寸几何（R11-2 / P1-1）", () => {
+  const CASES: Array<[string, string, string]> = [
+    ["mini", "var(--yd-ai-avatar-sm)", "14px"],
+    ["small", "var(--yd-ai-control-sm)", "var(--yd-ai-icon-sm)"],
+    ["medium", "var(--yd-ai-control-sm)", "var(--yd-ai-icon-sm)"],
+    ["large", "var(--yd-ai-control)", "var(--yd-ai-icon)"],
   ];
 
   for (const [size, box, icon] of CASES) {
-    test(`size=${size} → 盒 ${box}px / 图标 ${icon}px`, () => {
+    test(`size=${size} → 盒 ${box} / 图标 ${icon}`, () => {
       const wrapper = mount(YdFeedbackButtons, { props: { size } });
-      expect(wrapper.find(".yd-ai-action-button").attributes("style")).toContain(
-        `--yd-ai-action-button-size: ${box}px`,
-      );
-      expect(wrapper.find(".yd-icon").attributes("style")).toContain(`width: ${icon}px`);
+      const btn = wrapper.find(".yd-ai-action-button");
+      // 盒尺寸以 CSS 变量注入（值为 token 表达式）
+      expect(btn.attributes("style")).toContain(`--yd-ai-action-button-size: ${box}`);
+      // 图标尺寸透传给 YdIcon 的 `size` prop → 渲染成 svg 的 width/height
+      expect(wrapper.find(".yd-icon").attributes("style")).toContain(`width: ${icon}`);
     });
   }
 
-  test("未传 size 时跟随全局配置（默认 medium → 28px）", () => {
+  test("未传 size 时跟随全局配置（默认 medium）", () => {
     const wrapper = mount(YdFeedbackButtons);
     expect(wrapper.find(".yd-ai-action-button").attributes("style")).toContain(
-      "--yd-ai-action-button-size: 28px",
+      "--yd-ai-action-button-size: var(--yd-ai-control-sm)",
     );
   });
 });

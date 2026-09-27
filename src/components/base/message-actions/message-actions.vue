@@ -148,15 +148,19 @@ const emit = defineEmits<{
 const { t } = useI18nSafe();
 
 /**
- * 几何常量（R11-2）
+ * 几何常量（R11-2 / P1-1）
  *
- * 本组件与 `YdFeedbackButtons` 视觉不同：盒 32px / 图标 16px /
- * 圆角 `--yd-ai-radius-sm`。收敛到 `YdAiActionButton` 时以 prop 传入，
- * 保证 chat-page 消息操作区渲染结果与改前一致。
+ * 与 `YdFeedbackButtons` **同语义同几何**：均取
+ * `--yd-ai-control`(32px) 盒 + `--yd-ai-icon`(16px) 图标 + `--yd-ai-radius-sm` 圆角
+ * （对应反馈按钮组的 `large` 档）。
+ *
+ * ⚠️ P1-1 前此处是裸数字 `32` / `16`，而 feedback-buttons 走档位表——
+ * 两边各写一份、靠注释互相提醒，漂移无人拦。现统一为尺寸令牌，
+ * 「同语义按钮盒尺寸唯一」由令牌层保证，而不是靠文档约定。
  */
 const GEOMETRY = {
-  box: 32,
-  icon: 16,
+  box: "var(--yd-ai-control)",
+  icon: "var(--yd-ai-icon)",
   radius: "var(--yd-ai-radius-sm)",
 } as const;
 

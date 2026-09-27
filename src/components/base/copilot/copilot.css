@@ -19,7 +19,11 @@
   justify-content: center;
   border: none;
   border-radius: 50%;
-  color: #fff;
+  /* ⚠️ 不能用 --yd-ai-text-inverse：它在暗色下是 #111827（近黑），
+     落在不变的品牌渐变底上会变成黑图标。
+     品牌渐变底恒为深蓝紫，其上文字/图标**两种主题下都必须为白**，
+     故用专用的 --yd-ai-on-accent（不随主题变）。 */
+  color: var(--yd-ai-on-accent);
   cursor: pointer;
   background: var(--yd-ai-gradient);
   box-shadow: var(--yd-ai-float-glow);

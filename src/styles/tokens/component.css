@@ -41,6 +41,28 @@
   --yd-tag-info-muted: var(--yd-color-info-50);
   --yd-tag-info-color: var(--yd-color-info-600);
 
+  /* Tool UI 状态胶囊（P2-5）
+     原实现是「饱和实心底 + 白字」，实测白字对比度仅 1.74~3.76:1，
+     远低于 WCAG AA 正文 4.5 —— 4/5 个状态不达标（success 最差 1.74）。
+     压深底色到 -600 也救不回（success 3.30 / warning 3.19），
+     说明问题在「亮色实心 + 白字」这个模式本身。
+     改用 muted 底 + 深/浅字的 tag 模式（12px 正文字，阈值 4.5）：
+       · 浅色 = -50 底 + -800 字 → 5.30~13.34:1
+       · 暗色 = -100 半透明底 + -700 浅字 → 5.70~8.07:1
+     （themes.css 已为 dark 预备 -100 半透明与 -700/-800 浅色调，
+      故本组令牌**天然主题感知**，无需在此写 dark 覆盖。）
+     不用 --yd-tag-*-color(-600) 的原因：success 仅 3.15，仍不达标。 */
+  --yd-tool-status-neutral-bg: var(--yd-color-neutral-100, #f3f4f6);
+  --yd-tool-status-neutral-fg: var(--yd-color-neutral-800, #1f2937);
+  --yd-tool-status-success-bg: var(--yd-color-success-50, #f0fdf4);
+  --yd-tool-status-success-fg: var(--yd-color-success-800, #166534);
+  --yd-tool-status-error-bg: var(--yd-color-error-50, #fef2f2);
+  --yd-tool-status-error-fg: var(--yd-color-error-800, #991b1b);
+  --yd-tool-status-running-bg: var(--yd-color-primary-50, #eff6ff);
+  --yd-tool-status-running-fg: var(--yd-color-primary-800, #1e40af);
+  --yd-tool-status-approval-bg: var(--yd-color-warning-50, #fffbeb);
+  --yd-tool-status-approval-fg: var(--yd-color-warning-800, #856404);
+
   /* 布局组件变量 */
   --yd-layout-header-height: 40px;
   --yd-layout-header-sider-width: 200px;
@@ -94,10 +116,22 @@
   --yd-button-radius: var(--yd-radius-base);
   --yd-button-radius-round: 20px;
 
-  /* Chat Page 专用 - 柔和蓝色渐变 */
+  /* Chat Page 专用 - 柔和蓝色（用户气泡） */
   /* R9：--yd-chat-* 单一来源（原 ai.css 重复定义已收编，值取其生效值） */
-  --yd-chat-user-bubble-start: #6366f1;
-  --yd-chat-user-bubble-end: #8b5cf6;
+  /* P2-1（a11y）→ v0.6.0 再调（视觉协调）：
+     用户气泡经历了两次调整：
+       ① 原「品牌渐变」#6366f1→#8b5cf6，白字暗色下仅 2.72~2.98（不达标）；
+       ② P2-1 改纯色 #2563eb（白字 5.17，达标）—— 但**深蓝实心块在浅色页面里
+          过于抢眼**，用户反馈「深蓝色作为部分对话背景太突兀」。
+     本次改为**浅蓝底 + 深蓝字**（--yd-chat-user-bubble-fg）：
+       浅色 blue-50 #eff6ff 底 + blue-800 #1e40af 字 = **8.01:1**（AA 正文富余），
+       且视觉重量轻，符合「用户气泡是轻量提示、不是主视觉」的层级。
+     令牌名保留（外部覆盖点不动），语义从「实心底」变为「浅色底 + 前景色」。 */
+  --yd-chat-user-bubble-bg: #eff6ff;
+  --yd-chat-user-bubble-fg: #1e40af;
+  --yd-chat-user-bubble-border: #bfdbfe;
+  --yd-chat-user-bubble-start: #eff6ff;
+  --yd-chat-user-bubble-end: #eff6ff;
   --yd-chat-assistant-avatar-bg: #eff6ff;
   --yd-chat-assistant-avatar-fg: #2563eb;
   --yd-chat-active-conv-bg: #eff6ff;
@@ -151,15 +185,37 @@
   --yd-code-lang-bg: #4a4a4a;
   --yd-code-fg: #d4d4d4;
   --yd-code-muted: #9d9d9d;
+
+  /* PromptInput 输入器（v0.6.0 重新设计，对标 ChatGPT / Claude / Qoder 输入区）
+     设计要点：
+       ① 容器 = **白色浮起卡**（不是灰底）—— 灰底在浅色页面里像"凹陷的框"，
+          现代输入器一律用白卡 + 细描边 + 柔和投影表达"可聚焦的表面"；
+       ② 描边常态极淡（border），聚焦才显主色 + 光晕 —— 层级靠投影与聚焦态，
+          不靠一根始终醒目的边框；
+       ③ 去掉"上行/下行之间那条硬分隔线"，改由自然留白分区（减少线条噪声）。
+     v0.6.1：**所有按钮统一收敛到最底一行**（附件按钮从输入区移入工具行）；
+       按钮尺度统一 28px（--yd-ai-control-sm）—— 原先附件 32 / 发送 36 / 工具 28
+       三档混排，是同区"组件都偏大、不协调"的直接来源。 */
+  --yd-prompt-input-bg: var(--yd-color-bg-elevated, #ffffff);
+  --yd-prompt-input-border: var(--yd-color-border);
+  --yd-prompt-input-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --yd-prompt-input-shadow-focus: 0 4px 16px rgba(37, 99, 235, 0.12);
+  --yd-prompt-input-radius: var(--yd-ai-radius-lg, 12px);
+  /* 附件条底色（比容器更深一档的表面，形成"内容附着于输入器"的层级） */
+  --yd-prompt-input-attach-bg: var(--yd-color-bg-overlay, #f9fafb);
 }
 
 /* 暗色主题 - 组件级 token 覆盖 */
 [data-theme="dark"] {
   /* Chat Page 暗色适配 */
-  --yd-chat-user-bubble-start: #818cf8;
-  --yd-chat-user-bubble-end: #a78bfa;
-  --yd-chat-user-bubble-hover-start: #2563eb;
-  --yd-chat-user-bubble-hover-end: #3b82f6;
+  /* v0.6.0：用户气泡暗色态 —— 半透明主色底 + 浅蓝字（blue-200 #bfdbfe）。
+     混在暗色页面 #111827 上实测 **10.50:1**，且同样保持「轻量提示」的视觉重量。
+     明暗两态都走「浅底深字 / 半透底浅字」同一模式，不再出现实心重色块。 */
+  --yd-chat-user-bubble-bg: rgba(37, 99, 235, 0.18);
+  --yd-chat-user-bubble-fg: #bfdbfe;
+  --yd-chat-user-bubble-border: rgba(96, 165, 250, 0.32);
+  --yd-chat-user-bubble-start: rgba(37, 99, 235, 0.18);
+  --yd-chat-user-bubble-end: rgba(37, 99, 235, 0.18);
   --yd-chat-user-avatar-start: #2563eb;
   --yd-chat-user-avatar-end: #1d4ed8;
   --yd-chat-assistant-avatar-bg: rgba(37, 99, 235, 0.15);

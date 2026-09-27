@@ -1,9 +1,10 @@
 /**
  * YdMessageActions
  *
- * R11-2：按钮本体样式已收敛到内部共享基件 `YdAiActionButton`（几何由 prop 传入：
- * 盒 32px / 图标 16px / 圆角 `--yd-ai-radius-sm`），反馈浮层收敛到 `YdAiFeedbackPanel`。
- * 此处只保留容器。
+ * R11-2：按钮本体样式已收敛到内部共享基件 `YdAiActionButton`。
+ * P1-1：几何改为尺寸令牌（盒 `--yd-ai-control`(32px) / 图标 `--yd-ai-icon`(16px)
+ * / 圆角 `--yd-ai-radius-sm`），与 `YdFeedbackButtons` 的 `large` 档完全一致。
+ * 反馈浮层收敛到 `YdAiFeedbackPanel`。此处只保留容器。
  */
 
 .yd-message-actions {

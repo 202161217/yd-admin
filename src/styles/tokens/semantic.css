@@ -79,6 +79,13 @@
   --yd-color-success-700: #389e0d;
   --yd-color-warning-700: #d48806;
   --yd-color-warning-800: #856404;
+  /* -800 档补齐（success / error）—— 这两档缺失导致「muted 底 + 深字」的
+     tag 写法在浅色下取不到足够深的字色：
+       success 只能退到 -700(#389e0d) → 对 -50 底仅 3.31:1（不达 AA 4.5）
+       error   的 -700(#cf1322) 尚可 5.09，但补齐后与其语义色阶对齐。
+     取值 = 与既有 -700/-800 同族（Tailwind 语义色系）的更深一档。 */
+  --yd-color-success-800: #166534;
+  --yd-color-error-800: #991b1b;
 
   /* 历史命名别名（组件曾按这些名字引用、但从未在 token 层定义，
      导致 CSS 静默回退到各自的浅色 fallback —— 暗色主题下恒为浅色）。

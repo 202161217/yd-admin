@@ -67,13 +67,12 @@
 }
 
 .yd-chat-bubble--user .yd-chat-bubble__bubble {
-  background: linear-gradient(
-    135deg,
-    var(--yd-chat-user-bubble-start, #6366f1),
-    var(--yd-chat-user-bubble-end, #8b5cf6)
-  );
-  border: 1px solid transparent;
-  color: #fff;
+  /* v0.6.0：浅蓝底 + 深蓝字（浅色 8.01:1 / 暗色 10.50:1）。
+     演进：品牌渐变（暗色白字仅 2.72）→ 实心 #2563eb（5.17 但视觉过重）
+     → 浅底深字。文字色走 --yd-chat-user-bubble-fg，不再用 on-accent。 */
+  background: var(--yd-chat-user-bubble-bg, #eff6ff);
+  border: 1px solid var(--yd-chat-user-bubble-border, #bfdbfe);
+  color: var(--yd-chat-user-bubble-fg, #1e40af);
 }
 
 .yd-chat-bubble--system .yd-chat-bubble__bubble {
@@ -113,13 +112,10 @@
 }
 
 .yd-chat-bubble--compact.yd-chat-bubble--user .yd-chat-bubble__bubble {
-  background: linear-gradient(
-    135deg,
-    var(--yd-chat-user-bubble-start, #6366f1),
-    var(--yd-chat-user-bubble-end, #8b5cf6)
-  );
-  border-color: transparent;
-  color: #fff;
+  /* v0.6.0：与上方「非 compact」用户气泡共用同一组令牌（浅底深字） */
+  background: var(--yd-chat-user-bubble-bg, #eff6ff);
+  border-color: var(--yd-chat-user-bubble-border, #bfdbfe);
+  color: var(--yd-chat-user-bubble-fg, #1e40af);
 }
 
 /* compact 下 system 走助手气泡视觉（与原 chat-page 一致：无 system 专属样式，
@@ -208,13 +204,21 @@
   text-decoration: underline;
 }
 
-/* 用户气泡内的行内代码底色（原 chat-page 用户态覆盖） */
+/* 用户气泡内的行内代码底色。
+   v0.6.0：气泡底已从「深蓝实心」改为「浅蓝」—— 原中性灰底在浅蓝上会显脏，
+   改用同色系更浅一档的 blue-100 保持色相连续。 */
 .yd-chat-bubble--compact.yd-chat-bubble--user .yd-markdown__content code {
-  background: var(--yd-color-neutral-200);
+  background: color-mix(in srgb, var(--yd-chat-user-bubble-fg, #1e40af) 12%, transparent);
+}
+
+/* 用户气泡内的围栏代码块：底色不走中性黑，改走主题感知的代码块令牌，
+   与 AI 消息内代码块观感统一。 */
+.yd-chat-bubble--compact.yd-chat-bubble--user .yd-markdown__content pre {
+  background: var(--yd-ai-code-bg, #f3f6f8);
 }
 
 .yd-chat-bubble--compact.yd-chat-bubble--user .yd-markdown__content pre code {
-  color: var(--yd-color-neutral-300);
+  color: var(--yd-ai-code-fg, #374151);
 }
 
 .yd-chat-bubble__time {

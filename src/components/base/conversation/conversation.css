@@ -13,7 +13,9 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  background-color: var(--yd-color-bg-primary);
+  /* v0.6.0：原写 `--yd-color-bg-primary`（历史上误指 blue-500 → 蓝色实心浮钮）。
+     改用**显式**的悬浮表面令牌，语义清晰且随主题切换。 */
+  background-color: var(--yd-ai-surface-elevated, var(--yd-color-bg-elevated, #ffffff));
   border: 1px solid var(--yd-color-border);
   border-radius: 50%;
   cursor: pointer;
@@ -23,7 +25,7 @@
 }
 
 .yd-conversation__scroll-btn:hover {
-  background-color: var(--yd-color-bg-secondary);
+  background-color: var(--yd-color-bg-overlay);
   transform: scale(1.05);
 }
 

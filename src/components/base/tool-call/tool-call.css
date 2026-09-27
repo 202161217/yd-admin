@@ -49,8 +49,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: var(--yd-ai-icon-lg);
+  height: var(--yd-ai-icon-lg);
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -208,31 +208,44 @@
   align-items: center;
   gap: var(--yd-spacing-xs);
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
-  border: 1px solid var(--yd-color-border);
+  border: 1px solid transparent;
   border-radius: var(--yd-radius-base);
-  background-color: var(--yd-color-bg-primary);
   font-size: var(--yd-font-size-xs);
   font-weight: 500;
   cursor: pointer;
   transition: all var(--yd-motion-duration-fast);
 }
 
+/* ⚠️ 原实现底色写的是 `var(--yd-color-bg-primary)` —— 这个令牌名有歧义：
+   它**不是**「背景主色」，而是 `legacy.css` 里指向 `--yd-color-primary-500`
+   （#3b82f6 纯蓝）的**兼容别名**。于是「批准」按钮变成了**蓝色实心 + 绿字**、
+   「拒绝」是**蓝色实心 + 红字** —— 蓝底压绿/红字既看不出语义，对比度也不达标。
+   这正是用户反馈的「深蓝色背景很奇怪」。
+   正解（与 tool-ui 状态胶囊同一模式）：**muted 语义底 + 深/浅语义字**，
+   随主题自动切换、无需 dark 覆盖。 */
 .yd-tool-call__approval-btn--approve {
-  color: var(--yd-color-success);
+  color: var(--yd-tool-status-success-fg);
+  background: var(--yd-tool-status-success-bg);
   border-color: var(--yd-color-success-alpha-30);
 }
 
 .yd-tool-call__approval-btn--approve:hover {
-  background-color: var(--yd-color-success-alpha-10);
+  border-color: var(--yd-color-success);
 }
 
 .yd-tool-call__approval-btn--reject {
-  color: var(--yd-color-error);
+  color: var(--yd-tool-status-error-fg);
+  background: var(--yd-tool-status-error-bg);
   border-color: var(--yd-color-error-alpha-30);
 }
 
 .yd-tool-call__approval-btn--reject:hover {
-  background-color: var(--yd-color-error-alpha-10);
+  border-color: var(--yd-color-error);
+}
+
+.yd-tool-call__approval-btn:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
 }
 
 .yd-tool-call__duration {

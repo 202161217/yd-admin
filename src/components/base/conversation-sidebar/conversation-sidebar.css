@@ -90,8 +90,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--yd-ai-control-sm);
+  height: var(--yd-ai-control-sm);
   margin-right: var(--yd-spacing-xs);
   border: none;
   border-radius: var(--yd-ai-radius-sm);

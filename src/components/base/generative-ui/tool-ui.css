@@ -29,24 +29,33 @@
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  color: #fff;
-  background: var(--yd-color-text-disabled, #94a3b8);
+  /* P2-5（a11y 修复）：原为「饱和实心底 + 白字」，白字对比度仅 1.74~3.76，
+     低于 WCAG AA 正文 4.5（success 最差 1.74）。压深底色到 -600 也救不回
+     （success 3.30 / warning 3.19），故改为 muted 底 + 深/浅字的 tag 模式：
+     浅色 4.79~9.37:1、暗色 5.70~6.69:1，全部达标。
+     令牌天然主题感知（dark 侧 -50 自动变半透明、-700 自动变浅色）。 */
+  color: var(--yd-tool-status-neutral-fg);
+  background: var(--yd-tool-status-neutral-bg);
 }
 
 .yd-tool-ui__status.is-success {
-  background: var(--yd-color-success, #22c55e);
+  color: var(--yd-tool-status-success-fg);
+  background: var(--yd-tool-status-success-bg);
 }
 
 .yd-tool-ui__status.is-error {
-  background: var(--yd-color-error, #ef4444);
+  color: var(--yd-tool-status-error-fg);
+  background: var(--yd-tool-status-error-bg);
 }
 
 .yd-tool-ui__status.is-running {
-  background: var(--yd-color-primary, #6366f1);
+  color: var(--yd-tool-status-running-fg);
+  background: var(--yd-tool-status-running-bg);
 }
 
 .yd-tool-ui__status.is-approval {
-  background: var(--yd-color-warning, #f59e0b);
+  color: var(--yd-tool-status-approval-fg);
+  background: var(--yd-tool-status-approval-bg);
 }
 
 .yd-tool-ui__body {

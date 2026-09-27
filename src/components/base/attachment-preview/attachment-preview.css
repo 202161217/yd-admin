@@ -9,7 +9,9 @@
   align-items: center;
   gap: 6px;
   padding: 4px var(--yd-spacing-md) 4px 6px;
-  background-color: var(--yd-color-bg-primary);
+  /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色胶囊）。
+     改用显式表面令牌。 */
+  background-color: var(--yd-color-bg-elevated, #ffffff);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-ai-radius-lg);
   font-size: var(--yd-font-size-sm);
@@ -39,23 +41,35 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 18px;
+  height: 18px;
   padding: 0;
   background: none;
   border: none;
+  border-radius: 50%;
   cursor: pointer;
-  color: inherit;
-  opacity: 0.6;
-  transition: opacity var(--yd-motion-duration-fast);
+  /* ⚠️ 原为 `color: inherit` + `opacity: 0.6`。
+     chip 胶囊在深色主题下文字是浅色，图标尚可见；但在浅色主题里，
+     若胶囊位于被着色的容器内、或默认文字色本就偏浅，`inherit` 会让图标
+     与**按钮自己的底色**同色 —— 用户反馈的「全是蓝色，看不出图标」正是如此
+     （底色曾是误指的 blue-500，图标又继承蓝字）。
+     改为**显式的中性字色**：无论落在什么底色上都有确定的对比度；
+     hover 时才切到错误红，语义（删除=危险）在交互时点明，默认态保持克制。 */
+  color: var(--yd-color-text-tertiary);
+  transition:
+    color var(--yd-motion-duration-fast),
+    background-color var(--yd-motion-duration-fast);
 }
 
 .yd-attachment-preview__chip-remove:hover {
-  opacity: 1;
+  color: var(--yd-color-error);
+  background-color: var(--yd-color-error-alpha-10);
 }
 
 .yd-attachment-preview__chip-remove:focus-visible {
   outline: 2px solid var(--yd-color-primary);
   outline-offset: 2px;
-  opacity: 1;
+  color: var(--yd-color-error);
 }
 
 .yd-attachment-preview__image-wrapper {
@@ -140,7 +154,8 @@
   width: 20px;
   height: 20px;
   border: none;
-  background-color: var(--yd-color-bg-primary);
+  /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色圆钮）。 */
+  background-color: var(--yd-color-bg-elevated, #ffffff);
   color: var(--yd-color-text-secondary);
   border-radius: 50%;
   cursor: pointer;

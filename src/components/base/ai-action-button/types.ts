@@ -14,10 +14,14 @@ export interface AiActionButtonProps {
   label: string;
   /** 是否处于激活态（选中高亮） */
   active?: boolean;
-  /** 按钮盒边长（px），默认 28 */
-  boxSize?: number;
-  /** 图标边长（px），默认 14 */
-  iconSize?: number;
+  /**
+   * 按钮盒边长：**CSS 长度值**（默认 `var(--yd-ai-control-sm)` = 28px）。
+   * 传 token 而非 px 数字，与 `radius` 一致——否则尺寸只能钉死在 JS 里，
+   * 主题 / 密度切换时改不动（详见 `radius` 的注释）。
+   */
+  boxSize?: string;
+  /** 图标边长：CSS 长度值（默认 `var(--yd-ai-icon-sm)` = 14px） */
+  iconSize?: string;
   /**
    * 圆角 CSS 值，默认 `var(--yd-radius-base)`。
    * 传 CSS 值而非 token 名，便于调用方复用自身设计令牌（如 `var(--yd-ai-radius-sm)`）。

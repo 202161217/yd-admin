@@ -25,8 +25,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   border: none;
   background: transparent;
   border-radius: var(--yd-radius-base);
@@ -89,8 +89,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-avatar-lg);
+  height: var(--yd-ai-avatar-lg);
   border-radius: 50%;
   background: var(--yd-color-neutral-200);
   color: var(--yd-color-neutral-600);
@@ -132,8 +132,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   border: none;
   background: transparent;
   border-radius: var(--yd-radius-base);
@@ -249,19 +249,22 @@
 .yd-chat-page__toolbar-right {
   display: flex;
   align-items: center;
-  gap: var(--yd-spacing-xs);
+  gap: 2px;
 }
 
+/* v0.6.0：工具行按钮由 32px 收到 28px、内边距收紧 —— 原 32px 高 + sm 间距在
+   输入器底部显得块头偏大（用户反馈"组件都比较大"），且与 36px 的发送钮比例失调。
+   28px 落在 --yd-ai-control-sm 档，与库内其它小控件一致。 */
 .yd-chat-page__toolbar-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 var(--yd-spacing-sm);
+  height: 28px;
+  padding: 0 var(--yd-spacing-xs);
   border: 1px solid transparent;
   background: transparent;
   border-radius: var(--yd-ai-radius-sm);
-  font-size: var(--yd-font-size-sm);
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-color-neutral-500);
   cursor: pointer;
   transition: all var(--yd-transition-fast);
@@ -293,7 +296,7 @@
 /* ===== 双栏工作区（对标 Qoder / Trae / Cursor） ===== */
 .yd-chat-page--workspace .yd-chat-page__main {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(360px, 42%);
+  grid-template-columns: auto minmax(0, 1fr) var(--yd-chat-workspace-width);
 }
 
 .yd-chat-page--workspace .yd-chat-page__content {
@@ -326,14 +329,16 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
-  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  /* P2-0：原为玻璃拟态（rgba 半透明底 + backdrop-filter blur）。
+     README v0.2.1 已宣称「去除玻璃拟态」，但三处从未落地 —— 这是执行缺口。
+     改用**不透明**表面令牌：可测（happy-dom 不算 backdrop-filter）、
+     无合成层开销（长消息流滚动的主场景），且明暗由令牌自动接管。 */
+  background: var(--yd-ai-surface-elevated);
+  border: 1px solid var(--yd-ai-border);
   border-radius: 999px;
   box-shadow:
-    var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14)),
+    var(--yd-ai-glow),
     0 8px 30px rgba(15, 23, 42, 0.12);
-  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
   animation: yd-chat-toolbar-in var(--yd-motion-duration-standard) ease;
 }
 
@@ -407,8 +412,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   border: none;
   background: transparent;
   border-radius: var(--yd-radius-sm);
@@ -430,12 +435,11 @@
   gap: 12px;
   padding: 8px 12px;
   margin-bottom: 8px;
-  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  /* P2-0：同选区工具条，去玻璃拟态改不透明表面 */
+  border: 1px solid var(--yd-ai-border);
   border-radius: var(--yd-radius-md);
-  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
-  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
-  box-shadow: var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14));
+  background: var(--yd-ai-surface-elevated);
+  box-shadow: var(--yd-ai-glow);
 }
 
 .yd-chat-page__select-all {
@@ -468,8 +472,9 @@
 }
 
 .yd-chat-page__message.is-selected {
-  border-radius: var(--yd-radius-md);
-  background: rgba(99, 102, 241, 0.08);
+  border-radius: var(--yd-ai-radius);
+  /* 走 AI 令牌（随主题切换），替代原先裸写的 rgba(99,102,241,.08) */
+  background: var(--yd-ai-accent-soft);
 }
 
 /* ===== 内联编辑（I3） ===== */
@@ -506,44 +511,27 @@
   margin-top: var(--yd-spacing-xs);
 }
 
-.yd-chat-page__edit-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-top: 4px;
-  border: none;
-  background: transparent;
-  border-radius: var(--yd-radius-sm);
-  color: var(--yd-color-neutral-400);
-  cursor: pointer;
-  transition: all var(--yd-transition-fast);
-}
-
-.yd-chat-page__edit-trigger:hover {
-  background: var(--yd-color-neutral-100);
-  color: var(--yd-color-neutral-800);
-}
-
-/* ===== R15 用户消息的版本切换器 =====
-   与 __edit-trigger 同几何（26px 盒 / 同样圆角与悬停态），
-   保证「有版本的」和「没版本的」用户消息操作区视觉一致。 */
+/* ===== 用户消息操作区：内联编辑触发（I3）+ 版本切换（R15）=====
+   两者几何完全相同（28px 盒 / 同圆角 / 同悬停态），故合并为一条共享规则，
+   避免「同几何写两遍 → 改一个漏一个」的漂移。
+   尺寸走 --yd-ai-control-sm 令牌（原硬编码 26px 不在 AI 尺寸阶梯上）。 */
+.yd-chat-page__edit-trigger,
 .yd-chat-page__version-nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-top: 4px;
+  width: var(--yd-ai-control-sm);
+  height: var(--yd-ai-control-sm);
+  margin-top: var(--yd-spacing-xs);
   border: none;
   background: transparent;
-  border-radius: var(--yd-radius-sm);
+  border-radius: var(--yd-ai-radius-sm);
   color: var(--yd-color-neutral-400);
   cursor: pointer;
   transition: all var(--yd-transition-fast);
 }
 
+.yd-chat-page__edit-trigger:hover,
 .yd-chat-page__version-nav:hover:not(:disabled) {
   background: var(--yd-color-neutral-100);
   color: var(--yd-color-neutral-800);
@@ -572,21 +560,20 @@
   right: 20px;
   bottom: 20px;
   z-index: 20;
-  width: 40px;
-  height: 40px;
+  width: var(--yd-ai-control-lg);
+  height: var(--yd-ai-control-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--yd-ai-glass-border, rgba(255, 255, 255, 0.55));
+  /* P2-0：同选区工具条，去玻璃拟态改不透明表面 */
+  border: 1px solid var(--yd-ai-border);
   border-radius: 50%;
-  background: var(--yd-ai-glass-bg, rgba(255, 255, 255, 0.72));
+  background: var(--yd-ai-surface-elevated);
   color: var(--yd-color-primary, #2563eb);
   cursor: pointer;
   box-shadow:
-    var(--yd-ai-glow, 0 4px 20px rgba(37, 99, 235, 0.14)),
+    var(--yd-ai-glow),
     0 8px 24px rgba(15, 23, 42, 0.12);
-  backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--yd-ai-glass-blur, 16px));
   transition:
     transform var(--yd-transition-fast),
     opacity var(--yd-transition-base);

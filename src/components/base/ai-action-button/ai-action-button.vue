@@ -34,8 +34,8 @@ defineOptions({
 
 const props = withDefaults(defineProps<AiActionButtonProps>(), {
   active: false,
-  boxSize: 28,
-  iconSize: 14,
+  boxSize: "var(--yd-ai-control-sm)",
+  iconSize: "var(--yd-ai-icon-sm)",
   radius: undefined,
   pressed: undefined,
   controls: undefined,
@@ -53,7 +53,7 @@ const classes = computed(() =>
 
 const style = computed<Record<string, string>>(() => {
   const vars: Record<string, string> = {
-    "--yd-ai-action-button-size": `${props.boxSize}px`,
+    "--yd-ai-action-button-size": props.boxSize,
   };
   if (props.radius) vars["--yd-ai-action-button-radius"] = props.radius;
   return vars;

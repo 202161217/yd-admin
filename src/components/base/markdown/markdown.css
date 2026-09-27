@@ -852,19 +852,28 @@
   }
 }
 
-/* mermaid 围栏接管（R8）：占位代码块 → 消毒 SVG 替换 */
+/* mermaid 围栏接管（R8）：占位代码块 → 消毒 SVG 替换。
+   v0.6.0：补容器表面（底色 + 描边 + 内边距），与 YdMermaid 观感统一。 */
 .yd-md-mermaid__svg {
   overflow-x: auto;
-  padding: 8px 0;
+  padding: var(--yd-spacing-base, 16px);
   text-align: center;
+  background: var(--yd-ai-code-block-bg, var(--yd-color-bg-overlay, #f6f8fa));
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg, 12px);
+  margin: var(--yd-spacing-sm) 0;
 }
 
 .yd-md-mermaid__svg svg {
   max-width: 100%;
+  height: auto;
 }
 
 /* R7d shiki 双主题产物：token 携带 --shiki-light/--shiki-dark 变量对，
-   主题切换只由容器 data-theme 驱动 CSS，水合结果与主题无关 */
+   主题切换只由容器 data-theme 驱动 CSS，水合结果与主题无关。
+   ⚠️ 同 streaming-markdown：底色不能用 `--shiki-*-bg`（编辑器整块底色），
+   否则会盖掉外层代码块容器的 `--yd-ai-code-block-bg`，暗色下出现整块深色。
+   这里背景透明，Shiki 只贡献 token 字色。 */
 .yd-markdown .yd-shiki {
   overflow-x: auto;
 }
@@ -873,8 +882,8 @@
   margin: 0;
   padding: var(--yd-spacing-base);
   overflow-x: visible;
+  background: transparent;
   color: var(--shiki-light);
-  background-color: var(--shiki-light-bg);
 }
 
 .yd-markdown .yd-shiki pre code span {
@@ -882,8 +891,8 @@
 }
 
 .yd-markdown[data-theme="dark"] .yd-shiki pre {
+  background: transparent;
   color: var(--shiki-dark);
-  background-color: var(--shiki-dark-bg);
 }
 
 .yd-markdown[data-theme="dark"] .yd-shiki pre code span {

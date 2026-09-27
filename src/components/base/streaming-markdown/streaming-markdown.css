@@ -143,20 +143,28 @@
   }
 }
 
-/* Dark mode 增强：暗色下代码块/头部背景加深，与内容区形成对比 */
+/* Dark mode 增强：暗色下代码块/头部背景加深，与内容区形成对比。
+   底色走 --yd-ai-code-block-* 令牌（ai.css 中已给 dark 覆盖），
+   ⚠️ 不要退回 GitHub 裸色（#0d1117 / #161b22）—— 那样会脱离主题变量，
+   且与同族的 YdCodeBlock（--yd-code-*）配色脱节。 */
 .yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content pre code,
 .yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .hljs-pre {
-  background: #0d1117;
-  border-color: #30363d;
+  background: var(--yd-ai-code-block-bg);
+  border-color: var(--yd-ai-code-border);
 }
 
 .yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .hljs-header {
-  background: #161b22;
-  border-color: #30363d;
+  background: var(--yd-ai-code-block-header-bg);
+  border-color: var(--yd-ai-code-border);
 }
 
 /* R7d shiki 双主题产物：token 携带 --shiki-light/--shiki-dark 变量对，
-   主题切换只由容器 data-theme 驱动 CSS，水合结果与主题无关 */
+   主题切换只由容器 data-theme 驱动 CSS，水合结果与主题无关。
+   ⚠️ 底色**不能用 `--shiki-*-bg`**：那是 Shiki 输出的「编辑器整块底色」
+   （github-light = #fff，github-dark = #24292e），叠在代码块容器自身的
+   `--yd-ai-code-block-bg` 上会盖掉容器底色 —— 暗色下就是一整块 #24292e
+   「亮一大片」。正解 = 底色交给外层 `.hljs-pre` 的容器令牌，
+   这里 `background: transparent` 让 Shiki 只贡献**字色**（token 配色）。 */
 .yd-streaming-markdown__content .yd-shiki {
   overflow-x: auto;
 }
@@ -165,8 +173,8 @@
   margin: 0;
   padding: 1em;
   overflow-x: visible;
+  background: transparent;
   color: var(--shiki-light);
-  background-color: var(--shiki-light-bg);
 }
 
 .yd-streaming-markdown__content .yd-shiki pre code span {
@@ -176,7 +184,6 @@
 .yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .yd-shiki pre {
   background: transparent;
   color: var(--shiki-dark);
-  background-color: var(--shiki-dark-bg);
 }
 
 .yd-streaming-markdown[data-theme="dark"] .yd-streaming-markdown__content .yd-shiki pre code span {

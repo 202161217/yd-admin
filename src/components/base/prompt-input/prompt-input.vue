@@ -53,23 +53,10 @@
       </button>
     </div>
 
-    <!-- Input container：上行文本域 + 下行操作栏（工具 + 发送） -->
+    <!-- Input container：上行文本域（全宽）+ 下行操作栏（所有按钮统一排在最底一行） -->
     <div :class="ns.e('container')">
+      <!-- 文本域独占上方全宽 —— 附件等按钮不再侵入输入区 -->
       <div :class="ns.e('main')">
-        <!-- Attachments button -->
-        <button
-          v-if="allowAttachments"
-          type="button"
-          :class="ns.e('action')"
-          :disabled="disabled"
-          :aria-label="t('promptInput.attachFile')"
-          :title="t('promptInput.attachFile')"
-          @click="triggerFileInput"
-        >
-          <YdIcon name="paperclip" :size="16" />
-        </button>
-
-        <!-- Textarea -->
         <textarea
           ref="textareaRef"
           v-model="inputValue"
@@ -95,9 +82,24 @@
         </div>
       </div>
 
-      <!-- 底部操作栏：左侧工具行（模型/权限/用量） + 右侧发送/停止 -->
+      <!-- 底部操作栏：左侧 = 工具行（附件 + 业务插槽） + 右侧发送/停止。
+           v0.6.1：附件按钮从输入区移到这里，与工具栏同级、同尺寸 —— 原先它跨在大文本行上，
+           导致"上半区一个大按钮 / 下半区一堆小按钮"的重心失衡。 -->
       <div :class="ns.e('actions')">
-        <div v-if="hasToolbar" :class="ns.e('toolbar')">
+        <div :class="ns.e('toolbar')">
+          <!-- Attachments button -->
+          <button
+            v-if="allowAttachments"
+            type="button"
+            :class="ns.e('action')"
+            :disabled="disabled"
+            :aria-label="t('promptInput.attachFile')"
+            :title="t('promptInput.attachFile')"
+            @click="triggerFileInput"
+          >
+            <YdIcon name="paperclip" :size="14" />
+          </button>
+
           <slot name="toolbar" />
         </div>
 
@@ -125,7 +127,7 @@
             :title="t('promptInput.submit')"
             @click="handleSubmit"
           >
-            <YdIcon name="send" :size="18" color="white" />
+            <YdIcon name="send" :size="16" color="white" />
           </button>
         </div>
       </div>
@@ -145,7 +147,7 @@
 
 <script setup lang="ts">
 import "./prompt-input.css";
-import { ref, computed, useSlots, watch, nextTick, inject } from "vue";
+import { ref, computed, watch, nextTick, inject } from "vue";
 import { cn } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -244,8 +246,6 @@ const commandsDismissed = ref(false);
 let dragDepth = 0;
 
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
-const slots = useSlots();
-const hasToolbar = computed(() => Boolean(slots.toolbar));
 
 const classes = computed(() =>
   cn(

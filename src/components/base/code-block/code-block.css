@@ -59,23 +59,30 @@
   display: flex;
 }
 
+/* 行号列：**定宽**是居中显示的前提。
+   原实现只有 `padding-right: 12px` 而无宽度 —— 列宽被行号内容（1~2 位数字）
+   撑成最小宽并贴合左边界，`text-align: right` 只能在那个极窄盒内右对齐，
+   于是数字看起来「贴在组件左边缘」。
+   定宽 = 最大位数（4 位，含 9999 行）的等宽字宽 + 左右各 8px 呼吸 = 44px；
+   `text-align: center` 让 1 位与 4 位数字都以列中心为轴，位数变化不顶动布局。 */
 .yd-code-block__lines {
   display: flex;
   flex-direction: column;
+  width: 44px;
   padding: 12px 0;
-  padding-right: 12px;
   border-right: 1px solid var(--yd-code-border);
   user-select: none;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .yd-code-block__line-number {
   display: block;
-  text-align: right;
-  padding-right: 12px;
+  text-align: center;
   font-family: "SF Mono", "Fira Code", "Consolas", monospace;
   font-size: var(--yd-font-size-xs);
   line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   color: var(--yd-code-muted);
 }
 

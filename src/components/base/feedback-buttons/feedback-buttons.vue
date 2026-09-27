@@ -139,25 +139,28 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 const feedbackPanelId = `yd-fb-panel-${Math.random().toString(36).slice(2)}`;
 
 /**
- * 档位 → 几何（R11-2）
+ * 档位 → 几何（R11-2 / P1-1）
  *
  * 收敛到 `YdAiActionButton` 前，这些尺寸由 `.yd-feedback-buttons--{size}` 的
  * CSS 规则给出，其中图标尺寸写的是 `svg { width/height }`（覆盖 icon.css 的
  * `100%`），故各档图标实际为 12/14/14/16。此处直接换算为 `iconSize`，
  * 渲染结果与改前逐像素一致。
+ *
+ * P1-1：取值从 px 数字改为**尺寸令牌**，与 `--yd-ai-control-*` /
+ * `--yd-ai-icon-*` 阶梯对齐（原 light 档 26px / 28px 均非 4px 基数）。
+ * ⚠️ 令牌是主题无关项，四档在 `mini` 上一度收敛——但 min 语义必须保留
+ * 「比 small 更小」，故 mini 用 `--yd-ai-avatar-sm`(24) 而非 control-sm(28)。
  */
-const SIZE_GEOMETRY: Record<ComponentSize, { box: number; icon: number }> = {
-  mini: { box: 24, icon: 12 },
-  small: { box: 26, icon: 14 },
-  medium: { box: 28, icon: 14 },
-  large: { box: 32, icon: 16 },
+const SIZE_GEOMETRY: Record<ComponentSize, { box: string; icon: string }> = {
+  mini: { box: "var(--yd-ai-avatar-sm)", icon: "14px" },
+  small: { box: "var(--yd-ai-control-sm)", icon: "var(--yd-ai-icon-sm)" },
+  medium: { box: "var(--yd-ai-control-sm)", icon: "var(--yd-ai-icon-sm)" },
+  large: { box: "var(--yd-ai-control)", icon: "var(--yd-ai-icon)" },
 };
 
 const geometry = computed(() => SIZE_GEOMETRY[resolvedSize.value]);
 
-const classes = computed(() =>
-  cn("yd-feedback-buttons", `yd-feedback-buttons--${resolvedSize.value}`),
-);
+const classes = computed(() => cn("yd-feedback-buttons", `yd-feedback-buttons--${resolvedSize.value}`));
 
 // 「已复制」反馈态与复制逻辑由共享组合式承担（R11-2）
 const { copied, copy } = useCopyAction({

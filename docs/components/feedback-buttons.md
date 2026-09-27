@@ -79,9 +79,12 @@ function onLike(value) {
 本组件的按钮与反馈浮层由两个**库内部共享基件**渲染，二者不对外导出：
 
 - `YdAiActionButton` —— 图标按钮（模板 + hover/active/focus/disabled 样式 + 几何参数）。
-  盒尺寸 / 图标尺寸 / 圆角由 prop 传入，因此本组件与 `YdMessageActions` 虽然视觉不同
-  （24–32px 盒、12–16px 图标、`--yd-radius-base` 圆角 vs 32px 盒、16px 图标、`--yd-ai-radius-sm` 圆角），
-  却共用同一份实现。`aria-pressed` 为「不传即不输出」语义：复制 / 重新生成这类一次性动作
+  盒尺寸 / 图标尺寸 / 圆角由 prop 传入，且取值是**尺寸令牌**而非 px 数字
+  （`--yd-ai-control-*` / `--yd-ai-icon-*` / `--yd-ai-radius-sm`），主题与密度切换时有得改。
+  本组件按 `size` 档位取几何（mini/small/medium/large → 见 `SIZE_GEOMETRY`），
+  其中 `large` 档与 `YdMessageActions` 的几何**完全一致**（32px 盒 / 16px 图标 /
+  `--yd-ai-radius-sm` 圆角）——两处不再各写一份数值、靠注释互相提醒。
+  `aria-pressed` 为「不传即不输出」语义：复制 / 重新生成这类一次性动作
   按钮不会被渲染成切换按钮。
 - `YdAiFeedbackPanel` —— 反馈浮层（textarea + 提交），受控 `open`。
 

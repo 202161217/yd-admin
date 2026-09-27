@@ -30,10 +30,23 @@
   animation: yd-mermaid-shimmer var(--yd-duration-pulse) infinite;
 }
 
+/* SVG 容器：给图一个明确的**卡片表面**。
+   v0.6.0：原实现只有 `overflow: auto` —— mermaid 的 SVG 没有自带背景，
+   落在消息流里就是「漂在页面上的线框」，暗色下尤其零碎。
+   现在补：容器底色（跟随主题）+ 细描边 + 内边距 + 居中，图成为一个整体块。 */
 .yd-mermaid__svg {
   display: flex;
   justify-content: center;
+  padding: var(--yd-spacing-base, 16px);
+  background: var(--yd-ai-code-block-bg, var(--yd-color-bg-overlay, #f6f8fa));
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg, 12px);
   overflow: auto;
+}
+
+.yd-mermaid__svg svg {
+  max-width: 100%;
+  height: auto;
 }
 
 .yd-mermaid__error-msg {

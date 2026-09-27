@@ -10,7 +10,9 @@
   left: 0;
   margin-top: var(--yd-spacing-sm);
   padding: var(--yd-spacing-base);
-  background-color: var(--yd-color-bg-primary);
+  /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色浮层）。
+     改用显式悬浮表面令牌。 */
+  background-color: var(--yd-ai-surface-elevated, var(--yd-color-bg-elevated, #ffffff));
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg);
   box-shadow: var(--yd-shadow-lg);

@@ -107,6 +107,7 @@ function onFeedback(text) {
 
 按钮与反馈浮层由库内部共享基件 `YdAiActionButton`（图标按钮）与 `YdAiFeedbackPanel`
 （反馈浮层）渲染，与 `YdFeedbackButtons` 共用同一份实现；复制逻辑由组合式
-`useCopyAction` 承担。两个基件均不对外导出。本组件传入的几何为
-32px 盒 / 16px 图标 / `--yd-ai-radius-sm` 圆角，与 `YdFeedbackButtons` 的档位尺寸不同，
-但渲染结构完全一致。
+`useCopyAction` 承担。两个基件均不对外导出。本组件传入的几何为尺寸令牌
+`--yd-ai-control`(32px) 盒 / `--yd-ai-icon`(16px) 图标 / `--yd-ai-radius-sm` 圆角，
+与 `YdFeedbackButtons` 的 `large` 档**完全一致**（其余档位更小，随 `size` 收缩），
+渲染结构完全一致。

@@ -5,6 +5,81 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-09-27
+
+> 本轮主题：**`YdPromptInput` 布局重排 —— 所有按钮统一收敛到最底一行、整体尺寸再收一档**。
+> 起因是用户连续两轮反馈「提示词输入组件太丑」→「按钮能不能统一放最底部，尺寸默认也小一些」，
+> 是 v0.6.0 输入器重新设计的**收尾**（v0.6.0 解决了配色与容器质感，本轮解决结构与尺度）。
+
+### Changed
+- 🎨 **`YdPromptInput` 按钮全部收敛到底部一行**：附件按钮**从输入区移入底部工具行**，与业务插槽同级。
+  - **原结构的问题**：附件按钮挂在 `.main`（`align-items: flex-end` 的大文本行）里，形成「上半区一个大按钮 / 下半区一堆小按钮」的**重心失衡**；且它跨在输入区上，视觉上像是文本域的一部分。
+  - **新结构**：文本域**独占上方全宽**；底部一行 = `[附件] + 业务工具栏(插槽)` … `[发送/停止]`。附件按钮成为工具行的**第一个**控件，语义上也更准确（它与模型/权限选择器同属「给这次提问加料」的动作族）。
+  - 顺带清掉 `hasToolbar` 判空（工具行现在恒在——至少要放附件按钮），移除不再使用的 `useSlots`。
+  - **真机核验**：新增 `scripts/_verify-prompt-input.mjs`（CDP 读几何 + 计算样式），**10/10 通过**，断言含「附件按钮位于底部操作栏内」「不再位于输入区内」「与提交按钮同一水平带（中心差 0px）」「文本域独占输入区」等结构不变量。
+- 🎨 **输入器同区尺寸统一为一档**：原先同一底座混排三档 —— 附件按钮 `32px`(`--yd-ai-control`)、发送按钮 `36px`、业务工具按钮 `28px`（chat-page 工具栏），**这是「组件都偏大、不协调」的直接来源**。
+  - 附件按钮 `32px → 28px`（`--yd-ai-control-sm`），图标 `16 → 14px`，圆角 `radius-md(6)` → `ai-radius-sm(6)`，与 chat-page 工具栏**同一尺度**；
+  - 发送/停止圆钮 `36px → 32px`（`--yd-ai-control`）—— 主操作靠「实心主色 + 圆形」表达，不再靠比邻居大一圈；图标 `18 → 16px`；
+  - 文本域 `min-height: 52px → 44px`；底部操作栏 `min-height: 32px → var(--yd-ai-control-sm)`（给到 28px 基准，实际由 32px 主操作决定）；
+  - 操作栏左内边距用 `-2px` 抵消图标按钮自身的视觉内边距，使**附件图标左缘与文本域文字左缘对齐**。
+- 🎨 **附带的观感微调**：容器纵向 `gap` 与内边距统一为 `--yd-spacing-sm(4px)`、左内边距给到 `--yd-spacing-base(12px)`（与文本域首行对齐）；工具行与发送区之间 `gap` 给到 `--yd-spacing-md(8px)`。
+
+## [0.6.0] - 2026-09-27
+
+> 本轮主题：**「令牌名撒谎」与「Shiki/Mermaid 主题脱钩」两类静默缺陷的集中清算**，
+> 外加用户反馈的一批视觉协调问题。所有改动都有守卫或测试钉死。
+
+### Fixed
+
+- 🐛 **`--yd-color-bg-primary` 名字撒谎，导致 5 处组件渲染成蓝色实心块（本轮最高杠杆的修复）**：该令牌的 `bg` 后缀明确表示「背景/表面」，与同族的 `--yd-color-bg-secondary`(elevated 白) / `--yd-color-bg-tertiary`(overlay 灰) 同类；但 `legacy.css` 把它指向了 `--yd-color-primary-500`（**#3b82f6 纯蓝**）。于是 5 处「当成白色表面消费」的组件全部变成蓝块：
+  - `YdAttachmentPreview` 的 chip 胶囊与删除圆钮 → 用户反馈的**「附件删除按钮全是蓝色，看不出图标」**（图标 `color: inherit` 继承蓝字，压在蓝底上）。
+  - `YdToolCall` 的**审批按钮** → 用户反馈的**「审批按钮深蓝色背景很奇怪」**（蓝底 + 绿/红字，语义全无、对比度不达标）。
+  - `YdPromptInput` 命令菜单、`YdConversation` 回底浮钮、`YdAiFeedbackPanel` 浮层 → 蓝色面板/浮钮。
+  - **修法**：把 `--yd-color-bg-primary` 改指 `--yd-color-bg-elevated`（一次纠正全部 5 处），并把消费侧改为**显式**的表面令牌（`--yd-color-bg-elevated` / `--yd-ai-surface-elevated`）。
+  - **新增守卫**：`check-contrast.js` 增加「令牌语义」断言——以 `-bg-` 为语义片的令牌，解析结果对白底对比度必须 < 1.5（blue-500 = 3.68 必触发）。**已证伪**：改回 `primary-500` → 精确报 `3.68:1 —— 这是品牌色，不是表面色`。
+- 🐛 **Shiki 高亮「亮一大片」**：`streaming-markdown.css` / `markdown.css` 的 `.yd-shiki pre` 用了 `background-color: var(--shiki-*-bg)` —— 那是 Shiki **编辑器整块底色**（github-light `#fff`、github-dark `#24292e`），叠在代码块容器自身的 `--yd-ai-code-block-bg` 上会**盖掉容器底色**，暗色下就是一整块 `#24292e`。附带缺陷：暗色块里 `background: transparent` 被紧随的 `background-color: var(--shiki-dark-bg)` **覆盖**（死声明）。**修法**：背景统一 `transparent`，让 Shiki 只贡献 **token 字色**，底色交回外层容器令牌。
+- 🐛 **代码块行号贴左边界**：`.yd-code-block__lines` 只有 `padding-right` 而无**宽度**，被行号内容撑成最小宽并贴合左边缘；`text-align: right` 只能在那个极窄盒内右对齐。**修法**：行号列**定宽 44px**（容 4 位数字的等宽字宽 + 左右呼吸）+ `text-align: center` + `tabular-nums`，位数变化不顶动布局。
+- 🐛 **Mermaid 图表在暗色主题下显示异常**：`mermaid-render.ts` 恒用 `initialize({ theme: "default" })`（浅色）—— mermaid 的主题是**渲染期烘焙进 SVG 的硬编码颜色**，CSS **覆盖不到**，暗色页面里就会出现一块刺眼的浅色图。**修法**：① `renderMermaidSvg` / `renderMermaidSvgCached` 接受 theme 参数，按当前主题在 `default` / `dark` 间切换（`applyTheme` 全局下发）；② 缓存键**带上 theme**（否则切主题后命中旧主题的图，静默串色）；③ `YdMermaid` 与 `markdown.vue` 水合均解析当前主题态（显式 `data-theme=dark` / OS 暗色 / 浅色三态）后传入；④ `YdMermaid` 监听 `[data-theme]` 属性与系统暗色偏好的变化**重渲染**；⑤ 给 SVG 容器补**卡片表面**（底色 + 描边 + 内边距 + 居中），不再是漂在页面上的零碎线框。
+- 🐛 **隐藏的附件删除按钮可聚焦**：`YdAttachmentPreview` card 变体的 `.remove-btn` 默认 `opacity: 0`，仅靠父级 `:hover` 显形——键盘 Tab 会聚焦到「看不见」的按钮。补 `:focus-within` 与 `:focus-visible` 分支（既有 a11y 约定）。
+
+### Changed
+
+- 🎨 **用户气泡由「饱和实心底」再调为「浅底深字」**：v0.5.0 为修对比度把气泡压成实心 `#2563eb`（白字 5.17 ✅），但**深蓝实心块在浅色页面里过于抢眼**（用户反馈「深蓝色作为部分对话背景太突兀，浅蓝色更好」）。改 **`blue-50 #eff6ff` 底 + `blue-800 #1e40af` 字 = 8.01:1**（暗色侧 `rgba(37,99,235,0.18)` 底 + `#bfdbfe` 字 = 8.79:1），对比度富余且视觉重量轻。新增 `--yd-chat-user-bubble-fg` / `-border`；`--yd-chat-user-bubble-start/end` 保留为同值别名。守卫检查项的 `fg` 同步从 `--yd-ai-on-accent` 改为 `--yd-chat-user-bubble-fg`。
+- 🎨 **`YdPromptInput` 重新设计（对标 ChatGPT / Claude / Qoder 输入器）**：① 容器由**灰底**改**白卡**（灰底让人以为"还不可用"）+ 细描边 + 柔和投影；② 悬停与聚焦分态（常态极淡描边、聚焦才显主色 + 光晕），层级靠投影而非一根常驻醒目边框；③ **去掉上下行之间的硬分隔线**（改为自然留白分区，减少线条噪声）；④ 发送/停止圆钮由 40px 收到 **36px**、去掉 `transform: scale(1.05)` 悬停放大（会顶动相邻元素），改用加深底色表达悬停；⑤ 命令菜单与附件条底色收敛到显式表面令牌。新增 `--yd-prompt-input-*` 令牌组。
+- 🎨 **审批按钮配色重构**：由「蓝实心 + 语义字」改为 **muted 语义底 + 深/浅语义字**（复用 `--yd-tool-status-{success,error}-{bg,fg}`），与 `YdToolUi` 状态胶囊**同一模式**、天然主题感知。守卫新增 4 对检查（批准/拒绝 × 明暗），**已证伪**。
+- 🎨 **ChatPage 底部工具行尺寸收敛**：工具行按钮 32px → **28px**（`--yd-ai-control-sm` 档）、间距收紧、字号 `sm` → `xs`——原 32px 高 + 宽间距在输入器底部块头偏大，且与发送钮比例失调（用户反馈「图标和组件都比较大」）。
+
+### Added
+
+- ✨ **对比度守卫扩至 18 对 + 新增「令牌语义」断言**：见上文 Fixed 首条与 Changed。守卫现覆盖用户气泡（明暗）、审批按钮（明暗）、Copilot 悬浮球、工具状态胶囊（5 态 × 明暗）。守卫扫描器补读 `legacy.css`（否则兼容别名会被误报为"无法解析"）。
+
+## [0.5.0] - 2026-09-27
+
+### Added
+
+- ✨ **对比度守卫 `scripts/check-contrast.js`（已接入 `pnpm guard`，第 6 项）**：把「文字色 vs 背景色」的 WCAG 2.1 对比度检查提前到构建期，当前 **14 对全部 ≥ AA**。**为什么必须有这一层**：`tests/` 里此前**零对比度断言**（无 visual / snapshot 回归），而 `happy-dom` 不计算样式——把白字放到浅紫底上，**没有任何测试会变红**，这类 a11y 缺陷可以静默存活到生产。
+  - **设计原则：绝不恒真自证。** 反例（错误做法）是 `expect(contrast("#2563eb", "#fff")).toBeGreaterThan(4.5)`——实现与断言硬编码同一个值，改坏了也永远为真。本守卫改为：从**真实 CSS 令牌文件**正则解析出颜色 → 递归展开 `var()` 直到字面量 → 拿**解析结果**算对比度。令牌名是断言目标（实现必须提供），颜色值全部来自解析，故改坏令牌必失败。
+  - **支持渐变**（取**最亮**停靠点作为最坏情形）、**半透明底**（按 alpha 混到主题基色）、**`-50`/`-100` 等 muted 档**。
+  - **三个自身踩过的坑（都已修，记下来防重犯）**：① `:root:not([data-theme])` 字面含 `[data-theme]`，语义却是「**未**显式设主题 + 系统暗色」——是本仓库的**第三种主题态**；早先的判据 `/\[data-theme=["']?dark/` 不匹配它，暗色值**污染浅色基线**，把 success 的 4.79 **误算成 1.31**。② 半透明底未混基色 → 同样得出荒谬比值。③ 块切分需先剥 `/* */`，否则注释会被当成「选择器」。
+  - **证伪记录**（守卫必须能抓错，否则是空壳）：把 `--yd-tool-status-success-fg` 改回 `-500` → 捕获 2.18:1；把 `--yd-chat-user-bubble-bg` 改回 `#a78bfa` → 捕获 **2.72:1**（与 CDP 真机读到的值**完全吻合**，说明「令牌解析」与「真机计算样式」两条路径互相印证）；还原后 14/14 通过。
+- ✨ **`--yd-chat-workspace-width` 令牌（`--yd-chat-*` 布局尺寸层）**：`chat-page.css` 的三列栅格右列宽此前写死 `minmax(360px, 42%)`，下游想收紧/放宽只能改组件源码。提为令牌后成为**可覆盖的布局旋钮**，且**不新增 prop**（`workspaceWidth` 这类风格参数表违反「组件不内置风格参数表」的既有约定）。
+
+### Changed
+
+- 🎨 **用户消息气泡改为纯色 `#2563eb`（原为 `135deg` 品牌渐变）——这是 a11y 修复，不是观感取舍**：暗色下原渐变是 `#818cf8 → #a78bfa`（浅紫）配 `color: #ffffff`，WCAG 计算白字对比度仅 **2.72 ~ 2.98:1**，**连大字阈值 3.0 都不到**（浅色侧为 4.23 ~ 4.47，同样不达正文 4.5）。根因是**浅色浅底在暗色被提亮后无法承载白字**，与具体色值无关。改纯色后 **5.17:1** ✅。
+  - 取值 `blue600` 而非 `indigo600` 的理由：与 `--yd-ai-accent`（`#2563eb`）**完全同源**，一处改全族一致；`indigo600` 会引入第三组端点。`--yd-chat-user-bubble-start/end` **保留为同值别名**，外部覆盖点不动。
+  - 新增 `--yd-chat-user-bubble-bg`；`[data-theme="dark"]` 块**刻意与 `:root` 同值**（这是修复的结果而非漏改，源码注释已注明）。
+- 🎨 **`YdChatWelcome` 标题去掉渐变文字（`background-clip:text` 三件套）**：该写法在**不支持引擎上会渲染成整块渐变色块**（文字消失），而 `color: transparent` 让文字在任何降级路径下都不可见——是「优雅降级失败」的典型形态。且它同样绑定 `--yd-chat-user-bubble-*`，不一起改会出现「气泡已纯色、标题仍渐变」的**新的不同源**。改用普通前景色（继承 `--yd-color-neutral-900`）。
+- 🎨 **落实 README 早已宣称的「去除玻璃拟态」——4 处 `backdrop-filter` 浮层收敛**（`YdChatPage` 的选区工具条 / 批量操作栏 / 滚动浮钮 + `YdChatWelcome` 建议卡）：`--yd-ai-glass-bg/-border` → `--yd-ai-surface-elevated` + `--yd-ai-border`，删除 `backdrop-filter` / `-webkit-backdrop-filter`。三重理由：① README 已对外承诺（v0.2.1），兑现成本低于撤回；② `backdrop-filter` 让浮层落在**滚动热路径**上（每帧重新采样背景）；③ `happy-dom` 不计算 `backdrop-filter` → **无法被任何测试锁住**，属"不可验证的视觉资产"。死令牌 `--yd-ai-glass-bg / -border / -blur` 随之删除（保留注释说明「有意移除」而非「漏定义」）。
+- 🎨 **`YdToolUi` 状态胶囊改为「muted 底 + 深/浅字」的 tag 模式（P2-5，同类 a11y 缺陷组）**：原为「饱和实心底 + 白字」，实测白字对比度 **1.74 ~ 4.83**，**5 个状态中 4 个不达标**（success `#4ade80` 最差 **1.74**、approval `#f59e0b` **2.15**、running 3.68、error 3.76）。压深底色到 `-600` 也救不回（success 3.30 / warning 3.19）→ 说明**问题在"亮色实心 + 白字"这个模式本身**。改为 `-50` 底 + `-800` 字（浅色 **5.30 ~ 13.34**）/ `-100` 半透明底 + `-700` 浅字（暗色 **5.70 ~ 8.40**），全部达标。
+  - 新增令牌组 `--yd-tool-status-{neutral,success,error,running,approval}-{bg,fg}`（置于 `component.css` 的 tag 语义色层）。**天然主题感知**——`themes.css` 的 dark 块已为 `-50`→半透明、`-700`/`-800`→浅色预备好，故**无需写 dark 覆盖**。
+  - 未复用既有 `--yd-tag-*-color`：那是 `-600` 档（success 仅 3.15，仍不达标）。
+- 🔧 **补齐 `--yd-color-success-800` / `--yd-color-error-800` 两个缺失档位**（`semantic.css`）：`success` 此前**没有** `-800`，muted 底 + 深字的写法只能退到 `-700`（`#389e0d`）→ 对 `-50` 底仅 **3.31:1** 不达标。同批补 `--yd-color-success-100`，并在 `themes.css` 的 **两套暗色作用域**（`[data-theme="dark"]` 与 `:root:not([data-theme])` OS 暗色镜像）同步补齐 `success-100` / `success-800` / `error-800` 的反转值（暗色下 `-800` 取同色族**浅**档，与既有 `warning-800: #fbbf24` 同一策略）。
+
+### Fixed
+
+- 🐛 **`--yd-tool-status-*` 等「muted 底 + 深字」组合在暗色下取不到值的问题（守卫发现）**：见上「补齐色阶」。这是**存量缺口**——`themes.css` 的暗色块早已重声明 `success-700` / `error-700` 等，但 `success-800` 一类在浅色侧从未定义，暗色覆盖指向的是**不存在的基值**。
+
 ## [0.4.1] - 2026-09-27
 
 ### Added

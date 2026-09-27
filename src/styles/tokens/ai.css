@@ -61,6 +61,11 @@
   --yd-ai-text-muted: #6b7280;
   --yd-ai-text-subtle: #9ca3af;
   --yd-ai-text-inverse: #ffffff;
+  /* 品牌渐变 / 实心强调底上的前景色（文字、图标）。
+     ⚠️ 与 --yd-ai-text-inverse 不同：后者是「随主题翻转的反色」
+     （暗色下变 #111827），而品牌渐变底恒为深蓝紫，其上必须恒白。
+     故本令牌**主题无关**，勿在 dark 块重复定义。 */
+  --yd-ai-on-accent: #ffffff;
 
   /* ============================================================
    * AI 发光（glow / 阴影）
@@ -111,6 +116,15 @@
 
   /* ============================================================
    * AI 代码 / JSON 展示
+   * ------------------------------------------------------------
+   * 与基础层 `--yd-code-*`（component.css，深色代码块）不同，
+   * 这一组是**跟随主题的浅色系**代码块（用于 AI 消息正文内的行内代码
+   * 与引用块），故在 dark 块中给了对应加深值。
+   *
+   * `--yd-ai-code-block-bg` / `-header-bg` 专供「消息流内的代码块」：
+   * 此前 streaming-markdown 直接写 GitHub 暗色 #0d1117/#161b22，
+   * 导致它和同族的 YdCodeBlock（走 --yd-code-*）配色脱节，
+   * 且不受主题变量控制。收敛到这两个令牌后二者语义清晰且可主题化。
    * ============================================================ */
   --yd-ai-code-bg: #f3f6f8;
   --yd-ai-code-border: #e6edf0;
@@ -118,14 +132,47 @@
   --yd-ai-code-key: #2563eb;
   --yd-ai-code-string: #b45309;
   --yd-ai-code-number: #6366f1;
+  /* 消息流内代码块（streaming-markdown）的底色 / 头部底色 */
+  --yd-ai-code-block-bg: #f6f8fa;
+  --yd-ai-code-block-header-bg: #eef1f4;
 
   /* ============================================================
-   * AI 圆角 / 尺寸
+   * AI 圆角
+   * ------------------------------------------------------------
+   * ⚠️ 必须落在**基础层标尺**上（spacing.css 的 --yd-radius-*），
+   * 否则 AI 组件会比库内其它组件「圆一圈」而脱离体系。
+   * 原值 6/10/14 中，10 落在基础层 8 与 12 的间隙、14 无对应项，
+   * 故对齐为 6/8/12/16（xs/sm/base/lg）。
    * ============================================================ */
-  --yd-ai-radius-sm: 6px;
-  --yd-ai-radius: 10px;
-  --yd-ai-radius-lg: 14px;
+  --yd-ai-radius-xs: 6px; /* = --yd-radius-md，小控件（Tag / 徽标） */
+  --yd-ai-radius-sm: 6px; /* = --yd-radius-md，按钮 / 行内元素 */
+  --yd-ai-radius: 8px; /* = --yd-radius-lg，卡片 / 面板（原 10px 非标） */
+  --yd-ai-radius-lg: 12px; /* = --yd-radius-xl，大容器 / 输入框（原 14px 非标） */
+  --yd-ai-radius-xl: 16px; /* IM 观感的气泡圆角（基础层无对应，独立一档） */
   --yd-ai-radius-pill: 999px;
+
+  /* ============================================================
+   * AI 尺寸阶梯
+   * ------------------------------------------------------------
+   * ⚠️ 尺寸令牌是**主题无关项**，切勿在下方 [data-theme="dark"] 块重复定义
+   * —— 尺寸不随主题变化，重复定义只会造成两处失同步。
+   *
+   * 三档制（对齐主流组件库的 4px 基数）：
+   *   icon  : 紧凑 14 / 默认 16 / 强调 20
+   *   control: 小图标按钮 28 / 默认控件 32 / 主操作 40
+   *   avatar : 会话列表 24 / 消息气泡 32 / 状态圆 36
+   * ============================================================ */
+  --yd-ai-icon-sm: 14px;
+  --yd-ai-icon: 16px;
+  --yd-ai-icon-lg: 20px;
+
+  --yd-ai-control-sm: 28px;
+  --yd-ai-control: 32px;
+  --yd-ai-control-lg: 40px;
+
+  --yd-ai-avatar-sm: 24px;
+  --yd-ai-avatar: 32px;
+  --yd-ai-avatar-lg: 36px;
 
   /* ============================================================
    * AI 执行动效
@@ -213,6 +260,10 @@
   --yd-ai-code-key: #60a5fa;
   --yd-ai-code-string: #fbbf24;
   --yd-ai-code-number: #93c5fd;
+  /* 消息流内代码块：暗色下与 --yd-code-bg(#1e1e1e) 同色系，
+     替代原先裸写的 GitHub #0d1117 / #161b22 */
+  --yd-ai-code-block-bg: #1e1e1e;
+  --yd-ai-code-block-header-bg: #2d2d2d;
 
   /* 暗色执行动效 */
   --yd-ai-pulse-ring-color: rgba(96, 165, 250, 0.5);
@@ -222,16 +273,110 @@
   --yd-ai-connector-active-color: #60a5fa;
 }
 
-/* === 新增：玻璃拟态 / 工作区 / 气泡渐变 / 呼吸动效令牌 === */
-/* R9：--yd-chat-user-bubble-* 单一来源在 component.css，此处不再重复定义 */
+/* === 工作区 / 气泡 / 呼吸动效令牌 === */
+/* R9：--yd-chat-user-bubble-* 单一来源在 component.css，此处不再重复定义
+ *
+ * 注 1：原 `--yd-ai-read-width: 720px` 已移除 —— 全库零引用（死令牌），
+ *   且与 --yd-chat-content-width(768px) 语义重叠。阅读列宽单一来源
+ *   统一为 --yd-chat-content-width。
+ *
+ * 注 2：原 `--yd-ai-glass-bg / -border / -blur` 已移除（P2-0）——
+ *   玻璃拟态在使用侧全部收敛为 `--yd-ai-surface-elevated` + `--yd-ai-border`。
+ *   移除理由见 docs/reviews/ai-p2-p3-visual-review.md：
+ *     ① `backdrop-filter` 让浮层落在滚动热路径上（每帧重新采样背景）；
+ *     ② happy-dom 不计算 backdrop-filter → 无任何测试能锁住它，
+ *        即「无法被验证的视觉资产」；
+ *     ③ README 早已对外宣称「去除玻璃拟态」，本次为落地补齐。
+ *   保留注释而非直接删空，是为了让后续 grep 到此处的人知道这是
+ *   「有意移除」而不是「漏定义」。
+ */
+
+/* ============================================================
+ * AI 令牌别名层（兼容桥）
+ * ------------------------------------------------------------
+ * 历史遗留：AI 族存在两套并行命名空间
+ *   --yd-ai-*   （本文件，130 处）
+ *   --yd-chat-* （component.css，50 处）
+ * 二者描述同一件事，导致「改一个颜色要在两个命名空间里找」。
+ *
+ * 这里把 --yd-chat-* 全量映射到 --yd-ai-* / 基础层，使
+ * --yd-chat-* 成为纯粹别名；component.css 中的原始定义
+ * 保留一版以兼容外部覆盖，待下个大版本删除。
+ *
+ * ⚠️ 别名必须与原值保持**完全一致**，否则明暗主题下会出现
+ * 两套取值不一致的静默偏差。
+ *
+ * ⚠️⚠️ 级联陷阱（务必遵守）：`:root` 与 `[data-theme="dark"]` 特异性**相同**
+ * （均为 0,1,0），只比声明顺序。本文件加载在 `component.css` **之后**，
+ * 因此这里的 `:root` 别名会**盖掉** component.css 的 `[data-theme="dark"]` 覆盖。
+ * 后果：暗色下 `--yd-chat-bg` 会解析回浅色的 `--yd-ai-surface-elevated`。
+ * 故凡「其 --yd-ai-* 取值随主题变化」的别名，必须在下方 dark 块**再声明一次**
+ * —— 别名本身不变，变的是它指向的语义令牌。
+ * ============================================================ */
 :root {
-  --yd-ai-glass-bg: rgba(255, 255, 255, 0.72);
-  --yd-ai-glass-border: rgba(255, 255, 255, 0.55);
-  --yd-ai-glass-blur: 16px;
-  --yd-ai-read-width: 720px;
+  /* Chat Page 背景 / 结构（映射到基础语义层） */
+  --yd-chat-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-sidebar-bg: var(--yd-ai-surface);
+  --yd-chat-sidebar-border: var(--yd-ai-border);
+  --yd-chat-sidebar-width: 280px;
+  /* 阅读列宽：单一来源（原 --yd-ai-read-width 已废弃） */
+  --yd-chat-content-width: 768px;
+  /* 工作区三列栅格的右列宽（文件预览 / 产出物面板）。
+     提为令牌的原因：42% 是"相对宽度"，在不同容器尺寸下表现差异极大，
+     下游想收紧或放宽只能改组件源码。提令牌后成为可覆盖的布局旋钮
+     （属 --yd-chat-* 布局尺寸层，非组件内置风格参数）。 */
+  --yd-chat-workspace-width: minmax(360px, 42%);
+
+  /* Chat 消息气泡 */
+  --yd-chat-user-msg-bg: var(--yd-ai-surface-muted);
+  --yd-chat-user-msg-color: var(--yd-ai-text);
+  --yd-chat-assistant-msg-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-assistant-msg-border: var(--yd-ai-border);
+  --yd-chat-user-bubble-start: var(--yd-ai-accent-secondary-start);
+  --yd-chat-user-bubble-end: var(--yd-ai-accent-secondary-end);
+  --yd-chat-user-bubble-hover-start: var(--yd-ai-accent-strong);
+  --yd-chat-user-bubble-hover-end: var(--yd-ai-accent);
+  --yd-chat-assistant-avatar-bg: var(--yd-ai-accent-soft);
+  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent);
+  --yd-chat-active-conv-bg: var(--yd-ai-status-running-bg);
+
+  /* Chat 输入区 */
+  --yd-chat-input-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-input-border: var(--yd-ai-border);
+  --yd-chat-input-focus: var(--yd-ai-border-focus);
+  /* 发送按钮：**刻意改指向 --yd-ai-text / --yd-ai-surface-elevated**，不照搬原字面量。
+     原实现是两个 bug：
+       ① 原值 literal #333333 / #e5e7eb 在**未设 data-theme + 系统暗色**时恒为浅色
+          （themes.css 的 `:root:not([data-theme])` 块从不覆盖 --yd-chat-btn-*）
+          → 深底上出现灰色实心块；
+       ② 同一颗按钮在两种暗色路径（显式 data-theme=dark vs OS 暗色）下取值不同。
+     改指向主题感知的 AI 语义令牌后两处一并消失，且与「AI 令牌单一来源」一致。
+     ⚠️ 别名名保持 `--yd-chat-btn-*` 不变（外部覆盖点不动），只换它指向的令牌。 */
+  --yd-chat-btn-bg: var(--yd-ai-text);
+  --yd-chat-btn-hover: var(--yd-ai-text-muted);
 }
 
+/* 暗色下重复声明别名：别名名不变，指向的 --yd-ai-* 已随主题换值。
+   缺了这一段，暗色会静默退回浅色（见上方级联陷阱说明）。 */
 [data-theme="dark"] {
-  --yd-ai-glass-bg: rgba(15, 23, 42, 0.6);
-  --yd-ai-glass-border: rgba(148, 163, 184, 0.18);
+  --yd-chat-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-sidebar-bg: var(--yd-ai-surface);
+  --yd-chat-sidebar-border: var(--yd-ai-border);
+  --yd-chat-user-msg-bg: var(--yd-ai-surface-muted);
+  --yd-chat-user-msg-color: var(--yd-ai-text);
+  --yd-chat-assistant-msg-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-assistant-msg-border: var(--yd-ai-border);
+  --yd-chat-user-bubble-start: var(--yd-ai-accent-secondary-start);
+  --yd-chat-user-bubble-end: var(--yd-ai-accent-secondary-end);
+  --yd-chat-user-bubble-hover-start: var(--yd-ai-accent-strong);
+  --yd-chat-user-bubble-hover-end: var(--yd-ai-accent);
+  --yd-chat-assistant-avatar-bg: var(--yd-ai-accent-soft);
+  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent);
+  --yd-chat-active-conv-bg: var(--yd-ai-status-running-bg);
+  --yd-chat-input-bg: var(--yd-ai-surface-elevated);
+  --yd-chat-input-border: var(--yd-ai-border);
+  --yd-chat-input-focus: var(--yd-ai-border-focus);
+  /* 发送按钮：同浅色块的理由（见上），改指向主题感知的 AI 语义令牌。 */
+  --yd-chat-btn-bg: var(--yd-ai-text);
+  --yd-chat-btn-hover: var(--yd-ai-text-muted);
 }

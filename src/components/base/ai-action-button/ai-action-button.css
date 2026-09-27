@@ -1,17 +1,17 @@
 /**
  * YdAiActionButton — 库内部共享基件（R11-2）
  *
- * 几何通过 CSS 变量由组件内联注入：
- * - --yd-ai-action-button-size   盒边长
- * - --yd-ai-action-button-radius 圆角
+ * 几何通过 CSS 变量由组件内联注入（值为 **token 表达式**，非 px 数字）：
+ * - --yd-ai-action-button-size   盒边长，默认 `var(--yd-ai-control-sm)`
+ * - --yd-ai-action-button-radius 圆角，未注入时回退 `var(--yd-radius-base)`
  */
 
 .yd-ai-action-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--yd-ai-action-button-size, 28px);
-  height: var(--yd-ai-action-button-size, 28px);
+  width: var(--yd-ai-action-button-size, var(--yd-ai-control-sm));
+  height: var(--yd-ai-action-button-size, var(--yd-ai-control-sm));
   padding: 0;
   border: none;
   background: transparent;

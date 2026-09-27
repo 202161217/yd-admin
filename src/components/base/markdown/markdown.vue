@@ -223,6 +223,7 @@ import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import { safeHref } from "../../../utils/safe-href.js";
 import { renderMermaidSvgCached } from "../../../utils/mermaid-render.js";
+import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
 import { createMathMarkedExtensions, hydrateMathMarks } from "../../../utils/math-render.js";
 import { hydrateShikiBlocks, shikiPlaceholder } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
@@ -935,10 +936,22 @@ async function renderMarkdown(val: string) {
 // mermaid 占位水合：v-html 每次渲染都会重建占位节点，token 令旧批次作废；
 // 渲染成功前占位保持代码块形态（渐进增强，无闪空），失败（未安装/语法错）保留代码块。
 let mermaidToken = 0;
+
+/** 与 YdMermaid 同一判定：mermaid 主题烘焙进 SVG，必须按当前主题态渲染。 */
+function resolveMermaidTheme(): MermaidThemeMode {
+  if (typeof window === "undefined" || typeof document === "undefined") return "default";
+  const el = containerRef.value;
+  const explicit = el?.closest("[data-theme]")?.getAttribute("data-theme");
+  if (explicit === "dark") return "dark";
+  if (explicit) return "default";
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "default";
+}
+
 async function hydrateMermaidBlocks() {
   const root = containerRef.value;
   if (!root) return;
   const token = ++mermaidToken;
+  const theme = resolveMermaidTheme();
   const nodes = Array.from(root.querySelectorAll<HTMLElement>(".yd-md-mermaid"));
   for (const el of nodes) {
     if (el.dataset.ydMermaidDone === "1") continue;
@@ -947,7 +960,7 @@ async function hydrateMermaidBlocks() {
     const code = el.querySelector("code")?.textContent ?? "";
     if (!code.trim()) continue;
     try {
-      const svg = await renderMermaidSvgCached(code);
+      const svg = await renderMermaidSvgCached(code, theme);
       if (token !== mermaidToken) return;
       el.innerHTML = `<div class="yd-md-mermaid__svg">${svg}</div>`;
     } catch {
