@@ -3,6 +3,14 @@ import { nextTick, ref } from "vue";
 import { defineComponent, h } from "vue";
 import { mount } from "@vue/test-utils";
 
+// ⚠️ SecureStorage 的加解密往返用例必须先备好盐值。
+// `src/utils/crypto.ts` 的 `getCryptoSalt()` 在 `VITE_CRYPTO_SALT` 未配置时直接抛错，
+// 而 `setItem` 会静默吞掉该异常（只 warn）——表现为「写入成功但读回 null、零报错」。
+// 此前靠根目录 `.env` 提供，但 `.env` 被 gitignore，CI 上必然失败；显式 stub 使测试自包含。
+vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
+vi.stubEnv("VITE_STORAGE_KEY", "vitest-storage-key");
+vi.stubEnv("VITE_SESSION_STORAGE_KEY", "vitest-session-storage-key");
+
 afterEach(() => {
   document.body.innerHTML = "";
   vi.restoreAllMocks();

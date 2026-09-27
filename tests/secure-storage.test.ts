@@ -18,6 +18,18 @@ import {
   verifyData,
 } from "../src/utils/secure-storage";
 
+// ⚠️ 本文件断言的是**加解密往返**，必须先备好盐值。
+//
+// `src/utils/crypto.ts` 的 `getCryptoSalt()` 在 `VITE_CRYPTO_SALT` 未配置时**直接抛错**，
+// 而 `secure-storage` 的 `setItem` 会把加密异常**静默吞掉**（`catch` 里只 `logger.storage.warn`）
+// ——表现为「写入成功但不落盘、读回 `null`」，没有任何可见报错。
+//
+// 此前这条依赖靠仓库根目录的 `.env` 提供，而 `.env` 被 `.gitignore` 排除：
+// 本地有文件才绿，CI（checkout 无 `.env`）必然红。这里显式 stub 让测试**自包含**。
+vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
+vi.stubEnv("VITE_STORAGE_KEY", "vitest-storage-key");
+vi.stubEnv("VITE_SESSION_STORAGE_KEY", "vitest-session-storage-key");
+
 describe("secureStorage - 密钥配置", () => {
   beforeEach(() => {
     vi.clearAllMocks();

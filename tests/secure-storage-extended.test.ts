@@ -2,7 +2,16 @@
  * secure-storage 扩展测试 — key-resolver 分支、storage 边界与 SecureIndexedDB。
  * 每个用例通过 vi.resetModules 获得全新模块状态以覆盖各密钥来源分支。
  */
-import { describe, test, expect, vi, afterEach } from "vite-plus/test";
+import { describe, test, expect, vi, afterEach, beforeEach } from "vite-plus/test";
+
+// ⚠️ 加密链路要求 `VITE_CRYPTO_SALT`：`src/utils/crypto.ts` 的 `getCryptoSalt()`
+// 在未配置时直接抛错，而 `secure-storage` 的 `setItem` 会**静默吞掉**该异常
+// （`catch` 里只 warn）→ 表现为「写入成功但读回 null、零报错」。
+// 此前靠仓库根目录 `.env` 提供，而 `.env` 被 gitignore 排除：本地有文件才绿、CI 必然红。
+//
+// 必须放在 `beforeEach`（而非模块顶层）：下方 `afterEach` 调用了 `vi.unstubAllEnvs()`
+// 反注册所有 env stub，模块顶层的 stub 只在**首个用例前**有效、第二个用例起就丢了。
+vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -10,6 +19,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   sessionStorage.clear();
+});
+
+beforeEach(() => {
+  vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
 });
 
 async function freshModules() {

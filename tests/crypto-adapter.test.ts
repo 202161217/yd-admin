@@ -8,6 +8,12 @@ import {
   webCryptoAdapter,
 } from "../src/utils/crypto-adapter";
 
+// ⚠️ Web Crypto 适配器走 `src/utils/crypto.ts`，其 `getCryptoSalt()` 在
+// `VITE_CRYPTO_SALT` 未配置时直接抛错（**不是**静默降级）。此前依赖根目录 `.env`，
+// 但 `.env` 被 gitignore，CI 上必然失败；显式 stub 让测试自包含。
+// 注意：`vi.restoreAllMocks()` 不清理 `stubEnv`（两者生命周期独立），故不必在 afterEach 重设。
+vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
+
 afterEach(() => {
   vi.restoreAllMocks();
 });

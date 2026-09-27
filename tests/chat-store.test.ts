@@ -44,6 +44,17 @@ import {
 } from "../src/types/ai-session";
 import { secureLocal, setStorageEncryptionKey } from "../src/utils/secure-storage";
 
+// ⚠️ 加密链路要求 `VITE_CRYPTO_SALT`：`src/utils/crypto.ts` 的 `getCryptoSalt()`
+// 在未配置时直接抛错，而 `secure-storage` 的 `setItem` 会**静默吞掉**该异常
+// （`catch` 里只 warn）→ 表现为「写入成功但读回 null、零报错」，本文件所有
+// 「等落盘」用例都会因此超时或断言失败。
+//
+// 此前靠仓库根目录 `.env` 提供，而 `.env` 被 gitignore 排除：本地有文件才绿、CI 必然红。
+// ⚠️ 必须放在**模块顶层且在 `beforeAll` 之前**——下面的 `beforeAll` 会预热加密链路
+// （真实发起一次 AES-GCM 写入），若此时 salt 还没 stub，预热本身就抛错、白跑。
+// 本文件 `afterEach` 只调 `vi.restoreAllMocks()`，不会清理 env stub，故顶层设置足够。
+vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt");
+
 type ChatStore = ReturnType<typeof useChatStore>;
 /** 本用例创建过的全部 store —— `afterEach` 逐个关掉持久化，防跨用例定时器泄漏 */
 const createdStores: ChatStore[] = [];

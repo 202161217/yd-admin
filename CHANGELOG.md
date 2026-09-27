@@ -24,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 🐛 **5 个加密族测试文件依赖本地 `.env` 才能通过（CI 上必然失败）**：`secure-storage` / `secure-storage-extended` / `crypto-adapter` / `non-vue-functions`（SecureStorage 段）/ `chat-store` 共 **33 个用例**在缺 `.env` 的机器上全红，症状是 `setItem` 后 `getItem` 返回 `null`（`expected null to deeply equal { value: 42 }`）。
+  - **根因两段式叠加，第二段让排查变得困难**：① `src/utils/crypto.ts` 的 `getCryptoSalt()` 在 `VITE_CRYPTO_SALT` 未配置时**直接 `throw`**；② `secure-storage` 的 `setItem` 把加密异常**静默吞掉**（`catch` 里只有 `logger.storage.warn`）→ 最终表现为「写入报告成功、localStorage 却为空、读回 `null`」，**没有任何可见报错**。真正的错误串只有直接调 `encrypt()` 才看得到：`[crypto] 加密盐值未配置…请设置 VITE_CRYPTO_SALT`。
+  - **为什么此前"一直是绿的"**：这条依赖靠仓库根目录的 `.env` 提供（走 `import.meta.env` 注入），而 `.env` 被 `.gitignore` 排除（密钥不入库是**正确**做法）。于是本地有该文件的机器全绿，**CI（`actions/checkout` 拿不到 `.env`）从来没绿过**——`.github/workflows/ci.yml` 里没有创建 `.env` 的步骤。这是典型的「靠开发者机器状态才成立的测试」。
+  - **修法：测试自备 salt，不改源码**（源码行为是对的——生产环境缺 salt 就该报错）。5 个文件各加 `vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt")` 使测试自包含。⚠️ **stub 的放置位置因文件钩子而异，放错会「只过第一个用例」**：
+    - `secure-storage-extended.test.ts` 的 `afterEach` 调了 `vi.unstubAllEnvs()` 会反注册所有 env stub → **必须放 `beforeEach`**（最初放模块顶层时只有首个用例生效）。
+    - `chat-store.test.ts` 的 `beforeAll` 会**预热加密链路**（真实发起一次 AES-GCM 写入）→ stub **必须在模块顶层且早于该 `beforeAll`**，否则预热本身就抛错、白跑。
+    - 另需注意 `vi.restoreAllMocks()` **不清理 `stubEnv`**（两者生命周期独立），故 `afterEach` 只有 `restoreAllMocks` 的文件放顶层即可。
+  - **证伪记录**：把 `secure-storage.test.ts` 的 `VITE_CRYPTO_SALT` stub 注释掉后，**精确复现原来的 9 个失败用例**（用例名逐条一致），还原后重新全绿——这是因果关系的硬证据，而非「改完碰巧绿了」。
+  - **同批排除的假线索**（记下来避免后人重走）：曾探针确认 happy-dom 下 Web Crypto **可用**（`subtle` + `importKey` 均正常），故不是运行环境不支持加密。
+  - **附带发现**：全量跑时另见 3 例失败（`i18n-hardcode` / `markdown-codeblock` / `markdown-shiki` 各一），单跑与连跑 3 轮均 **29/29 全绿**，且这 3 个文件不在本次改动范围内 → 属全量并发下的时序抖动（相关用例耗时 10~11s，贴近 30s `testTimeout`；等待方式为固定 50ms / 有限轮询，被并发放大的首次 transform 开销吃掉）。
+
 - 🐛 **26 处硬编码可访问文案清零（`literal-i18n-attr` 基线归零）**：`scripts/naming-baseline.json` 里挂账的 26 条 `literal-i18n-attr` 全部改为 `t()` 绑定，基线从 **26 条收缩到 0 条**（语言包 831 → 854 键，zh-CN / en-US 完全对称）。这是 R21 遗留的**非 AI 家族**存量债务——naming §9 只拦「新增」，这 26 条一直被基线豁免着。**为什么它值得单独修**：`aria-label="Clear selection"` 这类**字面量英文**既不会被 lint 抓（§8 只拦 CJK）、也不会被任何测试覆盖，中文界面下读屏念出的是一串英文，且**零报错**——只有真的用读屏走一遍才会发现。
   - 覆盖 13 个文件：`captcha`（3）、`date-picker`（5）、`input`（2）、`color-picker`、`tree-select`、`image`（3）、`table-header`、`message`、`notification`、`layout-header`（3）、`layout-sidebar`（2）、`back-top`、`breadcrumb`、`tab-bar`（2）、`flow-property-panel`。
   - **顺带收敛了 4 处「同类但未被守卫拦到」的字面量**——它们因含 `?` / `:` / 空格而落在 `PROSE_LIKE` 正则之外，属于同一个 bug 的另一半：`input` 的「Show/Hide password」、`layout-sidebar` 的「Expand/Collapse sidebar」、`color-picker` 的 `'Color picker'` fallback。只修被基线记录的那 26 条等于「照着守卫的漏洞打补丁」，故一并改掉。
