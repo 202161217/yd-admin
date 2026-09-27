@@ -97,7 +97,7 @@
             :title="t('promptInput.attachFile')"
             @click="triggerFileInput"
           >
-            <YdIcon name="paperclip" :size="14" />
+            <YdIcon name="paperclip" :size="16" />
           </button>
 
           <slot name="toolbar" />

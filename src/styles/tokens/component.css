@@ -190,19 +190,31 @@
      设计要点：
        ① 容器 = **白色浮起卡**（不是灰底）—— 灰底在浅色页面里像"凹陷的框"，
           现代输入器一律用白卡 + 细描边 + 柔和投影表达"可聚焦的表面"；
-       ② 描边常态极淡（border），聚焦才显主色 + 光晕 —— 层级靠投影与聚焦态，
+       ② 描边常态极淡（border），聚焦才显主色 ring —— 层级靠投影与聚焦态，
           不靠一根始终醒目的边框；
        ③ 去掉"上行/下行之间那条硬分隔线"，改由自然留白分区（减少线条噪声）。
      v0.6.1：**所有按钮统一收敛到最底一行**（附件按钮从输入区移入工具行）；
        按钮尺度统一 28px（--yd-ai-control-sm）—— 原先附件 32 / 发送 36 / 工具 28
-       三档混排，是同区"组件都偏大、不协调"的直接来源。 */
+       三档混排，是同区"组件都偏大、不协调"的直接来源。
+     v0.6.2：**圆角改 10px 并建立内外几何关系**（外 10 / 内 6，差一档，
+       与 Ant Design v5「容器 radius-lg(8) / 内部按钮 6」的层级法一致）——
+       原先外 12 / 内 6 差值过大，内部控件像"贴上去的方块"；
+       聚焦改用**柔和 ring**（半透明主色外扩）而非亮蓝硬描边。 */
   --yd-prompt-input-bg: var(--yd-color-bg-elevated, #ffffff);
   --yd-prompt-input-border: var(--yd-color-border);
-  --yd-prompt-input-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  --yd-prompt-input-shadow-focus: 0 4px 16px rgba(37, 99, 235, 0.12);
-  --yd-prompt-input-radius: var(--yd-ai-radius-lg, 12px);
+  --yd-prompt-input-border-hover: var(--yd-ai-border-strong, #c9d6dc);
+  --yd-prompt-input-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --yd-prompt-input-shadow-focus:
+    0 0 0 3px color-mix(in srgb, var(--yd-color-primary) 14%, transparent),
+    0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --yd-prompt-input-radius: 10px;
+  --yd-prompt-input-radius-inner: 6px;
   /* 附件条底色（比容器更深一档的表面，形成"内容附着于输入器"的层级） */
   --yd-prompt-input-attach-bg: var(--yd-color-bg-overlay, #f9fafb);
+  /* 文本选中高亮：默认是系统蓝（各端不一致且饱和度过高），
+     统一为**主色低饱和底 + 深字**。浅色下用 blue-100 系；暗色覆盖见 themes.css。 */
+  --yd-prompt-input-selection-bg: color-mix(in srgb, var(--yd-color-primary) 20%, transparent);
+  --yd-prompt-input-selection-fg: var(--yd-color-text-primary);
 }
 
 /* 暗色主题 - 组件级 token 覆盖 */

@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-09-27
+
+> 本轮主题：**`YdPromptInput` 视觉打磨 —— 圆角体系、卡片高度、聚焦表现、文字选中高亮**。
+> 用户第三轮反馈：「这个组件样式有点丑……边框圆角；输入框展示不要出现选中后的效果，
+> 相关图标大小位置，整体都要优化」。
+> 本轮不再改结构（v0.6.1 已定布局），只做**几何与视觉精修**，全部有真机截图对比。
+
+### Changed
+
+- 🎨 **圆角建立内外层级关系**：容器 `12px → 10px`，内部控件（附件按钮 / 附件条 /
+  命令菜单项）统一走 `--yd-prompt-input-radius-inner`(6px)。
+  - **原问题**：容器 12px 与内部按钮 6px 差一倍，内部控件像"贴上去的方块"，不成体系。
+  - **对标**：与 Ant Design v5「容器 `border-radius-lg`(8) / 内部按钮 6」同一层级法 ——
+    **内外差一档**而非差一倍。
+- 🎨 **卡片高度大幅收紧（真机实测 105px → 70px）**：`textarea` 的 `min-height`
+  `44px → 24px`（= 一行的 `line-height` 1.5 × 16px）。
+  - **原问题**：`min-height: 44px` 是按「两行」给的，单行态在文字下方留下约 20px 死区，
+    整张卡片下半大片空白 —— 这是"丑"的最主要来源。
+  - 呼吸感改由容器 `padding` 提供；`__main` 的 `align-items` 由 `flex-end` 改 `stretch`
+    （单行时不再把文本框压到底部）。
+- 🎨 **聚焦表现由「亮蓝硬描边」改「柔和 ring」**：`border-color: primary` →
+  `color-mix(primary 45%, border)` + `box-shadow: 0 0 0 3px color-mix(primary 14%, transparent)`。
+  - **原问题**：饱和品牌色 1px 描边在浅色卡片上过于生硬，且与柔和的投影语言打架。
+  - **对标**：Ant v5（`box-shadow: 0 0 0 2px rgba(primary,.1)`）与 shadcn/ui（`ring-2`）
+    都是用**半透明外扩环**表达聚焦，而非换掉描边颜色。
+- 🎨 **文字选中高亮统一为主色低饱和底**：新增 `::selection` 样式
+  （`--yd-prompt-input-selection-bg` = `color-mix(primary 20%, transparent)`）。
+  - **原问题**：全库此前**没有任何 `::selection` 规则**，选中文字用的是**各端不一致的系统蓝**
+    （用户反馈「输入框展示不要出现选中后的效果」）。现统一为主色 20% 半透明底 + 常规字色，
+    明暗自动适配（`primary` 与 `text-primary` 都已随主题覆盖，无需额外 dark 分支）。
+- 🎨 **光标色**：`caret-color` 由系统黑改主色。
+- 🎨 **图标尺寸与颜色**：附件图标 `14px → 16px`（14px 在 28px 按钮里视觉偏小、四周显空）；
+  常态字色由 `text-tertiary` 提到 `text-secondary`（原太浅，看着像"禁用"）。
+- 🎨 **按钮间距**：工具行 `gap: --yd-spacing-xs(2px) → --yd-spacing-sm(4px)`
+  （原先图标与相邻文字几乎贴在一起）；`__controls`(发送区) 同步 `xs → sm`。
+
 ## [0.6.1] - 2026-09-27
 
 > 本轮主题：**`YdPromptInput` 布局重排 —— 所有按钮统一收敛到最底一行、整体尺寸再收一档**。
