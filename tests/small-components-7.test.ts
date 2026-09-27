@@ -10,6 +10,7 @@ import YdBreadcrumb from "../src/components/navigation/breadcrumb/breadcrumb.vue
 import YdSpin from "../src/components/feedback/spin/spin.vue";
 import YdDivider from "../src/components/layout/divider/divider.vue";
 import { YD_FORM_KEY } from "../src/constants/injection-keys";
+import { t } from "../src/locales";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -214,7 +215,7 @@ describe("YdBreadcrumb", () => {
     const wrapper = mount(YdBreadcrumb, {
       props: { items: [{ label: "Home" }] },
     });
-    expect(wrapper.find("nav").attributes("aria-label")).toBe("Breadcrumb");
+    expect(wrapper.find("nav").attributes("aria-label")).toBe(t("breadcrumb.ariaLabel"));
   });
 });
 

@@ -7,6 +7,7 @@ import { nextTick } from "vue";
 import YdLayout from "../src/components/layout/layout/layout.vue";
 import YdLayoutSidebar from "../src/components/layout/layout/layout-sidebar.vue";
 import YdLayoutHeader from "../src/components/layout/layout/layout-header.vue";
+import { t } from "../src/locales";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -268,23 +269,23 @@ describe("YdLayoutHeader", () => {
 
   test("showSettings false hides settings button", () => {
     wrapper = mount(YdLayoutHeader, { props: { showSettings: false } });
-    expect(wrapper.find("[aria-label='Settings']").exists()).toBe(false);
+    expect(wrapper.find(`[aria-label="${t('layout.settings.title')}"]`).exists()).toBe(false);
   });
 
   test("showNotification false hides notification button", () => {
     wrapper = mount(YdLayoutHeader, { props: { showNotification: false } });
-    expect(wrapper.find("[aria-label='Notifications']").exists()).toBe(false);
+    expect(wrapper.find(`[aria-label="${t('layout.header.notification')}"]`).exists()).toBe(false);
   });
 
   test("settings click emits settings-click", async () => {
     wrapper = mount(YdLayoutHeader, { props: { showSettings: true } });
-    await wrapper.find("[aria-label='Settings']").trigger("click");
+    await wrapper.find(`[aria-label="${t('layout.settings.title')}"]`).trigger("click");
     expect(wrapper.emitted("settings-click")).toBeTruthy();
   });
 
   test("notification click emits notification-click", async () => {
     wrapper = mount(YdLayoutHeader, { props: { showNotification: true } });
-    await wrapper.find("[aria-label='Notifications']").trigger("click");
+    await wrapper.find(`[aria-label="${t('layout.header.notification')}"]`).trigger("click");
     expect(wrapper.emitted("notification-click")).toBeTruthy();
   });
 

@@ -26,13 +26,17 @@
   <Teleport to="body">
     <Transition name="yd-image-preview">
       <div v-if="showPreview" :class="e('preview')" @click="showPreview = false">
-        <button :class="e('preview-close')" aria-label="Close preview" @click="showPreview = false">
+        <button
+          :class="e('preview-close')"
+          :aria-label="t('image.closePreview')"
+          @click="showPreview = false"
+        >
           <YdIcon name="close" size="16" />
         </button>
         <button
           v-if="previewGroup.length > 1"
           :class="[e('preview-nav'), e('preview-nav--prev')]"
-          aria-label="Previous image"
+          :aria-label="t('image.previous')"
           @click.stop="prevImage"
         >
           <YdIcon name="arrowLeft" size="24" />
@@ -41,7 +45,7 @@
         <button
           v-if="previewGroup.length > 1"
           :class="[e('preview-nav'), e('preview-nav--next')]"
-          aria-label="Next image"
+          :aria-label="t('image.next')"
           @click.stop="nextImage"
         >
           <YdIcon name="arrowRight" size="24" />
@@ -65,6 +69,7 @@ import {
   IMAGE_PREVIEW_GROUP_KEY,
   IMAGE_PREVIEW_INDEX_KEY,
 } from "../../../constants/injection-keys";
+import { t } from "../../../locales";
 const { e } = useNamespace("yd-image");
 
 defineOptions({ name: "YdImage" });

@@ -29,7 +29,7 @@
       v-if="clearable && modelValue && !isDisabled"
       :class="e('clear')"
       role="button"
-      aria-label="Clear input"
+      :aria-label="t('input.clear')"
       @click="handleClear"
     >
       <YdIcon name="close" :size="14" />
@@ -40,7 +40,7 @@
       :class="e('password-toggle')"
       role="button"
       tabindex="0"
-      :aria-label="passwordVisible ? 'Hide password' : 'Show password'"
+      :aria-label="passwordVisible ? t('input.hidePassword') : t('input.showPassword')"
       @click="togglePasswordVisibility"
       @keydown.enter="togglePasswordVisibility"
       @keydown.space.prevent="togglePasswordVisibility"
@@ -100,6 +100,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useFormField } from "../../../composables/use-form-field";
 import { useConfig } from "../../../composables/use-config";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { t } from "../../../locales";
 const ns = useNamespace("yd-input");
 const { e } = ns;
 

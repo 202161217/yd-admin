@@ -36,7 +36,7 @@
         v-if="clearable && hasValue && !disabled"
         :class="e('clear')"
         role="button"
-        aria-label="Clear selection"
+        :aria-label="t('treeSelect.clear')"
         @click.stop="handleClear"
       >
         <YdIcon name="close" :size="14" />

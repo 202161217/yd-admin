@@ -1,5 +1,5 @@
 <template>
-  <nav :class="e('nav')" aria-label="Breadcrumb">
+  <nav :class="e('nav')" :aria-label="t('breadcrumb.ariaLabel')">
     <ol :class="breadcrumbClasses">
       <li v-for="(item, index) in items" :key="item.label" :class="e('item')">
         <template v-if="index < items.length - 1">
@@ -28,6 +28,7 @@ import "./breadcrumb.css";
 import { computed } from "vue";
 import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales";
 const { e } = useNamespace("yd-breadcrumb");
 
 defineOptions({ name: "YdBreadcrumb" });

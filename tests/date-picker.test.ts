@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdDatePicker from "../src/components/base/date-picker/date-picker.vue";
+import { t } from "../src/locales";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -69,8 +70,8 @@ describe("YdDatePicker", () => {
     wrapper = mount(YdDatePicker);
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const prevBtn = document.body.querySelector("[aria-label='Previous month']") as HTMLElement;
-    const nextBtn = document.body.querySelector("[aria-label='Next month']") as HTMLElement;
+    const prevBtn = document.body.querySelector(`[aria-label="${t('datePicker.previousMonth')}"]`) as HTMLElement;
+    const nextBtn = document.body.querySelector(`[aria-label="${t('datePicker.nextMonth')}"]`) as HTMLElement;
     expect(prevBtn).not.toBeNull();
     expect(nextBtn).not.toBeNull();
     prevBtn.click();

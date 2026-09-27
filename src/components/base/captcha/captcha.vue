@@ -3,7 +3,7 @@
     :class="cn('yd-captcha')"
     role="button"
     tabindex="0"
-    aria-label="Click to refresh captcha"
+    :aria-label="t('captcha.refresh')"
     @click="refresh"
     @keydown.enter="refresh"
     @keydown.space.prevent="refresh"
@@ -16,14 +16,14 @@
       :width="width"
       :height="height"
       role="img"
-      aria-label="captcha"
+      :aria-label="t('captcha.image')"
     />
     <!-- 后端提供的图片验证码 -->
     <img
       v-else-if="src"
       :class="e('image')"
       :src="src"
-      alt="captcha"
+      :alt="t('captcha.image')"
       :width="width"
       :height="height"
     />

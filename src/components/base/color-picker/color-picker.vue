@@ -6,7 +6,7 @@
     tabindex="0"
     :aria-expanded="visible"
     aria-haspopup="dialog"
-    :aria-label="label || 'Color picker'"
+    :aria-label="label || t('colorPicker.ariaLabel')"
     @click="togglePicker"
   >
     <div v-if="label" :class="e('label')">
@@ -33,7 +33,7 @@
         v-if="clearable && modelValue && !disabled"
         :class="e('clear')"
         role="button"
-        aria-label="Clear color"
+        :aria-label="t('colorPicker.clear')"
         @click.stop="handleClear"
       >
         <YdIcon name="close" :size="14" />
@@ -180,6 +180,7 @@ import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 import { Z_INDEX } from "../../../styles/tokens";
 import { onEvent } from "../../../utils/event-registry";
+import { t } from "../../../locales";
 const { e } = useNamespace("yd-color-picker");
 
 defineOptions({ name: "YdColorPicker", inheritAttrs: false });

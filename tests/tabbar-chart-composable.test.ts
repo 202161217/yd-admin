@@ -5,6 +5,7 @@ import type { TabItem } from "../src/types";
 import YdTabBar from "../src/components/navigation/tabs/tab-bar.vue";
 import YdChartTree from "../src/components/data-display/chart/chart-tree.vue";
 import YdChartBar from "../src/components/data-display/chart/chart-bar.vue";
+import { t } from "../src/locales";
 
 let wrapper: ReturnType<typeof mount> | null = null;
 
@@ -86,12 +87,12 @@ describe("YdTabBar", () => {
       attachTo: document.body,
     });
     await nextTick();
-    const rightArrow = wrapper.find('[aria-label="Scroll tabs right"]');
+    const rightArrow = wrapper.find(`[aria-label="${t('tabs.scrollRight')}"]`);
     if (rightArrow.exists()) {
       await rightArrow.trigger("click");
       await nextTick();
     }
-    const leftArrow = wrapper.find('[aria-label="Scroll tabs left"]');
+    const leftArrow = wrapper.find(`[aria-label="${t('tabs.scrollLeft')}"]`);
     if (leftArrow.exists()) {
       await leftArrow.trigger("click");
       await nextTick();

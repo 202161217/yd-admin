@@ -27,9 +27,13 @@
         <!-- Year selection -->
         <div v-if="view === 'year'" :class="e('view')">
           <div :class="e('view-header')">
-            <button aria-label="Previous year range" @click.stop="prevYearRange">‹‹</button>
+            <button :aria-label="t('datePicker.previousYearRange')" @click.stop="prevYearRange">
+              ‹‹
+            </button>
             <span>{{ yearRangeStart }} - {{ yearRangeEnd }}</span>
-            <button aria-label="Next year range" @click.stop="nextYearRange">››</button>
+            <button :aria-label="t('datePicker.nextYearRange')" @click.stop="nextYearRange">
+              ››
+            </button>
           </div>
           <div :class="e('years')">
             <button
@@ -45,7 +49,9 @@
         <!-- Month selection -->
         <div v-else-if="view === 'month'" :class="e('view')">
           <div :class="e('view-header')">
-            <button aria-label="Select year" @click.stop="view = 'year'">{{ selectedYear }}</button>
+            <button :aria-label="t('datePicker.selectYear')" @click.stop="view = 'year'">
+              {{ selectedYear }}
+            </button>
           </div>
           <div :class="e('months')">
             <button
@@ -61,11 +67,11 @@
         <!-- Date selection -->
         <div v-else :class="e('view')">
           <div :class="e('header')">
-            <button aria-label="Previous month" @click.stop="prevMonth">‹</button>
+            <button :aria-label="t('datePicker.previousMonth')" @click.stop="prevMonth">‹</button>
             <span @click.stop="view = 'year'" role="button" tabindex="0" style="cursor: pointer">{{
               t("datePicker.yearMonth", { year: currentYear, month: currentMonth + 1 })
             }}</span>
-            <button aria-label="Next month" @click.stop="nextMonth">›</button>
+            <button :aria-label="t('datePicker.nextMonth')" @click.stop="nextMonth">›</button>
           </div>
           <div :class="e('weekdays')">
             <span v-for="(d, idx) in weekdays" :key="idx">{{ d }}</span>

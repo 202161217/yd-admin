@@ -16,7 +16,7 @@
         />
       </span>
       <span :class="e('content')">{{ content }}</span>
-      <button v-if="closable" :class="e('close')" aria-label="Close message" @click="close">
+      <button v-if="closable" :class="e('close')" :aria-label="t('common.close')" @click="close">
         <YdIcon name="close" :size="14" />
       </button>
     </div>
@@ -29,6 +29,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { cn } from "../../../utils";
 import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales";
 const { e } = useNamespace("yd-message");
 
 defineOptions({

@@ -214,7 +214,7 @@
         <input
           :value="selectedNode.imageUrl || ''"
           class="yd-flow-chart__property-input"
-          placeholder="https://example.com/image.png"
+          :placeholder="t('flowChart.fieldImageUrlPlaceholder')"
           @input="
             $emit('update:selectedNode', {
               ...selectedNode,

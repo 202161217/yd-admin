@@ -5,7 +5,7 @@
     :style="backTopStyles"
     role="button"
     tabindex="0"
-    aria-label="Scroll to top"
+    :aria-label="t('backTop.ariaLabel')"
     @click="handleClick"
     @keydown.enter="handleClick"
     @keydown.space.prevent="handleClick"
@@ -24,6 +24,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { YdIcon } from "../../base/icon";
+import { t } from "../../../locales";
 
 const { e } = useNamespace("yd-back-top");
 defineOptions({ name: "YdBackTop" });

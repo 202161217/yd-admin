@@ -7,7 +7,7 @@
         :class="el('collapse-trigger')"
         role="button"
         tabindex="0"
-        :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        :aria-label="collapsed ? t('layout.sidebar.expand') : t('layout.sidebar.collapse')"
         :aria-expanded="!collapsed"
         @click="$emit('collapse', !collapsed)"
         @keydown.enter="$emit('collapse', !collapsed)"
@@ -68,7 +68,7 @@
         v-if="searchQuery"
         :class="el('search-clear')"
         role="button"
-        aria-label="Clear search"
+        :aria-label="t('layout.sidebar.clearSearch')"
         @click="clearSearch"
         >×</span
       >

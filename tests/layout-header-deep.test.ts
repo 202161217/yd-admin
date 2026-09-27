@@ -75,7 +75,7 @@ describe("YdLayoutHeader deep coverage", () => {
 
   test("mobile toggle button emits toggle-sider on click", async () => {
     wrapper = createWrapper({}, true);
-    const toggle = wrapper.find("[aria-label='Toggle navigation menu']");
+    const toggle = wrapper.find("[aria-label='layout.header.toggleMenu']");
     expect(toggle.exists()).toBe(true);
     await toggle.trigger("click");
     expect(wrapper.emitted("toggle-sider")).toHaveLength(1);
@@ -83,14 +83,14 @@ describe("YdLayoutHeader deep coverage", () => {
 
   test("mobile toggle button emits toggle-sider on enter keydown", async () => {
     wrapper = createWrapper({}, true);
-    const toggle = wrapper.find("[aria-label='Toggle navigation menu']");
+    const toggle = wrapper.find("[aria-label='layout.header.toggleMenu']");
     await toggle.trigger("keydown.enter");
     expect(wrapper.emitted("toggle-sider")).toHaveLength(1);
   });
 
   test("mobile toggle button emits toggle-sider on space keydown", async () => {
     wrapper = createWrapper({}, true);
-    const toggle = wrapper.find("[aria-label='Toggle navigation menu']");
+    const toggle = wrapper.find("[aria-label='layout.header.toggleMenu']");
     await toggle.trigger("keydown.space");
     expect(wrapper.emitted("toggle-sider")).toHaveLength(1);
   });
@@ -267,7 +267,7 @@ describe("YdLayoutHeader deep coverage", () => {
       notificationCount: 0,
     });
     await nextTick();
-    const notifBtn = wrapper.find("[aria-label='Notifications']");
+    const notifBtn = wrapper.find("[aria-label='layout.header.notification']");
     expect(notifBtn.exists()).toBe(true);
     const badgeEl = notifBtn.find(".yd-badge-stub");
     expect(badgeEl.exists()).toBe(true);
@@ -280,7 +280,7 @@ describe("YdLayoutHeader deep coverage", () => {
       notificationCount: 5,
     });
     await nextTick();
-    const notifBtn = wrapper.find("[aria-label='Notifications']");
+    const notifBtn = wrapper.find("[aria-label='layout.header.notification']");
     expect(notifBtn.exists()).toBe(true);
     const badgeEl = notifBtn.find(".yd-badge-stub");
     expect(badgeEl.exists()).toBe(true);

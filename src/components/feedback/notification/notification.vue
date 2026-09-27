@@ -9,7 +9,7 @@
           <YdIcon v-else name="info-circle" :size="18" />
         </span>
         <span :class="e('title')">{{ displayTitle }}</span>
-        <button v-if="closable" :class="e('close')" aria-label="Close notification" @click="close">
+        <button v-if="closable" :class="e('close')" :aria-label="t('common.close')" @click="close">
           <YdIcon name="close" :size="14" />
         </button>
       </div>

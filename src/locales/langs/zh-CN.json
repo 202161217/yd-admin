@@ -81,11 +81,24 @@
   "input": {
     "placeholder": "请输入{label}",
     "search": "搜索{label}",
-    "clear": "清空"
+    "clear": "清空",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码"
   },
   "inputNumber": {
     "increase": "增加数值",
     "decrease": "减少数值"
+  },
+  "image": {
+    "closePreview": "关闭预览",
+    "previous": "上一张",
+    "next": "下一张"
+  },
+  "breadcrumb": {
+    "ariaLabel": "面包屑导航"
+  },
+  "backTop": {
+    "ariaLabel": "回到顶部"
   },
   "select": {
     "createPrefix": "按回车创建",
@@ -132,7 +145,12 @@
     "yesterday": "昨天",
     "lastWeek": "上周",
     "lastMonth": "上月",
-    "day": "日"
+    "day": "日",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "selectYear": "选择年份",
+    "previousYearRange": "上一组年份",
+    "nextYearRange": "下一组年份"
   },
   "timePicker": {
     "placeholder": "选择时间",
@@ -179,7 +197,9 @@
     "closeOthers": "关闭其他",
     "closeAll": "关闭全部",
     "fullscreen": "全屏",
-    "addTab": "添加标签页"
+    "addTab": "添加标签页",
+    "scrollLeft": "向左滚动标签",
+    "scrollRight": "向右滚动标签"
   },
   "tour": {
     "prev": "上一步",
@@ -274,10 +294,13 @@
     "stop": "停止生成"
   },
   "captcha": {
-    "unavailable": "验证码不可用"
+    "unavailable": "验证码不可用",
+    "image": "验证码",
+    "refresh": "点击刷新验证码"
   },
   "transfer": {
     "selectAll": "全选",
+    "selectAllRows": "全选所有行",
     "sourceTitle": "源列表",
     "targetTitle": "目标列表",
     "noData": "暂无数据",
@@ -290,7 +313,8 @@
   "treeSelect": {
     "noData": "暂无数据",
     "placeholder": "请选择",
-    "ariaLabel": "树形选择器"
+    "ariaLabel": "树形选择器",
+    "clear": "清空选择"
   },
   "modelSelector": {
     "placeholder": "选择模型...",
@@ -475,11 +499,15 @@
       "menuMessage": "消息中心",
       "menuSettings": "个人设置",
       "menuLogout": "退出登录",
-      "notification": "消息通知"
+      "notification": "消息通知",
+      "toggleMenu": "切换导航菜单"
     },
     "sidebar": {
       "searchPlaceholder": "搜索菜单...",
-      "noMatch": "无匹配结果"
+      "noMatch": "无匹配结果",
+      "clearSearch": "清空搜索",
+      "expand": "展开侧边栏",
+      "collapse": "收起侧边栏"
     },
     "footerText": "由中台技术支持"
   },
@@ -658,6 +686,7 @@
     "fieldHeight": "高度",
     "fieldRadius": "半径",
     "fieldImageUrl": "图片地址",
+    "fieldImageUrlPlaceholder": "https://example.com/image.png",
     "fieldHtmlContent": "HTML 内容",
     "htmlContentPlaceholder": "<div>自定义 HTML 内容</div>",
     "fieldRotation": "旋转",

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdDatePicker from "../src/components/base/date-picker/date-picker.vue";
+import { t } from "../src/locales";
 
 describe("YdDatePicker deep", () => {
   let wrapper: ReturnType<typeof mount>;
@@ -91,7 +92,7 @@ describe("YdDatePicker deep", () => {
     wrapper = mount(YdDatePicker, { props: { modelValue: "2024-01-10" } });
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const prevBtn = document.body.querySelector("[aria-label='Previous month']") as HTMLElement;
+    const prevBtn = document.body.querySelector(`[aria-label="${t('datePicker.previousMonth')}"]`) as HTMLElement;
     prevBtn.click();
     await nextTick();
     const header = document.body.querySelector(".yd-date-picker__header span")?.textContent;
@@ -102,7 +103,7 @@ describe("YdDatePicker deep", () => {
     wrapper = mount(YdDatePicker, { props: { modelValue: "2024-12-10" } });
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const nextBtn = document.body.querySelector("[aria-label='Next month']") as HTMLElement;
+    const nextBtn = document.body.querySelector(`[aria-label="${t('datePicker.nextMonth')}"]`) as HTMLElement;
     nextBtn.click();
     await nextTick();
     const header = document.body.querySelector(".yd-date-picker__header span")?.textContent;
@@ -146,9 +147,11 @@ describe("YdDatePicker deep", () => {
     await wrapper.find("input").trigger("click");
     await nextTick();
     const prevBtn = document.body.querySelector(
-      "[aria-label='Previous year range']",
+      `[aria-label="${t('datePicker.previousYearRange')}"]`,
     ) as HTMLElement;
-    const nextBtn = document.body.querySelector("[aria-label='Next year range']") as HTMLElement;
+    const nextBtn = document.body.querySelector(
+      `[aria-label="${t('datePicker.nextYearRange')}"]`,
+    ) as HTMLElement;
     expect(prevBtn).not.toBeNull();
     expect(nextBtn).not.toBeNull();
     prevBtn.click();
@@ -161,7 +164,9 @@ describe("YdDatePicker deep", () => {
     wrapper = mount(YdDatePicker, { props: { type: "month" } });
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const selectYearBtn = document.body.querySelector("[aria-label='Select year']") as HTMLElement;
+    const selectYearBtn = document.body.querySelector(
+      `[aria-label="${t('datePicker.selectYear')}"]`,
+    ) as HTMLElement;
     selectYearBtn.click();
     await nextTick();
     expect(document.body.querySelector(".yd-date-picker__years")).not.toBeNull();

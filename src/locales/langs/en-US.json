@@ -81,11 +81,24 @@
   "input": {
     "placeholder": "Please input {label}",
     "search": "Search {label}",
-    "clear": "Clear"
+    "clear": "Clear",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "inputNumber": {
     "increase": "Increase value",
     "decrease": "Decrease value"
+  },
+  "image": {
+    "closePreview": "Close preview",
+    "previous": "Previous image",
+    "next": "Next image"
+  },
+  "breadcrumb": {
+    "ariaLabel": "Breadcrumb"
+  },
+  "backTop": {
+    "ariaLabel": "Scroll to top"
   },
   "select": {
     "createPrefix": "Press Enter to create",
@@ -132,7 +145,12 @@
     "yesterday": "Yesterday",
     "lastWeek": "Last Week",
     "lastMonth": "Last Month",
-    "day": ""
+    "day": "",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "selectYear": "Select year",
+    "previousYearRange": "Previous year range",
+    "nextYearRange": "Next year range"
   },
   "timePicker": {
     "placeholder": "Select Time",
@@ -179,7 +197,9 @@
     "closeOthers": "Close Others",
     "closeAll": "Close All",
     "fullscreen": "Fullscreen",
-    "addTab": "Add Tab"
+    "addTab": "Add Tab",
+    "scrollLeft": "Scroll tabs left",
+    "scrollRight": "Scroll tabs right"
   },
   "tour": {
     "prev": "Prev",
@@ -274,10 +294,13 @@
     "stop": "Stop generating"
   },
   "captcha": {
-    "unavailable": "Captcha unavailable"
+    "unavailable": "Captcha unavailable",
+    "image": "Captcha",
+    "refresh": "Click to refresh captcha"
   },
   "transfer": {
     "selectAll": "Select All",
+    "selectAllRows": "Select all rows",
     "sourceTitle": "Source List",
     "targetTitle": "Target List",
     "noData": "No Data",
@@ -290,7 +313,8 @@
   "treeSelect": {
     "noData": "No Data",
     "placeholder": "Please select",
-    "ariaLabel": "Tree Select"
+    "ariaLabel": "Tree Select",
+    "clear": "Clear selection"
   },
   "modelSelector": {
     "placeholder": "Select model...",
@@ -475,11 +499,15 @@
       "menuMessage": "Messages",
       "menuSettings": "Settings",
       "menuLogout": "Logout",
-      "notification": "Notifications"
+      "notification": "Notifications",
+      "toggleMenu": "Toggle navigation menu"
     },
     "sidebar": {
       "searchPlaceholder": "Search menus...",
-      "noMatch": "No matching results"
+      "noMatch": "No matching results",
+      "clearSearch": "Clear search",
+      "expand": "Expand sidebar",
+      "collapse": "Collapse sidebar"
     },
     "footerText": "Powered by YD Admin"
   },
@@ -658,6 +686,7 @@
     "fieldHeight": "Height",
     "fieldRadius": "Radius",
     "fieldImageUrl": "Image URL",
+    "fieldImageUrlPlaceholder": "https://example.com/image.png",
     "fieldHtmlContent": "HTML Content",
     "htmlContentPlaceholder": "<div>Custom HTML content</div>",
     "fieldRotation": "Rotation",

@@ -362,7 +362,7 @@
           :checked="isAllChecked"
           :indeterminate="isIndeterminate"
           :class="e('select-all-checkbox')"
-          aria-label="Select all rows"
+          :aria-label="t('transfer.selectAllRows')"
           @change="$emit('toggle-select-all')"
         />
       </div>
@@ -484,6 +484,7 @@ import type { Column, FilterState } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTableFilterDropdown from "./table-filter-dropdown.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales";
 
 defineOptions({ name: "YdTableHeader" });
 
