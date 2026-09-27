@@ -1093,7 +1093,31 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 
 - 分支同步：`master` 与 `rebuild/ai-r1-r10` 均指向 `e252656`（**手工写 ref 文件**，非 `git branch -f`）。标签 `v0.4.1`（附注标签）。
 - 核验：`git fsck` 无（非 dangling）输出 · `git status` 0 行 · `git branch -v` 两分支同名同 SHA。
-- **⚠️ 推送未做**：远端 `origin` = `https://gitee.com/yuandingjyd/yd-admin.git` 是私有仓库，需用户提供凭据后才能 `fetch` / `push`。
+
+#### 收尾补记（2026-09-26 / 27）
+
+| 序号 | 事项 | 结果 |
+| --- | --- | --- |
+| 1 | `e1c3d58 docs(plan)` | 补提交「发版收尾」章节（当时未提交） |
+| 2 | 分支去重 | `rebuild/ai-r1-r10` 与 `master` 同 SHA → `git branch -d` 删除，**现只剩 `master`** |
+| 3 | 误 merge 事故 ×2 | 外部对 `origin/master` 触发 `pull`/`merge`，产生 187 个 `add/add` 冲突 + 357 暂存（含 `.env`/150+ 会话快照）→ **两次 `git merge --abort` 安全撤回** |
+| 4 | 逐文件比对结论 | 见下方「远侧无一物值得保留」 |
+| 5 | **强推远端** | `git push --force origin master` → `+ ae6f8b6...e1c3d58 (forced update)`；标签 `v0.4.1` 已推 |
+| 6 | 远端核验 | `origin/master` = `e1c3d58` ✅ · `origin/master_初始版`(`daf342c`) 原封保留 · 老标签 `V0.1.x` 仍在 |
+
+**「远侧无一物值得保留」的实证**：只在 HEAD 有的文件 **85**（`docs/ai/**`、`src/types/ai-*`、
+`src/utils/{token-estimate,context-window,chat-export,model-params}.ts`、`src/stores/chat/`、
+`use-{audio-recorder,voice-chat,body-scroll-lock,copy-action}.ts` —— R13~R19 全部产物）；
+只在远侧有的 **170**，排除垃圾后**只剩 `AGENTS.md`**（= `agents.md` 大小写副本）。
+187 个同名差异文件逐个人肉核验：远侧行数**一律 ≤ HEAD**，且「远侧独有行」全是
+**重构前的位置性差异**（如 `AiChatRole`/`AiFileItem`/`AiToolCall` 在远侧内联于 `use-chat.ts`，
+HEAD 已抽到 `src/types/ai-message.ts` 并扩展出完整审批流）。20 项 AI 关键字 `git grep` 计数
+**无一项远侧更多**（12 项远侧为 0）。⇒ **远侧 = v0.3.2 旧快照，强推零关键代码损失。**
+
+**强推前所做的两道备份保险**（均已就位，可随时回滚）：
+- `refs/backup/origin-master-before-force` → `ae6f8b6`
+- `.git/backup/origin-master-ae6f8b6.bundle`（7.1 MB，`git bundle verify` = complete history）
+
 - **仍挂账**（本轮范围外）：真机 Chrome 人肉手测（R17 五项 + R23 视觉）、26 处非 AI 家族硬编码文案（`literal-i18n-attr` 基线）。
 
 ### 浏览器实测记录（2026-09-26）
