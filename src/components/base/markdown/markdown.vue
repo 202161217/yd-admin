@@ -997,6 +997,30 @@ function debouncedRender(val: string) {
 
 watch(localValue, debouncedRender, { immediate: true });
 
+/**
+ * 影响 `renderer.code` 的 props 变更时，重渲染（并让 `depsCache` 失效）。
+ *
+ * ⚠️ 2026-09-27 修正：重渲染此前只由 `watch(localValue)` 触发，于是同一实例上把
+ * `highlight: true` 改成 `false`（或切换 `highlighter` / `codeBlock`）**完全不生效**
+ * —— 表现为「prop 声明了、改了却没反应」的静默缺陷（与 R7c 修的
+ * 「highlight prop 声明未读取」同源：那次修的是「首次渲染」这一半，这一半管「变更」）。
+ *
+ * 这里列出 renderer 真正读取的三个 props（见 `ensureDeps` 的 `renderer.code`）：
+ * `highlight` / `highlighter` / `codeBlock`。
+ *
+ * **为什么还要清 `depsCache`**（诚实记录）：实测「只重渲染、不清缓存」在当前实现下
+ * **也能通过** —— 因为 `renderer.code` 的回调里读的是 `props.xxx` 的**实时值**
+ * （响应式对象解引用），而非构造时的快照，所以复用旧 renderer 仍会产出正确 HTML。
+ * 保留 `depsCache = null` 是**防御性**选择：不要让正确性依赖「回调永不缓存 props 快照」
+ * 这个**没有测试保护**的隐式契约（谁在 `renderer.code` 里加一行
+ * `const hl = props.highlight` 提前取值，就会静默回退）。代价仅是 props 真正变化时
+ * 重建一次 renderer（多源 watch 保证不会空触发）。
+ */
+watch([() => props.highlight, () => props.highlighter, () => props.codeBlock], () => {
+  depsCache = null;
+  if (localValue.value) debouncedRender(localValue.value);
+});
+
 // Theme resolution: prefer local preview theme, fall back to global ConfigProvider theme
 const effectiveTheme = computed<"light" | "dark" | "auto">(() => {
   if (props.theme && props.theme !== "auto") return props.theme;

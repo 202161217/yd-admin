@@ -78,6 +78,54 @@ describe("YdMarkdown — highlight prop（声明未读取缺陷修复）", () =>
     expect(html).toContain("const a = 1;");
     wrapper.unmount();
   });
+
+  /**
+   * ⚠️ 同一实例内切换 highlight 必须生效。
+   *
+   * 为什么单列一条：`ensureDeps()` 会把**按首次渲染时的 props 构造好的 renderer**
+   * 缓存进实例级的 `depsCache`，且**永不清除**。于是同一实例上把
+   * `highlight: true` 改成 `false` 后，重渲染仍复用旧 renderer → 高亮不消失。
+   * 这属于「prop 声明了、改了却不生效」的静默缺陷（与 R7c 修的
+   * 「highlight prop 声明未读取」同源，只是那次修的是「首次渲染」，这条管「变更」）。
+   */
+  test("同一实例内 highlight 由 true 改 false：高亮必须消失（renderer 缓存需随 props 失效）", async () => {
+    const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", { highlight: true });
+    expect(wrapper.find(".yd-markdown__content").html()).toContain('<span class="tok">');
+
+    await wrapper.setProps({ highlight: false });
+    await waitForRender(
+      wrapper,
+      () => !wrapper.find(".yd-markdown__content").html().includes('<span class="tok">'),
+      "切换 highlight=false 后高亮标记消失",
+    );
+    const html = wrapper.find(".yd-markdown__content").html();
+    expect(html).not.toContain('<span class="tok">');
+    expect(html).toContain("const a = 1;");
+    wrapper.unmount();
+  });
+
+  /**
+   * 同一实例内切换 highlighter 也必须生效（三条 watch 源里的第二条）。
+   *
+   * `shikiPlaceholder` 是**同步纯函数**、产出 `.yd-shiki` 占位，因此这里不需要等
+   * 真实 shiki 水合完成即可断言「占位出现 / 消失」，测试成本很低。
+   */
+  test("同一实例内 highlighter 由 shiki 改回 hljs：shiki 占位必须消失", async () => {
+    const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", {
+      highlighter: "shiki",
+    });
+    expect(wrapper.find(".yd-shiki").exists()).toBe(true);
+
+    await wrapper.setProps({ highlighter: "hljs" });
+    await waitForRender(
+      wrapper,
+      () => !wrapper.find(".yd-shiki").exists(),
+      "切换 highlighter=hljs 后 shiki 占位消失",
+    );
+    expect(wrapper.find(".yd-shiki").exists()).toBe(false);
+    expect(wrapper.find(".yd-markdown__content").html()).toContain('<span class="tok">');
+    wrapper.unmount();
+  });
 });
 
 describe("YdMarkdown — codeBlock 接管为 YdCodeBlock", () => {
