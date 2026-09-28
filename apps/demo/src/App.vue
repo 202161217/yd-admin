@@ -4244,7 +4244,7 @@
                 <h4>模型选择</h4>
               </div>
               <div class="card-content">
-                <YdModelSelector :models="modelItems" v-model="selectedModel" />
+                <YdModelSelector :options="modelItems" v-model="selectedModel" show-info />
               </div>
             </div>
           </section>
@@ -5902,11 +5902,36 @@ const sourceItems = [
 
 // ModelSelector data
 const modelItems = [
-  { label: "GPT-4", value: "gpt4" },
-  { label: "GPT-3.5", value: "gpt35" },
-  { label: "Claude 3", value: "claude3" },
+  {
+    label: "GPT-4o",
+    value: "gpt-4o",
+    provider: "openai",
+    description: "多模态旗舰模型，均衡的速度与推理能力",
+    meta: { context_length: 128, json_mode: true, function_calling: true },
+  },
+  {
+    label: "Claude Sonnet 4",
+    value: "claude-sonnet-4",
+    provider: "anthropic",
+    description: "长上下文与代码任务表现突出",
+    meta: { context_length: 200, function_calling: true },
+  },
+  {
+    label: "Gemini 2.0 Flash",
+    value: "gemini-2.0-flash",
+    provider: "google",
+    description: "低延迟轻量模型，适合高频调用",
+    meta: { context_length: 128, json_mode: true },
+  },
+  {
+    label: "Mistral Large",
+    value: "mistral-large",
+    provider: "mistral",
+    description: "开源生态中的高性能通用模型",
+    meta: { context_length: 128 },
+  },
 ];
-const selectedModel = ref("gpt4");
+const selectedModel = ref("gpt-4o");
 
 // Theme（明暗 + 企业主题），统一由 ConfigProvider 注入
 const theme = ref<"light" | "dark" | "corporate">("light");

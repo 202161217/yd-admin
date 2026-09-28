@@ -18,9 +18,10 @@
               viewBox="0 0 8 8"
               width="8"
               height="8"
+              focusable="false"
               :style="{ color: getProviderColor(localModel) }"
             >
-              <circle cx="4" cy="4" r="4" fill="currentColor" />
+              <circle cx="4" cy="4" r="3.5" fill="currentColor" />
             </svg>
           </span>
         </div>

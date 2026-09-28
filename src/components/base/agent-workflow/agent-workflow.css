@@ -79,10 +79,10 @@
 }
 
 .yd-agent-workflow__overview-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--yd-font-size-sm);
+  font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-ai-text);
-  line-height: 1.5;
+  line-height: var(--yd-line-height-normal);
 }
 
 .yd-agent-workflow__overview-meta {
@@ -90,7 +90,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--yd-spacing-sm);
-  font-size: 12px;
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-ai-text-muted);
 }
 
@@ -285,21 +285,21 @@
   align-items: center;
   gap: var(--yd-spacing-xs);
   flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--yd-font-size-sm);
+  font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-ai-text);
-  line-height: 1.5;
+  line-height: var(--yd-line-height-normal);
 }
 
 /* 状态徽标（折叠态摘要） */
 .yd-agent-workflow__status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 10px;
+  padding: var(--yd-spacing-2xs) var(--yd-spacing-md);
   border-radius: var(--yd-ai-radius-pill);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.667;
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-medium);
+  line-height: var(--yd-line-height-normal);
 }
 
 .yd-agent-workflow__status-badge--pending {
@@ -334,10 +334,10 @@
 
 .yd-agent-workflow__step-summary {
   display: block;
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: var(--yd-spacing-2xs);
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-ai-text-muted);
-  line-height: 1.5;
+  line-height: var(--yd-line-height-normal);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -345,10 +345,10 @@
 
 .yd-agent-workflow__step-description {
   display: block;
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: var(--yd-spacing-2xs);
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-ai-text-muted);
-  line-height: 1.5;
+  line-height: var(--yd-line-height-normal);
 }
 
 /* 元信息区 */
@@ -356,7 +356,7 @@
   display: flex;
   align-items: center;
   gap: var(--yd-spacing-xs);
-  font-size: 12px;
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-ai-text-muted);
   flex-shrink: 0;
 }
@@ -364,19 +364,19 @@
 .yd-agent-workflow__parallel-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-2xs) var(--yd-spacing-md);
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-ai-status-approval-bg);
   color: var(--yd-ai-status-approval);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-medium);
   border: 1px solid transparent;
 }
 
 .yd-agent-workflow__step-duration,
 .yd-agent-workflow__step-tokens {
-  padding: 1px 8px;
+  padding: var(--yd-spacing-2xs) var(--yd-spacing-md);
   border-radius: var(--yd-ai-radius-sm);
   background: var(--yd-ai-surface-muted);
   font-variant-numeric: tabular-nums;
@@ -415,8 +415,8 @@
 }
 
 .yd-agent-workflow__step-label {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-ai-text-muted);
   margin-bottom: var(--yd-spacing-xs);
   text-transform: uppercase;
@@ -446,7 +446,7 @@
   border-left: 3px solid var(--yd-ai-status-error);
   border-radius: var(--yd-ai-radius-sm);
   color: var(--yd-ai-status-error);
-  font-size: 13px;
+  font-size: var(--yd-font-size-xs);
 }
 
 /* 状态操作区（重试 / 审批），置于步骤行尾部、头部按钮之外，避免按钮嵌套 */
@@ -554,18 +554,22 @@
 
 /* ============================================================
  * 尺寸变体
+ * v0.6.3：base 字号下调一档（标题 14→12 / 摘要 12→11）后，变体必须跟着下移，
+ * 否则 --small 会比 base 还大。small 只收行高与留白，字不再降
+ * （11px 已是本库最小可读档）。
  * ============================================================ */
 .yd-agent-workflow--small .yd-agent-workflow__step-header {
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
 }
 
-.yd-agent-workflow--small .yd-agent-workflow__step-title {
-  font-size: 13px;
+.yd-agent-workflow--small .yd-agent-workflow__step-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .yd-agent-workflow--small .yd-agent-workflow__step-summary,
 .yd-agent-workflow--small .yd-agent-workflow__step-description {
-  font-size: 11px;
+  display: none;
 }
 
 .yd-agent-workflow--large .yd-agent-workflow__step-header {
@@ -573,12 +577,12 @@
 }
 
 .yd-agent-workflow--large .yd-agent-workflow__step-title {
-  font-size: 16px;
+  font-size: var(--yd-font-size-base);
 }
 
 .yd-agent-workflow--large .yd-agent-workflow__step-summary,
 .yd-agent-workflow--large .yd-agent-workflow__step-description {
-  font-size: 13px;
+  font-size: var(--yd-font-size-sm);
 }
 
 /* ============================================================
@@ -601,15 +605,15 @@
 }
 
 .yd-agent-workflow__timeline-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--yd-font-size-xs);
+  font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-ai-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .yd-agent-workflow__timeline-duration {
-  font-size: 12px;
+  font-size: var(--yd-font-size-xs);
   color: var(--yd-ai-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -696,7 +700,7 @@
 @media (min-width: 640px) {
   .yd-agent-workflow__timeline-step-label {
     max-width: 100px;
-    font-size: 11px;
+    font-size: var(--yd-font-size-xs);
   }
 }
 

@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-09-27
+
+> 本轮主题：**聚焦特效移除 · 输入区高度回调 · ModelSelector 对标重做 · AgentWorkflow 字号收敛**。
+> 用户第四轮反馈：「提示输入框能不能不要有聚焦后的特效……高度是不是也可以设置高一些；
+> 里面的模型选择的大小与其他一行上的图标也要保持一致；ModelSelector……对标一下呢，现在太丑了；
+> AgentWorkflow……相关展示的字体是不是应该小一些更好」。
+> 全部改动先用真机 CDP 读到计算样式/几何再落笔，改完再读一次复核。
+
+### 修复
+
+- **`YdSelect` 的 `prefix` 插槽此前完全不渲染**（模板里根本没这一段，`<template #prefix>`
+  被静默吞掉）：不报错、不警告，宿主只看到「图标没出现」。`YdModelSelector` 的模型图标
+  与提供商品牌圆点因此一直没显示过。现补上插槽与 `.yd-select__prefix` 样式
+  （带前缀时输入框左内边距自动收窄），并加两条 DOM 断言测试钉死
+  （已逐条证伪：去掉插槽 → 精确报 `expected false to be true`）。
+
+### 变更
+
+- **`YdPromptInput` 移除容器聚焦特效**：删除 `.yd-prompt-input__container:focus-within`
+  的主色混合描边与半透明 ring（上一版加的「柔和 ring」用户仍认为是有特效）。
+  键盘可达性下放到文本域自身的 `:focus-visible`——**鼠标点击不出现，Tab 进入才出现**。
+  真机实测聚焦前后 `border-color` 与 `box-shadow` 完全一致。
+- **`YdPromptInput` 文本域高度 `24px` → `40px`**：上一版收到 24px 后单行态过于扁平
+  （像一条细缝）。现回到约两行呼吸感；容器总高约 `86px`（4 + 40 + 4 + 32 + 4 + 2），
+  真机分解实测确认。
+- **`YdModelSelector` 触发区高度按尺寸档位钉死**：`mini`/`small` → 28px、
+  `medium` → 32px、`large` → 40px，直接复用 `--yd-ai-control-*`，
+  与同行图标按钮同一把尺子，且不再因选中项文字变长而长高。
+- **`YdModelSelector` 信息卡与参数区重做**：由「无边界的纯灰块 + 8px 圆角」
+  改为「`--yd-ai-surface` 低对比表面 + 发丝描边 + `--yd-ai-radius`」；
+  能力标签改胶囊（`--yd-ai-radius-pill`）并与 `YdChatPage` 的 tag 观感统一。
+- **`YdModelSelector` 去硬编码**：`gap: 8px` / `padding: 12px` / `border-radius: 4px`
+  等一律换成 `--yd-spacing-*` / `--yd-ai-radius-*` 令牌（改主题标尺时不再漏掉这里）。
+- **`YdAgentWorkflow` 展示字号整体下调一档并令牌化**：步骤标题 `14px` → `--yd-font-size-sm`(12px)、
+  步骤摘要/描述 `12px` → `--yd-font-size-xs`(11px)、概览标题 `14px` → 12px、
+  状态徽标 `11px` → 11px（改走令牌）、时间线标签与错误块同步收敛。
+  尺寸变体跟着下移（`--small` 不再大于 base），同时把残留的硬编码 `font-size` 全部清掉。
+
+### 文档
+
+- `docs/components/prompt-input.md`：视觉规范表更新（文本域 40px / 单行约 86px / 聚焦表现为「无」），
+  新增「工具栏内放 ModelSelector」用法（`size="small"` + 关闭信息区）。
+- `docs/components/model-selector.md`：新增「视觉规范」段（触发区高度档位表 + 构成说明）。
+- demo：`ModelSelector` 演示处 `:models` → `:options`（**该 prop 不存在，此前 demo 渲染为空**），
+  并补齐 `provider` / `description` / `meta` 以展示分组、品牌圆点与信息卡。
+
 ## [0.6.2] - 2026-09-27
 
 > 本轮主题：**`YdPromptInput` 视觉打磨 —— 圆角体系、卡片高度、聚焦表现、文字选中高亮**。

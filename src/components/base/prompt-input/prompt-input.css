@@ -45,25 +45,23 @@
      v0.6.1：纵向间距 sm(4) 保持不变（太紧会失去分区感），左侧给到 base(12)
      与文本域首行文字对齐。
      v0.6.2：① 圆角改 10px（令牌，原 12px）并让内部控件走 6px —— 内外差一档才成体系；
-     ② 聚焦态由「亮蓝硬描边」改「柔和 ring」：描边回落到中性色，用半透明主色
-        box-shadow 外扩表达聚焦 —— 亮色描边在浅色卡片上过于生硬、且与柔和投影打架。 */
+     ② 聚焦态由「亮蓝硬描边」改「柔和 ring」。
+     v0.6.3：聚焦特效**整体移除** —— 用户在真机上看过柔和 ring 后仍认为"有聚焦特效"，
+     要求彻底去掉。容器恒定走中性描边，键盘聚焦提示下放到 textarea 的
+     `:focus-visible` outline（仅键盘触发，鼠标点击不出现）。 */
   background-color: var(--yd-prompt-input-bg, var(--yd-color-bg-elevated, #ffffff));
   border: 1px solid var(--yd-prompt-input-border, var(--yd-color-border));
   border-radius: var(--yd-prompt-input-radius, 10px);
   box-shadow: var(--yd-prompt-input-shadow);
-  transition:
-    border-color var(--yd-motion-duration-standard),
-    box-shadow var(--yd-motion-duration-standard);
+  transition: border-color var(--yd-motion-duration-standard);
 }
 
+/* v0.6.3：聚焦**不再有任何特效**。
+   浅色卡片上一圈亮蓝描边 + 外扩 ring 视觉很吵（用户明确反馈"不要聚焦特效"）。
+   键盘可达性交由 textarea 自身的 `:focus-visible` outline 承担（见下方），
+   容器只保留「悬停 → 描边略深」这一处状态提示。 */
 .yd-prompt-input__container:hover:not(:focus-within) {
   border-color: var(--yd-prompt-input-border-hover, var(--yd-ai-border-strong));
-}
-
-.yd-prompt-input__container:focus-within {
-  /* 聚焦 = 描边轻微加深 + 半透明主色 ring（非亮蓝实描边） */
-  border-color: color-mix(in srgb, var(--yd-color-primary) 45%, var(--yd-prompt-input-border));
-  box-shadow: var(--yd-prompt-input-shadow-focus);
 }
 
 /* 上行：文本域主体（独占全宽）。
@@ -164,10 +162,10 @@
 
 .yd-prompt-input__textarea {
   flex: 1;
-  /* v0.6.2：44px → **24px**（= 一行的 line-height 1.5 × 16px）。原先 44px 是按
-     "两行"给的，单行态在文字下方多出 20px 死区（真机实测卡片总高 ~105px）。
-     呼吸感交给容器的 padding，不靠 textarea 自身撑高。 */
-  min-height: 24px;
+  /* v0.6.3：24px → **40px**（≈ 两行呼吸）。v0.6.2 收到 24px 后单行态太扁
+     （用户："高度是不是也可以设置高一些"）—— 输入区需要比"刚好一行"略高，
+     才有一块"可写字的区域"而不像一条细缝。容器 padding 只负责边缘留白，不含这个量。 */
+  min-height: 40px;
   padding: 0;
   background: transparent;
   border: none;
@@ -179,6 +177,14 @@
   color: var(--yd-color-text-primary);
   /* 光标用主色（默认是系统黑，与品牌色不搭） */
   caret-color: var(--yd-color-primary);
+}
+
+/* 键盘可达性：鼠标点击不出现，仅 Tab 进入时给一条细主色描边。
+   容器级 `:focus-within` 特效已移除，聚焦提示只落在这一个元素上。 */
+.yd-prompt-input__textarea:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--yd-prompt-input-radius-inner, 6px);
 }
 
 .yd-prompt-input__textarea::selection {

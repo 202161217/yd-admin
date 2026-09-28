@@ -1,85 +1,143 @@
+/* ============================================================
+ * YdModelSelector
+ * 对标主流 AI 客户端（workbuddy 等）的模型选择器：
+ *  · 触发区：定高、紧凑、左图标 + 品牌圆点 + 名称 + 右侧箭头，一眼可读
+ *  · 信息/参数区：低对比表面 + 发丝描边（原来是纯灰块，边界模糊、像"贴了张纸"）
+ * 全量消费 --yd-spacing-* / --yd-ai-radius-* / --yd-font-size-* 令牌，
+ * 不再出现 8px / 12px / 4px 这类硬编码（改主题标尺时不会漏掉这里）。
+ * ============================================================ */
 .yd-model-selector {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--yd-spacing-md);
+}
+
+/* ── 触发区 ─────────────────────────────────────────────────────── */
+
+/* 触发区高度：按尺寸档位取 --yd-ai-control-*（28 / 32 / 40），
+   与同行的图标按钮、输入控件共用同一把尺子。 */
+.yd-model-selector--mini,
+.yd-model-selector--small {
+  --yd-model-selector-height: var(--yd-ai-control-sm);
+}
+.yd-model-selector--medium {
+  --yd-model-selector-height: var(--yd-ai-control);
+}
+.yd-model-selector--large {
+  --yd-model-selector-height: var(--yd-ai-control-lg);
+}
+
+/* YdSelect 的尺寸档位控制内边距，这里把高度钉死，避免"多一行文字就长高" */
+.yd-model-selector .yd-select__input,
+.yd-model-selector .yd-select__display {
+  height: var(--yd-model-selector-height);
+  padding-top: 0;
+  padding-bottom: 0;
+  display: flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.yd-model-selector .yd-select__control {
+  border-radius: var(--yd-ai-radius-sm);
 }
 
 .yd-model-selector__prefix {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm);
+  padding-left: var(--yd-spacing-sm);
 }
 
 .yd-model-selector__prefix svg {
   color: var(--yd-color-text-secondary);
 }
 
+/* 品牌圆点：定尺寸 + 与图标同高，避免 provider 缺失时布局跳动 */
 .yd-model-selector__model-icon {
-  font-size: var(--yd-font-size-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  line-height: 0;
 }
 
+.yd-model-selector__model-icon svg {
+  display: block;
+}
+
+/* ── 模型信息卡 ─────────────────────────────────────────────────── */
 .yd-model-selector__info {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  background-color: var(--yd-color-bg-secondary);
-  border-radius: var(--yd-radius-lg);
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-md) var(--yd-spacing-base);
+  background-color: var(--yd-ai-surface);
+  border: 1px solid var(--yd-ai-border);
+  border-radius: var(--yd-ai-radius);
 }
 
 .yd-model-selector__info-header {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 
 .yd-model-selector__info-name {
   font-size: var(--yd-font-size-sm);
-  font-weight: 500;
-  color: var(--yd-color-text-primary);
+  font-weight: var(--yd-font-weight-medium);
+  line-height: var(--yd-line-height-normal);
+  color: var(--yd-ai-text);
 }
 
 .yd-model-selector__info-desc {
-  font-size: var(--yd-font-size-sm);
-  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  line-height: var(--yd-line-height-normal);
+  color: var(--yd-ai-text-muted);
 }
 
 .yd-model-selector__info-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--yd-spacing-sm);
 }
 
+/* 能力标签：胶囊 + 弱底，与 ChatPage 的 tag 观感统一 */
 .yd-model-selector__info-tag {
-  padding: 2px 8px;
-  background-color: var(--yd-color-bg-tertiary);
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--yd-spacing-2xs) var(--yd-spacing-md);
+  background-color: var(--yd-ai-surface-muted);
+  border-radius: var(--yd-ai-radius-pill);
   font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-text-secondary);
+  line-height: 1.5;
+  color: var(--yd-ai-text-muted);
 }
 
-/* ── 参数编辑区（R19） ──────────────────────────────────────────────── */
+/* ── 参数编辑区（R19） ──────────────────────────────────────────── */
 .yd-model-selector__params {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  background-color: var(--yd-color-bg-secondary);
-  border-radius: var(--yd-radius-lg);
+  gap: var(--yd-spacing-md);
+  padding: var(--yd-spacing-md) var(--yd-spacing-base);
+  background-color: var(--yd-ai-surface);
+  border: 1px solid var(--yd-ai-border);
+  border-radius: var(--yd-ai-radius);
 }
 
 .yd-model-selector__params-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--yd-spacing-md);
 }
 
 .yd-model-selector__params-title {
   font-size: var(--yd-font-size-sm);
-  font-weight: 500;
-  color: var(--yd-color-text-primary);
+  font-weight: var(--yd-font-weight-medium);
+  color: var(--yd-ai-text);
 }
 
 .yd-model-selector__params-reset {
@@ -88,8 +146,9 @@
   border: 0;
   font-size: var(--yd-font-size-xs);
   font-family: inherit;
-  color: var(--yd-color-text-secondary);
+  color: var(--yd-ai-text-muted);
   cursor: pointer;
+  transition: color var(--yd-motion-duration-fast);
 }
 
 .yd-model-selector__params-reset:hover {
@@ -99,20 +158,21 @@
 .yd-model-selector__params-reset:focus-visible {
   outline: 2px solid var(--yd-ai-border-focus);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--yd-radius-xs);
 }
 
-/* 一行 = 标签 / 控件 / 说明；标签固定宽度让控件左边缘对齐 */
+/* 一行 = 标签 / 控件；标签固定列让所有控件左边缘对齐 */
 .yd-model-selector__param {
   display: grid;
   grid-template-columns: minmax(72px, 1fr) auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: var(--yd-spacing-sm) var(--yd-spacing-md);
 }
 
 .yd-model-selector__param-label {
   font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-text-secondary);
+  line-height: var(--yd-line-height-normal);
+  color: var(--yd-ai-text-muted);
   word-break: break-word;
 }
 
@@ -124,7 +184,8 @@
 .yd-model-selector__param-desc {
   grid-column: 1 / -1;
   font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-text-tertiary);
+  line-height: var(--yd-line-height-normal);
+  color: var(--yd-ai-text-subtle);
 }
 
 /* Animation（组件命名空间隔离，避免污染宿主） */

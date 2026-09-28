@@ -91,4 +91,27 @@ describe("YdSelect", () => {
     });
     expect(wrapper.find(".yd-select__clear").exists()).toBe(false);
   });
+
+  /**
+   * 前缀插槽回归保护。
+   *
+   * 该插槽曾**完全不渲染**（模板里没有，`<template #prefix>` 被静默吞掉）：
+   * 不报错、不警告，宿主只看到"图标没出现"。这类缺陷只有直接断言 DOM 才拦得住。
+   */
+  test("renders prefix slot content inside .yd-select__prefix", () => {
+    const wrapper = mount(YdSelect, {
+      props: { options: defaultOptions },
+      slots: { prefix: '<span class="probe-prefix">P</span>' },
+    });
+    const prefix = wrapper.find(".yd-select__prefix");
+    expect(prefix.exists()).toBe(true);
+    expect(prefix.find(".probe-prefix").exists()).toBe(true);
+  });
+
+  test("omits .yd-select__prefix when no prefix slot is provided", () => {
+    const wrapper = mount(YdSelect, {
+      props: { options: defaultOptions },
+    });
+    expect(wrapper.find(".yd-select__prefix").exists()).toBe(false);
+  });
 });

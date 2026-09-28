@@ -144,6 +144,22 @@ function onModelChange(option: ModelOption) {
 
 `ModelMeta` / `ModelOption` 均已从组件包导出，可直接 `import type`。
 
+## 视觉规范
+
+触发区高度**按尺寸档位钉死**，取的是 `--yd-ai-control-*` 这把通用尺子，
+所以它能和同行的图标按钮、输入控件天然对齐（不会因为选中项文字变长而长高）：
+
+| size | 触发区高度 | 令牌 |
+| --- | --- | --- |
+| `mini` / `small` | `28px` | `--yd-ai-control-sm` |
+| `medium`（默认） | `32px` | `--yd-ai-control` |
+| `large` | `40px` | `--yd-ai-control-lg` |
+
+触发区由三部分构成：**模型图标 → 提供商品牌圆点 → 模型名**。
+品牌圆点的颜色来自 `--yd-ai-provider-<provider>` token（组件不认识具体厂商），
+下方信息卡与参数区统一用「低对比表面 + 发丝描边 + 8px 圆角」，
+不再是无边界的纯灰块。
+
 ## 属性
 
 | 属性名      | 类型                 | 默认值      | 说明                               |

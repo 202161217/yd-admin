@@ -11,6 +11,14 @@
     </div>
 
     <div :class="e('control')">
+      <!--
+        前缀插槽：ModelSelector 等组合组件用它放品牌圆点 / 图标。
+        之前该插槽不存在，`<template #prefix>` 会被静默吞掉（不报错、不渲染）——
+        「组件写了、屏幕上没有」是最难查的一类缺陷。
+      -->
+      <span v-if="$slots.prefix" :class="e('prefix')">
+        <slot name="prefix" />
+      </span>
       <input
         v-if="filterable || remote"
         :id="controlId"

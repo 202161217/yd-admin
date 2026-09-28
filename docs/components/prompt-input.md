@@ -17,6 +17,7 @@
 - **上行**：文本域独占全宽，拖动/粘贴/点击回形针均可添加附件。
 - **下行**：左侧依次是**附件按钮**与 `toolbar` 插槽（可放模型选择、权限、用量等业务控件）；右侧是发送 / 停止按钮。
 - 附件按钮与工具栏**同一尺度（28px）**；发送/停止为 32px 的圆形主操作。
+- **容器本身没有任何聚焦特效**（无主色描边、无外扩 ring）；键盘可达性由文本域自身的 `:focus-visible` 描边承担，鼠标点击不出现。
 
 ### 视觉规范
 
@@ -24,10 +25,25 @@
 | --- | --- | --- |
 | 容器圆角 | `10px` | `--yd-prompt-input-radius` |
 | 内部控件圆角 | `6px` | `--yd-prompt-input-radius-inner`，与容器**差一档**成体系 |
-| 单行高度 | 约 `70px` | 文本域 `min-height: 24px` + padding + 按钮行 |
-| 聚焦表现 | 柔和 ring | 半透明主色外扩 3px，非亮色描边 |
+| 文本域高度 | `min-height: 40px` | 约两行呼吸感，不是"刚好一行"的细缝 |
+| 单行总高 | 约 `86px` | 4 + 40(文本域) + 4 + 32(按钮行) + 4 + 2(描边) |
+| 聚焦表现 | **无** | 容器不响应 `:focus-within`；仅文本域 `:focus-visible` 有细描边 |
 | 文字选中 | 主色 20% 底 | `::selection`，替代各端不一致的系统蓝 |
 | 光标 | 主色 | `caret-color` |
+
+### 工具栏内放 ModelSelector
+
+`toolbar` 插槽里的控件需与附件按钮同为 **28px**。`YdModelSelector` 传 `size="small"`
+即对齐这一尺度；同时建议关掉信息区（`show-info` 默认 `false`），
+否则模型说明卡会把底栏撑高。
+
+```vue
+<YdPromptInput v-model="text">
+  <template #toolbar>
+    <YdModelSelector v-model="model" :options="models" size="small" />
+  </template>
+</YdPromptInput>
+```
 
 ## 基本用法
 
