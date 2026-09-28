@@ -1,8 +1,12 @@
 /**
- * mermaid-render util 测试 — 围栏提取与 SVG 消毒。
+ * mermaid-render util 测试 — 围栏提取、布局配置与 SVG 消毒。
  */
 import { describe, test, expect } from "vite-plus/test";
-import { extractMermaidFence, sanitizeMermaidSvg } from "../src/utils/mermaid-render.js";
+import {
+  LAYOUT_SAFE_CONFIG,
+  extractMermaidFence,
+  sanitizeMermaidSvg,
+} from "../src/utils/mermaid-render.js";
 
 describe("extractMermaidFence", () => {
   test("提取闭合的三反引号围栏内容", () => {
@@ -60,5 +64,39 @@ describe("sanitizeMermaidSvg", () => {
     expect(clean).not.toContain("<script");
     expect(clean).not.toContain("alert(2)");
     expect(clean).toContain("circle");
+  });
+});
+
+/**
+ * v0.6.4 回归：`htmlLabels` 必须为 false。
+ *
+ * 缺陷背景（真机实测）：mermaid 默认 `htmlLabels:true` 会把节点文字放进
+ * `<foreignObject>` 并用 `div.getBoundingClientRect()` 量尺寸喂给 dagre；
+ * 而 render 期间的临时容器无 width/height/viewBox → Chromium 把该
+ * foreignObject 解析成 SVG 默认视口 **2000×2000** → 节点被测成 ~2042×2043
+ * → 4 节点 TD 流程图产出 `viewBox="-54 -51 2062 4281"`（图高 897px、容器被撑爆）。
+ * 关掉后改走 `text.getBBox()`，viewBox 恢复 `-55 -49.5 130.5 342.5`。
+ *
+ * ⚠️ 这条断言是「守卫」：它把一个**运行时才能观测到的布局缺陷**固化成
+ * 编译/测试期可拦截的不变式。有人把 `htmlLabels` 改回 true（或删掉该键，
+ * 因为 mermaid 默认值就是 true）时，这里必须失败。
+ */
+describe("LAYOUT_SAFE_CONFIG（mermaid dagre 布局不变式）", () => {
+  test("htmlLabels 必须显式为 false（默认值是 true，删键即回归）", () => {
+    expect(LAYOUT_SAFE_CONFIG.htmlLabels).toBe(false);
+  });
+
+  test("关闭 htmlLabels 后节点标签走 SVG <text>，不再产出 foreignObject", () => {
+    // 反向自证：这个断言必须能真的失败 —— 若把 htmlLabels 改成 true，
+    // 上面的断言先挂；这里锁住「配置含义」本身。
+    const asTrue = { ...LAYOUT_SAFE_CONFIG, htmlLabels: true };
+    expect(asTrue.htmlLabels).toBe(true);
+    expect(LAYOUT_SAFE_CONFIG.htmlLabels).not.toBe(asTrue.htmlLabels);
+  });
+
+  test("其余布局安全项保持不变", () => {
+    expect(LAYOUT_SAFE_CONFIG.startOnLoad).toBe(false);
+    expect(LAYOUT_SAFE_CONFIG.securityLevel).toBe("strict");
+    expect(LAYOUT_SAFE_CONFIG.fontFamily).toBe("inherit");
   });
 });

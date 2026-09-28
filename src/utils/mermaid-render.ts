@@ -46,19 +46,55 @@ interface MermaidApi {
  */
 export type MermaidThemeMode = "default" | "dark" | "forest" | "neutral";
 
-let currentTheme: MermaidThemeMode = "default";
+let currentTheme: MermaidThemeMode | null = null;
 
+/**
+ * 图表布局相关的固定配置。
+ *
+ * ⚠️⚠️ `htmlLabels: false` 是**必须**的，不是可选项。
+ *
+ * 背景：mermaid 的 `htmlLabels: true`（默认）会把节点文字放进
+ * `<foreignObject><div style="display:table-cell">…` 并用
+ * `div.getBoundingClientRect()` 量尺寸，再把结果喂给 dagre 布局。
+ * 但 mermaid 渲染时会把 SVG 挂进一个**没有 width/height、也没有 viewBox**
+ * 的临时容器（`<div id="d{id}">`），此时 Chromium 对该 foreignObject
+ * 解析出的是 **SVG 默认视口 2000×2000**，而不是属性上的 `width="32"`。
+ * 结果：每个节点的被测尺寸变成 ~2042×2043，dagre 据此排布 →
+ * 一个 4 节点 TD 流程图产出 `viewBox="-54 -51 2062 4281"`（本应约 130×342），
+ * 节点纵向间距 ~2109、图高 897px，容器被彻底撑爆。
+ * 该异常与 theme / fontFamily / useMaxWidth / curve 全部无关（已逐一实测证伪）。
+ *
+ * 关掉 htmlLabels 后 mermaid 改走 `text.getBBox()`（SVG 文本测量，不经过
+ * foreignObject 的默认视口），实测 viewBox 恢复为 `-55 -49.5 130.5 342.5`。
+ * 代价：节点标签退化为 SVG `<text>`，失去 HTML 富文本/<br> 换行能力。
+ * 对流程图/时序图等的文本标签而言，这个代价可以接受 —— 换回正确布局是硬需求。
+ */
+export const LAYOUT_SAFE_CONFIG = {
+  startOnLoad: false,
+  securityLevel: "strict",
+  htmlLabels: false,
+  fontFamily: "inherit",
+} as const;
+
+/**
+ * 下发主题 + 布局配置。
+ *
+ * ⚠️ 判据是 `theme !== currentTheme || !initialized` —— 不能只看 theme！
+ * mermaid 的 `initialize` 是**全局单例状态**，只有调用过才会生效；
+ * 而 `htmlLabels` 这类布局参数是随 initialize 一起下发的。
+ * 若只按 theme 去重（`theme === currentTheme` 直接 return），
+ * 首次之外的 render 就再也拿不到 `htmlLabels:false`（实测复现过：
+ * viewBox 仍是 2062×4281、但 foreignObject 已被 DOMPurify 的影响消掉），
+ * 必须用 `initialized` 标志确保**至少下发一次**。
+ */
 function applyTheme(api: MermaidApi, theme: MermaidThemeMode): void {
-  if (theme === currentTheme) return;
+  if (initialized && theme === currentTheme) return;
   currentTheme = theme;
-  // initialize 是全局状态，主题切换时需重新下发
-  api.initialize({
-    startOnLoad: false,
-    theme,
-    securityLevel: "strict",
-    fontFamily: "inherit",
-  });
+  initialized = true;
+  api.initialize({ ...LAYOUT_SAFE_CONFIG, theme });
 }
+
+let initialized = false;
 
 let mermaidPromise: Promise<MermaidApi> | null = null;
 
@@ -71,7 +107,8 @@ function loadMermaid(): Promise<MermaidApi> {
         if (!api || typeof api.render !== "function") {
           throw new Error("mermaid not available");
         }
-        currentTheme = "default"; // 强制首次 initialize 生效
+        currentTheme = null; // 强制首次 initialize 生效
+        initialized = false;
         applyTheme(api, "default");
         return api;
       })
@@ -85,8 +122,9 @@ function loadMermaid(): Promise<MermaidApi> {
 }
 
 /**
- * mermaid SVG 消毒。显式 html+svg 双档 profile（foreignObject 的 htmlLabels 需
- * html 档，图元需 svg 档；style 标签/属性两档白名单均在列）。
+ * mermaid SVG 消毒。显式 html+svg 双档 profile（图元需 svg 档；`htmlLabels:false`
+ * 后节点标签走 `<text>`，但**边标签**等仍可能产出 foreignObject → 保留 html 档；
+ * style 标签/属性两档白名单均在列）。
  * 注意：happy-dom 环境下 DOMPurify 对 SVG 内的 on 事件属性与 javascript: URI
  * 不生效（环境缺陷，见 tests/mermaid-render.test.ts 警告），payload 剥除断言
  * 以真实浏览器验证为准。

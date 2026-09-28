@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4] - 2026-09-28
+
+> 本轮主题：**Mermaid 图表布局畸变根因修复**。
+> 用户反馈：「Mermaid 图表这个显示感觉有问题，综合分析一下，看看怎么优化」。
+> 用 21 个 CDP 诊断脚本逐层二分，定位到 mermaid `htmlLabels` 在 Chromium 下的
+> `foreignObject` 默认视口缺陷，修完又在真实浏览器复核了三种图类型。
+
+### 修复
+
+- **Mermaid 图表被撑成竖直长条（`viewBox` 高度数千 px）**：
+  一个 4 节点 TD 流程图实测产出 `viewBox="-54 -51 2062 4281"`，容器高 897px、
+  节点纵向间距 ~2109（本应约 130×342、间距 ~140）。逐层定位结论：
+
+  1. mermaid 的 dagre 布局按 `getBBox()` 量出的**节点尺寸**决定间距；
+  2. `htmlLabels: true`（默认）时节点文字放在
+     `<foreignObject><div style="display:table-cell">`，mermaid 用
+     `div.getBoundingClientRect()` 量它，再把结果写回 `graph.setNode(width/height)`；
+  3. mermaid 渲染时把 SVG 挂进临时容器 `<div id="d{id}">`——**无 `width`/`height`、
+     无 `viewBox`**，此时 Chromium 把该 `foreignObject` 解析成 **SVG 默认视口
+     2000×2000**（已实测 `getComputedStyle(fo).width === "2000px"`），
+     于是每个节点被测成 ~2042×2043；
+  4. dagre 据此排布 → 间距被放大到 ~2109。
+
+  **修复**：`utils/mermaid-render.ts` 的 `initialize` 显式下发 `htmlLabels: false`，
+  让 mermaid 改走 `text.getBBox()`（SVG 文本测量，不经过 `foreignObject` 的默认视口）。
+  实测 viewBox 恢复 `-55 -49.5 130.5 342.5`。
+
+  ⚠️ 同批修掉一个**静默失效**：原 `applyTheme` 按 `theme === currentTheme` 去重，
+  而 `initialize` 是全局单例状态——首次之外的 render 根本拿不到新配置（改完不改观、
+  但也不报错）。现改为 `initialized` 标志，确保**至少下发一次**。
+  已加回归守卫测试（改坏 `htmlLabels` → 精确报 `expected true to be false`）。
+
+- **纵深防御**：`.yd-mermaid__svg` / `.yd-md-mermaid__svg` 内的 `svg` 增加
+  `max-height: 560px` + `width/height: auto`。根因已在渲染层修掉，这一层保证
+  任何未来的异常产物都不会把消息流撑爆（超限由容器 `overflow:auto` 接管滚动）。
+
+### 变更
+
+- `YdMermaid` 的 `src-btn` / `error-msg` 硬编码 `font-size: 13px` 收敛为
+  `var(--yd-font-size-sm)`，与组件库字号口径一致。
+
 ## [0.6.3] - 2026-09-27
 
 > 本轮主题：**聚焦特效移除 · 输入区高度回调 · ModelSelector 对标重做 · AgentWorkflow 字号收敛**。
