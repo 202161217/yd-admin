@@ -196,7 +196,8 @@ import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { cn } from "../../../utils";
 import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
 import YdContextMenu from "../../feedback/context-menu/context-menu.vue";
-import type { ContextMenuItem } from "../../feedback/context-menu/context-menu.vue";
+// ⚠️ 类型从 `./types` 取，不能从 `.vue` 取 —— `.vue` 里的重复声明已删除（会漂移）。
+import type { ContextMenuItem } from "../../feedback/context-menu/types";
 import type { ComponentSize } from "../../../types";
 import YdEmpty from "../empty/empty.vue";
 import { YdTreeNode, type TreeNodeType, type TreeContext } from "./tree-node";

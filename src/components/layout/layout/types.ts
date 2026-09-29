@@ -112,6 +112,17 @@ export interface MenuItem {
   children?: MenuItem[] | (() => Promise<MenuItem[]>);
   /** 额外的自定义 VNode 内容（渲染在标签右侧） */
   extra?: unknown;
+  /**
+   * 徽标内容（数字或短文本）。
+   *
+   * ⚠️ layout 自身不渲染它 —— `layout-sidebar.vue` 把 `menuItems` 透传给 `YdMenu`，
+   * 由 `navigation/menu/menu-item-content.vue` 渲染成 `yd-menu__badge--{type}`。
+   * 此前该字段漏声明，导致「运行时能渲染、编译期 TS2353 拦截」的类型盲区
+   * （同 `badgeType`）。`YdMenu` 侧的同名字段在 `use-menu-renderer.ts`。
+   */
+  badge?: string | number;
+  /** 徽标配色，默认 `primary`。语义同 `YdMenu` 的 `badgeType` */
+  badgeType?: "primary" | "success" | "warning" | "danger" | "info";
   /** 是否禁用 */
   disabled?: boolean;
   /** 路由路径（用于面包屑和路由集成） */

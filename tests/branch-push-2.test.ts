@@ -1255,7 +1255,7 @@ describe("context-menu.vue – divider items", () => {
         visible: true,
         items: [
           { key: "copy", label: "Copy" },
-          { separator: true, label: "" },
+          { separator: true },
           { key: "paste", label: "Paste" },
         ],
       },

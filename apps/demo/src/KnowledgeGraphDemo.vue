@@ -39,7 +39,7 @@ const data = reactive<KnowledgeGraphData>({
   schema: {
     entityTypes: {
       person: { label: "人物", color: "#3b82f6", shape: "circle", size: 30 },
-      org: { label: "组织", color: "#f59e0b", shape: "rounded-rect", size: 36 },
+      org: { label: "组织", color: "#f59e0b", shape: "rect", size: 36 },
       project: { label: "项目", color: "#10b981", shape: "hexagon", size: 32 },
       concept: { label: "概念", color: "#8b5cf6", shape: "diamond", size: 26 },
     },

@@ -191,6 +191,7 @@
                 <li><a href="#streamingmarkdown">StreamingMarkdown 流式Markdown</a></li>
                 <li><a href="#agentworkflow">AgentWorkflow 工作流</a></li>
                 <li><a href="#copilot">Copilot AI 助手浮层</a></li>
+                <li><a href="#aicomponents">AI 组件合集</a></li>
               </ul>
             </div>
             <div class="nav-section">
@@ -2106,24 +2107,24 @@
                   :stripe="true"
                   :pagination="false"
                 >
-                  <template #action="{ row, size }">
+                  <template #action="{ row }">
                     <div style="display: flex; gap: 8px; justify-content: center">
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="primary"
                         @click="handleTableAction('查看', row)"
                       >
                         查看
                       </YdButton>
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="warning"
                         @click="handleTableAction('编辑', row)"
                       >
                         编辑
                       </YdButton>
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="error"
                         @click="handleTableAction('删除', row)"
                       >
@@ -2150,24 +2151,24 @@
                   :height="260"
                   :sticky-header="true"
                 >
-                  <template #action="{ row, size }">
+                  <template #action="{ row }">
                     <div style="display: flex; gap: 8px; justify-content: center">
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="primary"
                         @click="handleTableAction('查看', row)"
                       >
                         查看
                       </YdButton>
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="warning"
                         @click="handleTableAction('编辑', row)"
                       >
                         编辑
                       </YdButton>
                       <YdButton
-                        :size="size"
+                        size="small"
                         variant="error"
                         @click="handleTableAction('删除', row)"
                       >
@@ -2363,7 +2364,7 @@
               </div>
               <div class="card-content">
                 <YdTree :data="treeSlotNodes" :indent="20">
-                  <template #prefix="{ node, level }">
+                  <template #prefix="{ level }">
                     <span v-if="level === 0" style="color: var(--yd-color-primary-500)">📁</span>
                     <span v-else-if="level === 1" style="color: var(--yd-color-warning-500)"
                       >📂</span
@@ -3596,7 +3597,7 @@
                 <div class="demo-row demo-row--align-center">
                   <YdDropdown
                     :items="dropdownItems"
-                    @select="(item: any) => Notification.info(`选择了: ${item.label}`)"
+                    @select="(item) => Notification.info(`选择了: ${item.label}`)"
                   >
                     <YdButton>下拉菜单 ▾</YdButton>
                   </YdDropdown>
@@ -4775,6 +4776,28 @@ const demo = 'streaming markdown';
               </div>
             </YdCopilot>
           </section>
+
+          <!-- AI 组件合集（AIComponentsDemo） -->
+          <section id="aicomponents" class="section">
+            <div class="section-header">
+              <h3 class="section-title">AI 组件合集</h3>
+              <p class="section-desc">
+                ArtifactsPanel 生成式画布 · ThoughtChain 思维链 · Mermaid 图表 · FileManager 文件管理器
+                · GenerativeUI 工具可交互 UI
+              </p>
+            </div>
+
+            <div class="showcase-card">
+              <div class="card-header">
+                <h4>综合演示</h4>
+                <span class="tag">artifacts · thought-chain · mermaid · file-manager · generative-ui</span>
+              </div>
+              <div class="card-content">
+                <AIComponentsDemo />
+              </div>
+            </div>
+          </section>
+
           <section id="login" class="section">
             <div class="section-header">
               <h3 class="section-title">Login 登录 — 双栏布局</h3>
@@ -5024,6 +5047,7 @@ import { ref, computed, onMounted, watch } from "vue";
 
 import ChatDemo from "./ChatDemo.vue";
 import KnowledgeGraphDemo from "./KnowledgeGraphDemo.vue";
+import AIComponentsDemo from "./AIComponentsDemo.vue";
 
 const showChatDemo = ref(false);
 
@@ -5057,6 +5081,7 @@ import {
   YdSlider,
   YdDatePicker,
   YdDateRangePicker,
+  YdArtifactsPanel,
   YdTimePicker,
   YdCascader,
   YdAutoComplete,
@@ -5109,7 +5134,6 @@ import {
   YdCaptcha,
   YdFilterCriteria,
   YdChatPage,
-  YdArtifactsPanel,
   YdMarkdown,
   YdCrudPage,
   YdPinInput,
@@ -5132,16 +5156,36 @@ import {
   YdAttachmentPreview,
   YdStreamingMarkdown,
   YdAgentWorkflow,
+  YdCopilot,
   YdBackTop,
   Message,
   Notification,
   useFontSize,
   type FontSize,
+  type CalendarEvent,
+  type FlowNode,
+  type FlowConnection,
+  type StencilGroup,
+  type ContextMenuItem,
+  type MenuItem,
+  type MenuRenderItem,
+  type FormRules,
+  type CrudPageFilter,
+  type CrudPageAction,
+  type SourceItem,
+  type TabItem,
+  type TableRow,
+  type UploadFile,
   createApprovalStencilGroups,
   createApprovalFlowRules,
   registerApprovalNodeRenderers,
   applyApprovalInstanceState,
 } from "yd-admin";
+// 类型：barrel 未透出 Column / SuggestionItem，按 demo 既有约定走深路径
+import type { Column } from "../../../src/components/data-display/table/types";
+import type { SuggestionItem } from "../../../src/components/base/suggestion/suggestion.vue";
+// CalendarDay 在根 barrel 会与 composables 的同名声明静默冲突（见 base/index.ts 注释），故走深路径
+import type { CalendarDay } from "../../../src/components/base/calendar/types";
 
 // Demo data refs
 const inputNumberValue = ref(50);
@@ -5200,10 +5244,14 @@ const sourcePanelSources = [
 ];
 
 // Calendar demo events
-const calendarEvents = ref([
+/** 取 YYYY-MM-DD（noUncheckedIndexedAccess 下 split 结果可能 undefined，需兜底） */
+function toDateStr(offsetDays = 0): string {
+  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+}
+const calendarEvents = ref<CalendarEvent[]>([
   {
     id: 1,
-    date: new Date().toISOString().split("T")[0],
+    date: toDateStr(),
     title: "团队周会",
     startTime: "10:00",
     endTime: "11:30",
@@ -5212,7 +5260,7 @@ const calendarEvents = ref([
   },
   {
     id: 2,
-    date: new Date().toISOString().split("T")[0],
+    date: toDateStr(),
     title: "完成需求文档",
     startTime: "14:00",
     endTime: "16:00",
@@ -5222,14 +5270,14 @@ const calendarEvents = ref([
   },
   {
     id: 3,
-    date: new Date().toISOString().split("T")[0],
+    date: toDateStr(),
     title: "提交代码审查",
     type: "deadline",
     color: "#ef4444",
   },
   {
     id: 8,
-    date: new Date().toISOString().split("T")[0],
+    date: toDateStr(),
     title: "午餐",
     startTime: "12:00",
     endTime: "13:00",
@@ -5238,7 +5286,7 @@ const calendarEvents = ref([
   },
   {
     id: 4,
-    date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+    date: toDateStr(1),
     title: "产品评审会",
     startTime: "09:30",
     endTime: "10:30",
@@ -5247,7 +5295,7 @@ const calendarEvents = ref([
   },
   {
     id: 5,
-    date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+    date: toDateStr(1),
     title: "更新设计稿",
     type: "todo",
     color: "#f59e0b",
@@ -5255,7 +5303,7 @@ const calendarEvents = ref([
   },
   {
     id: 6,
-    date: new Date(Date.now() + 86400000 * 2).toISOString().split("T")[0],
+    date: toDateStr(2),
     title: "发布 v2.0 版本",
     time: "16:00",
     type: "deadline",
@@ -5263,28 +5311,28 @@ const calendarEvents = ref([
   },
   {
     id: 7,
-    date: new Date(Date.now() + 86400000 * 3).toISOString().split("T")[0],
+    date: toDateStr(3),
     title: "用户反馈跟进",
     type: "reminder",
     color: "#10b981",
   },
 ]);
 
-function handleCalendarEventClick(event: any, day: any) {
+function handleCalendarEventClick(event: CalendarEvent, day: CalendarDay) {
   Notification.info({
     title: "事件点击",
-    message: `点击了: ${event.title} (${event.date})`,
+    message: `点击了: ${event.title} (${day.key})`,
   });
 }
 
-function handleCalendarShowMore(day: any, events: any[]) {
+function handleCalendarShowMore(day: CalendarDay, events: CalendarEvent[]) {
   Notification.info({
     title: "查看更多",
-    message: `${day.date} 还有 ${events.length} 个事件`,
+    message: `${day.key} 还有 ${events.length} 个事件`,
   });
 }
 
-function handleUploadChange(file: any) {
+function handleUploadChange(file: { name: string; status?: string }) {
   console.info("[Upload] Changed:", file.name, file.status);
 }
 
@@ -5293,7 +5341,7 @@ function handleCaptchaVerify(code: string) {
 }
 
 // CrudPage data
-const crudFilters = [
+const crudFilters: CrudPageFilter[] = [
   { type: "input", field: "keyword", label: "关键词", showCheckbox: true },
   {
     type: "select",
@@ -5306,20 +5354,20 @@ const crudFilters = [
     ],
   },
 ];
-const crudColumns = [
-  { title: "姓名", field: "name", sortable: true },
-  { title: "邮箱", field: "email" },
-  { title: "状态", field: "status" },
+const crudColumns: Column[] = [
+  { title: "姓名", key: "name", sortable: true },
+  { title: "邮箱", key: "email" },
+  { title: "状态", key: "status" },
 ];
-const crudActions = [
+const crudActions: CrudPageAction[] = [
   {
     text: "新增",
-    type: "primary" as const,
+    variant: "primary",
     onClick: () => Notification.success({ title: "新增", message: "新增操作" }),
   },
   {
     text: "编辑",
-    type: "warning" as const,
+    variant: "warning",
     onClick: () => Notification.success({ title: "编辑", message: "编辑操作" }),
   },
 ];
@@ -5330,7 +5378,7 @@ const crudData = [
 const crudTotal = 2;
 
 // FlowChart data
-const flowChartNodes = ref([
+const flowChartNodes = ref<FlowNode[]>([
   { id: "1", type: "start", label: "开始", x: 50, y: 20, width: 80, height: 40, color: "#e6f7ff" },
   {
     id: "2",
@@ -5404,7 +5452,7 @@ const flowChartNodes = ref([
   },
   { id: "9", type: "end", label: "结束", x: 80, y: 480, width: 80, height: 40, color: "#f0f0f0" },
 ]);
-const flowChartConnections = ref([
+const flowChartConnections = ref<FlowConnection[]>([
   { id: "c1", from: "1", to: "2", label: "启动" },
   { id: "c2", from: "2", to: "3", label: "校验" },
   { id: "c3", from: "3", to: "4", label: "有效" },
@@ -5453,7 +5501,7 @@ const approvalAssigneeOptions = {
 };
 
 // 属性面板会就地写回节点/连线，需传入响应式数组编辑效果才可见
-const approvalNodes = ref([
+const approvalNodes = ref<FlowNode[]>([
   { id: "s", type: "start", label: "发起申请", x: 60, y: 10, width: 120, height: 40 },
   {
     id: "a1",
@@ -5502,7 +5550,7 @@ const approvalNodes = ref([
   { id: "e", type: "end", label: "流程结束", x: 65, y: 500, width: 120, height: 40 },
 ]);
 
-const approvalConnections = ref([
+const approvalConnections = ref<FlowConnection[]>([
   { id: "ac1", from: "s", to: "a1" },
   { id: "ac2", from: "a1", to: "c1" },
   {
@@ -5535,7 +5583,7 @@ const approvalRuntimeState = computed(() =>
 const approvalRuntimeNodes = computed(() => approvalRuntimeState.value.nodes);
 const approvalRuntimeConnections = computed(() => approvalRuntimeState.value.connections);
 
-const flowChartStencilGroups = [
+const flowChartStencilGroups: StencilGroup[] = [
   {
     id: "basic",
     label: "基础节点",
@@ -5600,7 +5648,7 @@ const loadingBarPercent = ref(60);
 const loadingBarStatus = ref<"normal" | "success" | "error">("normal");
 
 // ContextMenu state
-const contextMenuItems = [
+const contextMenuItems: ContextMenuItem[] = [
   { key: "copy", label: "复制", icon: "📋" },
   { key: "paste", label: "粘贴", icon: "📌" },
   { key: "separator1", separator: true },
@@ -5615,9 +5663,6 @@ function handleContextMenu(e: MouseEvent) {
   contextMenuY.value = e.clientY;
   contextMenuVisible.value = true;
 }
-
-// Popover state
-const popoverVisible = ref(false);
 
 // AI ChatBubble data
 const chatBubbleMsg = ref("这是一条 AI 回复消息，包含一些演示内容。");
@@ -5723,12 +5768,7 @@ const demoArtifacts = ref([
 // PromptInput
 const promptInputText = ref("");
 
-// Conversation data
-const conversationItems = [
-  { id: "1", title: "对话 1", lastMessage: "你好！" },
-  { id: "2", title: "对话 2", lastMessage: "今天天气怎么样？" },
-];
-const conversationActive = ref("1");
+// Conversation 为纯 slot 容器，消息由子节点提供（见 #conversation 段）
 
 // Reasoning data
 const reasoningContent = ref("我正在分析用户的问题，考虑可能的解决方案...");
@@ -5885,14 +5925,14 @@ function greet(name) {
 // StreamingText data
 const streamingTextContent = ref("这是流式输出的文本演示内容。");
 
-// Suggestion data
-const suggestionItems = [
-  { label: "如何配置路由？", value: "route" },
-  { label: "如何使用组件？", value: "component" },
+// Suggestion data（SuggestionItem 必填 text，value 为选项值）
+const suggestionItems: SuggestionItem[] = [
+  { text: "如何配置路由？", value: "route" },
+  { text: "如何使用组件？", value: "component" },
 ];
 
 // Sources data
-const sourceItems = [
+const sourceItems: SourceItem[] = [
   { title: "Vue 官网", url: "https://vuejs.org" },
   { title: "Vite 文档", url: "https://vitejs.dev" },
 ];
@@ -5935,7 +5975,8 @@ const theme = ref<"light" | "dark" | "corporate">("light");
 function toggleTheme() {
   const themes: ("light" | "dark" | "corporate")[] = ["light", "dark", "corporate"];
   const idx = themes.indexOf(theme.value);
-  theme.value = themes[(idx + 1) % themes.length];
+  // noUncheckedIndexedAccess：取模索引仍视为可能 undefined，回落到首个主题
+  theme.value = themes[(idx + 1) % themes.length] ?? "light";
 }
 
 const { fontSize, setFontSize } = useFontSize();
@@ -5948,7 +5989,8 @@ const sizeLabels: Record<FontSize, string> = {
 };
 function cycleSize() {
   const idx = sizeOptions.indexOf(fontSize.value);
-  setFontSize(sizeOptions[(idx + 1) % sizeOptions.length]);
+  // noUncheckedIndexedAccess：取模索引仍视为可能 undefined，回落到首个尺寸
+  setFontSize(sizeOptions[(idx + 1) % sizeOptions.length] ?? "medium");
 }
 
 // Input state
@@ -6036,7 +6078,7 @@ function removeTag(tag: string) {
 
 // Form state
 const formData = ref({ username: "", email: "", city: "", bio: "" });
-const formRules = {
+const formRules: FormRules = {
   username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
   email: [{ type: "email", message: "请输入有效的邮箱地址", trigger: "blur" }],
 };
@@ -6054,7 +6096,15 @@ const loginError3 = ref("");
 const loginLoading4 = ref(false);
 const loginError4 = ref("");
 
-function handleLogin(data: any) {
+/** YdLogin / YdLoginCentered 提交回调载荷（账号密码或手机验证码登录） */
+interface LoginSubmitData {
+  username?: string;
+  phone?: string;
+  password?: string;
+  code?: string;
+}
+
+function handleLogin(data: LoginSubmitData) {
   loginLoading.value = true;
   loginError.value = "";
   setTimeout(() => {
@@ -6070,7 +6120,7 @@ function handleSendCode(phone: string) {
   Notification.info({ title: "验证码已发送", message: `验证码已发送至 ${phone}` });
 }
 
-function handleLoginCentered(data: any) {
+function handleLoginCentered(data: LoginSubmitData) {
   loginLoading2.value = true;
   loginError2.value = "";
   setTimeout(() => {
@@ -6082,7 +6132,7 @@ function handleLoginCentered(data: any) {
   }, 1500);
 }
 
-function handleLoginCentered2(data: any) {
+function handleLoginCentered2(data: LoginSubmitData) {
   loginLoading3.value = true;
   loginError3.value = "";
   setTimeout(() => {
@@ -6094,7 +6144,7 @@ function handleLoginCentered2(data: any) {
   }, 1500);
 }
 
-function handleLoginCentered3(data: any) {
+function handleLoginCentered3(data: LoginSubmitData) {
   loginLoading4.value = true;
   loginError4.value = "";
   setTimeout(() => {
@@ -6200,7 +6250,7 @@ const treeMenuNodes = [
   },
 ];
 
-const treeContextMenuItems = [
+const treeContextMenuItems: ContextMenuItem[] = [
   { key: "add", label: "新增子节点", icon: "➕" },
   { key: "edit", label: "编辑节点", icon: "✏️" },
   { key: "delete", label: "删除节点", icon: "🗑️" },
@@ -6264,9 +6314,9 @@ const treeCheckboxNodes = [
 const menuActiveImage = ref("");
 
 // Table state
-const tableColumns = [
+const tableColumns: Column[] = [
   { title: "姓名", key: "name", sortable: true, width: "120px" },
-  { title: "年龄", key: "age", sortable: true, align: "center" as const, width: "80px" },
+  { title: "年龄", key: "age", sortable: true, align: "center", width: "80px" },
   { title: "城市", key: "city", sortable: true },
   { title: "职位", key: "role" },
 ];
@@ -6292,13 +6342,13 @@ function generateLargeTableData(
     "运维工程师",
     "数据分析师",
   ];
-  const data = [];
+  const data: { name: string; age: number; city: string; role: string }[] = [];
   for (let i = 1; i <= count; i++) {
     data.push({
       name: `用户 ${i}`,
       age: 20 + (i % 50),
-      city: cities[i % cities.length],
-      role: roles[i % roles.length],
+      city: cities[i % cities.length] ?? "",
+      role: roles[i % roles.length] ?? "",
     });
   }
   return data;
@@ -6404,13 +6454,14 @@ const tableEditColumns = [
   },
   { title: "职位", key: "role", editable: true, editor: "input" as const },
 ];
-function handleTableEdit(row: any, column: any, value: any, oldValue: any) {
+function handleTableEdit(row: TableRow, column: Column, value: unknown, oldValue: unknown) {
+  const rowId = row.id;
   tableEditData.value = tableEditData.value.map((r) =>
-    r.id === row.id ? { ...r, [column.key]: value } : r,
+    r.id === rowId ? { ...r, [column.key]: value } : r,
   );
   Notification.success({
     title: "编辑成功",
-    message: `${column.title} 已从 "${oldValue}" 修改为 "${value}"`,
+    message: `${column.title} 已从 "${String(oldValue)}" 修改为 "${String(value)}"`,
   });
 }
 
@@ -6462,8 +6513,8 @@ const tableFixedActionColumns = [
     slots: { default: "action" },
   },
 ];
-function handleTableAction(action: string, row: any) {
-  Notification.info({ title: action, message: `对用户 "${row.name}" 执行${action}操作` });
+function handleTableAction(action: string, row: TableRow) {
+  Notification.info({ title: action, message: `对用户 "${String(row.name)}" 执行${action}操作` });
 }
 
 // Menu state
@@ -6493,25 +6544,30 @@ const breadcrumbItems = [
 ];
 
 // Message
-function showMessage(type: string) {
-  const messages: Record<string, string> = {
-    info: "这是一条信息提示",
-    success: "操作成功完成",
-    warning: "请注意，这是一个警告",
-    error: "操作失败，请重试",
-  };
-  (Message as any)[type](messages[type]);
+/** Message / Notification 共用的四种语义类型，用于按 key 分派到对应静态方法 */
+type MessageType = "info" | "success" | "warning" | "error";
+
+const messageTexts: Record<MessageType, string> = {
+  info: "这是一条信息提示",
+  success: "操作成功完成",
+  warning: "请注意，这是一个警告",
+  error: "操作失败，请重试",
+};
+
+function showMessage(type: MessageType) {
+  Message[type](messageTexts[type]);
 }
 
 // Notification
-function showNotification(type: string) {
-  const notifications: Record<string, { title: string; message: string }> = {
-    info: { title: "通知", message: "这是一条普通通知" },
-    success: { title: "成功", message: "操作已成功完成" },
-    warning: { title: "警告", message: "请注意，这是一个警告通知" },
-    error: { title: "错误", message: "操作失败，请检查后重试" },
-  };
-  (Notification as any)[type](notifications[type]);
+const notificationPayloads: Record<MessageType, { title: string; message: string }> = {
+  info: { title: "通知", message: "这是一条普通通知" },
+  success: { title: "成功", message: "操作已成功完成" },
+  warning: { title: "警告", message: "请注意，这是一个警告通知" },
+  error: { title: "错误", message: "操作失败，请检查后重试" },
+};
+
+function showNotification(type: MessageType) {
+  Notification[type](notificationPayloads[type]);
 }
 
 // Textarea state
@@ -8573,7 +8629,7 @@ const menuItemsWithVariedContent = [
 ];
 
 // Menu with badges for badge demo
-const menuItemsWithBadge = [
+const menuItemsWithBadge: MenuRenderItem[] = [
   {
     label: "消息通知",
     key: "notification",
@@ -8682,7 +8738,7 @@ const treeLazyNodes = [
 ];
 
 async function treeLoadFunction(node: { key: string; title: string }) {
-  return new Promise<any[]>((resolve) => {
+  return new Promise<{ key: string; title: string }[]>((resolve) => {
     setTimeout(() => {
       resolve([
         { key: `${node.key}-child-1`, title: `${node.title} - 子节点 1` },
@@ -8692,8 +8748,8 @@ async function treeLoadFunction(node: { key: string; title: string }) {
   });
 }
 
-// Upload state
-const uploadFiles = ref<any[]>([]);
+// Upload state — 用组件官方类型（自建同形字面量会漏 uid/size，TS2322）
+const uploadFiles = ref<UploadFile[]>([]);
 
 // Cascader multi state
 const cascaderMultiValue = ref<string[][]>([]);
@@ -8768,7 +8824,7 @@ const transferData = [
 const layoutCollapsed = ref(false);
 const layoutActiveKey = ref("dashboard");
 const layoutActiveTab = ref("home");
-const layoutMenuItems = [
+const layoutMenuItems: MenuItem[] = [
   // — 仪表盘：有前缀图标 + 6字长标签 —
   {
     key: "dashboard",
@@ -9499,7 +9555,7 @@ const layoutMenuItems = [
     ],
   },
 ];
-const layoutTabs = ref([
+const layoutTabs = ref<TabItem[]>([
   { key: "home", label: "首页", closable: false, description: "返回系统首页" },
   { key: "dashboard", label: "仪表盘", closable: true, description: "查看系统数据统计" },
   { key: "users", label: "用户管理", closable: true, description: "管理系统用户账号" },
@@ -9652,8 +9708,9 @@ function handlePermMenuClick(key: string) {
 }
 function toggleUserRole() {
   const roles: Array<"admin" | "editor" | "viewer"> = ["admin", "editor", "viewer"];
-  const idx = roles.indexOf(currentRole.value as any);
-  currentRole.value = roles[(idx + 1) % roles.length];
+  const idx = roles.indexOf(currentRole.value);
+  // noUncheckedIndexedAccess：取模索引仍视为可能 undefined，回落到首个角色
+  currentRole.value = roles[(idx + 1) % roles.length] ?? "admin";
 }
 
 function handleLayoutMenuClick(key: string) {
@@ -9670,6 +9727,7 @@ function handleLayoutTabReorder(payload: { from: number; to: number }) {
   const { from, to } = payload;
   const tabs = [...layoutTabs.value];
   const [movedTab] = tabs.splice(from, 1);
+  if (!movedTab) return; // noUncheckedIndexedAccess：越界时不处理
   tabs.splice(to, 0, movedTab);
   layoutTabs.value = tabs;
   Notification.info({ title: "标签排序", message: `标签已重新排序` });
@@ -9727,7 +9785,7 @@ onMounted(() => {
 });
 
 // FilterCriteria data
-const filterConfig = [
+const filterConfig: CrudPageFilter[] = [
   { type: "input", field: "keyword", label: "关键词", placeholder: "请输入关键词" },
   {
     type: "select",

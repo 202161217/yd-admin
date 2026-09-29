@@ -240,7 +240,7 @@ describe("handleSelect", () => {
     const { api } = withSetup(() => useContextMenu(nodesRef, connsRef, { callbacks }));
 
     api.showNodeMenu("node-0", 0, 0);
-    api.handleSelect({ separator: true, label: "" });
+    api.handleSelect({ separator: true });
 
     expect(callbacks.onCopy).not.toHaveBeenCalled();
     expect(api.state.value.visible).toBe(true);

@@ -23,6 +23,7 @@ export { default as YdCascader } from "./cascader/cascader.vue";
 export { default as YdAutoComplete } from "./auto-complete/auto-complete.vue";
 export { default as YdTransfer } from "./transfer/transfer.vue";
 export { default as YdUpload } from "./upload/upload.vue";
+export type { UploadFile } from "./upload/upload.vue";
 export { default as YdLogin } from "./login/login.vue";
 export { default as YdLoginCentered } from "./login/login-centered.vue";
 export { default as YdCaptcha } from "./captcha/captcha.vue";
@@ -30,6 +31,11 @@ export { default as YdPinInput } from "./pin-input/pin-input.vue";
 export { default as YdTreeSelect } from "./tree-select/tree-select.vue";
 export { default as YdColorPicker } from "./color-picker/color-picker.vue";
 export { default as YdCalendar } from "./calendar/calendar.vue";
+// ⚠️ 只透出 `CalendarEvent`，**不透出 `CalendarDay`**：后者在
+// `composables/use-calendar-grid.ts` 另有一份同形声明，且该文件也经 composables barrel
+// 到达根 barrel → 两条 `export *` 链同名冲突 → TS **静默丢符号**（不报错）。
+// 需要 `CalendarDay` 请从 `yd-admin` 之外的单一声明源取，或先收敛那两份重复实现。
+export type { CalendarEvent } from "./calendar/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AI 组件族 —— 按 RICH 交互阶段分组（详见 docs/ai/index.md「设计立场」）

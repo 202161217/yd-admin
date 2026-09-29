@@ -5,6 +5,151 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-09-29
+
+> 本轮主题：**给 `apps/demo` 补上类型检查门禁**。此前 `apps/demo/**` 不在任何
+> tsconfig 的 `include` 内，模板里写错 `Yd*` 标签、传错 prop、类型漂移都不会有任何反馈
+> —— 这是「demo 一直渲染成空壳」那类缺陷能长期存活的根本原因。
+> 接上 `validate:types:demo` 后**当场暴露 41 个真实类型错误**，全部修完。
+
+### 新增
+
+- **`pnpm validate:types:demo`** = `vue-tsc -p apps/demo/tsconfig.json --noEmit`。
+  补齐「`apps/demo` 不在任何类型检查覆盖内」这个长期缺口。已并入验证链（`AGENTS.md`）。
+- **`pnpm guard:demo-tags`** = `scripts/check-demo-tags.js`（第 9 项守卫，已并入 `pnpm guard`）。
+  纯 Node、不依赖 `vp`，静态核对 demo 模板里每个 `Yd*` 标签是否可解析
+  （`<script setup>` 导入，或被 `components.d.ts` 声明），并反向报出「导入但未用」
+  （`noUnusedLocals` 会报 `TS6133` 的那类）。**背景**：`apps/demo/components.d.ts`
+  只声明**无前缀**名（`Button` / `Table`…），**不声明 `YdButton`** —— 所以 demo 模板里的
+  `<YdXxx>` 只能靠显式 import 解析。这是接入类型检查后第一个必须解释清楚的坑。
+- **新增类型导出**：`UploadFile`（`base`）· `CalendarEvent`（`base`）·
+  `ContextMenuActionItem` / `ContextMenuSeparatorItem`（`feedback`）。
+
+### 修复
+
+- **补齐 2 个缺失的 barrel 类型导出**（`import type { X } from "yd-admin"` 此前不可达）：
+  - `src/components/feedback/index.ts` 新增 `export type { ContextMenuItem }`。
+    原因：`YdContextMenu` 组件导出了，但它的 `types.ts` 类型没有。
+    **「组件可从 barrel 导入」≠「其 types 也可从 barrel 导入」是两条独立门禁。**
+  - `src/components/navigation/index.ts` 新增 `export type { MenuRenderItem }`。
+    原因：`YdMenu.items` 的 prop 类型此前完全不可达。⚠️ 该类型内部名叫 `MenuItem`，
+    与 `layout/types.ts` 的 `MenuItem` **同名不同构**（menu 的多 `badge`/`badgeType`/`image`）
+    —— 两者若同时经 `export *` 透出，会因同名冲突**静默丢符号**（TS 不报错）。
+    故对外改名 `MenuRenderItem`（内部名保留），在 `use-menu-renderer.ts` 加文档说明。
+
+### 修复（首轮收口：`validate:types:demo` 实跑又抓出 7 个）
+
+首轮 41 个修完后，用户本地实跑 `node .\node_modules\vue-tsc\bin\vue-tsc.js -p apps/demo/tsconfig.json --noEmit`
+又抓出 7 个 —— 全部是**接入门禁前 100% 隐形**的真实缺陷。
+
+- **`App.vue` 用了 `<YdArtifactsPanel>` 但从未 import**（模板 @4293）。
+  该 tag 能显示，是因为 `apps/demo/vite.config.ts` 的 `YdAdminResolver` **把任意 `Yd*` 名
+  都映射到 `yd-admin`** —— 运行时正常，但**类型检查完全失守**（`components.d.ts` 是生成物，
+  只声明实际扫到的无前缀名）。这正是 `check-demo-tags` 存在的理由，也是它**唯一的真阳性**。
+  修法 = 显式 import（与 `AIComponentsDemo.vue` 的既有写法一致）。
+- **`layout` 的 `MenuItem` 漏声明 `badge` / `badgeType`** —— 导致「运行时能渲染、
+  编译期 TS2353 拦截」的类型盲区。渲染链 `YdMenu` → `menu-item-content.vue`
+  （`ns.e('badge--' + (item.badgeType || 'primary'))`）**本来就完整支持**，
+  且 `layout-sidebar.vue` 早已用 `as` 断言把 layout items 硬转给 YdMenu。
+  修法 = 补齐这两个字段，让 layout 类型与它实际委派的 `YdMenu.MenuItem` 对齐。
+- **`UploadFile` 未从 barrel 透出**，demo 自建了同形字面量
+  `{ name; status?; url? }` → 漏掉必填的 `uid` / `size` → `v-model:file-list` 报 TS2322。
+  修法 = `upload.vue` 的 `UploadFile` 加 `export`，经 `base/index.ts` 与
+  `upload/index.ts` 透出，demo 改用官方类型。（自建副本会随组件演进静默漂移。）
+- **`CalendarEvent` / `CalendarDay` 未从 barrel 透出**。补时发现：`CalendarEvent` 无冲突，
+  可直接透出；**`CalendarDay` 会撞名** —— `composables/use-calendar-grid.ts` 另有一份
+  同形声明，且该文件也经 composables barrel 到达根 barrel → **两条 `export *` 链同名冲突
+  → TS 静默丢符号**。故只透出 `CalendarEvent`，demo 的 `CalendarDay` 走深路径
+  （与 `Column` / `SuggestionItem` 同一约定）。
+- **`ContextMenuItem` 的 `label` 用判别联合重构**：分隔线不渲染文字
+  （`v-if="item.separator"` 只输出一个 `<div>`），但 `label: string` 是必填 →
+  `{ separator: true }` 报 TS2741、而 `{ separator: true, label: "" }` 才是「合法但撒谎」的写法。
+  改为 `ContextMenuActionItem | ContextMenuSeparatorItem`（以 `separator` 判别）：
+  分隔线写 `{ separator: true }`，普通项仍必须给 `label`。
+  ⚠️ 联合类型使 5 处既有 `{ separator: true, label: "" }` 变成 excess-property 错误
+  （`flow-chart/use-context-menu.ts` 4 处 + 1 处 `mergeItems`），已一并改为裸分隔线。
+  同文件删掉了与 `types.ts` 重复的本地 `ContextMenuItem` 声明（会漂移）。
+- **`context-menu.vue` 新增 `renderItems` 归一化层**：判别联合改成 `separator?: false` 之后，
+  模板侧遇到一个 TS 的细节 —— **可选**的判别属性在 `v-if/v-else` 里**不做成员收窄**
+  （只有必选判别属性才行）。于是 `<div v-if="item.children?.length">` 这类「已出 `v-else`
+  作用域」的位置拿不到收窄，第一版方案是给每处字段访问都补 `asActionItem(item)!`
+  —— 同一表达式在模板里出现 12 次，且每次都是「人肉保证非空」。
+  改为在 `computed` 里一次性归一化：`{ key, separator: boolean, action? }`，
+  模板只遍历 `renderItems`、字段全部定型；`interactableItems` 与 `ArrowRight`
+  分支也统一从它派生。
+  ⚠️ 顺带修正一处**既有索引基准 bug**：`ArrowRight` 原用
+  `props.items.filter(i => !i.separator)`（**未排除 disabled**），而 `focusedIndex`
+  是按 `interactableItems`（**排除 disabled**）推进的 —— 两套基准 → 有 disabled 项时
+  ArrowRight 会张冠李戴。现统一到 `interactableItems`。
+  ⚠️ 连带收紧两个函数签名：`isSubmenuOpen(item: ContextMenuActionItem)`（原收
+  `ContextMenuItem` 却访问 `item.key`，靠可选字段侥幸通过）、`getSubmenuStyle()`
+  改无参（原形参 `_item` 从未使用，签名却在声称「按项定位」）。
+- **新增 `tests/context-menu-render-items-wiring.test.ts`**：`renderItems` 是纯中间层，
+  删掉它不会让**任何既有测试**变红（渲染结果恰好一致）。该文件用 `ArrowRight`
+  这个唯一能区分两种实现的观察面做**端到端接线断言**，并配一条负向对照
+  （同在非末项按 ArrowRight 必须不开子菜单）。
+  ⚠️ 写入时排除了两个假绿陷阱：① `ArrowDown` 后的 `document.activeElement`
+  **不能**用来验证 `interactableItems` —— `focusItem()` 会用 DOM 再过滤一遍，
+  集合被污染时落点看不出区别；② 不能用 `if (active) { expect(...) }` 包断言 ——
+  focus 失败时会整体跳过、恒真。
+  ⚠️ 该文件已通过**两轮证伪实验**：把 `interactableItems` 的 disabled 过滤删掉 →
+  只有 ArrowRight 那条红（`expected null not to be null`），其余 4 条绿 ——
+  同时证实了①断言有效 ②另外 4 条**确实不能**捕捉这类回退（文件头已如实标注，
+  不假装覆盖）；把 `renderItems` 的 `key: item.key` 改成 `key: undefined` →
+  **全绿**，说明 `RenderEntry.key` 在当前实现下**不可观察**（子菜单开合读的是
+  `entry.action.key`；`entry.key` 只喂模板 `:key`，而菜单项是纯静态 `div`，
+  按 key / 按 index 复用无差异）→ 已把一条**自称验证「key 透传」但实际没验证到的用例**
+  改名并加注，不留撒谎的用例名。
+- **`tree.vue` 的 `ContextMenuItem` 导入路径修正**（TS2614）：上一轮删掉
+  `context-menu.vue` 里与 `types.ts` 重复的类型声明后，`tree.vue` 那条
+  `import { ContextMenuItem } from ".../context-menu.vue"` 立刻失效 ——
+  它在删除之前完全正常，属**重构引入的新错**。改从 `.../context-menu/types` 导入。
+  **判据 = 删任何重复声明的同一轮，就要列出「谁从这个位置导入它」（grep 的是导入路径，不是词）。**
+
+### 修复（首轮 41 个）
+
+- **`apps/demo` 41 个类型错误全清零**（`App.vue` 29 / `ChatDemo.vue` 11 / `KnowledgeGraphDemo.vue` 1），
+  归为 8 类：`noUncheckedIndexedAccess` 取模索引（5）· `noUnusedLocals` 死变量（3）·
+  字面量宽化未标类型（~15）· 缺必填字段（`Column` 无 `field`，数据键就是 `key`）·
+  用了不存在的字段（`Column.field` / `CrudPageAction.type`，真实为 `key` / `variant`）·
+  枚举值非法（`KgEntityShape` 无 `"rounded-rect"`）· 跨类型不兼容（`ChatDemo` 的 `#message` slot）·
+  slot 解构不存在的 prop（表格 action slot 无 `size`）。
+- **`apps/demo` 的显式 `any` 全清零**（`App.vue` 12 处 + `ChatDemo.vue` helper 收窄）：
+  登录 4 handler → `interface LoginSubmitData`；表格 2 handler → `TableRow` + `Column` + `unknown`；
+  日历 2 handler → `CalendarEvent` / `CalendarDay`（签名与 `calendar.vue` 逐字核对）；
+  `(Message as any)[type]` / `(Notification as any)[type]` → `Record<MessageType, …>` 具名分派；
+  树异步加载 / 上传文件 / `@select` 内联回调各自补齐形状。
+  ⚠️ 这些 `any` 此前 `vue-tsc` 不报（`any` 合法），但 **oxlint 的 `no-explicit-any` 必须报**
+  —— 它们是靠 `validate:types:demo` 接入后才被看见的。
+- **`ChatDemo.vue` 的 `#message` slot 适配**：`AiChatMessage` 与 `YdChatMessage` 契约不同
+  （role 含 `tool`、content 是 `string | AiMessagePart[]`）→ 新增
+  `toChatMessageRole` / `toMessageText` / `toChatMessageToolCalls` 三个收窄 helper。
+  其中 `toChatMessageToolCalls` 的 `status` 原写成 `string`，与 `ToolCallStatus`
+  （`"pending" | "running" | "success" | "error" | "approval"`）不可赋值 →
+  改为 `const` 数组 + `find()` 收窄。另复用官方 `TableRow<T>`，删掉 demo 里自建的同名副本。
+- **顺手修掉 `check-demo-tags.js` 的一个假阳性**：`extractTemplateTags` 原用
+  **贪婪** `/<template>([\s\S]*)<\/template>/` —— demo 模板内有大量 `<template #slot>`
+  / `</template>` 对，贪婪匹配会一路吃到**最后一个** `</template>`，把 `<script>` 区
+  也卷进扫描。改为带 `m` 标志的**锚定 + 非贪婪**：`/^<template(?:\s[^>]*)?>([\s\S]*?)^<\/template>/m`
+  （顶层 `<template>` / `</template>` 恒在行首 column 0），并给标签正则加
+  `(?=[\s/>])` 前瞻、跳过 HTML 注释内的匹配。
+  **教训**：「文本级替代编译器」的守卫必须用**编译器的结论**做一次交叉验证 ——
+  本次就是守卫报 1 项、`vue-tsc` 报 0 项，顺着矛盾查下去查出的是守卫自己错。
+
+### 文档
+
+- `AGENTS.md` Architecture 节新增「**Type exports are a separate gate from component exports**」，
+  记录三种缺口形态：`export *` 同名类型静默不可达（改名避让）· `.vue` `<script>` 内定义的
+  类型必须手工 re-export（如 `SuggestionItem` / `UploadFile`）· 新增类型后必须验证它
+  **经 `export *` 仍存活**。
+- `AGENTS.md` Architecture 节另补两条：**同名不同构的菜单项类型**（layout 与 menu 各一份，
+  `layout-sidebar.vue` 用 `as` 桥接 → 给一侧加字段会造成「运行时能渲染、编译期报错」）；
+  **判别联合的字段不可传空串**（`{ separator: true, label: "" }` 应为 `{ separator: true }`）。
+- `AGENTS.md` Notes 节补明：resolver 在运行时映射**任意** `Yd*` 名，所以漏 import
+  **不会**让 demo 在浏览器里坏掉，只会静默丢掉类型检查 —— 这正是 `guard:demo-tags` 的立足点。
+- `AGENTS.md` Commands 节补入 `validate:types:demo` 与 `guard:demo-tags`，验证链更新为
+  `vp check` → `vp test` → `vp pack` → `validate:exports` → `validate:types` → `validate:types:demo`。
+
 ## [0.4.2] - 2026-09-28
 
 > 本轮主题：**AI 族收敛版**（对标 Ant Design X 的 RICH 范式，做「补全 / 增强 / 优化」）。

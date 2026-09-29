@@ -10,3 +10,7 @@ export { default as YdBackTop } from "./back-top/back-top.vue";
 
 export { default as YdAffix } from "./affix/affix.vue";
 export type { AffixProps } from "./affix/types";
+
+// YdMenu 渲染期菜单项（含 badge/badgeType/image）。layout 的 `MenuItem` 是另一个类型，
+// 两者同名会污染 `export *`，故此处只透出 `MenuRenderItem`。
+export type { MenuRenderItem } from "./menu/use-menu-renderer";

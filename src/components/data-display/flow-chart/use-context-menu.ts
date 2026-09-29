@@ -92,9 +92,9 @@ export function useContextMenu(
     return [
       { key: "copy", label: t("flowChart.copy"), icon: "copy", shortcut: "Ctrl+C" },
       { key: "paste", label: t("flowChart.paste"), icon: "paste", shortcut: "Ctrl+V" },
-      { separator: true, label: "" },
+      { separator: true },
       { key: "delete", label: t("flowChart.delete"), icon: "delete", shortcut: "Delete" },
-      { separator: true, label: "" },
+      { separator: true },
       { key: "bringToFront", label: t("flowChart.bringToFront"), icon: "bringToFront" },
       { key: "sendToBack", label: t("flowChart.sendToBack"), icon: "sendToBack" },
     ];
@@ -106,7 +106,7 @@ export function useContextMenu(
   function defaultConnectionItems(): ContextMenuItem[] {
     return [
       { key: "editLabel", label: t("flowChart.editLabel"), icon: "edit" },
-      { separator: true, label: "" },
+      { separator: true },
       { key: "delete", label: t("flowChart.deleteConnection"), icon: "delete" },
     ];
   }
@@ -118,7 +118,7 @@ export function useContextMenu(
     return [
       { key: "selectAll", label: t("flowChart.selectAll"), icon: "selectAll", shortcut: "Ctrl+A" },
       { key: "fitView", label: t("flowChart.fitView"), icon: "fitView" },
-      { separator: true, label: "" },
+      { separator: true },
       { key: "zoomIn", label: t("flowChart.zoomIn"), icon: "zoomIn", shortcut: "Ctrl++" },
       { key: "zoomOut", label: t("flowChart.zoomOut"), icon: "zoomOut", shortcut: "Ctrl+-" },
       {
@@ -135,7 +135,7 @@ export function useContextMenu(
    */
   function mergeItems(defaults: ContextMenuItem[], custom: ContextMenuItem[]): ContextMenuItem[] {
     if (custom.length === 0) return defaults;
-    return [...defaults, { separator: true, label: "" }, ...custom];
+    return [...defaults, { separator: true }, ...custom];
   }
 
   /**

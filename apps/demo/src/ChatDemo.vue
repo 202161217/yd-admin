@@ -68,7 +68,10 @@
           </div>
           <h2 class="welcome-title">你好，我是 AI 助手</h2>
           <p class="welcome-desc">我可以帮助你回答问题、撰写内容、编写代码等。</p>
-          <YdSuggestion :suggestions="welcomeSuggestions" @select="select" />
+          <YdSuggestion
+            :suggestions="welcomeSuggestions"
+            @select="(item) => select(item.text)"
+          />
           <div class="workflow-demo">
             <h3 class="demo-title">Agent 工作流示例</h3>
             <YdAgentStatusBar
@@ -92,17 +95,14 @@
       </template>
 
       <!-- 消息区：复用库内 YdChatMessage 渲染富消息（推理 / 正文 / 代码块 / 来源 / 工具调用 / 反馈） -->
+      <!-- #message 插槽给到的是 ChatPage 内部消息类型；此处按 YdChatMessage 的 prop 契约做一次收窄 -->
       <template #message="{ message }">
         <YdChatMessage
-          :role="message.role"
-          :content="message.content"
-          :code="message.code"
-          :language="message.language"
+          :role="toChatMessageRole(message.role)"
+          :content="toMessageText(message.content)"
           :reasoning="message.reasoning"
-          :reasoning-label="message.reasoningLabel"
           :sources="message.sources"
-          :tool-calls="message.toolCalls"
-          :timestamp="message.timestamp"
+          :tool-calls="toChatMessageToolCalls(message.toolCalls)"
           :streaming="message.id === 'streaming'"
           :show-avatar="true"
           :show-timestamp="true"
@@ -131,7 +131,11 @@ import {
   YdAgentWorkflow,
   YdAgentStatusBar,
   YdKnowledgeChip,
+  type WorkflowStep,
+  type ChatMessageToolCall,
 } from "../../../src";
+// 类型：barrel 未透出 SuggestionItem，按 demo 既有约定走深路径
+import type { SuggestionItem } from "../../../src/components/base/suggestion/suggestion.vue";
 
 // Theme
 const theme = ref<"light" | "dark">("light");
@@ -262,7 +266,8 @@ for title in titles:
   },
 ]);
 
-const currentChatId = ref<string | null>(null);
+// ChatPage 的 currentConversationId 是 string | undefined，不用 null
+const currentChatId = ref<string | undefined>(undefined);
 const isLoading = ref(false);
 const streamingContent = ref("");
 const streamingReason = ref("");
@@ -270,15 +275,15 @@ const streamCancelled = ref(false);
 
 const currentChat = computed(() => conversations.value.find((c) => c.id === currentChatId.value));
 
-const welcomeSuggestions = [
-  "如何学习 Vue 3？",
-  "用 Python 写一个爬虫",
-  "JavaScript 数组方法有哪些？",
-  "帮我解释什么是 REST API",
+const welcomeSuggestions: SuggestionItem[] = [
+  { text: "如何学习 Vue 3？", value: "如何学习 Vue 3？" },
+  { text: "用 Python 写一个爬虫", value: "用 Python 写一个爬虫" },
+  { text: "JavaScript 数组方法有哪些？", value: "JavaScript 数组方法有哪些？" },
+  { text: "帮我解释什么是 REST API", value: "帮我解释什么是 REST API" },
 ];
 
 // Demo workflow steps
-const demoWorkflowSteps = [
+const demoWorkflowSteps: WorkflowStep[] = [
   {
     id: "1",
     title: "分析用户意图",
@@ -328,6 +333,45 @@ const demoWorkflowSteps = [
 ];
 
 // Methods
+/**
+ * #message 插槽收到的消息来自 ChatPage 内部类型，与 YdChatMessage 的 prop 契约不完全重合，
+ * 这里集中做收窄转换，避免在模板里散落 as 断言。
+ */
+function toChatMessageRole(role: string): "user" | "assistant" | "system" {
+  return role === "user" || role === "assistant" || role === "system" ? role : "assistant";
+}
+function toMessageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) =>
+        part && typeof part === "object" && "text" in part
+          ? String((part as { text?: unknown }).text ?? "")
+          : "",
+      )
+      .join("");
+  }
+  return "";
+}
+const TOOL_CALL_STATUSES = ["pending", "running", "success", "error", "approval"] as const;
+type SafeToolCallStatus = (typeof TOOL_CALL_STATUSES)[number];
+
+function toToolCallStatus(status: unknown): SafeToolCallStatus | undefined {
+  return TOOL_CALL_STATUSES.find((s) => s === status);
+}
+
+function toChatMessageToolCalls(toolCalls: unknown): ChatMessageToolCall[] | undefined {
+  if (!Array.isArray(toolCalls)) return undefined;
+  return toolCalls.map((tc) => {
+    const call = (tc ?? {}) as Record<string, unknown>;
+    return {
+      name: String(call.name ?? ""),
+      status: toToolCallStatus(call.status),
+      input: call.input as Record<string, unknown> | string | undefined,
+    };
+  });
+}
+
 function createNewChat() {
   const chat: Conversation = {
     id: Date.now().toString(),
@@ -349,7 +393,7 @@ function deleteChat(id: string) {
   if (index > -1) {
     conversations.value.splice(index, 1);
     if (currentChatId.value === id) {
-      currentChatId.value = conversations.value[0]?.id || null;
+      currentChatId.value = conversations.value[0]?.id;
     }
   }
 }

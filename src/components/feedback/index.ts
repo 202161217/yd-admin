@@ -12,6 +12,11 @@ export { default as YdPopconfirm } from "./popconfirm/popconfirm.vue";
 export { default as YdPopover } from "./popover/popover.vue";
 export { default as YdResult } from "./result/result.vue";
 export { default as YdContextMenu } from "./context-menu/context-menu.vue";
+export type {
+  ContextMenuItem,
+  ContextMenuActionItem,
+  ContextMenuSeparatorItem,
+} from "./context-menu/types";
 export { default as YdLoadingBar } from "./loading-bar/loading-bar.vue";
 
 export { default as YdTour } from "./tour/tour.vue";

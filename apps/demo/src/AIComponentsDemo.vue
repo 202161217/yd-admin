@@ -1,23 +1,40 @@
 <template>
   <div class="ai-demo">
-    <h2>Artifacts 生成式画布</h2>
-    <YdArtifactsPanel :artifacts="artifacts" />
+    <section class="ai-demo-block">
+      <h4 class="ai-demo-title">Artifacts 生成式画布</h4>
+      <YdArtifactsPanel :artifacts="artifacts" />
+    </section>
 
-    <h2>ThoughtChain 思维链</h2>
-    <YdThoughtChain :items="thoughts" title="推理过程" />
+    <section class="ai-demo-block">
+      <h4 class="ai-demo-title">ThoughtChain 思维链</h4>
+      <YdThoughtChain :items="thoughts" title="推理过程" />
+    </section>
 
-    <h2>Mermaid 图表</h2>
-    <YdMermaid code="graph TD; A[需求] --> B[方案]; B --> C[实现]" />
+    <section class="ai-demo-block">
+      <h4 class="ai-demo-title">Mermaid 图表</h4>
+      <YdMermaid code="graph TD; A[需求] --> B[方案]; B --> C[实现]" />
+    </section>
 
-    <h2>FileManager 文件管理器</h2>
-    <YdFileManager :data="files" style="height: 280px" />
+    <section class="ai-demo-block">
+      <h4 class="ai-demo-title">FileManager 文件管理器</h4>
+      <YdFileManager :data="files" style="height: 280px" />
+    </section>
 
-    <h2>GenerativeUI 工具可交互 UI</h2>
-    <YdGenerativeUi :calls="toolCalls" />
+    <section class="ai-demo-block">
+      <h4 class="ai-demo-title">GenerativeUI 工具可交互 UI</h4>
+      <YdGenerativeUi :calls="toolCalls" />
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import {
+  YdArtifactsPanel,
+  YdThoughtChain,
+  YdMermaid,
+  YdFileManager,
+  YdGenerativeUi,
+} from "yd-admin";
 import type { ArtifactItem } from "../../../src/components/data-display/artifact/types";
 import type { ThoughtNode } from "../../../src/components/base/thought-chain/types";
 import type { FileItem } from "../../../src/components/base/file-manager/types";
@@ -86,11 +103,19 @@ const toolCalls: AiToolCall[] = [
 .ai-demo {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 24px;
+  gap: var(--yd-spacing-lg);
 }
-.ai-demo h2 {
-  margin: 8px 0;
-  font-size: 16px;
+
+.ai-demo-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md);
+}
+
+.ai-demo-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yd-text-default);
 }
 </style>

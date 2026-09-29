@@ -10,30 +10,40 @@
         @click.stop
         @keydown="handleKeydown"
       >
-        <template v-for="(item, index) in items" :key="item.key || index">
+        <!-- ⚠️ 遍历 `renderItems`（已归一化并完成类型收窄），**不要**直接遍历 `props.items`：
+             判别字段 `separator?: false` 是**可选**的，Vue 模板侧的 `v-if/v-else` 隐式收窄
+             对可选的判别属性不可靠 → 否则模板里每处字段访问都得写一遍 `asActionItem(item)!`。 -->
+        <template v-for="(entry, index) in renderItems" :key="entry.key || index">
           <!-- Separator -->
-          <div v-if="item.separator" :class="e('separator')" />
+          <div v-if="entry.separator" :class="e('separator')" />
           <!-- Menu Item -->
           <div
-            v-else
+            v-else-if="entry.action"
             :class="[
               e('item'),
-              { [e('item--disabled')]: item.disabled },
-              { [e('item--active')]: item.active },
+              { [e('item--disabled')]: entry.action.disabled },
+              { [e('item--active')]: entry.action.active },
             ]"
             role="menuitem"
-            :tabindex="item.disabled ? -1 : 0"
-            :aria-disabled="item.disabled || undefined"
-            @click="handleClick(item)"
-            @mouseenter="handleItemMouseEnter(item)"
-            @keydown.enter.space.prevent="handleClick(item)"
+            :tabindex="entry.action.disabled ? -1 : 0"
+            :aria-disabled="entry.action.disabled || undefined"
+            @click="handleClick(entry.action)"
+            @mouseenter="handleItemMouseEnter(entry.action)"
+            @keydown.enter.space.prevent="handleClick(entry.action)"
           >
-            <YdIcon v-if="item.icon" :class="e('item-icon')" :name="item.icon" :size="16" />
-            <span :class="e('item-label')">{{ item.label }}</span>
-            <span v-if="item.shortcut" :class="e('item-shortcut')">{{ item.shortcut }}</span>
+            <YdIcon
+              v-if="entry.action.icon"
+              :class="e('item-icon')"
+              :name="entry.action.icon"
+              :size="16"
+            />
+            <span :class="e('item-label')">{{ entry.action.label }}</span>
+            <span v-if="entry.action.shortcut" :class="e('item-shortcut')">{{
+              entry.action.shortcut
+            }}</span>
             <!-- Submenu Arrow -->
             <YdIcon
-              v-if="item.children?.length"
+              v-if="entry.action.children?.length"
               :class="e('item-arrow')"
               name="arrowRight"
               size="16"
@@ -41,13 +51,13 @@
           </div>
           <!-- Submenu -->
           <div
-            v-if="item.children?.length && isSubmenuOpen(item)"
+            v-if="entry.action?.children?.length && isSubmenuOpen(entry.action)"
             :class="e('submenu')"
-            :style="getSubmenuStyle(item)"
+            :style="getSubmenuStyle()"
           >
             <YdContextMenu
               v-if="props.depth < 3"
-              :items="item.children"
+              :items="entry.action.children"
               :visible="true"
               :depth="props.depth + 1"
               :style="{ position: 'static' }"
@@ -68,20 +78,13 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { Z_INDEX } from "../../../styles/tokens";
 import YdIcon from "../../base/icon/icon.vue";
 import { onEvent } from "../../../utils/event-registry";
+import type { ContextMenuItem, ContextMenuActionItem } from "./types";
 const { e } = useNamespace("yd-context-menu");
 
 defineOptions({ name: "YdContextMenu" });
 
-export interface ContextMenuItem {
-  key?: string;
-  label: string;
-  icon?: string;
-  shortcut?: string;
-  disabled?: boolean;
-  active?: boolean;
-  separator?: boolean;
-  children?: ContextMenuItem[];
-}
+// ⚠️ `ContextMenuItem` 统一从 ./types 引入（原在此处重复声明，会与 types.ts 漂移）。
+// 对外透出由 feedback/index.ts 的 `export type { ContextMenuItem }` 负责。
 
 interface Props {
   items?: ContextMenuItem[];
@@ -110,8 +113,38 @@ const menuRef = ref<HTMLElement>();
 const activeSubmenuKey = ref<string | null>(null);
 const focusedIndex = ref(-1);
 
+/**
+ * 把判别联合 `ContextMenuItem` 归一化成**已收窄**的渲染条目：
+ * 分隔线 → `{ separator: true }`；普通项 → `{ separator: false, action }`。
+ *
+ * ⚠️ 必须做这一步而不能在模板里直接访问 `item.label` 等字段：
+ * 判别字段写成 `separator?: false`（**可选**）时，Vue 模板的 `v-if/v-else` 不做可靠收窄
+ * （TS 只对**必选**的判别属性做成员收窄），模板侧会退化成
+ * 「每处字段访问都写一遍 `asActionItem(item)!`」。
+ *
+ * 这里把它换成**必选**判别字段 `separator: boolean` + `action?`：
+ * `v-if="entry.separator"` / `v-else-if="entry.action"` 走的都是可靠路径。
+ */
+interface RenderEntry {
+  key?: string;
+  separator: boolean;
+  action?: ContextMenuActionItem;
+}
+
+const renderItems = computed<RenderEntry[]>(() =>
+  props.items.map((item) =>
+    item.separator
+      ? { key: item.key, separator: true }
+      : { key: item.key, separator: false, action: item },
+  ),
+);
+
+// ⚠️ `disabled` 只在 `ContextMenuActionItem` 上 → 从已收窄的 `renderItems` 取，
+// 不能直接 filter `props.items`（联合类型下拿不到 `disabled`）。
 const interactableItems = computed(() =>
-  props.items.filter((item) => !item.separator && !item.disabled),
+  renderItems.value
+    .map((entry) => entry.action)
+    .filter((action): action is ContextMenuActionItem => !!action && !action.disabled),
 );
 
 function handleKeydown(event: KeyboardEvent) {
@@ -141,8 +174,7 @@ function handleKeydown(event: KeyboardEvent) {
       break;
     case "ArrowRight": {
       event.preventDefault();
-      const currentItems = props.items.filter((i) => !i.separator);
-      const current = currentItems[focusedIndex.value];
+      const current = interactableItems.value[focusedIndex.value];
       if (current?.children?.length && current.key) {
         activeSubmenuKey.value = current.key;
       }
@@ -179,11 +211,21 @@ const menuStyle = computed(() => ({
   zIndex: Z_INDEX.TOP_LAYER,
 }));
 
-function isSubmenuOpen(item: ContextMenuItem) {
+/**
+ * ⚠️ 入参类型是 `ContextMenuActionItem`（已收窄），不是 `ContextMenuItem` ——
+ * 原实现收 `ContextMenuItem` 却访问 `item.key`，在联合类型下靠可选字段侥幸通过，
+ * 是「调用点必须先自己收窄」的隐患。改由归一化后的 `entry.action` 传入。
+ */
+function isSubmenuOpen(item: ContextMenuActionItem) {
   return item.key ? activeSubmenuKey.value === item.key : false;
 }
 
-function getSubmenuStyle(_item: ContextMenuItem) {
+/**
+ * ⚠️ 原实现收 `ContextMenuItem` 形参但**完全未使用**（`_item`）—— 它只按菜单根元素
+ * （`menuRef`）的 `getBoundingClientRect()` 定位。改为无参，避免类型上声称
+ * 「按项定位」而实际不是。
+ */
+function getSubmenuStyle() {
   const triggerEl = menuRef.value;
   // SSR 兼容：无 window 时返回默认定位（客户端挂载后再按需计算）
   if (!triggerEl || typeof window === "undefined") {
@@ -201,7 +243,7 @@ function getSubmenuStyle(_item: ContextMenuItem) {
   };
 }
 
-function handleClick(item: ContextMenuItem) {
+function handleClick(item: ContextMenuActionItem) {
   if (item.disabled) return;
   if (item.children?.length) {
     if (item.key) {
@@ -213,7 +255,7 @@ function handleClick(item: ContextMenuItem) {
   }
 }
 
-function handleItemMouseEnter(item: ContextMenuItem) {
+function handleItemMouseEnter(item: ContextMenuActionItem) {
   if (item.children?.length && item.key) {
     activeSubmenuKey.value = item.key;
   }

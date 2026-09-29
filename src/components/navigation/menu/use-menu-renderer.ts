@@ -27,6 +27,16 @@ export interface MenuItem {
 }
 
 /**
+ * YdMenu 渲染期菜单项类型。
+ *
+ * 与 layout 的 `MenuItem`（`components/layout/layout/types.ts`）**不是同一个类型**：
+ * 这里额外带 `badge` / `badgeType` / `image`，以及渲染期内部标记 `_iconError` / `_loading`。
+ * 因为两者名字相同且都从组件 barrel 透出会造成 `export *` 名称冲突（静默丢符号），
+ * 故对外以 `MenuRenderItem` 导出。
+ */
+export type MenuRenderItem = MenuItem;
+
+/**
  * 生成首字母图标 SVG
  */
 function generateInitialIcon(label: string): VNode {

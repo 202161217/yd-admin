@@ -80,8 +80,12 @@ defineOptions({ name: "YdUpload" });
 /**
  * 上传文件状态
  * ⚠️ 安全提示: 客户端校验仅用于用户体验，服务端必须再次校验
+ *
+ * 对外透出见 `base/index.ts` 的 `export type { UploadFile }` ——
+ * 消费方用 `ref<UploadFile[]>` 标注 `v-model:file-list` 的目标时不必自建同形类型
+ * （自建副本会漏掉 `uid` / `size` 这类必填字段，接类型检查后即报 TS2322）。
  */
-interface UploadFile {
+export interface UploadFile {
   uid: string;
   name: string;
   size: number;

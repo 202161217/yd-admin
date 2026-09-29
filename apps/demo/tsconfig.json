@@ -12,6 +12,10 @@
     "lib": ["ESNext", "DOM"],
     "skipLibCheck": true,
     "noEmit": true,
+    "types": [],
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
     "paths": {
       "yd-admin": ["../../src"],
       "yd-admin/*": ["../../src/*"]
