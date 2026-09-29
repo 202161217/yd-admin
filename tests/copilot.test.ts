@@ -299,4 +299,16 @@ describe("YdCopilot — 内置默认组合（R12-2）", () => {
     expect(chatPage.props("models")).toEqual(["gpt-4o", "claude"]);
     wrapper.unmount();
   });
+
+  test("size 透传给内置 YdChatPage（ComponentSize 档位）", async () => {
+    const wrapper = mount(YdCopilot, {
+      props: { modelValue: true, size: "small" },
+      attachTo: document.body,
+    });
+    const chatPage = wrapper.findComponent({ name: "YdChatPage" });
+    expect(chatPage.props("size")).toBe("small");
+    // 档位落到根元素的形态修饰类上（YdChatPage 用 ns.m(size)）
+    expect(chatPage.classes()).toContain("yd-chat-page--small");
+    wrapper.unmount();
+  });
 });

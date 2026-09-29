@@ -92,7 +92,9 @@ describe("YdDatePicker deep", () => {
     wrapper = mount(YdDatePicker, { props: { modelValue: "2024-01-10" } });
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const prevBtn = document.body.querySelector(`[aria-label="${t('datePicker.previousMonth')}"]`) as HTMLElement;
+    const prevBtn = document.body.querySelector(
+      `[aria-label="${t("datePicker.previousMonth")}"]`,
+    ) as HTMLElement;
     prevBtn.click();
     await nextTick();
     const header = document.body.querySelector(".yd-date-picker__header span")?.textContent;
@@ -103,7 +105,9 @@ describe("YdDatePicker deep", () => {
     wrapper = mount(YdDatePicker, { props: { modelValue: "2024-12-10" } });
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const nextBtn = document.body.querySelector(`[aria-label="${t('datePicker.nextMonth')}"]`) as HTMLElement;
+    const nextBtn = document.body.querySelector(
+      `[aria-label="${t("datePicker.nextMonth")}"]`,
+    ) as HTMLElement;
     nextBtn.click();
     await nextTick();
     const header = document.body.querySelector(".yd-date-picker__header span")?.textContent;
@@ -147,10 +151,10 @@ describe("YdDatePicker deep", () => {
     await wrapper.find("input").trigger("click");
     await nextTick();
     const prevBtn = document.body.querySelector(
-      `[aria-label="${t('datePicker.previousYearRange')}"]`,
+      `[aria-label="${t("datePicker.previousYearRange")}"]`,
     ) as HTMLElement;
     const nextBtn = document.body.querySelector(
-      `[aria-label="${t('datePicker.nextYearRange')}"]`,
+      `[aria-label="${t("datePicker.nextYearRange")}"]`,
     ) as HTMLElement;
     expect(prevBtn).not.toBeNull();
     expect(nextBtn).not.toBeNull();
@@ -165,7 +169,7 @@ describe("YdDatePicker deep", () => {
     await wrapper.find("input").trigger("click");
     await nextTick();
     const selectYearBtn = document.body.querySelector(
-      `[aria-label="${t('datePicker.selectYear')}"]`,
+      `[aria-label="${t("datePicker.selectYear")}"]`,
     ) as HTMLElement;
     selectYearBtn.click();
     await nextTick();

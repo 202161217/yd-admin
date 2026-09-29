@@ -194,9 +194,23 @@ describe("YdLogin - form validation & submit", () => {
 });
 
 describe("YdLogin - error message", () => {
-  test("error prop is accepted but not rendered in template", () => {
+  // 2026-09-28 变更：`error` 此前**未声明为 prop**，只能靠 `$attrs` 透传"恰好"生效，
+  // 本用例原本断言「accepted but NOT rendered」（即把该缺陷当成既定行为记录下来）。
+  // 现 `error` 已是**显式受控 prop**，渲染行为被修正，用例随之改为断言正确行为。
+  test("error prop renders in template", () => {
     wrapper = mount(YdLogin, { props: { error: "Invalid credentials" } });
     expect(wrapper.find(".yd-login").exists()).toBe(true);
+    const errEl = wrapper.find(".yd-login__error");
+    expect(errEl.exists()).toBe(true);
+    expect(errEl.text()).toContain("Invalid credentials");
+  });
+
+  test("error prop cleared by empty string", async () => {
+    wrapper = mount(YdLogin, { props: { showCaptcha: false, error: "Invalid credentials" } });
+    await nextTick();
+    expect(wrapper.find(".yd-login__error").exists()).toBe(true);
+    await wrapper.setProps({ error: "" });
+    await nextTick();
     expect(wrapper.find(".yd-login__error").exists()).toBe(false);
   });
 

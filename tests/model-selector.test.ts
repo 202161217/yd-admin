@@ -64,12 +64,20 @@ describe("YdModelSelector — provider grouping", () => {
 });
 
 describe("YdModelSelector — events", () => {
-  test("change emits the full option including provider and meta", async () => {
+  test("change 只回传 value（与 YdSelect/YdCheckbox 一致）", async () => {
     const wrapper = mountSelector();
     const select = wrapper.findComponent(YdSelectStub);
     select.vm.$emit("change", "gpt-4o");
     await wrapper.vm.$nextTick();
-    expect(wrapper.emitted("change")![0]).toEqual([
+    expect(wrapper.emitted("change")![0]).toEqual(["gpt-4o"]);
+  });
+
+  test("option-change 回传完整 option（含 provider 与 meta）", async () => {
+    const wrapper = mountSelector();
+    const select = wrapper.findComponent(YdSelectStub);
+    select.vm.$emit("change", "gpt-4o");
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("option-change")![0]).toEqual([
       { label: "gpt-4o", value: "gpt-4o", provider: "openai", meta: { context_length: 128 } },
     ]);
   });

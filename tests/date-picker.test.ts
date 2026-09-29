@@ -70,8 +70,12 @@ describe("YdDatePicker", () => {
     wrapper = mount(YdDatePicker);
     await wrapper.find("input").trigger("click");
     await nextTick();
-    const prevBtn = document.body.querySelector(`[aria-label="${t('datePicker.previousMonth')}"]`) as HTMLElement;
-    const nextBtn = document.body.querySelector(`[aria-label="${t('datePicker.nextMonth')}"]`) as HTMLElement;
+    const prevBtn = document.body.querySelector(
+      `[aria-label="${t("datePicker.previousMonth")}"]`,
+    ) as HTMLElement;
+    const nextBtn = document.body.querySelector(
+      `[aria-label="${t("datePicker.nextMonth")}"]`,
+    ) as HTMLElement;
     expect(prevBtn).not.toBeNull();
     expect(nextBtn).not.toBeNull();
     prevBtn.click();

@@ -23,7 +23,7 @@
  *   2. 发送按钮 / 主按钮：白字 vs 强调色底。
  *   3. 令牌存在性：若某令牌在 :root 与 [data-theme="dark"] 均无法解析为颜色，报错。
  */
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { join, resolve } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -171,6 +171,35 @@ function resolveColor(name, bucket, depth = 0, fallbackBucket = null) {
   if (raw === undefined) return null;
 
   const varRe = /var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]*))?\)/i;
+
+  /* ⚠️ `color-mix(in srgb, <color> N%, transparent)` 必须先于 var() 处理 ——
+   * 否则下面那条 var() 正则会把内层 `var(--yd-color-primary)` 单独抠出来
+   * 并直接 return，**静默丢掉 N% 的混合比例**，得到一个完全不同的颜色：
+   *   真实值 = rgba(59,130,246,0.2) 混白底 ≈ #d8e6fd（亮度 0.783）
+   *   漏算值 = #3b82f6 不透明       （亮度 0.261）
+   * 两者算出的对比度相差 3 倍以上，且方向不确定（可能假失败也可能假通过）。
+   * 本仓库 `--yd-prompt-input-selection-bg` 等令牌用的就是这种写法。
+   * 目前只支持 `in srgb` + `transparent` 目的地（本仓库的唯一形态）；
+   * 出现其它形态时返回 null → 报「无法解析」而不是给出错误数字。 */
+  const mixRe =
+    /^color-mix\(\s*in\s+srgb\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*transparent\s*\)$/i;
+  const mm = raw.trim().match(mixRe);
+  if (mm) {
+    const innerVar = mm[1].match(varRe);
+    let inner = null;
+    if (innerVar) {
+      inner = resolveColor(innerVar[1], bucket, depth + 1, fallbackBucket);
+      if (!inner && innerVar[2]) inner = parseColor(innerVar[2]);
+    } else {
+      inner = parseColor(mm[1]);
+    }
+    if (!inner) return null;
+    const pct = parseFloat(mm[2]) / 100;
+    if (Number.isNaN(pct)) return null;
+    // 保留 alpha：后续 contrast() 会按主题基色 flatten 它
+    return { r: inner.r, g: inner.g, b: inner.b, a: inner.a * pct };
+  }
+
   const vm = raw.match(varRe);
   if (vm) {
     const inner = resolveColor(vm[1], bucket, depth + 1, fallbackBucket);
@@ -189,9 +218,7 @@ function resolveGradientWorst(name, bucket, fallbackBucket = null) {
   // 先做一层 var() 展开，再收集颜色字面量
   const expanded = raw.replace(/var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]*))?\)/gi, (_, n, fb) => {
     const c = resolveColor(n, bucket, 0, fallbackBucket);
-    return c
-      ? `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`
-      : fb || "";
+    return c ? `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})` : fb || "";
   });
   const colors = [...expanded.matchAll(/#[0-9a-f]{3,8}|rgba?\([^)]*\)/gi)]
     .map((m) => parseColor(m[0]))
@@ -344,6 +371,148 @@ const CHECKS = [
     kind: "plain",
     min: 4.5,
   },
+  // ── 以下 9 组由「检查项自动发现」（审计 #10）补出 ──────────────────
+  // 这些 fg/bg 兄弟对**一直存在但从未被检查**。自动发现上线后立刻报出来，
+  // 实测均已 ≥AA（见各行括号内的历史实测值），故补为正式断言防回归。
+  {
+    // 自动发现：--yd-code。代码块深底 + 浅字。实测 11.25:1
+    label: "代码块（浅色）",
+    fg: ["--yd-code-fg"],
+    bg: ["--yd-code-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "代码块（暗色）",
+    fg: ["--yd-code-fg"],
+    bg: ["--yd-code-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 自动发现：--yd-tooltip。neutral-800 底 + inverse 字。实测 14.68:1
+    label: "Tooltip（浅色）",
+    fg: ["--yd-tooltip-fg"],
+    bg: ["--yd-tooltip-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "Tooltip（暗色）",
+    fg: ["--yd-tooltip-fg"],
+    bg: ["--yd-tooltip-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 自动发现：--yd-popover。surface-overlay 底 + text-default 字。实测 17.74:1
+    label: "Popover（浅色）",
+    fg: ["--yd-popover-fg"],
+    bg: ["--yd-popover-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "Popover（暗色）",
+    fg: ["--yd-popover-fg"],
+    bg: ["--yd-popover-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 自动发现：--yd-layout-sidebar。浅色下 surface-default + text-default（实测 17+）；
+    // 暗色 #1f2937 + #f9fafb 实测 14.05:1
+    label: "侧边栏（浅色）",
+    fg: ["--yd-layout-sidebar-fg"],
+    bg: ["--yd-layout-sidebar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "侧边栏（暗色）",
+    fg: ["--yd-layout-sidebar-fg"],
+    bg: ["--yd-layout-sidebar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 自动发现：--yd-chat-assistant-avatar。AI 头像缩写的字 vs 头像底。
+    // ⚠️ 2026-09-29 修正：本条注释原写「浅色 #2563eb on #eff6ff 实测 4.75」，
+    //   **是错的** —— 那组值来自 component.css，但 ai.css 的别名层加载更晚
+    //   （component → legacy → ai），`:root` 特异性相同时**后声明者赢**，
+    //   实际生效的是 `--yd-chat-assistant-avatar-bg: var(--yd-ai-accent-soft)`
+    //   = rgba(37,99,235,0.1)（混白底 ≈ #e9effd，比不透明的 #eff6ff **更浅**）。
+    //   于是原前景 #2563eb 实测仅 **4.50:1**，恰好卡在 4.5 门槛上 → 守卫报出。
+    //   修法 = 前景改指 `--yd-ai-accent-strong`（#1d4ed8）→ 5.83:1。
+    // ⚠️ 教训：写「实测值」进注释前必须确认**是哪个文件的值最终生效**，
+    //   否则注释本身会变成误导后人的假证据。
+    label: "AI 助手头像缩写（浅色）",
+    fg: ["--yd-chat-assistant-avatar-fg"],
+    bg: ["--yd-chat-assistant-avatar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "AI 助手头像缩写（暗色）",
+    fg: ["--yd-chat-assistant-avatar-fg"],
+    bg: ["--yd-chat-assistant-avatar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 自动发现：--yd-ai-code。跟随主题的**浅色系**代码块（AI 消息正文内）。
+    label: "AI 消息内代码块（浅色）",
+    fg: ["--yd-ai-code-fg"],
+    bg: ["--yd-ai-code-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "AI 消息内代码块（暗色）",
+    fg: ["--yd-ai-code-fg"],
+    bg: ["--yd-ai-code-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  // ── 以下 2 组是上一轮「自动发现」的漏网之鱼（2026-09-29 补齐）────────
+  // 上一轮只补了 6 组，漏掉这两组；守卫再次报出，说明「发现 → 补断言」
+  // 这一步本身没有守卫兜底，只能靠看输出。补完后 uncovered = 0。
+  {
+    // 侧边栏**当前激活项**（与上面的「侧边栏」是两组不同配色：
+    // 那对管常态文字，这对管选中态高亮）。
+    // 实测修前 浅 4.24 / 暗 4.42（**两态皆不达标**）→ 压深/提亮一档后 5.49 / 6.26。
+    label: "侧边栏激活项（浅色）",
+    fg: ["--yd-layout-sidebar-active-fg"],
+    bg: ["--yd-layout-sidebar-active-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "侧边栏激活项（暗色）",
+    fg: ["--yd-layout-sidebar-active-fg"],
+    bg: ["--yd-layout-sidebar-active-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // PromptInput 内文本选中高亮：底色是
+    // `color-mix(in srgb, var(--yd-color-primary) 20%, transparent)`。
+    // 注意 `--yd-color-primary` 明暗两态不同（浅 #3b82f6 / 暗 #60a5fa），
+    // 故混出的底色也不同 —— 两态都要断言。
+    // 实测 浅 14.07 / 暗 9.83，余量充足（选中态是"高亮"语义，天然高对比）。
+    label: "输入器文本选中（浅色）",
+    fg: ["--yd-prompt-input-selection-fg"],
+    bg: ["--yd-prompt-input-selection-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    label: "输入器文本选中（暗色）",
+    fg: ["--yd-prompt-input-selection-fg"],
+    bg: ["--yd-prompt-input-selection-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
 ];
 
 // ── 4. 执行 ──────────────────────────────────────────────────────────
@@ -442,6 +611,106 @@ for (const token of SURFACE_NAMED_TOKENS) {
   }
 }
 
+// ── 4. 检查项自动发现（审计 #10）───────────────────────────────────────
+//
+// 背景：上面的 `CHECKS` 是**手工枚举**的。新加一对
+// `--yd-foo-fg` / `--yd-foo-bg` 配色时，若没人记得往 CHECKS 里补一条，
+// 守卫会静默放过 —— 新配色**永不被覆盖**，且失败时毫无提示。
+//
+// 做法：从真实令牌文件里**自动发现**所有形如 `<prefix>-fg` / `<prefix>-bg`
+// 的兄弟对，与 CHECKS 已覆盖的集合比对：
+//   - 已覆盖 → 正常
+//   - **未覆盖 → 报错**（要求补 CHECKS 条目，或加入豁免清单并写明理由）
+//
+// ⚠️ 本项刻意「宁严勿宽」：默认报错而非默认放行。理由是「没被检查」比
+// 「检查失败」更危险 —— 后者会红，前者只会让新配色悄悄上线。
+// 豁免必须**显式**写进 EXEMPT_PAIR_PREFIXES 并附理由，避免"自动通过"重新出现。
+
+/** CHECKS 里已覆盖的令牌名（fg / bg 两侧都算） */
+const coveredTokens = new Set();
+for (const check of CHECKS) {
+  for (const n of check.fg) coveredTokens.add(n);
+  for (const n of check.bg) coveredTokens.add(n);
+}
+
+/**
+ * 有意豁免的 `<prefix>`（不是"没检查"，而是"不适用对比度断言"）。
+ * 每条都要能一句话说清「为什么这组不需要前景/背景对比度检查」。
+ */
+const EXEMPT_PAIR_PREFIXES = new Map([
+  // ── 渐变端点：作前景无意义，只能作背景（其上的前景由 -fg 项单独断言）──
+  ["--yd-ai-gradient", "渐变定义本身不是前景色"],
+  ["--yd-chat-user-bubble-start", "用户气泡渐变端点，非独立前景"],
+  ["--yd-chat-user-bubble-end", "用户气泡渐变端点，非独立前景"],
+  // ── 原始色阶（Layer 1）不是语义配对 ──
+  // ⚠️ `--yd-color-fg`(文字色阶基) 与 `--yd-color-bg`(表面色阶基) 名字上像一对，
+  // 实为**两个互不相关的原始色阶**（前者派生 -muted/-subtle，后者派生
+  // -elevated/-overlay）。它们不会被同时用作「文字压在同一背景上」，
+  // 故不适用对比度断言。真正的语义配对在 semantic/component 层。
+  ["--yd-color", "原始色阶基色，fg/bg 属两个互不相关的色阶族"],
+  ["--yd-ai-provider", "厂商品牌色，无配套前景/背景语义"],
+  // ── 表面/surface 族：由「令牌语义守卫」单独断言（见下方 SURFACE_NAMED_TOKENS）──
+  ["--yd-color-bg-primary", "表面令牌，由语义守卫断言"],
+  ["--yd-color-bg-secondary", "表面令牌，由语义守卫断言"],
+  ["--yd-color-bg-tertiary", "表面令牌，由语义守卫断言"],
+]);
+
+/**
+ * 原始色阶族的前缀黑名单：这些前缀下的 `-fg`/`-bg` 只是**同名后缀巧合**，
+ * 不是语义配对。用于自动发现阶段的假阳性抑制。
+ */
+const PRIMITIVE_SCALE_PREFIXES = new Set(["--yd-color", "--yd-ai-provider"]);
+
+/** 扫描所有令牌文件，建立「令牌名 → 定义所在文件」索引 */
+const tokenDefFiles = [
+  "color.css",
+  "semantic.css",
+  "component.css",
+  "legacy.css",
+  "ai.css",
+  "themes.css",
+].filter((f) => existsSync(join(TOKENS_DIR, f)));
+
+const definedTokens = new Set();
+for (const f of tokenDefFiles) {
+  const text = readFileSync(join(TOKENS_DIR, f), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of text.matchAll(/(--[a-z0-9-]+)\s*:/gi)) definedTokens.add(m[1]);
+}
+
+/**
+ * 发现潜在的「前景/背景」兄弟对。
+ * 判据 = 存在 `<prefix>-fg` 与 `<prefix>-bg` 同时定义 ——
+ * 这是本仓库表达「语义配色的可读性搭档」的既有命名惯例
+ * （`--yd-tool-status-success-fg` / `-bg`、`--yd-chat-user-bubble-fg` / `-bg`）。
+ */
+const discoveredPairs = new Map(); // prefix -> { fg, bg }
+for (const t of definedTokens) {
+  const m = t.match(/^(.*)-(fg|bg)$/);
+  if (!m) continue;
+  const [, prefix, side] = m;
+  const entry = discoveredPairs.get(prefix) ?? {};
+  entry[side] = t;
+  discoveredPairs.set(prefix, entry);
+}
+
+const uncoveredPairs = [];
+for (const [prefix, { fg, bg }] of [...discoveredPairs].sort((a, b) => a[0].localeCompare(b[0]))) {
+  if (!fg || !bg) continue; // 只有一半不算配对
+  // 原始色阶的「同名后缀巧合」不算配对
+  if (PRIMITIVE_SCALE_PREFIXES.has(prefix)) continue;
+  if (EXEMPT_PAIR_PREFIXES.has(prefix)) continue;
+  // 需要 fg 与 bg **都**被 CHECKS 覆盖才算已检查
+  if (coveredTokens.has(fg) && coveredTokens.has(bg)) continue;
+  uncoveredPairs.push(`${prefix}（${fg} / ${bg}）`);
+}
+
+for (const p of uncoveredPairs) {
+  problems.push(
+    `发现未被检查的配色对 ${p} —— 请在 CHECKS 里补一条断言（或加进 ` +
+      `EXEMPT_PAIR_PREFIXES 并写明理由）。新配色不检查 = 永远不知道它可读性是否达标。`,
+  );
+}
+
 for (const p of problems) console.error(`❌ [contrast] ${p}`);
 
 if (problems.length > 0) {
@@ -453,4 +722,8 @@ if (problems.length > 0) {
 }
 
 console.log(`Contrast guard: ${checked}/${CHECKS.length} pairs checked, all above AA`);
+console.log(
+  `  auto-discovery: ${discoveredPairs.size} fg/bg prefixes found, ` +
+    `${uncoveredPairs.length} uncovered, ${EXEMPT_PAIR_PREFIXES.size} exempt`,
+);
 console.log("✅ Contrast guard passed");

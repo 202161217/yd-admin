@@ -160,7 +160,9 @@ const SIZE_GEOMETRY: Record<ComponentSize, { box: string; icon: string }> = {
 
 const geometry = computed(() => SIZE_GEOMETRY[resolvedSize.value]);
 
-const classes = computed(() => cn("yd-feedback-buttons", `yd-feedback-buttons--${resolvedSize.value}`));
+const classes = computed(() =>
+  cn("yd-feedback-buttons", `yd-feedback-buttons--${resolvedSize.value}`),
+);
 
 // 「已复制」反馈态与复制逻辑由共享组合式承担（R11-2）
 const { copied, copy } = useCopyAction({

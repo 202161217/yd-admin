@@ -91,7 +91,7 @@ title="快捷问答"
 | disabled         | `boolean`              | `false`    | 禁用输入（内置组合）                                             |
 | model            | `string`               | `''`       | 当前模型名（内置组合）                                           |
 | models           | `string[]`             | `[]`       | 可选模型列表；**非空时**内置组合才显示模型选择器                 |
-| size             | `string`               | `'medium'` | 尺寸档位（内置组合，透传 `YdChatPage`）                          |
+| size             | `ComponentSize`        | `'medium'` | 尺寸档位（内置组合，透传 `YdChatPage`）                          |
 
 > `messages` 及以下的属性只在**未提供默认插槽**时生效。需要侧边栏、多选、Artifact 工作区等更强能力时，请改用默认插槽自行组合 `YdChatPage`。
 

@@ -6,7 +6,11 @@ import { mount } from "@vue/test-utils";
 import YdChatWelcome from "../src/components/base/chat-welcome/chat-welcome.vue";
 
 const stubs = {
-  YdButton: { template: "<button @click='$emit(\"click\")'><slot /></button>" },
+  YdButton: {
+    name: "YdButton",
+    props: ["icon", "disabled"],
+    template: "<button @click='$emit(\"click\")'><slot /></button>",
+  },
   YdIcon: { props: ["name"], template: "<span class='yd-icon-stub'>{{ name }}</span>" },
 };
 
@@ -51,5 +55,33 @@ describe("YdChatWelcome", () => {
   test("hides suggestions when suggestions is empty array", () => {
     const wrapper = mountWelcome({ suggestions: [] });
     expect(wrapper.find(".yd-chat-welcome__suggestions").exists()).toBe(false);
+  });
+
+  test("建议区带 list 语义与可访问名称（读屏可定位并得知条数）", () => {
+    const wrapper = mountWelcome({ suggestions: ["A", "B"] });
+    const group = wrapper.find(".yd-chat-welcome__suggestions");
+    expect(group.attributes("role")).toBe("list");
+    // 名称来自语言包（zh-CN 默认）
+    expect(group.attributes("aria-label")).toBe("建议问题");
+    const items = wrapper.findAll('[role="listitem"]');
+    expect(items.length).toBe(2);
+  });
+
+  test("suggestionIcon / suggestionDisabled 透传给建议卡片", () => {
+    const wrapper = mountWelcome({
+      suggestions: ["A"],
+      suggestionIcon: "sparkles",
+      suggestionDisabled: true,
+    });
+    const btn = wrapper.findComponent({ name: "YdButton" });
+    expect(btn.props("icon")).toBe("sparkles");
+    expect(btn.props("disabled")).toBe(true);
+  });
+
+  test("suggestionDisabled 缺省为 false（不误锁交互）", () => {
+    const wrapper = mountWelcome({ suggestions: ["A"] });
+    const btn = wrapper.findComponent({ name: "YdButton" });
+    expect(btn.props("disabled")).toBe(false);
+    expect(btn.props("icon")).toBeUndefined();
   });
 });

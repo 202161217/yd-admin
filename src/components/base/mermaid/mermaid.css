@@ -9,7 +9,7 @@
   justify-content: flex-end;
 }
 
-/* 硬编码字号 → 令牌（v0.6.4：与 AgentWorkflow/Markdown 收口口径一致） */
+/* 硬编码字号 → 令牌（v0.4.2：与 AgentWorkflow/Markdown 收口口径一致） */
 .yd-mermaid__src-btn {
   border: none;
   background: transparent;
@@ -34,27 +34,82 @@
 /* SVG 容器：给图一个明确的**卡片表面**。
    v0.6.0：原实现只有 `overflow: auto` —— mermaid 的 SVG 没有自带背景，
    落在消息流里就是「漂在页面上的线框」，暗色下尤其零碎。
-   现在补：容器底色（跟随主题）+ 细描边 + 内边距 + 居中，图成为一个整体块。 */
+   现在补：容器底色（跟随主题）+ 细描边 + 内边距，图成为一个整体块。 */
 .yd-mermaid__svg {
-  display: flex;
-  justify-content: center;
-  padding: var(--yd-spacing-base, 16px);
+  padding: var(--yd-spacing-base, 12px);
   background: var(--yd-ai-code-block-bg, var(--yd-color-bg-overlay, #f6f8fa));
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg, 12px);
   overflow: auto;
+  /* 高图（长流程 / 时序图）不再让容器无限拉长把消息流撑爆；
+     这里给的是**视口相关的软上限**，图本身按比例完整缩放，不裁切。
+     ⚠️ 旧实现是给 `svg` 硬 `max-height: 560px` + 容器 `overflow:auto`
+     → 图被切成两半、要滚动才能看全（「看不出整体」的根因之一）。 */
+  max-height: 70vh;
 }
 
-/* ⚠️ 纵深防御（v0.6.4）：mermaid 的 dagre 布局一旦量错标签宽度，
-   会产出 viewBox 高度数千 px 的畸图（详见 utils/mermaid-render.ts 顶部注释）。
-   根因已在渲染层用 `htmlLabels:false` 修掉，但这里再兜一层：
-   SVG 高度上限 + 宽高都自动，确保任何异常产物都不会把消息流撑爆。
-   `max-height` 超限时由容器 `overflow:auto` 接管滚动，不再无限拉长。 */
+/* 图的居中列：宽度按图自身比例收敛，居中；图小时不硬拉满、图大时吃满容器。
+   这样窄图两侧的空白由「自然居中」产生，而不是「被 flex 撑开后扔在角落」。 */
+.yd-mermaid__svg-body {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+/* ⚠️ 呈现策略（v0.4.2 重做）：
+   旧实现 `max-width:100%` 只能**缩小**不能**放大**，且 mermaid 会在 SVG 上写
+   inline `style="max-width:Npx"`（优先级最高）→ 组件 CSS 全部失效，
+   窄高小图（`graph TD` 竖排）在 720px 容器里宽度利用率只有 **0.12~0.15**
+   （实测 SVG 110px / 容器 720px），两侧各空约 300px →「一根细竖条漂在大框里」。
+   详见 `utils/mermaid-render.ts` 的 `stripMermaidInlineMaxWidth`。
+
+   修复后：inline `max-width` 已在渲染层剥掉，**等比尺寸由 JS 按 viewBox 比例
+   算好**并写进 `width`/`height` 属性（宽度放到上限、高度不超上限，两者取小；
+   宽高比恒等于 viewBox，故永不裁切）。CSS 这里只留响应式收口：
+   `max-width:100%` 让窄容器能把图收进去，`height:auto` 保证收窄时等比不拉伸。 */
 .yd-mermaid__svg svg {
+  display: block;
   max-width: 100%;
-  max-height: 560px;
-  width: auto;
   height: auto;
+  margin: 0 auto;
+}
+
+/* 放大态：脱离消息流宽度约束，按视口给图最大可用空间。
+   这是窄图/高图「看不清整体」的最终解 —— 用户主动放大时不再受 720px 限制。
+   ⚠️ 必须覆写 JS 写入的 width/height 属性：放大态要「填满视口」，
+   而属性值是按消息流的 260/640 上限算的，不覆写就放大不了。 */
+.yd-mermaid__svg--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--yd-z-index-maximum, 9999);
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-sm, 4px);
+  padding: var(--yd-spacing-base, 12px);
+  border: none;
+  border-radius: 0;
+  max-height: none;
+  overflow: auto;
+  background: var(--yd-color-bg-elevated, #fff);
+}
+
+.yd-mermaid__fs-bar {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+}
+
+.yd-mermaid__svg--fullscreen .yd-mermaid__svg-body {
+  flex: 1;
+  align-items: center;
+}
+
+/* 放大态：宽度撑到视口（`width:100%` 覆盖属性值），高度按比例自动；小图不放大失真 */
+.yd-mermaid__svg--fullscreen svg {
+  width: 100%;
+  max-width: min(100%, 1400px);
+  height: auto;
+  max-height: 100%;
 }
 
 .yd-mermaid__error-msg {

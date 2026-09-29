@@ -137,7 +137,7 @@ function handleSubmit() {
 </script>
 
 <template>
-  <YdForm :model="form">
+  <YdForm :model-value="form">
     <YdFormItem label="姓名" prop="name">
       <YdInput v-model="form.name" placeholder="请输入姓名" />
     </YdFormItem>

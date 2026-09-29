@@ -257,6 +257,15 @@ defineOptions({ name: "YdLoginCentered" });
 interface Props extends LoginBaseProps {
   /** 页面视觉风格预设（§9.11：结构形态归 type；theme 名保留给主题模式） */
   type?: "default" | "gradient" | "minimal" | "dark";
+  /**
+   * 提交中的加载态（受控）。
+   *
+   * 组件内部的表单校验会临时占用该状态；外部传入值会**单向同步**进来，
+   * 用于「提交请求进行中」这类外部可控场景。
+   */
+  loading?: boolean;
+  /** 错误提示文案（受控）；置空字符串可清除外部错误 */
+  error?: string;
   /** 是否显示选项行（记住我 + 忘记密码） */
   showOptions?: boolean;
   /** 是否显示"记住我" */
@@ -302,6 +311,8 @@ const props = withDefaults(defineProps<Props>(), {
   showAccountLogin: true,
   showPhoneLogin: true,
   type: "default",
+  loading: false,
+  error: "",
   captchaSrc: "",
   captchaCode: "",
   captchaMode: "client",
@@ -376,6 +387,8 @@ const {
   handleSendCaptchaCode,
   refreshCaptcha,
   resetForm,
+  setLoading,
+  setError,
 } = useLoginForm({
   showCaptcha: props.showCaptcha,
   captchaType: props.captchaType,
@@ -387,6 +400,23 @@ const {
   captchaMode: props.captchaMode,
   captchaAnswer: computed(() => props.captchaCode),
 });
+
+// 受控 loading / error → 单向同步进表单状态。
+//
+// ⚠️ 必须有 `immediate: true`：`watch` 默认**不**对初值触发，而这两个是「受控 prop」，
+// 调用方在挂载时就传 `:loading="reqing"` / `:error="msg"` 是常见用法 ——
+// 少了 immediate 会导致初值被静默丢弃。
+// 用 `() => props.x` 单源形式而非 `() => [a, b]`（后者恒触发，本项目已踩过此坑）。
+watch(
+  () => props.loading,
+  (v) => setLoading(v),
+  { immediate: true },
+);
+watch(
+  () => props.error,
+  (v) => setError(v ?? ""),
+  { immediate: true },
+);
 
 function handleCaptchaChange(code: string) {
   captchaCode.value = code;
@@ -400,8 +430,9 @@ const availableTabs = computed(() => {
   });
 });
 
+// ⚠️ 必须用**多源数组形式**：`watch(() => [a, b], cb)` 每次返回新数组 → 恒触发（见 login.vue 同处注释）。
 watch(
-  () => [props.showAccountLogin, props.showPhoneLogin],
+  [() => props.showAccountLogin, () => props.showPhoneLogin],
   () => {
     const currentAvailable = availableTabs.value;
     if (currentAvailable.length === 0) return;

@@ -14,7 +14,8 @@
         v-if="node.description"
         type="button"
         :class="ns.e('toggle')"
-        :aria-label="open ? 'collapse' : 'expand'"
+        :aria-label="open ? t('thoughtChain.collapse') : t('thoughtChain.expand')"
+        :aria-expanded="open"
         @click="open = !open"
       >
         <YdIcon :name="open ? 'chevron-up' : 'chevron-down'" :size="14" />
@@ -32,12 +33,14 @@ import "./thought-chain.css";
 import { computed, ref } from "vue";
 import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n";
 import YdIcon from "../icon/icon.vue";
 import type { ThoughtNode, ThoughtStatus } from "./types";
 
 const props = defineProps<{ node: ThoughtNode }>();
 
 const ns = useNamespace("yd-thought-chain");
+const { t } = useI18nSafe();
 const open = ref(true);
 const status = computed<ThoughtStatus>(() => props.node.status ?? "pending");
 </script>

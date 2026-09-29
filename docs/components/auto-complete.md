@@ -12,7 +12,7 @@ const suggestions = ref(['Apple', 'Banana', 'Orange'])
 ## 基本用法
 
 :::demo
-<YdAutoComplete v-model="value" :suggestions="suggestions" />
+<YdAutoComplete v-model="value" :options="suggestions" />
 :::
 
 ## 属性

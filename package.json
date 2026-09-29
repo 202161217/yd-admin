@@ -1,6 +1,6 @@
 {
   "name": "yd-admin",
-  "version": "0.6.4",
+  "version": "0.4.2",
   "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
   "keywords": [
     "admin",
@@ -52,9 +52,10 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js",
+    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js",
     "guard:naming": "node scripts/check-naming.js",
     "guard:contrast": "node scripts/check-contrast.js",
+    "guard:prop-drift": "node scripts/check-prop-drift.js",
     "guard:naming:update": "node scripts/check-naming.js --update-baseline",
     "prepublishOnly": "vp pack --clean",
     "prepare": "vp config",
@@ -65,6 +66,10 @@
     "validate:types": "vue-tsc --noEmit",
     "validate:size": "node scripts/size-report.js --check",
     "verify:browser": "node scripts/browser-verify.mjs",
+    "audit:sanitize-allowlist": "node scripts/audit-sanitize-allowlist.mjs",
+    "audit:foreignobject-impact": "node scripts/audit-foreignobject-impact.mjs",
+    "audit:profile-tightening": "node scripts/audit-profile-tightening.mjs",
+    "audit:allowlist-role-fix": "node scripts/audit-allowlist-role-fix.mjs",
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save"
   },

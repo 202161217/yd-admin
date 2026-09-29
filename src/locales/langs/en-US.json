@@ -274,13 +274,13 @@
     "loading": "Loading..."
   },
   "result": {
+    "403": "No Permission",
+    "404": "Page Not Found",
+    "500": "Server Error",
     "success": "Success",
     "error": "Error",
     "warning": "Warning",
-    "info": "Info",
-    "403": "No Permission",
-    "404": "Page Not Found",
-    "500": "Server Error"
+    "info": "Info"
   },
   "sources": {
     "label": "Sources",
@@ -388,6 +388,7 @@
     "branchRetry": "Branch retry",
     "selectMode": "Select",
     "selectAll": "Select all",
+    "selectMessage": "Select message: {preview}",
     "selectedCount": "{count} selected",
     "deleteSelected": "Delete selected",
     "exportSelected": "Export selected",
@@ -404,6 +405,7 @@
   "chatWelcome": {
     "title": "How can I help today?",
     "description": "I'm your AI assistant, here to answer questions, draft content, write code, and more.",
+    "suggestionsLabel": "Suggested prompts",
     "suggestions": ["Write a poem", "Explain quantum computing", "Write some code"]
   },
   "messageActions": {
@@ -988,7 +990,9 @@
   "mermaid": {
     "viewSource": "View source",
     "render": "Render diagram",
-    "loading": "Loading chart"
+    "loading": "Loading chart",
+    "zoom": "Zoom in",
+    "exitZoom": "Exit zoom"
   },
   "fileManager": {
     "download": "Download",
@@ -1010,5 +1014,9 @@
     "exitFullscreen": "Exit fullscreen",
     "expand": "Expand",
     "collapse": "Collapse"
+  },
+  "thoughtChain": {
+    "expand": "Expand description",
+    "collapse": "Collapse description"
   }
 }

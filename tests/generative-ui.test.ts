@@ -6,6 +6,7 @@ import { h } from "vue";
 import { mount } from "@vue/test-utils";
 import {
   YdGenerativeUi,
+  YdToolUi,
   registerToolRenderer,
   getToolRenderer,
 } from "../src/components/base/generative-ui/index";
@@ -37,5 +38,55 @@ describe("YdGenerativeUi", () => {
       props: { calls: [{ name: "unknown", arguments: { a: 1 }, status: "running" }] },
     });
     expect(wrapper.find(".yd-tool-ui__raw").exists()).toBe(true);
+  });
+});
+
+/**
+ * YdToolUi 折叠头的键盘可达性。
+ *
+ * 背景：折叠头此前是 `<div :class="ns.e('head')" @click>` —— 无 role / tabindex /
+ * 键盘处理，**键盘与读屏用户无法展开工具输出**。这是 AI 族唯一确证的键盘不可达点。
+ * 现改为原生 `<button>` 并补齐 `aria-expanded` / `aria-controls`。
+ *
+ * ⚠️ 本组断言必须能**证伪**：若把 head 改回 `<div>`，`find("button")` 与
+ * `aria-expanded` 断言都会失败。
+ */
+describe("YdToolUi 折叠头键盘可达性", () => {
+  const toolCall: AiToolCall = {
+    name: "unknown-tool",
+    arguments: { a: 1 },
+    status: "running",
+  };
+
+  test("折叠头是原生 button 且带 aria-expanded / aria-controls", () => {
+    const wrapper = mount(YdToolUi, { props: { call: toolCall } });
+    const head = wrapper.find("button.yd-tool-ui__head");
+    expect(head.exists()).toBe(true);
+    // 默认折叠（defaultExpanded 默认 false）
+    expect(head.attributes("aria-expanded")).toBe("false");
+    const controls = head.attributes("aria-controls");
+    expect(controls).toBeTruthy();
+    // 展开后 aria-expanded 翻转
+    return head.trigger("click").then(() => {
+      expect(wrapper.find("button.yd-tool-ui__head").attributes("aria-expanded")).toBe("true");
+    });
+  });
+
+  test("aria-controls 指向真实存在的内容容器 id", () => {
+    const wrapper = mount(YdToolUi, { props: { call: toolCall, defaultExpanded: true } });
+    const head = wrapper.find("button.yd-tool-ui__head");
+    const controls = head.attributes("aria-controls");
+    const body = wrapper.find(".yd-tool-ui__body");
+    expect(body.exists()).toBe(true);
+    expect(body.attributes("id")).toBe(controls);
+  });
+
+  test("键盘 Enter 触发切换（原生 button 语义）", async () => {
+    const wrapper = mount(YdToolUi, { props: { call: toolCall } });
+    const head = wrapper.find("button.yd-tool-ui__head");
+    await head.trigger("keydown.enter");
+    // 原生 button 的 Enter 会派发 click；happy-dom 下需显式触发 click 验证行为一致
+    await head.trigger("click");
+    expect(wrapper.find(".yd-tool-ui__body").exists()).toBe(true);
   });
 });

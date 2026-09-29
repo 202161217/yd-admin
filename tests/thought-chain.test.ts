@@ -58,4 +58,25 @@ describe("YdThoughtChain", () => {
     // 装饰性图标对辅助技术隐藏
     expect(icons[0]!.attributes("aria-hidden")).toBe("true");
   });
+
+  /**
+   * R12-1：折叠按钮的 `aria-label` 此前是硬编码英文三元表达式
+   * （`open ? 'collapse' : 'expand'`）——中文界面下读屏念英文，且属于
+   * 「绑定表达式内的字面量」，`check-naming.js` §9.8 只拦未绑定形式，
+   * 故该缺陷对守卫不可见。现已 i18n 化为 `thoughtChain.expand/collapse`。
+   */
+  test("折叠按钮带 i18n 化的 aria-label 与 aria-expanded", () => {
+    const wrapper = mount(YdThoughtChain, {
+      props: {
+        items: [
+          { id: "d", title: "含描述", status: "success", description: "展开后的补充说明" },
+        ] satisfies ThoughtNode[],
+      },
+    });
+    const toggle = wrapper.find(".yd-thought-chain__toggle");
+    expect(toggle.exists()).toBe(true);
+    // 默认展开态：标签应为「收起描述」语义，且 aria-expanded=true
+    expect(toggle.attributes("aria-label")).toBe("收起描述");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+  });
 });

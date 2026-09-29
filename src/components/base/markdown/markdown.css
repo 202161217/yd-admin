@@ -265,6 +265,15 @@
   padding: 16px;
   line-height: 1.6;
   color: var(--yd-color-fg);
+  /* ⚠️ 必须撑满 `.yd-markdown__preview-wrap`（flex 容器）。
+     缺了 flex 时它是 `0 1 auto` 的 flex item —— 宽度按**内容固有宽度**收缩：
+     实测 860px 的容器里内容列只占 490px（≈ 最宽子元素 458px + padding），
+     于是内部 mermaid 图最多只能到 458px，比它自己的 640px 呈现上限还小，
+     表现为「图表被挤在左半边、右侧大片空白」。
+     `min-width: 0` 是配套的：没有它，子元素（宽表格 / 长代码块）会把
+     flex item 的自动最小尺寸撑大，反而破坏响应式收口。 */
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* Markdown content element styles */
@@ -853,22 +862,34 @@
 }
 
 /* mermaid 围栏接管（R8）：占位代码块 → 消毒 SVG 替换。
-   v0.6.0：补容器表面（底色 + 描边 + 内边距），与 YdMermaid 观感统一。 */
+   v0.6.0：补容器表面（底色 + 描边 + 内边距），与 YdMermaid 观感统一。
+   v0.4.2：修「窄高小图宽度利用率仅 0.12~0.15、图被切成两半」——
+   与 YdMermaid 保持同一口径（详见 mermaid.css 顶部注释）。 */
 .yd-md-mermaid__svg {
-  overflow-x: auto;
-  padding: var(--yd-spacing-base, 16px);
-  text-align: center;
+  overflow: auto;
+  padding: var(--yd-spacing-base, 12px);
   background: var(--yd-ai-code-block-bg, var(--yd-color-bg-overlay, #f6f8fa));
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg, 12px);
   margin: var(--yd-spacing-sm) 0;
+  /* 软上限：高图按比例完整缩放，不再硬裁切 */
+  max-height: 70vh;
 }
 
-.yd-md-mermaid__svg svg {
+/* 居中列：等比尺寸由 SVG 的 width/height 属性承载（见 utils/mermaid-render.ts），
+   CSS 只做响应式收口 —— 与 YdMermaid 同一口径。 */
+.yd-md-mermaid__svg > svg,
+.yd-md-mermaid__svg-body > svg {
+  display: block;
   max-width: 100%;
-  max-height: 560px;
-  width: auto;
   height: auto;
+  margin: 0 auto;
+}
+
+.yd-md-mermaid__svg-body {
+  display: flex;
+  justify-content: center;
+  width: 100%;
 }
 
 /* R7d shiki 双主题产物：token 携带 --shiki-light/--shiki-dark 变量对，

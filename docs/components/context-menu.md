@@ -15,7 +15,7 @@ const handleSelect = (key) => console.log(key)
 ## 基本用法
 
 :::demo
-<YdContextMenu :menus="menus" @select="handleSelect">
+<YdContextMenu :items="menus" @select="handleSelect">
 
   <div style="padding: 20px; border: 1px dashed #ccc;">右键点击此处</div>
 </YdContextMenu>

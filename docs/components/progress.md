@@ -11,7 +11,7 @@ import YdProgress from '../../src/components/data-display/progress/progress.vue'
 :::demo
 
 <div style="width: 300px;">
-  <YdProgress :percentage="60" />
+  <YdProgress :percent="60" />
 </div>
 :::
 
@@ -20,10 +20,10 @@ import YdProgress from '../../src/components/data-display/progress/progress.vue'
 :::demo
 
 <div style="width: 300px; display: flex; flex-direction: column; gap: 16px;">
-  <YdProgress :percentage="30" status="normal" />
-  <YdProgress :percentage="60" status="success" />
-  <YdProgress :percentage="80" status="warning" />
-  <YdProgress :percentage="100" status="error" />
+  <YdProgress :percent="30" status="normal" />
+  <YdProgress :percent="60" status="success" />
+  <YdProgress :percent="80" status="warning" />
+  <YdProgress :percent="100" status="error" />
 </div>
 :::
 
@@ -31,7 +31,7 @@ import YdProgress from '../../src/components/data-display/progress/progress.vue'
 
 | 属性名      | 类型                                            | 默认值     | 说明         |
 | ----------- | ----------------------------------------------- | ---------- | ------------ |
-| percentage  | `number`                                        | `0`        | 进度百分比   |
+| percent     | `number`                                        | `0`        | 进度百分比   |
 | status      | `'normal' \| 'success' \| 'warning' \| 'error'` | `'normal'` | 状态         |
 | showText    | `boolean`                                       | `true`     | 是否显示文字 |
 | strokeWidth | `number`                                        | `8`        | 进度条高度   |

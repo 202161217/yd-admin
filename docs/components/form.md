@@ -13,7 +13,7 @@ const formData = ref({ username: '', password: '' })
 ## 基本用法
 
 :::demo
-<YdForm :model="formData" label-width="80px">
+<YdForm :model-value="formData" label-width="80px">
 <YdFormItem label="用户名">
 <YdInput v-model="formData.username" />
 </YdFormItem>
@@ -28,7 +28,7 @@ const formData = ref({ username: '', password: '' })
 通过 `label-position` 属性可以设置标签的位置。
 
 :::demo
-<YdForm :model="formData" label-position="left" label-width="80px">
+<YdForm :model-value="formData" label-position="left" label-width="80px">
 <YdFormItem label="用户名">
 <YdInput v-model="formData.username" />
 </YdFormItem>
@@ -43,7 +43,7 @@ const formData = ref({ username: '', password: '' })
 通过 `label-align` 属性可以设置标签的对齐方式。
 
 :::demo
-<YdForm :model="formData" label-position="left" label-width="80px" label-align="center">
+<YdForm :model-value="formData" label-position="left" label-width="80px" label-align="center">
 <YdFormItem label="用户名">
 <YdInput v-model="formData.username" />
 </YdFormItem>
@@ -58,7 +58,7 @@ const formData = ref({ username: '', password: '' })
 通过 `label-colon` 属性可以显示标签冒号。
 
 :::demo
-<YdForm :model="formData" label-position="left" label-width="80px" label-colon>
+<YdForm :model-value="formData" label-position="left" label-width="80px" label-colon>
 <YdFormItem label="用户名">
 <YdInput v-model="formData.username" />
 </YdFormItem>
@@ -73,7 +73,7 @@ const formData = ref({ username: '', password: '' })
 通过 `size` 属性可以设置表单尺寸。表单尺寸会自动向下传递给所有子组件（如 Input、Select、Checkbox 等），子组件无需单独设置 `size`。
 
 :::demo
-<YdForm :model="formData" label-position="left" label-width="80px" size="large">
+<YdForm :model-value="formData" label-position="left" label-width="80px" size="large">
 <YdFormItem label="用户名">
 <YdInput v-model="formData.username" />
 </YdFormItem>

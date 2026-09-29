@@ -39,7 +39,7 @@
         :show-toolbar="false"
       />
       <!-- 代码块 -->
-      <YdCodeBlock v-else-if="code" :code="code" :language="language" :show-copy="true" />
+      <YdCodeBlock v-else-if="code" :code="code" :language="language" :copyable="true" />
 
       <template v-if="!streaming">
         <!-- 来源 -->

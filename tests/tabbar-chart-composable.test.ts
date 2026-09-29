@@ -87,12 +87,12 @@ describe("YdTabBar", () => {
       attachTo: document.body,
     });
     await nextTick();
-    const rightArrow = wrapper.find(`[aria-label="${t('tabs.scrollRight')}"]`);
+    const rightArrow = wrapper.find(`[aria-label="${t("tabs.scrollRight")}"]`);
     if (rightArrow.exists()) {
       await rightArrow.trigger("click");
       await nextTick();
     }
-    const leftArrow = wrapper.find(`[aria-label="${t('tabs.scrollLeft')}"]`);
+    const leftArrow = wrapper.find(`[aria-label="${t("tabs.scrollLeft")}"]`);
     if (leftArrow.exists()) {
       await leftArrow.trigger("click");
       await nextTick();

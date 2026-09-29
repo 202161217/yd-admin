@@ -175,6 +175,19 @@
   --yd-ai-avatar-lg: 36px;
 
   /* ============================================================
+   * AI 布局尺寸（主题无关项，同样不得进 dark 块）
+   * ------------------------------------------------------------
+   * 从 --yd-chat-* 收编而来：这两个是**布局旋钮**（列宽 / 栅格列），
+   * 原先挂在不存在的 `--yd-ai-*` 上会让 ai 命名空间无法自洽地
+   * 描述「AI 族的全部尺寸」。收编后把 AI 尺寸收在一处。
+   * ============================================================ */
+  /* 消息流 / 输入区阅读列宽（对齐 ChatGPT/Claude 720–768px） */
+  --yd-ai-content-width: 768px;
+  /* 工作区三列栅格的右列宽（产出物 / 文件预览面板）。
+     相对宽度在不同容器尺寸下表现差异极大，提令牌后成为可覆盖的布局旋钮。 */
+  --yd-ai-workspace-width: minmax(360px, 42%);
+
+  /* ============================================================
    * AI 执行动效
    * ============================================================ */
   --yd-ai-pulse-ring-size: 8px;
@@ -337,7 +350,13 @@
   --yd-chat-user-bubble-hover-start: var(--yd-ai-accent-strong);
   --yd-chat-user-bubble-hover-end: var(--yd-ai-accent);
   --yd-chat-assistant-avatar-bg: var(--yd-ai-accent-soft);
-  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent);
+  /* ⚠️ 2026-09-29（check-contrast 自动发现抓出）：底色是 `--yd-ai-accent-soft`
+     = rgba(37,99,235,0.1)（混白底 ≈ #e9effd，亮度 0.861），比 component.css
+     里那个不透明的 #eff6ff（0.915）**更浅**，于是前景若仍取 `--yd-ai-accent`
+     (#2563eb, L=0.153) 实测只有 **4.50:1**，恰好卡在 AA 4.5 门槛上（不达标）。
+     改用 `--yd-ai-accent-strong`(#1d4ed8, L=0.107) → **5.83:1**，留出余量。
+     注意这不是"压深才算达标"：真正的原因是**软底把亮度抬高了一档**。 */
+  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent-strong);
   --yd-chat-active-conv-bg: var(--yd-ai-status-running-bg);
 
   /* Chat 输入区 */
@@ -371,7 +390,12 @@
   --yd-chat-user-bubble-hover-start: var(--yd-ai-accent-strong);
   --yd-chat-user-bubble-hover-end: var(--yd-ai-accent);
   --yd-chat-assistant-avatar-bg: var(--yd-ai-accent-soft);
-  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent);
+  /* 暗色侧的软底是 `--yd-ai-accent-soft` 的**暗色值**（rgba(96,165,250,0.14)，
+     注意不是 component.css 里那个 rgba(37,99,235,0.15)——ai.css 后加载会覆盖）。
+     用 `--yd-ai-accent`(#60a5fa) 实测 **4.52:1**，虽过线但余量只有 0.02，
+     任何微调都会跌破。改指 `--yd-ai-accent-strong`（暗色 = #93c5fd）→ **6.38:1**。
+     与浅色侧同一策略：软底抬高亮度 → 前景要相应提亮/压深。 */
+  --yd-chat-assistant-avatar-fg: var(--yd-ai-accent-strong);
   --yd-chat-active-conv-bg: var(--yd-ai-status-running-bg);
   --yd-chat-input-bg: var(--yd-ai-surface-elevated);
   --yd-chat-input-border: var(--yd-ai-border);

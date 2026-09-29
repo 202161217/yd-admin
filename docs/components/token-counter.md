@@ -110,10 +110,10 @@ import YdTokenCounter from '../../src/components/base/token-counter/token-counte
 
 ## 与其它组件联动
 
-`YdModelSelector` 的 `change` 事件会回传完整的 `ModelOption`（含 `meta`），直接透传即可，无需自己换算：
+`YdModelSelector` 的 `option-change` 事件会回传完整的 `ModelOption`（含 `meta`），直接透传即可，无需自己换算：
 
 ```vue
-<YdModelSelector v-model="model" :options="models" @change="onModelChange" />
+<YdModelSelector v-model="model" :options="models" @option-change="onModelChange" />
 <YdTokenCounter :count="used" :context-length="meta?.context_length" />
 <YdKnowledgeChip label="知识库" :used-tokens="used" :context-length="meta?.context_length" />
 ```

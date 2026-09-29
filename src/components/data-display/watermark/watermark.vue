@@ -190,26 +190,30 @@ watch(watermarkUrl, updateOverlayStyle);
 
 const debouncedRender = debounce(renderWatermark, 300);
 
+// ⚠️ 必须用**多源数组形式** `watch([() => a, ...], cb)`。
+// 写成 `watch(() => [a, b, ...], cb)` 时每次返回**新数组**，`Object.is` 恒不等 →
+// 源永远「变化」，配合下面的 `deep: true` 会让任意响应式依赖变化都触发一次
+// **全量 canvas 重绘**（长挂载 + 父级频繁更新时是持续无谓开销）。
 watch(
-  () => [
-    displayContent.value,
-    props.image,
-    props.imageWidth,
-    props.imageHeight,
-    props.fontSize,
-    props.fontColor,
-    props.fontFamily,
-    props.fontWeight,
-    props.rotate,
-    props.opacity,
-    props.gapX,
-    props.gapY,
-    props.offsetX,
-    props.offsetY,
-    props.position,
-    props.tiled,
-    props.visible,
-    props.disabled,
+  [
+    () => displayContent.value,
+    () => props.image,
+    () => props.imageWidth,
+    () => props.imageHeight,
+    () => props.fontSize,
+    () => props.fontColor,
+    () => props.fontFamily,
+    () => props.fontWeight,
+    () => props.rotate,
+    () => props.opacity,
+    () => props.gapX,
+    () => props.gapY,
+    () => props.offsetX,
+    () => props.offsetY,
+    () => props.position,
+    () => props.tiled,
+    () => props.visible,
+    () => props.disabled,
   ],
   () => renderWatermark(),
   { deep: true },

@@ -9,9 +9,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 10px 12px;
   cursor: pointer;
   background: var(--yd-color-bg-elevated, #f7f8fb);
+  /* a11y：折叠头由 <div> 改为原生 <button>，需重置 button 默认样式，
+     使外观与原先的 div 完全一致（否则会带上浏览器默认字族/居中/边框）。 */
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.yd-tool-ui__head:focus-visible {
+  outline: 2px solid var(--yd-ai-border-focus);
+  outline-offset: -2px;
 }
 
 .yd-tool-ui__icon {

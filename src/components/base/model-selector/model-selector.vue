@@ -206,7 +206,11 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
-  (e: "change", option: ModelOption): void;
+  /** 选中项变化：只回传 `value`（与 `YdSelect`/`YdCheckbox` 等保持一致）。
+   *  需要完整 `ModelOption`（含 `provider` / `meta`）时请监听 `option-change`。 */
+  (e: "change", value: string): void;
+  /** 选中项变化：回传完整 `ModelOption`。 */
+  (e: "option-change", option: ModelOption): void;
   (e: "update:params", value: ModelParams): void;
   (e: "params-change", value: ModelParams): void;
 }>();
@@ -343,9 +347,13 @@ function handleResetParams(): void {
 }
 
 function handleChange(value: string | number | (string | number)[] | undefined) {
+  // 与库内其余组件（YdSelect / YdCheckbox）统一：change 只回传 value。
+  if (typeof value === "string") emit("change", value);
+
+  // 需要完整选项（含 provider / meta）的调用方走 option-change。
   const fullOption = props.options.find((o) => o.value === value);
   if (fullOption) {
-    emit("change", fullOption);
+    emit("option-change", fullOption);
   }
 }
 

@@ -1,4 +1,5 @@
 import type { ChatPageMessage } from "../chat-page";
+import type { ComponentSize } from "../../../types";
 
 /** 展开形态：右侧全高抽屉 / 右下角悬浮卡片 */
 export type CopilotVariant = "panel" | "popover";
@@ -30,8 +31,8 @@ export interface CopilotProps {
   showHeader?: boolean;
 
   // ── 内置默认组合：透传给内置 YdChatPage ──────────────────────────────
-  // 仅在未提供 `#body` 插槽时生效。需要更强定制（侧边栏、多选、Artifact
-  // 工作区等）时请改用 `#body` 插槽自行组合。
+  // 仅在未提供默认插槽时生效。需要更强定制（侧边栏、多选、Artifact
+  // 工作区等）时请改用默认插槽自行组合。
   /** 会话消息 */
   messages?: ChatPageMessage[];
   /** 流式态 */
@@ -47,5 +48,5 @@ export interface CopilotProps {
   /** 可选模型列表；**非空时**内置组合才显示模型选择器 */
   models?: string[];
   /** 尺寸档位（透传给内置 YdChatPage） */
-  size?: string;
+  size?: ComponentSize;
 }

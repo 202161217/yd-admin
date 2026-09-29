@@ -62,7 +62,22 @@
   --yd-layout-sidebar-fg: #ffffff;
   --yd-layout-sidebar-fg-muted: rgba(255, 255, 255, 0.65);
   --yd-layout-sidebar-hover-bg: rgba(255, 255, 255, 0.1);
-  --yd-layout-sidebar-active-bg: rgba(255, 255, 255, 0.2);
+  /* ⚠️ 2026-09-29：本组改动有连带影响 —— 它改的**正是**下面 `check-contrast`
+     新纳入检查的「侧边栏激活项」那对配色。原文注释称本主题
+     「只定义与 light 不同的变量」且「正文区同 light」，但侧边栏激活态的
+     白字压在 `rgba(255,255,255,0.2)` 混 `#0060ab` 上实测仅 **4.24:1**
+     （不达 AA 4.5）—— 与原 light/dark 是**同一个毛病**（也是 4.24）。
+
+     ⚠️⚠️ 修法有反直觉之处：**不能靠加大白色叠加的 alpha**。
+     白字压在「白底高亮」上时，叠加越白 → 底越亮 → 对比度越低
+     （实测 alpha 0.2 → 4.24、0.3 → 3.44，方向是**变差**）。
+     正解 = 用**更深的品牌色实心块**（`#004d8a` 显式压暗一档）+ 白字 → **8.65:1**。
+     视觉上「激活项比常态更深」与左侧主色条配合，语义依然清晰。
+
+     ⚠️ 本主题**未纳入** `check-contrast` 的自动扫描范围（守卫只判 root/dark，
+     见 scripts/check-contrast.js 的主题态判定），故此处改动靠人工核算，
+     未进守卫。若后续要把 corporate 纳入，需在守卫里加第三种主题态。 */
+  --yd-layout-sidebar-active-bg: #004d8a;
   --yd-layout-sidebar-active-fg: #ffffff;
   --yd-layout-sidebar-border: rgba(255, 255, 255, 0.15);
   /* 侧边栏背景图（支持 url() 或 linear-gradient，默认 none） */

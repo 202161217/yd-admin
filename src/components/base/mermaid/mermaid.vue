@@ -1,7 +1,17 @@
 <template>
   <div ref="rootRef" :class="classes">
-    <div v-if="showSourceToggle" :class="ns.e('bar')">
-      <button type="button" :class="ns.e('src-btn')" @click="showSource = !showSource">
+    <div v-if="showSourceToggle || zoomable" :class="ns.e('bar')">
+      <button
+        v-if="zoomable && !showSource"
+        type="button"
+        :class="ns.e('src-btn')"
+        :aria-label="zoomed ? t('mermaid.exitZoom') : t('mermaid.zoom')"
+        :aria-pressed="zoomed"
+        @click="toggleZoom"
+      >
+        {{ zoomed ? t("mermaid.exitZoom") : t("mermaid.zoom") }}
+      </button>
+      <button v-if="showSourceToggle" type="button" :class="ns.e('src-btn')" @click="toggleSource">
         {{ showSource ? t("mermaid.render") : t("mermaid.viewSource") }}
       </button>
     </div>
@@ -21,7 +31,23 @@
         <YdCodeBlock language="mermaid" :code="code" copyable />
       </div>
       <div v-else-if="error" :class="ns.e('error-msg')">{{ error }}</div>
-      <div v-else :class="ns.e('svg')" v-html="svg" />
+
+      <!-- 图表本体：全屏时 Teleport 到 body，脱离消息流的宽度约束（窄图/高图的解药）。 -->
+      <Teleport to="body" :disabled="!zoomed">
+        <div :class="[ns.e('svg'), zoomed && ns.em('svg', 'fullscreen')]">
+          <div v-if="zoomed" :class="ns.e('fs-bar')">
+            <button
+              type="button"
+              :class="ns.e('src-btn')"
+              :aria-label="t('mermaid.exitZoom')"
+              @click="toggleZoom"
+            >
+              {{ t("mermaid.exitZoom") }}
+            </button>
+          </div>
+          <div :class="ns.e('svg-body')" v-html="svg" />
+        </div>
+      </Teleport>
     </template>
   </div>
 </template>
@@ -34,6 +60,7 @@ import { renderMermaidSvg } from "../../../utils/mermaid-render.js";
 import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import YdCodeBlock from "../code-block/code-block.vue";
 import type { MermaidProps } from "./types";
 
@@ -44,6 +71,7 @@ defineOptions({
 const props = withDefaults(defineProps<MermaidProps>(), {
   fallback: true,
   showSourceToggle: true,
+  zoomable: true,
 });
 
 const ns = useNamespace("yd-mermaid");
@@ -53,9 +81,13 @@ const svg = ref("");
 const loading = ref(true);
 const error = ref<string | null>(null);
 const showSource = ref(false);
+const zoomed = ref(false);
 const rootRef = ref<HTMLElement | null>(null);
 
 const classes = computed(() => cn("yd-mermaid"));
+
+// 全屏层锁背景滚动：共用全库唯一计数锁，与弹窗叠加时不会互相提前解锁
+useBodyScrollLock(zoomed);
 
 // 竞态保护：旧一次渲染的结果不得覆盖新一次（render 内含动态 import 等待）
 let renderSeq = 0;
@@ -112,6 +144,28 @@ watch(
   },
 );
 
+/** ESC 退出全屏；仅在全屏态挂监听。 */
+function onEscKeydown(event: KeyboardEvent) {
+  if (event.key !== "Escape" || !zoomed.value) return;
+  zoomed.value = false;
+}
+
+watch(zoomed, (on) => {
+  if (typeof window === "undefined") return;
+  if (on) window.addEventListener("keydown", onEscKeydown);
+  else window.removeEventListener("keydown", onEscKeydown);
+});
+
+function toggleZoom() {
+  zoomed.value = !zoomed.value;
+}
+
+// 切到源码视图时若还停在全屏层，先退出（否则图消失但遮罩仍在）
+function toggleSource() {
+  if (zoomed.value) zoomed.value = false;
+  showSource.value = !showSource.value;
+}
+
 /**
  * 主题变化重渲染。
  *
@@ -151,5 +205,6 @@ onUnmounted(() => {
   themeObserver = null;
   mediaQuery?.removeEventListener?.("change", onThemeMaybeChanged);
   mediaQuery = null;
+  if (typeof window !== "undefined") window.removeEventListener("keydown", onEscKeydown);
 });
 </script>

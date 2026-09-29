@@ -1,15 +1,21 @@
 <template>
   <div :class="classes">
-    <div :class="ns.e('head')" @click="open = !open">
+    <button
+      type="button"
+      :class="ns.e('head')"
+      :aria-expanded="open"
+      :aria-controls="bodyId"
+      @click="open = !open"
+    >
       <YdIcon name="tool" :size="16" :class="ns.e('icon')" />
       <span :class="ns.e('name')">{{ call.name }}</span>
       <span :class="cn(ns.e('status'), ns.is(call.status || 'running'))">
         {{ call.status || "running" }}
       </span>
       <YdIcon :name="open ? 'chevron-up' : 'chevron-down'" :size="14" />
-    </div>
+    </button>
 
-    <div v-if="open" :class="ns.e('body')">
+    <div v-if="open" :id="bodyId" :class="ns.e('body')">
       <component :is="renderNode" v-if="renderer" />
       <pre v-else :class="ns.e('raw')">{{ rawArgs }}</pre>
     </div>
@@ -19,7 +25,7 @@
 <script setup lang="ts">
 import "./tool-ui.css";
 import { computed, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn, generateId } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../icon/icon.vue";
 import { getToolRenderer } from "./register-tool";
@@ -33,6 +39,9 @@ const props = withDefaults(defineProps<ToolUiProps>(), { defaultExpanded: false 
 
 const ns = useNamespace("yd-tool-ui");
 const open = ref(props.defaultExpanded);
+
+/** 折叠头与内容区的 a11y 关联（`aria-controls` 指向内容容器） */
+const bodyId = generateId("yd-tool-ui-body");
 
 const renderer = computed(() => getToolRenderer(props.call.name));
 const rawArgs = computed(() =>

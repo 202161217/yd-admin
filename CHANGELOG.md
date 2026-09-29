@@ -5,6 +5,230 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-09-28
+
+> 本轮主题：**AI 族收敛版**（对标 Ant Design X 的 RICH 范式，做「补全 / 增强 / 优化」）。
+> 完成六批：i18n 与幻影 prop 修复 → 键盘可达性 → 类型收紧 → 令牌迁移 → emit 收敛 → 文档与增强。
+> **含 3 处破坏性变更**（下面已单独标注）。
+
+### 审计修复（2026-09-28 全量审计复检）
+
+> 审计报告：`docs/analysis/code-audit-2026-09-28.md`。以下修复均**真机或测试证伪**过。
+
+- **🔒 安全**：`normalizeSvgViewBox` 此前把**未消毒**的 SVG 直接写入 `innerHTML` 再挂到
+  `document.body`。真机 CDP 实证 `img-onerror` / `fo-img-onerror` / `animate-onbegin`
+  三类载荷可执行。现改为**赋值前先 `sanitizeMermaidSvg`**，把安全性收进函数内部
+  （与库内「判断与取值必须同一次调用」同源）。新增 `tests/mermaid-sanitize-order.test.ts`。
+- **⚡ 性能**：`YdChatPage` 的虚拟滚动 `keys` 由 `computed(() => allMessages.map(m => m.id))`
+  改为**身份稳定**实现。原写法在流式输出时（只改最后一条正文）每次也返回新数组，
+  导致前缀和 `prefix` 每个 token 全量重算 **O(n²)**。实测 30 次纯正文更新产生 30 个
+  不同数组引用。新增 `tests/chat-page-keys-stability.test.ts` 并证伪。
+- **🐛 响应式**：4 处 `watch(() => [a, b], cb)` 恒触发/恒失效修正为多源数组形式
+  `watch([() => a, () => b], cb)`（`YdLogin`、`YdLoginCentered`、`YdCaptcha`、`YdWatermark`）。
+  其中 `YdLogin` / `YdLoginCentered` 属**功能静默失效**（登录方式切换不生效）。
+- **📄 文档 prop 漂移**：`form`（`:model`→`:model-value`）、`progress`（`:percentage`→`:percent`）、
+  `context-menu`（`:menus`→`:items`）、`auto-complete`（`:suggestions`→`:options`）、
+  `steps`（`:active`+幻觉 slot → `:items`）、`tabs`（`:tabs`→`:items`）、
+  `statistic`（幻觉 `:formatter` → 真实的 `precision`/`groupSeparator`）。
+- **📄 demo prop 漂移**：`YdStreamingText`（`:text`/`:speed` 幻影 prop → 默认 slot）、
+  `YdReasoning`（`:loading`→`:streaming`）、`YdSuggestion`（`:items`→`:suggestions`）、
+  `YdUpload`（移除无效 `:auto-upload`）、`YdColorPicker`（`:predefined-colors`→`:preset-colors`）、
+  `YdTreeSelect`（移除无效 `:filter-debounce`）、`YdChatBubble`（正文改 slot）、
+  `YdConversation`（`:items`/`v-model:active` 幻影 → slot）。
+- **🛡️ 新增第 8 项守卫 `check-prop-drift.js`**：扫描 `docs/**` 与 `apps/demo/**` 中所有
+  `<YdXxx :prop>` 用法，与组件 `interface Props` 成员比对，拦截「传了组件不认的 prop」
+  这类静默空壳缺陷。已并入 `pnpm guard`，另提供 `pnpm guard:prop-drift` 单跑。
+  守卫落地后**又当场发现 8 处人工审计漏报的漂移**（见上条）。
+- **🧩 `YdLogin` / `YdLoginCentered` 新增受控 `loading` / `error` prop**：
+  此前这两个 prop **未声明**，模板里的裸 `loading` 是靠在 `$attrs` 透传里"恰好"取到
+  —— 能跑，但无类型检查、`error` 会作为原生 DOM 属性渲染出去、文档无从描述。
+  现改为显式声明的受控 prop，并**单向同步**进内部表单状态（`immediate: true`，
+  保证挂载时的初值生效）。新增 `tests/login-controlled-state.test.ts`（10 用例）并证伪。
+- **🧪 修正一个「把缺陷写成期望行为」的测试**：`tests/login-components.test.ts` 原有用例
+  `"error prop is accepted but not rendered in template"` **明确断言 `error` 不生效** ——
+  即该缺陷被测试固化了，修好反而变红。已改写为断言正确行为（`error` 渲染 + 空串清除）。
+- **⏱️ 修正一处全量并发下的假超时**：`tests/i18n-hardcode.test.ts` 的 markdown 用例内层
+  `waitForCondition` 允许 60s，但全局 `testTimeout` 是 30s，全量并发时先在 30s 被 kill
+  （单跑仅 6.7s 通过）。已按项目惯例补 per-test `}, 60000)`。
+
+### 审计修复（2026-09-29 收尾：审计报告 #8 / #9 / #10）
+
+- **🔒 安全 + ♿ 无障碍：`sanitizeMermaidSvg` 白名单收窄为 SVG 档**。
+  原配置 `USE_PROFILES: { html, svg, svgFilters }`，注释理由是「边标签可能产出
+  `foreignObject`，故保留 html 档」。真机 CDP 实测（`scripts/audit-foreignobject-impact.mjs`）
+  **该假设不成立**：`htmlLabels:false` 下 **12 类图**（flowchart / sequence / pie /
+  class / state / er / gantt / journey / mindmap / quadrant / gitgraph）的
+  `foreignObject` 计数恒为 **0**，源码 HTML 元素计数恒为 **0**
+  → html 档带来的是纯攻击面（可放行 `<iframe>` / `<form>` / `<input>` / `<object>` /
+  `<embed>` / `<table>`）。
+  **但不能直接改成 svg-only**：真机核验（`scripts/audit-profile-tightening.mjs`）发现
+  svg-only 会连带丢掉 mermaid 写在 `<svg>` 上的 ARIA `role="graphics-document document"`
+  —— html 档的**唯一实际作用**就是顺带保住它。
+  现改为 `{ svg: true, svgFilters: true }` + `ADD_ATTR: ["role"]`；
+  `scripts/audit-allowlist-role-fix.mjs` 实测 **12 类图 ARIA 逐字节等价、HTML 放行数 0、
+  6 类 XSS 载荷（on\* 事件 / `javascript:` URI / `foreignObject` 内 img、iframe、script）
+  全部剥除且零执行**。新增 `tests/mermaid-sanitize-allowlist.test.ts`（7 用例，逐条证伪）。
+- **🛡️ `check-registration` 增加「未导出组件」反向检测**：原守卫从类别 barrel 出发，
+  **一个组件目录若压根没写进 barrel 就不在检查集合里** —— 新增组件忘加 `index.ts`
+  导出时静默放过。现从文件系统反向核对「顶层组件文件（`<类>/<目录>/<目录>.vue`）
+  是否被任何 barrel 可达」。**证伪对照**：把 `YdAvatar` 从 `base/index.ts` 移除后，
+  旧守卫报告 `EXIT=0` 通过、新守卫 `EXIT=1` 准确报出该文件。
+  （顺带修掉一个自身缺陷：解析 `./x/index.js` 这类 **TS 的 ESM 风格说明符**时，
+  实际文件是 `index.ts`，原解析器会拼成 `index.js.ts` 而误判「未导出」。）
+- **🛡️ `check-contrast` 增加检查项自动发现**：`CHECKS` 原为手工枚举，
+  新加一对 `--yd-*-fg` / `-bg` 配色**永不被覆盖**。现自动扫描令牌文件发现
+  fg/bg 兄弟对，未覆盖即报错（宁严勿宽：默认报错而非放行）。
+  上线后当场发现 **9 组从未被检查的真实配色对**（`--yd-code-*`、`--yd-tooltip-*`、
+  `--yd-popover-*`、`--yd-layout-sidebar-*`、`--yd-layout-sidebar-active-*`、
+  `--yd-chat-assistant-avatar-*`、`--yd-ai-code-*`、`--yd-prompt-input-selection-*`）。
+  已全部补为正式断言防回归。
+- **♿ 自动发现当场抓出 3 处真实 a11y 失败**（此前从未被任何断言检查过）：
+  - **`--yd-chat-assistant-avatar`（浅 4.50:1 / 暗 4.52:1，均贴着 AA 4.5 边缘）**。
+    根因是**级联**：`component.css` 里该对是 `#2563eb` on `#eff6ff`（4.75，达标），
+    但 `ai.css` 的别名层加载更晚（component → legacy → ai），`:root` 特异性相同时
+    **后声明者赢** → 实际生效的是 `var(--yd-ai-accent-soft)`（浅 `rgba(37,99,235,0.1)`
+    / 暗 `rgba(96,165,250,0.14)`），混底后比不透明底**更浅**，于是对比度被压到门槛下。
+    修法：前景改指 `--yd-ai-accent-strong` → **浅 5.83:1 / 暗 6.38:1**。
+  - **`--yd-layout-sidebar-active`（浅色 4.24:1 / 暗色 4.42:1，两态皆不达标）**：
+    侧边栏**当前选中项**的菜单文字一直不可读。此前「侧边栏」那对
+    （`--yd-layout-sidebar-fg/-bg`）管的是常态文字，激活态是**另一对配色**，从未被检查。
+    修法：浅色前景 `primary-600`→`primary-700`、暗色 `#60a5fa`→`primary-300`（`#93c5fd`）
+    → 实测 **5.49 / 6.26**。
+  - **`check-contrast` 现支持 `color-mix()`**：`--yd-prompt-input-selection-bg` 写作
+    `color-mix(in srgb, var(--yd-color-primary) 20%, transparent)`。原解析器只认
+    `#hex` / `rgb()`，遇到 `color-mix` 会把内层 `var()` 单独抠出来并 `return`，
+    **静默丢掉 20% 的混合比例**（真实值 ≈ `#d8e6fd` 亮度 0.783 vs 漏算值 `#3b82f6`
+    亮度 0.261，对比度差 3 倍以上）→ 可能假失败也可能假通过。
+    已加 `color-mix` 分支（支持 `in srgb` + `transparent` 形态，其它形态返回
+    「无法解析」而非给出错误数字）。该对实测 浅 14.07 / 暗 9.83，达标。
+- **♿ 顺带修 `corporate` 主题同款缺陷（4.24 → 8.65）**：该主题不在守卫扫描范围
+  （守卫只判 root/dark）。其侧边栏激活态是白字压在 `rgba(255,255,255,0.2)` 混
+  `#0060ab` 上，实测 4.24:1。**修法反直觉 —— 不能加大白色 alpha**
+  （白底高亮让底更亮：0.2 → 4.24、0.3 → **3.44**，越改越差），
+  正解 = 改用**更深的实心品牌色** `#004d8a`。
+
+### 破坏性变更
+
+- **`YdChatPage` / `YdCopilot` 的 `size` 收窄为 `ComponentSize`**：
+  由裸 `string` 改为 `"mini" | "small" | "medium" | "large"`。非法值（如 `size="tiny"`）
+  此前会静默落空（类名生成但无对应样式），**现在是编译错误**。
+- **`YdChatPage` / `YdChatBubble` 已直连 `--yd-ai-*` 令牌**：
+  两文件对 `--yd-chat-*` 的引用已清零（`user-bubble-*` 9 处除外，其语义无 1:1 对应）。
+  用 `--yd-chat-bg` / `--yd-chat-sidebar-bg` / `--yd-chat-assistant-msg-bg` 覆盖样式的项目，
+  请改用 `--yd-ai-surface-elevated` / `--yd-ai-surface` / `--yd-ai-border`
+  （`--yd-chat-*` 别名保留一个版本）。**已用真机 CDP 实测新旧计算样式逐字节相同，零色差。**
+- **`YdModelSelector` 的 `change` 载荷由 `ModelOption` 改为 `string`**：
+  与 `YdSelect` / `YdCheckbox` 等库内其余组件统一。需要完整 `ModelOption`
+  （含 `provider` / `meta`）请改用**新增的 `option-change`** 事件。
+
+### 新增
+
+- `--yd-ai-content-width`（消息流 / 输入区阅读列宽，768px）与
+  `--yd-ai-workspace-width`（工作区右列宽 `minmax(360px, 42%)`）两个**主题无关**的
+  AI 布局令牌，由 `--yd-chat-*` 收编而来，使 AI 尺寸命名空间自洽。
+- `YdModelSelector` 的 `option-change` 事件。
+- `YdChatWelcome` 的 `suggestionIcon` / `suggestionDisabled` 属性（透传给 `YdButton`）。
+- 语言键 `chatWelcome.suggestionsLabel`（zh「建议问题」/ en「Suggested prompts」）。
+
+### 修复
+
+- **`YdChatMessage` 传了不存在的 prop**：`:show-copy="true"` → `:copyable="true"`
+  （`YdCodeBlock` 只认 `copyable`）。属「声明了但没渲染」类静默缺陷。
+- **`YdToolUi` 折叠头无法键盘操作**：`<div @click>` → 原生 `<button>`，
+  补齐 `aria-expanded` / `aria-controls` 与 `:focus-visible` 样式。
+- **`YdThoughtChain` 的折叠按钮 aria-label 硬编码英文且无状态**：
+  改为 i18n（`thoughtChain.expand` / `collapse`）并补 `aria-expanded`。
+- **`YdChatPage` 消息选择按钮的 aria-label 只截 20 字**：改为 i18n 化并放到 60 字，
+  读屏用户能听到更有区分度的预览。
+- **`YdCopilot` 文档/注释提到不存在的 `#body` 插槽**：实为默认插槽，已改正。
+
+### 无障碍
+
+- `YdChatWelcome` 建议区改为 `role="list"` + `aria-label` 分组，卡片 `role="listitem"`，
+  读屏可定位该组并得知建议条数。
+- `YdThoughtChain` 折叠按钮、`YdToolUi` 折叠头补齐展开态语义（`aria-expanded`）。
+
+### 文档
+
+- `docs/ai/index.md` 新增「混合界面（Hybrid UI）的取舍」节：
+  给出「对话流 / 工作区 / 内联生成式 UI / 可中断任务」四级落点表与判断法则；
+  RICH 表的 **Role** 行据实校正为「部分」（`YdChatWelcome` 可表达身份与开场，
+  但无 persona / system prompt 组件 API）。
+
+### Mermaid 图表展示优化（`YdMermaid` / `YdMarkdown`）
+
+> 用户反馈：「图形分割太开，看不出整体」。根因不在 CSS，而在 mermaid 的输出。
+
+- **根因：mermaid 每个 SVG 都带内联 `style="max-width: Npx;"`**。
+  内联样式优先级高于任何样式表，组件里写的 `width:100%` / `min-width` / `max-width:100%`
+  **全部失效** —— SVG 宽度被永久钉死在自身固有宽度上。实测：108px 的图放进 720px 容器，
+  宽度利用率只有 **0.14**（宽图时序图 0.90 正常，窄图 TD 流程图 0.12~0.15 异常）。
+  真机 dump 证实 `useMaxWidth` 传 true/false/不传**三者输出完全相同**
+  （mermaid 11.x flowchart 里该配置已不生效），只能由渲染层剥离。
+- **新增 `stripMermaidInlineMaxWidth`**（`src/utils/mermaid-render.ts`）：在 sanitize 之后
+  剥掉根 `<svg>` 的内联 `max-width` 与空 `style=""`。此改动落在 JS 字符串通道，
+  **同时覆盖 `YdMermaid` 与 `YdMarkdown` 的 v-html 两条渲染路径**。
+- **新增按宽高比自适应的尺寸计算**（`resolvePresentSize` / `applyPresentSize`）：
+  纯 CSS 读不到图的宽高比 —— 单写 `width:100%` 会让高度飙到 1956px，
+  单写 `max-height` 会让宽度塌成 96px，`min-width`+`max-height` 又会裁切。
+  改为从 `viewBox` 读原始尺寸，按 `maxWidth: 640 / maxHeight: 520` 等比缩放后
+  写死 `width`/`height` 属性，**保证永不被裁切**；窄图（宽高比 < 0.6）放宽到 260px。
+  ⚠️ 缩放比例**不做 `min(...,1)` 上界** —— 那会禁止放大，窄图永远救不回来（已有测试钉死）。
+- **新增放大层**：图表右上角新增「放大」按钮，点击后 Teleport 到 `body` 全屏查看，
+  复用 code-block 全屏范式（ESC / 退出按钮 / `useBodyScrollLock` 滚动锁）。
+  新增 `zoomable` 属性（默认 `true`）可关闭。
+- `src/components/base/mermaid/mermaid.css` 与 `markdown.css` 移除硬编码
+  `max-height: 560px`，改为容器 `max-height: 70vh`；SVG 尺寸交由 JS 属性控制。
+- 新增语言键 `mermaid.zoom` / `mermaid.exitZoom`（zh「放大 / 退出放大」，en「Zoom in / Exit zoom」）。
+- **真机实测改进**：`YdMarkdown` 四张图的宽度利用率 `0.15/0.12/0.90/0.14`
+  → `0.23/0.36/0.89/0.13`，裁切图数 `1/4` → `0/4`。
+  demo 流程图 110px → 165px，小图 89px → 260px，时序图封顶 640px，均无裁切。
+
+### 修复：demo 里图表「显示不全」的真因
+
+> 用户反馈：「demo 中 Mermaid 图表显示不全，分析一下是组件问题还是展示问题」。
+> 逐个证伪后落到**三个组件缺陷 + 一个内容形态问题**，与上一节的展示层优化互补。
+
+- **⚠️⚠️ 组件缺陷 ①（最关键）：mermaid 自己把 `viewBox` 算小了，右侧/下侧内容被硬切**
+  （`src/utils/mermaid-render.ts` 新增 `normalizeSvgViewBox` / `expandViewBox`）。
+  真机实测（mermaid 11.17.2，`htmlLabels: false`）——**声明值系统性地小于真实内容**：
+  `graph LR` 3 节点声明右边 `332`、内容实际到 `421`（漏 **89**）；
+  `graph TD` 3 节点声明右边 `75.5`、内容到 `102`（漏 **26.5**）。
+  与是否有回边、方向均无关，**是 mermaid 的普遍行为**。
+  后果很隐蔽：`resolvePresentSize` 忠实地按这个「小了」的 viewBox 等比缩放，
+  于是**在任何尺寸下右侧都被切掉** —— 观感是「图显示不全」，但**问题不在尺寸、在 viewBox 本身**。
+  修法：把 SVG 挂进隐藏但有尺寸约束的容器，读 `getBBox()`（用户坐标系真实内容盒），
+  与声明 viewBox **取并集**后写回。**并集语义保证正常图是 no-op**：
+  时序图 `450×271`、饼图 `526×450` 实测**逐字节不变**，只在 mermaid 漏算时扩张。
+  ⚠️ 必须「已挂载 + 有尺寸」才量 —— detached 节点 `getBBox()` 返回全 0；
+  `getBBox()` 不含 `diagramPadding`，故**只能取并集、不能覆盖**。
+- **组件缺陷 ②：`extractMermaidFence` 不兼容 CRLF 行尾**（`src/utils/mermaid-render.ts`）。
+  `content` prop 里带 `\r\n` 时按 `\n` 切分，每行都尾随 `\r`，而闭合围栏判定写成
+  `^ {0,3}```` {n,}[ \t]*$` —— ` ```\r ` 匹配失败 → 整块被判「未闭合」→
+  **明明闭合的 mermaid 围栏退化成普通 `<pre>` 代码块，图表根本不出现**。
+  实测 `#streamingmarkdown` 的 `mermaidTotal` 恒为 0。修法 = 提取前先 `normalizeEol`
+  （`\r\n?` → `\n`），一次性解决「开栏行结尾 / 闭合行结尾 / 正文混入 `\r`」三处。
+  ⚠️ 块切分器（`streaming-block-split.ts` 的 `isFenceClosing`）用的是 `\s*`，本就 CRLF 安全，
+  所以这个 bug 只在「围栏识别」这一层，**不是切分层的锅**。
+- **组件缺陷 ③：`.yd-markdown__content` 缺 `flex: 1`，内容列收缩包裹**（`markdown.css`）。
+  该列是 flex 子项却写成 `flex: 0 1 auto` → 在 860px 的容器里**只撑到固有宽度 490px**，
+  图表列最多只能到 458px，**连组件自己的 640px 呈现上限都够不着**。
+  实测：补 `flex: 1 1 auto; min-width: 0` 后内容列 490 → 860，图表宽 458 → 828。
+- **内容形态问题（非缺陷）：窄高图的真实约束是高度，不是宽度**。
+  `graph TD` 的 3 节点图宽高比 0.381，`maxWidth` 给 260 / 640 / 802 **结果完全相同**
+  （都是 `198×520`）—— 宽度上限根本没参与计算，是 `maxHeight` 在定尺寸。
+  因此把 `PRESENT_DEFAULTS.maxHeight` 由 `520` 提到 `600`，并把 demo 的
+  `graph TD` 改成 `graph LR`（源码形状决定图形状，`TD` 竖排 → 108×366；
+  `LR` 横排 → 426×102），从根上让 3 节点流程横向铺开、宽度利用率回到可用区间。
+  新增两条测试钉死该约束（`maxWidth` 三档结果相同 / 抬 `maxHeight` 才变宽）。
+- **真机实测改进**：`#markdown` 宽度利用率 `0.25` → **`0.77`**（viewBox `387` → `457`，
+  内容溢出 `89` → **`0`**）；`#streamingmarkdown` 由「渲染成 `<pre>`、0 张图」
+  → **`0.74`、正常出图**。两个节点/路径 / 内容均**完整落在 viewBox 内**（`fits: true`）。
+- **测试补强**：新增 `tests/mermaid-viewbox-wiring.test.ts`，专门覆盖
+  「`renderMermaidSvg` → `normalizeSvgViewBox` 是否真被调用」——
+  已验证：删掉这行调用时，**其余 74 个用例全部照过**（「声明了但没接线」类静默缺陷），
+  该文件的断言是唯一能抓住它的。`expandViewBox` 的并集 / no-op / 浮点阈值另有 8 条单测。
+
 ## [0.6.4] - 2026-09-28
 
 > 本轮主题：**Mermaid 图表布局畸变根因修复**。
@@ -135,6 +359,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > 是 v0.6.0 输入器重新设计的**收尾**（v0.6.0 解决了配色与容器质感，本轮解决结构与尺度）。
 
 ### Changed
+
 - 🎨 **`YdPromptInput` 按钮全部收敛到底部一行**：附件按钮**从输入区移入底部工具行**，与业务插槽同级。
   - **原结构的问题**：附件按钮挂在 `.main`（`align-items: flex-end` 的大文本行）里，形成「上半区一个大按钮 / 下半区一堆小按钮」的**重心失衡**；且它跨在输入区上，视觉上像是文本域的一部分。
   - **新结构**：文本域**独占上方全宽**；底部一行 = `[附件] + 业务工具栏(插槽)` … `[发送/停止]`。附件按钮成为工具行的**第一个**控件，语义上也更准确（它与模型/权限选择器同属「给这次提问加料」的动作族）。

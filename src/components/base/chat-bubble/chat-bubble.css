@@ -22,8 +22,8 @@
 
 /* Blue-tinted circular avatar for the AI assistant */
 .yd-chat-bubble--assistant .yd-chat-bubble__avatar .yd-avatar {
-  background: var(--yd-chat-assistant-avatar-bg, #eff6ff);
-  color: var(--yd-chat-assistant-avatar-fg, #2563eb);
+  background: var(--yd-ai-accent-soft);
+  color: var(--yd-ai-accent);
 }
 
 .yd-chat-bubble__content {
@@ -58,7 +58,7 @@
 }
 
 .yd-chat-bubble--assistant .yd-chat-bubble__bubble {
-  background-color: var(--yd-chat-assistant-msg-bg, #ffffff);
+  background-color: var(--yd-ai-surface-elevated);
   border: 1px solid transparent;
   color: var(--yd-color-text-primary, #1a1a1a);
   box-shadow:
@@ -107,8 +107,8 @@
 }
 
 .yd-chat-bubble--compact.yd-chat-bubble--assistant .yd-chat-bubble__bubble {
-  background: var(--yd-chat-assistant-msg-bg, #ffffff);
-  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+  background: var(--yd-ai-surface-elevated);
+  border: 1px solid var(--yd-ai-border);
 }
 
 .yd-chat-bubble--compact.yd-chat-bubble--user .yd-chat-bubble__bubble {
@@ -125,8 +125,8 @@
 }
 
 .yd-chat-bubble--compact.yd-chat-bubble--system .yd-chat-bubble__bubble {
-  background: var(--yd-chat-assistant-msg-bg, #ffffff);
-  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+  background: var(--yd-ai-surface-elevated);
+  border: 1px solid var(--yd-ai-border);
   color: var(--yd-color-neutral-900);
   font-style: normal;
 }
@@ -134,8 +134,8 @@
 /* tool 角色同样沿用助手气泡视觉（R10 前 chat-page 无 tool 专属样式，
    工具消息按助手外观渲染，此处保持一致） */
 .yd-chat-bubble--compact.yd-chat-bubble--tool .yd-chat-bubble__bubble {
-  background: var(--yd-chat-assistant-msg-bg, #ffffff);
-  border: 1px solid var(--yd-chat-assistant-msg-border, #e8e8e8);
+  background: var(--yd-ai-surface-elevated);
+  border: 1px solid var(--yd-ai-border);
   color: var(--yd-color-neutral-900);
 }
 

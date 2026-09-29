@@ -1107,7 +1107,6 @@
                   multiple
                   filterable
                   placeholder="搜索部门..."
-                  :filter-debounce="300"
                 />
               </div>
             </div>
@@ -1409,7 +1408,7 @@
                 <YdColorPicker
                   v-model="colorPickerPreset"
                   placeholder="选择颜色"
-                  :predefined-colors="predefinedColors"
+                  :preset-colors="predefinedColors"
                   size="large"
                 />
               </div>
@@ -1633,7 +1632,8 @@
                 <h4>上传</h4>
               </div>
               <div class="card-content">
-                <YdUpload :mock-upload="true" :auto-upload="false" @change="handleUploadChange" />
+                <!-- ⚠️ 组件无 autoUpload prop：本组件恒走 beforeUpload → customRequest/mockUpload 路径 -->
+                <YdUpload :mock-upload="true" @change="handleUploadChange" />
               </div>
             </div>
           </section>
@@ -4008,12 +4008,8 @@
                 <h4>聊天气泡</h4>
               </div>
               <div class="card-content">
-                <YdChatBubble
-                  :avatar="{ name: 'AI' }"
-                  name="AI助手"
-                  :content="chatBubbleMsg"
-                  placement="left"
-                />
+                <!-- ⚠️ 正文走默认 slot；`avatar` 非 prop，头像由 `role` 决定（assistant → sparkles） -->
+                <YdChatBubble name="AI助手" role="assistant">{{ chatBubbleMsg }}</YdChatBubble>
               </div>
             </div>
           </section>
@@ -4029,11 +4025,11 @@
                 <h4>会话容器</h4>
               </div>
               <div class="card-content">
-                <YdConversation
-                  :items="conversationItems"
-                  v-model:active="conversationActive"
-                  style="max-width: 300px"
-                />
+                <!-- ⚠️ Conversation 是纯 slot 容器（无 items / v-model:active），消息由子节点提供 -->
+                <YdConversation style="max-width: 300px; max-height: 200px">
+                  <YdChatBubble name="用户" role="user">你好！</YdChatBubble>
+                  <YdChatBubble name="AI 助手" role="assistant">今天天气怎么样？</YdChatBubble>
+                </YdConversation>
               </div>
             </div>
           </section>
@@ -4069,7 +4065,7 @@
                 <h4>推理过程</h4>
               </div>
               <div class="card-content">
-                <YdReasoning :content="reasoningContent" :loading="false" />
+                <YdReasoning :content="reasoningContent" :streaming="false" />
               </div>
             </div>
           </section>
@@ -4180,7 +4176,8 @@
                 <h4>流式文本</h4>
               </div>
               <div class="card-content">
-                <YdStreamingText :text="streamingTextContent" :speed="50" />
+                <!-- ⚠️ 内容走默认 slot（组件无 text/speed prop），写 :text 会渲染成空壳 -->
+                <YdStreamingText>{{ streamingTextContent }}</YdStreamingText>
               </div>
             </div>
           </section>
@@ -4212,7 +4209,7 @@
                 <h4>AI建议</h4>
               </div>
               <div class="card-content">
-                <YdSuggestion :items="suggestionItems" style="max-width: 400px" />
+                <YdSuggestion :suggestions="suggestionItems" style="max-width: 400px" />
               </div>
             </div>
           </section>
@@ -4561,7 +4558,7 @@
 - 可配置防抖间隔
 
 ```mermaid
-graph TD;
+graph LR;
   A[开始] --> B{判断}
   B -->|是| C[完成]
   B -->|否| A
@@ -5855,7 +5852,7 @@ console.log(\`Hello, \${user.name}!\`);
 ## Mermaid 图表
 
 \`\`\`mermaid
-graph TD;
+graph LR;
   A[开始] --> B{判断}
   B -->|是| C[完成]
   B -->|否| A

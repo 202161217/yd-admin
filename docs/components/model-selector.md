@@ -119,7 +119,7 @@ const schema: ModelParamSchema[] = [
 
 ## 与上下文占用组件联动
 
-`change` 事件回传完整的 `ModelOption`（含 `meta`），把 `meta.context_length` 直接透传给占用组件即可 —— **单位是千 token**（`128` 表示 128k），占用组件用同一个单位，无需自己换算：
+`option-change` 事件回传完整的 `ModelOption`（含 `meta`），把 `meta.context_length` 直接透传给占用组件即可 —— **单位是千 token**（`128` 表示 128k），占用组件用同一个单位，无需自己换算：
 
 ```vue
 <script setup lang="ts">
@@ -132,7 +132,7 @@ function onModelChange(option: ModelOption) {
 </script>
 
 <template>
-  <YdModelSelector v-model="model" :options="models" show-info @change="onModelChange" />
+  <YdModelSelector v-model="model" :options="models" show-info @option-change="onModelChange" />
   <YdTokenCounter :count="usedTokens" :context-length="meta?.context_length" />
   <YdKnowledgeChip
     label="知识库"
@@ -149,11 +149,11 @@ function onModelChange(option: ModelOption) {
 触发区高度**按尺寸档位钉死**，取的是 `--yd-ai-control-*` 这把通用尺子，
 所以它能和同行的图标按钮、输入控件天然对齐（不会因为选中项文字变长而长高）：
 
-| size | 触发区高度 | 令牌 |
-| --- | --- | --- |
-| `mini` / `small` | `28px` | `--yd-ai-control-sm` |
-| `medium`（默认） | `32px` | `--yd-ai-control` |
-| `large` | `40px` | `--yd-ai-control-lg` |
+| size             | 触发区高度 | 令牌                 |
+| ---------------- | ---------- | -------------------- |
+| `mini` / `small` | `28px`     | `--yd-ai-control-sm` |
+| `medium`（默认） | `32px`     | `--yd-ai-control`    |
+| `large`          | `40px`     | `--yd-ai-control-lg` |
 
 触发区由三部分构成：**模型图标 → 提供商品牌圆点 → 模型名**。
 品牌圆点的颜色来自 `--yd-ai-provider-<provider>` token（组件不认识具体厂商），
@@ -206,6 +206,7 @@ function onModelChange(option: ModelOption) {
 | 事件名            | 参数                    | 说明                             |
 | ----------------- | ----------------------- | -------------------------------- |
 | update:modelValue | `(value: string)`       | 选中值变化                       |
-| change            | `(option: ModelOption)` | 选中完整选项（含 provider/meta） |
+| change            | `(value: string)`       | 选中值变化（与 `YdSelect` 一致） |
+| option-change     | `(option: ModelOption)` | 选中完整选项（含 provider/meta） |
 | update:params     | `(value: ModelParams)`  | 参数变化（v-model:params）       |
 | params-change     | `(value: ModelParams)`  | 参数变化（完整对象）             |

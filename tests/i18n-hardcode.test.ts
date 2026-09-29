@@ -173,7 +173,10 @@ describe("R21 运行时：新抽文案确实来自语言包", () => {
     expect(dismiss.attributes("aria-label")).toBe(t("markdown.dismissError"));
     // 关闭按钮的唯一内容是装饰性「×」，它对读屏必须隐身
     expect(dismiss.find("span").attributes("aria-hidden")).toBe("true");
-  });
+    // ⚠️ 必须显式给 per-test 超时：内层 `waitForCondition` 允许 60s，但全局
+    // `testTimeout` 是 30s —— 全量并发下内层还没等到就被 runner 先 kill（实测踩过）。
+    // 项目内 markdown 类用例统一用 60s（见 tests/markdown-shiki.test.ts 等）。
+  }, 60000);
 });
 
 describe("R21 语言包：新增键双语齐备且不是占位", () => {

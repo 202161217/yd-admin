@@ -52,7 +52,7 @@ type Message = AiChatMessage;
 // Props
 const props = withDefaults(
   defineProps<{
-    size?: string;
+    size?: ComponentSize;
     title?: string;
     model?: string;
     models?: string[];
@@ -416,10 +416,10 @@ async function handleSwitchVersion(msg: Message, index: number) {
 }
 
 /**
- * R13：size prop 声明为松散 string，此处收敛到组件尺寸联合类型，
+ * size prop 已收敛为 ComponentSize 联合类型，此处仅做默认值兜底，
  * 供 YdAttachmentPreview / YdToolCall 等强类型子组件复用。
  */
-const childSize = computed(() => (props.size || "medium") as ComponentSize);
+const childSize = computed<ComponentSize>(() => props.size ?? "medium");
 
 // I3 用户消息内联编辑 / 分支
 const editingId = ref<string | null>(null);
@@ -503,9 +503,32 @@ function handleConversationScroll() {
 }
 
 // 长对话虚拟滚动（性能）：消息数超过阈值时窗口化渲染
+//
+// ⚠️⚠️ `keys` 必须「身份稳定」：只在 id 序列**真的变化**时才产出新数组。
+//
+// 朴素写法 `computed(() => allMessages.value.map((m) => m.id))` 会在**任意**
+// 消息字段变化时（含流式 token 只改最后一条的正文）重建整个数组 —— 因为
+// `map` 每次返回新数组，而 `useChatScrollVirtual` 的 `prefix` 前缀和通过
+// `heightAt(i) → keys.value[i]` 间接依赖 `keys`，于是 **每个 token 都全量重算
+// O(n) 前缀和**，一次 n 条的流式输出累计 O(n²)。
+//
+// 修法：把 id 序列拼成字符串做结构比较，只有拼接结果不同才返回新数组。
+// 流式追加/修改正文时 id 序列不变 → 返回同一个数组引用 → `prefix` 不失效。
+const messageKeys = computed(() => allMessages.value.map((m) => m.id).join("\u0000"));
+let cachedKeys: string[] = [];
+let cachedKeysSignature = "";
+const stableMessageKeys = computed(() => {
+  // 只依赖 messageKeys（它自己依赖 allMessages）：签名不变就不换引用。
+  const signature = messageKeys.value;
+  if (signature !== cachedKeysSignature) {
+    cachedKeysSignature = signature;
+    cachedKeys = signature === "" ? [] : signature.split("\u0000");
+  }
+  return cachedKeys;
+});
 const virtual = useChatScrollVirtual({
   count: computed(() => allMessages.value.length),
-  keys: computed(() => allMessages.value.map((m) => m.id)),
+  keys: stableMessageKeys,
   container: computed(() => (conversationRef.value?.$el as HTMLElement) ?? null),
 });
 const useVirtualEnabled = computed(
@@ -784,7 +807,11 @@ defineExpose({ scrollToBottom });
                     <input
                       type="checkbox"
                       :checked="isSelected(msg.id)"
-                      :aria-label="getMessageText(msg.content).slice(0, 20)"
+                      :aria-label="
+                        t('chatPage.selectMessage', {
+                          preview: getMessageText(msg.content).slice(0, 60),
+                        })
+                      "
                       @change="toggleSelect(msg.id)"
                     />
                   </label>

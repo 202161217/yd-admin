@@ -70,8 +70,15 @@
   --yd-layout-sidebar-fg: var(--yd-text-default);
   --yd-layout-sidebar-fg-muted: var(--yd-text-muted);
   --yd-layout-sidebar-hover-bg: var(--yd-color-muted);
+  /* ⚠️ 2026-09-29（check-contrast 自动发现抓出）：本组此前只被"侧边栏"
+     那对（--yd-layout-sidebar-fg/-bg）覆盖，激活态是**另一对**配色，
+     从未被任何断言检查过。实测：
+       浅色 primary-100(#dbeafe) 底 + primary-600(#2563eb) 字 = **4.24:1** ❌
+       暗色 rgba(96,165,250,.15) 底 + #60a5fa 字      = **4.42:1** ❌
+     两态都不达 AA 4.5 —— 侧边栏当前选中项的菜单文字**一直不达标**。
+     修法：各压深/提亮一档（浅 -700 / 暗 -300），实测 5.49 / 6.26。 */
   --yd-layout-sidebar-active-bg: var(--yd-color-primary-100);
-  --yd-layout-sidebar-active-fg: var(--yd-color-primary-600);
+  --yd-layout-sidebar-active-fg: var(--yd-color-primary-700);
   --yd-layout-sidebar-border: var(--yd-border-default);
   --yd-layout-sidebar-width-collapsed: 48px;
   --yd-layout-header-bg: var(--yd-surface-default);
@@ -133,7 +140,10 @@
   --yd-chat-user-bubble-start: #eff6ff;
   --yd-chat-user-bubble-end: #eff6ff;
   --yd-chat-assistant-avatar-bg: #eff6ff;
-  --yd-chat-assistant-avatar-fg: #2563eb;
+  /* ⚠️ 本行**不生效**（被后加载的 ai.css 别名层覆盖，见 ai.css 对应处的说明）。
+     这里同步为同一取值，避免「两处定义不一致」成为下一个误导源头。
+     实际生效值 = ai.css 的 `var(--yd-ai-accent-strong)`(#1d4ed8)。 */
+  --yd-chat-assistant-avatar-fg: #1d4ed8;
   --yd-chat-active-conv-bg: #eff6ff;
 
   /* Chat Page 简约模式专用 - 极简设计 */
@@ -231,7 +241,9 @@
   --yd-chat-user-avatar-start: #2563eb;
   --yd-chat-user-avatar-end: #1d4ed8;
   --yd-chat-assistant-avatar-bg: rgba(37, 99, 235, 0.15);
-  --yd-chat-assistant-avatar-fg: #60a5fa;
+  /* ⚠️ 本行同样**不生效**（被 ai.css 别名层覆盖）。同步为同一语义。
+     实际生效值 = ai.css 的 `var(--yd-ai-accent-strong)`（暗色 = #93c5fd）。 */
+  --yd-chat-assistant-avatar-fg: #93c5fd;
   --yd-chat-active-conv-bg: rgba(37, 99, 235, 0.1);
 
   --yd-chat-bg: #111827;
@@ -263,7 +275,9 @@
   --yd-layout-sidebar-fg-muted: #9ca3af;
   --yd-layout-sidebar-hover-bg: rgba(255, 255, 255, 0.05);
   --yd-layout-sidebar-active-bg: rgba(96, 165, 250, 0.15);
-  --yd-layout-sidebar-active-fg: #60a5fa;
+  /* 暗色侧同样不达标（原 #60a5fa 只有 4.42）→ 提亮到 primary-300 #93c5fd = 6.26:1。
+     见上方 :root 块的完整实测记录。 */
+  --yd-layout-sidebar-active-fg: var(--yd-color-primary-300);
   --yd-layout-sidebar-border: #374151;
   --yd-layout-header-bg: #111827;
   --yd-layout-header-border: #374151;

@@ -132,7 +132,7 @@ const opened = computed({
   set: (v) => emit("update:modelValue", v),
 });
 
-/** 未提供默认（`#body`）插槽时走内置 ChatPage 组合 */
+/** 未提供默认插槽时走内置 ChatPage 组合 */
 const builtinMode = computed(() => !slots.default);
 
 const resolvedTitle = computed(() => props.title || t("copilot.title"));

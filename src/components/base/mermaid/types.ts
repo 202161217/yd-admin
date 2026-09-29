@@ -5,4 +5,6 @@ export interface MermaidProps {
   fallback?: boolean;
   /** 是否显示「查看源码」切换 */
   showSourceToggle?: boolean;
+  /** 是否显示「放大 / 退出放大」全屏切换，默认 true */
+  zoomable?: boolean;
 }

@@ -274,13 +274,13 @@
     "loading": "加载中..."
   },
   "result": {
+    "403": "没有访问权限",
+    "404": "页面不存在",
+    "500": "服务器错误",
     "success": "操作成功",
     "error": "操作失败",
     "warning": "警告",
-    "info": "提示",
-    "403": "没有访问权限",
-    "404": "页面不存在",
-    "500": "服务器错误"
+    "info": "提示"
   },
   "sources": {
     "label": "引用来源",
@@ -388,6 +388,7 @@
     "branchRetry": "分支重试",
     "selectMode": "多选",
     "selectAll": "全选",
+    "selectMessage": "选择消息：{preview}",
     "selectedCount": "已选 {count} 项",
     "deleteSelected": "删除所选",
     "exportSelected": "导出所选",
@@ -404,6 +405,7 @@
   "chatWelcome": {
     "title": "今天有什么可以帮你的？",
     "description": "我是 AI 助手，可以帮你回答问题、撰写内容、编写代码等。",
+    "suggestionsLabel": "建议问题",
     "suggestions": ["帮我写一首诗", "解释量子计算", "写一段代码"]
   },
   "messageActions": {
@@ -988,7 +990,9 @@
   "mermaid": {
     "viewSource": "查看源码",
     "render": "渲染图表",
-    "loading": "图表加载中"
+    "loading": "图表加载中",
+    "zoom": "放大",
+    "exitZoom": "退出放大"
   },
   "fileManager": {
     "download": "下载",
@@ -1010,5 +1014,9 @@
     "exitFullscreen": "退出全屏",
     "expand": "展开",
     "collapse": "收起"
+  },
+  "thoughtChain": {
+    "expand": "展开描述",
+    "collapse": "收起描述"
   }
 }

@@ -10,11 +10,12 @@
 
 ## Props
 
-| 属性             | 类型      | 默认值 | 说明                 |
-| ---------------- | --------- | ------ | -------------------- |
-| code             | `string`  | —      | mermaid 文本         |
-| fallback         | `boolean` | `true` | 失败时回退代码块     |
-| showSourceToggle | `boolean` | `true` | 显示「查看源码」切换 |
+| 属性             | 类型      | 默认值 | 说明                         |
+| ---------------- | --------- | ------ | ---------------------------- |
+| code             | `string`  | —      | mermaid 文本                 |
+| fallback         | `boolean` | `true` | 失败时回退代码块             |
+| showSourceToggle | `boolean` | `true` | 显示「查看源码」切换         |
+| zoomable         | `boolean` | `true` | 显示「放大」按钮（全屏查看） |
 
 ## 行为说明
 
@@ -32,7 +33,47 @@
 
 ## 尺寸约束
 
-`.yd-mermaid__svg svg`（及 `YdMarkdown` 内对应选择器）带 `max-width: 100%` + `max-height: 560px`。根因已在渲染层修掉，这一层是**纵深防御**：任何异常产物都不会把消息流撑爆，超限部分由容器 `overflow: auto` 接管滚动。
+> ⚠️⚠️ **根因说明（v0.4.2）—— mermaid 的 `viewBox` 偏小，会硬切内容**。
+> 真机实测（mermaid 11.17.2，`htmlLabels: false`）：
+> `graph LR` 3 节点声明 `viewBox` 右边 `332`，内容实际到 `421`（漏 **89**）；
+> `graph TD` 声明右边 `75.5`、内容到 `102`（漏 **26.5**）。**与回边、方向无关，是普遍行为**。
+> 后果：组件按这个「小了」的 viewBox 等比缩放，**任何尺寸下右侧都被切掉** ——
+> 观感是「图显示不全」，但问题不在尺寸，在 viewBox。
+> 修法：渲染后把 SVG 挂进隐藏但有尺寸约束的容器，量 `getBBox()`，与声明 viewBox
+> **取并集**后写回（`normalizeSvgViewBox` / `expandViewBox`）。并集语义保证
+> 时序图 / 饼图这类**计算正确的图是 no-op**（实测逐字节不变）。
+
+> ⚠️ **根因说明（v0.4.2）**：mermaid 产出的每个 `<svg>` 都带内联 `style="max-width: Npx;"`。
+> 内联样式优先级高于样式表，组件里写的任何 `width` / `min-width` / `max-width` 都**失效** ——
+> SVG 宽度被钉死在固有宽度上（实测 108px 的图放进 720px 容器，利用率仅 0.14）。
+> 且 `useMaxWidth` 配置在 mermaid 11.x flowchart 里已不生效（true/false/不传输出相同）。
+> 故由渲染层统一处理：`stripMermaidInlineMaxWidth` 剥掉内联 `max-width`，
+> `resolvePresentSize` 从 `viewBox` 读原始尺寸按宽高比等比缩放，写死 `width`/`height` 属性，
+> **保证永不裁切**。默认 `maxWidth: 640 / maxHeight: 600`，窄图（宽高比 < 0.6）放宽到 260px。
+
+> ⚠️ **窄高图的约束是高度，不是宽度**（v0.4.2 补充）。对宽高比 ~0.38 的竖直图，
+> `maxWidth` 传 260 / 640 / 802 **结果完全相同**（宽度上限根本没参与计算）——
+> 是 `maxHeight` 在定尺寸，抬高它才能同时变宽变高。
+> 所以「图太小 / 两侧留白太多」的正解有两条：**① 抬 `maxHeight`；② 把 `graph TD`
+> 改成 `graph LR`** —— 源码形状直接决定图形状（实测 `TD` 竖排 108×366、`LR` 横排 426×102）。
+> 组件侧无法替用户改代码方向，但 `zoomable` 全屏兜底始终可用。
+
+::: tip 容器侧前置条件
+除组件自身限制外，**内容列必须是弹性伸展的**。`YdMarkdown` 的 `.yd-markdown__content`
+曾误写 `flex: 0 1 auto`（缺 `flex: 1`），在 860px 容器里只撑到固有宽度 490px，
+图表列最多只能到 458px —— **连 640px 的呈现上限都够不着**。
+若你在自定义布局里包 `YdMarkdown` / `YdMermaid`，请确保祖先链上的 flex 子项有 `flex: 1`（或显式宽度），
+否则图表会被外层容器二次压缩。
+:::
+
+容器保留 `max-height: 70vh` + `overflow: auto` 作**纵深防御**：任何异常产物都不会把消息流撑爆。
+
+## 放大层
+
+图表右上角有「放大」按钮（`zoomable` 可控）。点击后图表 **Teleport 到 `body`** 全屏查看，
+脱离消息流的宽度约束 —— 这是窄图 / 高图「分割太开」的兜底解法。
+支持 ESC 退出、右上角退出按钮，并共用 `useBodyScrollLock` 滚动锁（含卸载时自动解锁）。
+切到「查看源码」视图会自动退出放大，避免「图没了遮罩还在」。
 
 ## 无障碍
 

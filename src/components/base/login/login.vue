@@ -316,6 +316,15 @@ defineOptions({ name: "YdLogin" });
 
 interface Props extends LoginBaseProps {
   formTitle?: string;
+  /**
+   * 提交中的加载态（受控）。
+   *
+   * 组件内部的表单校验会临时占用该状态；外部传入值会**单向同步**进来，
+   * 用于「提交请求进行中」这类外部可控场景。
+   */
+  loading?: boolean;
+  /** 错误提示文案（受控）；置空字符串可清除外部错误 */
+  error?: string;
   /** 是否显示选项行（记住我 + 忘记密码） */
   showOptions?: boolean;
   /** 是否显示"记住我" */
@@ -354,6 +363,8 @@ interface Props extends LoginBaseProps {
 const props = withDefaults(defineProps<Props>(), {
   ...getLoginBaseDefaults(),
   formTitle: "",
+  loading: false,
+  error: "",
   features: () => [],
   showTabs: false,
   showOptions: true,
@@ -457,6 +468,8 @@ const {
   handleSendCaptchaCode,
   refreshCaptcha,
   resetForm,
+  setLoading,
+  setError,
 } = useLoginForm({
   showCaptcha: props.showCaptcha,
   captchaType: props.captchaType,
@@ -469,6 +482,26 @@ const {
   captchaAnswer: computed(() => props.captchaCode),
 });
 
+// 受控 loading / error → 单向同步进表单状态。
+//
+// ⚠️ 必须有 `immediate: true`：`watch` 默认**不**对初值触发，而这两个是「受控 prop」，
+// 调用方在挂载时就传 `:loading="reqing"` / `:error="msg"` 是常见用法 ——
+// 少了 immediate 会导致初值被静默丢弃（本项目新增测试 `login-controlled-state.test.ts`
+// 已钉死该行为）。
+//
+// ⚠️ 用 `() => props.x` 单源形式而非 `() => [a, b]`：后者每次返回新数组、
+// `Object.is` 恒不等 → 回调每次渲染都触发（本项目已踩过此坑）。
+watch(
+  () => props.loading,
+  (v) => setLoading(v),
+  { immediate: true },
+);
+watch(
+  () => props.error,
+  (v) => setError(v ?? ""),
+  { immediate: true },
+);
+
 function handleCaptchaChange(code: string) {
   captchaCode.value = code;
 }
@@ -480,8 +513,12 @@ function handleCaptchaClick() {
 }
 
 // 监听 availableTabs 变化，自动切换到可用的标签
+// ⚠️ 必须用**多源数组形式** `watch([() => a, () => b], cb)`。
+// 写成 `watch(() => [a, b], cb)` 时每次求值都返回**新数组**，`Object.is` 恒不相等，
+// 于是 watch 源永远「变化」—— 表现为「无论如何都触发」或（配合其他机制时）「该触发不触发」。
+// 这里若写错，动态隐藏登录方式后会停在空白 tab（静默功能失效）。
 watch(
-  () => [props.showAccountLogin, props.showPhoneLogin],
+  [() => props.showAccountLogin, () => props.showPhoneLogin],
   () => {
     const currentAvailable = availableTabs.value;
     if (currentAvailable.length === 0) return;

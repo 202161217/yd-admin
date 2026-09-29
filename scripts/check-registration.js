@@ -11,9 +11,13 @@
  *   1. 注册完整性：类别 barrel 导出的每个 `Yd*` 组件都必须出现在 `plugin.ts` 的 `components` 数组里。
  *   2. 名称一致性：数组里每个组件的源文件必须声明 `name: "<同名的 Yd*>"`，否则全局注册无效。
  *   3. 反向多余：数组里的标识符必须能在 `plugin.ts` 的 import 里找到来源（防止复制粘贴残留）。
+ *   4. 未导出组件（反向盲区，审计 #9）：类别 barrel 是「导出侧」的起点，
+ *      **一个组件目录若压根没被写进 barrel，就不在检查集合里** —— 新增组件忘加
+ *      `index.ts` 导出时，本守卫（以及 `validate:exports` 的产物校验）都会静默放过。
+ *      本项从「文件系统」出发反向比对，覆盖这个盲区。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "fs";
-import { dirname, join, resolve } from "path";
+import { dirname, join, relative, resolve } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const COMP_ROOT = join(ROOT, "src", "components");
@@ -24,6 +28,25 @@ const UNREGISTERED_BY_DESIGN = new Set([
   // R11-2 抽出的内部基件：只服务于 feedback-buttons / message-actions，不进公共 API
   "YdAiActionButton",
   "YdAiFeedbackPanel",
+]);
+
+/**
+ * 检查项 4 的**有意例外**：目录级「只导出函数/命令式 API，不导出组件」的模块，
+ * 或**有意不对外导出**的库内共享基件。
+ *
+ * 判据（两条满足其一）：
+ *   a. 该目录 `index.ts` 存在且只导出非组件 API（如 `message/` 的 `Message()`、
+ *      `notification/` 的 `Notification()`）；
+ *   b. 该组件目录**完全没有 `index.ts`**、且其 `.vue` 只被库内其它组件相对导入
+ *      （如 `ai-action-button` / `ai-feedback-panel`，见下方 UNREGISTERED_BY_DESIGN
+ *      同名条目与 `base/index.ts` 的说明注释）。
+ */
+const NON_COMPONENT_MODULES_BY_DESIGN = new Set([
+  "message",
+  "notification",
+  // 有意不对外导出的库内共享基件（与 UNREGISTERED_BY_DESIGN 一一对应）
+  "ai-action-button",
+  "ai-feedback-panel",
 ]);
 
 // ── 工具 ─────────────────────────────────────────────────────────────
@@ -180,6 +203,108 @@ for (const name of [...importMap.keys()].sort((a, b) => a.localeCompare(b))) {
   if (!problems.missing.includes(name)) problems.missing.push(name);
 }
 
+// ── 4. 未导出组件（反向盲区，审计 #9）────────────────────────────────
+//
+// 前 1~3 项都以「类别 barrel 导出集」为起点 ⇒ **没被写进 barrel 的组件
+// 完全不在检查集合里**。新增组件忘加 `index.ts` 导出时，守卫静默通过、
+// `validate:exports` 也查不出来（它校验的是 `package.json` exports 声明的
+// 子路径是否存在，而 `./base` 这类聚合入口永远存在）。
+//
+// 本项从文件系统反向核对：`<分类>/<目录>/<目录>.vue` 这类「顶层组件文件」
+// 必须能在对应分类 barrel 里被间接解析到。
+
+/**
+ * 解析模块说明符到真实文件。
+ *
+ * ⚠️ 必须处理 **TS 的 ESM 风格 `.js` 说明符**：本项目在源码里写
+ * `export ... from "./filter-criteria/index.js"`，但磁盘上是 `index.ts`
+ * （`verbatimModuleSyntax` 下的标准写法）。若只按原样拼接扩展名，
+ * `./x/index.js` 会拼成 `x/index.js.ts` 而永远解析失败
+ * —— 表现为「明明导出了却被判未导出」的**假阳性**（本轮实测踩到）。
+ */
+function resolveSpec(fromFile, spec) {
+  const base = resolve(dirname(fromFile), spec);
+  // 去掉末尾 `.js`/`.mjs` 再试 TS 变体（保留原样也一并尝试，兼容真实 .js 产物）
+  const stripped = base.replace(/\.(mjs|js)$/, "");
+  const candidates = [
+    base,
+    `${base}.ts`,
+    `${base}.vue`,
+    `${base}.js`,
+    join(base, "index.ts"),
+  ];
+  if (stripped !== base) {
+    candidates.push(
+      `${stripped}.ts`,
+      `${stripped}.tsx`,
+      `${stripped}.vue`,
+      stripped,
+      join(stripped, "index.ts"),
+    );
+  }
+  for (const c of candidates) {
+    if (existsSync(c) && statSync(c).isFile()) return c;
+  }
+  return null;
+}
+
+/** 从任意入口出发，收集所有可达的 `.vue` 文件（穿透 re-export / export *） */
+function collectReachableVue(entry, seen = new Set(), out = new Set()) {
+  if (!entry || seen.has(entry)) return out;
+  seen.add(entry);
+  if (entry.endsWith(".vue")) {
+    out.add(entry.replace(/\\/g, "/"));
+    return out;
+  }
+  let src;
+  try {
+    src = readFileSync(entry, "utf-8");
+  } catch {
+    return out;
+  }
+  for (const m of src.matchAll(/export\s*\{[^}]*\}\s*from\s*["']([^"']+)["']/g)) {
+    collectReachableVue(resolveSpec(entry, m[1]), seen, out);
+  }
+  for (const m of src.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
+    collectReachableVue(resolveSpec(entry, m[1]), seen, out);
+  }
+  return out;
+}
+
+const reachableVue = new Set();
+for (const cat of readdirSync(COMP_ROOT, { withFileTypes: true })) {
+  if (!cat.isDirectory()) continue;
+  const barrel = join(COMP_ROOT, cat.name, "index.ts");
+  if (existsSync(barrel)) collectReachableVue(barrel, new Set(), reachableVue);
+}
+
+/** 只考核「顶层组件」：`<分类>/<目录>/<同名>.vue`，排除内部子件与分组目录 */
+function isTopLevelComponentVue(vuePath) {
+  const rel = relative(COMP_ROOT, vuePath).replace(/\\/g, "/");
+  const parts = rel.split("/");
+  // <分类>/<目录>/<目录>.vue —— 恰 3 段且末段（去 .vue）等于中段
+  if (parts.length !== 3) return false;
+  const [, dir, file] = parts;
+  if (file.slice(0, -4) !== dir) return false;
+  // 有意例外：命令式 API 模块（只导出 Message()/Notification() 函数）
+  if (NON_COMPONENT_MODULES_BY_DESIGN.has(dir)) return false;
+  return true;
+}
+
+const unexported = [];
+for (const cat of readdirSync(COMP_ROOT, { withFileTypes: true })) {
+  if (!cat.isDirectory()) continue;
+  const catDir = join(COMP_ROOT, cat.name);
+  for (const entry of readdirSync(catDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const vue = join(catDir, entry.name, `${entry.name}.vue`);
+    if (!existsSync(vue)) continue;
+    if (!isTopLevelComponentVue(vue)) continue;
+    if (reachableVue.has(vue.replace(/\\/g, "/"))) continue;
+    unexported.push(`${cat.name}/${entry.name}/${entry.name}.vue`);
+  }
+}
+
 for (const p of problems.missing) {
   console.error(`❌ [registration] ${p} 已导出但未注册到 plugin.ts 的 components 数组`);
   failed = true;
@@ -192,10 +317,18 @@ for (const p of problems.orphan) {
   console.error(`❌ [registration] ${p}`);
   failed = true;
 }
+for (const p of unexported) {
+  console.error(
+    `❌ [registration] src/components/${p} 存在顶层组件文件，但未被任何类别 barrel 导出 —— ` +
+      `不会进 dist，用户无法从 "yd-admin" 导入（若属有意内部件，请加进 NON_COMPONENT_MODULES_BY_DESIGN）`,
+  );
+  failed = true;
+}
 
 console.log(
   `Registration guard: ${exportedNames.size} exported, ${registered.size} registered, ` +
-    `${UNREGISTERED_BY_DESIGN.size} by-design internal`,
+    `${UNREGISTERED_BY_DESIGN.size} by-design internal, ` +
+    `${reachableVue.size} reachable .vue, ${unexported.length} unexported top-level`,
 );
 if (failed) {
   console.error(`\n❌ 组件注册不完整：漏注册或缺少 name 会导致 <YdXxx> 运行时无法解析。`);

@@ -30,12 +30,14 @@ function onSelect(text) {
 
 ## 属性
 
-| 属性名      | 类型       | 默认值     | 说明                       |
-| ----------- | ---------- | ---------- | -------------------------- |
-| icon        | `string`   | `sparkles` | 欢迎屏图标名称             |
-| title       | `string`   | `''`       | 标题（默认取自 i18n）      |
-| description | `string`   | `''`       | 描述文案（默认取自 i18n）  |
-| suggestions | `string[]` | `[]`       | 建议问题卡片（空数组隐藏） |
+| 属性名             | 类型       | 默认值     | 说明                                    |
+| ------------------ | ---------- | ---------- | --------------------------------------- |
+| icon               | `string`   | `sparkles` | 欢迎屏图标名称                          |
+| title              | `string`   | `''`       | 标题（默认取自 i18n）                   |
+| description        | `string`   | `''`       | 描述文案（默认取自 i18n）               |
+| suggestions        | `string[]` | `[]`       | 建议问题卡片（空数组隐藏）              |
+| suggestionIcon     | `string`   | —          | 建议卡片图标（透传 `YdButton`）         |
+| suggestionDisabled | `boolean`  | `false`    | 禁用全部建议卡片（流式/加载中锁定交互） |
 
 > 说明：未显式传 `suggestions` 时使用语言包缺省建议；`[]` 表示不展示建议。
 
@@ -51,4 +53,4 @@ function onSelect(text) {
 
 ## 无障碍
 
-图标默认 `aria-hidden`；建议卡片渲染为可聚焦的按钮。
+图标默认 `aria-hidden`；建议卡片渲染为可聚焦的按钮，并以 `role="list"` + `aria-label`（「建议问题」）分组，读屏用户可定位该组并得知建议条数。

@@ -10,12 +10,20 @@
       {{ description || t("chatWelcome.description") }}
     </p>
 
-    <!-- 建议问题卡片 -->
-    <div v-if="resolvedSuggestions.length" :class="ns.e('suggestions')">
+    <!-- 建议问题卡片：以 list 语义分组，读屏可按「建议问题」定位并得知条数 -->
+    <div
+      v-if="resolvedSuggestions.length"
+      :class="ns.e('suggestions')"
+      role="list"
+      :aria-label="t('chatWelcome.suggestionsLabel')"
+    >
       <YdButton
         v-for="(suggestion, index) in resolvedSuggestions"
         :key="index"
+        role="listitem"
         variant="outline"
+        :icon="suggestionIcon"
+        :disabled="suggestionDisabled"
         @click="handleSelect(suggestion)"
       >
         {{ suggestion }}
@@ -42,6 +50,8 @@ const props = withDefaults(defineProps<ChatWelcomeProps>(), {
   title: "",
   description: "",
   suggestions: () => [],
+  suggestionIcon: undefined,
+  suggestionDisabled: false,
 });
 
 const emit = defineEmits<{

@@ -203,15 +203,18 @@ onUnmounted(() => {
   clearTtlTimer();
 });
 
+// ⚠️ 必须用**多源数组形式** `watch([() => a, () => b], cb)`。
+// 写成 `watch(() => [a, b], cb)` 时每次返回**新数组**，`Object.is` 恒不等 → 恒触发，
+// 每次 prop 变化都会重跑 draw()（无谓 canvas 重绘）。
 watch(
-  () => [
-    props.length,
-    props.width,
-    props.height,
-    props.fontSize,
-    props.src,
-    props.code,
-    props.mode,
+  [
+    () => props.length,
+    () => props.width,
+    () => props.height,
+    () => props.fontSize,
+    () => props.src,
+    () => props.code,
+    () => props.mode,
   ],
   () => {
     // Server 模式：直接使用后端提供的信息，不做客户端校验
