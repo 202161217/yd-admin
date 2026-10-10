@@ -538,51 +538,49 @@ describe("table-body via YdTable branch tests", () => {
   });
 
   test("2. treeConfig with children data", async () => {
-    try {
-      const treeData = [
-        {
-          id: 1,
-          name: "Parent",
-          children: [
-            { id: 2, name: "Child 1" },
-            { id: 3, name: "Child 2" },
-          ],
-        },
-      ];
-      wrapper = mount(YdTable, {
-        props: {
-          columns: [{ key: "name", title: "Name" }],
-          data: treeData,
-          treeConfig: { childrenField: "children", indent: 20, defaultExpandAll: true },
-          rowKey: "id",
-        },
-      });
-      await nextTick();
-      expect(wrapper.find("table").exists()).toBe(true);
-    } catch {
-      /* treeConfig circular data dependency may throw during initialization */
-    }
+    // ⚠️ 这里曾经是 `try { ... } catch { /* circular dependency may throw *\/ }`：
+    // 挂载失败被吞掉，断言永远不会执行，用例恒绿。树形循环依赖修复后改为真实断言。
+    const treeData = [
+      {
+        id: 1,
+        name: "Parent",
+        children: [
+          { id: 2, name: "Child 1" },
+          { id: 3, name: "Child 2" },
+        ],
+      },
+    ];
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name" }],
+        data: treeData,
+        treeConfig: { childrenField: "children", indent: 20, defaultExpandAll: true },
+        rowKey: "id",
+      },
+    });
+    await nextTick();
+    expect(wrapper.find("table").exists()).toBe(true);
+    // defaultExpandAll → 根节点 + 两个子节点全部扁平展开
+    expect(wrapper.findAll("tbody tr")).toHaveLength(3);
   });
 
   test("3. treeConfig with flat data (no children)", async () => {
-    try {
-      const flatData = [
-        { id: 1, name: "Row 1" },
-        { id: 2, name: "Row 2" },
-      ];
-      wrapper = mount(YdTable, {
-        props: {
-          columns: [{ key: "name", title: "Name" }],
-          data: flatData,
-          treeConfig: { childrenField: "children", defaultExpandAll: true },
-          rowKey: "id",
-        },
-      });
-      await nextTick();
-      expect(wrapper.find("table").exists()).toBe(true);
-    } catch {
-      /* treeConfig circular data dependency may throw during initialization */
-    }
+    const flatData = [
+      { id: 1, name: "Row 1" },
+      { id: 2, name: "Row 2" },
+    ];
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name" }],
+        data: flatData,
+        treeConfig: { childrenField: "children", defaultExpandAll: true },
+        rowKey: "id",
+      },
+    });
+    await nextTick();
+    expect(wrapper.find("table").exists()).toBe(true);
+    // 全是叶子节点，扁平化后行数不变
+    expect(wrapper.findAll("tbody tr")).toHaveLength(2);
   });
 
   test("4. showSummary=true with summaryMethod", async () => {

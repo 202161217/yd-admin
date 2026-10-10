@@ -226,13 +226,7 @@ function resolveSpec(fromFile, spec) {
   const base = resolve(dirname(fromFile), spec);
   // 去掉末尾 `.js`/`.mjs` 再试 TS 变体（保留原样也一并尝试，兼容真实 .js 产物）
   const stripped = base.replace(/\.(mjs|js)$/, "");
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.vue`,
-    `${base}.js`,
-    join(base, "index.ts"),
-  ];
+  const candidates = [base, `${base}.ts`, `${base}.vue`, `${base}.js`, join(base, "index.ts")];
   if (stripped !== base) {
     candidates.push(
       `${stripped}.ts`,

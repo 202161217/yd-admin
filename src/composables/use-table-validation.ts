@@ -30,6 +30,10 @@ export interface UseTableValidationReturn {
 export function useTableValidation(
   data: Ref<TableRow[]>,
   editRules: Ref<EditRules | undefined>,
+  options?: {
+    /** 单元格校验完成回调（valid = 本次校验是否通过） */
+    onCellValidated?: (rowIndex: number, columnKey: string, valid: boolean) => void;
+  },
 ): UseTableValidationReturn {
   /** Map of "rowIndex:columnKey" → ValidationError[] */
   const errors = reactive<Map<string, ValidationError[]>>(new Map());
@@ -74,6 +78,8 @@ export function useTableValidation(
 
     // Update row error count
     updateRowErrorCount(rowIndex);
+
+    options?.onCellValidated?.(rowIndex, columnKey, cellErrors.length === 0);
 
     return cellErrors;
   }

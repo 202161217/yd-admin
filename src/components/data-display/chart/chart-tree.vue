@@ -32,9 +32,9 @@
 
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      :viewBox="`0 0 ${width} ${height}`"
+      :width="chartWidth"
+      :height="chartHeight"
+      :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
       <g :transform="`translate(${padding}, ${padding})`">
@@ -179,7 +179,7 @@ const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
   colors: props.colors,
 });
 
-const { width, height, tooltipData } = chart;
+const { width: chartWidth, height: chartHeight, tooltipData } = chart;
 const { tooltipVisible, tooltipStyle, handleMouseMove, handleMouseLeave } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );

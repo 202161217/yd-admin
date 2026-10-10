@@ -118,8 +118,7 @@ function loadMermaid(): Promise<MermaidApi> {
   if (!mermaidPromise) {
     mermaidPromise = import("mermaid")
       .then((mod) => {
-        const api = ((mod as { default?: MermaidApi }).default ??
-          (mod as unknown as MermaidApi)) as MermaidApi;
+        const api = (mod as { default?: MermaidApi }).default ?? (mod as unknown as MermaidApi);
         if (!api || typeof api.render !== "function") {
           throw new Error("mermaid not available");
         }

@@ -1,5 +1,5 @@
 import { ref, computed, type Ref } from "vue";
-import type { FlowNode, StencilNode, NodeType } from "./types";
+import type { FlowNode, StencilNode } from "./types";
 import { clientToWorld, IDENTITY_TRANSFORM } from "./utils";
 import type { WorldTransform } from "./utils";
 
@@ -105,7 +105,7 @@ export function useStencil(nodes: Ref<FlowNode[]>, options?: UseStencilOptions) 
     const newNode: FlowNode = {
       id,
       label: template.label,
-      type: (template.type as NodeType) ?? "rect",
+      type: template.type ?? "rect",
       x,
       y,
       width: template.width,

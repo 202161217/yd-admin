@@ -10,7 +10,7 @@
 
 <div style="height: 320px;">
   <YdSourcePanel v-model:visible="showPanel" :sources="sources" />
-  <YdButton type="primary" @click="showPanel = true">打开来源面板</YdButton>
+  <YdButton variant="primary" @click="showPanel = true">打开来源面板</YdButton>
 </div>
 ::::
 

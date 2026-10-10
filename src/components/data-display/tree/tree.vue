@@ -213,9 +213,7 @@ const { t } = useI18nSafe();
 
 interface TreeConfig {
   rowField?: string;
-  parentField?: string;
   childrenField?: string;
-  hasChildField?: string;
   defaultExpandAll?: boolean;
   accordion?: boolean;
   showLine?: boolean;
@@ -227,23 +225,24 @@ interface SelectConfig {
   selectable?: boolean;
   selectMode?: "single" | "multiple";
   defaultSelectedKeys?: string[];
-  highlightCurrentRow?: boolean;
 }
 
 interface CheckConfig {
   showCheckbox?: boolean;
   checkStrictly?: boolean;
   defaultCheckedKeys?: string[];
+  /**
+   * 是否渲染半选态。
+   *
+   * ⚠️ 默认 `true` —— 半选态历史上**恒开**，本开关是 0.4.10 补上的「关掉」入口。
+   * 只影响渲染（DOM 的 `indeterminate` 与 checkbox 插槽的 `indeterminate` 字段），
+   * 不影响 `checkedKeys` 的级联计算。
+   */
   showIndeterminate?: boolean;
 }
 
 interface DragConfig {
   draggable?: boolean;
-  onDrag?: (
-    dragNode: TreeNodeType,
-    dropNode: TreeNodeType,
-    type: "before" | "after" | "inner",
-  ) => void;
 }
 
 interface ExpandConfig {
@@ -491,6 +490,8 @@ const commonNodeProps = computed(() => ({
   selectedKeySet: selectedKeySet.value,
   checkedKeySet: new Set(check.checkedKeys.value),
   indeterminateKeySet: new Set(check.indeterminateKeys.value),
+  // 默认开：只有显式写 false 才关（历史行为恒渲染半选态）
+  showIndeterminate: props.checkConfig?.showIndeterminate !== false,
   searchMatchKeys: searchMatchKeys.value,
 }));
 

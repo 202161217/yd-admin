@@ -12,9 +12,9 @@
   >
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      :viewBox="`0 0 ${width} ${height}`"
+      :width="chartWidth"
+      :height="chartHeight"
+      :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
       <g :transform="`translate(${chartLeft}, ${chartTop})`">
@@ -32,7 +32,7 @@
               :y="bar.y"
               :width="bar.width"
               :height="bar.height"
-              :fill="colors[si % colors.length]"
+              :fill="chartColors[si % chartColors.length]"
               :rx="barRadius"
               class="yd-chart-bar__rect"
               :style="{
@@ -468,7 +468,16 @@ const zoom = useDataZoom({
   totalCount: computed(() => cats.value.length),
 });
 
-const { width, height, viewWidth, viewHeight, chartLeft, chartTop, tooltipData, colors } = chart;
+const {
+  width: chartWidth,
+  height: chartHeight,
+  viewWidth,
+  viewHeight,
+  chartLeft,
+  chartTop,
+  tooltipData,
+  colors: chartColors,
+} = chart;
 const { tooltipVisible, tooltipStyle, showAt } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );

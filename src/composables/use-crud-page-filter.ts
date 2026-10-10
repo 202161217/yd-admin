@@ -137,8 +137,7 @@ export function useCrudPageFilter(
     switch (filter.type) {
       case "input":
         return {
-          placeholder:
-            (filter.placeholder as string) || t("form.input", { label: filter.label ?? "" }),
+          placeholder: filter.placeholder || t("form.input", { label: filter.label ?? "" }),
           clearable: filter.clearable !== false,
           ...defaults,
           ...filter.props,
@@ -146,8 +145,7 @@ export function useCrudPageFilter(
       case "select":
         return {
           options: filter.options,
-          placeholder:
-            (filter.placeholder as string) || t("form.select", { label: filter.label ?? "" }),
+          placeholder: filter.placeholder || t("form.select", { label: filter.label ?? "" }),
           clearable: filter.clearable !== false,
           ...defaults,
           ...filter.props,
@@ -158,14 +156,13 @@ export function useCrudPageFilter(
         return { options: filter.options, label: filter.label, ...filter.props };
       case "date":
         return {
-          placeholder:
-            (filter.placeholder as string) || t("form.select", { label: filter.label ?? "" }),
+          placeholder: filter.placeholder || t("form.select", { label: filter.label ?? "" }),
           ...defaults,
           ...filter.props,
         };
       case "daterange":
         return {
-          placeholder: (filter.placeholder as string[]) || [
+          placeholder: filter.placeholder || [
             t("common.startDate", { label: filter.label ?? "" }),
             t("common.endDate", { label: filter.label ?? "" }),
           ],
@@ -174,14 +171,13 @@ export function useCrudPageFilter(
         };
       case "time":
         return {
-          placeholder:
-            (filter.placeholder as string) || t("form.select", { label: filter.label ?? "" }),
+          placeholder: filter.placeholder || t("form.select", { label: filter.label ?? "" }),
           ...defaults,
           ...filter.props,
         };
       case "timerange":
         return {
-          placeholder: (filter.placeholder as string[]) || [
+          placeholder: filter.placeholder || [
             t("common.startDate", { label: filter.label ?? "" }),
             t("common.endDate", { label: filter.label ?? "" }),
           ],

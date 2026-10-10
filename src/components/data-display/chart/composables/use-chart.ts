@@ -330,7 +330,7 @@ export function useChart(
     const min = Math.min(...data);
     const max = Math.max(...data);
     const [niceMin, niceMax] = opts.nice ? niceRange(min, max) : [min, max];
-    return createLinearScale([niceMin, niceMax], range as [number, number]);
+    return createLinearScale([niceMin, niceMax], range);
   }
 
   function createYScale(data: number[]): ChartScale {
@@ -340,7 +340,7 @@ export function useChart(
 
   function createXScale(data: (string | number)[]): ChartScale | BandScale {
     if (data.length > 0 && data.every((d) => typeof d === "number")) {
-      const d = data as number[];
+      const d = data;
       return createScale(d, [0, viewWidth.value]);
     }
     return createBandScale(data as string[], [0, viewWidth.value]);

@@ -12,9 +12,9 @@
   >
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      :viewBox="`0 0 ${width} ${height}`"
+      :width="chartWidth"
+      :height="chartHeight"
+      :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
       <g :transform="`translate(${cx}, ${cy})`">
@@ -34,7 +34,7 @@
         >
           <path
             :d="slice.path"
-            :fill="colors[i % colors.length]"
+            :fill="chartColors[i % chartColors.length]"
             :opacity="chartState.getOpacity(i)"
             :transform="sliceTransforms[i]"
             :style="{
@@ -180,7 +180,7 @@ const chart = useChart(
   },
 );
 
-const { width, height, tooltipData, colors } = chart;
+const { width: chartWidth, height: chartHeight, tooltipData, colors: chartColors } = chart;
 const { tooltipVisible, tooltipStyle, handleMouseMove, handleMouseLeave } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );

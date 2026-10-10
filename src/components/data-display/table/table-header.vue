@@ -23,6 +23,7 @@
         >
           <div :class="e('th-content')">
             <input
+              v-if="showAllCheckbox"
               type="checkbox"
               :checked="isAllChecked"
               :indeterminate="isIndeterminate"
@@ -194,6 +195,7 @@
         >
           <div :class="e('th-content')">
             <input
+              v-if="showAllCheckbox"
               type="checkbox"
               :checked="isAllChecked"
               :indeterminate="isIndeterminate"
@@ -358,6 +360,7 @@
     >
       <div :class="e('th-content')">
         <input
+          v-if="showAllCheckbox"
           type="checkbox"
           :checked="isAllChecked"
           :indeterminate="isIndeterminate"
@@ -480,7 +483,7 @@
 import "./table-header.css";
 import { computed } from "vue";
 import { getLeafColumns } from "./types";
-import type { Column, FilterState } from "./types.js";
+import type { CheckboxConfig, Column, FilterState } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTableFilterDropdown from "./table-filter-dropdown.vue";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -567,6 +570,8 @@ const props = defineProps<{
   seqColumn?: boolean;
   checkboxColumn?: boolean;
   radioColumn?: boolean;
+  /** 复选框列配置（表级）—— 只有 `showAll` 参与表头渲染 */
+  checkboxConfig?: CheckboxConfig;
   isAllChecked?: boolean;
   isIndeterminate?: boolean;
   radioValue?: string | number | null;
@@ -632,6 +637,14 @@ const maxHeaderDepth = computed(() => getMaxDepth(props.columns));
 const headerRows = computed(() => buildHeaderRows(props.columns, maxHeaderDepth.value));
 const sortedKeySet = computed(() => new Set(props.sortedKeys));
 const filteredKeySet = computed(() => new Set(props.filteredKeys));
+
+/**
+ * 是否渲染「全选」复选框。
+ *
+ * 判定用 `!== false` 而不是真值判断：`showAll` 的默认语义是**开**（历史行为就是恒渲染），
+ * 只有显式写 `false` 才关 —— 这样既有调用方不会因为本配置的接线而改变渲染结果。
+ */
+const showAllCheckbox = computed(() => props.checkboxConfig?.showAll !== false);
 
 // Compute fixed column sticky offsets for <th> elements
 function _parseWidth(width: string | number | undefined): number {

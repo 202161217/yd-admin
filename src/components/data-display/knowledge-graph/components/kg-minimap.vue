@@ -30,9 +30,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useNamespace } from "../../../../composables/use-namespace";
-import type { KgEntity, KgPositions } from "../types";
+import type { KgEntity, KgPositions, KgSchema } from "../types";
 import { resolveEntityType } from "../kg-schema";
-import type { KgSchema } from "../types";
 import type { WorldTransform } from "../utils";
 
 const ns = useNamespace("yd-knowledge-graph");

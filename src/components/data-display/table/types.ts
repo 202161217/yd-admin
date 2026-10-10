@@ -117,14 +117,8 @@ export interface Column {
   filterType?: "text" | "number" | "select" | "date";
   /** 预设筛选选项（select 类型用） */
   filterOptions?: Array<{ label: string; value: string | number }>;
-  /** 复选框列配置（仅 type="checkbox" 时有效） */
-  checkboxConfig?: CheckboxConfig;
-  /** 单选框列配置（仅 type="radio" 时有效） */
-  radioConfig?: RadioConfig;
   /** 多级表头子列定义 */
   children?: Column[];
-  /** 多级表头时，合并子列的 rowSpan（由组件内部计算，用户无需设置） */
-  _rowSpan?: number;
   /** 是否可编辑（Phase 2.3） */
   editable?: boolean;
   /** 单元格编辑器类型 */
@@ -140,8 +134,6 @@ export interface Column {
   };
   /** 自定义排序方法（Phase 2.5） */
   sortMethod?: SortMethod;
-  /** 默认排序方向（Phase 2.5） */
-  defaultSortOrder?: "asc" | "desc" | null;
   /** 声明式 slot 映射 */
   slots?: {
     /** 自定义单元格内容 slot 名 */
@@ -205,11 +197,41 @@ export type SpanMethodFunction = (params: {
   columnIndex: number;
 }) => SpanResult | undefined;
 
+/**
+ * 单条单元格变更明细（`getModifiedRecords()` 的元素）
+ */
+export interface ModifiedRecord {
+  /** 行唯一标识（解析结果；rowKey 字段缺失时为下标兜底值 `__row_N`） */
+  rowKey: string | number;
+  /** 列 key */
+  columnKey: string;
+  /** 变更前的值 */
+  oldValue: unknown;
+  /** 变更后的值 */
+  value: unknown;
+  /** 变更后的整行数据（新对象，与 `edit` 事件首个参数同一个引用） */
+  row: Record<string, unknown>;
+}
+
+/**
+ * 编辑记录快照（`getEditRecords()` 返回值）
+ */
+export interface TableEditRecords {
+  /** 当前正在编辑的单元格（null = 无） */
+  editingCell: { rowIndex: number; columnKey: string } | null;
+  /** 当前正在整行编辑的行（null = 无） */
+  editingRow: { rowIndex: number } | null;
+  /** 已修改单元格明细（按 `rowKey:columnKey` 去重） */
+  modified: ModifiedRecord[];
+  /** 已通过 `markInserted` 标记为新增的行 key */
+  inserted: (string | number)[];
+}
+
 /** 单元格编辑配置（Phase 2.3） */
 export interface EditConfig {
   /** 触发编辑方式 */
   trigger?: "click" | "dblclick";
-  /** 编辑模式 */
+  /** 编辑模式：cell=单格，row=整行同时进入编辑（每格仍各自提交） */
   mode?: "cell" | "row";
   /** 编辑前拦截，返回 false 取消编辑 */
   beforeEdit?: (params: { row: Record<string, unknown>; column: Column }) => boolean;
@@ -222,12 +244,20 @@ export interface EditConfig {
   }) => void;
   /** 已修改单元格高亮 */
   showUpdateStatus?: boolean;
-  /** 新增高亮 */
+  /**
+   * 新增行高亮（需配合 `markInserted`）。
+   *
+   * 与 `showUpdateStatus` 对齐：默认 `true`，只有显式写 `false` 才关。
+   * ⚠️ 只影响**渲染**：`markInserted` 记录的行 key 仍会由 `getInsertedRows()` 返回。
+   */
   showInsertStatus?: boolean;
-  /** 点击外部自动清除编辑 */
-  autoClear?: boolean;
-  /** 编辑锁，防止并发编辑 */
-  editLock?: boolean;
+  /**
+   * 点击/双击另一单元格时，对正在编辑的单元格的处理方式。
+   * - `"commit"`（默认）：先提交当前输入值，再切换编辑目标
+   * - `"discard"`：放弃当前输入值
+   * - `false`：不处理（保持原状，由 blur 自行提交）
+   */
+  autoClear?: boolean | "commit" | "discard";
   /** 可编辑条件动态控制 */
   activeMethod?: (params: { row: Record<string, unknown>; column: Column }) => boolean;
 }
@@ -363,13 +393,31 @@ export interface ImportOptions {
   accept?: string;
 }
 
-/** 键盘导航配置（Phase 3.5） */
+/**
+ * 键盘导航配置（Phase 3.5）
+ *
+ * **opt-in**：只有显式写 `enabled: true` 才会启用。
+ *
+ * 交互约定（0.4.10 接线时定清）：
+ *   - 根元素在启用时带 `tabindex="0"`，**点击单元格**会把焦点交给表格并把该单元格
+ *     设为焦点格（单元格是普通 `div`，不点击/不显式 `focus()` 的话键盘事件到不了表格）；
+ *   - 焦点格存在时：方向键在可编辑列之间移动（跳过 `seq` / `checkbox` / `radio` 列），
+ *     `Escape` 退出导航态，`Enter` 按 `enterAction` 执行；
+ *   - 焦点格不存在时：只有 `Enter` 会把焦点落到第一个可编辑单元格；**方向键一律放行**
+ *     （不 `preventDefault`），以免无理由吞掉页面 / 表格滚动；
+ *   - **`Tab` 不被拦截** —— 拦 Tab 会让表格变成键盘陷阱（WCAG 2.1.2），
+ *     用户无法再用 Tab 离开表格。标准 grid 语义是「Tab 进出、方向键在内部移动」；
+ *   - 事件来自容器内的输入控件（内联编辑器、表头筛选按钮等）时一律放行。
+ *
+ * 已知限制：根元素 `role` 仍是 `table`（不是 ARIA `grid`），没有 roving tabindex /
+ * `aria-activedescendant`，因此焦点格高亮（`td--focused` 外框）**只是视觉提示**，
+ * 读屏软件不会播报「当前单元格」。做完整的 ARIA grid 需要改 `role`、给单元格加 id 并
+ * 维护活动后代，属独立改造。
+ */
 export interface KeyboardConfig {
-  /** 是否启用键盘导航 */
+  /** 是否启用键盘导航。**默认 `false`（opt-in）** */
   enabled?: boolean;
-  /** 方向键移动时是否自动开始编辑 */
-  editOnNavigate?: boolean;
-  /** Tab 键是否循环 */
+  /** 焦点移到边界时方向键是否循环（末列→下一行首列、首列→上一行末列、末行→首行） */
   loop?: boolean;
   /** Enter 键行为: edit=开始编辑, next=跳到下一行, none=无操作 */
   enterAction?: "edit" | "next" | "none";
@@ -442,7 +490,12 @@ export interface ProxyConfig {
   };
   /** 挂载后自动加载数据 */
   autoLoad?: boolean;
-  /** 查询防抖毫秒数（默认: 0） */
+  /**
+   * 查询防抖毫秒数（默认: 0）。
+   *
+   * 对**所有**自动触发（翻页 / 改每页条数 / 排序 / 筛选）统一生效；
+   * 手动调用 `tableRef.value.loadData()` 不走防抖。
+   */
   debounce?: number;
 }
 

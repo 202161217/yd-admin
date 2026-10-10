@@ -12,8 +12,8 @@
     <Teleport to="body">
       <Transition name="yd-popover">
         <div
-          v-if="visible || keepAlive"
-          v-show="visible"
+          v-if="popperVisible || keepAlive"
+          v-show="popperVisible"
           ref="popupRef"
           :class="popoverClasses"
           :style="popoverStyle"
@@ -103,7 +103,7 @@ const popper = usePopper({
 
 const {
   triggerRef,
-  visible,
+  visible: popperVisible,
   onMouseEnter,
   onMouseLeave,
   onFocusIn,
@@ -114,7 +114,7 @@ const {
 } = popper;
 
 // When destroyOnClose is false, keep the popover in DOM after first show
-watch(visible, (v) => {
+watch(popperVisible, (v) => {
   if (!props.destroyOnClose && v) keepAlive.value = true;
 });
 

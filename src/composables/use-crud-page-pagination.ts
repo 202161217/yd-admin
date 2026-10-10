@@ -47,8 +47,12 @@ export function useCrudPagePagination(
 
   /**
    * 处理每页条数变更（重置为第一页）
+   *
+   * 依次发射：`update:pageSize`（同步 v-model:pageSize，否则受控 prop 不更新、
+   * 分页器会回弹旧值）→ `change`（业务查询）→ `update:page`（页码重置）。
    */
   function handlePageSizeChange(pageSize: number) {
+    internalPageSize.value = pageSize;
     emit("change", { page: 1, pageSize });
     internalPage.value = 1;
   }

@@ -15,6 +15,15 @@
  *   提取传入的 prop 名，与该组件源码的 Props 成员比对，
  *   报出「传了但组件不认」的 prop（这才是静默空壳的成因）。
  *
+ *   ② **裸属性漂移**（2026-09-29 新增）：`:prop` 之外的**静态属性**同样会静默失效，
+ *      而且更隐蔽 —— 不匹配任何 prop 时会作为 fallthrough attr 落到根元素上。
+ *      实证：`chat-page.vue` 写 `<YdButton type="danger">`（真名 `variant`）→
+ *      删除按钮**丢危险色样式**、还渲染出非法的 `<button type="danger">`；
+ *      `YdResult` 写 `description`（真名 `subTitle`）→ 描述文案完全不渲染；
+ *      `YdColorPicker` 写 `alpha`（真名 `showAlpha`）→ 透明度滑条整块不出现。
+ *      ⚠️ 这类缺陷 `vue-tsc` 默认（未开 `strictTemplates`）**不报错**，① 也查不到
+ *      —— 只有本项能发现。为此本项的范围额外包含 `src/**`（库内自身也在踩）。
+ *
  * Props 解析覆盖（实测 111/163 组件，其余 2 个跳过并计数）：
  *   ① `interface Props { ... }`（多数组件）
  *   ② `interface Props extends Base { ... }`（基接口同源时递归展开成员）
@@ -64,6 +73,130 @@ const BUILTIN_PROPS = new Set([
  */
 const EXEMPT = new Map([
   // 例：["YdUpload:autoUpload", "旧 demo 遗留，见审计 #5"],
+]);
+
+/**
+ * ② 裸属性检查：**有意透传**到根元素的原生 attribute（fallthrough 是设计意图，不算漂移）。
+ *
+ * ⚠️ 这是本检查唯一的「宽进」口子，必须逐项有理由。新增项请写清「为什么它是透传」。
+ * ⚠️⚠️ **带枚举值的原生属性不能整名放行**：`type="submit"` 是透传，但
+ *     `type="danger"` / `type="primary"` 几乎一定是把 `variant` 写成了 `type`
+ *     （实测在 `chat-page.vue` 与 `apps/demo` 各命中 1 处）。故 `type` 走值白名单。
+ */
+const PASSTHROUGH_ATTRS = new Set([
+  // 表单/原生布尔与文本属性：透传到根 <input>/<button> 是常见且合理的用法
+  "disabled",
+  "readonly",
+  "required",
+  "autofocus",
+  "autocomplete",
+  "placeholder",
+  "maxlength",
+  "minlength",
+  "min",
+  "max",
+  "step",
+  "pattern",
+  "multiple",
+  "accept",
+  "capture",
+  "form",
+  "formaction",
+  "formmethod",
+  "formnovalidate",
+  "formtarget",
+  "checked",
+  "selected",
+  "open",
+  "novalidate",
+  "for",
+  "list",
+  "cols",
+  "rows",
+  "wrap",
+  "start",
+  "reversed",
+  "datetime",
+  // 链接 / 媒体
+  "href",
+  "target",
+  "rel",
+  "download",
+  "src",
+  "srcset",
+  "alt",
+  "width",
+  "height",
+  "loading",
+  "decoding",
+  "crossorigin",
+  "referrerpolicy",
+  "poster",
+  "preload",
+  "loop",
+  "muted",
+  "autoplay",
+  "controls",
+  "playsinline",
+  "sandbox",
+  "allow",
+  "allowfullscreen",
+  // 全局 HTML 属性
+  "tabindex",
+  "accesskey",
+  "contenteditable",
+  "dir",
+  "lang",
+  "translate",
+  "spellcheck",
+  "draggable",
+  "hidden",
+  "inert",
+  "popover",
+  "autocapitalize",
+  "inputmode",
+  "enterkeyhint",
+  // SVG 属性（YdIcon 等会把它们透传给内部 <svg>）
+  "focusable",
+  "viewBox",
+  "preserveAspectRatio",
+  "fill",
+  "stroke",
+  "strokeWidth",
+  "d",
+  "cx",
+  "cy",
+  "r",
+  "x",
+  "y",
+  "transform",
+  "xmlns",
+]);
+
+/** `type=` 只在取这些**原生**值时才视为透传（`type="primary"` 会被拦下） */
+const NATIVE_TYPE_VALUES = new Set([
+  "button",
+  "submit",
+  "reset",
+  "text",
+  "password",
+  "number",
+  "email",
+  "tel",
+  "url",
+  "search",
+  "checkbox",
+  "radio",
+  "file",
+  "date",
+  "datetime-local",
+  "month",
+  "week",
+  "time",
+  "color",
+  "range",
+  "hidden",
+  "image",
 ]);
 
 /** 递归收集文件（跳过 node_modules 与点目录） */
@@ -171,9 +304,90 @@ for (const category of readdirSync(COMP_ROOT, { withFileTypes: true })) {
 }
 
 /**
- * 从一段模板文本里提取 `<YdXxx ...>` 的 attribute 名。
- * 只抓「静态/绑定」两种写法：`foo` / `foo="..."` / `:foo="..."` / `v-bind:foo="..."`。
- * `v-on` / `v-if` / `v-for` 等指令不算 prop。
+ * 把一段 attribute 文本切成 [{ bind, name, value }]。
+ *
+ * ⚠️⚠️ 必须用**手写扫描器**而不是单条正则，原因（2026-09-29 实测踩坑）：
+ *   1. **属性值必须整段吃掉**，否则值里的对象字面量 / 模板字符串内容会被逐词当成属性名。
+ *      实测：`<YdMermaid :code="`graph TD\nA-->B`">` 用 `` ` `` 引号，
+ *      只认 `"..."` / `'...'` 的正则匹配不上 → 值里的 `graph` / `TD` / `A--` 全变成
+ *      「裸属性」→ 报 `<YdMermaid TD>` 这种荒谬结果。**这是误报的最大单一来源。**
+ *   2. 值里含 `"`（如 `title="a "b" c"`）会让 `"([^"]*)"` 提前收尾，同样退化成 1。
+ *   → 正解 = 遇到 `=` 后**取紧跟的引号字符**，用 `indexOf` 找**同字符**的下一个出现处收尾。
+ *
+ * `v-*` 指令 / `@event` / `#slot` 不算 prop（`@` `#` 不是名字字符，天然被跳过）。
+ */
+/**
+ * 从位置 `i` 起尝试吃掉 `= value`，返回 `[value, nextIndex]`。
+ * 引号用 `indexOf` 找**同字符**的下一个出现处收尾 —— 这样值里出现另一种引号
+ * （`:code="`graph TD`"`、`:title='a "b" c'`）也不会提前收尾。
+ */
+function consumeValue(src, i) {
+  const n = src.length;
+  let j = i;
+  while (j < n && /\s/.test(src[j])) j++;
+  if (src[j] !== "=") return [null, i];
+  j++;
+  while (j < n && /\s/.test(src[j])) j++;
+  const q = src[j];
+  if (q === '"' || q === "'" || q === "`") {
+    const end = src.indexOf(q, j + 1);
+    if (end === -1) return [src.slice(j + 1), n];
+    return [src.slice(j + 1, end), end + 1];
+  }
+  const vs = j;
+  while (j < n && !/\s/.test(src[j])) j++;
+  return [src.slice(vs, j), j];
+}
+
+function parseAttrs(src) {
+  const out = [];
+  const n = src.length;
+  let i = 0;
+  while (i < n) {
+    while (i < n && /\s/.test(src[i])) i++;
+    if (i >= n) break;
+
+    // `@click` / `#default` 这类**事件与插槽缩写**不是 prop。
+    // ⚠️ 只跳过 `@` 字符本身是不够的 —— 后面的 `click` / `update:modelValue`
+    //   会被下一轮当成属性名（实测报出 `<YdButton click>` / `<YdSwitch update>` 等
+    //   一整屏假阳性）。必须把「名字 + 参数 + 修饰符 + 值」整段吃掉。
+    const ch = src[i];
+    if (ch === "@" || ch === "#") {
+      i++;
+      while (i < n && /[\w$.:[\]-]/.test(src[i])) i++;
+      [i] = consumeValue(src, i);
+      continue;
+    }
+
+    const bind = src[i] === ":";
+    if (bind) i++;
+    const start = i;
+    while (i < n && /[\w$.-]/.test(src[i])) i++;
+    const raw = src.slice(start, i);
+    if (!raw) {
+      i++; // 无法起头的字符，跳过避免死循环
+      continue;
+    }
+    // 吃掉 `= value`（引号成对匹配；找不到收尾引号则吃到末尾）
+    let value;
+    [value, i] = consumeValue(src, i);
+    if (raw.startsWith("v-")) continue; // 指令不是 prop
+    // kebab-case → camelCase，必须与 **Vue 自身的 `camelize` 规则完全一致**：
+    //   `/-(\w)/g` 把连字符后的**任意字符**（含数字）大写。
+    // ⚠️ 不能用 `/-([a-z])/g`：那样 `pricePer-1kTokens`（Vue 实际接受，
+    // camelize → `pricePer1kTokens`）会被误判成漂移 —— 实测踩过这个假阳性。
+    // ⚠️⚠️ **静态属性同样要 camelize**（Vue 对不带 `:` 的属性也做 camelize）：
+    //   只在 `bind` 时归一化 → `<YdCalendar full-page>` / `<YdSelect aria-label>`
+    //    被当成「Props 里没有 full-page」的假阳性（真名 fullPage / ariaLabel）。
+    const name = raw.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+    out.push({ bind, name, value, raw });
+  }
+  return out;
+}
+
+/**
+ * 从一段模板文本里提取 `<YdXxx ...>` 的 attribute。
+ * 抓「静态」与「绑定」两种写法：`foo` / `foo="..."` / `:foo="..."`。
  */
 function extractUsages(text) {
   const usages = [];
@@ -181,47 +395,43 @@ function extractUsages(text) {
   let m;
   while ((m = tagRe.exec(text))) {
     const tag = m[1];
-    const attrText = m[2];
-    const attrRe = /(?:^|\s)(:)?([A-Za-z_$][\w$-]*)(?==|\s|\/?$)/g;
-    let a;
-    while ((a = attrRe.exec(attrText))) {
-      const bind = a[1] === ":";
-      let name = a[2];
-      if (name === "v-bind" || name.startsWith("v-")) continue;
-      // kebab-case → camelCase，必须与 **Vue 自身的 `camelize` 规则完全一致**：
-      //   `/-(\w)/g` 把连字符后的**任意字符**（含数字）大写。
-      // ⚠️ 不能用 `/-([a-z])/g`：那样 `pricePer-1kTokens`（Vue 实际接受，
-      // camelize → `pricePer1kTokens`）会被误判成漂移 —— 实测踩过这个假阳性。
-      if (bind) {
-        name = name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
-      }
-      usages.push({ tag, name, bind });
+    for (const a of parseAttrs(m[2])) {
+      usages.push({ tag, ...a });
     }
   }
   return usages;
 }
 
-const TARGETS = [
+/** 审计/分析类报告会**引用**错误用法作为反例，它们不是真实调用点，必须排除 */
+function isReport(file) {
+  const rel = relative(ROOT, file).split(sep).join("/");
+  return rel.startsWith("docs/analysis/") || rel.startsWith("docs/guide/audit");
+}
+
+const DOC_AND_DEMO = [
   ...walkFiles(join(ROOT, "docs")).filter((f) => f.endsWith(".md")),
   ...walkFiles(join(ROOT, "apps")).filter((f) => f.endsWith(".vue")),
-].filter((f) => {
-  // 审计/分析类报告会**引用**错误用法作为反例（如本守卫的成因说明），
-  // 它们不是真实调用点，必须排除，否则守卫自己会制造假阳性。
-  const rel = relative(ROOT, f).split(sep).join("/");
-  return !rel.startsWith("docs/analysis/") && !rel.startsWith("docs/guide/audit");
-});
+].filter((f) => !isReport(f));
+
+// ② 裸属性的范围额外含库内自身 —— 库内也在踩同类缺陷（chat-page.vue 实证）
+const BARE_TARGETS = [
+  ...DOC_AND_DEMO,
+  ...walkFiles(join(ROOT, "src")).filter((f) => f.endsWith(".vue")),
+];
 
 let failed = false;
 let checkedUsages = 0;
+let checkedBareAttrs = 0;
 
-for (const file of TARGETS) {
+// ── ① 绑定 prop 漂移 ────────────────────────────────────────────────
+for (const file of DOC_AND_DEMO) {
   const rel = relative(ROOT, file).split(sep).join("/");
   const text = readFileSync(file, "utf8");
   for (const { tag, name, bind } of extractUsages(text)) {
     const entry = componentProps.get(tag);
     if (!entry) continue; // 未收录（解析不出或非 Yd 组件）→ 跳过
     if (BUILTIN_PROPS.has(name)) continue;
-    if (!bind) continue; // 静态 attribute（如 `disabled`）常是透传，不算漂移
+    if (!bind) continue; // 静态 attribute 交给下面的 ②
     if (EXEMPT.has(`${tag}:${name}`)) continue;
     checkedUsages++;
     if (!entry.props.has(name)) {
@@ -234,9 +444,49 @@ for (const file of TARGETS) {
   }
 }
 
+// ── ② 裸属性漂移（静态 attribute 不匹配任何 prop → 静默 fallthrough） ──
+for (const file of BARE_TARGETS) {
+  const rel = relative(ROOT, file).split(sep).join("/");
+  const text = readFileSync(file, "utf8");
+  for (const { tag, name, bind, value, raw } of extractUsages(text)) {
+    if (bind) continue; // ① 已覆盖
+    const entry = componentProps.get(tag);
+    if (!entry) continue;
+    // ⚠️ `type` 不能走 BUILTIN_PROPS 的整名放行 —— BUILTIN 放行会让
+    //    `type="danger"` / `type="primary"`（把 `variant` 写错）永远查不出来
+    //    （实测 `chat-page.vue` 与 `apps/demo` 各命中 1 处）。
+    //    正解 = `type` 只在取**原生枚举值**时算透传，否则交给下面的 `props.has` 判定
+    //    （YdInput 自己声明了 `type`，那条路径仍然合法）。
+    if (name === "type") {
+      if (value !== null && NATIVE_TYPE_VALUES.has(value)) continue;
+    } else if (BUILTIN_PROPS.has(name)) {
+      continue;
+    }
+    if (PASSTHROUGH_ATTRS.has(name)) continue;
+    // `aria-*` 恒为原生无障碍属性：组件声明了同名 prop 就走 prop，没声明就 fallthrough
+    // 到根元素 —— **两条路径都按预期生效**，不算漂移。实测不跳过会淹没结果
+    // （`<YdIcon aria-hidden>` 在库内出现 20+ 次）。
+    if (name.startsWith("aria")) continue;
+    // `data-*` 同理。⚠️ 只能判原始写法里的 `data-` 前缀 —— camelize 后
+    // `dataSource`（YdList 的真实 prop）也以 `data` 开头，整名放行会漏报真漂移。
+    if (raw.startsWith("data-")) continue;
+    if (EXEMPT.has(`${tag}:${name}`)) continue;
+    checkedBareAttrs++;
+    if (!entry.props.has(name)) {
+      console.error(
+        `❌ [prop-drift] ${rel}: <${tag} ${name}> 但 ${entry.file} 的 Props 里没有 \`${name}\`` +
+          `（合法项：${[...entry.props].sort().join(", ")}）` +
+          ` —— 静态属性不会报错，会静默 fallthrough 到根元素`,
+      );
+      failed = true;
+    }
+  }
+}
+
 console.log(
   `Prop-drift guard: ${componentProps.size} components parsed, ` +
-    `${checkedUsages} bound props checked, ${skipped.length} components skipped (no parsable Props)`,
+    `${checkedUsages} bound props checked, ${checkedBareAttrs} bare attrs checked, ` +
+    `${skipped.length} components skipped (no parsable Props)`,
 );
 if (failed) {
   console.error(`\n❌ 存在 prop 漂移：传入的 prop 组件不认，会静默渲染成空壳。`);

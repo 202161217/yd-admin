@@ -10,8 +10,7 @@
  * - 滚动定位更新
  */
 
-import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
-import { inject } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
 import { routerKey } from "vue-router";
 import { cn, debounce } from "../utils";
 import { onEvent } from "../utils/event-registry";

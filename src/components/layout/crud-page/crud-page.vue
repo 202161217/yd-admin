@@ -139,8 +139,8 @@
             :show-total="paginationShowTotal"
             :show-size-changer="paginationShowSizeChanger"
             :show-quick-jumper="paginationShowQuickJumper"
-            @update:currentPage="(page: number) => handlePageChange(page, internalPageSize)"
-            @size-change="(size: number) => handlePageSizeChange(size)"
+            @page-change="(page: number, pageSize: number) => handlePageChange(page, pageSize)"
+            @size-change="(pageSize: number) => handlePageSizeChange(pageSize)"
           />
         </slot>
       </div>

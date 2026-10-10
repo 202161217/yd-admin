@@ -106,7 +106,8 @@
     "search": "Search {label}",
     "noData": "No Data",
     "noMatch": "No matching data",
-    "clear": "Clear selection"
+    "clear": "Clear selection",
+    "loading": "Loading..."
   },
   "upload": {
     "upload": "Upload File",
@@ -177,7 +178,8 @@
     "filterEndsWith": "Ends with",
     "filterSelectAll": "Select all",
     "filterClear": "Clear",
-    "filterConfirm": "OK"
+    "filterConfirm": "OK",
+    "refresh": "Refresh"
   },
   "pagination": {
     "prev": "Previous",
@@ -342,6 +344,13 @@
   "cascader": {
     "selectedCount": "{count} items selected"
   },
+  "colorPicker": {
+    "ariaLabel": "Color picker",
+    "clear": "Clear"
+  },
+  "inputTag": {
+    "remove": "Remove tag"
+  },
   "empty": {
     "description": "No Data",
     "search": "No results found",
@@ -400,7 +409,9 @@
     "imageAlt": "Image attachment",
     "approvalRequired": "The following actions need your approval before they run",
     "exitSelectMode": "Exit selection",
-    "selectionActions": "Selection actions"
+    "selectionActions": "Selection actions",
+    "inputPlaceholder": "Type a message...",
+    "anonymous": "Anonymous"
   },
   "chatWelcome": {
     "title": "How can I help today?",

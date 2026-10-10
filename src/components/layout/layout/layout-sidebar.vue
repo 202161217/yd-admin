@@ -131,7 +131,7 @@
 <script setup lang="ts">
 import "./layout-sidebar.css";
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { cn } from "../../../utils";
+import { cn, debounce } from "../../../utils";
 import { t } from "../../../locales";
 import { YdIcon } from "../../base/icon";
 import { YdMenu } from "../../navigation/menu";
@@ -141,7 +141,6 @@ import type { ComponentSize } from "../../../types/base";
 import { BREAKPOINT_VALUES } from "./types";
 import { findMenuPath, findMenuItem, searchMenuItems } from "../../../composables/use-menu";
 import { useSidebarResize } from "../../../composables/use-sidebar-resize";
-import { debounce } from "../../../utils";
 
 defineOptions({ name: "YdLayoutSidebar" });
 

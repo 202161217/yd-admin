@@ -22,6 +22,7 @@
  * 渲染侧见到 `expired` 应显示「请重新上传」占位，而不是拿失效 URL 当图片源。
  */
 
+import { createAiChatId, getMessageText } from "./ai-message";
 import type {
   AiChatMessage,
   AiChatMessageContent,
@@ -29,9 +30,9 @@ import type {
   AiFileItem,
   AiFilePart,
   AiImagePart,
+  _Equals,
+  _Expect,
 } from "./ai-message";
-import { createAiChatId, getMessageText } from "./ai-message";
-import type { _Equals, _Expect } from "./ai-message";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * 导出文件格式

@@ -196,21 +196,21 @@ async function main() {
       },
       {
         id: "F-a-javascript-href",
-        desc: "<a href=\"javascript:...\">",
+        desc: '<a href="javascript:...">',
         svg: `${SVG_HEAD}<a href="javascript:window.__pwned=1"><text>x</text></a></svg>`,
         expectAbsent: ["javascript:"],
         expectPresent: [],
       },
       {
         id: "G-use-xlink-javascript",
-        desc: "<use xlink:href=\"javascript:...\">",
+        desc: '<use xlink:href="javascript:...">',
         svg: `${SVG_HEAD}<use xlink:href="javascript:window.__pwned=1"/></svg>`,
         expectAbsent: ["javascript:"],
         expectPresent: [],
       },
       {
         id: "H-image-href-javascript",
-        desc: "SVG <image href=\"javascript:...\">",
+        desc: 'SVG <image href="javascript:...">',
         svg: `${SVG_HEAD}<image href="javascript:window.__pwned=1"/></svg>`,
         expectAbsent: ["javascript:"],
         expectPresent: [],
@@ -247,9 +247,7 @@ async function main() {
 
     const results = [];
     for (const c of cases) {
-      const out = await cdp.eval(
-        `window.__sanitizeMermaidSvg(${JSON.stringify(c.svg)})`,
-      );
+      const out = await cdp.eval(`window.__sanitizeMermaidSvg(${JSON.stringify(c.svg)})`);
       const absentOk = c.expectAbsent.every((s) => !out.includes(s));
       const presentOk = c.expectPresent.every((s) => out.includes(s));
       results.push({ ...c, out, absentOk, presentOk, pass: absentOk && presentOk });
@@ -279,8 +277,14 @@ async function main() {
       if (!r.pass) failed++;
       console.log(`${mark} [${r.id}] ${r.desc}`);
       if (!r.pass) {
-        if (!r.absentOk) console.log(`     期望剥除但仍在：${r.expectAbsent.filter((s) => r.out.includes(s)).join(", ")}`);
-        if (!r.presentOk) console.log(`     期望保留但已丢：${r.expectPresent.filter((s) => !r.out.includes(s)).join(", ")}`);
+        if (!r.absentOk)
+          console.log(
+            `     期望剥除但仍在：${r.expectAbsent.filter((s) => r.out.includes(s)).join(", ")}`,
+          );
+        if (!r.presentOk)
+          console.log(
+            `     期望保留但已丢：${r.expectPresent.filter((s) => !r.out.includes(s)).join(", ")}`,
+          );
         console.log(`     产物：${r.out.slice(0, 240)}`);
       }
     }
@@ -288,7 +292,9 @@ async function main() {
     const execOk = execCheck === 0;
     console.log(`${execOk ? "✅" : "❌"} 无脚本执行`);
 
-    console.log(`\n结论：${failed === 0 && execOk ? "✅ 白名单完整，未发现可利用向量" : `❌ ${failed} 个案例异常`}`);
+    console.log(
+      `\n结论：${failed === 0 && execOk ? "✅ 白名单完整，未发现可利用向量" : `❌ ${failed} 个案例异常`}`,
+    );
     process.exitCode = failed === 0 && execOk ? 0 : 1;
   } finally {
     try {

@@ -30,7 +30,7 @@ function onSend(content) {
 :::demo
 
 <div>
-  <YdButton type="primary" @click="open = true">打开 Copilot</YdButton>
+  <YdButton variant="primary" @click="open = true">打开 Copilot</YdButton>
   <YdButton style="margin-left: 8px" @click="popover = true">打开 popover 变体</YdButton>
 </div>
 

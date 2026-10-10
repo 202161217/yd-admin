@@ -318,7 +318,14 @@
               // Modified cell highlight
               isCellModified(row, col) && e('td--modified'),
               // Inserted row highlight
-              isRowInserted(row) && e('td--inserted'),
+              //
+              // ⚠️ 只拦**渲染**，不动数据：`insertedRows` 同时是 `getInsertedRows()` /
+              //    `getEditRecords()` 的数据源，把标记本身关掉会连带让公开 API 返回空。
+              //    （`showUpdateStatus` 走的是另一条路 —— 它拦在「记录」那一步，两者不对称，
+              //     但那边改行为属于破坏性变更，不在本次范围。）
+              isRowInserted(row) &&
+                props.editConfig?.showInsertStatus !== false &&
+                e('td--inserted'),
             ]"
             :style="{
               ...cellHeightStyle,
@@ -401,15 +408,15 @@
                         }
                       "
                       :type="col.editor === 'number' ? 'number' : 'text'"
-                      :value="editorValue"
+                      :value="getEditorValue(rowIndex, col)"
                       :placeholder="col.editorOptions?.placeholder"
                       :disabled="col.editorOptions?.disabled"
                       class="yd-table__editor-input"
                       @mousedown.stop
                       @click.stop
-                      @input="handleEditorInput($event, row, col)"
-                      @blur="handleEditorBlur(row, col)"
-                      @keydown="handleEditorKeydown($event, row, col)"
+                      @input="handleEditorInput($event, col, rowIndex)"
+                      @blur="handleEditorBlur(col, rowIndex)"
+                      @keydown="handleEditorKeydown($event, col, rowIndex)"
                     />
                     <select
                       v-else-if="col.editor === 'select'"
@@ -418,14 +425,14 @@
                           if (el) editorRef = el as HTMLSelectElement;
                         }
                       "
-                      :value="editorValue"
+                      :value="getEditorValue(rowIndex, col)"
                       :disabled="col.editorOptions?.disabled"
                       class="yd-table__editor-select"
                       @mousedown.stop
                       @click.stop
-                      @change="handleSelectChange($event, row, col)"
-                      @blur="handleEditorBlur(row, col)"
-                      @keydown="handleEditorKeydown($event, row, col)"
+                      @change="handleSelectChange($event, col, rowIndex)"
+                      @blur="handleEditorBlur(col, rowIndex)"
+                      @keydown="handleEditorKeydown($event, col, rowIndex)"
                     >
                       <option
                         v-for="opt in col.editorOptions?.options"
@@ -443,15 +450,15 @@
                         }
                       "
                       type="date"
-                      :value="editorValue"
+                      :value="getEditorValue(rowIndex, col)"
                       :placeholder="col.editorOptions?.placeholder"
                       :disabled="col.editorOptions?.disabled"
                       class="yd-table__editor-input"
                       @mousedown.stop
                       @click.stop
-                      @input="handleEditorInput($event, row, col)"
-                      @blur="handleEditorBlur(row, col)"
-                      @keydown="handleEditorKeydown($event, row, col)"
+                      @input="handleEditorInput($event, col, rowIndex)"
+                      @blur="handleEditorBlur(col, rowIndex)"
+                      @keydown="handleEditorKeydown($event, col, rowIndex)"
                     />
                     <textarea
                       v-else-if="col.editor === 'textarea'"
@@ -460,15 +467,15 @@
                           if (el) editorRef = el as HTMLTextAreaElement;
                         }
                       "
-                      :value="editorValue"
+                      :value="getEditorValue(rowIndex, col)"
                       :placeholder="col.editorOptions?.placeholder"
                       :disabled="col.editorOptions?.disabled"
                       class="yd-table__editor-textarea"
                       @mousedown.stop
                       @click.stop
-                      @input="handleEditorInput($event, row, col)"
-                      @blur="handleEditorBlur(row, col)"
-                      @keydown="handleEditorKeydown($event, row, col)"
+                      @input="handleEditorInput($event, col, rowIndex)"
+                      @blur="handleEditorBlur(col, rowIndex)"
+                      @keydown="handleEditorKeydown($event, col, rowIndex)"
                     />
                   </slot>
                 </template>
@@ -611,8 +618,6 @@ const props = defineProps<{
   focusedCell?: { rowIndex: number; columnKey: string } | null;
   /** Currently editing cell */
   editingCellState?: { rowIndex: number; columnKey: string } | null;
-  /** Keyboard keydown handler */
-  keyboardHandleKeydown?: (event: KeyboardEvent) => void;
   /** Cell editing config */
   editConfig?: EditConfig;
   /** Global edit save handler */
@@ -692,9 +697,87 @@ function isExpandContentVisible(index: number): boolean {
 }
 
 // Inline editor logic
+//
+// ⚠️ 草稿值必须**按单元格**分别保存，不能共用一个 ref：
+// 整行编辑（editConfig.mode === 'row'）时同一行会同时挂载多个编辑器，
+// 共用 ref 会让整行所有格子显示同一个值（且初始值为空串）。
+// 草稿里一律存 **DOM 原样的字符串**，类型还原推迟到提交时（resolveEditorValue），
+// 否则 number 输入框在 "1." 这种中间态会被 Number() 提前抹平。
 const editorRef = ref<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(null);
-const editorValue = ref<string | number>("");
+const editorDrafts = ref<Map<string, string>>(new Map());
+const dirtyKeys = new Set<string>();
 const blurTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+
+function editorKey(rowIndex: number, columnKey: string): string {
+  return `${rowIndex}:${columnKey}`;
+}
+
+function clearBlurTimer() {
+  if (blurTimer.value) {
+    clearTimeout(blurTimer.value);
+    blurTimer.value = null;
+  }
+}
+
+/** 编辑器当前值：优先草稿，否则取行数据的原样字符串（null/undefined → 空串） */
+function getEditorValue(rowIndex: number, col: Column): string {
+  const draft = editorDrafts.value.get(editorKey(rowIndex, col.key));
+  if (draft !== undefined) return draft;
+  const value = props.data[rowIndex]?.[col.key];
+  return value === undefined || value === null ? "" : String(value);
+}
+
+function setEditorValue(rowIndex: number, col: Column, raw: string) {
+  editorDrafts.value.set(editorKey(rowIndex, col.key), raw);
+  dirtyKeys.add(editorKey(rowIndex, col.key));
+}
+
+/**
+ * 提交时把编辑器原始字符串还原成数据值。
+ * - number：空串 → null（`Number("")` 是 0，直接透传会导致数字列永远清不空）；非法数字 → null
+ * - select：DOM 的 `option.value` 永远是字符串，按 editorOptions 反查原始类型
+ *   （否则数值型选项会被静默写成字符串，例如 2 → "2"）
+ */
+function resolveEditorValue(col: Column, raw: string): unknown {
+  if (col.editor === "number") {
+    if (raw.trim() === "") return null;
+    const num = Number(raw);
+    return Number.isNaN(num) ? null : num;
+  }
+  if (col.editor === "select") {
+    const hit = col.editorOptions?.options?.find((o) => String(o.value) === raw);
+    return hit ? hit.value : raw;
+  }
+  return raw;
+}
+
+/** 提交某格草稿；未输入过则按当前值提交（保留旧的「blur 也抛 edit-save/edit-end」行为） */
+function commitEditor(col: Column, rowIndex: number) {
+  const row = props.data[rowIndex];
+  if (!row) return;
+  const k = editorKey(rowIndex, col.key);
+  const dirty = dirtyKeys.has(k);
+  const raw = dirty ? (editorDrafts.value.get(k) ?? "") : String(row[col.key] ?? "");
+  dirtyKeys.delete(k);
+  emit("edit-save", row, col, resolveEditorValue(col, raw));
+}
+
+/**
+ * 把「已输入但尚未提交」的草稿立即落库。
+ * 供外部在清除编辑态之前调用（`editConfig.autoClear`），否则这些输入会被静默丢弃。
+ * 无待提交内容时是 no-op，因此可以无条件调用。
+ */
+function commitPendingEdit() {
+  const state = props.editingCellState;
+  if (!state) return;
+  if (!dirtyKeys.has(editorKey(state.rowIndex, state.columnKey))) return;
+  const col = props.columns.find((c) => c.key === state.columnKey);
+  if (!col) return;
+  clearBlurTimer();
+  commitEditor(col, state.rowIndex);
+}
+
+defineExpose({ commitPendingEdit });
 
 function isCellEditing(rowIndex: number, columnKey: string): boolean {
   if (
@@ -713,69 +796,62 @@ function isCellModified(row: TableRow, col: Column): boolean {
   return props.modifiedCells.has(`${getRowKeyStr(row)}:${col.key}`);
 }
 
-function handleEditorInput(event: Event, row: TableRow, col: Column) {
-  const target = event.target as HTMLInputElement;
-  editorValue.value = col.editor === "number" ? Number(target.value) : target.value;
+function handleEditorInput(event: Event, col: Column, rowIndex: number) {
+  setEditorValue(rowIndex, col, (event.target as HTMLInputElement).value);
 }
 
-function handleEditorBlur(row: TableRow, col: Column) {
-  if (blurTimer.value) {
-    clearTimeout(blurTimer.value);
-    blurTimer.value = null;
-  }
+function handleEditorBlur(col: Column, rowIndex: number) {
+  clearBlurTimer();
   if (col.editor === "select" || col.editor === "number") {
+    // select 的 change、number 的上下箭头点击都晚于 blur，延迟提交避免被 blur 抢先
     blurTimer.value = setTimeout(() => {
       blurTimer.value = null;
-      emit("edit-save", row, col, editorValue.value);
+      commitEditor(col, rowIndex);
     }, 200);
   } else {
-    emit("edit-save", row, col, editorValue.value);
+    commitEditor(col, rowIndex);
   }
 }
 
-function handleSelectChange(event: Event, row: TableRow, col: Column) {
-  const target = event.target as HTMLSelectElement;
-  editorValue.value = target.value;
-  if (blurTimer.value) {
-    clearTimeout(blurTimer.value);
-    blurTimer.value = null;
-  }
-  emit("edit-save", row, col, editorValue.value);
+function handleSelectChange(event: Event, col: Column, rowIndex: number) {
+  setEditorValue(rowIndex, col, (event.target as HTMLSelectElement).value);
+  clearBlurTimer();
+  commitEditor(col, rowIndex);
 }
 
-function handleEditorKeydown(event: KeyboardEvent, row: TableRow, col: Column) {
+function handleEditorKeydown(event: KeyboardEvent, col: Column, rowIndex: number) {
   if (event.key === "Enter") {
     event.preventDefault();
-    emit("edit-save", row, col, editorValue.value);
+    clearBlurTimer();
+    commitEditor(col, rowIndex);
   } else if (event.key === "Escape") {
     event.preventDefault();
+    // Escape = 放弃输入：清掉脏标记，避免随后被当成「待提交草稿」而回写
+    dirtyKeys.delete(editorKey(rowIndex, col.key));
     emit("edit-cancel");
   }
 }
 
-onBeforeUnmount(() => {
-  if (blurTimer.value) {
-    clearTimeout(blurTimer.value);
-    blurTimer.value = null;
-  }
-});
+onBeforeUnmount(clearBlurTimer);
 
 watch(
   () => props.editingCellState,
   (state) => {
-    if (state) {
-      const col = props.columns.find((c) => c.key === state.columnKey);
-      const row = props.data[state.rowIndex];
-      if (col && row) {
-        editorValue.value = row[col.key] as string | number;
-        nextTick(() => {
-          const el = editorRef.value;
-          if (el) {
-            el.focus();
-            if ("select" in el) el.select();
-          }
-        });
-      }
+    if (!state) return;
+    const k = editorKey(state.rowIndex, state.columnKey);
+    // 新编辑会话：丢弃上一轮的草稿与脏标记，初始值回到行数据
+    editorDrafts.value.delete(k);
+    dirtyKeys.delete(k);
+    const col = props.columns.find((c) => c.key === state.columnKey);
+    const row = props.data[state.rowIndex];
+    if (col && row) {
+      nextTick(() => {
+        const el = editorRef.value;
+        if (el) {
+          el.focus();
+          if ("select" in el) el.select();
+        }
+      });
     }
   },
 );

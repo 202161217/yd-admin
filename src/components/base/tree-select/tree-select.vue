@@ -428,12 +428,6 @@ watch(visible, (v) => {
   }
 });
 
-const _visibleNodesCache = {
-  startIndex: -1,
-  count: -1,
-  nodesRef: null as TreeNode[] | null,
-  result: null as TreeNode[] | null,
-};
 const visibleNodes = computed(() => {
   const nodes = searchText.value ? filteredNodes.value : flatNodes.value;
   if (!props.virtualScroll) {
@@ -441,23 +435,11 @@ const visibleNodes = computed(() => {
     const limit = chunkRenderLimit.value;
     return limit > 0 ? nodes.slice(0, limit) : nodes;
   }
-  // Cache virtual slice result when startIndex, count, AND nodes reference are unchanged
+  // Vue 的 computed 已基于 startIndex / visibleCount / nodes 三个响应式依赖做记忆化，
+  // 手动缓存与之等价且会引入 computed 副作用（写入外部对象），故直接返回切片。
   const si = startIndex.value;
   const cnt = visibleCount.value;
-  if (
-    _visibleNodesCache.startIndex === si &&
-    _visibleNodesCache.count === cnt &&
-    _visibleNodesCache.nodesRef === nodes &&
-    _visibleNodesCache.result
-  ) {
-    return _visibleNodesCache.result;
-  }
-  const sliced = nodes.slice(si, si + cnt);
-  _visibleNodesCache.startIndex = si;
-  _visibleNodesCache.count = cnt;
-  _visibleNodesCache.nodesRef = nodes;
-  _visibleNodesCache.result = sliced;
-  return sliced;
+  return nodes.slice(si, si + cnt);
 });
 
 let scrollRafId: number | null = null;

@@ -71,16 +71,22 @@ export interface TableColumn<T = Record<string, unknown>> {
   slot?: string;
 }
 
-/** 表格行 */
-export interface TableRow<T = Record<string, unknown>> extends Record<string, unknown> {
+/**
+ * 表格行。
+ *
+ * ⚠️ 只保留**真的被读写**的内部标记。`__expanded` / `__level` / `__children` 已于 0.4.10
+ * 删除 —— 它们从未被任何代码读取（声明处之外零出现）。树形展开实际用的是
+ * `TreeConfig.childrenField`（默认 `"children"`）递归，展开态/层级由 `useTableTree`
+ * 写成 `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded`（见 `TreeNode`）。
+ *
+ * ⚠️ 0.4.10 同时**去掉类型参数 `T`**：它此前只被 `__children?: TableRow<T>[]` 使用，
+ * 该字段删除后 `T` 已无任何作用 —— 而 `TableRow<MyRow>` 会让人误以为「行字段被约束成
+ * `MyRow`」，实际不产生任何约束（又一处「类型撒谎」）。需要行类型约束请用
+ * `TableColumn<T>` 的 `render(value, row: T, index)`。
+ */
+export interface TableRow extends Record<string, unknown> {
   /** 唯一键 */
   __key?: string | number;
-  /** 展开 */
-  __expanded?: boolean;
-  /** 层级 */
-  __level?: number;
-  /** 子行 */
-  __children?: TableRow<T>[];
   /** 虚拟索引 (内部使用) */
   __virtualIndex?: number;
 }
@@ -115,8 +121,6 @@ export interface PaginationConfig extends PaginationParams {
   showSizeChanger?: boolean;
   /** 页面大小选项 */
   pageSizeOptions?: number[];
-  /** 渲染器 */
-  pageSizeRender?: (total: number, range: [number, number]) => string;
 }
 
 /** Empty 组件类型 */

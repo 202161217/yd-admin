@@ -71,6 +71,11 @@ describe("use-table-validation — uncovered branches", () => {
 /* ======================================================================
    use-table-keyboard — lines 172-173 (Enter during edit)
                         lines 185-195 (ArrowLeft/Down/Up in handleKeydown)
+
+   ⚠️ 0.4.10：`keyboardConfig.enabled` 改为 **opt-in**（`=== true` 才启用）。
+   此前判据是 `!== false`（未配置即视为开），但那条路径从未接线 ——
+   「默认开」只是纸面语义。接线后若仍默认开，会无理由吞掉所有用户的
+   方向键与页面滚动。故本组用例必须显式传 `{ enabled: true }`。
    ====================================================================== */
 describe("use-table-keyboard — uncovered branches", () => {
   const COLS: Column[] = [
@@ -81,6 +86,8 @@ describe("use-table-keyboard — uncovered branches", () => {
     { id: 1, name: "A", age: 10 },
     { id: 2, name: "B", age: 20 },
   ];
+  /** 0.4.10 起键盘导航是 opt-in —— 本组用例统一显式开启 */
+  const ENABLED: KeyboardConfig = { enabled: true };
 
   function setup(
     opts: {
@@ -103,7 +110,7 @@ describe("use-table-keyboard — uncovered branches", () => {
   }
 
   test("Enter during editing completes edit and prevents default", () => {
-    const api = setup();
+    const api = setup({ config: ENABLED });
     api.focusCell(0, "name");
     api.startEdit();
     expect(api.editingCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
@@ -114,7 +121,7 @@ describe("use-table-keyboard — uncovered branches", () => {
   });
 
   test("ArrowLeft in handleKeydown moves focus left", () => {
-    const api = setup();
+    const api = setup({ config: ENABLED });
     api.focusCell(0, "age");
     const e = evt("ArrowLeft");
     api.handleKeydown(e);
@@ -123,7 +130,7 @@ describe("use-table-keyboard — uncovered branches", () => {
   });
 
   test("ArrowDown in handleKeydown moves focus down", () => {
-    const api = setup();
+    const api = setup({ config: ENABLED });
     api.focusCell(0, "name");
     const e = evt("ArrowDown");
     api.handleKeydown(e);
@@ -132,12 +139,21 @@ describe("use-table-keyboard — uncovered branches", () => {
   });
 
   test("ArrowUp in handleKeydown moves focus up", () => {
-    const api = setup();
+    const api = setup({ config: ENABLED });
     api.focusCell(1, "name");
     const e = evt("ArrowUp");
     api.handleKeydown(e);
     expect(e.defaultPrevented).toBe(true);
     expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
+  });
+
+  // 负例正对照：未开启时**任何键都不拦**（否则接线后会吞掉页面滚动）
+  test("未开启键盘导航时方向键不被拦截（opt-in 负例）", () => {
+    const api = setup(); // 无 config
+    api.focusCell(0, "age");
+    const e = evt("ArrowLeft");
+    api.handleKeydown(e);
+    expect(e.defaultPrevented).toBe(false);
   });
 });
 

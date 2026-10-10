@@ -181,7 +181,8 @@ export function useTableDataPipeline(
         strValue =
           typeof cellValue === "object"
             ? JSON.stringify(cellValue)
-            : String(cellValue as string | number | boolean | bigint);
+            : // oxlint-disable-next-line typescript/no-base-to-string -- objects are handled above; oxlint cannot narrow `unknown` through the typeof guard
+              String(cellValue);
       }
       const numValue = cellValue != null ? Number(cellValue) : NaN;
 

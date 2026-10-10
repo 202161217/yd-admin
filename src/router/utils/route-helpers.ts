@@ -20,7 +20,7 @@ export { baseFilterMenuItems as filterMenuItems };
  * so this cast is safe — it only narrows the type, never drops data.
  */
 function toMenuItems(items: AppMenuItem[]): MenuItem[] {
-  return items as MenuItem[];
+  return items;
 }
 
 /**

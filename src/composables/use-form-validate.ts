@@ -61,7 +61,7 @@ export function useFormValidate(
     if (!rulesForField) return null;
 
     const modelObj = isRef(model) ? model.value : model;
-    const value = (modelObj as Record<string, unknown>)[prop];
+    const value = modelObj[prop];
     const descriptor = { [prop]: rulesForField };
     const validator = new Schema(descriptor);
 

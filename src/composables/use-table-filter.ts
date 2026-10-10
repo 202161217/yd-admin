@@ -141,7 +141,7 @@ export function useTableFilter(
   }
 
   function toggleSelectValue(key: string, value: unknown) {
-    const current = (filterStates.value[key]?.selectedValues || []) as (string | number)[];
+    const current = filterStates.value[key]?.selectedValues || [];
     const val = value as string | number;
     const idx = current.indexOf(val);
     const newValues = idx >= 0 ? current.filter((v) => v !== val) : [...current, val];

@@ -282,7 +282,7 @@
       v-if="showMinimap"
       :nodes="nodesRef"
       :result="minimapResult"
-      :config="minimapConfig"
+      :config="minimapConfigValue"
       @mousedown="handleMinimapMouseDown"
       @navigate="handleMinimapNavigate"
       @drag="handleMinimapDrag"
@@ -338,8 +338,7 @@
 
 <script setup lang="ts">
 import "./flow-chart.css";
-import { computed, ref, watch, onMounted, onUnmounted, useSlots, toValue } from "vue";
-import type { Slot } from "vue";
+import { computed, ref, watch, onMounted, onUnmounted, useSlots, toValue, type Slot } from "vue";
 import { onEvent } from "../../../utils/event-registry";
 import { cn, generateId } from "../../../utils";
 import {
@@ -349,8 +348,8 @@ import {
   computeBoundingBox,
   IDENTITY_TRANSFORM,
   clientToWorld,
+  type WorldTransform,
 } from "./utils";
-import type { WorldTransform } from "./utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdContextMenu from "../../feedback/context-menu/context-menu.vue";
 import StencilPanel from "./components/stencil-panel.vue";
@@ -372,6 +371,8 @@ import type {
   FlowData,
   FlowParticleConfig,
   ApprovalAssigneeOptions,
+  StencilGroup,
+  ValidationRule,
 } from "./types";
 import type { ContextMenuItem } from "../../feedback/context-menu/types";
 import { useLayout } from "./use-layout";
@@ -389,7 +390,6 @@ import { useStencil } from "./use-stencil";
 import { useClipboard } from "./use-clipboard";
 import { useForceLayout } from "./use-force-layout";
 import { useCircularLayout } from "./use-circular-layout";
-import type { StencilGroup } from "./types";
 import {
   useVirtualRender,
   type ViewportBounds,
@@ -413,7 +413,6 @@ import FlowNodeTooltip from "./components/flow-node-tooltip.vue";
 import FlowGroup from "./components/flow-group.vue";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useDataValidation } from "./use-data-validation";
-import type { ValidationRule } from "./types";
 
 defineOptions({ name: "YdFlowChart" });
 
@@ -1080,7 +1079,7 @@ const {
   hideMenu,
   handleSelect: contextMenuHandleSelect,
 } = contextMenu;
-const { minimapResult, config: minimapConfig } = minimapInstance;
+const { minimapResult, config: minimapConfigValue } = minimapInstance;
 
 // ---- Canvas sizing ----
 const canvasWidth = computed(() => {

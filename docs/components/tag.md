@@ -98,16 +98,16 @@ const checked3 = ref(false)
 
 仅有边框的标签样式。
 
-<YdTag variant="default" border>默认</YdTag>
-<YdTag variant="primary" border>Primary</YdTag>
-<YdTag variant="success" border>Success</YdTag>
-<YdTag variant="warning" border>Warning</YdTag>
-<YdTag variant="error" border>Error</YdTag>
-<YdTag variant="info" border>Info</YdTag>
+<YdTag variant="default" bordered>默认</YdTag>
+<YdTag variant="primary" bordered>Primary</YdTag>
+<YdTag variant="success" bordered>Success</YdTag>
+<YdTag variant="warning" bordered>Warning</YdTag>
+<YdTag variant="error" bordered>Error</YdTag>
+<YdTag variant="info" bordered>Info</YdTag>
 
 ```vue
-<YdTag variant="primary" border>Primary</YdTag>
-<YdTag variant="success" border>Success</YdTag>
+<YdTag variant="primary" bordered>Primary</YdTag>
+<YdTag variant="success" bordered>Success</YdTag>
 ```
 
 ## 可勾选（Checkable）
@@ -150,7 +150,7 @@ const checked = ref(false);
 | round     | `boolean`                                                               | `false`     | 圆角                |
 | closable  | `boolean`                                                               | `false`     | 可关闭              |
 | dot       | `boolean`                                                               | `false`     | 状态指示器样式      |
-| border    | `boolean`                                                               | `false`     | 描边标签样式        |
+| bordered  | `boolean`                                                               | `false`     | 描边标签样式        |
 | checkable | `boolean`                                                               | `false`     | 可勾选模式          |
 | checked   | `boolean`                                                               | `false`     | 勾选状态（v-model） |
 

@@ -37,6 +37,7 @@ import "./chat-welcome.css";
 import { computed } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { tArray } from "../../../locales/index.js";
 import YdButton from "../button/button.vue";
 import YdIcon from "../icon/icon.vue";
 import type { ChatWelcomeProps } from "./types";
@@ -49,7 +50,9 @@ const props = withDefaults(defineProps<ChatWelcomeProps>(), {
   icon: "sparkles",
   title: "",
   description: "",
-  suggestions: () => [],
+  // ⚠️ `suggestions` **故意不给默认值**：必须能区分「未传」与「传了空数组」——
+  //    未传 → 取语言包缺省建议；传 `[]` → 锁定为「不展示建议」。
+  //    若给 `() => []` 作默认值，这两种情况会坍缩成同一种，契约无法实现。
   suggestionIcon: undefined,
   suggestionDisabled: false,
 });
@@ -61,12 +64,15 @@ const emit = defineEmits<{
 const ns = useNamespace("yd-chat-welcome");
 const { t } = useI18nSafe();
 
-// 建议项缺省取语言包；显式传入（或为空数组锁定为空）时优先使用 props
+// 建议项缺省取语言包；显式传入（含空数组）时完全以 props 为准
 // （空数组表示不展示建议，与缺省语言包区分）
+// ⚠️ `chatWelcome.suggestions` 是**数组型**语言项，不能走 t()（t() 返回 string，
+//    对数组会回落成 key 原文）—— 用 tArray() 直接取原始数组。
+// ⚠️ 判据必须是 `!== undefined` 而不是 `length > 0`：后者无法区分「未传」与「传了 []」，
+//    会让「传 [] 锁定为空」这条契约失效（实测会让既有测试变红）。
 const resolvedSuggestions = computed(() => {
-  if (props.suggestions.length > 0) return props.suggestions;
-  const items = t("chatWelcome.suggestions") as unknown;
-  return Array.isArray(items) ? (items as string[]) : [];
+  if (props.suggestions !== undefined) return props.suggestions;
+  return tArray("chatWelcome.suggestions");
 });
 
 function handleSelect(text: string) {

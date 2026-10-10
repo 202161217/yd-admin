@@ -106,7 +106,8 @@
     "search": "搜索{label}",
     "noData": "暂无数据",
     "noMatch": "无匹配数据",
-    "clear": "清空选择"
+    "clear": "清空选择",
+    "loading": "加载中..."
   },
   "upload": {
     "upload": "上传文件",
@@ -177,7 +178,8 @@
     "filterEndsWith": "结尾是",
     "filterSelectAll": "全选",
     "filterClear": "清除",
-    "filterConfirm": "确定"
+    "filterConfirm": "确定",
+    "refresh": "刷新"
   },
   "pagination": {
     "prev": "上一页",
@@ -342,6 +344,13 @@
   "cascader": {
     "selectedCount": "{count} 项已选择"
   },
+  "colorPicker": {
+    "ariaLabel": "颜色选择器",
+    "clear": "清空"
+  },
+  "inputTag": {
+    "remove": "移除标签"
+  },
   "empty": {
     "description": "暂无数据",
     "search": "没有找到相关结果",
@@ -400,7 +409,9 @@
     "imageAlt": "图片附件",
     "approvalRequired": "以下操作需要你确认后才会执行",
     "exitSelectMode": "退出多选",
-    "selectionActions": "选区操作"
+    "selectionActions": "选区操作",
+    "inputPlaceholder": "输入消息...",
+    "anonymous": "匿名用户"
   },
   "chatWelcome": {
     "title": "今天有什么可以帮你的？",

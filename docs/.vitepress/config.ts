@@ -80,6 +80,8 @@ export default defineConfig({
             { text: "Switch 开关", link: "/components/switch" },
             { text: "Slider 滑块", link: "/components/slider" },
             { text: "InputNumber 数字输入框", link: "/components/input-number" },
+            { text: "InputTag 标签输入框", link: "/components/input-tag" },
+            { text: "Segmented 分段控制器", link: "/components/segmented" },
             { text: "Textarea 文本域", link: "/components/textarea" },
             { text: "Rate 评分", link: "/components/rate" },
             { text: "Cascader 级联选择", link: "/components/cascader" },
@@ -122,6 +124,8 @@ export default defineConfig({
             { text: "ChartHeatmap 热力图", link: "/components/chart-heatmap" },
             { text: "ChartFunnel 漏斗图", link: "/components/chart-funnel" },
             { text: "ChartTree 树图", link: "/components/chart-tree" },
+            { text: "Descriptions 描述列表", link: "/components/descriptions" },
+            { text: "Artifact 产物面板", link: "/components/artifact" },
             { text: "Watermark 水印", link: "/components/watermark" },
           ],
         },
@@ -140,6 +144,7 @@ export default defineConfig({
             { text: "Result 结果", link: "/components/result" },
             { text: "Popover 弹出框", link: "/components/popover" },
             { text: "ContextMenu 右键菜单", link: "/components/context-menu" },
+            { text: "Tour 引导漫游", link: "/components/tour" },
           ],
         },
         {
@@ -168,6 +173,7 @@ export default defineConfig({
             { text: "Dropdown 下拉菜单", link: "/components/dropdown" },
             { text: "Anchor 锚点", link: "/components/anchor" },
             { text: "BackTop 返回顶部", link: "/components/back-top" },
+            { text: "Affix 固钉", link: "/components/affix" },
           ],
         },
         {

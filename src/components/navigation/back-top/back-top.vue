@@ -196,5 +196,12 @@ defineExpose({
   back: scrollToTop,
   /** 滚动回顶部 (语义化别名) */
   scrollToTop,
+  /**
+   * 当前是否可见（滚动超过 `height` 后为 `true`）。
+   *
+   * 0.4.11 起真正 expose —— 此前 `BackTopInstance.visible` 是「类型撒谎」：
+   * 声明里有、运行时取到 `undefined`。⚠️ 实例代理解包 `ref`，读到的是**快照值**。
+   */
+  visible,
 });
 </script>

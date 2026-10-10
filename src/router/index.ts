@@ -15,7 +15,6 @@ export type {
   RouterHistoryMode,
   CreateRouterOptions,
   DynamicRouteOptions,
-  ResolverConfig,
   ResolverResult,
 } from "./types.js";
 

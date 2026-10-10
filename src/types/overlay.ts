@@ -12,8 +12,6 @@ export interface ModalConfig {
   okText?: string;
   /** 取消文字 */
   cancelText?: string;
-  /** 确认加载 */
-  okLoading?: boolean;
   /** 显示取消 */
   showCancel?: boolean;
   /** 密闭关闭 */
@@ -32,8 +30,6 @@ export interface DrawerConfig extends ModalConfig {
   placement?: "top" | "right" | "bottom" | "left";
   /** 尺寸 */
   size?: number | string;
-  /** 嵌套样式 */
-  nested?: boolean;
 }
 
 /** 消息配置 */

@@ -135,8 +135,6 @@ export interface MenuItem {
   roles?: string[];
   /** 是否隐藏（不显示但保留路径） */
   hidden?: boolean;
-  /** 是否展开子菜单 */
-  defaultOpen?: boolean;
   /** 是否新窗口打开 */
   external?: boolean;
   /** 打开方式 */

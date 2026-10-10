@@ -204,7 +204,7 @@ function insertIntoChild(q: QuadNode, node: SimNode): void {
   if (!q.children![idx]) {
     q.children![idx] = buildQuad(childX0, childY0, childX1, childY1, null);
   }
-  insertQuad(q.children![idx]!, node);
+  insertQuad(q.children![idx], node);
 }
 
 function computeForceFromQuad(

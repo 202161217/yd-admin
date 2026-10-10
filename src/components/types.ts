@@ -7,15 +7,15 @@
  * @module components/types
  */
 
-import type { Ref, ComputedRef, ShallowRef } from "vue";
-import type { TabItem } from "../types";
+import type { ComponentSize, TabItem, TableRow } from "../types";
 import type { LayoutTheme } from "./layout/layout/types";
+import type { FlowNode, FlowGroup, FlowData, StencilNode } from "./data-display/flow-chart/types";
 import type {
-  FlowNode,
-  FlowConnection,
-  FlowGroup,
-  FlowData,
-} from "./data-display/flow-chart/types";
+  FilterState,
+  ModifiedRecord,
+  TableEditRecords,
+  ValidationError,
+} from "./data-display/table/types";
 
 // ============================================================================
 // Base Component Instances
@@ -110,7 +110,7 @@ export interface SelectInstance {
   /** Blur the select element */
   blur: () => void;
   /** Get the current model value */
-  getValue: () => unknown;
+  getValue: () => string | number | (string | number)[] | undefined;
   /** Get the current selected label text */
   getLabel: () => string;
   /** Open the dropdown */
@@ -208,8 +208,20 @@ export interface UploadInstance {
 export interface ConversationInstance {
   /** Scroll the conversation to the bottom */
   scrollToBottom: () => void;
+  /**
+   * Scroll to the bottom only when the user is already at the bottom
+   * （即「跟随新内容」，用户上滑查看历史时不打断）
+   */
+  followIfAtBottom: () => void;
   /** Whether the conversation is scrolled to the bottom */
-  isAtBottom: Ref<boolean>;
+  getIsAtBottom: () => boolean;
+  /**
+   * Run a DOM mutation while keeping an anchor element visually in place
+   * @param anchor - Anchor element; `null` means "no correction"
+   * @param mutate - Callback that performs the DOM mutation
+   * @returns The scroll correction applied, in pixels
+   */
+  preserveScroll: (anchor: HTMLElement | null, mutate: () => void) => Promise<number>;
 }
 
 // ============================================================================
@@ -224,6 +236,10 @@ export interface ModalInstance {
   open: () => void;
   /** Close the modal */
   close: () => void;
+  /** Get the current drag offset of the modal panel */
+  getDragOffset: () => { x: number; y: number };
+  /** Whether the modal is currently fullscreen */
+  getFullscreen: () => boolean;
 }
 
 /**
@@ -234,6 +250,8 @@ export interface DrawerInstance {
   open: () => void;
   /** Close the drawer */
   close: () => void;
+  /** Focus the first focusable element inside the drawer panel (a11y) */
+  focusFirst: () => void;
 }
 
 /**
@@ -263,6 +281,10 @@ export interface LoadingBarInstance {
   setPercent: (percent: number) => void;
   /** Set the loading bar to error state */
   error: () => void;
+  /** Get the current size of the loading bar */
+  getSize: () => ComponentSize;
+  /** Get the current color of the loading bar */
+  getColor: () => string;
 }
 
 // ============================================================================
@@ -316,8 +338,8 @@ export interface DropdownInstance {
   open: () => void;
   /** Close the dropdown */
   close: () => void;
-  /** Whether the dropdown is currently open */
-  isOpen: Ref<boolean>;
+  /** Whether the dropdown is currently open（实现暴露的是 `getVisible()`，不是 `Ref`） */
+  getVisible: () => boolean;
 }
 
 /**
@@ -328,8 +350,13 @@ export interface BackTopInstance {
   back: () => void;
   /** Scroll to the top of the page */
   scrollToTop: () => void;
-  /** Whether the back-to-top button is visible */
-  visible: Ref<boolean>;
+  /**
+   * Whether the back-to-top button is currently visible.
+   *
+   * ⚠️ 这是**快照值**，不是响应式引用 —— 组件实例代理解包 `ref`，
+   * 与 `TableInstance.isZoomed` 同一约定。需要持续观察请自行轮询或改用滚动事件。
+   */
+  visible: boolean;
 }
 
 // ============================================================================
@@ -369,6 +396,25 @@ export interface LayoutInstance {
   openSettings: () => void;
   /** Close the settings panel */
   closeSettings: () => void;
+  /**
+   * Enter fullscreen for a specific tab
+   * @param tabKey - Key of the tab to display fullscreen
+   */
+  enterFullscreen: (tabKey: string) => void;
+  /** Exit fullscreen mode */
+  exitFullscreen: () => void;
+  /**
+   * Whether any tab is currently fullscreen.
+   *
+   * ⚠️ 这是**快照值**，不是响应式引用（实例代理解包 `computed`）。
+   */
+  isFullscreen: boolean;
+  /**
+   * Key of the tab currently in fullscreen, or `""` when not fullscreen.
+   *
+   * ⚠️ 这是**快照值**，不是响应式引用（实例代理解包 `ref`）。
+   */
+  fullscreenTabKey: string;
 }
 
 /**
@@ -384,10 +430,10 @@ export interface SplitInstance {
   collapseFirst: () => void;
   /** Collapse the second (right/bottom) panel */
   collapseSecond: () => void;
-  /** Whether the first panel is collapsed */
-  isCollapsedFirst: ComputedRef<boolean>;
-  /** Whether the second panel is collapsed */
-  isCollapsedSecond: ComputedRef<boolean>;
+  /** Whether the first panel is collapsed（实现暴露的是 `getCollapsedFirst()`，不是 `ComputedRef`） */
+  getCollapsedFirst: () => boolean;
+  /** Whether the second panel is collapsed（同上） */
+  getCollapsedSecond: () => boolean;
 }
 
 // ============================================================================
@@ -398,14 +444,6 @@ export interface SplitInstance {
  * YdTree component instance
  */
 export interface TreeInstance {
-  /** Currently selected node keys */
-  selectedKeys: ShallowRef<string[]>;
-  /** Currently checked node keys */
-  checkedKeys: Ref<string[]>;
-  /** Currently expanded node keys */
-  expandedKeys: ShallowRef<string[]>;
-  /** Keys of nodes in indeterminate (half-checked) state */
-  indeterminateKeys: Ref<string[]>;
   /** Expand all tree nodes */
   expandAll: () => void;
   /** Collapse all tree nodes */
@@ -416,11 +454,15 @@ export interface TreeInstance {
   getCheckedKeys: () => string[];
   /** Get all expanded node keys */
   getExpandedKeys: () => string[];
+  /** Get the keys of nodes in indeterminate (half-checked) state */
+  getIndeterminateKeys: () => string[];
   /**
    * Scroll to a specific node
    * @param key - Node key to scroll to
+   * @returns Resolves after the scroll has been applied（内部可能要等一层 `nextTick`
+   *          展开祖先节点，故返回 `Promise`）
    */
-  scrollToNode: (key: string) => void;
+  scrollToNode: (key: string) => Promise<void>;
   /**
    * Set checked keys
    * @param keys - Array of node keys to check
@@ -429,8 +471,13 @@ export interface TreeInstance {
   /**
    * Set selected keys
    * @param keys - Array of node keys to select
+   * @param options - `expandParents` 先展开祖先节点；`scroll` 滚动到首个选中项
+   * @returns Resolves after the optional expand / scroll side effects are applied
    */
-  setSelectedKeys: (keys: string[]) => void;
+  setSelectedKeys: (
+    keys: string[],
+    options?: { expandParents?: boolean; scroll?: boolean },
+  ) => Promise<void>;
   /**
    * Set expanded keys
    * @param keys - Array of node keys to expand
@@ -463,40 +510,49 @@ export interface ListInstance {
  */
 export interface TableInstance {
   // --- Export Methods ---
-  /** Export table data as CSV */
-  exportToCSV: () => void;
-  /** Export table data as Excel */
-  exportToExcel: () => void;
-  /** Export table data as JSON */
-  exportToJSON: () => void;
+  /**
+   * Export table data as CSV
+   * @param customFilename - Overrides the `exportFilename` prop
+   */
+  exportToCSV: (customFilename?: string) => void;
+  /**
+   * Export table data as Excel
+   * @param customFilename - Overrides the `exportFilename` prop
+   */
+  exportToExcel: (customFilename?: string) => void;
+  /**
+   * Export table data as JSON
+   * @param customFilename - Overrides the `exportFilename` prop
+   */
+  exportToJSON: (customFilename?: string) => void;
 
   // --- Filter Methods ---
   /** Clear all active filters */
   clearAllFilters: () => void;
   /** Get the count of currently active filters */
   getActiveFilterCount: () => number;
-  /** Access filter states directly */
-  filterStates: Ref<Map<string, unknown>>;
+  /** Read the current filter states, keyed by column key */
+  getFilterStates: () => Record<string, FilterState>;
 
   // --- Selection Methods ---
   /** Clear all row selections */
   clearSelection: () => void;
   /** Get all currently selected rows */
-  getSelectedRows: () => unknown[];
+  getSelectedRows: () => TableRow[];
   /**
-   * Set selection state for rows
-   * @param rows - Rows to select
+   * Set selection state
+   * @param keys - Row keys (per `rowKey`), **not** row objects
    */
-  setSelection: (rows: unknown[]) => void;
+  setSelection: (keys: (string | number)[]) => void;
 
   // --- Radio Selection Methods ---
   /** Clear radio button selection */
   clearRadio: () => void;
   /**
    * Set the radio button value
-   * @param value - Value to select
+   * @param key - Row key to select, or `null` to clear
    */
-  setRadioValue: (value: unknown) => void;
+  setRadioValue: (key: string | number | null) => void;
 
   // --- Tree/Expand Methods ---
   /** Expand all expandable rows */
@@ -505,36 +561,45 @@ export interface TableInstance {
   collapseAll: () => void;
   /**
    * Toggle expand state of a specific row
-   * @param row - Row to toggle
+   * @param row - Row object to toggle
    */
-  toggleExpandRow: (row: unknown) => void;
+  toggleExpandRow: (row: TableRow) => void;
 
   // --- Validation Methods ---
-  /** Validate all editable cells */
-  validateAll: () => Promise<boolean>;
+  // 注意：这些方法**同步**返回错误数组（空数组 = 通过），不是 `Promise<boolean>`。
+  /** Validate every row and return the collected errors */
+  validateAll: () => ValidationError[];
   /**
    * Validate a specific row
-   * @param row - Row to validate
+   * @param rowIndex - Index into the currently displayed data
+   * @param row - Row object
    */
-  validateRow: (row: unknown) => Promise<boolean>;
+  validateRow: (rowIndex: number, row: TableRow) => ValidationError[];
   /**
    * Validate a specific cell
-   * @param row - Row containing the cell
-   * @param column - Column key
+   * @param rowIndex - Index into the currently displayed data
+   * @param columnKey - Column key
+   * @param value - Value to validate (usually `row[columnKey]`)
+   * @param row - Row object
    */
-  validateCell: (row: unknown, column: string) => Promise<boolean>;
+  validateCell: (
+    rowIndex: number,
+    columnKey: string,
+    value: unknown,
+    row: TableRow,
+  ) => ValidationError[];
   /**
    * Get validation errors for a cell
-   * @param row - Row containing the cell
-   * @param column - Column key
+   * @param rowIndex - Index into the currently displayed data
+   * @param columnKey - Column key
    */
-  getCellErrors: (row: unknown, column: string) => string[];
+  getCellErrors: (rowIndex: number, columnKey: string) => ValidationError[];
   /**
    * Check if a cell has validation errors
-   * @param row - Row containing the cell
-   * @param column - Column key
+   * @param rowIndex - Index into the currently displayed data
+   * @param columnKey - Column key
    */
-  hasCellError: (row: unknown, column: string) => boolean;
+  hasCellError: (rowIndex: number, columnKey: string) => boolean;
   /** Clear all validation errors */
   clearErrors: () => void;
 
@@ -556,87 +621,198 @@ export interface TableInstance {
 
   // --- Import Methods ---
   /**
-   * Pick and import data from a file
-   * @param file - File to import
+   * Open a file picker and parse the chosen file.
+   * Takes **no arguments** (the component opens its own picker).
+   * @returns Parsed rows, or `[]` when the user cancels / parsing yields nothing
    */
-  pickAndImport: (file: File) => Promise<void>;
+  pickAndImport: () => Promise<TableRow[]>;
   /**
    * Import data from a string
-   * @param data - Data string to import
+   * @param content - Raw CSV or JSON text
+   * @param type - Input format
+   * @returns Parsed rows
    */
-  importFromString: (data: string) => void;
+  importFromString: (content: string, type: "csv" | "json") => TableRow[];
 
   // --- Focus/Edit Methods ---
   /**
    * Focus a specific cell
-   * @param row - Row containing the cell
-   * @param column - Column key
+   * @param rowIndex - Index into the currently displayed data
+   * @param columnKey - Column key
    */
-  focusCell: (row: unknown, column: string) => void;
+  focusCell: (rowIndex: number, columnKey: string) => void;
   /**
-   * Start editing a cell
-   * @param row - Row to edit
-   * @param column - Column key
+   * Start editing the currently focused cell.
+   * Requires a prior {@link TableInstance.focusCell} call; no-op otherwise.
    */
-  startEdit: (row: unknown, column: string) => void;
+  startEdit: () => void;
   /** Clear the current cell focus */
   clearFocus: () => void;
 
   // --- Sort Methods ---
   /**
    * Sort by a column
-   * @param column - Column key to sort by
-   * @param direction - Sort direction ('asc' | 'desc')
+   * @param key - Column key to sort by
+   * @param order - Sort direction ('asc' | 'desc')
    */
-  sortBy: (column: string, direction: "asc" | "desc") => void;
+  sortBy: (key: string, order: "asc" | "desc") => void;
   /** Clear all sorting */
   clearSort: () => void;
 
   // --- Scroll Methods ---
   /**
    * Scroll to a specific row
-   * @param row - Row to scroll to
+   * @param keyOrIndex - Row key (per `rowKey`) or row index
    */
-  scrollToRow: (row: unknown) => void;
+  scrollToRow: (keyOrIndex: string | number) => void;
 
   // --- Inline Edit Methods ---
-  /** Get all edit records (changed cells) */
-  getEditRecords: () => Map<string, unknown>;
+  /** Get all edit records (editing cell/row + modified cells + inserted rows) */
+  getEditRecords: () => TableEditRecords;
+  /** Get modified cell details (oldValue / value / row) */
+  getModifiedRecords: () => ModifiedRecord[];
+  /** Get row keys marked as inserted via `markInserted` */
+  getInsertedRows: () => (string | number)[];
   /** Clear all modified cell tracking */
   clearModifiedCells: () => void;
   /**
    * Start editing an entire row
-   * @param row - Row to start editing
+   * @param rowIndex - Index into the currently displayed data (**not** a row object)
    */
-  startRowEdit: (row: unknown) => void;
-  /**
-   * Cancel row editing
-   * @param row - Row to cancel editing for
-   */
-  cancelRowEdit: (row: unknown) => void;
-  /**
-   * Save row edit changes
-   * @param row - Row to save
-   */
-  saveRowEdit: (row: unknown) => Promise<void>;
+  startRowEdit: (rowIndex: number) => void;
+  /** Cancel the current row edit. Takes no arguments. */
+  cancelRowEdit: () => void;
+  /** Commit the current row edit. Takes no arguments. */
+  saveRowEdit: () => void;
   /**
    * Mark a row as inserted (for tracking new rows)
    * @param row - Row to mark
    */
-  markInserted: (row: unknown) => void;
+  markInserted: (row: TableRow) => void;
 
   // --- Data Methods ---
   /**
-   * Load new data into the table
-   * @param data - Array of data items
+   * Re-run the server-side query described by `proxyConfig`.
+   *
+   * Takes **no arguments** and is a no-op when `proxyConfig` is absent —
+   * to load a local array use {@link TableInstance.setData} instead.
+   * @returns Resolves once the query settles (never rejects; failures are logged).
    */
-  loadData: (data: unknown[]) => void;
+  loadData: () => Promise<void>;
+  /**
+   * Get the latest full data (before sort/filter/pagination/tree flatten).
+   * Copy depth follows `dataIsolation`: `"shared"` copies only the top-level row
+   * objects, `"deep"` clones nested values too.
+   */
+  getData: () => TableRow[];
+  /**
+   * Get the currently displayed data (after sort/filter/pagination/tree flatten)
+   */
+  getDisplayData: () => TableRow[];
+  /**
+   * Replace the internal data source (does not mutate the `data` prop).
+   * Emits `update:data` when the parent binds `v-model:data` (or `@update:data`).
+   * @param rows - New rows
+   */
+  setData: (rows: TableRow[]) => void;
 
   // --- Zoom Methods ---
   /** Toggle zoom/fullscreen mode */
   toggleZoom: () => void;
-  /** Whether the table is currently in zoom mode */
-  isZoomed: () => boolean;
+  /**
+   * Whether the table is currently in zoom mode.
+   *
+   * Exposed as a `Ref` on the component, but the public instance proxy
+   * shallow-unwraps it, so read it as a plain boolean.
+   */
+  isZoomed: boolean;
+
+  // --- Grouped Views ---
+  // 与上面扁平方法指向**同一批函数**（`t.selection.clear === t.clearSelection`），
+  // 仅用于按域发现 API。扁平方法全部保留，不做移除或改名。
+  // 分组内只放**方法**（不放大状态），避免出现「同一状态在扁平处是值、在分组处是 Ref」。
+
+  /** 选择域：`clear` / `getRows` / `set` / `clearRadio` / `setRadioValue` */
+  selection: {
+    clear: () => void;
+    getRows: () => TableRow[];
+    set: (keys: (string | number)[]) => void;
+    clearRadio: () => void;
+    setRadioValue: (key: string | number | null) => void;
+  };
+  /** 编辑域：`getRecords` / `getModified` / `getInserted` / `clearModified` / `startRow` / `cancelRow` / `saveRow` / `markInserted` */
+  edit: {
+    getRecords: () => TableEditRecords;
+    getModified: () => ModifiedRecord[];
+    getInserted: () => (string | number)[];
+    clearModified: () => void;
+    startRow: (rowIndex: number) => void;
+    cancelRow: () => void;
+    saveRow: () => void;
+    markInserted: (row: TableRow) => void;
+  };
+  /** 数据域（`rows`）：`get` / `getDisplay` / `set` / `reload`（`reload` 即 `loadData`） */
+  rows: {
+    get: () => TableRow[];
+    getDisplay: () => TableRow[];
+    set: (rows: TableRow[]) => void;
+    reload: () => Promise<void>;
+  };
+  /** 列域（`cols`）：`toggle` / `showAll` / `reset` / `isVisible` */
+  cols: {
+    toggle: (columnKey: string) => void;
+    showAll: () => void;
+    reset: () => void;
+    isVisible: (columnKey: string) => boolean;
+  };
+  /** 排序域：`by` / `clear` */
+  sort: {
+    by: (key: string, order: "asc" | "desc") => void;
+    clear: () => void;
+  };
+  /** 筛选域（`filters`）：`clear` / `activeCount` / `getStates` */
+  filters: {
+    clear: () => void;
+    activeCount: () => number;
+    getStates: () => Record<string, FilterState>;
+  };
+  /** 树形域：`expandAll` / `collapseAll` / `toggle` */
+  tree: {
+    expandAll: () => void;
+    collapseAll: () => void;
+    toggle: (row: TableRow) => void;
+  };
+  /** 验证域：`all` / `row` / `cell` / `getErrors` / `hasError` / `clear` */
+  validation: {
+    all: () => ValidationError[];
+    row: (rowIndex: number, row: TableRow) => ValidationError[];
+    cell: (rowIndex: number, columnKey: string, value: unknown, row: TableRow) => ValidationError[];
+    getErrors: (rowIndex: number, columnKey: string) => ValidationError[];
+    hasError: (rowIndex: number, columnKey: string) => boolean;
+    clear: () => void;
+  };
+  /** 键盘域：`focusCell` / `startEdit` / `clearFocus` */
+  keyboard: {
+    focusCell: (rowIndex: number, columnKey: string) => void;
+    startEdit: () => void;
+    clearFocus: () => void;
+  };
+  /** 导出域：`csv` / `excel` / `json` */
+  export: {
+    csv: (customFilename?: string) => void;
+    excel: (customFilename?: string) => void;
+    json: (customFilename?: string) => void;
+  };
+  /** 导入域：`pick` / `fromString` */
+  import: {
+    pick: () => Promise<TableRow[]>;
+    fromString: (content: string, type: "csv" | "json") => TableRow[];
+  };
+  /** 视口域：`scrollToRow` / `toggleZoom` */
+  view: {
+    scrollToRow: (keyOrIndex: string | number) => void;
+    toggleZoom: () => void;
+  };
 }
 
 /**
@@ -655,33 +831,37 @@ export interface FlowChartInstance {
   fitView: () => void;
 
   // --- Export Methods ---
-  /** Export the flow chart as PNG image */
-  exportPng: () => void;
-  /** Export the flow chart as SVG */
-  exportSvg: () => void;
+  /** Export the flow chart as PNG image（实现返回 `Promise<boolean>`：导出是否成功） */
+  exportPng: () => Promise<boolean>;
+  /** Export the flow chart as SVG（同上，返回 `Promise<boolean>`） */
+  exportSvg: () => Promise<boolean>;
   /** Export the flow chart as JSON */
   exportJSON: () => void;
   /**
-   * Import a flow chart from JSON
-   * @param json - Flow chart JSON data
+   * 弹出文件选择器，从本地 `.json` 文件导入流程图（**无参数**）。
+   *
+   * @remarks
+   * 早期声明为 `(json: string) => void`，但实现 `handleJsonImport` 从未读取该参数 ——
+   * 传入的字符串会被静默忽略，实际行为始终是弹文件对话框。0.4.10 起对齐实现。
+   * 需要「从内存中的 JSON 字符串导入」请直接用 `useJsonSerializer().deserialize()`。
    */
-  importJSON: (json: string) => void;
+  importJSON: () => void;
   /** Serialize the current flow chart state */
   serializeFlow: () => FlowData;
 
   // --- Layout Methods ---
-  /** Apply the current layout algorithm to all nodes */
-  layoutNodes: () => void;
-  /** Apply force-directed layout algorithm */
-  applyForceLayout: () => void;
-  /** Apply circular layout algorithm */
-  applyCircularLayout: () => void;
+  /** Apply the current layout algorithm to all nodes（实现返回定位后的节点数组） */
+  layoutNodes: () => FlowNode[];
+  /** Apply force-directed layout algorithm（实现返回定位后的节点数组） */
+  applyForceLayout: () => FlowNode[];
+  /** Apply circular layout algorithm（同上，返回节点数组） */
+  applyCircularLayout: () => FlowNode[];
 
   // --- Selection Methods ---
-  /** Get all currently selected nodes */
-  getSelectedNodes: () => FlowNode[];
-  /** Get all currently selected connections */
-  getSelectedConnections: () => FlowConnection[];
+  /** Get all currently selected nodes（实现返回的是**节点 id 数组**，不是节点对象） */
+  getSelectedNodes: () => string[];
+  /** Get all currently selected connections（同上，返回 id 数组） */
+  getSelectedConnections: () => string[];
   /** Clear all selections */
   clearSelection: () => void;
   /** Delete all selected elements */
@@ -692,25 +872,28 @@ export interface FlowChartInstance {
   undo: () => void;
   /** Redo the last undone action */
   redo: () => void;
-  /** Whether undo is available */
-  canUndo: () => boolean;
-  /** Whether redo is available */
-  canRedo: () => boolean;
+  /** Whether undo is available（实现暴露的是 `getCanUndo()`） */
+  getCanUndo: () => boolean;
+  /** Whether redo is available（实现暴露的是 `getCanRedo()`） */
+  getCanRedo: () => boolean;
 
   // --- Node Methods ---
   /**
-   * Add a node from the stencil panel
-   * @param stencilNode - Stencil node configuration
+   * 在画布上创建节点（从左侧模板面板拖出）
+   * @param template - 模板节点配置
+   * @param x - 放置位置 X
+   * @param y - 放置位置 Y
+   * @returns 新节点；模板未处于拖拽态时返回 `null`
    */
-  addNodeFromStencil: (stencilNode: unknown) => void;
+  addNodeFromStencil: (template: StencilNode, x: number, y: number) => FlowNode | null;
 
   // --- Clipboard Methods ---
   /** Copy selected elements to clipboard */
   copySelected: () => void;
-  /** Paste from clipboard */
-  pasteClipboard: () => void;
-  /** Whether the clipboard has content */
-  clipboardHasContent: () => boolean;
+  /** Paste from clipboard（返回新粘贴出的节点 id 数组；剪贴板为空时返回空数组） */
+  pasteClipboard: () => string[];
+  /** Whether the clipboard has content（实现暴露的是 `getClipboardHasContent()`） */
+  getClipboardHasContent: () => boolean;
 
   // --- Group Methods ---
   /** Group selected elements */
@@ -721,8 +904,8 @@ export interface FlowChartInstance {
   getGroups: () => FlowGroup[];
 
   // --- Rendering Methods ---
-  /** Whether virtual rendering is enabled */
-  isVirtualRendering: () => boolean;
+  /** Whether virtual rendering is enabled（实现暴露的是 `getIsVirtualRendering()`） */
+  getIsVirtualRendering: () => boolean;
 }
 
 // ============================================================================

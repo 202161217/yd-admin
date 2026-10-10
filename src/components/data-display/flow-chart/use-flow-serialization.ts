@@ -23,7 +23,7 @@ interface FlowSerializationDeps {
 function resolveGroups(groups: FlowSerializationDeps["groups"]): FlowGroup[] {
   return typeof groups === "object" && groups !== null && "value" in groups
     ? (groups as Ref<FlowGroup[]>).value
-    : (groups as FlowGroup[]);
+    : groups;
 }
 
 export function useFlowSerialization(deps: FlowSerializationDeps) {

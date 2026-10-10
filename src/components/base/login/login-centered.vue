@@ -142,7 +142,7 @@
               <YdCaptcha
                 :class="e('captcha-img')"
                 :src="captchaSrc"
-                :code="captchaCode"
+                :code="localCaptchaCode"
                 :mode="captchaMode"
                 :width="captchaWidth"
                 :height="captchaHeight"
@@ -373,7 +373,7 @@ const displaySocials = computed(() => {
 });
 
 const captchaKey = ref(0);
-const captchaCode = ref("");
+const localCaptchaCode = ref("");
 
 const {
   formData,
@@ -392,7 +392,7 @@ const {
 } = useLoginForm({
   showCaptcha: props.showCaptcha,
   captchaType: props.captchaType,
-  captchaCode,
+  captchaCode: localCaptchaCode,
   captchaKey,
   defaultTab: props.tabs?.[0]?.key || "account",
   onSendCode: (phone) => emit("send-code", phone),
@@ -419,7 +419,7 @@ watch(
 );
 
 function handleCaptchaChange(code: string) {
-  captchaCode.value = code;
+  localCaptchaCode.value = code;
 }
 
 const availableTabs = computed(() => {

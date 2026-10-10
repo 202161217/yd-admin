@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "types": [],
+    "paths": {
+      "yd-admin": ["../src/index.ts"],
+      "yd-admin/*": ["../src/*"]
+    }
+  },
+  "include": [
+    "components/demos/**/*.vue",
+    ".vitepress/**/*.ts",
+    ".vitepress/**/*.vue",
+    "../src/**/*.ts",
+    "../src/**/*.vue"
+  ],
+  "exclude": ["node_modules", "dist", ".vitepress/cache"]
+}

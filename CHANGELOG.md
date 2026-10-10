@@ -5,6 +5,810 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.12] - 2026-10-09
+
+> 本轮主题：**修掉两条「声明了但不生效」的静默缺陷，并把 emits 声明纳入门禁**。
+>
+> 承接同日完成的 emits 全量审计（`docs/analysis/emits-audit-2026-10-09.md`，119 组件 / 536 条声明）。
+> 三个发现，按「已存在的 bug → 整条门禁空转」递进：
+
+### 新增
+
+- **`YdPagination` 增加语义事件 `page-change(page, pageSize)` / `size-change(pageSize, page)`**。
+  与既有 `update:currentPage` / `update:pageSize`（v-model 通道）**在同一次交互中同时触发**。
+  语义通道给业务查询用，v-model 通道给受控绑定用 —— **同一件事请二选一监听，同时监听会导致重复请求**。
+  改每页条数时页码会重置为 `1`，故 `size-change` 携带的 `page` 恒为 `1`。
+
+### 修复
+
+- **`YdCrudPage` 的 `@size-change` 是一条死接线**：`YdPagination` 从未声明该事件，
+  监听器落进 `$attrs`、被当成**原生 DOM 事件**挂到根元素 → **永不触发**。
+  实测后果：改每页条数后 `internalPageSize` 不变、`change` 不触发（选择器视觉上变了、数据没变）。
+  现改用语义事件接线；并让 `useCrudPagePagination.handlePageSizeChange` 补发 `update:pageSize`
+  （该事件在 `YdCrudPage` 上此前**声明了却不可达** —— `internalPageSize` setter 从无人调用，
+  受控 prop 因此不回写、分页器会回弹旧值）。
+- **`vp lint` / `vp check` 完全不读根目录 `oxlintrc.json`** → 整套 lint 规则（含 vue 插件）
+  **从未生效过**。实测：一个含 `any`（本应 error）与 `console.log`（本应 warn）的 `.ts` 文件报 **0 问题**；
+  把同样的规则写进 `vite.config.ts` 的 `lint` 字段后立即生效。
+  配置已迁入 `vite.config.ts`，`oxlintrc.json` 删除。
+
+- **收口 5 个「文档已承诺、但全库从未发射」的死事件**（emits 审计的延续；基线 9 → 4）：
+  - `YdTable` 4 个事件在**自然完成点**补发真实 emit，由对应 composable 的**可选回调**驱动，
+    不破坏既有调用方（既有调用用 2~3 参形式，新增的第 3/N 参皆可选）：
+    - `cell-focus` ← `useTableKeyboard` 新增 `onCellFocus`，`focusCell` 落焦时触发；
+    - `cell-validate` ← `useTableValidation` 新增 `onCellValidated`，`validateCell` 完成某格校验时触发；
+    - `import` ← `useTableImport` 新增 `onImported`，`importFromString` 解析完成时触发；
+    - `proxy-data-load` ← `useTableProxy` 新增 `onLoaded`，`loadData` 落库（setData/setTotal）时触发。
+  - `chat-page.update-conversation` **从 API 与文档下线**：该组件是受控透传（不持有会话数据），
+    无自然发射点、零消费方、零 demo。按「不造假事件」原则，不补发假事件，改为删 `Emits` 声明
+    + 删 `docs/components/chat-page.md` 事件表对应行。
+  - 守卫同步（两条 emit 守卫经 `pnpm guard` 串联）：`audit-emits.mjs --check`（声明 → 发射，
+    查死事件）+ `check-event-listeners.js --check`（监听 → 声明，专抓 `@size-change` 这类落到
+    `$attrs` 的死监听）**全绿**：164 组件 / 500 非原生监听 / 0 漂移；基线收敛到 4 条**未文档化**的
+    历史遗留（`cascader::clear` / `login::tab-change` / `login-centered::captcha-click` /
+    `schema-form::reset`），用户明确选择暂不处理。
+  - 新增回归测试 `tests/table-dead-events-emit.test.ts`（4 例，经 `wrapper.vm` 真实挂载 `YdTable`
+    并断言 `emitted()`）。全量 `vp test` 由 8190 升至 **8194 passed / 8194**，EXIT 0；
+    `vue-tsc`（src / demo / docs）三项门禁均 EXIT 0。
+
+### 变更
+
+- **lint 生效范围收敛为库源码 `src/**`**（与既有守卫边界一致：`check-naming` 等也只扫
+  `src/components` + `docs/components`）。`tests/**` / `apps/**` / `docs/**` / `scripts/**`
+  暂不纳入 —— 它们在配置生效前积累了 **1427 处 `no-explicit-any`**（占全库 error 的 78%），
+  一次性清理会把「启用 lint」变成全库重构。启用后 `src/**` 余 134 条 warning（0 error），作为可见债务保留。
+- **删掉 7 条 oxlint 1.85 里不存在的 vue 规则**：`no-unused-emit-declarations` /
+  `no-mutating-props` / `no-undef-components` / `no-useless-v-bind` /
+  `require-toggle-inside-transition` / `no-multi-spaces` / `prefer-true-attribute-shorthand`。
+  oxlint 1.85 的 vue 插件共 46 条规则，原配置 9 条里只有 `define-emits-declaration` /
+  `define-props-declaration` 真实存在；**写在生效配置里会让 oxlint 直接
+  `Failed to parse oxlint configuration file` 整体失败**（此前不生效反而掩盖了这一点）。
+  「声明了但从未 emit」这类改由 `scripts/audit-emits.mjs --check` 兜底。
+- 修掉 5 处 `no-explicit-any`：`use-node-interaction.ts` 的 `connectionRenderData: Ref<any[]>` →
+  结构化 `ConnectionRenderItem[]`；`code-block.vue` 的 `shallowRef<any>` →
+  `typeof import("highlight.js").default`；`use-mcp.ts` 的 `rpc(): Promise<any>` → 泛型 `rpc<T>()`。
+
+### 文档
+
+- **`stepper.md` 整页重写**：原文档描述的是一个**不存在的数字步进器**（`v-model` / `min` / `max` /
+  `step` / `disabled`，事件 `update:modelValue`）。真实 `YdStepper` 是**步骤条**
+  （`items` / `current` / `direction` / `clickable` / `readonly`，emit `change` / `click`），
+  原 demo `<YdStepper v-model="stepperValue" />` 只会渲染空步骤条。
+- **`layout-sidebar.md` 属性表整体漂移**：真实 prop 是 `menuItems` / `expandedWidth` /
+  `collapsedWidth` / `activeKey`…，原文档写的 `items` / `width` / `sider-width` / `show-title`
+  大多不存在；demo 的 `:items` 也因此渲染不出菜单 —— 属性表、事件表、demo 一并重写。
+- `login.md` / `login-centered.md`：`@login` → `@submit`（`login` 是死监听，demo 点了没反应），事件表补全。
+- `table.md`：`update:pageSize` → `update:currentPageSize`（与实现一致）。
+- `pagination.md`：补「事件」章节与完整属性表；demo 的 `v-model` 修正为 `v-model:current-page`
+  （组件只有 `update:currentPage`，`v-model` 不成立）。
+
+### 门禁
+
+- 新增 `scripts/audit-emits.mjs --check`（`pnpm guard` / `pnpm guard:emits`）+
+  `scripts/emits-baseline.json`：把「`defineEmits` 声明了但全库零发射」的**死事件**钉成
+  **只能收缩**的基线（当前 9 条）。已证伪：注入一个死事件 → 退出码 1。
+- 新增 `tests/pagination-semantic-events.test.ts`：用**真实** `YdPagination` 挂载 `YdCrudPage`
+  （既有 `crud-page.test.ts` 把 `YdPagination` 整个 stub 掉，**这正是死接线长期无人发现的原因**），
+  并含「改条数只发一次 `change`」的次数断言（证伪实验确认旧接线会发 **2 次**，其中一次带过期 `pageSize`）。
+
+## [0.4.11] - 2026-10-09
+
+> 本轮主题：**把「手写实例类型」这条门禁盲区彻底封掉**。
+>
+> 0.4.10 只给 4 个接口加了编译期契约。验收复查时用一次性探针**实测全部 23 个 `*Instance`**，
+> 结果 **11 个有漂移** —— 而且漂移分两类，**只有一类能用类型系统抓**：
+>
+> - **A 类「声明了，但运行时不存在」**（高危）：消费者按类型写 `ref.value.xxx()` 能编译，
+>   运行时拿到 `undefined`。→ 编译期契约可抓。
+> - **B 类「运行时存在，但类型没声明」**：消费者拿不到类型。→ **类型系统抓不到**
+>   （`keyof InstanceType<typeof Comp>` 混入 `$attrs` / `$props` / `DefaultKeys<…>` /
+>   `keyof ComponentCustomProperties`，无法与「expose 的键」区分）→ 改用文本守卫。
+>
+> 本轮同时暴露并修掉了 0.4.10 契约的两个能力边界（见下「方法论增量」）。
+
+### 破坏性变更（`0.x` 内按 patch 发布）
+
+- **`TreeInstance` 删除 4 个从未生效的数据成员**：`selectedKeys` / `checkedKeys` /
+  `expandedKeys` / `indeterminateKeys`。它们**从未被 `defineExpose` 暴露过** ——
+  声明里有、运行时取到 `undefined`。请改用 `getSelectedKeys()` / `getCheckedKeys()` /
+  `getExpandedKeys()` / `getIndeterminateKeys()`。
+- **`BackTopInstance.visible` 类型由 `Ref<boolean>` 改为 `boolean`**。组件此前**从未 expose** 它；
+  本轮选择**补 expose**（而不是删声明），而实例代理解包 `ref`，故类型是**快照值** `boolean`
+  （与 `TableInstance.isZoomed` 同一约定）。⚠️ 它不是响应式引用。
+- **`ConversationInstance.isAtBottom: Ref<boolean>` 删除** —— 从未 expose，实际是
+  `getIsAtBottom(): boolean`。
+- **`SelectInstance.getValue` 由 `() => unknown` 收紧为
+  `() => string | number | (string | number)[] | undefined`**（与 `props.modelValue` 实际类型一致）。
+
+### 新增
+
+- **`src/types/instance-contracts.ts` 覆盖范围由 4 个扩到全部 23 个 `*Instance`**。
+  新增 19 个契约（`LoginInstance` / `InputInstance` / `SelectInstance` / `TextareaInstance` /
+  `AutoCompleteInstance` / `PinInputInstance` / `DatePickerInstance` / `CalendarInstance` /
+  `UploadInstance` / `ConversationInstance` / `ModalInstance` / `DrawerInstance` /
+  `PopoverInstance` / `LoadingBarInstance` / `TabsInstance` / `BackTopInstance` /
+  `LayoutInstance` / `TreeInstance` / `ListInstance`），加上原有的
+  `TableInstance`（在 `table-instance-contract.ts`）共 23 个。
+- **`scripts/check-instance-expose.js`（新建，已并入 `pnpm guard` → 12 项）**：
+  文本层**双向**键集合比对（声明 ↔ `defineExpose`）。
+  它从两个契约文件里**解析出「接口 ↔ 组件」映射**，因此「新增 `*Instance` 但忘写契约」本身也会报错。
+
+### 修复
+
+**A 类（声明了但运行时不存在）—— 6 处：**
+
+| 接口                   | 假成员                                                                | 处置                           |
+| ---------------------- | --------------------------------------------------------------------- | ------------------------------ |
+| `TreeInstance`         | `selectedKeys` / `checkedKeys` / `expandedKeys` / `indeterminateKeys` | 删除（改用 `get*Keys()`）      |
+| `ConversationInstance` | `isAtBottom`                                                          | 删除（改用 `getIsAtBottom()`） |
+| `BackTopInstance`      | `visible`                                                             | **补 expose**（不是删声明）    |
+
+**B 类（运行时存在但类型没声明）—— 13 处：**
+
+| 接口                   | 补上的成员                                                                 |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `ConversationInstance` | `followIfAtBottom` · `getIsAtBottom` · `preserveScroll`                    |
+| `ModalInstance`        | `getDragOffset` · `getFullscreen`                                          |
+| `DrawerInstance`       | `focusFirst`                                                               |
+| `LoadingBarInstance`   | `getSize` · `getColor`                                                     |
+| `LayoutInstance`       | `enterFullscreen` · `exitFullscreen` · `isFullscreen` · `fullscreenTabKey` |
+| `TreeInstance`         | `getIndeterminateKeys`                                                     |
+
+**签名级漂移 —— 9 处（⚠️ 这一层探针看不到，只有编译器能抓）：**
+
+| 接口               | 声明                                           | 实现实际                                                                 | 处置                                          |
+| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
+| `InputInstance`    | `focus` / `blur` / `select: () => void`        | `() => void \| undefined`（箭头简写 + 可选链的副产物）                   | 改组件为**块体**（公开契约保持 `() => void`） |
+| `TextareaInstance` | `focus` / `blur: () => void`                   | 同上                                                                     | 同上                                          |
+| `SelectInstance`   | `getValue: () => unknown`                      | `() => string \| number \| (string \| number)[] \| undefined`            | 对齐声明                                      |
+| `TreeInstance`     | `scrollToNode: (key: string) => void`          | `(key: string) => Promise<void>`（内部要 `await nextTick`）              | 对齐声明                                      |
+| `TreeInstance`     | `setSelectedKeys: (keys: string[]) => void`    | `(keys, options?) => Promise<void>`（`expandParents` / `scroll`）        | 对齐声明                                      |
+| `ListInstance`     | `scrollTo: (options: ScrollToOptions) => void` | 实现多写了个冗余联合 `\| { top?, left? }`（是 `ScrollToOptions` 的子集） | 简化组件签名（行为中性）                      |
+
+**顺带订正（同批文档/守卫）：**
+
+- `docs/components/back-top.md` / `tree.md` / `loading-bar.md` / `list.md` 的实例方法表与实现对齐。
+- `docs/components/loading-bar.md` 的 `dispose()` 行**原本就错**：它是 composable `useLoadingBar`
+  的返回值，**不是组件实例方法** → 移出实例表并加说明。
+- `agents.md` 的 `pnpm guard` 计数由 `10`（早已过期）更新为 `12`，并补 `check-instance-expose` 的说明。
+
+### 验证
+
+- `npx vue-tsc --noEmit` **EXIT 0 / 0 error**（23 个契约全部零漂移）。
+- 一次性探针复测：**23 个接口 / 23 一致 / 0 漂移**。
+- `pnpm guard` **12/12 全绿**；config-consumers `4234 处字段声明，1806 个字段名，2 个已知无消费者 = 基线，0 个新增`。
+- **新增运行时集成测试 `tests/instance-expose-runtime.test.ts`（11 个用例）**：
+  静态门禁过 ≠ 功能可用 —— 用**父组件模板 ref**（`h(Comp, { ref })` → `child.value`）真实挂载
+  本轮改动的 11 个组件，逐个调用修正后的成员。断言落在「因该行为而改变」的量上
+  （`focus()` 返回 `undefined` 且 `document.activeElement` 真变、`scrollToNode()` 真是 `Promise`、
+  3 条回归防线断言已删的假成员 `in api === false`）。
+  **⚠️ 关键陷阱：`wrapper.vm.xxx` 是假绿** —— VTU 的 `vm` 直接暴露 `<script setup>` 的 setup 状态，
+  即便组件**完全没有** `defineExpose` 也能读到；这正是 `BackTopInstance.visible`
+  「声明很久、`tests/back-top.test.ts` 一直绿、却从未 expose」的根因。
+- **该测试的证伪实验**：删掉 `back-top.vue` 的 `defineExpose` 里的 `visible,` →
+  **恰好只有 back-top 那一条红**（`expected false to be true`），其余 10 条保持绿；
+  同缺陷下 `check-instance-expose.js` 点名 `BackTopInstance.visible` 且 **EXIT=1**。
+  ⇒ 证明 harness 真的读 `defineExpose`（不是假绿），且运行时测试与文本守卫**交叉一致**。还原后 `diff` 为空。
+- 全量回归：`vp check` **1352 文件**格式全对（0 error / 2 warning，余 2 条预存于 `check-prop-drift.js`）；
+  `vp test` **400 文件 / 8182 用例**全绿；`validate:types:docs` EXIT 0。
+- **新守卫的证伪实验 9/9 符合预期**（6 个红例全红 / 3 个负对照保持绿 / 每轮还原后 `diff` 核验）：
+  红例 = 注入假成员、删掉已 expose 的声明、`...标识符` 展开、`...({})` 展开、漏写契约、计算键；
+  负对照 = 接口内多行泛型 `Map<\n string,\n boolean\n>`、多行方法参数、`defineExpose` 加注释与调序。
+
+### 方法论增量
+
+- **「探针只比键集合」是能力边界，不是等价物**：本轮 7 个键集合漂移之外，
+  **另有 5 个接口只有签名漂移**（`Input` / `Select` / `Textarea` / `Tree` / `List`），
+  探针全报 ✅。⇒ 键集合守卫与编译期契约**必须成对存在**，不能互相替代。
+- **编译器的报错不会一次列全漂移键**：`DriftedKeys` 是联合类型，TS2344 只点名其中一个
+  （`InputInstance` 实际 `focus`/`blur`/`select` 三处都漂，只报了 `select`）。
+  ⇒ **不能把「修完这一条就绿了」当成「只剩这一条」**，要按接口逐个打印真实类型核对。
+- **一次性探针必须先拿「已知正确样本」自证**：本轮探针错了两次（先漏简写属性 `scrollToNode,`，
+  再漏单行 `defineExpose`），两次都是**假阳性** —— 差点去改本来正确的代码。
+  靠「4 个已被契约覆盖的接口应报 ✅」这条正对照才发现。**假阳性比漏报更危险。**
+- **静态解析源码结构的守卫，必须对语法变体做穷举**：简写属性 / 单行字面量 / 展开运算符 /
+  嵌套对象 / 注释 / **多行泛型** / **多行参数**。漏任何一种都会产生系统性偏差。
+  本轮证伪时抓到守卫自身一个真缺陷：`...({})` 曾被**静默丢弃**（正则只认 `...标识符`）→
+  注入该缺陷后守卫照样报绿。**修法 = 认不出来的段一律报错，绝不静默跳过。**
+- **接口体要跟踪 `<>` 深度，对象字面量不能**：接口里方法签名会多行换行
+  （`Map<\n string,\n FilterState\n>`、`foo: (\n a: number,\n) => void`），不跟踪 `<>`
+  就会被换行切碎；而对象字面量里有运行时比较运算符（`if (a < b)`），跟踪 `<>` 会让深度永久卡死。
+- **⚠️⚠️ `wrapper.vm.xxx` 是假绿陷阱，验证实例 API 必须用父组件模板 ref**：
+  VTU 的 `vm` 直接暴露 `<script setup>` 的 setup 状态，**即便组件完全没有 `defineExpose` 也能读到**。
+  ⇒ 一条断言「某实例成员可用」的用例，如果走 `wrapper.vm`，在 `defineExpose` 缺失时**照样绿**。
+  唯一可靠路径 = `h(Comp, { ref: child })` 的 `child.value`（`defineExpose` 的公开代理）。
+  **且 harness 本身必须先证伪**：注入「删掉 expose」的缺陷，确认该断言**真的会红** ——
+  否则「11/11 通过」可能只是 11 条假绿。
+
+## [0.4.10] - 2026-10-09
+
+> 本轮主题：**收掉 0.4.9 结尾列的「记录但未修」三项** —— ① `keyboardConfig` 整组不可达；
+> ② `selection-change` / `radio-change` 重复发射；③ 基线里 29 项库内遗留死配置。
+> 三项都按「穷尽核实 → 判定 → 实现或删除 → 补回归测试 → 同步文档与守卫基线」走完，
+> 且**每一项都做了证伪**（注入缺陷 → 确认该红的是否真的红了 → 还原）。
+>
+> 核心判据仍是 0.4.9 提出的四分类：**A 零读取 + 功能不存在（删）· B 零读取 + 功能恒开（接线「关掉」开关）·
+> C 有读取点但输入恒为字面 `undefined`（接线）· D 零读取 + 子系统整体不可达（接线或删）**。
+> 本轮新增**第三类守卫误判**的识别：**透传字段**与**外部协议载荷**（见下）。
+
+### 新增
+
+- **`useTableKeyboard` 暴露 `isEnabled()` / `focusFirstCell()`**，供组件侧接线
+  （前者决定根元素是否可聚焦，后者供「无焦点格时按 Enter 进入」）。
+- **`tests/table-keyboard-wiring.test.ts`（11 例，组件级接线测试）**。**为什么必须有它**：
+  `useTableKeyboard` 的单元测试在 0.4.9 之前就一直存在且全绿 —— 因为缺陷根本不在 composable 里，
+  而在「`handleKeydown` 从未被绑到任何 DOM 事件上」。单元测试测不到「有没有接线」，
+  只有挂载真实组件、断言 `document.activeElement` 与 `tabindex` 才能发现。
+  覆盖：默认不可聚焦（负例**带正对照**）/ `enabled: true` 时 `tabindex="0"` /
+  点击单元格后 `document.activeElement === 根元素` / 未启用时不产生焦点环 /
+  ArrowRight 右移 / ArrowDown 下移 / 无焦点格时方向键**不** `preventDefault` /
+  **Tab 不被拦截** / Escape 退出 / Enter 进入 / `loop: true` 首列左绕末行末列。
+- **`src/types/instance-contracts.ts`（新建）**：编译期契约，钉死 `DropdownInstance` /
+  `SplitInstance` / `FlowChartInstance` 三个手写公开类型与组件实际 `defineExpose` 形状**逐成员一致**
+  （键存在 + 类型等价 + **参数个数一致**）。复用 `table-instance-contract.ts` 的 `Equals` 惯用法。
+  该文件不导出任何被消费的东西，唯一产物是 `vue-tsc` 的报错。
+- `src/types/table-instance-contract.ts` 的 `Equals` / `DriftedKeys` / `AssertNoDrift` 由 `type` 改 `export type`（供新契约复用）。
+
+### 修复
+
+#### 1. `keyboardConfig` 整组接线（0.4.9 的「未修但已标注」）
+
+0.4.9 核实到 `handleKeydown` 被当 prop 传给 `YdTableBody` 却**从未绑定到任何 DOM 事件**。
+本轮接线，并在过程中定清了 0.4.9 留下的四个待定问题：
+
+- **焦点如何进入**：单元格是普通 `<div>`，点击**不设焦点** → keydown 事件目标是 `body`，
+  冒泡不到根元素。⇒ 绑定改到 `table.vue` 的**根元素**（不是 body 内部），
+  并在 `handleCellClickWithFocus` 里 `focus()` 根元素。**焦点进入是接线的必要条件**。
+- **`enabled` 默认值改为 opt-in（`=== true`）**：原判 `!== false`（默认开），但那条路径
+  从未接线 → 「默认开」只是纸面语义。若保持默认开，接线后所有用户的方向键 / 滚动都会被拦。
+- **刻意不处理 `Tab`**：吞掉 Tab 会让表格变成**键盘陷阱**（WCAG 2.1.2），用户无法再用 Tab 离开。
+  标准 grid 语义是「Tab 进出、方向键在内部移动」。⇒ 删掉整个 `case "Tab"`。
+- **子控件放行**：容器 `@keydown` 会收到内联编辑器 / 表头按钮冒泡上来的事件 →
+  用 `target.closest("input, textarea, select, button, a[href], [contenteditable]")` 在最前面放行。
+- **无焦点格时方向键一律不 `preventDefault`**（只有 Enter 会 `focusFirstCell()`），
+  避免「没进导航态却吞掉页面滚动」。
+
+**同步更新了两个「把缺陷写成期望行为」的既有测试文件**（它们断言的是旧语义）：
+
+- `tests/composables-max.test.ts`（`use-table-keyboard — uncovered branches`）：
+  4 例用 `setup()` **不传 config**，即依赖旧的「未配置 = 默认开」。改为显式
+  `config: { enabled: true }`，并补 1 例**负例正对照**（未开启时方向键不被拦截）。
+- `tests/ts-branch-push-3.test.ts`（`useTableKeyboard branch coverage`）：
+  2 例断言「`Tab` 横向移动焦点 + 跨行环绕」。该行为不仅**从未在组件里可达**
+  （handler 没绑 DOM），而且**接上去就是键盘陷阱**。改为断言**新语义**
+  （`Tab` / `Shift+Tab` 焦点不动、`preventDefault` 不被调用），并把原本由它们覆盖的
+  `moveFocusRight` / `moveFocusLeft` **跨行环绕分支**改用 `ArrowRight` / `ArrowLeft` 保留覆盖。
+
+#### 2. `selection-change` / `radio-change` 重复发射
+
+`use-table-selection.ts` 内部 emit 一次，`use-table-selection-handlers.ts` 的 wrapper **又 emit 一次**
+→ 一次成功勾选收到 **2 条**完全相同的事件；被 `disabled` / `beforeCheck` 拦下的点击
+composable 提前 return（不发），wrapper 却**无条件照发 1 条**（payload 是未变化的集合）。
+
+修法 = **发射点唯一原则**：事件必须在「真的知道状态变了没有」的那一层（`useTableSelection`）发射，
+包装层只做委托。wrapper 删掉 `emit` 参数与 `isAllChecked` / `selectedKeys` / `radioValue`
+三个「不再需要读」的状态入参（函数签名由 2 参变 1 参）。
+`tests/table-config-consumers.test.ts` 从「取最后一次 payload」升级为 `toHaveLength(1)`，
+并新增 describe「YdTable 选择事件发射点唯一」3 例（勾选 1 条 / 全选 1 条 / `beforeCheck` 拦下 **0 条**）。
+
+#### 3. `CheckConfig.showIndeterminate` 接线
+
+`tree-node.ts` 的 `checkbox.indeterminate` 此前恒被写入 → 开关无效。
+接线后 `visibleIndeterminate = showIndeterminate && isIndeterminate`，三处消费点统一改用它
+（`checkboxRef.indeterminate` 赋值 / `watch` 源 / `slots.checkbox` 的 `indeterminate` 入参）。
+⚠️ 只影响**渲染**，不改 `checkedKeys` 的实际状态。
+
+#### 4. 四个实例接口与实现对齐（类型撒谎）
+
+`src/components/types.ts` 里这些接口是**手写**的公开类型，`validate:types` 只保证自身语法合法，
+不会发现它们与实现脱节 —— 按类型写能编译，运行时拿到 `undefined` 或行为完全不同：
+
+| 声明（旧）                                                                       | 实现实际                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `DropdownInstance.isOpen: Ref<boolean>`                                          | `getVisible: () => boolean`                                         |
+| `SplitInstance.isCollapsedFirst/Second: ComputedRef<boolean>`                    | `getCollapsedFirst/Second: () => boolean`                           |
+| `FlowChartInstance.exportPng/exportSvg: () => void`                              | `() => Promise<boolean>`                                            |
+| `FlowChartInstance.layoutNodes/applyForceLayout/applyCircularLayout: () => void` | `() => FlowNode[]`                                                  |
+| `FlowChartInstance.getSelectedNodes/getSelectedConnections: () => FlowNode[]`    | `() => string[]`（实为 **id 数组**）                                |
+| `FlowChartInstance.addNodeFromStencil: (stencilNode: unknown) => void`           | `(template: StencilNode, x: number, y: number) => FlowNode \| null` |
+| `FlowChartInstance.pasteClipboard: () => void`                                   | `() => string[]`                                                    |
+| `FlowChartInstance.importJSON: (json: string) => void`                           | `() => void`（**参数从未被读取**，实际是弹文件选择器）              |
+| `FlowChartInstance.clipboardHasContent`                                          | `getClipboardHasContent`                                            |
+| `FlowChartInstance.canUndo` / `canRedo`                                          | `getCanUndo` / `getCanRedo`                                         |
+| `FlowChartInstance.isVirtualRendering`                                           | `getIsVirtualRendering`                                             |
+
+其中 `importJSON` 最典型：文档与类型都说「传入 JSON 字符串即可导入」，实现却是零参的
+`handleJsonImport`（打开文件对话框）—— 传进去的字符串被**静默丢弃**。
+已对齐实现并在 JSDoc 注明「需要从内存字符串导入请直接用 `useJsonSerializer().deserialize()`」。
+`flow-chart/README.md` 与 `docs/components/flow-chart.md` 的过期返回类型注释（`// string[] | null`）同步修正。
+
+#### 5. `table/README.md` 虚构 composable 入口
+
+文档写 `import { useTableKeyboard } from "yd-admin/composables"` —— 该子路径在
+`package.json` 的 `exports` 里**根本不存在**，`src/composables/index.ts` 也不含任何 `useTable*`。
+⇒ 改为 23 行「职责表」并加 `::: warning 它们不是公开 API :::` 块（按图索骥会直接 import 失败）。
+
+### ⚠️ 破坏性变更（基线 29 → 2）
+
+`config-consumers-baseline.json` 从 **29 项收缩到 2 项**。逐项核实后分四类处置：
+
+**A. 真删除（基线 22 项 + 顺带 1 项非基线）** —— 零读取且功能不存在，按旧写法写会**在 `vue-tsc` 阶段报错**：
+
+| 已删除                                                                                                  | 理由                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TableRow.__expanded` / `__level` / `__children`                                                        | 树形实际用 `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded`（保留 `__key` / `__virtualIndex`）                                                                                                        |
+| `TableRow<T>` 的**类型参数 `T`**（非基线项，顺带）                                                      | 它此前只被 `__children?: TableRow<T>[]` 使用，该字段删除后已无作用；而 `TableRow<MyRow>` 会让人误以为行字段被约束成 `MyRow`，**实际不产生任何约束**。需要行类型请用 `TableColumn<T>` 的 `render(value, row: T, index)` |
+| `PaginationConfig.pageSizeRender`                                                                       | 无渲染点                                                                                                                                                                                                               |
+| `ModalConfig.okLoading` / `DrawerConfig.nested`                                                         | 无读取点                                                                                                                                                                                                               |
+| `MenuItem.defaultOpen`                                                                                  | 无读取点                                                                                                                                                                                                               |
+| `TabsProps.persistHandler`                                                                              | 无读取点                                                                                                                                                                                                               |
+| `RouteMeta.tabAffix`、`CreateRouterOptions.publicPath` / `notFoundPath`、**整个 `ResolverConfig` 接口** | 无读取点（`ResolverConfig` 三个成员全无消费者，连同接口与 `src/router/index.ts` 的导出一并删）                                                                                                                         |
+| `BaseFieldSchema.colProps` / `GroupSchema.defaultCollapsed`                                             | 无读取点                                                                                                                                                                                                               |
+| `FormValidateResult.failedFields`                                                                       | 无读取点                                                                                                                                                                                                               |
+| `DataZoomOptions.maxSpan`                                                                               | 无读取点                                                                                                                                                                                                               |
+| `TreeConfig.parentField` / `hasChildField`、`SelectConfig.highlightCurrentRow`、`DragConfig.onDrag`     | 无读取点                                                                                                                                                                                                               |
+
+**B. 接线（1 项）**：`CheckConfig.showIndeterminate`（见上）。
+
+**C. 改名对齐（4 项，非删除）**：`DropdownInstance.isOpen`、`SplitInstance.isCollapsedFirst` /
+`isCollapsedSecond`、`FlowChartInstance.clipboardHasContent` —— 基线点的是**旧名**，
+实现早已用 `getXxx` 形态，属「声明未跟上改名」。
+
+**D. 有意保留（2 项，**不是**待办）** —— 它们是守卫的**已知结构性盲区**，删掉才是错的：
+
+- `FormRuleExtra.whitespace`：整对象透传给 `async-validator`，**无属性读取 → 实际生效但守卫看不到**。
+- `McpTool.inputSchema`：由 MCP 服务端下发的**外部协议载荷**，删掉会让类型与真实载荷不符。
+
+⇒ `scripts/check-config-consumers.js` 头部新增「第三类已知误判：数据形状字段 / 透传字段」，
+判据 = **「这个字段是『我们承诺的行为』还是『我们搬运的数据』？」**
+两条保留项均补 `@remarks` 说明，避免后人当死配置误删。
+
+### 顺带修复（核实过程中发现）
+
+- `tests/tree-deep.test.ts` 有一例名为 `"highlightCurrentRow highlights active node"` 的测试，
+  标题指向一个**已被删除的配置**（`SelectConfig.highlightCurrentRow`），实际断言的是
+  `defaultSelectedKeys` 产生的 `--selected` 类 —— **用例名撒谎**。已改名并新增
+  `"checkConfig.showIndeterminate 默认开、可关（0.4.10 接线）"`（含 `expect("indeterminate" in el)` 防假绿）。
+
+### 证伪记录（逐条注入缺陷 → 跑 → 记录哪条红 → 还原）
+
+| 注入的缺陷                                                      | 结果                                                                 |
+| --------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 根元素删掉 `:tabindex`                                          | ✅ 红：`enabled: true` 时无可聚焦属性                                |
+| `handleCellClickWithFocus` 不调 `focus()`                       | ✅ 红：`document.activeElement` 不是根元素                           |
+| `isEnabled` 改回 `!== false`（默认开）                          | ✅ 红：未配置时方向键被 `preventDefault`                             |
+| wrapper 恢复 `emit`（原缺陷形态）                               | ✅ 红 3 例：`selection-change` 变 2 条 / `beforeCheck` 拦下仍发 1 条 |
+| `showIndeterminate` 恒 `true`                                   | ✅ 红：`false` 时仍写 `indeterminate`                                |
+| `instance-contracts.ts` 换回旧声明（`isOpen: Ref<boolean>` 等） | ✅ 红：TS2344 逐个报出漂移键名                                       |
+
+还原核验：涉及文件逐一 `grep -c` 均回到预期值；`npx vue-tsc --noEmit` **EXIT=0 / 0 error**。
+
+### 验证
+
+- `pnpm check`（`vp check && pnpm guard`）**完整通过**：格式 `All 1348 files are correctly
+formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-drift.js`，
+  属**预存**，非本轮引入）。
+- `pnpm guard` **11/11 全绿**；config-consumers 输出
+  `4226 处字段声明，1797 个字段名，2 个已知无消费者 = 基线，0 个新增`。
+- `npx vue-tsc --noEmit` 零 error（含新契约文件）；`validate:types:demo` 零 error。
+- `vp test` **399 文件 / 8171 用例全绿**（对比 0.4.9 基线 398/8147：**+1 文件、+24 用例**）。
+- `vp pack --clean` **82 files / 3.59 MB**，磁盘实为 **82**（= 报告数，本次 `--clean` 已清干净）。
+- `validate:exports` ✅ / `validate:size` ✅（82 files / 3504.96 kB raw / 789.63 kB gz，
+  较 0.4.9 的 3500.67/786.88 微增 —— 来自 `components/types.ts` 的实例类型对齐与新契约）。
+
+### 附带：清掉了仓库预存的格式债
+
+`vp check` 报出 **19 个**格式问题文件，**逐个单跑确认全部为真**（判据：同目录
+`check-tokens.js` / `check-naming.js` 同为 CRLF 却未被报 → 不是行尾假阳性）。
+对 19 个**显式路径** `--fix`（**不是**全库 `--fix` —— 那会改写全库行尾），
+逐个 `diff` 审查确认**纯格式**（表格对齐 / 换行 / 引号 / JSON 单行化），
+并逐文件核验 **CRLF 数 == 总行数**（行尾零污染）。
+其中 7 个是本轮改动文件；另外 12 个是 0.4.9 明确「未动」的预存问题 ——
+本轮一并修掉，使 `pnpm check` 的格式步骤转绿（此前长期为红，而它是验证链第一步）。
+
+## [0.4.9] - 2026-10-09
+
+> 本轮主题：**消灭 YdTable 里「声明了但不生效」的配置**，并加一道守卫防复发。
+> 起因是 0.4.8 遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
+> **11 个字段 + 3 个非字段缺陷**，且原清单漏掉了最严重的一类。
+> 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](docs/analysis/table-config-audit-2026-10-09.md)。
+
+### 新增
+
+- **表级 `checkboxConfig` / `radioConfig` 两个 prop**（配合 `checkboxColumn` / `radioColumn`）。
+  此前 `table.vue` 给 `useTableSelection` 传的是**字面 `undefined`**，注释写着
+  「Will be passed via column config」—— 那个 TODO 从未实现。后果是
+  **`disabled`（禁用行选择）/ `beforeCheck`（勾选前拦截）两个文档功能根本不存在**，
+  `RadioConfig.disabled` 同理，且全程零警告。
+  复选框/单选框列由布尔 prop 开关、**不在 `columns` 数组里**，所以配置只能在表级给。
+
+- `scripts/check-config-consumers.js`（已接入 `pnpm guard`，共 11 项）：扫描 `src/**` 所有
+  `interface` 的顶层字段，要求「声明处之外至少 1 个读取点」（**先剥注释** ——
+  否则注释里的谎言本身就成了消费）。库内历史遗留 29 项写入基线
+  `config-consumers-baseline.json`，**只允许收缩**（同 `check-naming` 的做法）。
+  新增 `guard:config` / `guard:config:update` 两个 script。
+
+- `tests/table-config-consumers.test.ts`（9 例）。**为什么必须有行为测试**：新守卫只能抓
+  「零读者」，抓不到「有读者、输入恒 `undefined`」这一类（需要数据流分析）——
+  本轮最严重的缺陷恰属后者。
+
+### 修复
+
+- **`checkboxConfig.showAll` 从不生效**：全选复选框恒渲染，缺的是「关掉」的开关。
+  接线后 `showAll: false` 只关表头全选，**行复选框保留**（不是关掉整列）。
+- **`editConfig.showInsertStatus` 从不生效**：`td--inserted` 恒渲染。接线后可用 `false` 关闭。
+  ⚠️ 只拦**渲染**，`markInserted` 记录的行 key 仍由 `getInsertedRows()` / `getEditRecords()` 返回
+  —— 关高亮不等于抹掉「这是新增行」这个事实。
+- `useTableSelection` 的 `checkboxConfig` / `radioConfig` 改为 `MaybeRefOrGetter`。
+  原本在 setup 里 `const { checkboxConfig } = options` 解构 → 拿到的是**快照**，
+  父组件之后替换 `disabled` / `beforeCheck` 函数永远看不到。组件侧改为传
+  `() => props.checkboxConfig`。
+
+### ⚠️ 破坏性变更（删除从未生效的字段）
+
+以下字段在 `types.ts` 里声明、在文档里被写成可用功能，但**整条链路零读取**。删除后
+按旧写法写会**在 `vue-tsc` 阶段报错**（好过静默失效）：
+
+| 已删除                                         | 替代 / 理由                                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `Column.defaultSortOrder`                      | 表级 `defaultSort: { key, order }`（本就在用，功能完整、有测试）——再实现逐列入口等于制造第二套入口                                   |
+| `Column.checkboxConfig` / `Column.radioConfig` | 改为表级 `checkboxConfig` / `radioConfig`（原声明错位：复选框列不在 `columns` 里）                                                   |
+| `Column._rowSpan`                              | 无替代。注释声称「由组件内部计算」，实测多级表头跨行用的是**局部对象**（`table-header.vue:531/534`），从未写回列定义 —— 注释也是假的 |
+| `EditConfig.editLock`                          | 无替代。「不并发编辑」是现状（单个 `editingCell` ref），不存在可关的开关；唯一有意义的值 `false` 需要另一套多编辑器架构              |
+| `KeyboardConfig.editOnNavigate`                | 无替代。见下                                                                                                                         |
+
+### ⚠️ 未修但已标注：`keyboardConfig` 整组不可达
+
+核实过程中发现：`useTableKeyboard` 的 `handleKeydown` 被 `table.vue` 当作
+`keyboardHandleKeydown` prop 传给 `YdTableBody`，但 **`table-body.vue` 从未把它绑定到任何
+DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没有任何 `@keydown`）。
+⇒ 方向键 / Enter / Tab / Escape 都不触发，`enabled` / `loop` / `enterAction` 在组件内
+**同样观察不到效果**。
+
+第一版实现曾把 `editOnNavigate` 接进 `handleKeydown`，核实后**回退并删除该字段** ——
+给一个不可达的 handler 再挂一条配置，只会制造第二条「读得到但跑不到」的路径。
+
+修它需先定清：焦点如何进入（点击单元格目前**不**设焦点）、根元素是否 `tabindex`、
+单元格 a11y role、`preventDefault` 作用范围（`enabled` 实际默认是**开**，与文档写的
+`false` 相反）。属子系统级改动，已在 `types.ts` 的 `KeyboardConfig` 与文档中留显式警告。
+
+### 文档
+
+- `docs/components/table.md`：修正 `EditConfig` / `KeyboardConfig` / `Column` 三张表；
+  新增表级 `checkboxConfig` / `radioConfig` 两行；`showInsertStatus` 的「仅登记，未参与渲染」
+  已过时（功能一直在渲染，只是关不掉）→ 改为准确描述；顶部加 v0.4.9 迁移警告块。
+- `table/README.md`：**Props 表此前列出 7 个组件里根本不存在的 prop**
+  （`sortConfig` / `filterConfig` / `exportConfig` / `tooltipConfig` / `contextMenuConfig` /
+  `columnResizeConfig` / `fixedConfig`），另有 `field`（真名 `key`）、
+  `editor?: "text" | "number"`、`type?: … | "expand"`、composable 数量 16（实际 23）等错误
+  → 重写为「分组入口 + 指向 `docs/components/table.md`」，不再复制整张表（消除漂移源）。
+
+### 记录但未修（留给独立立项）
+
+- **`selection-change` / `radio-change` 重复发射**：`use-table-selection.ts` 内部发一次，
+  `use-table-selection-handlers.ts` 的 wrapper **又发一次** → 一次成功勾选收到 **2 条**完全相同的事件；
+  被 `beforeCheck` 拦下的点击**仍会发 1 条**（payload 是未变化的集合）。
+  它有自己的契约决策（emit 该归哪一层）与独立测试，本轮不动；
+  新测试**改用可观察状态断言**（`selection.getRow()`），避免把「发 2 条」固化成期望行为。
+
+### 证伪记录（逐条注入缺陷 → 跑 → 记录哪条红 → 还原）
+
+| 注入的缺陷                                          | 结果                                                                        |
+| --------------------------------------------------- | --------------------------------------------------------------------------- |
+| `checkboxConfig` 改回字面 `undefined`（原缺陷形态） | ✅ 红 3 例：`disabled` 行未置灰 / `beforeCheck` 未被调用 / 换 prop 后不生效 |
+| `showAllCheckbox` 改成恒 `true`                     | ✅ 红 1 例：`showAll: false` 仍渲染全选                                     |
+| 去掉 `showInsertStatus !== false` 守卫              | ✅ 红 1 例：`showInsertStatus: false` 仍渲染 `td--inserted`                 |
+| getter 换成裸值（快照，丢响应性）                   | ✅ 红 1 例：挂载后替换 `checkboxConfig` 不生效                              |
+| `headerProps` 不转发 `checkboxConfig`               | ✅ 红 1 例：`showAll: false` 仍渲染全选                                     |
+
+还原核验：四个文件逐一 `grep -c` 均回到 1；重跑本文件 9/9 绿。
+
+### 已知守卫盲区（写进脚本头部，避免误以为「全覆盖」）
+
+1. **常见词字段名**：判据是 `\b<名>\b` 计数，`type` / `order` / `key` / `disabled` /
+   `showAll` 这类名字会被无关命中淹没。实证：`Column.type` **是活的**（4 处读取），
+   本轮一度打算连它一起删，全库 grep 后撤回。
+2. **「有读者、输入恒 `undefined`」**（即本轮 C 类）：静态判定需要数据流分析，做不到，
+   只能靠行为测试兜底。
+
+**结论：守卫过了 ≠ 配置都生效了。**
+
+## [0.4.8] - 2026-10-09
+
+> 本轮主题：**`useTableProxy` 服务端模式的三个 P1 缺陷**（重复请求 / 卸载后仍请求 / 乱序覆盖）。
+> 三条都是运行时行为修正，`proxyConfig` 用户可直接受益；非 proxy 用户不受影响。
+
+### 修复
+
+- **⚠️ 改 `pageSize` 会发出两次参数完全相同的请求**。
+  根因：`use-table-data-pipeline` 的 `handlePageSizeChange` 先写 `localPageSize`
+  再**同步**写 `currentPage = 1`，而 `useTableProxy` 用**两个独立 watcher**分别监听这两者
+  → 同一 tick 各触发一次。修法：合并为 `watch([currentPage, localPageSize], debouncedLoad)`，
+  靠 Vue 的批处理收敛成一次回调。
+
+  实测：`pageSize` 从 10 改到 50，修复前 `请求次数=2`（两次参数完全一致），修复后 `=1`。
+
+  ⚠️ 附带的行为变化：改 `pageSize` 现在也走 `debounce`（此前该分支绕过防抖、立即请求）。
+  设了 `debounce` 的项目会看到这一次请求被延迟到防抖窗口结束 —— 与翻页/排序/筛选一致。
+
+- **⚠️ 组件卸载后防抖计时器仍会到期并发请求**。`useTableProxy` 缺 `onUnmounted` 清理，
+  卸载前 100ms 内改过分页 → 计时器到期仍会打接口。修法：`onUnmounted` 里清掉计时器，
+  并把请求序号 +1 让在途请求的结果失效（不再往已销毁组件的状态里写数据）。
+
+- **⚠️ 乱序返回时慢的旧请求会覆盖新请求的结果**。没有请求序号，用户翻到第 3 页后
+  第 2 页的响应后到 → 界面停在第 2 页的数据上。修法：每次发起 `const seq = ++requestSeq`，
+  `await` 之后 `if (seq !== requestSeq) return` 丢弃整批结果。
+
+  附带修掉一个更隐蔽的：**`finally` 里也必须判 seq**。否则旧请求返回时会关掉
+  **新请求**的 `loading` —— 界面闪一下「加载完成」，而新请求其实还在飞。
+  实测（旧请求先返回）：修复前 `proxyLoading = false`，修复后仍为 `true`，直到新请求落地。
+
+### 内部
+
+- 新增 `tests/use-table-proxy-lifecycle.test.ts`（5 例）。**为什么必须新开一个文件**：
+  原 `tests/use-table-proxy.test.ts` 只断言 `toHaveBeenCalledWith`（**不断言调用次数**），
+  也不测卸载与乱序返回 —— 上面三个缺陷都能在它 12 例全绿的情况下存在。
+  判据：**验证「不该发生的事」必须断言次数 / 序列，而不是「调用过」**。
+- 新用例的每个「不该发生」断言都带**正对照**，否则「没发生」可能只是因为前置条件
+  压根没建立：卸载用例先断言 `vi.getTimerCount() === 1`（证明计时器确实挂上了）；
+  竞态用例先断言 `query` 确实被调用了 2 次（证明真有两个在途请求）。
+
+### 证伪记录（逐条还原 → 跑 → 记录哪条红）
+
+| 还原哪一处                             | 结果                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 拆回两个独立 watcher                   | ✅ 红 2 例，均为 `expected 1 times, but got 2 times`；其余 3 例保持绿                                                                 |
+| 去掉 `onUnmounted` 里的 `clearTimeout` | ✅ 红 1 例，`expected 1 to be +0`（卸载后 `getTimerCount()` 仍为 1）                                                                  |
+| 去掉两处 `seq` 判定 + `finally` 守卫   | ✅ 红 2 例：`expected [ 'NEW', 'OLD' ] to deeply equal [ 'NEW' ]`（覆盖新结果）与 `expected false to be true`（loading 被旧请求关掉） |
+
+## [0.4.7] - 2026-10-09
+
+> 本轮主题：**YdTable 结构优化（阶段 1）+ 修正一处大规模类型契约漂移**。
+> ① 为 table 加独立子路径入口，非 table 用户 gzip 体积 68.47 → 23.96 kB；
+> ② `defineExpose` 追加 12 个分组视图；
+> ③ 发现并修正 `TableInstance` 与实现脱节的 24 处签名，并加编译期守卫防复发。
+
+### ⚠️ 破坏性变更（仅类型层，运行时行为不变）
+
+- **`TableInstance` 修正 24 处与实现不符的签名**。该接口是手写的，此前从未与组件实际
+  `defineExpose` 对齐过 —— 按旧类型写代码能编译，运行时行为完全不同：
+
+  | 旧声明                                                          | 实际                                                                   |
+  | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+  | `validateAll: () => Promise<boolean>`                           | `() => ValidationError[]`（**同步**返回，`await` 得到的是数组）        |
+  | `validateRow(row)` / `validateCell(row, col)`                   | 均以 `rowIndex: number` 开头，返回 `ValidationError[]`                 |
+  | `getCellErrors(row, col) => string[]`                           | `(rowIndex, col) => ValidationError[]`                                 |
+  | `startRowEdit(row)` / `cancelRowEdit(row)` / `saveRowEdit(row)` | `startRowEdit(rowIndex: number)` / 后两者**无参**                      |
+  | `focusCell(row, col)` / `startEdit(row, col)`                   | `focusCell(rowIndex, col)` / `startEdit()`（**无参**，编辑当前聚焦格） |
+  | `pickAndImport(file: File) => Promise<void>`                    | `() => Promise<TableRow[]>`（**无参**，组件自开选择器）                |
+  | `importFromString(data)`                                        | `(content: string, type: "csv" \| "json") => TableRow[]`               |
+  | `isZoomed: () => boolean`                                       | `boolean`（组件暴露 `Ref`，实例代理已解包）                            |
+  | `filterStates: Ref<...>`                                        | `getFilterStates: () => Record<string, FilterState>`                   |
+  | `loadData(data: unknown[]) => void`                             | `() => Promise<void>`（**无参**，走 `proxyConfig` 服务端查询）         |
+  | `setSelection(rows: unknown[])`                                 | `(keys: (string \| number)[])`（**行 key，不是行对象**）               |
+  | `exportToCSV/Excel/JSON: () => void`                            | 均接受可选 `customFilename?: string`                                   |
+  | `getData/getDisplayData/setData` 用 `Record<string, unknown>[]` | 实际是 `TableRow[]`                                                    |
+
+  最危险的是 `isZoomed`：旧类型 `() => boolean`，实际是布尔值 → `t.isZoomed()` 直接抛
+  「isZoomed is not a function」。以及 `startRowEdit(row)`：传对象进去，实现按 `rowIndex`
+  索引，会**静默编辑到错误的那一行**。
+
+### 新增
+
+- **`yd-admin/data-display/table` 子路径入口**。table 是 `data-display` 内体积最大的单体
+  （23 个 `use-table-*` composable），此前未拆包。实测：`dist/data-display-*.js`
+  **319.97 kB → 115.76 kB**，gzip **68.47 → 23.96 kB**（-65%）；table 独立成
+  `table-*.js`（205.01 kB / 45.07 kB gz）。`data-display/index.ts` 仍原样导出 `YdTable`，
+  **现有用法零影响**。
+
+  ```diff
+  - import { YdTable } from "yd-admin/data-display"        // 仍可用
+  + import { YdTable } from "yd-admin/data-display/table"  // 只拉 table
+    import { YdCard }  from "yd-admin/data-display"        // 不再连带 table
+  ```
+
+- **`defineExpose` 追加 12 个分组视图**（纯追加，46 个扁平方法全部保留且未改名）：
+  `selection` / `edit` / `rows` / `cols` / `sort` / `filters` / `tree` / `validation` /
+  `keyboard` / `export` / `import` / `view`。每个成员与对应扁平方法是**同一函数引用**
+  （`t.selection.clear === t.clearSelection`），仅用于按域发现 API。
+
+  ```ts
+  tableRef.value.selection.getRows(); // === getSelectedRows()
+  tableRef.value.edit.getModified(); // === getModifiedRecords()
+  tableRef.value.rows.set(next); // === setData(next)
+  ```
+
+  ⚠️ 分组名**不得与 prop 同名**：数据域叫 `rows`、列域叫 `cols`，因为 `data` / `columns`
+  已被 prop 占用 —— 同名会让实例类型变成 `TableRow[] & {...}` 这种交集，
+  消费者写 `t.data.map()` 能编译、运行时报错。
+
+### 修复
+
+- **`getFilterStates` 与 `filters.getStates` 统一为同一函数引用**（原先两处各写一个
+  箭头函数，`t.getFilterStates !== t.filters.getStates`，「指向同一实现」无从断言）。
+
+### 内部
+
+- 新增编译期契约 `src/types/table-instance-contract.ts`：用严格相等
+  （`(<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)`）逐成员比对
+  `TableInstance` 与 `InstanceType<typeof YdTable>`，**零漂移才算过**。比双向 `extends`
+  更严 —— 后者会放过「参数个数不同但互相可赋值」这类漂移（`loadData` 正是如此）。
+  该文件不导出任何被消费的东西、不被任何模块导入，唯一产物是 `vue-tsc` 的报错；
+  放在 `src/` 下是因为主 `tsconfig.json` 的 `include` 只有 `["src", "docs/.vitepress/theme"]`，
+  `tests/**` 不在其中 —— **「在测试里写断言」根本拦不住类型漂移**。
+- 新增 `tests/table-expose-groups.test.ts`（3 例）：分组存在性 / 成员与扁平方法引用相等 /
+  分组覆盖全部方法（未覆盖者须显式登记）。用引用相等而非「是函数」，
+  因为后者区分不出「指向另一个同签名的函数」。
+
+### 证伪记录
+
+| 实验                                            | 预期         | 结果                                                                                    |
+| ----------------------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `validateAll` 改回 `() => Promise<boolean>`     | 类型检查变红 | ✅ 红，错误信息直接点名 `"validateAll"`                                                 |
+| `loadData` 改回 `(data: unknown[]) => void`     | 类型检查变红 | ✅ 红，点名 `"loadData"`（普通 `extends` 会漏掉这条）                                   |
+| `filters.getStates` 指向 `getActiveFilterCount` | 分组测试变红 | ✅ 红，报 `filters.getStates !== getFilterStates`；覆盖测试保持绿（两条断言测不同性质） |
+| 新增 `zzFakeFlatMethod` 但不进分组              | 覆盖测试变红 | ✅ 红，报 `["zzFakeFlatMethod"]`                                                        |
+| 分组名沿用 `data` / `columns`                   | 类型检查变红 | ✅ 红，实例类型变成 `TableRow[] & {...}`                                                |
+
+## [0.4.6] - 2026-10-08
+
+> 本轮主题：**YdTable 数据回传 API 对齐主流组件库**。把上一轮新增的 `syncData` 开关去掉，
+> 改为 Vue 原生的 `v-model:data` 语义；并补上 `dataIsolation` 解决「嵌套引用共享导致父子
+> 静默不一致」这个真实缺陷。
+
+### ⚠️ 破坏性变更
+
+- **移除 `syncData` prop**。上一轮（0.4.5）引入的布尔开关在主流组件库里没有对应物：
+  antd / Element / PrimeVue 一律是「绑了 `v-model:xxx` 就是双向，不绑就是单向」，
+  不需要额外开关。现在**直接绑 `v-model:data`（或监听 `@update:data`）即可**：
+
+  ```diff
+  - <YdTable v-model:data="rows" :columns="columns" sync-data />
+  + <YdTable v-model:data="rows" :columns="columns" />
+  ```
+
+  内部改为「emit 前检查 `vnode.props["onUpdate:data"]` 是否存在」——未绑定时不触发，
+  也不产生拷贝开销。`update:data` 事件名本身未变。
+
+### 新增
+
+- **`dataIsolation?: 'shared' | 'deep'` prop（默认 `'shared'`）**：控制内部副本的拷贝深度。
+  - `'shared'`：维持浅拷贝（只复制顶层行对象），嵌套对象 / 数组与父组件共享引用，
+    对齐 antd / vxe-table / PrimeVue 的通行契约 —— 父组件须用不可变更新。
+  - `'deep'`：递归深拷贝，两侧完全隔离，就地修改嵌套字段不再互相影响。
+- 新增模块 `components/data-display/table/clone-rows.ts`（`deepCloneRows`）：递归剥掉
+  Vue 响应式代理后复制所有容器；`Date` / `RegExp` / `Map` / `Set` / `ArrayBuffer` /
+  循环引用按 `structuredClone` 语义还原；类实例保留原型；稀疏数组的洞原样保留；
+  遇到函数 / DOM 节点等不可复制值时**保留原引用并标记降级**，而不是让整份数据拷贝失败。
+  （`structuredClone` 不能直接吃 Vue 的响应式 `Proxy`，实测抛 `DataCloneError`。）
+
+### 修复
+
+- **⚠️ 嵌套引用共享导致「数据变了但界面没变」**：内部副本是浅拷贝，父组件对嵌套字段做
+  就地修改（`row.children.push(...)`）会**静默穿透**进组件内部；而内部是 `shallowRef`
+  - 非深度 watch，感知不到变更 → 表格不重渲染，父子状态静默不一致。
+    **对照实验**（同一份树形数据）：改顶层字段 `data[0].name` 不穿透（浅拷贝挡住）；改嵌套
+    `data[0].children.push(...)` 后内部 `getData()` 的 `children.length` 由 1 变 2，但 DOM
+    行数不变。`dataIsolation="deep"` 可彻底消除该缺口；默认 `'shared'` 保留契约行为
+    （对齐主流），并在文档中明确写出。
+- `getData()` 的拷贝深度现在跟随 `dataIsolation`（原先恒为浅拷贝）。
+
+### 测试
+
+- 新增 `tests/table-data-isolation.test.ts`（13 例）：`deepCloneRows` 单元 7 例（嵌套复制 /
+  `Date`·`RegExp`·`Map`·`Set` 原语义 / 循环引用 / `NaN`·`Infinity`·`undefined` / 类实例原型 /
+  函数降级 / 稀疏数组）+ `dataIsolation` 集成 6 例（shared 穿透契约、shared 顶层不穿透、
+  deep 嵌套隔离、deep 的 `getData()` 隔离、deep 的回抛载荷隔离、deep 编辑链路完整）。
+- `tests/table-edit-sync.test.ts`：`syncData` 相关 3 例改为「绑定 `update:data` 即双向」。
+- **证伪记录**：① 把 `deriveRows` 的 deep 分支短路成浅拷贝 → 3 条 deep 隔离用例立刻红
+  （`expected 2 to be 1`），shared 与单元用例不受影响；② 反向短路成永远深拷贝 → shared
+  契约用例红（引用断言失败）。两轮证伪确认断言能区分两种模式。另发现原「deep 编辑写回」
+  用例**两轮证伪都不红**（只断言写回的话浅拷贝下同样成立，属恒真断言）→ 补上「嵌套仍隔离」
+  断言后才具备区分能力。
+
+## [0.4.5] - 2026-10-08
+
+> 本轮主题：**YdTable 单元格编辑的数据回传链路修复 + 双向同步能力**。全部结论均由
+> 真实组件 `mount` 实测得到（不是读代码推断），并逐条做了证伪实验。
+
+### 新增
+
+- **`syncData` prop（默认 `false`）与 `update:data` 事件**：开启后任何内部数据变更
+  （单元格编辑、行拖拽、插入、删除、`setData()`、代理加载）都会回抛最新完整数组的
+  **浅拷贝**，配合 `v-model:data` 即可让绑定变量自动跟随。内部通过「最近一次由 props
+  派生的数组引用」区分外部变更与内部编辑，前者不回抛，因此不会形成
+  `props → 内部 → emit → props` 更新回环（已用测试断言回抛恰好一次）。
+- **数据读取方法**（`defineExpose`）：`getData()`（全量浅拷贝，未排序/筛选/分页/树扁平化）、
+  `getDisplayData()`（当前显示顺序）、`setData(rows)`、`getModifiedRecords()`
+  （含 `oldValue` / `value` / 整行）、`getInsertedRows()`。
+  `getEditRecords()` 扩展为返回 `{ editingCell, editingRow, modified, inserted }`
+  （原 `editingCell` 字段保留，向后兼容）。
+- 新增类型 `ModifiedRecord` / `TableEditRecords`（`yd-admin/data-display` 类型链可用）。
+- 新增导出工具 `pickExplicitKey` / `resolveRowKey`（行唯一标识解析的单一实现）。
+
+### 修复
+
+- **⚠️ 树形表格完全不可用（挂载即抛错）**：`displayData ⇄ treeCtx.flatData` 构成循环依赖，
+  Vue 的 computed 在重入时返回初始 `undefined`，`use-table-tree.ts` 里 `data.value.length`
+  抛 `TypeError: Cannot read properties of undefined (reading 'length')`。
+  修法 = 把 `useTableTree` 的数据源从 `displayData` 换成 pipeline 上游的 `filteredData`。
+  **证伪记录**：回退该行后，新增的树形用例立刻红在
+  `use-table-tree.ts:49`，调用栈清晰显示 `table.vue → data-pipeline → table.vue` 的环。
+- **⚠️ 树形子节点编辑写不进数据**：`displayData` 是扁平化副本，而写回只在**顶层数组**
+  做 `findIndex`，子节点 `idx === -1` 被静默丢弃；且扁平副本携带的
+  `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded` 会一起写进数据、
+  并泄漏到 `edit` 事件载荷。修法 = 按 `rowField` 在嵌套结构里递归定位 + 沿路径重建数组，
+  以**命中的原节点**为基底构造新行。
+- **⚠️ `rowKey` 字段缺失时编辑写错行**：`getRowKeyStr` 无兜底，字段不存在时所有行的
+  key 都是 `undefined`，`findIndex` 恒命中 **0** —— 编辑第 3 行会改写第 1 行。
+  修法 = 行定位改为「显式 key → 对象引用」两级，**绝不用 `undefined` 参与比对**；
+  并把 `table.vue` 的 `getRowKey` 与编辑标记 key 收敛到同一个 `resolveRowKey`，
+  消除两套实现的漂移。开发环境下对缺失 rowKey 给一次性提示。
+- **⚠️ 切换单元格时静默丢弃已输入内容**：`autoClear` 原先传的是**旧值**
+  （`curRow[curCol.key]`），编辑器里的草稿只存在于子组件局部状态，直接关闭编辑态即丢值。
+  修法 = 子组件暴露 `commitPendingEdit()`，切换前先落库；`autoClear` 语义细化为
+  `'commit'`（默认）/ `'discard'` / `false`。
+- **编辑器取值类型不保真**：`select` 的数值型 `option.value` 经 DOM 回写成字符串
+  （实测 `2` → `"2"`）；`number` 清空因 `Number("") === 0` 而永远清不空（实测回传 `0`）。
+  修法 = 草稿一律存 DOM 原样字符串，提交时按列类型还原（`select` 反查原始类型，
+  `number` 空串/非法值 → `null`），同时顺带修掉「输入 `1.` 中间态被提前抹平」。
+- **整行编辑（`editConfig.mode === 'row'`）整行显示空值**：所有格子共用同一个
+  `editorValue` ref。修法 = 草稿按 `行下标:列key` 分别保存。
+
+### 测试
+
+- 新增 `tests/table-edit-sync.test.ts`（16 例）：树形挂载/扁平化、树形子节点写回、
+  无 rowKey 时的写回定位、`autoClear` 三态、Escape 放弃、`select`/`number` 取值保真、
+  整行编辑取值、`syncData` 回抛与回环防护、`getData`/`setData`/`getModifiedRecords`。
+- `tests/use-table-cell-editing.test.ts` 增补 9 例：行标识解析、无 rowKey 写回定位、
+  树形递归写回与 `_tree*` 不泄漏、`modifiedRecords` 明细。
+- **移除 2 处「缺陷纪念碑」**：`tests/branch-push-8.test.ts` 的 treeConfig 用例原先用
+  `try { mount } catch { /* circular dependency may throw *\/ }` 把挂载失败吞掉，
+  断言永不执行、用例恒绿。现改为真实断言（3 行 / 2 行）。
+
+## [0.4.4] - 2026-09-29
+
+> 本轮主题：**组件库全量质量审计（门禁拦不到的静默缺陷）**。审计覆盖了每个组件
+> 定义是否规范、有无 bug、文档是否齐全，重点挖出「所有门禁全绿但运行时出错」的
+> 第二类静默缺陷，并把整类问题封进门禁。详见 `docs/analysis/component-audit-2026-09-29.md`。
+
+### 新增
+
+- **`pnpm validate:types:docs`** = `vue-tsc -p docs/tsconfig.demos.json --noEmit`（第 8 道验证门禁）。
+  补齐「docs 侧 demo 片段不在类型检查内」这个缺口 —— `apps/demo` 刚补门禁时暴露的
+  48 个错误里，docs 侧还留着一批。配套新建 `docs/tsconfig.demos.json`
+  （`extends ../tsconfig.json`，`include` 含 `components/demos/**/*.vue` + `.vitepress/**` + `../src/**`）。
+  已并入验证链（`AGENTS.md`）。
+- **`pnpm guard:docs-sidebar`** = `scripts/check-docs-sidebar.js`（第 10 项守卫，已并入 `pnpm guard`）。
+  双向核对：① `docs/components/*.md` 必须登记进侧边栏（孤儿页）；② 已登记的
+  `/components/*` link 必须有对应文件（死链）。实测 129/129/0/0，已双向证伪。
+  同步在 `docs/.vitepress/config.ts` 补 6 个漏登记的侧边栏 link
+  （affix / artifact / descriptions / input-tag / segmented / tour）。
+
+### 修复
+
+- **重写 `scripts/check-prop-drift.js` 的裸属性扫描器**（第 ② 通道）。
+  初版约 90 条误报（只在 `bind` 时归一化、属性值被当属性名）。改为手写扫描器
+  `parseAttrs` + `consumeValue`（取紧跟的引号字符 + `indexOf` 同字符成对吃掉），
+  `@`/`#` 整段跳过，`type` 在 `BUILTIN_PROPS` 前单独判（仅原生枚举值透传），
+  `aria-*` 前缀放行、`data-*` 仅判原始 `data-` 前缀。误报降至 8 条真问题，已证伪。
+- **修复真实的 prop 名/值错误**（门禁拦不到的静默缺陷）：
+  - `chat-page.vue`：`type="danger"` → `variant="error"`（危险态叫 `error`，非 `danger`）；
+    `text` → `variant="text"`。
+  - `result.md` 示例与属性表：`type` → `status`、`description` → `sub-title`。
+  - `apps/demo/src/App.vue`：`type="primary"` → `variant="primary"`；
+    `<YdColorPicker alpha>` → `show-alpha`；`description=` → `sub-title=`；
+    `grid-style="auto/classic"` → `layout="auto/classic"`。
+  - `docs/components/tag.md`：8 处 `<YdTag ... border>` → `bordered>`。
+  - `CrudPage{Basic,Actions,Filters,CheckboxFilters}.vue`：16 列 `{field,label}` →
+    `{key,title}`；`CrudPageAction.type` → `variant`；补 `columns`/`filters`/`actions` 类型标注。
+  - `docs/components/form-item.md`：删除组件根本不存在的 `error` 属性 + 改写示例。
+- **i18n**：`chat-welcome` 的 `resolvedSuggestions` 改用 `tArray("chatWelcome.suggestions")`
+  （数组型语言项，`t()` 会回落成 key 原文），并去掉 `suggestions: () => []` 默认值
+  （保留「未传 vs 空数组」契约，判据改 `props.suggestions !== undefined`）。
+- **新增 `YdPinInput` 的 `autoFocus` prop**（默认 `false`）+ `onMounted` 聚焦第 1 格，
+  配套 3 条测试（含 `attachTo: document.body`），两轮证伪。
+
 ## [0.4.3] - 2026-09-29
 
 > 本轮主题：**给 `apps/demo` 补上类型检查门禁**。此前 `apps/demo/**` 不在任何

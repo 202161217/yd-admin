@@ -146,10 +146,10 @@ export function deepClone<T>(obj: T): T {
     if (value instanceof Date) return new Date(value.getTime());
     if (value instanceof RegExp) return new RegExp(value.source, value.flags);
 
-    if (seen.has(value as object)) {
+    if (seen.has(value)) {
       throw new Error("[deepClone] Circular reference detected");
     }
-    seen.add(value as object);
+    seen.add(value);
 
     if (value instanceof Array) {
       const arr = value.map((item) => clone(item));
@@ -170,10 +170,10 @@ export function deepClone<T>(obj: T): T {
     }
 
     const cloned: Record<string | symbol, unknown> = {};
-    for (const key of Reflect.ownKeys(value as object)) {
+    for (const key of Reflect.ownKeys(value)) {
       cloned[key] = clone((value as Record<string | symbol, unknown>)[key]);
     }
-    seen.delete(value as object);
+    seen.delete(value);
     return cloned;
   }
 

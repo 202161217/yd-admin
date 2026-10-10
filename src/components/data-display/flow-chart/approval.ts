@@ -371,7 +371,7 @@ export function createApprovalFlowRules(): ValidationRule[] {
       message: t("approvalFlow.ruleApproverConfig"),
       validate: (node) =>
         Array.isArray(node.approval?.approver?.assignees) &&
-        node.approval!.approver!.assignees.length > 0,
+        node.approval.approver.assignees.length > 0,
     },
     {
       id: "approval-cc-config",
@@ -381,7 +381,7 @@ export function createApprovalFlowRules(): ValidationRule[] {
       severity: "warning",
       nodeTypes: ["cc"],
       message: t("approvalFlow.ruleCcConfig"),
-      validate: (node) => Array.isArray(node.approval?.cc) && node.approval!.cc!.length > 0,
+      validate: (node) => Array.isArray(node.approval?.cc) && node.approval.cc.length > 0,
     },
     {
       id: "approval-condition-required",

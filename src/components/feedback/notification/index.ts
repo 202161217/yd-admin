@@ -102,7 +102,7 @@ function createNotification(type: string, options: string | NotificationOptions)
     variant: opts.variant ?? type,
     props: {
       title: opts.title,
-      message: message as string,
+      message: message,
       duration: opts.duration ?? globalConfig.duration ?? 4500,
       closable: opts.closable ?? true,
       offset,

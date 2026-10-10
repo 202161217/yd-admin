@@ -224,7 +224,7 @@ export function filterFields(schema: FormSchema[], values: Record<string, unknow
   for (const item of schema) {
     if (isGroupSchema(item)) {
       const filteredChildren = filterFields(item.children, values);
-      result.push({ ...item, children: filteredChildren as GroupSchema["children"] });
+      result.push({ ...item, children: filteredChildren });
       continue;
     }
 
@@ -240,7 +240,7 @@ export function filterFields(schema: FormSchema[], values: Record<string, unknow
     }
 
     // FieldSchema (没有type属性)
-    const field = item as FieldSchema;
+    const field = item;
 
     if (field.if !== undefined) {
       if (field.dependencies?.length) {
@@ -278,7 +278,7 @@ function buildInitialValues(
       }
       if (isSlotSchema(item)) continue;
 
-      const field = item as FieldSchema;
+      const field = item;
       if (field.name && field.defaultValue !== undefined && !(field.name in values)) {
         values[field.name] = field.defaultValue;
       }
@@ -425,7 +425,7 @@ export function useFormSchema(
             continue;
           }
           if (isSlotSchema(item)) continue;
-          await validateField(item as FieldSchema);
+          await validateField(item);
         }
       }
 
@@ -442,7 +442,7 @@ export function useFormSchema(
     submit: async () => {
       const { valid, errors } = await actions.validate();
       if (!valid) {
-        return { valid: false, errors } as unknown as Record<string, unknown>;
+        return { valid: false, errors };
       }
       return actions.getValues();
     },

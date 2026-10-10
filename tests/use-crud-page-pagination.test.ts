@@ -32,10 +32,11 @@ describe("useCrudPagePagination", () => {
     expect(events).toEqual([["change", { page: 5, pageSize: 10 }]]);
   });
 
-  test("handlePageSizeChange resets to page 1", () => {
+  test("handlePageSizeChange syncs pageSize then resets to page 1", () => {
     const { handlePageSizeChange, events } = setup({ page: 3, pageSize: 10 });
     handlePageSizeChange(25);
     expect(events).toEqual([
+      ["update:pageSize", 25],
       ["change", { page: 1, pageSize: 25 }],
       ["update:page", 1],
     ]);

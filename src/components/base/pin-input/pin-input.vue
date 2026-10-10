@@ -32,7 +32,7 @@
 
 <script setup lang="ts">
 import "./pin-input.css";
-import { ref, watchEffect, computed, inject } from "vue";
+import { ref, watchEffect, computed, inject, onMounted } from "vue";
 import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
@@ -50,6 +50,8 @@ interface Props {
   error?: boolean;
   errorMessage?: string;
   mask?: boolean;
+  /** 挂载后自动聚焦第一个输入格（验证码 / OTP 场景的标准行为） */
+  autoFocus?: boolean;
   size?: ComponentSize;
 }
 
@@ -60,6 +62,7 @@ const props = withDefaults(defineProps<Props>(), {
   error: false,
   errorMessage: "",
   mask: false,
+  autoFocus: false,
   size: undefined,
 });
 
@@ -77,6 +80,17 @@ const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? co
 const pins = ref<string[]>([]);
 const focusedIndex = ref(-1);
 const inputRefs = ref<HTMLInputElement[]>([]);
+
+// ⚠️ `autoFocus` 是**文档已承诺但此前从未实现**的 prop（`docs/components/pin-input.md`
+// 的示例与属性表都写了它，组件 Props 里却没有 → 静态属性静默 fallthrough 到根 div）。
+// 聚焦必须在 `onMounted` 里做：挂载前 `inputRefs` 还没有元素。
+// ⚠️ 只聚焦第一个格子（`inputRefs.value[0]`）—— 「自动聚焦」的语义是让用户马上能输入，
+//    聚焦到「第一个空格」会跳过已填内容，反而打断回填场景。
+onMounted(() => {
+  if (props.autoFocus && !props.disabled) {
+    inputRefs.value[0]?.focus();
+  }
+});
 
 // Reactively initialize pins array when length/modelValue changes
 watchEffect(() => {

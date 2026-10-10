@@ -3,8 +3,7 @@
  * 处理角色/权限相关的路由守卫
  */
 
-import type { AsyncRouteGuard } from "../types";
-import type { UserPermissions } from "../types";
+import type { AsyncRouteGuard, UserPermissions } from "../types";
 import { logger } from "../../utils/logger.js";
 
 /**

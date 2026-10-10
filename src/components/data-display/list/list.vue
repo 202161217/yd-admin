@@ -117,7 +117,7 @@
 
 <script setup lang="ts">
 import "./list.css";
-import { computed, ref, onUnmounted } from "vue";
+import { computed, ref, watch, onUnmounted } from "vue";
 import { cn } from "../../../utils";
 import { t } from "../../../locales";
 import YdEmpty from "../empty/empty.vue";
@@ -253,14 +253,16 @@ let rafId: number | null = null;
 
 const totalHeight = computed(() => {
   const current = props.dataSource.length * props.rowHeight;
-  if (current > 0) {
-    lastNonZeroHeight.value = current;
-    return current;
-  }
+  if (current > 0) return current;
   // Fallback to last non-zero height to prevent layout collapse
   // when data is temporarily empty (e.g. during filter/reset)
   if (lastNonZeroHeight.value > 0) return lastNonZeroHeight.value;
   return 0;
+});
+// 记忆最近一次非零高度，供数据临时清空时回退（避免布局塌缩）。
+// 放在 watch 内而非 computed 中，保持 computed 为纯函数。
+watch(totalHeight, (h) => {
+  if (h > 0) lastNonZeroHeight.value = h;
 });
 
 const startIndex = computed(() => {
@@ -398,9 +400,9 @@ function getSkeletonWidth(rowIndex: number, lineIndex: number): string {
 
 /**
  * Scroll the list body to a given position.
- * @param options - ScrollToOptions or { top, left } object
+ * @param options - ScrollToOptions (top / left / behavior)
  */
-function scrollTo(options: ScrollToOptions | { top?: number; left?: number }) {
+function scrollTo(options: ScrollToOptions) {
   if (!bodyRef.value) return;
   bodyRef.value.scrollTo(options);
 }

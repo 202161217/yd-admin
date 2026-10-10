@@ -103,7 +103,7 @@ export function useTabBarDrag(
       return;
     }
     const rect = targetTab.getBoundingClientRect();
-    const isMovingRight = (dragIndex.value as number) < index;
+    const isMovingRight = dragIndex.value < index;
     showInsertIndicator.value = true;
     insertIndicatorStyle.value = {
       position: "fixed",

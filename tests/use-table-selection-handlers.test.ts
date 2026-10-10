@@ -1,65 +1,56 @@
 /**
- * useTableSelectionHandlers 测试 — 委托 selection 上下文并发射对应事件。
+ * useTableSelectionHandlers 测试 — 纯委托，不发射事件。
+ *
+ * ⚠️ 本文件曾断言「wrapper 必须 emit」。那是**把缺陷写成了期望行为**：
+ *    `useTableSelection` 内部已发过一次，wrapper 再发一次 → 一次交互 2 条重复事件。
+ *    现在改为断言「委托发生了，且本层没有 emit」。
  */
 import { describe, test, expect, vi } from "vite-plus/test";
-import { ref } from "vue";
 import { useTableSelectionHandlers } from "../src/composables/use-table-selection-handlers";
 
-function makeCtx(overrides: Record<string, unknown> = {}) {
+function makeCtx() {
   return {
     toggleAllSelection: vi.fn(),
-    isAllChecked: ref(false),
     toggleRowSelection: vi.fn(),
-    selectedKeys: ref(new Set<string | number>()),
     toggleRadio: vi.fn(),
-    radioValue: ref<string | number | null>(null),
-    ...overrides,
   };
 }
 
-function makeEmit() {
-  return vi.fn();
-}
-
 describe("useTableSelectionHandlers", () => {
-  test("handleSelectAll toggles all and emits select-all with the new state", () => {
+  test("handleSelectAll delegates to toggleAllSelection exactly once", () => {
     const ctx = makeCtx();
-    const emit = makeEmit();
-    const { handleSelectAll } = useTableSelectionHandlers(
-      { selectionCtx: ctx } as never,
-      emit as never,
-    );
-    ctx.isAllChecked.value = true;
+    const { handleSelectAll } = useTableSelectionHandlers({ selectionCtx: ctx });
     handleSelectAll();
     expect(ctx.toggleAllSelection).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith("select-all", true);
   });
 
-  test("handleToggleRowSelection delegates and emits current keys", () => {
+  test("handleToggleRowSelection delegates with the row", () => {
     const ctx = makeCtx();
-    ctx.selectedKeys.value = new Set(["k1", "k2"]);
-    const emit = makeEmit();
-    const { handleToggleRowSelection } = useTableSelectionHandlers(
-      { selectionCtx: ctx } as never,
-      emit as never,
-    );
+    const { handleToggleRowSelection } = useTableSelectionHandlers({ selectionCtx: ctx });
     const row = { id: 1 };
     handleToggleRowSelection(row);
     expect(ctx.toggleRowSelection).toHaveBeenCalledWith(row);
-    expect(emit).toHaveBeenCalledWith("selection-change", ["k1", "k2"]);
+    expect(ctx.toggleRowSelection).toHaveBeenCalledTimes(1);
   });
 
-  test("handleRadioChange delegates and emits the radio value", () => {
+  test("handleRadioChange delegates with the row", () => {
     const ctx = makeCtx();
-    ctx.radioValue.value = "r1";
-    const emit = makeEmit();
-    const { handleRadioChange } = useTableSelectionHandlers(
-      { selectionCtx: ctx } as never,
-      emit as never,
-    );
+    const { handleRadioChange } = useTableSelectionHandlers({ selectionCtx: ctx });
     const row = { id: 2 };
     handleRadioChange(row);
     expect(ctx.toggleRadio).toHaveBeenCalledWith(row);
-    expect(emit).toHaveBeenCalledWith("radio-change", "r1");
+    expect(ctx.toggleRadio).toHaveBeenCalledTimes(1);
+  });
+
+  test("composable takes no emit channel — 事件发射点唯一（useTableSelection）", () => {
+    // 形参只有 1 个：多传 emit 也无处可发（防「偷偷加回第二个参数」）
+    expect(useTableSelectionHandlers.length).toBe(1);
+    const ctx = makeCtx();
+    const emit = vi.fn();
+    const handlers = useTableSelectionHandlers({ selectionCtx: ctx });
+    handlers.handleSelectAll();
+    handlers.handleToggleRowSelection({ id: 1 });
+    handlers.handleRadioChange({ id: 2 });
+    expect(emit).not.toHaveBeenCalled();
   });
 });

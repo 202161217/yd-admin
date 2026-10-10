@@ -123,16 +123,6 @@ export interface BaseFieldSchema {
   component?: FieldComponent;
   /** 传递给组件的props */
   componentProps?: Record<string, unknown>;
-  /** 栅格配置 (ColProps) */
-  colProps?: {
-    span?: number;
-    offset?: number;
-    xs?: number;
-    sm?: number;
-    md?: number;
-    lg?: number;
-    xl?: number;
-  };
   /** 栅格占位数（24列栅格，传给 FormItem） */
   span?: number;
   /** 条件显示 */
@@ -224,8 +214,6 @@ export interface GroupSchema {
   description?: string;
   /** 是否可折叠 */
   collapsible?: boolean;
-  /** 默认折叠状态 */
-  defaultCollapsed?: boolean;
   /** 组内字段 */
   children: FormSchema[];
 }

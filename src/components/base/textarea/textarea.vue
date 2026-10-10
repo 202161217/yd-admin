@@ -157,5 +157,12 @@ watch(
   { immediate: true },
 );
 
-defineExpose({ focus: () => textareaRef.value?.focus(), blur: () => textareaRef.value?.blur() });
+defineExpose({
+  focus: () => {
+    textareaRef.value?.focus();
+  },
+  blur: () => {
+    textareaRef.value?.blur();
+  },
+});
 </script>

@@ -50,6 +50,11 @@ interface UseTableSubComponentPropsOptions {
   seqColumn: boolean;
   checkboxColumn: boolean;
   radioColumn: boolean;
+  /**
+   * 复选框列配置（表级）。
+   * 表头需要读 `showAll` 决定是否渲染全选复选框 —— 没有它这个开关就是死的。
+   */
+  checkboxConfig: import("../components/data-display/table/types").CheckboxConfig | undefined;
   footerData: Record<string, unknown>[] | undefined;
   spanMethod: SpanMethodFunction | undefined;
   editConfig: import("../components/data-display/table/types").EditConfig | undefined;
@@ -114,7 +119,6 @@ interface UseTableSubComponentPropsOptions {
   // -- Keyboard context --
   getFocusedCell: () => { rowIndex: number; columnKey: string } | null;
   getEditingCellState: () => { rowIndex: number; columnKey: string } | null;
-  keyboardHandleKeydown: (event: KeyboardEvent) => void;
 
   // -- Edit context --
   handleEditSave: (row: TableRow, column: Column, newValue: unknown) => void;
@@ -165,6 +169,7 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
     seqColumn: options.seqColumn,
     checkboxColumn: options.checkboxColumn,
     radioColumn: options.radioColumn,
+    checkboxConfig: options.checkboxConfig,
     isAllChecked: options.getIsAllChecked(),
     isIndeterminate: options.getIsIndeterminate(),
     radioValue: options.getRadioValue(),
@@ -219,7 +224,6 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
     keyboardConfig: options.keyboardConfig,
     focusedCell: options.getFocusedCell(),
     editingCellState: options.getEditingCellState(),
-    keyboardHandleKeydown: options.keyboardHandleKeydown,
     editConfig: options.editConfig,
     onEditSave: options.handleEditSave,
     modifiedCells: options.getModifiedCells(),

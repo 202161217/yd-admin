@@ -58,7 +58,6 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
 | select-conversation | `(id: string)`                                         | 选择会话时触发                 |
 | new-conversation    | `()`                                                   | 点击新建会话时触发             |
 | delete-conversation | `(id: string)`                                         | 删除会话时触发                 |
-| update-conversation | `(id: string, data: object)`                           | 更新会话时触发                 |
 | select-model        | `(model: string)`                                      | 选择模型时触发                 |
 | logout              | `()`                                                   | 点击登出时触发                 |
 | settings            | `()`                                                   | 点击设置时触发                 |

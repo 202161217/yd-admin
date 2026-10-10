@@ -36,16 +36,54 @@
  * ⚠️ 必须**调用原渲染器再改写它的返回值**，而不是自己拼一份：插件版本升级时
  * 属性名/顺序变了也能跟着走，不会因为我们硬编码模板而悄悄漂移。
  *
- * @param {import('markdown-it')} md
+ * @param {MarkdownItLike} md
  */
-export function demoContainerHydrationFix(md) {
-  const container = md.renderer.rules.container_demo_open;
+
+/**
+ * 只声明本文件**真正用到**的 markdown-it 结构（最小结构化类型）。
+ *
+ * ⚠️ 不能 `import type MarkdownIt from "markdown-it"`：markdown-it 只是 vitepress 的
+ * 传递依赖（pnpm 严格隔离下 `node_modules/markdown-it` 不存在），直接 import 会
+ * 变成 TS2307，而本仓库并未把它列为依赖。结构化类型既能拿到类型检查的好处，
+ * 又不引入未声明的依赖。
+ */
+interface MdToken {
+  nesting: number;
+  info: string;
+}
+
+type MdRenderRule = (
+  tokens: MdToken[],
+  idx: number,
+  options: unknown,
+  env: unknown,
+  self: unknown,
+) => string;
+
+/**
+ * ⚠️ `rules` 的值**必须**是 `unknown` 而不是 `MdRenderRule`：函数参数是**逆变**的，
+ *    这里要求真实的 `RenderRuleRecord` 能赋给 `Record<string, ?>`，于是 `?` 必须比
+ *    `RenderRule` **更宽**。写成 `MdRenderRule` 会让 `MarkdownIt` 反过来
+ *    不能赋给 `MarkdownItLike`（`Token` 缺 nesting/info 之外的 15 个字段），
+ *    于是 `config.ts` 里 `md.use(demoContainerHydrationFix)` 报 TS2769 —— 实测踩过。
+ *    真实形状在函数体内一次性收窄（`rules` 局部变量），代价只有一处断言。
+ */
+interface MarkdownItLike {
+  renderer: {
+    rules: Record<string, unknown>;
+  };
+}
+
+export function demoContainerHydrationFix(md: MarkdownItLike) {
+  const rules = md.renderer.rules as Record<string, MdRenderRule | undefined>;
+  const container = rules.container_demo_open;
   if (!container) return; // 插件未加载或改名 → 静默跳过，不破坏构建
 
-  md.renderer.rules.container_demo_open = (tokens, idx, options, env, self) => {
+  rules.container_demo_open = (tokens, idx, options, env, self) => {
     const rendered = container(tokens, idx, options, env, self);
     const token = tokens[idx];
-    if (token.nesting !== 1) return rendered;
+    // `noUncheckedIndexedAccess` 下索引访问可能是 undefined —— 这里必须显式守卫
+    if (!token || token.nesting !== 1) return rendered;
 
     // 有 Virtual-XXX 时保留原样（那条路径本来就是对的）
     const m = token.info.trim().match(/^demo\s*(src=.*\s)?(Virtual-([a-zA-Z0-9]+))?$/);

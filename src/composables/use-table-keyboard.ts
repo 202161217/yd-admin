@@ -5,7 +5,10 @@ import type { TableRow } from "../types";
 export interface UseTableKeyboardReturn {
   focusedCell: Ref<{ rowIndex: number; columnKey: string } | null>;
   editingCell: Ref<{ rowIndex: number; columnKey: string } | null>;
+  /** 键盘导航是否启用（`keyboardConfig.enabled === true`）。容器用它决定是否可聚焦 */
+  isEnabled: () => boolean;
   focusCell: (rowIndex: number, columnKey: string) => void;
+  focusFirstCell: () => boolean;
   startEdit: () => void;
   cancelEdit: () => void;
   completeEdit: () => void;
@@ -25,6 +28,8 @@ export function useTableKeyboard(
     onCellEnter?: (rowIndex: number, columnKey: string) => void;
     onCellEdit?: (rowIndex: number, columnKey: string) => void;
     onCellCancel?: () => void;
+    /** 单元格获得键盘焦点时回调（点击聚焦 / 方向键导航都会触发） */
+    onCellFocus?: (rowIndex: number, columnKey: string) => void;
     isCellEditable?: (rowIndex: number, columnKey: string) => boolean;
   },
 ): UseTableKeyboardReturn {
@@ -39,9 +44,40 @@ export function useTableKeyboard(
   let _cachedEditableColumns: Column[] | null = null;
   let _cachedColumnIndex = new Map<string, number>();
 
-  /** Check if keyboard navigation is enabled */
+  /**
+   * 键盘导航是否启用。
+   *
+   * ⚠️ 判据是 `=== true`（**opt-in**），不是 `!== false`。
+   * 历史实现写的是 `!== false`（默认开），但那条路径从未被接线（`handleKeydown` 没有
+   * 任何 DOM 入口），所以「默认开」只是纸面语义、没有任何既有行为依赖它。
+   * 一旦真正接线，默认开意味着**用户没配也会被拦掉方向键 / 滚动**，所以改为显式开启。
+   */
   function isEnabled(): boolean {
-    return keyboardConfig.value?.enabled !== false;
+    return keyboardConfig.value?.enabled === true;
+  }
+
+  /**
+   * 事件是否来自容器内的交互控件（内联编辑器、表头筛选按钮…）。
+   *
+   * 容器的 `@keydown` 会收到子元素冒泡上来的事件；若不在最前面拦掉，内联输入框里
+   * 按方向键会被当成「单元格导航」而被 `preventDefault`，文字光标就动不了。
+   */
+  function isFromChildControl(event: KeyboardEvent): boolean {
+    const target = event.target as Element | null;
+    if (!target || typeof target.closest !== "function") return false;
+    return target.closest("input, textarea, select, button, a[href], [contenteditable]") !== null;
+  }
+
+  /** 把焦点落到第一个可编辑单元格（键盘用户的入口）。返回是否成功。 */
+  function focusFirstCell(): boolean {
+    const cols = getEditableColumns();
+    const data = getDisplayData();
+    if (cols.length === 0 || data.length === 0) return false;
+
+    const check = options?.isCellEditable;
+    const col = check ? (cols.find((c) => check(0, c.key)) ?? cols[0]!) : cols[0]!;
+    focusCell(0, col.key);
+    return focusedCell.value !== null;
   }
 
   /** Get non-special columns (skip seq/checkbox/radio) — cached per leafColumns identity */
@@ -73,6 +109,7 @@ export function useTableKeyboard(
     if (colIdx < 0 || colIdx >= cols.length) return;
 
     focusedCell.value = { rowIndex, columnKey: cols[colIdx]!.key };
+    options?.onCellFocus?.(rowIndex, cols[colIdx]!.key);
   }
 
   /** Move focus to the next cell (right, then down-left) */
@@ -163,6 +200,9 @@ export function useTableKeyboard(
   function handleKeydown(event: KeyboardEvent) {
     if (!isEnabled()) return;
 
+    // 子控件（内联编辑器 / 表头筛选按钮…）自己要用键盘，先放行
+    if (isFromChildControl(event)) return;
+
     // If editing, only handle Escape and Enter
     if (editingCell.value) {
       if (event.key === "Escape") {
@@ -172,6 +212,14 @@ export function useTableKeyboard(
         event.preventDefault();
         completeEdit();
       }
+      return;
+    }
+
+    // 尚未进入导航态：只有 Enter 能进入（键盘用户入口）。
+    // ⚠️ 方向键一律**不拦截** —— 此时没有可移动的焦点，`preventDefault` 只会
+    //    无理由吞掉页面/表格滚动（原实现的缺陷之一）。
+    if (!focusedCell.value) {
+      if (event.key === "Enter" && focusFirstCell()) event.preventDefault();
       return;
     }
 
@@ -193,14 +241,8 @@ export function useTableKeyboard(
         event.preventDefault();
         moveFocusUp();
         break;
-      case "Tab":
-        event.preventDefault();
-        if (event.shiftKey) {
-          moveFocusLeft();
-        } else {
-          moveFocusRight();
-        }
-        break;
+      // ⚠️ 刻意不处理 Tab：把 Tab 也吞掉会让表格变成**键盘陷阱**（WCAG 2.1.2）——
+      //    用户无法再用 Tab 离开表格。标准 grid 语义是「Tab 进出、方向键在内部移动」。
       case "Enter":
         event.preventDefault();
         if (keyboardConfig.value?.enterAction === "edit") {
@@ -225,7 +267,9 @@ export function useTableKeyboard(
   return {
     focusedCell,
     editingCell,
+    isEnabled,
     focusCell,
+    focusFirstCell,
     startEdit,
     cancelEdit,
     completeEdit,

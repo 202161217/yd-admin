@@ -10,6 +10,7 @@ import { flattenTree } from "../../../utils/tree-utils";
 /**
  * requestIdleCallback polyfill for Safari/iOS compatibility.
  */
+// oxlint-disable typescript/no-unnecessary-type-assertion -- @types/node types setTimeout as returning Timeout (not number); the `as unknown as number` cast is required for tsc under Node typings and is harmless in the browser (oxlint's DOM env).
 const _requestIdleCallback =
   typeof requestIdleCallback !== "undefined"
     ? requestIdleCallback
@@ -20,6 +21,7 @@ const _requestIdleCallback =
             timeRemaining: () => 16,
           });
         }, opts?.timeout ?? 16) as unknown as number;
+// oxlint-enable typescript/no-unnecessary-type-assertion
 
 export interface FlatNode extends TreeNodeType {
   level: number;

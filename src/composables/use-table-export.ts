@@ -36,7 +36,8 @@ function downloadBlob(blob: Blob, filename: string) {
 function toExportString(val: unknown): string {
   if (val == null) return "";
   if (typeof val === "object") return JSON.stringify(val);
-  return String(val as string | number | boolean);
+  // oxlint-disable-next-line typescript/no-base-to-string -- objects are handled above; oxlint cannot narrow `unknown` through the typeof guard
+  return String(val);
 }
 
 function sanitizeCSVCell(val: string): string {

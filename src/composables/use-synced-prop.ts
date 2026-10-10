@@ -22,8 +22,8 @@ export function useSyncedProp<T>(source: () => T, guard?: (val: T) => boolean): 
   const internal = ref(source()) as Ref<T>;
 
   watch(source, (val) => {
-    if (!guard || guard(val as T)) {
-      internal.value = val as T;
+    if (!guard || guard(val)) {
+      internal.value = val;
     }
   });
 

@@ -124,8 +124,7 @@ function loadKatex(): Promise<KatexApi> {
   if (!katexPromise) {
     katexPromise = Promise.all([import("katex"), import("katex/dist/katex.min.css")])
       .then(([mod]) => {
-        const api = ((mod as { default?: KatexApi }).default ??
-          (mod as unknown as KatexApi)) as KatexApi;
+        const api = (mod as { default?: KatexApi }).default ?? mod;
         if (!api || typeof api.renderToString !== "function") {
           throw new Error("katex not available");
         }

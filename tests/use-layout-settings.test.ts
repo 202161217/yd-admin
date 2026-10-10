@@ -1,10 +1,16 @@
 /**
- * useLayoutSettings / watchAndEmit 测试 — 设置解析优先级、可见性切换、deprecated 事件双发。
+ * useLayoutSettings 测试 — 设置解析优先级、可见性切换。
+ *
+ * ⚠️ 原先还有一个 `watchAndEmit` 用例。该 helper 已删除（v0.4.12）：
+ *   它把事件名拼成裸字符串 `` `update:${event}` ``，`vue-tsc` 与
+ *   `audit-emits` 都拦不住拼错。改用显式 `emit("update:xxx", v)` 后，
+ *   接线由 `tests/layout-components.test.ts` 的 `update:headerHeight` /
+ *   `update:waterfall` / `update:popupAlign` 用例在**真实组件**上覆盖。
  */
 import { describe, test, expect, vi, afterEach } from "vite-plus/test";
-import { defineComponent, h, nextTick, ref } from "vue";
+import { defineComponent, h } from "vue";
 import { mount } from "@vue/test-utils";
-import { useLayoutSettings, watchAndEmit } from "../src/composables/use-layout-settings";
+import { useLayoutSettings } from "../src/composables/use-layout-settings";
 import { DEFAULT_SETTINGS, SETTINGS_PRESETS } from "../src/components/layout/layout/types";
 import type { SettingItem } from "../src/components/layout/layout/types";
 
@@ -76,16 +82,5 @@ describe("useLayoutSettings", () => {
     slot.click();
     expect(slot.visible.value).toBe(true);
     wrapper.unmount();
-  });
-});
-
-describe("watchAndEmit", () => {
-  test("emits update:event on change", async () => {
-    const source = ref("a");
-    const emit = vi.fn();
-    watchAndEmit(source, "collapsed", emit);
-    source.value = "b";
-    await nextTick();
-    expect(emit).toHaveBeenCalledWith("update:collapsed", "b");
   });
 });

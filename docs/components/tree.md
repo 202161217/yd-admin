@@ -73,17 +73,23 @@ async function loadNode(node) {
 
 通过 `ref` 获取组件实例后，可调用以下方法：
 
-| 方法名            | 类型                       | 说明                                                   |
-| ----------------- | -------------------------- | ------------------------------------------------------ |
-| `scrollToNode`    | `(key: string) => void`    | 滚动到指定节点。若节点不在展开路径上，会自动展开父节点 |
-| `setCheckedKeys`  | `(keys: string[]) => void` | 设置勾选的节点 key 数组                                |
-| `setSelectedKeys` | `(keys: string[]) => void` | 设置选中的节点 key 数组                                |
-| `setExpandedKeys` | `(keys: string[]) => void` | 设置展开的节点 key 数组                                |
-| `getCheckedKeys`  | `() => string[]`           | 获取当前勾选的节点 key 数组                            |
-| `getSelectedKeys` | `() => string[]`           | 获取当前选中的节点 key 数组                            |
-| `getExpandedKeys` | `() => string[]`           | 获取当前展开的节点 key 数组                            |
-| `expandAll`       | `() => void`               | 展开所有节点                                           |
-| `collapseAll`     | `() => void`               | 折叠所有节点                                           |
+| 方法名                 | 类型                                          | 说明                                                     |
+| ---------------------- | --------------------------------------------- | -------------------------------------------------------- |
+| `scrollToNode`         | `(key: string) => Promise<void>`              | 滚动到指定节点。若节点不在展开路径上，会自动展开父节点   |
+| `setCheckedKeys`       | `(keys: string[]) => void`                    | 设置勾选的节点 key 数组                                  |
+| `setSelectedKeys`      | `(keys: string[], options?) => Promise<void>` | 设置选中的节点 key 数组（可 `expandParents` / `scroll`） |
+| `setExpandedKeys`      | `(keys: string[]) => void`                    | 设置展开的节点 key 数组                                  |
+| `getCheckedKeys`       | `() => string[]`                              | 获取当前勾选的节点 key 数组                              |
+| `getSelectedKeys`      | `() => string[]`                              | 获取当前选中的节点 key 数组                              |
+| `getExpandedKeys`      | `() => string[]`                              | 获取当前展开的节点 key 数组                              |
+| `getIndeterminateKeys` | `() => string[]`                              | 获取当前半选（indeterminate）的节点 key 数组             |
+| `expandAll`            | `() => void`                                  | 展开所有节点                                             |
+| `collapseAll`          | `() => void`                                  | 折叠所有节点                                             |
+
+> ⚠️ 0.4.11 起，`selectedKeys` / `checkedKeys` / `expandedKeys` / `indeterminateKeys`
+> 这 4 个**数据成员已从实例类型中删除** —— 它们从未被 `defineExpose` 暴露过
+> （声明里有、运行时取到 `undefined`）。请改用上表的 `get*Keys()` 方法。
+> `setSelectedKeys` 的 `options` 为 `{ expandParents?: boolean; scroll?: boolean }`。
 
 ### 使用示例
 

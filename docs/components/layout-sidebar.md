@@ -1,13 +1,13 @@
 # LayoutSidebar 侧边栏
 
-后台管理系统的侧边栏布局组件。
+后台管理系统的侧边栏布局组件。菜单数据由 `menuItems` 传入（`MenuItem` 用 `label` 作标题）。
 
 ## 基本用法
 
 :::demo
 
 <div style="display: flex; height: 400px;">
-  <YdLayoutSidebar style="width: 200px;" :items="sidebarItems" />
+  <YdLayoutSidebar style="width: 200px;" :menu-items="sidebarItems" />
   <div style="flex: 1; padding: 20px;">
     主内容区域
   </div>
@@ -18,39 +18,58 @@
 import YdLayoutSidebar from '../../src/components/layout/layout/layout-sidebar.vue'
 
 const sidebarItems = [
-  { key: '1', title: '菜单 1' },
-  { key: '2', title: '菜单 2' },
-  { key: '3', title: '菜单 3' },
+  { key: '1', label: '菜单 1' },
+  { key: '2', label: '菜单 2' },
+  { key: '3', label: '菜单 3' },
 ]
 </script>
 
 ## 属性
 
-| 属性名                   | 类型                                     | 默认值  | 说明                               |
-| ------------------------ | ---------------------------------------- | ------- | ---------------------------------- |
-| items                    | `MenuItem[]`                             | `[]`    | 菜单数据（支持三层嵌套结构）       |
-| width                    | `string \| number`                       | `200`   | 宽度（px）                         |
-| collapsed                | `boolean`                                | `false` | 是否折叠                           |
-| searchable               | `boolean`                                | `false` | 是否启用菜单搜索                   |
-| sider-width              | `number`                                 | `240`   | 侧边栏宽度（px）                   |
-| collapsed-width          | `number`                                 | `64`    | 折叠后宽度（px）                   |
-| show-title               | `boolean`                                | `true`  | 是否显示标题                       |
-| title-text               | `string`                                 | `Admin` | 标题文字                           |
-| resizable                | `boolean`                                | `true`  | 是否可拖拽调整宽度                 |
-| popup-offset-x           | `number`                                 | `0`     | 弹窗水平偏移量（px）               |
-| popup-offset-y           | `number`                                 | `4`     | 弹窗垂直偏移量（px）               |
-| popup-fixed-top          | `number`                                 | -       | 弹出层固定顶部位置（px）           |
-| popup-height-offset      | `number`                                 | `0`     | 弹窗底部偏移量（px）               |
-| dropdown-padding         | `number`                                 | `16`    | 弹窗内边距（px）                   |
-| dropdown-gap             | `number`                                 | `16`    | 列间距（px）                       |
-| dropdown-min-col-width   | `number`                                 | `140`   | 列最小宽度（px）                   |
-| dropdown-min-popup-width | `number`                                 | `200`   | 弹窗最小宽度（px）                 |
-| dropdown-max-width       | `number`                                 | `800`   | 弹窗最大宽度（px）                 |
-| dropdown-card-border     | `number`                                 | `2`     | Card 边框宽度（px）                |
-| dropdown-breakpoints     | `{ threshold: number; ratio: number }[]` | -       | 自定义断点配置，覆盖默认渐进式比例 |
+| 属性名                | 类型                                     | 默认值       | 说明                               |
+| --------------------- | ---------------------------------------- | ------------ | ---------------------------------- |
+| menuItems             | `MenuItem[]`                             | `[]`         | 菜单数据（支持多层嵌套结构）       |
+| title                 | `string`                                 | `"Admin"`    | 标题文字                           |
+| logo                  | `string`                                 | `""`         | Logo 图片地址                      |
+| collapsed             | `boolean`                                | `false`      | 是否折叠                           |
+| theme                 | `LayoutTheme`                            | `"light"`    | 主题                               |
+| activeKey             | `string`                                 | `""`         | 当前激活菜单                       |
+| collapsedWidth        | `number`                                 | `48`         | 折叠时宽度（px）                   |
+| expandedWidth         | `number`                                 | `200`        | 展开时宽度（px）                   |
+| minWidth              | `number`                                 | `160`        | 拖拽最小宽度（px）                 |
+| maxWidth              | `number`                                 | `480`        | 拖拽最大宽度（px）                 |
+| resizable             | `boolean`                                | `true`       | 是否允许拖拽调整宽度               |
+| isMobile              | `boolean`                                | -            | 是否移动端模式                     |
+| searchable            | `boolean`                                | `false`      | 是否显示菜单搜索框                 |
+| roles                 | `string \| string[]`                     | `[]`         | 当前用户角色，用于权限过滤         |
+| showCollapseTrigger   | `boolean`                                | `false`      | 点击 Logo 是否触发折叠             |
+| reserveIconSpace      | `boolean`                                | `true`       | 是否预留图标空间（保证文字对齐）   |
+| showSubmenuIcon       | `boolean`                                | `false`      | 二/三级菜单是否显示前缀图标        |
+| breakpoint            | `Breakpoint`                             | -            | 响应式断点，达到断点自动折叠       |
+| loading               | `boolean`                                | `false`      | 是否显示加载骨架屏                 |
+| footerText            | `string`                                 | `""`         | 底部支持文字                       |
+| size                  | `ComponentSize`                          | 全局配置     | 菜单尺寸                           |
+| waterfall             | `boolean`                                | `false`      | 瀑布流模式（子菜单横向展开为网格） |
+| popupAlign            | `"trigger" \| "container"`               | `"trigger"`  | 弹窗对齐方式                       |
+| imageStyle            | `"default" \| "category" \| "elegant"`   | `"category"` | 菜单图片风格                       |
+| popupOffsetX          | `number`                                 | `0`          | 弹窗水平偏移量（px）               |
+| popupOffsetY          | `number`                                 | `4`          | 弹窗垂直偏移量（px）               |
+| popupFixedTop         | `number`                                 | -            | 弹出层固定顶部位置（px）           |
+| popupHeightOffset     | `number`                                 | `0`          | 弹窗底部偏移量（px）               |
+| dropdownPadding       | `number`                                 | `16`         | 弹窗内边距（px）                   |
+| dropdownGap           | `number`                                 | `16`         | 列间距（px）                       |
+| dropdownMinColWidth   | `number`                                 | `140`        | 列最小宽度（px）                   |
+| dropdownMinPopupWidth | `number`                                 | `200`        | 弹窗最小宽度（px）                 |
+| dropdownMaxWidth      | `number`                                 | `800`        | 弹窗最大宽度（px）                 |
+| dropdownCardBorder    | `number`                                 | `2`          | Card 边框宽度（px）                |
+| dropdownBreakpoints   | `{ threshold: number; ratio: number }[]` | -            | 自定义断点配置，覆盖默认渐进式比例 |
 
 ## 事件
 
-| 事件名 | 参数            | 说明       |
-| ------ | --------------- | ---------- |
-| select | `(key: string)` | 选中菜单项 |
+| 事件名       | 回调参数                        | 说明           |
+| ------------ | ------------------------------- | -------------- |
+| menu-click   | `(key: string, item: MenuItem)` | 点击菜单项     |
+| path-change  | `(path: string[])`              | 激活路径变化   |
+| collapse     | `(collapsed: boolean)`          | 折叠状态变化   |
+| width-change | `(width: number)`               | 拖拽调整宽度   |
+| breakpoint   | `(broken: boolean)`             | 响应式断点触发 |

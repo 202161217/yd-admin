@@ -70,8 +70,6 @@ export interface RouteMeta {
   // ==================== 缓存与显示 ====================
   /** 是否缓存页面（配合 keep-alive） */
   keepAlive?: boolean;
-  /** 是否在标签页显示 */
-  tabAffix?: boolean;
   /** 面包屑配置 */
   breadcrumb?: boolean | Array<{ label: string; path: string }>;
 
@@ -159,12 +157,8 @@ export interface CreateRouterOptions {
   routes?: AppRouteRecordRaw[];
   /** 路由守卫配置 */
   guards?: GuardConfig;
-  /** 公共路由路径（未登录时重定向） */
-  publicPath?: string;
   /** 登录页面路径 */
   loginPath?: string;
-  /** 404 页面路径 */
-  notFoundPath?: string;
   /** 是否严格模式 */
   strict?: boolean;
   /** 敏感信息匹配 */
@@ -181,21 +175,6 @@ export interface DynamicRouteOptions {
   overwrite?: boolean;
   /** 是否立即生效 */
   immediate?: boolean;
-}
-
-/**
- * 路由解析器配置 - 用于多库适配
- */
-export interface ResolverConfig {
-  /** 库名称 */
-  libraryName: "yd-admin" | "ant-design-vue" | "element-plus" | "other";
-  /** 组件前缀 */
-  componentPrefix?: string;
-  /** 额外解析规则 */
-  extraRules?: Array<{
-    test: (name: string) => boolean;
-    resolve: (name: string) => { name: string; from: string };
-  }>;
 }
 
 /**

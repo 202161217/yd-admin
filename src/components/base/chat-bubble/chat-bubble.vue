@@ -114,7 +114,7 @@ const displayName = computed(() => {
   return props.role === "assistant" ? t("chatBubble.assistant") : t("chatBubble.user");
 });
 
-const avatarSize = computed((): ComponentSize => {
+const mappedAvatarSize = computed((): ComponentSize => {
   const sizeMap: Record<string, ComponentSize> = {
     mini: "mini",
     small: "mini",
@@ -126,7 +126,7 @@ const avatarSize = computed((): ComponentSize => {
 
 /** 头像尺寸：显式像素优先，否则按 size 映射到 ComponentSize */
 const resolvedAvatarSize = computed(
-  (): ComponentSize | number => props.avatarSize ?? avatarSize.value,
+  (): ComponentSize | number => props.avatarSize ?? mappedAvatarSize.value,
 );
 
 /** 显式像素头像时需同时约束容器盒（YdAvatar 数字尺寸与容器对齐） */

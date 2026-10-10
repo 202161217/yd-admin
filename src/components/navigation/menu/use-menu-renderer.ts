@@ -124,7 +124,7 @@ export function useRenderIcon() {
       if (globalComp) {
         return () =>
           h(globalComp, {
-            ...(iconProps as Record<string, unknown>),
+            ...iconProps,
             onError: () => {
               if (item) item._iconError = true;
             },

@@ -197,10 +197,16 @@ async function main() {
     `);
 
     const diagrams = [
-      { id: "1-LR-带边标签", code: "graph LR\n  A[开始] -->|成功| B[处理]\n  B -->|失败| C[重试]\n  C -->|超时| A" },
-      { id: "2-TD-带边标签", code: "graph TD\n  X[请求] -->|校验通过| Y[执行]\n  Y -->|异常| Z[回滚]" },
+      {
+        id: "1-LR-带边标签",
+        code: "graph LR\n  A[开始] -->|成功| B[处理]\n  B -->|失败| C[重试]\n  C -->|超时| A",
+      },
+      {
+        id: "2-TD-带边标签",
+        code: "graph TD\n  X[请求] -->|校验通过| Y[执行]\n  Y -->|异常| Z[回滚]",
+      },
       { id: "3-普通无标签", code: "graph LR\n  A[甲] --> B[乙] --> C[丙]" },
-      { id: "4-节点含特殊字符", code: "graph LR\n  A[\"含 < > & 的节点\"] -->|边标签| B[结束]" },
+      { id: "4-节点含特殊字符", code: 'graph LR\n  A["含 < > & 的节点"] -->|边标签| B[结束]' },
     ];
 
     const results = [];
@@ -242,7 +248,9 @@ async function main() {
 
     const anyLost = results.some((r) => r.rawTextContent !== r.cleanTextContent);
     const anyFO = results.some((r) => r.rawFO > 0);
-    console.log(`结论：${anyFO ? (anyLost ? "❌ foreignObject 存在且剥除后丢内容" : "⚠️ foreignObject 存在但未丢文本") : "✅ 无 foreignObject（htmlLabels:false 下不需保留）"}`);
+    console.log(
+      `结论：${anyFO ? (anyLost ? "❌ foreignObject 存在且剥除后丢内容" : "⚠️ foreignObject 存在但未丢文本") : "✅ 无 foreignObject（htmlLabels:false 下不需保留）"}`,
+    );
   } finally {
     try {
       cdp?.close();

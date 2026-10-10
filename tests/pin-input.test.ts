@@ -106,4 +106,42 @@ describe("YdPinInput", () => {
     const wrapper = mount(YdPinInput, { props: { size: "small" } });
     expect(wrapper.classes()).toContain("yd-pin-input--small");
   });
+
+  // ⚠️ `attachTo: document.body` 是必需的：未挂载到文档的输入框 `focus()` 不会
+  //    改变 `document.activeElement` → 断言会**恒绿**（假绿）。
+  // ⚠️ 证伪实测（两轮，逐条记录）：
+  //    ① 删掉 onMounted 里的 focus 调用 → **只有第 1 条红**，第 2、3 条绿。
+  //    ② 只去掉 `!props.disabled` 条件 → **16 条全绿**。
+  //    → 只有第 1 条构成「focus 调用存在」的证据；第 2、3 条是回归保护，
+  //      **不能**证伪 disabled 分支（happy-dom 里 disabled 输入框的 focus()
+  //      本来就不改变 activeElement，两种实现观察结果相同）。
+  test("autoFocus focuses the first cell on mount", () => {
+    const wrapper = mount(YdPinInput, {
+      props: { autoFocus: true, length: 4 },
+      attachTo: document.body,
+    });
+    const first = wrapper.findAll(".yd-pin-input__input")[0].element;
+    expect(document.activeElement).toBe(first);
+    wrapper.unmount();
+  });
+
+  test("does not focus when autoFocus is off", () => {
+    const wrapper = mount(YdPinInput, {
+      props: { length: 4 },
+      attachTo: document.body,
+    });
+    const first = wrapper.findAll(".yd-pin-input__input")[0].element;
+    expect(document.activeElement).not.toBe(first);
+    wrapper.unmount();
+  });
+
+  test("autoFocus does not steal focus when disabled", () => {
+    const wrapper = mount(YdPinInput, {
+      props: { autoFocus: true, disabled: true, length: 4 },
+      attachTo: document.body,
+    });
+    const first = wrapper.findAll(".yd-pin-input__input")[0].element;
+    expect(document.activeElement).not.toBe(first);
+    wrapper.unmount();
+  });
 });

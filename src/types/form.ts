@@ -55,7 +55,14 @@ export interface FormRuleExtra {
   transform?: (value: unknown) => unknown;
   /** 枚举值 */
   enum?: unknown[];
-  /** whitespace 处理 */
+  /**
+   * 是否把纯空白字符串视为「空」（`async-validator` 的 `whitespace` 选项）
+   *
+   * @remarks **本字段是生效的，但静态守卫 `check-config-consumers` 看不到读取点** ——
+   * 整个规则对象被原样交给 `new AsyncValidator({ [prop]: rules })`，没有任何属性读取。
+   * 这类「透传字段」是守卫的结构性盲区，故留在基线里（`FormRuleExtra.whitespace`）。
+   * 同理：`pattern` / `validator` / `transform` / `enum` 也是透传给 `async-validator` 的。
+   */
   whitespace?: boolean;
 }
 
@@ -75,8 +82,6 @@ export interface FormValidateResult {
   valid: boolean;
   /** 错误列表 */
   errors?: FormError[];
-  /** 未通过字段 */
-  failedFields?: string[];
 }
 
 /** 表单状态 */

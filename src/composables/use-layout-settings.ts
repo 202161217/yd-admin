@@ -1,4 +1,4 @@
-import { computed, ref, type Ref, watch } from "vue";
+import { computed, ref } from "vue";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_PRESETS,
@@ -35,14 +35,4 @@ export function useLayoutSettings(options: UseLayoutSettingsOptions) {
     resolvedSettings,
     handleSettingsClick,
   };
-}
-
-export function watchAndEmit<T>(
-  source: Ref<T>,
-  event: string,
-  emit: (event: string, ...args: unknown[]) => void,
-) {
-  watch(source, (val) => {
-    emit(`update:${event}`, val);
-  });
 }

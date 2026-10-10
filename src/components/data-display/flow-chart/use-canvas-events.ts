@@ -1,8 +1,6 @@
-import { computed, toValue, type Ref } from "vue";
-import type { MaybeRefOrGetter } from "vue";
+import { computed, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import type { FlowNode } from "./types";
-import type { WorldTransform } from "./utils";
-import { clientToSvg, svgRootToWorld, IDENTITY_TRANSFORM } from "./utils";
+import { clientToSvg, IDENTITY_TRANSFORM, svgRootToWorld, type WorldTransform } from "./utils";
 
 /**
  * Canvas-level mouse event handlers: pan, wheel zoom, rubber band selection,

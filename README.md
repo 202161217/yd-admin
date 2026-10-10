@@ -356,10 +356,10 @@ vp test
 
 项目已通过以下检查：
 
-- ✅ TypeScript 类型检查
-- ✅ ESLint 代码检查
-- ✅ 格式化检查
-- ✅ 128 个单元测试 127 通过 (1项因 @vue/test-utils 缺失损坏)
+- ✅ TypeScript 类型检查（src / demo / docs 三项门禁）
+- ✅ Oxlint 代码检查（源码 `src/**`，0 error）
+- ✅ 格式化检查（Prettier / Biome）
+- ✅ 单元 + 组件测试 8194 项全部通过（含 emits 双守卫门禁）
 
 ## 📊 Bundle 信息
 
@@ -370,6 +370,12 @@ vp test
 | **总计**       | **~1.4 MB** | **~319 KB** |
 
 ## 📋 更新日志
+
+### v0.4.12
+
+- 🐛 **收口 5 个「文档承诺但从未发射」的死事件**（emits 审计延续）：`YdTable` 的 `cell-focus` / `cell-validate` / `import` / `proxy-data-load` 在各自自然完成点补发真实 `emit`（由对应 composable 的可选回调驱动，不破坏既有调用方）；`chat-page.update-conversation` 因组件是受控透传、无自然发射点且零消费方，从 API 与文档下线。
+- 🆕 **`YdPagination` 新增语义事件** `page-change(page, pageSize)` / `size-change(pageSize, page)`：与 `update:currentPage` / `update:pageSize`（v-model 通道）在同一次交互中同时触发，语义通道给业务查询、v-model 通道给受控绑定（同一件事请二选一监听，同时监听会重复请求）。
+- 🔧 **启用并修复 lint**：`vp lint` / `vp check` 此前完全不读 `oxlintrc.json`，整套规则从未生效；配置迁入 `vite.config.ts`，源码 `src/**` 余 134 条 warning（0 error），作为可见债务保留。
 
 ### v0.2.1
 

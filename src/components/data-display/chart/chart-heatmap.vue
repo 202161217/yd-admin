@@ -12,15 +12,15 @@
   >
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      :viewBox="`0 0 ${width} ${height}`"
+      :width="chartWidth"
+      :height="chartHeight"
+      :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
       <g :transform="`translate(${padding[3]}, ${padding[0]})`">
         <!-- Y轴标签 -->
         <text
-          v-for="(row, ri) in rows"
+          v-for="(row, ri) in rowNames"
           :key="'yl-' + ri"
           :x="-8"
           :y="rowCenter(ri)"
@@ -33,7 +33,7 @@
         </text>
         <!-- X轴标签 -->
         <text
-          v-for="(col, ci) in columns"
+          v-for="(col, ci) in columnNames"
           :key="'xl-' + ci"
           :x="colCenter(ci)"
           :y="heatChartHeight + 14"
@@ -71,7 +71,7 @@
       <!-- visualMap 渐变色条 -->
       <g
         v-if="showVisualMap"
-        :transform="`translate(${width - vmWidth - padding[1] + 10}, ${padding[0]})`"
+        :transform="`translate(${chartWidth - vmWidth - padding[1] + 10}, ${padding[0]})`"
       >
         <defs>
           <linearGradient :id="`${uid}-vm-grad`" x1="0" y1="1" x2="0" y2="0">
@@ -177,7 +177,7 @@ const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
   colors: props.colors,
 });
 
-const { width, height, tooltipData } = chart;
+const { width: chartWidth, height: chartHeight, tooltipData } = chart;
 const { tooltipVisible, tooltipStyle, handleMouseMove, handleMouseLeave } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );
@@ -209,11 +209,11 @@ const heatRows = computed(() => {
   return [];
 });
 
-const columns = computed(() => props.columns);
-const rows = computed(() => heatRows.value.map((r) => r.name));
+const columnNames = computed(() => props.columns);
+const rowNames = computed(() => heatRows.value.map((r) => r.name));
 
-const cellW = computed(() => heatChartWidth.value / Math.max(columns.value.length, 1));
-const cellH = computed(() => heatChartHeight.value / Math.max(rows.value.length, 1));
+const cellW = computed(() => heatChartWidth.value / Math.max(columnNames.value.length, 1));
+const cellH = computed(() => heatChartHeight.value / Math.max(rowNames.value.length, 1));
 
 const allValues = computed(() => heatRows.value.flatMap((r) => r.data).filter((v) => v > 0));
 const minVal = computed(() => Math.min(...allValues.value, 0));
@@ -266,7 +266,7 @@ function colorScaleCustom(value: number): string {
   return interpolatePalette(palette, ratio);
 }
 
-function colorScale(value: number): string {
+function colorScaleFn(value: number): string {
   if (props.colorScale === "diverging") return colorScaleDiverging(value);
   if (props.colorScale === "custom") return colorScaleCustom(value);
   return colorScaleSequential(value);
@@ -306,11 +306,11 @@ const heatCells = computed(() => {
         y: ri * cellH.value + 1,
         w: Math.max(0, cellW.value - 2),
         h: Math.max(0, cellH.value - 2),
-        color: val === 0 ? "var(--yd-color-bg-muted, #f9fafb)" : colorScale(val),
+        color: val === 0 ? "var(--yd-color-bg-muted, #f9fafb)" : colorScaleFn(val),
         value: val,
-        label: `${columns.value[ci] ?? ""}, ${rows.value[ri] ?? ""}`,
-        col: columns.value[ci] ?? "",
-        row: rows.value[ri] ?? "",
+        label: `${columnNames.value[ci] ?? ""}, ${rowNames.value[ri] ?? ""}`,
+        col: columnNames.value[ci] ?? "",
+        row: rowNames.value[ri] ?? "",
       });
     });
   });

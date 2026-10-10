@@ -11,6 +11,13 @@ import type { AiToolCall } from "./use-chat";
 export interface McpTool {
   name: string;
   description?: string;
+  /**
+   * 工具入参的 JSON Schema
+   *
+   * @remarks **数据形状字段，不是配置开关** —— 由 MCP 服务端在 `tools/list` 里下发，
+   * 内置 UI 不消费它，但删掉会让类型与真实载荷不符（消费者读 `tool.inputSchema` 会报错）。
+   * 同类「外部协议载荷字段」是本守卫的已知例外，故留在基线里（`McpTool.inputSchema`）。
+   */
   inputSchema?: unknown;
 }
 
@@ -28,20 +35,28 @@ export interface FetchMcpTransportOptions {
 
 /** 默认 transport：基于 fetch 的 JSON-RPC 2.0（兼容 MCP HTTP 协议）。 */
 export function createFetchMcpTransport(opts: FetchMcpTransportOptions): McpTransport {
-  async function rpc(method: string, params?: unknown): Promise<any> {
+  /**
+   * 发一次 JSON-RPC 请求。
+   *
+   * `result` 的形状由 `method` 决定（`tools/list` 返回 `{ tools }`、
+   * `tools/call` 返回 `{ content }`），故用泛型由调用点声明，
+   * **不用 `any`** —— `any` 会让 `.tools` / `.content` 的拼写错误静默通过。
+   */
+  async function rpc<T = unknown>(method: string, params?: unknown): Promise<T> {
     const res = await fetch(opts.url, {
       method: "POST",
       headers: { "content-type": "application/json", ...opts.headers },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-    const data = (await res.json()) as { result?: any; error?: { message?: string } };
+    const data = (await res.json()) as { result?: T; error?: { message?: string } };
     if (data.error) throw new Error(String(data.error.message ?? "mcp_error"));
-    return data.result;
+    return data.result as T;
   }
   return {
     connect: async () => {},
-    listTools: async () => (await rpc("tools/list", {})).tools ?? [],
-    callTool: async (name, args) => (await rpc("tools/call", { name, arguments: args })).content,
+    listTools: async () => (await rpc<{ tools?: McpTool[] }>("tools/list", {})).tools ?? [],
+    callTool: async (name, args) =>
+      (await rpc<{ content?: unknown }>("tools/call", { name, arguments: args })).content,
     disconnect: () => {},
   };
 }

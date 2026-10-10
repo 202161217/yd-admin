@@ -145,7 +145,7 @@ function handleSubmit() {
       <YdSelect v-model="form.region" :options="options" placeholder="请选择地区" />
     </YdFormItem>
     <YdFormItem>
-      <YdButton type="primary" @click="handleSubmit">提交</YdButton>
+      <YdButton variant="primary" @click="handleSubmit">提交</YdButton>
     </YdFormItem>
   </YdForm>
 </template>

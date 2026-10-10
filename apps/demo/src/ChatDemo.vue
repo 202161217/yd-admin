@@ -68,10 +68,7 @@
           </div>
           <h2 class="welcome-title">你好，我是 AI 助手</h2>
           <p class="welcome-desc">我可以帮助你回答问题、撰写内容、编写代码等。</p>
-          <YdSuggestion
-            :suggestions="welcomeSuggestions"
-            @select="(item) => select(item.text)"
-          />
+          <YdSuggestion :suggestions="welcomeSuggestions" @select="(item) => select(item.text)" />
           <div class="workflow-demo">
             <h3 class="demo-title">Agent 工作流示例</h3>
             <YdAgentStatusBar

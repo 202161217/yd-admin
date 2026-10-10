@@ -5,15 +5,17 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import YdCrudPage from "../../../src/components/layout/crud-page/crud-page.vue";
+import type { Column } from "../../../src/components/data-display/table/types";
+import type { CrudPageFilter } from "../../../src/components/layout/crud-page/types";
 
-const columns = [
-  { field: "id", label: "ID", width: 80 },
-  { field: "name", label: "名称", minWidth: 120 },
-  { field: "status", label: "状态", width: 100 },
-  { field: "createTime", label: "创建时间", width: 180 },
+const columns: Column[] = [
+  { key: "id", title: "ID", width: 80 },
+  { key: "name", title: "名称", minWidth: 120 },
+  { key: "status", title: "状态", width: 100 },
+  { key: "createTime", title: "创建时间", width: 180 },
 ];
 
-const filters = [
+const filters: CrudPageFilter[] = [
   { field: "name", label: "名称", type: "input", showCheckbox: true },
   {
     field: "status",

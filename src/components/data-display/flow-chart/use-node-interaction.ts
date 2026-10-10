@@ -1,5 +1,4 @@
-import { computed, ref, toValue, type Ref } from "vue";
-import type { MaybeRefOrGetter } from "vue";
+import { computed, ref, toValue, type Ref, type MaybeRefOrGetter } from "vue";
 import type { FlowNode, FlowConnection } from "./types";
 import type { ContextMenuItem } from "../../feedback/context-menu/types";
 import { getNodeWidth, getNodeHeight } from "./utils";
@@ -10,11 +9,25 @@ import { getNodeWidth, getNodeHeight } from "./utils";
  *
  * Extracted from flow-chart.vue to reduce main component size.
  */
+/**
+ * `useConnectionRender().connectionRenderData` 的元素类型。
+ *
+ * 结构化对齐（不跨文件 import，避免 flow-chart 内部 composable 互相耦合）；
+ * 与 `use-connection-render.ts` 里 computed 的产出字段完全一致。
+ */
+interface ConnectionRenderItem {
+  path: string;
+  labelX: number;
+  labelY: number;
+  exitX: number;
+  exitY: number;
+}
+
 export interface NodeInteractionOptions {
   // Refs
   svgRef: Ref<SVGSVGElement | null>;
   inlineEditActive: Ref<boolean>;
-  connectionRenderData: Ref<any[]>;
+  connectionRenderData: Ref<ConnectionRenderItem[]>;
   connectionsRef: Ref<FlowConnection[]>;
   // Props（事件回调中读取，一律支持响应式传入：ComputedRef / getter / 字面量）
   readonly: MaybeRefOrGetter<boolean>;
@@ -148,7 +161,7 @@ export function useNodeInteraction(opts: NodeInteractionOptions): NodeInteractio
   function handleConnectionDblClick(e: MouseEvent, conn: FlowConnection) {
     if (readonly.value) return;
     const cData = connectionRenderData.value.find(
-      (_c: any, i: number) => connectionsRef.value[i]?.id === conn.id,
+      (_c, i: number) => connectionsRef.value[i]?.id === conn.id,
     );
     if (cData) {
       startEditConnection(conn, cData.labelX, cData.labelY, svgRef.value);

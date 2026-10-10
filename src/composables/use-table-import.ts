@@ -15,6 +15,7 @@ export interface UseTableImportReturn {
 
 export function useTableImport(
   importOptions: Ref<ImportOptions | undefined>,
+  options?: { onImported?: (data: TableRow[]) => void },
 ): UseTableImportReturn {
   /** Import state */
   const importing = ref(false);
@@ -126,6 +127,7 @@ export function useTableImport(
       }
 
       importProgress.value = 100;
+      options?.onImported?.(data);
       return data;
     } catch (error) {
       throw new Error(`Import failed: ${error instanceof Error ? error.message : String(error)}`);

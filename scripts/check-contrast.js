@@ -181,8 +181,7 @@ function resolveColor(name, bucket, depth = 0, fallbackBucket = null) {
    * 本仓库 `--yd-prompt-input-selection-bg` 等令牌用的就是这种写法。
    * 目前只支持 `in srgb` + `transparent` 目的地（本仓库的唯一形态）；
    * 出现其它形态时返回 null → 报「无法解析」而不是给出错误数字。 */
-  const mixRe =
-    /^color-mix\(\s*in\s+srgb\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*transparent\s*\)$/i;
+  const mixRe = /^color-mix\(\s*in\s+srgb\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*transparent\s*\)$/i;
   const mm = raw.trim().match(mixRe);
   if (mm) {
     const innerVar = mm[1].match(varRe);

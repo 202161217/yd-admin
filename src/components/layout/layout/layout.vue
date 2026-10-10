@@ -174,7 +174,7 @@ import { FONT_SIZE_MAP } from "../../../composables/use-font-size";
 import { useSyncedProp } from "../../../composables/use-synced-prop";
 import { useConfig } from "../../../composables/use-config";
 import { useLayoutRouter } from "../../../composables/use-layout-router";
-import { useLayoutSettings, watchAndEmit } from "../../../composables/use-layout-settings";
+import { useLayoutSettings } from "../../../composables/use-layout-settings";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useTabFullscreen } from "../../../composables/use-tab-fullscreen";
 const ns = useNamespace("yd-layout");
@@ -786,12 +786,18 @@ onUnmounted(() => {
 });
 
 // 内部状态变化时 emit 事件（每个状态一行）
-const emitLoose = emit as (event: string, ...args: unknown[]) => void;
-watchAndEmit(internalTheme, "theme", emitLoose);
-watchAndEmit(internalSiderWidth, "siderWidth", emitLoose);
-watchAndEmit(internalHeaderHeight, "headerHeight", emitLoose);
-watchAndEmit(internalWaterfall, "waterfall", emitLoose);
-watchAndEmit(internalPopupAlign, "popupAlign", emitLoose);
+//
+// ⚠️ 这里**刻意不抽公共 helper**（原先是 `watchAndEmit(ref, "theme", emitLoose)`）。
+//   原因：helper 需要把 `emit` 断言成 `(event: string, ...args: unknown[]) => void`，
+//   事件名退化成**裸字符串** —— 拼错 `"them"` 既不会被 `vue-tsc` 抓到，
+//   也不会被 `audit-emits` 判为死事件（它只认「声明了却没人 emit」，
+//   认不出「emit 了一个没人声明的名字」），于是静默发射一个无人监听的事件。
+//   展开成 5 行后，每个事件名都受 `Emits` 接口约束，拼错即编译报错。
+watch(internalTheme, (val) => emit("update:theme", val));
+watch(internalSiderWidth, (val) => emit("update:siderWidth", val));
+watch(internalHeaderHeight, (val) => emit("update:headerHeight", val));
+watch(internalWaterfall, (val) => emit("update:waterfall", val));
+watch(internalPopupAlign, (val) => emit("update:popupAlign", val));
 
 // 桥接：布局本地主题变化时，反向同步到全局 ConfigProvider（全局联动）
 watch(internalTheme, (val) => {

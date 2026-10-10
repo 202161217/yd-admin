@@ -1,8 +1,17 @@
 /**
- * useTableSelectionHandlers — Selection event handler wrappers for YdTable
+ * useTableSelectionHandlers — YdTable 选择事件处理器
  *
- * Wraps useTableSelection's methods into template-friendly event handlers
- * that also emit the appropriate events.
+ * 把 `useTableSelection` 的方法包成模板友好的事件处理器名。
+ *
+ * ⚠️ **本 composable 只做委托，不发射任何事件。** 事件由 `useTableSelection` 唯一负责。
+ *
+ * 历史实现里这里又 `emit` 了一遍（`selection-change` / `radio-change` / `select-all`），
+ * 而 composable 内部已经各发过一次 → **一次交互收到 2 条重复事件**。更糟的是：
+ * 被 `disabled` / `beforeCheck` 拦下的点击，composable 会提前 `return`（不发事件），
+ * 这里却**无条件照发** → 消费者收到一条「其实什么都没变」的 `selection-change`。
+ *
+ * 同族的 `useTableFilterHandlers` 本来就是纯委托，这里对齐它 ——
+ * 判据：**发射点必须唯一，且必须在「真的知道状态变了没有」的那一层**。
  */
 
 // ============================================================
@@ -13,11 +22,8 @@ interface UseTableSelectionHandlersOptions {
   /** Selection context from useTableSelection */
   selectionCtx: {
     toggleAllSelection: () => void;
-    isAllChecked: { value: boolean };
     toggleRowSelection: (row: Record<string, unknown>) => void;
-    selectedKeys: { value: Set<string | number> };
     toggleRadio: (row: Record<string, unknown>) => void;
-    radioValue: { value: string | number | null };
   };
 }
 
@@ -36,25 +42,17 @@ interface UseTableSelectionHandlersReturn {
 
 export function useTableSelectionHandlers(
   options: UseTableSelectionHandlersOptions,
-  emit: {
-    (e: "select-all", checked: boolean): void;
-    (e: "selection-change", keys: (string | number)[]): void;
-    (e: "radio-change", key: string | number | null): void;
-  },
 ): UseTableSelectionHandlersReturn {
   function handleSelectAll() {
     options.selectionCtx.toggleAllSelection();
-    emit("select-all", options.selectionCtx.isAllChecked.value);
   }
 
   function handleToggleRowSelection(row: Record<string, unknown>) {
     options.selectionCtx.toggleRowSelection(row);
-    emit("selection-change", Array.from(options.selectionCtx.selectedKeys.value));
   }
 
   function handleRadioChange(row: Record<string, unknown>) {
     options.selectionCtx.toggleRadio(row);
-    emit("radio-change", options.selectionCtx.radioValue.value);
   }
 
   return {

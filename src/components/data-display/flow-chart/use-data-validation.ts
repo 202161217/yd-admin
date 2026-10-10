@@ -363,15 +363,13 @@ export function useDataValidation(
 
       switch (rule.target) {
         case "node":
-          allIssues.push(...executeNodeRule(rule as NodeValidationRule, nodesArr, connsArr));
+          allIssues.push(...executeNodeRule(rule, nodesArr, connsArr));
           break;
         case "connection":
-          allIssues.push(
-            ...executeConnectionRule(rule as ConnectionValidationRule, nodesArr, connsArr),
-          );
+          allIssues.push(...executeConnectionRule(rule, nodesArr, connsArr));
           break;
         case "graph":
-          allIssues.push(...executeGraphRule(rule as GraphValidationRule, nodesArr, connsArr));
+          allIssues.push(...executeGraphRule(rule, nodesArr, connsArr));
           break;
       }
     }

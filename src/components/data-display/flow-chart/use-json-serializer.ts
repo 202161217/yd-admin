@@ -142,7 +142,7 @@ export function useJsonSerializer(nodes: Ref<FlowNode[]>, connections: Ref<FlowC
       ) {
         return { success: false, error: t("flowChart.missingConnectionFields") };
       }
-      if (!nodeIds.has(conn.from as string)) {
+      if (!nodeIds.has(conn.from)) {
         return {
           success: false,
           error: t("flowChart.connectionFromNotExist", {
@@ -151,7 +151,7 @@ export function useJsonSerializer(nodes: Ref<FlowNode[]>, connections: Ref<FlowC
           }),
         };
       }
-      if (!nodeIds.has(conn.to as string)) {
+      if (!nodeIds.has(conn.to)) {
         return {
           success: false,
           error: t("flowChart.connectionToNotExist", { id: String(conn.id), to: String(conn.to) }),

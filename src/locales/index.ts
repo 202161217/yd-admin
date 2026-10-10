@@ -19,7 +19,7 @@ function resolveMessages(): Record<string, Record<string, unknown>> {
   for (const [path, mod] of Object.entries(langModules)) {
     const match = path.match(/\.\/langs\/(\w+-\w+)\.json$/);
     if (match) {
-      result[match[1]!] = (mod as unknown as { default: Record<string, unknown> }).default;
+      result[match[1]!] = (mod as { default: Record<string, unknown> }).default;
     }
   }
   return result;
@@ -98,7 +98,7 @@ function ensureI18nInstance(): ReturnType<VueI18nModule["createI18n"]> | null {
     globalInjection: true,
     legacy: false,
     locale: "zh-CN",
-    messages: eagerMessages as Record<string, Record<string, string>>,
+    messages: eagerMessages,
   });
   return i18nInstance;
 }
@@ -211,10 +211,25 @@ async function changeLocale(locale: Locale) {
 export function t(key: string, params?: Record<string, unknown>): string {
   const inst = ensureI18nInstance();
   if (!inst) return fallbackT(key, params);
-  const msg = inst.global.t(key, params as Record<string, unknown>);
+  const msg = inst.global.t(key, params);
   // If vue-i18n returns the raw key, try eagerMessages fallback
   if (typeof msg === "string" && msg === key) return fallbackT(key, params);
   return typeof msg === "string" ? msg : key;
+}
+
+/**
+ * 获取「数组型」翻译项（如 `datePicker.rangePlaceholder`、`chatWelcome.suggestions`）。
+ *
+ * ⚠️ 数组型语言项**不能**走 `t()`：`t()` 的返回类型是 `string`，实现里
+ * `typeof msg === "string" ? msg : key` 对数组**一律**回落到 key 原文
+ * —— 与是否安装 vue-i18n 无关（vue-i18n 返回的也是数组，同样命中该回落）。
+ * 调用点若再下标取值（`t("datePicker.rangePlaceholder")[1]`），拿到的是
+ * **key 字符串的第 2 个字符**（实测渲染出字母 `a`）。需要数组请用本函数。
+ */
+export function tArray(key: string): string[] {
+  const messages = eagerMessages[getCurrentLocale()] ?? eagerMessages["zh-CN"];
+  const val = messages ? resolveNestedKey(messages, key) : undefined;
+  return Array.isArray(val) ? (val as string[]) : [];
 }
 
 /**
@@ -224,7 +239,7 @@ export function tc(key: string, choice?: number, params?: Record<string, unknown
   const inst = ensureI18nInstance();
   const pluralKey = `${key}.${choice === 1 ? "one" : "other"}`;
   if (!inst) return fallbackT(pluralKey, params);
-  const msg = inst.global.t(pluralKey, params as Record<string, unknown>);
+  const msg = inst.global.t(pluralKey, params);
   // If vue-i18n returns the raw key, try eagerMessages fallback
   if (typeof msg === "string" && msg === pluralKey) return fallbackT(pluralKey, params);
   return typeof msg === "string" ? msg : key;

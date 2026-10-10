@@ -47,8 +47,11 @@ import YdBackTop from '../../src/components/navigation/back-top/back-top.vue'
 
 ## 方法（通过 ref 调用）
 
-| 方法名      | 说明                                |
-| ----------- | ----------------------------------- |
-| back        | 滚动回顶部（view-ui-plus 同名方法） |
-| scrollToTop | 滚动回顶部（语义化别名）            |
-| visible     | 当前是否可见（`Ref<boolean>`）      |
+| 方法名      | 说明                                                        |
+| ----------- | ----------------------------------------------------------- |
+| back        | 滚动回顶部（view-ui-plus 同名方法）                         |
+| scrollToTop | 滚动回顶部（语义化别名）                                    |
+| visible     | 当前是否可见（`boolean`，**快照值**；0.4.11 起真正 expose） |
+
+> ⚠️ `visible` 读到的是**快照值**，不是响应式引用 —— 组件实例代理解包 `ref`。
+> 需要持续观察请监听滚动事件，而不是反复读它。

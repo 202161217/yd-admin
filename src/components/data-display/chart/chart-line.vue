@@ -12,9 +12,9 @@
   >
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      :viewBox="`0 0 ${width} ${height}`"
+      :width="chartWidth"
+      :height="chartHeight"
+      :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
       <g :transform="`translate(${chartLeft}, ${chartTop})`">
@@ -26,7 +26,7 @@
           <path
             v-if="step"
             :d="stepPath(series.points)"
-            :stroke="colors[si % colors.length]"
+            :stroke="chartColors[si % chartColors.length]"
             fill="none"
             :stroke-width="lineWidth"
             :stroke-dasharray="dashArray"
@@ -42,7 +42,7 @@
           <path
             v-else-if="smooth"
             :d="smoothPath(series.points, si)"
-            :stroke="colors[si % colors.length]"
+            :stroke="chartColors[si % chartColors.length]"
             fill="none"
             :stroke-width="lineWidth"
             :stroke-dasharray="dashArray"
@@ -58,7 +58,7 @@
           <path
             v-else
             :d="linePath(series.points)"
-            :stroke="colors[si % colors.length]"
+            :stroke="chartColors[si % chartColors.length]"
             fill="none"
             :stroke-width="lineWidth"
             :stroke-dasharray="dashArray"
@@ -78,7 +78,7 @@
               :cx="pt.cx"
               :cy="pt.cy"
               :r="highlightedPointIndex === pi ? 6 : 3"
-              :fill="colors[si % colors.length]"
+              :fill="chartColors[si % chartColors.length]"
               :stroke="'var(--yd-color-bg, #fff)'"
               :stroke-width="highlightedPointIndex === pi ? 2.5 : 1.5"
               :class="e('point')"
@@ -109,8 +109,16 @@
               x2="0"
               y2="1"
             >
-              <stop offset="0%" :stop-color="colors[si % colors.length]" stop-opacity="0.3" />
-              <stop offset="100%" :stop-color="colors[si % colors.length]" stop-opacity="0" />
+              <stop
+                offset="0%"
+                :stop-color="chartColors[si % chartColors.length]"
+                stop-opacity="0.3"
+              />
+              <stop
+                offset="100%"
+                :stop-color="chartColors[si % chartColors.length]"
+                stop-opacity="0"
+              />
             </linearGradient>
           </defs>
         </g>
@@ -360,15 +368,15 @@ const chart = useChart(
 );
 
 const {
-  width,
-  height,
+  width: chartWidth,
+  height: chartHeight,
   viewWidth,
   viewHeight,
   chartLeft,
   chartTop,
   tooltipData,
   dataLoaded,
-  colors,
+  colors: chartColors,
 } = chart;
 const { tooltipVisible, tooltipStyle, handleMouseLeave, showAt } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,

@@ -20,11 +20,16 @@ import YdInput from '../../src/components/base/input/input.vue'
 
 ## 错误状态
 
+`YdFormItem` **没有** `error` 属性：它的错误行由**校验结果**驱动 —— 在 `YdForm` 内通过
+`rules` 校验失败时自动显示，字段级 `rules` 优先于 Form 级 `rules`。
+
+若只是要展示一个「已出错」的输入框，用输入控件自身的 `error` / `hint`：
+
 :::demo
 
 <div style="width: 300px;">
-  <YdFormItem label="邮箱" error="请输入正确的邮箱格式">
-    <YdInput model-value="invalid" />
+  <YdFormItem label="邮箱">
+    <YdInput model-value="invalid" error hint="请输入正确的邮箱格式" />
   </YdFormItem>
 </div>
 :::
@@ -117,7 +122,6 @@ import YdInput from '../../src/components/base/input/input.vue'
 | label              | `string`  | -       | 标签文本                         |
 | prop               | `string`  | -       | 字段名                           |
 | required           | `boolean` | `false` | 是否必填                         |
-| error              | `string`  | -       | 错误信息                         |
 | extra              | `string`  | -       | 提示信息                         |
 | rules              | `object`  | -       | 字段级校验规则                   |
 | label-width        | `string`  | -       | 标签宽度（覆盖 Form 级）         |

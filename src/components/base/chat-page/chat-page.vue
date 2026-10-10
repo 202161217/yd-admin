@@ -102,7 +102,6 @@ interface Emits {
   (e: "select-conversation", id: string): void;
   (e: "new-conversation"): void;
   (e: "delete-conversation", id: string): void;
-  (e: "update-conversation", id: string, data: Partial<Conversation>): void;
   (e: "select-model", model: string): void;
   (e: "logout"): void;
   (e: "settings"): void;
@@ -777,7 +776,7 @@ defineExpose({ scrollToBottom });
                 </YdButton>
                 <YdButton
                   size="small"
-                  type="danger"
+                  variant="error"
                   :disabled="selectedCount === 0"
                   @click="deleteSelected"
                 >
@@ -850,7 +849,7 @@ defineExpose({ scrollToBottom });
                         </YdButton>
                         <YdButton
                           size="small"
-                          text
+                          variant="text"
                           :class="ns.e('edit-cancel')"
                           @click="cancelEdit"
                         >

@@ -1,7 +1,7 @@
 <template>
   <YdForm
     ref="formRef"
-    v-model="localModel"
+    :model-value="localModel"
     :rules="rules"
     :layout="layout"
     :label-width="labelWidth"
@@ -374,7 +374,9 @@ function hasRequiredRule(field: FieldSchema) {
 
 // 注意：这里直接修改 localModel.value（即 props.modelValue 的引用）而非 spread 创建新对象，
 // 是有意的性能取舍。SchemaForm 可能有 10+ 字段，每次 change 都 spread 会触发所有子组件重渲染。
-// 由于 localModel 是 computed getter，直接修改同一引用的对象属性不会破坏 v-model 语义。
+// ⚠️ 之所以能这么做，是因为 `YdForm` **只接收 `model-value`、不发射 `update:modelValue`**
+//   （它是「单向 prop + 语义事件」组件，见 docs/components/form.md）。
+//   因此上面写的是 `:model-value` 而非 `v-model` —— 后者会挂一个永不触发的监听器。
 function handleChange(name: string, value: unknown) {
   if (typeof localModel.value === "object" && localModel.value !== null) {
     (localModel.value as Record<string, unknown>)[name] = value;

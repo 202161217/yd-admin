@@ -30,6 +30,11 @@ interface UseTableRowHandlersOptions {
   rowDrag?: RowDragConfig;
   /** Save edit handler */
   handleEditSave: (row: TableRow, column: Column, newValue: unknown) => void;
+  /**
+   * 提交「编辑器中已输入但尚未落库」的草稿。
+   * 无待提交内容时是 no-op，可以无条件调用。
+   */
+  commitPendingEdit?: () => void;
 }
 
 interface UseTableRowHandlersReturn {
@@ -74,15 +79,31 @@ export function useTableRowHandlers(
     emit("row-click", row);
   }
 
+  /**
+   * 切换编辑目标前对当前编辑会话收尾。
+   *
+   * - `autoClear === false`：不处理，保持原状
+   * - `autoClear === "discard"`：放弃未提交的输入
+   * - 其它（默认）：**先把未提交的输入落库**，再关闭编辑态
+   *
+   * ⚠️ 落库这一步不能省：编辑器里的值只存在于子组件的局部状态，
+   * 若直接置空 `editingCell`，用户刚输入的内容会被静默丢弃。
+   */
+  function closeActiveEdit() {
+    const state = options.editingCell.value;
+    const autoClear = options.editConfig?.autoClear;
+    if (!state || autoClear === false) return;
+    if (autoClear !== "discard") options.commitPendingEdit?.();
+    // 草稿已落库时 handleEditSave 会清空 editingCell，这里只兜底关闭空会话
+    if (!options.editingCell.value) return;
+    const curRow = options.getDisplayData()[state.rowIndex];
+    const curCol = options.getLeafColumns().find((c) => c.key === state.columnKey);
+    if (curRow && curCol) options.handleEditSave(curRow, curCol, curRow[curCol.key]);
+  }
+
   function handleCellClick(row: TableRow, column: Column, index: number) {
     emit("cell-click", row, column, index);
-    if (options.editingCell.value && options.editConfig?.autoClear !== false) {
-      const curRow = options.getDisplayData()[options.editingCell.value.rowIndex];
-      const curCol = options
-        .getLeafColumns()
-        .find((c) => c.key === options.editingCell.value!.columnKey);
-      if (curRow && curCol) options.handleEditSave(curRow, curCol, curRow[curCol.key]);
-    }
+    closeActiveEdit();
     if (options.editConfig?.trigger === "click" && column.editor) {
       if (options.editConfig?.activeMethod && !options.editConfig.activeMethod({ row, column }))
         return;
@@ -94,13 +115,7 @@ export function useTableRowHandlers(
 
   function handleCellDblClick(row: TableRow, column: Column, index: number) {
     emit("cell-dblclick", row, column, index);
-    if (options.editingCell.value && options.editConfig?.autoClear !== false) {
-      const curRow = options.getDisplayData()[options.editingCell.value.rowIndex];
-      const curCol = options
-        .getLeafColumns()
-        .find((c) => c.key === options.editingCell.value!.columnKey);
-      if (curRow && curCol) options.handleEditSave(curRow, curCol, curRow[curCol.key]);
-    }
+    closeActiveEdit();
     if (options.editConfig?.trigger === "dblclick" && column.editor) {
       if (options.editConfig?.activeMethod && !options.editConfig.activeMethod({ row, column }))
         return;
@@ -122,10 +137,10 @@ export function useTableRowHandlers(
         dropRow: params.dropRow,
         newIndex: params.newIndex,
         oldIndex: params.oldIndex,
-        data: options.getInternalData() as Record<string, unknown>[],
+        data: options.getInternalData(),
       });
       if (newData === false) return;
-      options.setInternalData(newData as TableRow[]);
+      options.setInternalData(newData);
     }
     emit("row-drag-end", params);
   }

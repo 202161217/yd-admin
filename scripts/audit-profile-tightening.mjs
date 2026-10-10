@@ -88,7 +88,10 @@ async function findEdge() {
 async function main() {
   const edge = await findEdge();
   const depsDir = join(ROOT, "node_modules", ".vite", "deps");
-  const dompurifySrc = await readFile(join(ROOT, "node_modules", "dompurify", "dist", "purify.min.js"), "utf8");
+  const dompurifySrc = await readFile(
+    join(ROOT, "node_modules", "dompurify", "dist", "purify.min.js"),
+    "utf8",
+  );
 
   const server = createServer(async (req, res) => {
     try {
@@ -119,9 +122,15 @@ async function main() {
   const child = spawn(
     edge,
     [
-      "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-      `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profileDir}`,
-      "--no-proxy-server", "--proxy-bypass-list=<-loopback>", `${base}/blank.html`,
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--remote-debugging-port=${dbgPort}`,
+      `--user-data-dir=${profileDir}`,
+      "--no-proxy-server",
+      "--proxy-bypass-list=<-loopback>",
+      `${base}/blank.html`,
     ],
     { stdio: "ignore" },
   );
@@ -178,14 +187,35 @@ async function main() {
     `);
 
     const diagrams = [
-      { id: "flowchart-LR", code: "graph LR\n  A[开始] -->|成功| B[处理]\n  B -->|失败| C[重试]\n  C -->|超时| A" },
-      { id: "flowchart-TD", code: "graph TD\n  X[请求] -->|校验通过| Y[执行]\n  Y -->|异常| Z[回滚]" },
-      { id: "sequence", code: "sequenceDiagram\n  Alice->>Bob: 你好\n  Bob-->>Alice: 你也好\n  Note over Alice,Bob: 双向问候" },
-      { id: "pie", code: "pie title 占比\n  \"A\" : 40\n  \"B\" : 35\n  \"C\" : 25" },
-      { id: "classDiagram", code: "classDiagram\n  class Animal {\n    +String name\n    +makeSound()\n  }\n  Animal <|-- Dog" },
-      { id: "stateDiagram", code: "stateDiagram-v2\n  [*] --> 待机\n  待机 --> 运行: 启动\n  运行 --> [*]: 停止" },
-      { id: "er", code: "erDiagram\n  USER ||--o{ ORDER : places\n  ORDER ||--|{ LINE_ITEM : contains" },
-      { id: "gantt", code: "gantt\n  title 计划\n  dateFormat YYYY-MM-DD\n  section 阶段一\n  任务A :a1, 2024-01-01, 30d" },
+      {
+        id: "flowchart-LR",
+        code: "graph LR\n  A[开始] -->|成功| B[处理]\n  B -->|失败| C[重试]\n  C -->|超时| A",
+      },
+      {
+        id: "flowchart-TD",
+        code: "graph TD\n  X[请求] -->|校验通过| Y[执行]\n  Y -->|异常| Z[回滚]",
+      },
+      {
+        id: "sequence",
+        code: "sequenceDiagram\n  Alice->>Bob: 你好\n  Bob-->>Alice: 你也好\n  Note over Alice,Bob: 双向问候",
+      },
+      { id: "pie", code: 'pie title 占比\n  "A" : 40\n  "B" : 35\n  "C" : 25' },
+      {
+        id: "classDiagram",
+        code: "classDiagram\n  class Animal {\n    +String name\n    +makeSound()\n  }\n  Animal <|-- Dog",
+      },
+      {
+        id: "stateDiagram",
+        code: "stateDiagram-v2\n  [*] --> 待机\n  待机 --> 运行: 启动\n  运行 --> [*]: 停止",
+      },
+      {
+        id: "er",
+        code: "erDiagram\n  USER ||--o{ ORDER : places\n  ORDER ||--|{ LINE_ITEM : contains",
+      },
+      {
+        id: "gantt",
+        code: "gantt\n  title 计划\n  dateFormat YYYY-MM-DD\n  section 阶段一\n  任务A :a1, 2024-01-01, 30d",
+      },
     ];
 
     const results = [];
@@ -234,12 +264,16 @@ async function main() {
       if (!r.equal) mismatch++;
       console.log(`[${r.id}] ${r.equal ? "✅ 逐字节相同" : "❌ 有差异"}`);
       console.log(`  产物长度 raw=${r.rawLen} wide=${r.wideLen} narrow=${r.narrowLen}`);
-      console.log(`  foreignObject: raw=${r.rawFO} wide=${r.wideFO} narrow=${r.narrowFO} | 原始 HTML 标签数=${r.rawHtmlTags}`);
+      console.log(
+        `  foreignObject: raw=${r.rawFO} wide=${r.wideFO} narrow=${r.narrowFO} | 原始 HTML 标签数=${r.rawHtmlTags}`,
+      );
       if (r.lostTags?.length) console.log(`  ⬇️ narrow 丢失元素: ${r.lostTags.join(", ")}`);
       if (r.lostAttrs?.length) console.log(`  ⬇️ narrow 丢失属性: ${r.lostAttrs.join(", ")}`);
       if (r.firstDiff) console.log(`  首个差异: ${r.firstDiff}`);
     }
-    console.log(`\n结论：${mismatch === 0 ? "✅ 全部 8 类图逐字节相同 → 可安全收窄为 svg-only" : `⚠️ ${mismatch} 类图有差异 → 需保留 html 档`}`);
+    console.log(
+      `\n结论：${mismatch === 0 ? "✅ 全部 8 类图逐字节相同 → 可安全收窄为 svg-only" : `⚠️ ${mismatch} 类图有差异 → 需保留 html 档`}`,
+    );
     process.exitCode = mismatch === 0 ? 0 : 1;
   } finally {
     try {

@@ -67,7 +67,7 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   const getColumnCount = (): number =>
     typeof columnCountRaw === "object" && "value" in columnCountRaw
       ? columnCountRaw.value
-      : (columnCountRaw as number);
+      : columnCountRaw;
 
   // State
   const positions = ref<MasonryPosition[]>([]);

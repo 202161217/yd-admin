@@ -1,9 +1,12 @@
 <template>
   <div
+    ref="tableRootRef"
     :class="tableClasses"
     role="table"
+    :tabindex="keyboardEnabled ? 0 : undefined"
     :aria-busy="loading ? 'true' : undefined"
     :aria-label="ariaLabel || t('table.ariaLabel')"
+    @keydown="handleTableKeydown"
   >
     <!-- State priority: skeleton > loading > empty > data -->
     <!-- Loading overlay (shows only when skeleton is not displayed) -->
@@ -95,9 +98,10 @@
             </template>
           </YdTableHeader>
           <YdTableBody
+            ref="tableBodyRef"
             v-bind="bodyProps"
             @row-click="handleRowClick"
-            @cell-click="handleCellClick"
+            @cell-click="handleCellClickWithFocus"
             @cell-dblclick="handleCellDblClick"
             @toggle-expand="toggleExpand"
             @cell-enter="showCellTooltip"
@@ -198,9 +202,10 @@
             </template>
           </YdTableHeader>
           <YdTableBody
+            ref="tableBodyRef"
             v-bind="bodyProps"
             @row-click="handleRowClick"
-            @cell-click="handleCellClick"
+            @cell-click="handleCellClickWithFocus"
             @cell-dblclick="handleCellDblClick"
             @toggle-expand="toggleExpand"
             @cell-enter="showCellTooltip"
@@ -357,8 +362,8 @@
 
     <!-- Pagination -->
     <YdTablePagination
-      :total="total"
-      :current-page="currentPage"
+      :total="dataTotal"
+      :current-page="dataCurrentPage"
       :page-size="localPageSize"
       :pagination="pagination"
       :show-size-changer="showSizeChanger"
@@ -401,9 +406,19 @@
 
 <script setup lang="ts">
 import "./table.css";
-import { computed, ref, shallowRef, watch, toRaw, onMounted, onUnmounted } from "vue";
+import {
+  computed,
+  ref,
+  shallowRef,
+  watch,
+  toRaw,
+  getCurrentInstance,
+  onMounted,
+  onUnmounted,
+} from "vue";
 import { cn } from "../../../utils";
 import { t } from "../../../locales";
+import { deepCloneRows } from "./clone-rows";
 import { onEvent } from "../../../utils/event-registry";
 import { useTableFilter } from "../../../composables/use-table-filter";
 import { useTableSort } from "../../../composables/use-table-sort";
@@ -422,7 +437,7 @@ import { useTableKeyboard } from "../../../composables/use-table-keyboard";
 import { useTableClipboard } from "../../../composables/use-table-clipboard";
 import { useTableContextMenu } from "../../../composables/use-table-context-menu";
 import { useTableDataPipeline } from "../../../composables/use-table-data-pipeline";
-import { useTableCellEditing } from "../../../composables/use-table-cell-editing";
+import { resolveRowKey, useTableCellEditing } from "../../../composables/use-table-cell-editing";
 import { useTableExpand } from "../../../composables/use-table-expand";
 import { useTableFilterHandlers } from "../../../composables/use-table-filter-handlers";
 import { useTableRowHandlers } from "../../../composables/use-table-row-handlers";
@@ -453,8 +468,12 @@ import type {
   RowStyleFunction,
   HeaderStyleFunction,
   RowDragConfig,
+  CheckboxConfig,
+  RadioConfig,
   ProxyConfig,
   ToolbarConfig,
+  ModifiedRecord,
+  TableEditRecords,
 } from "./types.js";
 import type { TableRow } from "../../../types";
 import YdSpin from "../../feedback/spin/spin.vue";
@@ -531,6 +550,18 @@ interface Props {
   checkboxColumn?: boolean;
   /** 单选框列配置 */
   radioColumn?: boolean;
+  /**
+   * 复选框列配置（配合 `checkboxColumn`）。
+   *
+   * ⚠️ 这是**表级** prop，不是 `Column` 上的字段 —— 复选框/单选框列由
+   * `checkboxColumn` / `radioColumn` 布尔 prop 开关，**不存在于 `columns` 数组里**，
+   * 所以配置也必须在表级给。
+   * @remarks 2026-10-09 之前本 prop 并不存在（`useTableSelection` 收到的是字面
+   * `undefined`），导致 `disabled` / `beforeCheck` / `showAll` 三个配置全部静默失效。
+   */
+  checkboxConfig?: CheckboxConfig;
+  /** 单选框列配置（配合 `radioColumn`）。理由同 `checkboxConfig`。 */
+  radioConfig?: RadioConfig;
   /** 受控模式：已选中的行 key 列表 */
   selectedKeys?: (string | number)[];
   /** 受控模式：单选框选中的行 key */
@@ -583,6 +614,23 @@ interface Props {
   proxyConfig?: ProxyConfig;
   /** 工具栏配置 — 刷新/导出/列自定义/全屏/自定义按钮 */
   toolbarConfig?: ToolbarConfig;
+  /**
+   * 数据隔离级别 —— 决定组件内部副本与父组件 `data` 之间的引用关系。
+   *
+   * - `"shared"`（默认）：只浅拷贝顶层行对象。**嵌套对象 / 数组与父组件共享引用**，
+   *   这是主流组件库（antd / vxe-table / PrimeVue）的通行契约 —— 父组件请用
+   *   **不可变更新**（`rows[i] = { ...row, nested: { ...row.nested, x } }`），
+   *   而不是就地修改（`row.nested.x = 1`）。就地修改会静默穿透进组件内部，而内部
+   *   是浅层响应式，表格不会重渲染，于是出现「数据变了但界面没变」。
+   * - `"deep"`：递归深拷贝，两侧完全隔离，就地修改嵌套字段互不影响。
+   *   代价：派生与回抛各多一次全量遍历（实测 1 万行 × 20 字段约 2 倍耗时）；
+   *   且按 `structuredClone` 语义复制 —— `Date` / `Map` / `Set` / 循环引用都能正确
+   *   还原，但函数、DOM 节点、类私有字段无法复制，遇到时该项退化为共享引用并给出
+   *   开发期警告。
+   *
+   * @default "shared"
+   */
+  dataIsolation?: "shared" | "deep";
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -620,6 +668,8 @@ const props = withDefaults(defineProps<Props>(), {
   seqColumn: false,
   checkboxColumn: false,
   radioColumn: false,
+  checkboxConfig: undefined,
+  radioConfig: undefined,
   selectedKeys: undefined,
   radioValue: undefined,
   formatter: undefined,
@@ -629,6 +679,7 @@ const props = withDefaults(defineProps<Props>(), {
   footerData: undefined,
   spanMethod: undefined,
   editConfig: undefined,
+  dataIsolation: "shared",
   menuConfig: undefined,
   defaultSort: undefined,
   treeConfig: undefined,
@@ -679,6 +730,11 @@ interface Emits {
   (e: "update:currentPage", page: number): void;
   (e: "update:currentPageSize", size: number): void;
   (e: "proxy-data-load", data: Record<string, unknown>[], total: number): void;
+  /**
+   * 内部数据变更后回抛最新数据。绑定 `v-model:data`（或监听本事件）即开启双向，
+   * 不绑定则不会触发，也不产生拷贝开销。
+   */
+  (e: "update:data", data: TableRow[]): void;
 }
 
 const emit = defineEmits<Emits>();
@@ -718,13 +774,89 @@ const resolvedData = computed(() => props.data ?? props.dataSource ?? []);
 // Store data in shallowRef to avoid deep proxy overhead on large datasets
 const internalData = shallowRef<TableRow[]>([]);
 
+// 最近一次「由 props.data 派生」的数组引用。
+// 用于区分「数据变更来自外部 props」与「来自内部编辑」——前者不能回抛，
+// 否则 v-model:data 会形成 props → 内部 → emit → props 的回环。
+let propDerivedData: TableRow[] | null = null;
+
+/** 深拷贝降级（遇到函数 / DOM 节点）的开发期提示，模块级只提示一次 */
+let warnedDegradedIsolation = false;
+
+/**
+ * 按 `dataIsolation` 派生一份行数组：
+ * - `shared`（默认）→ 顶层浅拷贝，嵌套对象与父组件共享引用（主流契约）
+ * - `deep` → 全量深拷贝，两侧完全隔离
+ */
+function deriveRows(rows: readonly TableRow[]): TableRow[] {
+  if (props.dataIsolation !== "deep") {
+    return rows.map((row) => Object.assign({}, toRaw(row)));
+  }
+  const { rows: cloned, degraded } = deepCloneRows(rows);
+  if (import.meta.env.DEV && degraded && !warnedDegradedIsolation) {
+    warnedDegradedIsolation = true;
+    console.warn(
+      '[YdTable] `dataIsolation="deep"` 遇到无法深拷贝的值（函数 / DOM 节点 / 类私有字段），' +
+        "这些值退化为与源数据共享引用。",
+    );
+  }
+  return cloned;
+}
+
 watch(
   resolvedData,
   (val) => {
-    internalData.value = (val || []).map((row) => Object.assign({}, toRaw(row)));
+    const next = deriveRows(val || []);
+    propDerivedData = next;
+    internalData.value = next;
   },
   { immediate: true, deep: false },
 );
+
+// ⚠️ 必须在 setup 顶层取实例：`getCurrentInstance()` 依赖 setup 执行期的全局游标，
+// 在 watch 回调（异步）里调用会返回 null。
+const instance = getCurrentInstance();
+
+/**
+ * 父组件是否绑定了 `update:data`（`v-model:data` 或 `@update:data`）。
+ *
+ * Vue 把 `v-model:data` 编译成 `data` prop + `onUpdate:data` 回调，所以
+ * 「绑了就是双向、不绑就是单向」是 Vue 的原生语义，**不需要额外的开关 prop**
+ * （对齐 Vue 官方 `v-model:xxx` ↔ `update:xxx` 约定，也是 antd / Element 的做法）。
+ * 这里提前判断纯粹是为了**跳过无谓的拷贝**：`emit` 本身很便宜，全量拷贝不是。
+ */
+function hasUpdateDataListener(): boolean {
+  return instance?.vnode.props?.["onUpdate:data"] != null;
+}
+
+/**
+ * 内部数据变更 → 回抛 `update:data`（仅在父组件绑定了该事件时）。
+ *
+ * 载荷同样经 `deriveRows` 处理：`shared` 下是浅拷贝（顶层行对象独立、嵌套共享），
+ * `deep` 下是全量深拷贝 —— 保证父组件就地改载荷不会反过来穿透内部。
+ */
+watch(internalData, (rows) => {
+  if (rows === propDerivedData) return; // 来自 props 的派生，不是内部变更
+  if (!hasUpdateDataListener()) return;
+  emit("update:data", deriveRows(rows));
+});
+
+/**
+ * 内部数据写回的推荐出口（编辑、拖拽、代理加载、`setData()` 都走这里）。
+ *
+ * 注意：回抛是靠上面 `watch(internalData)` 兜住的，**不依赖**调用方是否走本函数 ——
+ * 所以这里不做「所有写回都必须走此函数」的强约束，直接给 `internalData.value`
+ * 赋值同样会被回抛。
+ */
+function setInternalData(rows: TableRow[]) {
+  internalData.value = rows;
+}
+
+/**
+ * 当前挂载的表格体实例。
+ * 两个分支（虚拟滚动 / 普通）互斥渲染，共用同一个 ref 名即可指向生效的那个。
+ * 用途：在清除编辑态之前，把编辑器中「已输入但未提交」的草稿落库。
+ */
+const tableBodyRef = ref<{ commitPendingEdit?: () => void } | null>(null);
 
 const leafColumns = computed(() => getLeafColumns(props.columns));
 
@@ -778,7 +910,7 @@ const {
     ),
     dataSource: computed(() => internalData.value),
     remote: computed(() => props.remote),
-    getCurrentPage: () => currentPage,
+    getCurrentPage: () => dataCurrentPage,
     e,
   },
   emit,
@@ -884,8 +1016,12 @@ const selectionCtx = useTableSelection(
   {
     getData: () => displayData.value,
     rowKey: props.rowKey || "__key",
-    checkboxConfig: undefined, // Will be passed via column config
-    radioConfig: undefined,
+    // ⚠️ 必须传 getter 而不是 `props.checkboxConfig`：composable 在 setup 里解构，
+    //    裸值会被固化成一个快照，父组件之后换 `disabled` / `beforeCheck` 就看不到了。
+    // ⚠️ 这里曾经硬编码 `checkboxConfig: undefined` + 注释「Will be passed via column config」
+    //    —— 那个 TODO 从未实现，于是「禁用行选择」等文档功能一直是空壳（2026-10-09 修复）。
+    checkboxConfig: () => props.checkboxConfig,
+    radioConfig: () => props.radioConfig,
   },
   emit,
 );
@@ -922,8 +1058,15 @@ const importOptionsRef = computed(() => props.importOptions);
 const keyboardConfigRef = computed(() => props.keyboardConfig);
 
 // Tree table
+//
+// ⚠️ 数据源必须是 pipeline 的**上游**（filteredData），不能是 displayData：
+// 树形模式下 displayData 本身就等于 treeCtx.flatData，直接引用会构成
+// displayData ⇄ flatData 循环依赖 —— Vue 的 computed 在重入时会返回初始
+// `undefined`，于是 flatData 里的 `data.value.length` 抛 TypeError，组件挂载即失败。
+// filteredData 是 computed，这里只是惰性引用（真正求值发生在首次渲染时），
+// 所以声明顺序上的前后无影响。
 const treeCtx = useTableTree(
-  computed(() => displayData.value),
+  computed(() => filteredData.value),
   treeConfigRef,
 );
 
@@ -931,6 +1074,10 @@ const treeCtx = useTableTree(
 const validationCtx = useTableValidation(
   computed(() => displayData.value),
   editRulesRef,
+  {
+    onCellValidated: (rowIndex, columnKey, valid) =>
+      emit("cell-validate", rowIndex, columnKey, valid),
+  },
 );
 
 // Column custom visibility
@@ -940,18 +1087,19 @@ const customCtx = useTableCustom(
 );
 
 // Import
-const importCtx = useTableImport(importOptionsRef);
+const importCtx = useTableImport(importOptionsRef, {
+  onImported: (data) => emit("import", data),
+});
 
 // Cell editing
 const editCtx = useTableCellEditing(
   {
     getInternalData: () => internalData.value,
-    setInternalData: (rows) => {
-      internalData.value = rows as import("../../../types").TableRow[];
-    },
+    setInternalData: (rows) => setInternalData(rows as import("../../../types").TableRow[]),
     rowKey: props.rowKey || "__key",
     getDisplayData: () => displayData.value,
     getLeafColumns: () => leafColumns.value,
+    getTreeConfig: () => props.treeConfig,
     editConfig: props.editConfig,
   },
   emit as {
@@ -971,6 +1119,7 @@ const {
   editingCell,
   editingRow,
   modifiedCells,
+  modifiedRecords,
   insertedRows,
   handleEditSave,
   handleEditCancel,
@@ -993,6 +1142,7 @@ const keyboardCtx = useTableKeyboard(
     onCellCancel: () => {
       editingCell.value = null;
     },
+    onCellFocus: (rowIndex, columnKey) => emit("cell-focus", rowIndex, columnKey),
     isCellEditable: (rowIndex, columnKey) => {
       const col = leafColumns.value.find((c) => c.key === columnKey);
       return col?.editable === true;
@@ -1095,12 +1245,47 @@ function getSkeletonWidth(colIndex: number): string {
   return widths[colIndex % widths.length]!;
 }
 
+/**
+ * 行在 UI 上的 key（`:key` / 高亮 / 拖拽 / 展开共用）。
+ *
+ * ⚠️ 必须与 `useTableCellEditing` 里的标记 key 共用同一个实现
+ * （`resolveRowKey`），否则「写入时的标记 key」与「渲染时的查找 key」会漂移，
+ * 已修改单元格的高亮会静默失效。
+ */
 function getRowKey(row: TableRow): string | number {
-  const key = row[props.rowKey!];
-  if (key !== undefined && key !== null) return key as string | number;
-  // Fallback: use data index with prefix to avoid all rows sharing undefined key
-  const idx = internalData.value.indexOf(row);
-  return `__row_${idx}`;
+  return resolveRowKey(row, props.rowKey, props.treeConfig, internalData.value);
+}
+
+// 编辑相关能力依赖「行唯一标识」，而默认 rowKey `__key` 通常并不存在于业务数据里。
+// 这种情况下行与行之间无法区分：写回会退化为按对象引用定位（结果仍正确），
+// 但标记去重、拖拽排序、插入高亮等按 key 的功能都会不可靠。开发期直接点名（只提示一次）。
+/** 已提示过的 rowKey 字段名（模块级：同一字段只提示一次，避免多实例刷屏） */
+const warnedRowKeyFields = new Set<string>();
+
+if (import.meta.env.DEV) {
+  watch(
+    () => internalData.value,
+    (rows) => {
+      const field = props.rowKey;
+      if (warnedRowKeyFields.has(field) || rows.length === 0) return;
+      const editingEnabled =
+        !!props.editConfig || (props.columns ?? []).some((col) => col.editor || col.editable);
+      if (!editingEnabled) return;
+      const missing = rows.some((row) => {
+        const value = row[field];
+        return value === undefined || value === null || value === "";
+      });
+      if (missing) {
+        warnedRowKeyFields.add(field);
+        console.warn(
+          `[YdTable] 启用了单元格编辑，但 rowKey 字段 "${field}" 在数据中不存在。` +
+            `请显式传入指向唯一字段的 rowKey（例如 :row-key="'id'"），` +
+            `否则标记去重、拖拽排序与插入高亮将不可靠。`,
+        );
+      }
+    },
+    { immediate: true },
+  );
 }
 
 const tableClasses = computed(() =>
@@ -1142,11 +1327,11 @@ const dataCtx = useTableDataPipeline(
 );
 
 const {
-  filteredData: _filteredData,
-  total,
+  filteredData,
+  total: dataTotal,
   totalPages: _totalPages,
   displayData,
-  currentPage,
+  currentPage: dataCurrentPage,
   localPageSize,
   handlePageChange,
   handlePageSizeChange,
@@ -1164,16 +1349,17 @@ const {
   loadData: proxyLoadData,
 } = useTableProxy({
   proxyConfig: proxyConfigRef,
-  currentPage,
+  currentPage: dataCurrentPage,
   localPageSize,
   sortStates: sortCtx.sortStates,
   filterStates: computed(() => filterStates.value),
   setData: (rows) => {
-    internalData.value = rows;
+    setInternalData(rows);
   },
   setTotal: (newTotal) => {
     proxyTotal.value = newTotal;
   },
+  onLoaded: (data, total) => emit("proxy-data-load", data, total),
 });
 
 // Sync proxy total back to the data pipeline (remote mode uses this)
@@ -1208,13 +1394,12 @@ const rowHandlersCtx = useTableRowHandlers(
     getDisplayData: () => displayData.value,
     getLeafColumns: () => leafColumns.value,
     getInternalData: () => internalData.value,
-    setInternalData: (rows) => {
-      internalData.value = rows as import("../../../types").TableRow[];
-    },
+    setInternalData: (rows) => setInternalData(rows as import("../../../types").TableRow[]),
     editingCell,
     editConfig: props.editConfig,
     rowDrag: props.rowDrag,
     handleEditSave,
+    commitPendingEdit: () => tableBodyRef.value?.commitPendingEdit?.(),
   },
   emit as {
     (e: "row-click", row: TableRow): void;
@@ -1230,15 +1415,50 @@ const rowHandlersCtx = useTableRowHandlers(
 
 const { handleRowClick, handleCellClick, handleCellDblClick, handleRowDragEnd } = rowHandlersCtx;
 
+// ---------------------------------------------------------------------------
+// Keyboard navigation (opt-in: `keyboardConfig.enabled === true`)
+// ---------------------------------------------------------------------------
+
+/** 表格根元素 —— 键盘导航时由它承载焦点（单元格是普通 div，本身不可聚焦） */
+const tableRootRef = ref<HTMLElement | null>(null);
+
+/** 是否启用键盘导航。与 `useTableKeyboard.isEnabled()` 同源，模板据此决定 `tabindex` */
+const keyboardEnabled = computed(() => keyboardCtx.isEnabled());
+
+/**
+ * 根元素上的 keydown。
+ *
+ * ⚠️ 必须在这里再挡一层「正在编辑」：`useTableKeyboard` 只知道自己 `startEdit()`
+ *    打开的编辑态，而点击/双击触发的内联编辑走的是本组件的 `editingCell`，
+ *    两者**不同源** —— 不挡的话，点击打开的输入框里按方向键会被当成单元格导航。
+ */
+function handleTableKeydown(event: KeyboardEvent) {
+  if (editingCell.value) return;
+  keyboardCtx.handleKeydown(event);
+}
+
+/**
+ * 单元格点击 → 同时设置键盘焦点。
+ *
+ * ⚠️ 单元格是普通 `<div>`，点击**不会**把焦点移到表格上。若不显式 `focus()`，
+ *    之后按方向键时事件目标是 `body`，根本冒泡不到根元素上的监听器 ——
+ *    键盘导航就等于没接线（这正是 0.4.9 之前「整组配置不可达」的一半原因）。
+ *    若本次点击会打开内联编辑器，则焦点归编辑器，不抢。
+ */
+function handleCellClickWithFocus(row: TableRow, column: Column, index: number) {
+  handleCellClick(row, column, index);
+  if (!keyboardEnabled.value) return;
+  keyboardCtx.focusCell(index, column.key);
+  if (editingCell.value) return;
+  tableRootRef.value?.focus();
+}
+
 // Selection event handlers
-const selectionHandlersCtx = useTableSelectionHandlers(
-  { selectionCtx },
-  emit as {
-    (e: "select-all", checked: boolean): void;
-    (e: "selection-change", keys: (string | number)[]): void;
-    (e: "radio-change", key: string | number | null): void;
-  },
-);
+//
+// ⚠️ 这里**不再传 emit**：`useTableSelection` 内部已经发射 `selection-change` /
+//    `radio-change` / `select-all`，本层再发一遍会让一次交互收到 2 条重复事件，
+//    且被 `disabled` / `beforeCheck` 拦下的点击也会照发一条「没变化」的事件。
+const selectionHandlersCtx = useTableSelectionHandlers({ selectionCtx });
 
 const { handleSelectAll, handleToggleRowSelection, handleRadioChange } = selectionHandlersCtx;
 
@@ -1286,6 +1506,7 @@ const subPropsCtx = useTableSubComponentProps({
   seqColumn: props.seqColumn,
   checkboxColumn: props.checkboxColumn,
   radioColumn: props.radioColumn,
+  checkboxConfig: props.checkboxConfig,
   footerData: props.footerData,
   spanMethod: props.spanMethod,
   editConfig: props.editConfig,
@@ -1340,7 +1561,6 @@ const subPropsCtx = useTableSubComponentProps({
   // Keyboard
   getFocusedCell: () => keyboardCtx.focusedCell.value,
   getEditingCellState: () => editingCell.value,
-  keyboardHandleKeydown: keyboardCtx.handleKeydown,
   // Edit
   handleEditSave,
   getModifiedCells: () => modifiedCells.value,
@@ -1356,10 +1576,55 @@ const subPropsCtx = useTableSubComponentProps({
 
 const { headerProps, bodyProps } = subPropsCtx;
 
-function getEditRecords() {
+/**
+ * 编辑状态快照。
+ * @returns 当前编辑中的单元格/行、已修改单元格明细、已标记新增的行 key
+ */
+function getEditRecords(): TableEditRecords {
   return {
     editingCell: editingCell.value,
+    editingRow: editingRow.value,
+    modified: [...modifiedRecords.value.values()],
+    inserted: [...insertedRows.value],
   };
+}
+
+/**
+ * 取最新完整数据（内部数据源的副本）。
+ *
+ * 与 `getDisplayData()` 的区别：本方法返回**未经排序/筛选/分页/树扁平化**的全量数据，
+ * 适合「保存」这类需要完整数据集的场景。
+ *
+ * ⚠️ 返回的行对象与组件内部不是同一引用，直接改返回值不会影响表格；
+ * 如需写回请用 `setData()`。拷贝深度跟随 `dataIsolation`：
+ * `shared`（默认）只复制顶层行对象，嵌套对象仍与内部共享引用；
+ * `deep` 则全量深拷贝。
+ */
+function getData(): TableRow[] {
+  return deriveRows(internalData.value);
+}
+
+/** 取当前显示数据（排序 + 筛选 + 分页 + 树扁平化之后的顺序，行对象为内部引用） */
+function getDisplayData(): TableRow[] {
+  return displayData.value;
+}
+
+/** 取已修改单元格明细（按 `rowKey:columnKey` 去重，后一次覆盖前一次） */
+function getModifiedRecords(): ModifiedRecord[] {
+  return [...modifiedRecords.value.values()];
+}
+
+/** 取已通过 `markInserted` 标记为新增的行 key */
+function getInsertedRows(): (string | number)[] {
+  return [...insertedRows.value];
+}
+
+/**
+ * 用新数据覆盖内部数据源（不会改动 `data` prop）。
+ * 若父组件绑定了 `v-model:data`（或 `@update:data`），会同时回抛 `update:data`。
+ */
+function setData(rows: TableRow[]) {
+  setInternalData(deriveRows(rows || []));
 }
 
 /**
@@ -1389,13 +1654,24 @@ function scrollToRow(keyOrIndex: string | number) {
   scrollContainer.value.scrollTop = targetScrollTop;
 }
 
+/**
+ * 读取当前筛选状态（按列 key 索引）。
+ *
+ * 抽成具名函数，是为了让扁平方法 `getFilterStates` 与分组成员 `filters.getStates`
+ * 成为**同一个函数引用**。否则两处各写一个箭头函数，`t.getFilterStates !== t.filters.getStates`，
+ * 「分组指向同一实现」就成了空话，测试也无法用引用相等把它钉死。
+ */
+function getFilterStates(): Record<string, FilterState> {
+  return filterStates.value;
+}
+
 defineExpose({
   exportToCSV,
   exportToExcel,
   exportToJSON,
   clearAllFilters,
   getActiveFilterCount,
-  getFilterStates: () => filterStates.value,
+  getFilterStates,
   // Selection methods
   clearSelection: selectionCtx.clearSelection,
   getSelectedRows: selectionCtx.getSelectedRows,
@@ -1432,15 +1708,99 @@ defineExpose({
   scrollToRow,
   // Edit
   getEditRecords,
+  getModifiedRecords,
+  getInsertedRows,
   clearModifiedCells,
   startRowEdit,
   cancelRowEdit,
   saveRowEdit,
   markInserted,
+  // Data access
+  getData,
+  getDisplayData,
+  setData,
   // Proxy
   loadData: proxyLoadData,
   // Zoom
   toggleZoom,
   isZoomed,
+
+  // ==========================================================================
+  // 分组视图 —— 与上面 46 个扁平方法**指向同一批实现**（`t.selection.clear === t.clearSelection`），
+  // 仅为按域发现 API 而追加。扁平方法全部保留，不做任何移除或改名。
+  // 每个成员都能在扁平清单里找到对应项，由 `tests/table-expose-groups.test.ts` 钉死。
+  // ==========================================================================
+  selection: {
+    clear: selectionCtx.clearSelection,
+    getRows: selectionCtx.getSelectedRows,
+    set: selectionCtx.setSelection,
+    clearRadio: selectionCtx.clearRadio,
+    setRadioValue: selectionCtx.setRadioValue,
+  },
+  edit: {
+    getRecords: getEditRecords,
+    getModified: getModifiedRecords,
+    getInserted: getInsertedRows,
+    clearModified: clearModifiedCells,
+    startRow: startRowEdit,
+    cancelRow: cancelRowEdit,
+    saveRow: saveRowEdit,
+    markInserted,
+  },
+  // ⚠️ 分组名不得与任何 prop 同名：`data` / `columns` 已被 prop 占用，
+  // 同名会让实例类型变成 `TableRow[] & {...}` 这种交集 —— 消费者写 `t.data.map()` 能编译、运行时报错。
+  rows: {
+    get: getData,
+    getDisplay: getDisplayData,
+    set: setData,
+    reload: proxyLoadData,
+  },
+  cols: {
+    toggle: customCtx.toggleColumn,
+    showAll: customCtx.showAllColumns,
+    reset: customCtx.resetColumns,
+    isVisible: customCtx.isColumnVisible,
+  },
+  sort: {
+    by: sortCtx.sortBy,
+    clear: sortCtx.clearSort,
+  },
+  /** 筛选域：`clear` / `activeCount` / `getStates` */
+  filters: {
+    clear: clearAllFilters,
+    activeCount: getActiveFilterCount,
+    getStates: getFilterStates,
+  },
+  tree: {
+    expandAll: treeCtx.expandAll,
+    collapseAll: treeCtx.collapseAll,
+    toggle: treeCtx.toggleExpand,
+  },
+  validation: {
+    all: validationCtx.validateAll,
+    row: validationCtx.validateRow,
+    cell: validationCtx.validateCell,
+    getErrors: validationCtx.getCellErrors,
+    hasError: validationCtx.hasCellError,
+    clear: validationCtx.clearErrors,
+  },
+  keyboard: {
+    focusCell: keyboardCtx.focusCell,
+    startEdit: keyboardCtx.startEdit,
+    clearFocus: keyboardCtx.clearFocus,
+  },
+  export: {
+    csv: exportToCSV,
+    excel: exportToExcel,
+    json: exportToJSON,
+  },
+  import: {
+    pick: importCtx.pickAndImport,
+    fromString: importCtx.importFromString,
+  },
+  view: {
+    scrollToRow,
+    toggleZoom,
+  },
 });
 </script>

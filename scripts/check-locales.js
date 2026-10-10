@@ -8,9 +8,22 @@
  * 另拦截**同一对象内的重复键**：`JSON.parse` 对重复键静默取最后一个，
  * 前一条值永远不会生效、也不会有任何报错——与「幽灵 token」同类，
  * 都是配置写错了却完全无声。翻译或合并冲突时极易写出重复键，故显式拦截。
+ *
+ * 第三项（反向检查）——**组件引用的 key 是否真的存在**：
+ * 前两项都只看「两份语言包彼此是否一致」⇒ **两边都不加就「一致通过」**。
+ * 于是组件可以 `t("select.loading")` 引用一个两边都没有的 key，守卫全绿，
+ * 而 `t()` 的兜底是 `return key`（见 `src/locales/index.ts` 的 `fallbackT`），
+ * 界面直接把 `select.loading` 原文显示给用户（`aria-label` 位置则变成读屏念
+ * "select dot loading"）。2026-09-29 实测一次抓出 7 处。
+ *
+ * 顺带拦截**对「数组型」语言项误用 `t()`**：`t()` 的返回类型是 `string`，
+ * `fallbackT` 里 `typeof val === "string"` 对数组不成立 ⇒ 返回 key 原文。
+ * 若调用点直接下标取值（`t("datePicker.rangePlaceholder")[1]`），拿到的是
+ * **字符串第 2 个字符**（实测渲染出字母 `a`）。判定只看「紧跟着就下标 / 调数组方法」，
+ * 有 `Array.isArray` 防御的写法（如 `chat-welcome.vue`）不会被误报。
  */
-import { readFileSync } from "fs";
-import { resolve } from "path";
+import { readFileSync, readdirSync, statSync } from "fs";
+import { resolve, join } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FILES = {
@@ -160,12 +173,79 @@ console.log(
   `Locales guard: zh-CN ${zh.size} keys, en-US ${en.size} keys, ${dupCount} duplicate keys`,
 );
 
+// ── 反向检查：组件里 t("...") 引用的 key 是否真的存在 ────────────────
+//
+// ⚠️ 匹配式说明：`(?<![\w$])` 保证 `t` 不是某个标识符的尾巴
+// （`emit(` 里的 `t` 前面是 `i`，天然不匹配）；`(?:[\w$.)\]]*\.)?`
+// 允许 `deps.t(` / `i18n.t(` 这类方法调用形式。
+// 只认**字面量** key —— 模板串（`` t(`${ns}.x`) ``）与变量一律跳过（无法静态判定）。
+const T_CALL_RE = /(?<![\w$])(?:[\w$.)\]]*\.)?t\(\s*(["'])([A-Za-z][\w.-]*)\1/g;
+/** `t("arrayKey")[0]` / `t("arrayKey").map(...)` —— 数组型语言项被当字符串用 */
+const T_ARRAY_USE_RE =
+  /(?<![\w$])(?:[\w$.)\]]*\.)?t\(\s*(["'])([A-Za-z][\w.-]*)\1\s*\)\s*(?:\[|\.(?:map|join|forEach|filter|length)\b)/g;
+
+/** 递归收集 src 下的 .vue / .ts */
+function collectSources(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectSources(full, out);
+    else if (entry.isFile() && (entry.name.endsWith(".vue") || entry.name.endsWith(".ts"))) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/**
+ * ⚠️ 扫描前必须先剥注释：文档注释里写 `t("some.key")` 作为**示例**极常见
+ * （本守卫自己的说明、`tArray()` 的 JSDoc 都是），不剥就会把示例当真实调用报出来。
+ * 行注释只在「行首」或「前置空白」时剥，避免吃掉字符串里的 `https://`。
+ */
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/gm, "$1");
+}
+
+const missingKeyRefs = [];
+const arrayKeyMisuse = [];
+for (const file of collectSources(resolve(ROOT, "src"))) {
+  if (!statSync(file).isFile()) continue;
+  const text = stripComments(readFileSync(file, "utf-8"));
+  const rel = file.slice(ROOT.length + 1).replace(/\\/g, "/");
+  for (const m of text.matchAll(T_CALL_RE)) {
+    const key = m[2];
+    if (!zh.has(key) || !en.has(key)) missingKeyRefs.push(`${rel} → t("${key}")`);
+  }
+  for (const m of text.matchAll(T_ARRAY_USE_RE)) {
+    const key = m[2];
+    if (zh.has(key)) arrayKeyMisuse.push(`${rel} → t("${key}") 被当字符串下标/数组方法使用`);
+  }
+}
+
+for (const p of missingKeyRefs) {
+  console.error(`❌ [locales] ${p} —— key 在语言包中不存在，界面会直接显示 key 原文`);
+}
+for (const p of arrayKeyMisuse) {
+  console.error(`❌ [locales] ${p} —— 该语言项是数组，t() 返回 string（fallback 下返回 key 原文）`);
+}
+
 if (onlyZh.length > 0 || onlyEn.length > 0) {
   console.error(`\n❌ 语言包 key 不同步（CODING_STANDARDS.md §8.1）。`);
   process.exit(1);
 }
 if (dupCount > 0) {
   console.error(`\n❌ 语言包存在重复键，请删除重复定义。`);
+  process.exit(1);
+}
+if (missingKeyRefs.length > 0) {
+  console.error(
+    `\n❌ 组件引用了不存在的 i18n key（${missingKeyRefs.length} 处）。` +
+      `\n   语言包新增 key 必须 zh-CN / en-US 同步；数组型语言项不要走 t()。`,
+  );
+  process.exit(1);
+}
+if (arrayKeyMisuse.length > 0) {
+  console.error(`\n❌ 数组型语言项被 t() 当字符串使用（${arrayKeyMisuse.length} 处）。`);
   process.exit(1);
 }
 console.log("✅ Locales guard passed");

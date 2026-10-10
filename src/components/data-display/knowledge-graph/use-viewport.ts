@@ -1,6 +1,10 @@
 import { ref } from "vue";
-import type { WorldTransform } from "./utils";
-import { computeFitToView, type BoundingBox, IDENTITY_TRANSFORM } from "./utils";
+import {
+  computeFitToView,
+  IDENTITY_TRANSFORM,
+  type BoundingBox,
+  type WorldTransform,
+} from "./utils";
 
 /**
  * 视口缩放/平移管理（Vue composable）

@@ -110,7 +110,7 @@ import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
-import { t } from "../../../locales/index.js";
+import { t, tArray } from "../../../locales/index.js";
 const { e } = useNamespace("yd-date-range");
 
 defineOptions({ name: "YdDateRangePicker" });
@@ -173,7 +173,9 @@ const displayValue = computed(() => {
   const s = props.modelValue[0];
   const ed = props.modelValue[1];
   if (s && ed) return `${s} ~ ${ed}`;
-  if (s) return `${s} ~ ${t("datePicker.rangePlaceholder")[1]}`;
+  // ⚠️ 数组型语言项不能走 t()（t() 返回 string，对数组会回落成 key 原文），
+  //    下标取值会拿到 key 字符串的某个字符 —— 必须用 tArray()
+  if (s) return `${s} ~ ${tArray("datePicker.rangePlaceholder")[1] ?? ""}`;
   return "";
 });
 

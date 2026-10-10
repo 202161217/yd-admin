@@ -35,7 +35,7 @@ export function getEnvKey(): string {
       throw new Error("[secure-storage] 生产环境必须配置 VITE_STORAGE_KEY 环境变量");
     }
   }
-  return _ENV_KEY!;
+  return _ENV_KEY;
 }
 
 /**
@@ -51,7 +51,7 @@ export function getEnvSessionKey(): string {
       throw new Error("[secure-storage] 生产环境必须配置 VITE_SESSION_STORAGE_KEY 环境变量");
     }
   }
-  return _ENV_SESSION_KEY!;
+  return _ENV_SESSION_KEY;
 }
 
 // ===== Key Management API =====

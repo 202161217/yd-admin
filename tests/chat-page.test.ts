@@ -289,10 +289,15 @@ describe("YdChatPage — message actions & input area", () => {
     expect(input.attributes("placeholder")).toBe("type here");
   });
 
+  // ⚠️ 本用例曾在断言 **key 原文** `"chatPage.inputPlaceholder"` —— 那是在**记录缺陷**：
+  //    该 key 当时并不存在于语言包，`t()` 的兜底是 `return key`，于是界面直接显示 key。
+  //    2026-09-29 补齐该 key 后，`t()` 返回真实文案 → 断言必须跟着改成真实翻译，
+  //    **不能**把新 key 删掉去迁就旧断言。判据：断言值长成一个 i18n key 的形状时，先问
+  //    「这是设计还是缺陷被记录下来」。
   test("default placeholder falls back to locale", () => {
     const wrapper = mountPage();
     const input = wrapper.findComponent(".yd-prompt-input-stub");
-    expect(input.attributes("placeholder")).toBe("chatPage.inputPlaceholder");
+    expect(input.attributes("placeholder")).toBe("输入消息...");
   });
 });
 

@@ -94,7 +94,7 @@ export function useFlowAnimation(
     for (const seg of segments) {
       const match = seg.match(/[-\d.]+/g);
       if (match && match.length >= 2) {
-        const x = parseFloat(match[0]!);
+        const x = parseFloat(match[0]);
         const y = parseFloat(match[1]!);
         if (!isNaN(x) && !isNaN(y)) {
           if (prevX !== 0 || prevY !== 0) {
@@ -127,7 +127,7 @@ export function useFlowAnimation(
     // Fallback: linear interpolation between first and last point in path
     const segments = pathD.match(/[-\d.]+/g);
     if (segments && segments.length >= 4) {
-      const startX = parseFloat(segments[0]!);
+      const startX = parseFloat(segments[0]);
       const startY = parseFloat(segments[1]!);
       const endX = parseFloat(segments[segments.length - 2]!);
       const endY = parseFloat(segments[segments.length - 1]!);

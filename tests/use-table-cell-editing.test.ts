@@ -3,7 +3,12 @@
  */
 import { describe, test, expect, vi } from "vite-plus/test";
 import { ref } from "vue";
-import { useTableCellEditing } from "../src/composables/use-table-cell-editing";
+import {
+  pickExplicitKey,
+  resolveRowKey,
+  ROW_KEY_FALLBACK_PREFIX,
+  useTableCellEditing,
+} from "../src/composables/use-table-cell-editing";
 import type { Column, EditConfig } from "../src/components/data-display/table/types";
 
 const COLS: Column[] = [
@@ -139,5 +144,137 @@ describe("useTableCellEditing — row edits & inserts", () => {
     const { api, data } = setup();
     api.markInserted(data.value[0]!);
     expect(api.insertedRows.value.has(1)).toBe(true);
+  });
+});
+
+describe("row identity helpers", () => {
+  test("pickExplicitKey 取不到显式 key 时返回 undefined（绝不能回落成「每行都一样」的值）", () => {
+    expect(pickExplicitKey({ name: "A" }, "__key")).toBeUndefined();
+    expect(pickExplicitKey({ id: 1 }, "id")).toBe(1);
+    // 树形模式下回落到 rowField
+    expect(pickExplicitKey({ code: "x" }, "__key", { rowField: "code" })).toBe("x");
+    // 空串 / null 视为无值
+    expect(pickExplicitKey({ id: "" }, "id")).toBeUndefined();
+    expect(pickExplicitKey({ id: null }, "id")).toBeUndefined();
+  });
+
+  test("resolveRowKey 总有返回值：显式 key → 树 rowField → 下标兜底", () => {
+    const rows = [{ name: "A" }, { name: "B" }];
+    expect(resolveRowKey({ id: 7 }, "id", undefined, rows)).toBe(7);
+    expect(resolveRowKey({ code: "c" }, "__key", { rowField: "code" }, rows)).toBe("c");
+    expect(resolveRowKey(rows[1]!, "__key", undefined, rows)).toBe(`${ROW_KEY_FALLBACK_PREFIX}1`);
+    // 既无显式 key、又不在 source 里 → 兜底成固定值（调用方据此可判定不可靠）
+    expect(resolveRowKey({ name: "Z" }, "__key", undefined, rows)).toBe(
+      `${ROW_KEY_FALLBACK_PREFIX}unknown`,
+    );
+  });
+
+  test("rowKey 字段缺失时按对象引用定位，写的是传入的那一行而不是第 0 行", () => {
+    const data = ref<Array<Record<string, unknown>>>([{ name: "A" }, { name: "B" }, { name: "C" }]);
+    const api = useTableCellEditing(
+      {
+        getInternalData: () => data.value,
+        setInternalData: (rows) => {
+          data.value = rows;
+        },
+        rowKey: "__key",
+        getDisplayData: () => data.value,
+        getLeafColumns: () => COLS,
+      },
+      vi.fn() as never,
+    );
+
+    api.handleEditSave(data.value[2]!, COLS[0]!, "C-edited");
+    expect(data.value.map((r) => r.name)).toEqual(["A", "B", "C-edited"]);
+  });
+
+  test("modifiedRecords 记录 oldValue/value/整行，clearModifiedCells 一并清空", () => {
+    const { api, data } = setup();
+    api.handleEditSave(data.value[0]!, COLS[0]!, "Z");
+
+    const records = [...api.modifiedRecords.value.values()];
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ rowKey: 1, columnKey: "name", oldValue: "A", value: "Z" });
+    expect(records[0]!.row).toMatchObject({ id: 1, name: "Z" });
+
+    api.clearModifiedCells();
+    expect(api.modifiedRecords.value.size).toBe(0);
+    expect(api.modifiedCells.value.size).toBe(0);
+  });
+});
+
+describe("tree write-back", () => {
+  const TREE_COLS: Column[] = [{ title: "name", key: "name", editor: "input" }];
+
+  function setupTree() {
+    const data = ref<Array<Record<string, unknown>>>([
+      { id: 1, name: "root", children: [{ id: 2, name: "child" }] },
+    ]);
+    const emit = vi.fn();
+    const api = useTableCellEditing(
+      {
+        getInternalData: () => data.value,
+        setInternalData: (rows) => {
+          data.value = rows;
+        },
+        rowKey: "id",
+        getDisplayData: () => data.value,
+        getLeafColumns: () => TREE_COLS,
+        getTreeConfig: () => ({ childrenField: "children", rowField: "id" }),
+      },
+      emit as never,
+    );
+    return { api, data, emit };
+  }
+
+  test("沿嵌套路径写回子节点，兄弟与父节点保持原引用", () => {
+    const { api, data } = setupTree();
+    const rootBefore = data.value[0]!;
+    const flatChild = { id: 2, name: "child", _treeLevel: 1, _treeIsLeaf: true };
+
+    api.handleEditSave(flatChild as never, TREE_COLS[0]!, "child-edited");
+
+    const root = data.value[0] as Record<string, unknown>;
+    const children = root.children as Array<Record<string, unknown>>;
+    expect(children[0]!.name).toBe("child-edited");
+    // 路径上的父节点被重建（新对象），未受影响的层级不变
+    expect(root).not.toBe(rootBefore);
+  });
+
+  test("写回后不含 _tree* 内部字段，事件载荷也干净", () => {
+    const { api, data, emit } = setupTree();
+    const flatChild = {
+      id: 2,
+      name: "child",
+      _treeLevel: 1,
+      _treeParentKey: 1,
+      _treeIsLeaf: true,
+      _treeExpanded: false,
+    };
+
+    api.handleEditSave(flatChild as never, TREE_COLS[0]!, "child-edited");
+
+    const children = (data.value[0] as Record<string, unknown>).children as Array<
+      Record<string, unknown>
+    >;
+    expect(Object.keys(children[0]!).sort()).toEqual(["id", "name"]);
+    const payloadRow = (emit.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+    expect(Object.keys(payloadRow).sort()).toEqual(["id", "name"]);
+  });
+
+  test("定位不到的树节点不改数据，但仍抛 edit 事件", () => {
+    const { api, data, emit } = setupTree();
+    const snapshot = JSON.stringify(data.value);
+
+    api.handleEditSave({ id: 999, name: "ghost" } as never, TREE_COLS[0]!, "x");
+
+    expect(JSON.stringify(data.value)).toBe(snapshot);
+    expect(emit).toHaveBeenCalledWith(
+      "edit",
+      expect.objectContaining({ id: 999, name: "x" }),
+      TREE_COLS[0],
+      "x",
+      "ghost",
+    );
   });
 });

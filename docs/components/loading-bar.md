@@ -28,16 +28,21 @@ function errorLoading() {
 }
 </script>
 
-## 方法
+## 方法（通过 ref 调用）
 
-LoadingBar 提供以下方法调用：
+| 方法名     | 返回值                                     | 说明                    |
+| ---------- | ------------------------------------------ | ----------------------- |
+| start      | `void`                                     | 开始加载                |
+| finish     | `void`                                     | 完成加载                |
+| setPercent | `void`                                     | 设置进度百分比（0–100） |
+| error      | `void`                                     | 进入失败状态            |
+| getSize    | `'mini' \| 'small' \| 'medium' \| 'large'` | 读取当前尺寸            |
+| getColor   | `string`                                   | 读取当前颜色            |
 
-| 方法名  | 说明     |
-| ------- | -------- |
-| start   | 开始加载 |
-| finish  | 完成加载 |
-| error   | 加载失败 |
-| dispose | 销毁实例 |
+> `getSize()` / `getColor()` 读的是**实例内部状态**，会跟随 `size` / `color` prop 变化。
+>
+> ⚠️ `dispose()` **不是**组件实例方法 —— 它由 composable `useLoadingBar` 返回，
+> 用于销毁命令式创建的实例。
 
 ## 属性
 

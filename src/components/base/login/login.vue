@@ -96,7 +96,7 @@
                   <YdCaptcha
                     :class="e('captcha-img')"
                     :src="captchaSrc"
-                    :code="captchaCode"
+                    :code="localCaptchaCode"
                     :mode="captchaMode"
                     :width="captchaWidth"
                     :height="captchaHeight"
@@ -205,7 +205,7 @@
                   <YdCaptcha
                     :class="e('captcha-img')"
                     :src="captchaSrc"
-                    :code="captchaCode"
+                    :code="localCaptchaCode"
                     :mode="captchaMode"
                     :width="captchaWidth"
                     :height="captchaHeight"
@@ -454,7 +454,7 @@ const availableTabs = computed(() => {
 
 // 如果当前活动标签不可用，切换到第一个可用的标签
 const captchaKey = ref(0);
-const captchaCode = ref("");
+const localCaptchaCode = ref("");
 
 const {
   formData,
@@ -473,7 +473,7 @@ const {
 } = useLoginForm({
   showCaptcha: props.showCaptcha,
   captchaType: props.captchaType,
-  captchaCode,
+  captchaCode: localCaptchaCode,
   captchaKey,
   defaultTab: displayTabs.value[0]?.key || "account",
   onSendCode: (phone) => emit("send-code", phone),
@@ -503,7 +503,7 @@ watch(
 );
 
 function handleCaptchaChange(code: string) {
-  captchaCode.value = code;
+  localCaptchaCode.value = code;
 }
 
 function handleCaptchaClick() {

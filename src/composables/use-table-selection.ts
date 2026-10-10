@@ -1,5 +1,5 @@
-import { computed, ref, triggerRef } from "vue";
-import type { ComputedRef, Ref } from "vue";
+import { computed, ref, toValue, triggerRef } from "vue";
+import type { ComputedRef, MaybeRefOrGetter, Ref } from "vue";
 import type { CheckboxConfig, RadioConfig } from "../components/data-display/table/types";
 import type { TableRow } from "../types";
 
@@ -14,10 +14,16 @@ export interface TableSelectionOptions {
   getData: () => TableRow[];
   /** 行唯一标识字段名 */
   rowKey: string;
-  /** 复选框列配置 */
-  checkboxConfig?: CheckboxConfig;
-  /** 单选框列配置 */
-  radioConfig?: RadioConfig;
+  /**
+   * 复选框列配置。
+   *
+   * ⚠️ 必须接受 **getter / ref**，不能只收裸对象：调用方传的是 `() => props.checkboxConfig`。
+   * 裸对象在 setup 里被解构后就是一个**快照** —— 父组件之后换掉 `disabled` / `beforeCheck`
+   * 函数时，本 composable 永远看不到新值（`isRowDisabled` 会一直用旧函数）。
+   */
+  checkboxConfig?: MaybeRefOrGetter<CheckboxConfig | undefined>;
+  /** 单选框列配置。理由同上（同样接受 getter / ref）。 */
+  radioConfig?: MaybeRefOrGetter<RadioConfig | undefined>;
 }
 
 export interface UseTableSelectionReturn {
@@ -44,7 +50,10 @@ export function useTableSelection(
   options: TableSelectionOptions,
   emit: TableSelectionEmit,
 ): UseTableSelectionReturn {
-  const { getData, rowKey, checkboxConfig, radioConfig } = options;
+  const { getData, rowKey } = options;
+  // 每次读取时才求值，保证父组件改配置能被感知（见 TableSelectionOptions 的注释）
+  const checkboxConfig = () => toValue(options.checkboxConfig);
+  const radioConfig = () => toValue(options.radioConfig);
 
   // ==================== Checkbox (multi-select) ====================
 
@@ -55,8 +64,9 @@ export function useTableSelection(
   const checkableKeys = computed(() => {
     return getData()
       .filter((row, index) => {
-        if (checkboxConfig?.disabled) {
-          return !checkboxConfig.disabled(row, index);
+        const cfg = checkboxConfig();
+        if (cfg?.disabled) {
+          return !cfg.disabled(row, index);
         }
         return true;
       })
@@ -87,10 +97,11 @@ export function useTableSelection(
     const index = getData().indexOf(row);
 
     // 检查是否禁用
-    if (checkboxConfig?.disabled?.(row, index)) return;
+    const cbCfg = checkboxConfig();
+    if (cbCfg?.disabled?.(row, index)) return;
 
     // beforeCheck 拦截
-    if (checkboxConfig?.beforeCheck && !checkboxConfig.beforeCheck(row, index)) return;
+    if (cbCfg?.beforeCheck && !cbCfg.beforeCheck(row, index)) return;
 
     const cur = selectedKeys.value;
     if (cur.has(key)) {
@@ -157,7 +168,7 @@ export function useTableSelection(
     const index = getData().indexOf(row);
 
     // 检查是否禁用
-    if (radioConfig?.disabled?.(row, index)) return;
+    if (radioConfig()?.disabled?.(row, index)) return;
 
     radioValue.value = key;
     emit("radio-change", key);
@@ -183,16 +194,18 @@ export function useTableSelection(
 
   /** 判断行是否被禁用选择（checkbox） */
   function isRowDisabled(row: TableRow): boolean {
-    if (!checkboxConfig?.disabled) return false;
+    const cfg = checkboxConfig();
+    if (!cfg?.disabled) return false;
     const index = getData().indexOf(row);
-    return checkboxConfig.disabled(row, index);
+    return cfg.disabled(row, index);
   }
 
   /** 判断行是否被禁用单选（radio） */
   function isRowRadioDisabled(row: TableRow): boolean {
-    if (!radioConfig?.disabled) return false;
+    const cfg = radioConfig();
+    if (!cfg?.disabled) return false;
     const index = getData().indexOf(row);
-    return radioConfig.disabled(row, index);
+    return cfg.disabled(row, index);
   }
 
   return {

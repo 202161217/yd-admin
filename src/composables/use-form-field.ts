@@ -1,5 +1,4 @@
-import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import type { ComputedRef } from "vue";
+import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from "vue";
 import { cn } from "../utils";
 import type { NamespaceUtils } from "../composables/use-namespace";
 import type { ComponentSize } from "../types";

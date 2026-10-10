@@ -38,7 +38,7 @@ export function migrateFlowData(data: unknown): FlowData {
     version,
     nodes: Array.isArray(obj.nodes) ? (obj.nodes as FlowData["nodes"]) : [],
     connections: Array.isArray(obj.connections) ? (obj.connections as FlowData["connections"]) : [],
-    meta: obj.meta && typeof obj.meta === "object" ? (obj.meta as FlowData["meta"]) : undefined,
+    meta: obj.meta && typeof obj.meta === "object" ? obj.meta : undefined,
   };
 }
 

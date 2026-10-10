@@ -152,7 +152,7 @@ function applyOp(
     for (const item of live) if (map.has(item.id)) result.push(map.get(item.id)!);
     const inserts = changes
       .map((ch) => ({
-        item: (reverse ? ch.before : ch.after) as T | undefined,
+        item: reverse ? ch.before : ch.after,
         index: reverse ? ch.beforeIndex : ch.afterIndex,
       }))
       .filter((e): e is { item: T; index: number | undefined } => !!e.item)

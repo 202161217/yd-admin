@@ -16,7 +16,7 @@
  */
 export function buildNodeMap<T extends { key?: string; children?: T[] }>(
   nodes: T[],
-  childrenKey: keyof T = "children" as keyof T,
+  childrenKey: keyof T = "children",
 ): Map<string, T> {
   const map = new Map<string, T>();
   const stack: T[] = [...nodes];
@@ -42,7 +42,7 @@ export function buildNodeMap<T extends { key?: string; children?: T[] }>(
 export function findNode<T extends { key?: string; children?: T[] }>(
   nodes: T[],
   key: string,
-  childrenKey: keyof T = "children" as keyof T,
+  childrenKey: keyof T = "children",
 ): T | undefined {
   const stack: T[] = [...nodes];
   while (stack.length > 0) {
@@ -70,7 +70,7 @@ export function findNode<T extends { key?: string; children?: T[] }>(
 export function findNodePath<T extends { key?: string; children?: T[] }>(
   nodes: T[],
   key: string,
-  childrenKey: keyof T = "children" as keyof T,
+  childrenKey: keyof T = "children",
 ): T[] {
   // Build parent map + node map in a single pass
   const parentMap = new Map<string, string>();
@@ -138,7 +138,7 @@ export function flattenTree<T extends { key: string; children?: T[] }>(
   }
   while (stack.length > 0) {
     const { node, level: lv } = stack.pop()!;
-    result.push({ ...node, level: lv } as T & { level: number });
+    result.push({ ...node, level: lv });
     if (node.children && expandedKeys.has(node.key)) {
       for (let i = node.children.length - 1; i >= 0; i--) {
         stack.push({ node: node.children[i]!, level: lv + 1 });
@@ -157,7 +157,7 @@ export function flattenTree<T extends { key: string; children?: T[] }>(
  */
 export function buildParentMap<T extends { key?: string; children?: T[] }>(
   nodes: T[],
-  childrenKey: keyof T = "children" as keyof T,
+  childrenKey: keyof T = "children",
 ): Map<string, string> {
   const map = new Map<string, string>();
   type StackItem = { node: T; parentKey: string | null };

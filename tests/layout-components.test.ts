@@ -115,6 +115,48 @@ describe("YdLayout", () => {
     expect(wrapper.emitted("update:siderWidth")).toBeTruthy();
   });
 
+  // ── 内部状态 → 回写事件 的接线验证（v0.4.12）─────────────────────────
+  //
+  // `layout.vue` 里 5 行 `watch(internalX, (v) => emit("update:X", v))` 是
+  // 「prop → 内部态 → 回写事件」的**唯一通道**。它们原先由一个
+  // `watchAndEmit(ref, "theme", emitLoose)` 实现：helper 必须把 `emit` 断言成
+  // `(event: string, ...) => void`，事件名因此退化成裸字符串 —— 拼错既不被
+  // `vue-tsc` 拦（类型是 string），也不被 `audit-emits` 判为死事件
+  // （它只查「声明了却没人 emit」，查不出「emit 了一个无人声明的名字」）。
+  //
+  // 展开成显式调用后，这里用**可达入口**逐个钉死接线：
+  // 删掉任何一行 `watch(...)`，对应用例立刻变红。
+  // （`update:theme` / `update:siderWidth` 已由上两个 `setXxx` 用例覆盖。）
+  test("headerHeight prop change emits update:headerHeight", async () => {
+    wrapper = mount(YdLayout, {
+      props: { headerHeight: 56 },
+      slots: { default: "c" },
+    });
+    await wrapper.setProps({ headerHeight: 80 });
+    await nextTick();
+    expect(wrapper.emitted("update:headerHeight")![0][0]).toBe(80);
+  });
+
+  test("waterfall prop change emits update:waterfall", async () => {
+    wrapper = mount(YdLayout, {
+      props: { waterfall: false },
+      slots: { default: "c" },
+    });
+    await wrapper.setProps({ waterfall: true });
+    await nextTick();
+    expect(wrapper.emitted("update:waterfall")![0][0]).toBe(true);
+  });
+
+  test("popupAlign prop change emits update:popupAlign", async () => {
+    wrapper = mount(YdLayout, {
+      props: { popupAlign: "trigger" },
+      slots: { default: "c" },
+    });
+    await wrapper.setProps({ popupAlign: "right" });
+    await nextTick();
+    expect(wrapper.emitted("update:popupAlign")![0][0]).toBe("right");
+  });
+
   test("getHeaderHeight exposed method", () => {
     wrapper = mount(YdLayout, {
       props: { headerHeight: 64 },

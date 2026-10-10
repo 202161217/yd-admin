@@ -39,6 +39,7 @@ function baseOptions(overrides: { treeConfigValue?: Record<string, unknown> } = 
       seqColumn: true,
       checkboxColumn: true,
       radioColumn: false,
+      checkboxConfig: undefined,
       footerData: undefined,
       spanMethod: undefined,
       editConfig: undefined,
@@ -83,7 +84,6 @@ function baseOptions(overrides: { treeConfigValue?: Record<string, unknown> } = 
       isColumnVisible: () => true,
       getFocusedCell: () => null,
       getEditingCellState: () => null,
-      keyboardHandleKeydown: () => {},
       handleEditSave: () => {},
       getModifiedCells: () => new Set<string>(),
       getEditingRow: () => null,
@@ -121,6 +121,8 @@ describe("useTableSubComponentProps — headerProps", () => {
     expect(p.seqColumn).toBe(true);
     expect(p.checkboxColumn).toBe(true);
     expect(p.radioColumn).toBe(false);
+    // 表头要靠它判 `showAll` —— 不转发的话「关掉全选」就是个死开关
+    expect(p.checkboxConfig).toBeUndefined();
     expect(p.sortedKeys).toEqual(["name"]);
     expect(p.sortOrders).toEqual({ name: "asc" });
     expect(p.sortPriorities).toEqual({ name: 1 });

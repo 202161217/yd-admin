@@ -117,21 +117,41 @@ describe("useTableKeyboard branch coverage", () => {
     return { inst, keyboardConfig, data };
   }
 
-  test("Tab at last column wraps to next row (loop)", () => {
+  // ⚠️ 0.4.10 变更：**刻意不处理 Tab**。吞掉 Tab 会让表格变成键盘陷阱
+  //    （WCAG 2.1.2），用户无法再用 Tab 离开表格；标准 grid 语义是
+  //    「Tab 进出、方向键在内部移动」。原用例断言「Tab 横向移动焦点」——
+  //    那是把**缺陷**写成了期望行为（且该行为从未在组件里可达：handler 没绑 DOM）。
+  test("Tab 不再移动焦点、也不被 preventDefault（防键盘陷阱）", () => {
     const { inst } = setup();
     inst.focusCell(0, "email");
-    inst.handleKeydown({ key: "Tab", preventDefault: vi.fn() } as unknown as KeyboardEvent);
+    const preventDefault = vi.fn();
+    inst.handleKeydown({ key: "Tab", preventDefault } as unknown as KeyboardEvent);
+    expect(inst.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "email" });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  test("Shift+Tab 同上：焦点不动、不拦默认行为", () => {
+    const { inst } = setup();
+    inst.focusCell(1, "name");
+    const preventDefault = vi.fn();
+    inst.handleKeydown({ key: "Tab", shiftKey: true, preventDefault } as unknown as KeyboardEvent);
+    expect(inst.focusedCell.value).toEqual({ rowIndex: 1, columnKey: "name" });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  // 原 Tab 用例实际覆盖的是 moveFocusRight/Left 的「跨行环绕」分支 →
+  // 改用 ArrowRight / ArrowLeft 保留该分支覆盖（loop: true 见 setup）
+  test("ArrowRight 在末列环绕到下一行首列（loop）", () => {
+    const { inst } = setup();
+    inst.focusCell(0, "email");
+    inst.handleKeydown({ key: "ArrowRight", preventDefault: vi.fn() } as unknown as KeyboardEvent);
     expect(inst.focusedCell.value).toEqual({ rowIndex: 1, columnKey: "name" });
   });
 
-  test("Shift+Tab at first column wraps to prev row last col", () => {
+  test("ArrowLeft 在首列环绕到上一行末列（loop）", () => {
     const { inst } = setup();
     inst.focusCell(1, "name");
-    inst.handleKeydown({
-      key: "Tab",
-      shiftKey: true,
-      preventDefault: vi.fn(),
-    } as unknown as KeyboardEvent);
+    inst.handleKeydown({ key: "ArrowLeft", preventDefault: vi.fn() } as unknown as KeyboardEvent);
     expect(inst.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "email" });
   });
 

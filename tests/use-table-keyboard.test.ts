@@ -152,6 +152,16 @@ describe("useTableKeyboard — edit lifecycle", () => {
 });
 
 describe("useTableKeyboard — handleKeydown", () => {
+  test("enabled 是 opt-in：不配 config 时所有键都放行", () => {
+    const { api } = setup();
+    expect(api.isEnabled()).toBe(false);
+    api.focusCell(0, "name");
+    const e = key("ArrowRight");
+    api.handleKeydown(e);
+    expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
+    expect(e.defaultPrevented).toBe(false);
+  });
+
   test("disabled config ignores all keys", () => {
     const { api } = setup({ config: { enabled: false } });
     api.focusCell(0, "name");
@@ -161,8 +171,8 @@ describe("useTableKeyboard — handleKeydown", () => {
     expect(e.defaultPrevented).toBe(false);
   });
 
-  test("arrow keys navigate and are prevented", () => {
-    const { api } = setup();
+  test("arrow keys navigate and are prevented when enabled", () => {
+    const { api } = setup({ config: { enabled: true } });
     api.focusCell(0, "name");
     const e = key("ArrowRight");
     api.handleKeydown(e);
@@ -170,18 +180,61 @@ describe("useTableKeyboard — handleKeydown", () => {
     expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "age" });
   });
 
-  test("Tab moves right, Shift+Tab moves left", () => {
-    const { api } = setup();
-    api.focusCell(0, "name");
-    api.handleKeydown(key("Tab"));
-    expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "age" });
-    api.handleKeydown(key("Tab", { shiftKey: true }));
+  test("无焦点格时方向键不拦截（不能无理由吞掉滚动）", () => {
+    const { api } = setup({ config: { enabled: true } });
+    const e = key("ArrowDown");
+    api.handleKeydown(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(api.focusedCell.value).toBeNull();
+  });
+
+  test("无焦点格时 Enter 把焦点落到第一个可编辑单元格", () => {
+    const { api } = setup({ config: { enabled: true } });
+    const e = key("Enter");
+    api.handleKeydown(e);
+    expect(e.defaultPrevented).toBe(true);
     expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
+  });
+
+  test("无焦点格时 Enter 优先落到第一个「可编辑」单元格", () => {
+    const { api } = setup({
+      config: { enabled: true },
+      isCellEditable: (_r, k) => k === "age",
+    });
+    api.handleKeydown(key("Enter"));
+    expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "age" });
+  });
+
+  test("Tab 不被拦截（否则表格成键盘陷阱 WCAG 2.1.2）", () => {
+    const { api } = setup({ config: { enabled: true } });
+    api.focusCell(0, "name");
+    const e = key("Tab");
+    api.handleKeydown(e);
+    expect(e.defaultPrevented).toBe(false);
+    // 焦点不因 Tab 移动 —— Tab 的职责是进出表格，不是格内导航
+    expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
+  });
+
+  test("事件来自子控件（内联编辑器）时一律放行", () => {
+    const { api } = setup({ config: { enabled: true } });
+    api.focusCell(0, "name");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    const e = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      cancelable: true,
+      bubbles: true,
+    });
+    input.dispatchEvent(e);
+    api.handleKeydown(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(api.focusedCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
+    input.remove();
   });
 
   test("Enter starts edit with enterAction edit", () => {
     const onCellEdit = vi.fn();
-    const { api } = setup({ config: { enterAction: "edit" }, onCellEdit });
+    const { api } = setup({ config: { enabled: true, enterAction: "edit" }, onCellEdit });
     api.focusCell(0, "name");
     api.handleKeydown(key("Enter"));
     expect(api.editingCell.value).toEqual({ rowIndex: 0, columnKey: "name" });
@@ -189,21 +242,21 @@ describe("useTableKeyboard — handleKeydown", () => {
   });
 
   test("Enter moves down with enterAction next", () => {
-    const { api } = setup({ config: { enterAction: "next" } });
+    const { api } = setup({ config: { enabled: true, enterAction: "next" } });
     api.focusCell(0, "name");
     api.handleKeydown(key("Enter"));
     expect(api.focusedCell.value).toEqual({ rowIndex: 1, columnKey: "name" });
   });
 
   test("Escape clears focus", () => {
-    const { api } = setup();
+    const { api } = setup({ config: { enabled: true } });
     api.focusCell(0, "name");
     api.handleKeydown(key("Escape"));
     expect(api.focusedCell.value).toBeNull();
   });
 
   test("while editing only Escape/Enter are handled", () => {
-    const { api } = setup();
+    const { api } = setup({ config: { enabled: true } });
     api.focusCell(0, "name");
     api.startEdit();
     const arrow = key("ArrowRight");

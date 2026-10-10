@@ -47,7 +47,7 @@ function normalize(value: ClickOutsideValue): ClickOutsideBinding {
   if (isHandler(value)) {
     return { handler: value };
   }
-  return value as ClickOutsideBinding;
+  return value;
 }
 
 function onClickOutside(event: MouseEvent, el: HTMLElement, binding: ClickOutsideBinding): void {

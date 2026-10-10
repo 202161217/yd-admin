@@ -115,7 +115,7 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
       const item = createSingleWatermark(config);
       el.appendChild(item);
     } else {
-      const items = createTiledWatermarks(config, containerEl as HTMLElement);
+      const items = createTiledWatermarks(config, containerEl);
       items.forEach((item) => el.appendChild(item));
     }
 
@@ -230,7 +230,7 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
       }
     }
 
-    return [canvas as unknown as HTMLElement];
+    return [canvas];
   };
 
   const update = () => {

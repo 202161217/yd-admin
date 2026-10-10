@@ -121,7 +121,7 @@ export function mapMenuItems<T extends Record<string, unknown> = Record<string, 
           const bOrder = (b.raw?.[mapping.order] ?? 0) as number;
           return aOrder - bOrder;
         });
-      if (children!.length === 0) children = undefined;
+      if (children.length === 0) children = undefined;
     }
 
     return {

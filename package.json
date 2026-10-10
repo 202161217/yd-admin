@@ -1,6 +1,6 @@
 {
   "name": "yd-admin",
-  "version": "0.4.3",
+  "version": "0.4.12",
   "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
   "keywords": [
     "admin",
@@ -34,6 +34,7 @@
     "./data-display/chart": "./dist/data-display/chart.js",
     "./data-display/flow-chart": "./dist/data-display/flow-chart.js",
     "./data-display/knowledge-graph": "./dist/data-display/knowledge-graph.js",
+    "./data-display/table": "./dist/data-display/table.js",
     "./engines/kg-force": "./dist/engines/kg-force.js",
     "./feedback": "./dist/feedback/index.js",
     "./form": "./dist/form/index.js",
@@ -52,10 +53,16 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js",
+    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check",
     "guard:naming": "node scripts/check-naming.js",
     "guard:contrast": "node scripts/check-contrast.js",
     "guard:prop-drift": "node scripts/check-prop-drift.js",
+    "guard:events": "node scripts/check-event-listeners.js --check",
+    "guard:events:update": "node scripts/check-event-listeners.js --update-baseline",
+    "guard:config": "node scripts/check-config-consumers.js",
+    "guard:config:update": "node scripts/check-config-consumers.js --update-baseline",
+    "guard:emits": "node scripts/audit-emits.mjs --check",
+    "guard:emits:update": "node scripts/audit-emits.mjs --update-baseline",
     "guard:demo-tags": "node scripts/check-demo-tags.js",
     "guard:naming:update": "node scripts/check-naming.js --update-baseline",
     "prepublishOnly": "vp pack --clean",
@@ -73,7 +80,8 @@
     "audit:profile-tightening": "node scripts/audit-profile-tightening.mjs",
     "audit:allowlist-role-fix": "node scripts/audit-allowlist-role-fix.mjs",
     "size-report": "node scripts/size-report.js",
-    "size-report:save": "node scripts/size-report.js --save"
+    "size-report:save": "node scripts/size-report.js --save",
+    "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit"
   },
   "devDependencies": {
     "@oxfmt/binding-win32-x64-msvc": "0.68.0",

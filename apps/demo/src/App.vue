@@ -114,6 +114,7 @@
                 <li><a href="#tableaction">Table 操作列</a></li>
                 <li><a href="#tablefixedaction">Table 固定操作列</a></li>
                 <li><a href="#tableautocolumns">Table 自动列居中</a></li>
+                <li><a href="#tableevents">Table 事件示例</a></li>
                 <li><a href="#tree">Tree 树形控件</a></li>
                 <li><a href="#list">List 列表</a></li>
                 <li><a href="#empty">Empty 空状态</a></li>
@@ -244,8 +245,8 @@
                 <div class="layout-demo-wrapper">
                   <YdLayout
                     v-model:collapsed="layoutCollapsed"
-                    v-model:active-key="layoutActiveKey"
-                    v-model:active-tab="layoutActiveTab"
+                    :active-key="layoutActiveKey"
+                    :active-tab="layoutActiveTab"
                     :menu-items="layoutMenuItems"
                     :tabs="layoutTabs"
                     :user-info="layoutUserInfo"
@@ -486,7 +487,7 @@
                 </div>
                 <div class="layout-demo-wrapper layout-demo-wrapper--small">
                   <YdLayoutSidebar
-                    v-model:active-key="searchableActiveKey"
+                    :active-key="searchableActiveKey"
                     :menu-items="searchableMenuItems"
                     :collapsed="searchableCollapsed"
                     :searchable="true"
@@ -519,7 +520,7 @@
                 </div>
                 <div class="layout-demo-wrapper layout-demo-wrapper--small">
                   <YdLayoutSidebar
-                    v-model:active-key="permActiveKey"
+                    :active-key="permActiveKey"
                     :menu-items="permissionMenuItems"
                     :collapsed="permCollapsed"
                     :roles="currentRole"
@@ -1394,7 +1395,7 @@
                   </div>
                   <div class="demo-grid-item">
                     <label class="demo-label">带透明度</label>
-                    <YdColorPicker v-model="colorPickerAlpha" placeholder="选择颜色" alpha />
+                    <YdColorPicker v-model="colorPickerAlpha" placeholder="选择颜色" show-alpha />
                   </div>
                 </div>
               </div>
@@ -1689,7 +1690,7 @@
                 <h4>验证码</h4>
               </div>
               <div class="card-content">
-                <YdCaptcha @verify="handleCaptchaVerify" />
+                <YdCaptcha @change="handleCaptchaChange" />
               </div>
             </div>
           </section>
@@ -2237,6 +2238,16 @@
                     </div>
                   </template>
                 </YdTable>
+              </div>
+            </div>
+
+            <div id="tableevents" class="showcase-card">
+              <div class="card-header">
+                <h4>Table 事件示例</h4>
+                <span class="tag">cell-focus / cell-validate / import / proxy-data-load</span>
+              </div>
+              <div class="card-content">
+                <TableEventsDemo />
               </div>
             </div>
           </section>
@@ -3150,7 +3161,7 @@
             <div class="showcase-card">
               <div class="card-header">
                 <h4>瀑布流网格布局风格</h4>
-                <span class="tag">grid-style: auto (新) / classic (旧)</span>
+                <span class="tag">layout: auto (新) / classic (旧)</span>
               </div>
               <div class="card-content">
                 <div class="demo-grid">
@@ -3162,7 +3173,7 @@
                       mode="vertical"
                       :waterfall="true"
                       popup-align="container"
-                      grid-style="auto"
+                      layout="auto"
                     />
                   </div>
                   <div class="demo-grid-item">
@@ -3173,7 +3184,7 @@
                       mode="vertical"
                       :waterfall="true"
                       popup-align="container"
-                      grid-style="classic"
+                      layout="classic"
                     />
                   </div>
                 </div>
@@ -3852,7 +3863,7 @@
                 <h4>结果页</h4>
               </div>
               <div class="card-content">
-                <YdResult title="操作成功" description="请检查您的信息" status="success" />
+                <YdResult title="操作成功" sub-title="请检查您的信息" status="success" />
               </div>
             </div>
           </section>
@@ -4714,7 +4725,9 @@ const demo = 'streaming markdown';
               </div>
               <div class="card-content">
                 <YdSpace>
-                  <YdButton type="primary" @click="copilotOpen = true">打开内置 Copilot</YdButton>
+                  <YdButton variant="primary" @click="copilotOpen = true"
+                    >打开内置 Copilot</YdButton
+                  >
                   <YdButton @click="copilotPopover = true">打开 popover 变体</YdButton>
                   <YdButton @click="copilotSlot = true">打开插槽模式</YdButton>
                 </YdSpace>
@@ -4782,15 +4795,17 @@ const demo = 'streaming markdown';
             <div class="section-header">
               <h3 class="section-title">AI 组件合集</h3>
               <p class="section-desc">
-                ArtifactsPanel 生成式画布 · ThoughtChain 思维链 · Mermaid 图表 · FileManager 文件管理器
-                · GenerativeUI 工具可交互 UI
+                ArtifactsPanel 生成式画布 · ThoughtChain 思维链 · Mermaid 图表 · FileManager
+                文件管理器 · GenerativeUI 工具可交互 UI
               </p>
             </div>
 
             <div class="showcase-card">
               <div class="card-header">
                 <h4>综合演示</h4>
-                <span class="tag">artifacts · thought-chain · mermaid · file-manager · generative-ui</span>
+                <span class="tag"
+                  >artifacts · thought-chain · mermaid · file-manager · generative-ui</span
+                >
               </div>
               <div class="card-content">
                 <AIComponentsDemo />
@@ -5048,6 +5063,7 @@ import { ref, computed, onMounted, watch } from "vue";
 import ChatDemo from "./ChatDemo.vue";
 import KnowledgeGraphDemo from "./KnowledgeGraphDemo.vue";
 import AIComponentsDemo from "./AIComponentsDemo.vue";
+import TableEventsDemo from "./TableEventsDemo.vue";
 
 const showChatDemo = ref(false);
 
@@ -5336,8 +5352,8 @@ function handleUploadChange(file: { name: string; status?: string }) {
   console.info("[Upload] Changed:", file.name, file.status);
 }
 
-function handleCaptchaVerify(code: string) {
-  Notification.success({ title: "验证成功", message: `验证码: ${code}` });
+function handleCaptchaChange(code: string) {
+  Notification.success({ title: "验证码已更新", message: `验证码: ${code}` });
 }
 
 // CrudPage data
@@ -9673,6 +9689,9 @@ const searchableMenuItems = [
   },
 ];
 function handleSearchableMenuClick(key: string) {
+  // YdLayoutSidebar 是「单向 prop + 语义事件」组件（无 update:activeKey 通道），
+  // 想实现双向效果必须像这里一样在事件里回写 ref。
+  searchableActiveKey.value = key;
   console.log("Searchable menu click:", key);
 }
 

@@ -57,6 +57,9 @@ export default defineConfig({
         root,
         "src/components/data-display/knowledge-graph/index.ts",
       ),
+      // table 是 data-display 内体积最大的单体（含 23 个 use-table-* composable），
+      // 拆出独立入口后，只用 YdCard / YdEmpty 等轻量组件的消费者不再连带整份 table 代码。
+      "data-display/table": resolve(root, "src/components/data-display/table/index.ts"),
       // 外部布局引擎适配器 — 可插拔替换力导向算法
       "engines/kg-force": resolve(
         root,
@@ -134,7 +137,58 @@ export default defineConfig({
       },
     },
   },
+  // ⚠️⚠️ `vp lint` / `vp check` 的 lint 配置**只**来自这里 —— 它们**不读**根目录的
+  //    `oxlintrc.json`。实测（2026-10-09）：一个含 `any`（本应 error）与 `console.log`
+  //    （本应 warn）的 `.ts` 文件，在 `oxlintrc.json` 存在时报 **0 问题**。
+  //    → 旧 `oxlintrc.json` 从未生效（整套 lint 空转），已删除、规则迁入此处。
+  //    判据：任何 lint 配置都必须用「已知违例样本」实测过才算数。
+  //
+  // ⚠️ 设 `plugins` 会**覆盖**默认插件集，必须把默认的 4 个
+  //    （eslint / typescript / unicorn / oxc）一并列出，否则会静默关闭它们。
   lint: {
+    plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "vue"],
+    rules: {
+      "no-unused-vars": "warn",
+      // ⚠️ 库代码里的 `console.warn` / `console.error` 是**有意保留的诊断出口**
+      //    （命名空间前缀 `[YdAdmin]` / `[yd-admin]` / `[YdTable Proxy]` …，
+      //     且几乎都包在 `import.meta.env.DEV` 或显式 debug 开关里）。
+      //    实测 26 处：15 warn / 9 error / 2 debug，全部是告警而非调试残留
+      //    —— 因此按 ESLint 官方推荐只放行这三档，**`console.log` 仍然拦**。
+      "no-console": ["warn", { allow: ["warn", "error", "debug"] }],
+      "typescript/no-explicit-any": "error",
+      "typescript/no-unnecessary-type-assertion": "warn",
+      "typescript/no-floating-promises": "warn",
+      "typescript/prefer-as-const": "error",
+      // ⚠️ oxlint 1.85 的 vue 插件只有 46 条规则。下面两条是旧 `oxlintrc.json` 的
+      //    8 条 vue 规则里**真实存在**的两条；其余 6 条
+      //    （no-unused-emit-declarations / no-mutating-props / no-undef-components /
+      //     no-useless-v-bind / require-toggle-inside-transition / no-multi-spaces /
+      //     prefer-true-attribute-shorthand）在 1.85 里**不存在**，一旦写上 oxlint
+      //    会直接 "Failed to parse oxlint configuration file" 整体失败，故不列。
+      //    死事件由 `scripts/audit-emits.mjs --check`（已入 pnpm guard）兜底。
+      "vue/define-emits-declaration": "error",
+      "vue/define-props-declaration": "error",
+      "import/no-duplicates": "warn",
+    },
+    // ⚠️ lint 只覆盖**出库的库源码**（`src/**`），与既有守卫的边界一致
+    //    （`check-naming` 等只扫 `src/components` + `docs/components`）。
+    //    `tests/**` / `apps/**` / `docs/**` / `scripts/**` 在配置生效前积累了
+    //    大量 `no-explicit-any`（实测 1427 处，占全库 error 的 78%）——
+    //    一次性清理会把「启用 lint」变成全库重构，风险与收益不匹配。
+    //    如需纳入，应作为独立任务先清账再放开。
+    ignorePatterns: [
+      "node_modules/**",
+      "dist/**",
+      "demo-dist/**",
+      "**/*.min.js",
+      ".vitepress/**",
+      ".sisyphus/**",
+      "tests/**",
+      "apps/**",
+      "docs/**",
+      "scripts/**",
+      ".workbuddy-ai/**",
+    ],
     options: {
       typeAware: true,
       typeCheck: false,

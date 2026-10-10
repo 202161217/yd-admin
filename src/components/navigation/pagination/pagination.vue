@@ -97,8 +97,13 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 interface Emits {
+  // ── v-model 回写通道（语义不变）──────────────────────────────
   (e: "update:currentPage", value: number): void;
   (e: "update:pageSize", value: number): void;
+  // ── 语义通道（用户交互时触发，与上面同时发射）───────────────
+  // ⚠️ 同一件事二者都会触发，消费者应二选一监听，避免重复请求。
+  (e: "page-change", page: number, pageSize: number): void;
+  (e: "size-change", pageSize: number, page: number): void;
 }
 
 const emit = defineEmits<Emits>();
@@ -137,12 +142,15 @@ const paginationClasses = computed(() =>
 function handlePageChange(page: number) {
   if (page < 1 || page > totalPages.value) return;
   emit("update:currentPage", page);
+  emit("page-change", page, props.pageSize);
 }
 
 function handleSizeChange(event: Event) {
   const size = Number((event.target as HTMLSelectElement).value);
   emit("update:pageSize", size);
   emit("update:currentPage", 1);
+  // 改每页条数会同时把页码重置为 1，故语义事件携带 page=1
+  emit("size-change", size, 1);
 }
 
 function handleJump() {

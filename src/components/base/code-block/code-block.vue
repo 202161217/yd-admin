@@ -128,7 +128,9 @@ const copied = ref(false);
 const expanded = ref(true);
 const fullscreen = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
-const hljs = shallowRef<any>(null);
+/** highlight.js 实例（动态导入；未安装该可选依赖时为 null） */
+type HljsApi = typeof import("highlight.js").default;
+const hljs = shallowRef<HljsApi | null>(null);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
@@ -235,7 +237,7 @@ onMounted(async () => {
   if (hasDefaultSlot.value) syncSlotCode();
   try {
     const hljsModule = await import("highlight.js");
-    hljs.value = hljsModule.default || hljsModule;
+    hljs.value = (hljsModule.default || hljsModule) as HljsApi;
   } catch {
     // highlight.js is optional
   }

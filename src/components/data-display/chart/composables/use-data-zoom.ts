@@ -12,8 +12,6 @@ import { ref, computed, type Ref } from "vue";
 export interface DataZoomOptions {
   /** 最小可见数据量 */
   minSpan?: number;
-  /** 最大可见数据量 */
-  maxSpan?: number;
   /** 数据总量（响应式） */
   totalCount?: Ref<number>;
 }

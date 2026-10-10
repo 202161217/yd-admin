@@ -366,6 +366,6 @@ import { YdButton } from "yd-admin";
 </script>
 
 <template>
-  <YdButton type="primary">主要按钮</YdButton>
+  <YdButton variant="primary">主要按钮</YdButton>
 </template>
 ```

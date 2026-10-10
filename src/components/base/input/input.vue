@@ -286,10 +286,16 @@ function togglePasswordVisibility() {
 
 defineExpose({
   /** 使输入框获得焦点 */
-  focus: () => inputRef.value?.focus(),
+  focus: () => {
+    inputRef.value?.focus();
+  },
   /** 使输入框失去焦点 */
-  blur: () => inputRef.value?.blur(),
+  blur: () => {
+    inputRef.value?.blur();
+  },
   /** 选中输入框中的文本 */
-  select: () => inputRef.value?.select(),
+  select: () => {
+    inputRef.value?.select();
+  },
 });
 </script>

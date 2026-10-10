@@ -85,7 +85,6 @@ interface Props {
   virtualScroll?: boolean;
   itemHeight?: number;
   maxHeight?: number;
-  persistHandler?: { save: (tabs: TabItem[]) => void; load: () => TabItem[] | null };
   keyboardNavigation?: boolean;
   emptyState?: "default" | "none" | "slot";
   warnOnDuplicateKey?: boolean;

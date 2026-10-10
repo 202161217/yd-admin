@@ -78,6 +78,14 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     selectedKeySet: { type: Object as () => Set<string>, default: undefined },
     checkedKeySet: { type: Object as () => Set<string>, default: undefined },
     indeterminateKeySet: { type: Object as () => Set<string>, default: undefined },
+    /**
+     * 是否渲染半选态。
+     *
+     * 默认 `true`（历史行为恒开）—— 由 `CheckConfig.showIndeterminate !== false` 传入。
+     * 关掉只影响**渲染**（DOM 的 `indeterminate` 与 checkbox 插槽的 `indeterminate` 字段），
+     * 不影响 `checkedKeys` 的计算。
+     */
+    showIndeterminate: { type: Boolean, default: true },
     isLastChild: { type: Boolean, default: false },
     parentExpanded: { type: Boolean, default: true },
     /** Set of keys whose title matches the search query */
@@ -99,7 +107,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
   ],
   setup(props, { emit, slots }) {
     const ctx = props.treeContext;
-    const hasChildren = computed(() => !!props.node.children && props.node.children!.length > 0);
+    const hasChildren = computed(() => !!props.node.children && props.node.children.length > 0);
     const isExpanded = computed(() => {
       const key = props.node.key;
       return props.expandedKeySet
@@ -124,6 +132,8 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         ? props.indeterminateKeySet.has(key)
         : (props.indeterminateKeys || []).includes(key);
     });
+    /** 对外可见的半选态 —— 受 `showIndeterminate` 开关控制（默认开） */
+    const visibleIndeterminate = computed(() => props.showIndeterminate && isIndeterminate.value);
     const isLoading = ref(false);
     const isDragOver = ref(false);
     /** Drop position: "before" | "after" | "inner" — determines visual indicator */
@@ -139,11 +149,11 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
 
     const updateCheckboxState = () => {
       if (checkboxRef.value) {
-        checkboxRef.value.indeterminate = isIndeterminate.value;
+        checkboxRef.value.indeterminate = visibleIndeterminate.value;
       }
     };
 
-    watch(isIndeterminate, updateCheckboxState);
+    watch(visibleIndeterminate, updateCheckboxState);
     void nextTick(updateCheckboxState);
 
     async function handleExpand() {
@@ -344,7 +354,11 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         return h(
           "span",
           { class: "yd-tree-node__checkbox-wrapper" },
-          slots.checkbox({ node, checked: isChecked.value, indeterminate: isIndeterminate.value }),
+          slots.checkbox({
+            node,
+            checked: isChecked.value,
+            indeterminate: visibleIndeterminate.value,
+          }),
         );
       }
 

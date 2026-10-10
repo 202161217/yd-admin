@@ -565,8 +565,8 @@ chartRef.value?.zoomOut();
 chartRef.value?.fitView();
 
 // 导出
-chartRef.value?.exportPng();
-chartRef.value?.exportSvg();
+chartRef.value?.exportPng(); // Promise<boolean>（是否导出成功）
+chartRef.value?.exportSvg(); // Promise<boolean>
 
 // 选择
 chartRef.value?.getSelectedNodes(); // string[]
@@ -582,7 +582,7 @@ chartRef.value?.getCanRedo(); // boolean
 
 // 剪贴板
 chartRef.value?.copySelected();
-chartRef.value?.pasteClipboard(); // string[] | null
+chartRef.value?.pasteClipboard(); // string[]
 chartRef.value?.getClipboardHasContent(); // boolean
 
 // 分组
@@ -592,13 +592,13 @@ chartRef.value?.getGroups(); // FlowGroup[]
 
 // JSON 序列化
 chartRef.value?.exportJSON();
-chartRef.value?.importJSON();
+chartRef.value?.importJSON(); // 弹文件选择器导入（无参数）
 chartRef.value?.serializeFlow(); // FlowData
 
 // 布局
 chartRef.value?.layoutNodes(); // FlowNode[]
-chartRef.value?.applyForceLayout();
-chartRef.value?.applyCircularLayout();
+chartRef.value?.applyForceLayout(); // FlowNode[]
+chartRef.value?.applyCircularLayout(); // FlowNode[]
 
 // 节点面板
 chartRef.value?.addNodeFromStencil(template, x, y);

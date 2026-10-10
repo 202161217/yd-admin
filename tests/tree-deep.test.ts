@@ -130,13 +130,55 @@ describe("YdTree - deeper branches", () => {
     expect(checked).toContain("key1");
   });
 
-  test("highlightCurrentRow highlights active node", () => {
+  test("checkConfig.showIndeterminate 默认开、可关（0.4.10 接线）", async () => {
+    /** 父节点 checkbox 的半选态（DOM 顺序：父行在前，展开后才是子行） */
+    const parentIndeterminate = () => {
+      const el = wrapper.find('input[type="checkbox"]').element as HTMLInputElement;
+      // ⚠️ 先证明 `indeterminate` 是真 DOM 属性而不是被写成了 expando，
+      //    否则「读回自己刚写的值」会让断言恒真（假绿）。
+      expect("indeterminate" in el).toBe(true);
+      return el.indeterminate;
+    };
+    const setup = (checkConfig: Record<string, unknown>) =>
+      mount(YdTree, {
+        props: {
+          data: treeData,
+          expandConfig: { defaultExpandedKeys: ["key1"] },
+          checkConfig: { showCheckbox: true, ...checkConfig },
+        },
+      });
+
+    // 正对照：默认（不写 showIndeterminate）时，只勾一个子节点 → 父节点半选
+    wrapper = setup({});
+    await nextTick();
+    const boxes = wrapper.findAll('input[type="checkbox"]');
+    expect(boxes.length).toBeGreaterThan(1);
+    await boxes[1]!.trigger("click"); // 勾选第一个子节点
+    await nextTick();
+    await nextTick();
+    expect(parentIndeterminate()).toBe(true);
+    wrapper.unmount();
+
+    // showIndeterminate: false → 半选态不再渲染
+    wrapper = setup({ showIndeterminate: false });
+    await nextTick();
+    const boxes2 = wrapper.findAll('input[type="checkbox"]');
+    await boxes2[1]!.trigger("click");
+    await nextTick();
+    await nextTick();
+    expect(parentIndeterminate()).toBe(false);
+  });
+
+  // ⚠️ 原用例名是「highlightCurrentRow highlights active node」，但断言的是
+  //    `defaultSelectedKeys` 带来的选中高亮 —— 与 `highlightCurrentRow` 无关
+  //    （该字段已于 0.4.10 删除：声明了但整条链路零读取，树里也没有任何 current-row 样式）。
+  //    改名为真实语义，避免「用死配置当标题的假测试」。
+  test("defaultSelectedKeys 让选中节点带 --selected 类", () => {
     wrapper = mount(YdTree, {
       props: {
         data: treeData,
         selectConfig: {
           selectable: true,
-          highlightCurrentRow: true,
           defaultSelectedKeys: ["key1"],
         },
       },

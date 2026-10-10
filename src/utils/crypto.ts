@@ -66,7 +66,7 @@ async function getCryptoSalt(): Promise<string> {
   // 尝试从服务端获取
   if (_saltFetcher) {
     _CRYPTO_SALT = await _saltFetcher();
-    return _CRYPTO_SALT!;
+    return _CRYPTO_SALT;
   }
 
   // 降级到环境变量 (仅开发环境)
@@ -77,7 +77,7 @@ async function getCryptoSalt(): Promise<string> {
     );
   }
 
-  return _CRYPTO_SALT!;
+  return _CRYPTO_SALT;
 }
 
 /**

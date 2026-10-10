@@ -83,7 +83,11 @@ function extractLocalBindings(source, filePath) {
   let hit;
   while ((hit = importRe.exec(script)) !== null) {
     for (const piece of hit[1].split(",")) {
-      const name = piece.trim().split(/\s+as\s+/).pop()?.trim();
+      const name = piece
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
       if (name) bindings.add(name);
     }
   }
@@ -92,7 +96,11 @@ function extractLocalBindings(source, filePath) {
   while ((hit = defaultRe.exec(script)) !== null) bindings.add(hit[1]);
 
   // 本地同名组件（SFC 自身可作为 <FileName /> 使用）
-  const base = filePath.replace(/\\/g, "/").split("/").pop().replace(/\.vue$/, "");
+  const base = filePath
+    .replace(/\\/g, "/")
+    .split("/")
+    .pop()
+    .replace(/\.vue$/, "");
   bindings.add(base.replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase()));
   return bindings;
 }
@@ -149,13 +157,13 @@ for (const f of files) {
 }
 
 console.log(`检查 ${files.length} 个 demo .vue 文件`);
-console.log(`components.d.ts 声明键：${globalKeys.size} 个（其中 Yd* 前缀 ${
-  [...globalKeys].filter((k) => /^Yd[A-Z]/.test(k)).length
-} 个）`);
-if (lines.length) console.log(lines.join("\n"));
 console.log(
-  `\n未解析标签：${unresolvedTotal}　未使用导入：${unusedTotal}`,
+  `components.d.ts 声明键：${globalKeys.size} 个（其中 Yd* 前缀 ${
+    [...globalKeys].filter((k) => /^Yd[A-Z]/.test(k)).length
+  } 个）`,
 );
+if (lines.length) console.log(lines.join("\n"));
+console.log(`\n未解析标签：${unresolvedTotal}　未使用导入：${unusedTotal}`);
 if (unresolvedTotal || unusedTotal) {
   console.log("❌ check-demo-tags failed");
   process.exit(1);

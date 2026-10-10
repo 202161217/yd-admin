@@ -11,18 +11,20 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import YdCrudPage from "../../../src/components/layout/crud-page/crud-page.vue";
+import type { Column } from "../../../src/components/data-display/table/types";
+import type { CrudPageAction } from "../../../src/components/layout/crud-page/types";
 
-const columns = [
-  { field: "id", label: "ID", width: 80 },
-  { field: "name", label: "名称", minWidth: 120 },
-  { field: "desc", label: "描述", minWidth: 200 },
-  { field: "createTime", label: "创建时间", width: 180 },
+const columns: Column[] = [
+  { key: "id", title: "ID", width: 80 },
+  { key: "name", title: "名称", minWidth: 120 },
+  { key: "desc", title: "描述", minWidth: 200 },
+  { key: "createTime", title: "创建时间", width: 180 },
 ];
 
-const actions = [
-  { text: "新增", type: "primary", onClick: () => alert("点击了新增") },
+const actions: CrudPageAction[] = [
+  { text: "新增", variant: "primary", onClick: () => alert("点击了新增") },
   { text: "导出", onClick: () => alert("点击了导出") },
-  { text: "批量删除", type: "danger", disabled: true },
+  { text: "批量删除", variant: "error", disabled: true },
 ];
 
 const data = ref([

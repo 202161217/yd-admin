@@ -5,7 +5,7 @@
 ## 基本用法
 
 :::demo
-<YdResult type="success" title="操作成功" description="您的操作已成功完成" />
+<YdResult status="success" title="操作成功" sub-title="您的操作已成功完成" />
 :::
 
 <script setup>
@@ -14,8 +14,8 @@ import YdResult from '../../src/components/feedback/result/result.vue'
 
 ## 属性
 
-| 属性名      | 类型     | 默认值    | 说明                                |
-| ----------- | -------- | --------- | ----------------------------------- |
-| type        | `string` | `success` | 类型: success, warning, error, info |
-| title       | `string` | -         | 标题                                |
-| description | `string` | -         | 描述                                |
+| 属性名   | 类型     | 默认值    | 说明                                |
+| -------- | -------- | --------- | ----------------------------------- |
+| status   | `string` | `success` | 类型: success, warning, error, info |
+| title    | `string` | -         | 标题                                |
+| subTitle | `string` | -         | 描述                                |
