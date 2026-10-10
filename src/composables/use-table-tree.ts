@@ -114,11 +114,26 @@ export function useTableTree(
     expandedKeys.value = new Set();
   }
 
+  /**
+   * `defaultExpandAll` 是否已经落定（只应用一次）。
+   *
+   * ⚠️ 不能在「数据还空着」时就落定：异步加载的树数据在 `onMounted` 那一刻通常
+   * 还是 `[]`，`expandAll()` 会收集到空集合 → 展开态静默为空，之后数据到达也不会
+   * 再展开（`defaultExpandAll` 看起来「声明了但不生效」）。
+   * 因此改为「**首次拿到非空数据**时才落定」。
+   */
+  let expandInitialized = false;
+
   /** Initialize expand state from defaultExpandAll */
   function initExpandState() {
-    if (resolvedConfig.value.defaultExpandAll) {
-      expandAll();
-    }
+    if (expandInitialized) return;
+    // 数据未到达：不落定，等下一次数据变化
+    if (data.value.length === 0) return;
+    // 未开启 `defaultExpandAll`：同样不落定 —— 保留「之后开启仍可生效」的余地，
+    // 且与历史行为一致（历史实现下本函数对 false 恒为空转）。
+    if (!resolvedConfig.value.defaultExpandAll) return;
+    expandAll();
+    expandInitialized = true;
   }
 
   /** Indent (px) for a given tree level */

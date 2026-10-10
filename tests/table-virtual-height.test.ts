@@ -164,3 +164,86 @@ describe("YdTable virtual scroll height", () => {
     expect(wrapperEl.attributes("style")).not.toContain("max-height");
   });
 });
+
+// ── P0-2：虚拟滚动阈值与自动启用 ──────────────────────────────────────────────
+// `virtualScroll` 三态：`true` 强制开 / `false` 强制关 / `null`（默认）自动。
+// 自动的四个前提：行数 > 阈值、已配置 height|maxHeight、非 fillContainer、非 expandable。
+// 断言量 = 「虚拟容器是否渲染」—— 这是该行为唯一直接可观察的产物
+// （`table-body.vue` 的 `v-if="virtualScroll"` 决定渲染绝对定位行还是 tbody）。
+describe("YdTable virtual scroll — 阈值与自动启用（P0-2）", () => {
+  const columns = [
+    { field: "id", title: "ID", width: 100 },
+    { field: "name", title: "Name", width: 200 },
+  ];
+  const makeData = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: i, name: `Item ${i}` }));
+
+  it("默认（不传 virtualScroll）：有 height 且行数超阈值 → 自动启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(101), columns, rowHeight: 48, height: 400 },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+  });
+
+  it("默认：有 height 但行数未超阈值（=100）→ 不启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(100), columns, rowHeight: 48, height: 400 },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+  });
+
+  it("默认：maxHeight 也算「已配置高度」→ 自动启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(101), columns, rowHeight: 48, maxHeight: 400 },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+  });
+
+  it("默认：行数超阈值但未配置 height/maxHeight → 不启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(500), columns, rowHeight: 48 },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+  });
+
+  it("默认：fillContainer → 不启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(500), columns, rowHeight: 48, height: 400, fillContainer: true },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+  });
+
+  it("默认：expandable → 不启用", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(500), columns, rowHeight: 48, height: 400, expandable: true },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+  });
+
+  it("virtualScrollThreshold 生效：行数超过自定义阈值即启用", () => {
+    const wrapper = mount(YdTable, {
+      props: {
+        data: makeData(11),
+        columns,
+        rowHeight: 48,
+        height: 400,
+        virtualScrollThreshold: 10,
+      },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+  });
+
+  it("virtualScroll: true 强制开启，绕过全部前提（无 height 也开）", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(3), columns, rowHeight: 48, virtualScroll: true },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+  });
+
+  it("virtualScroll: false 强制关闭，绕过全部前提（有 height 且行数多也关）", () => {
+    const wrapper = mount(YdTable, {
+      props: { data: makeData(500), columns, rowHeight: 48, height: 400, virtualScroll: false },
+    });
+    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+  });
+});

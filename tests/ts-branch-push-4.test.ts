@@ -580,7 +580,7 @@ describe("use-table-filter.ts", () => {
     const data = [{ name: "Alice" }, { name: "Bob" }];
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
+        columns: computed(() => []),
         dataSource: computed(() => data),
         remote: ref(false),
         getCurrentPage: () => ref(1),
@@ -597,8 +597,8 @@ describe("use-table-filter.ts", () => {
   test("clearFilter", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,
@@ -614,8 +614,8 @@ describe("use-table-filter.ts", () => {
     const page = ref(3);
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => page,
         e: (s: string) => `yd-${s}`,
@@ -630,8 +630,8 @@ describe("use-table-filter.ts", () => {
   test("activeFilterCount", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,
@@ -650,7 +650,7 @@ describe("use-table-filter.ts", () => {
     ];
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
+        columns: computed(() => []),
         dataSource: computed(() => data),
         remote: ref(false),
         getCurrentPage: () => ref(1),
@@ -664,8 +664,8 @@ describe("use-table-filter.ts", () => {
   test("toggleSelectValue", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,
@@ -685,7 +685,7 @@ describe("use-table-filter.ts", () => {
     ];
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
+        columns: computed(() => []),
         dataSource: computed(() => data),
         remote: ref(false),
         getCurrentPage: () => ref(1),
@@ -700,8 +700,8 @@ describe("use-table-filter.ts", () => {
   test("clearSelectValues", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,
@@ -716,8 +716,8 @@ describe("use-table-filter.ts", () => {
   test("toggleFilterDropdown", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,
@@ -731,8 +731,8 @@ describe("use-table-filter.ts", () => {
   test("getFilterState + getActiveFilterCount", () => {
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => ref(1),
         e: (s: string) => `yd-${s}`,

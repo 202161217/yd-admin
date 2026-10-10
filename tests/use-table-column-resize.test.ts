@@ -91,6 +91,20 @@ describe("useTableColumnResize — width resize", () => {
     api.columnWidths.value.a = "200px";
     expect(api.getColumnWidth({ title: "A", key: "a", width: 100 })).toBe("200px");
   });
+
+  test("百分比宽度的拖拽起点不再把百分比当成同数字的 px（O4 同类）", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { api } = setup([{ title: "P", key: "p", width: "50%" }]);
+      api.startResize(mouse("mousedown", 0), "p");
+      document.dispatchEvent(mouse("mousemove", 0));
+      // 旧行为：起点 50（把 "50%" 当 50px）→ "50px"；新行为：不可解析 → 回落 100px
+      expect(api.columnWidths.value.p).toBe("100px");
+      document.dispatchEvent(mouse("mouseup", 0));
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("useTableColumnResize — column drag/drop", () => {

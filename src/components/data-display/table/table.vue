@@ -42,7 +42,7 @@
             :key="rowIndex"
             :class="[
               e('skeleton-row'),
-              { [e('skeleton-row--stripe')]: stripe && rowIndex % 2 === 1 },
+              { [e('skeleton-row--stripe')]: resolvedStripe && rowIndex % 2 === 1 },
             ]"
           >
             <td v-for="(_col, colIndex) in leafColumns" :key="colIndex" :class="e('skeleton-cell')">
@@ -58,7 +58,7 @@
       ref="scrollContainer"
       :class="e('wrapper')"
       :style="{
-        ...(virtualScroll
+        ...(shouldUseVirtualScroll
           ? { height: heightValue || maxHeightValue }
           : props.fillContainer
             ? { height: '100%' }
@@ -69,7 +69,7 @@
       @paste="handleTablePaste"
     >
       <!-- Virtual scroll mode -->
-      <template v-if="virtualScroll">
+      <template v-if="shouldUseVirtualScroll">
         <div :class="e('virtual-container')" :style="{ height: `${totalHeight}px` }">
           <YdTableHeader
             v-bind="headerProps"
@@ -275,7 +275,7 @@
       <!-- Empty state: centered outside table/virtual-container -->
       <div v-if="displayData.length === 0 && !loading" :class="e('empty')">
         <slot name="empty">
-          <YdEmpty :description="emptyText || t('table.empty')" />
+          <YdEmpty :description="resolvedEmptyText || t('table.empty')" />
         </slot>
       </div>
     </div>
@@ -384,7 +384,7 @@
       <Transition name="yd-context-menu">
         <div
           v-if="contextMenuState.visible && menuConfig"
-          :class="[e('context-menu'), props.size && e(`context-menu--${props.size}`)]"
+          :class="[e('context-menu'), resolvedSize && e(`context-menu--${resolvedSize}`)]"
           :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
         >
           <template v-for="item in resolvedMenuItems" :key="item.key">
@@ -418,6 +418,7 @@ import {
 } from "vue";
 import { cn } from "../../../utils";
 import { t } from "../../../locales";
+import { useConfig } from "../../../composables/use-config";
 import { deepCloneRows } from "./clone-rows";
 import { onEvent } from "../../../utils/event-registry";
 import { useTableFilter } from "../../../composables/use-table-filter";
@@ -458,6 +459,7 @@ import type {
   MenuConfig,
   ContextMenuItem,
   DefaultSort,
+  SortConfig,
   SpanMethodFunction,
   TreeConfig,
   EditRules,
@@ -470,6 +472,7 @@ import type {
   RowDragConfig,
   CheckboxConfig,
   RadioConfig,
+  FilterMethod,
   ProxyConfig,
   ToolbarConfig,
   ModifiedRecord,
@@ -523,7 +526,16 @@ interface Props {
   fillContainer?: boolean;
   stickyHeader?: boolean;
   expandable?: boolean;
-  virtualScroll?: boolean;
+  /**
+   * 虚拟滚动：`true` 强制开 / `false` 强制关 / `null`（默认）**自动**。
+   *
+   * 自动启用的四个前提见 `shouldUseVirtualScroll`：数据量 > `virtualScrollThreshold`、
+   * 已配置 `height`/`maxHeight`、非 `fillContainer`、非 `expandable`。
+   * 想在没有高度容器时也强制开启，显式传 `:virtual-scroll="true"`。
+   */
+  virtualScroll?: boolean | null;
+  /** 虚拟滚动自动启用阈值（仅 `virtualScroll` 为 `null` 时生效，默认 100） */
+  virtualScrollThreshold?: number;
   rowHeight?: number;
   overscan?: number;
   /** Global: show ellipsis with tooltip for all cells */
@@ -566,6 +578,16 @@ interface Props {
   selectedKeys?: (string | number)[];
   /** 受控模式：单选框选中的行 key */
   radioValue?: string | number | null;
+  /**
+   * 表级自定义筛选匹配方法 —— 列级 `Column.filterMethod` 的**兜底**。
+   *
+   * 解析顺序：列的 `filterMethod` → 本 prop → 内置匹配（text/number/date/select）。
+   * 某列一旦解析到 `filterMethod`，该列的内置匹配被整体短路（见 `FilterMethod`）。
+   *
+   * ⚠️ 请传**稳定引用**（组件外定义），不要写内联箭头函数 —— 函数身份是筛选结果
+   * 缓存键的一部分，每次渲染新建引用会让缓存反复失效。
+   */
+  filterMethod?: FilterMethod;
   /** 全局列格式化函数（可被列定义中的 formatter 覆盖） */
   formatter?: FormatterFunction;
   /** 行样式类名函数 */
@@ -584,6 +606,13 @@ interface Props {
   menuConfig?: MenuConfig;
   /** 默认排序配置 */
   defaultSort?: DefaultSort;
+  /**
+   * 排序配置 —— 点击表头时的排序行为。
+   *
+   * 不传时行为与历史版本一致：单列排序（多列需按 Shift），循环 `asc → desc → 取消`。
+   * 含 `multiple`（免 Shift 多列）、`orders`（循环顺序）、`remote`（只派发事件不本地排序）。
+   */
+  sortConfig?: SortConfig;
   /** 树形表格配置 */
   treeConfig?: TreeConfig;
   /** 编辑验证规则 */
@@ -653,7 +682,8 @@ const props = withDefaults(defineProps<Props>(), {
   fillContainer: false,
   stickyHeader: false,
   expandable: false,
-  virtualScroll: false,
+  virtualScroll: null,
+  virtualScrollThreshold: 100,
   rowHeight: 48,
   overscan: 5,
   showOverflowTooltip: false,
@@ -672,6 +702,7 @@ const props = withDefaults(defineProps<Props>(), {
   radioConfig: undefined,
   selectedKeys: undefined,
   radioValue: undefined,
+  filterMethod: undefined,
   formatter: undefined,
   rowClassName: undefined,
   cellClassName: undefined,
@@ -682,6 +713,7 @@ const props = withDefaults(defineProps<Props>(), {
   dataIsolation: "shared",
   menuConfig: undefined,
   defaultSort: undefined,
+  sortConfig: undefined,
   treeConfig: undefined,
   editRules: undefined,
   customConfig: undefined,
@@ -828,6 +860,59 @@ function hasUpdateDataListener(): boolean {
   return instance?.vnode.props?.["onUpdate:data"] != null;
 }
 
+// ── 全局默认配置（ConfigProvider 的 `table` 域）三层合并 ──────────────────────
+// 优先级：props（**显式传入**）> ConfigProvider 全局 > 内置默认。
+const { table: globalTableConfig } = useConfig();
+const tableDefaults = computed(() => globalTableConfig?.value ?? {});
+
+/**
+ * 某个 prop 是否被父组件**显式传入**（含显式传 `false` / `undefined`）。
+ *
+ * ⚠️ `withDefaults` 之后 `props.x` 永远有值，无法区分「显式传了内置默认值」
+ * 与「压根没传」—— 而全局配置必须只在「没传」时生效，否则用户无法用
+ * `:stripe="false"` 关掉全局的 `stripe: true`。
+ * 唯一可靠判定 = `instance.vnode.props` 的 `hasOwnProperty`（在 setup 顶层取实例）。
+ * ⚠️ 用户可能写 kebab-case（`row-height`），故两种键形都要查。
+ */
+function isProvided(name: string): boolean {
+  const raw = instance?.vnode.props;
+  if (!raw) return false;
+  if (Object.prototype.hasOwnProperty.call(raw, name)) return true;
+  const kebab = name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  return Object.prototype.hasOwnProperty.call(raw, kebab);
+}
+
+// 逐个显式声明（不用泛型助手）：既保证返回类型不掺 `undefined`，
+// 也让每个字段的读取点对 `check-config-consumers` 守卫可见。
+const resolvedSize = computed(() =>
+  isProvided("size") ? props.size : (tableDefaults.value.size ?? "medium"),
+);
+const resolvedStripe = computed(() =>
+  isProvided("stripe") ? props.stripe : (tableDefaults.value.stripe ?? false),
+);
+const resolvedBordered = computed(() =>
+  isProvided("bordered") ? props.bordered : (tableDefaults.value.bordered ?? false),
+);
+const resolvedRowHeight = computed(() =>
+  isProvided("rowHeight") ? props.rowHeight : (tableDefaults.value.rowHeight ?? 48),
+);
+const resolvedOverscan = computed(() =>
+  isProvided("overscan") ? props.overscan : (tableDefaults.value.overscan ?? 5),
+);
+const resolvedVirtualScrollThreshold = computed(() =>
+  isProvided("virtualScrollThreshold")
+    ? props.virtualScrollThreshold
+    : (tableDefaults.value.virtualScrollThreshold ?? 100),
+);
+const resolvedEmptyText = computed(() =>
+  isProvided("emptyText") ? props.emptyText : tableDefaults.value.emptyText,
+);
+const resolvedShowOverflowTooltip = computed(() =>
+  isProvided("showOverflowTooltip")
+    ? props.showOverflowTooltip
+    : (tableDefaults.value.showOverflowTooltip ?? false),
+);
+
 /**
  * 内部数据变更 → 回抛 `update:data`（仅在父组件绑定了该事件时）。
  *
@@ -953,7 +1038,7 @@ onMounted(() => {
 // ===========================================================================
 
 const { tooltipContent, tooltipVisible, tooltipStyle, showCellTooltip, hideCellTooltip } =
-  useTableTooltip(props.showOverflowTooltip);
+  useTableTooltip(resolvedShowOverflowTooltip.value);
 
 const {
   draggedColumnIndex,
@@ -983,14 +1068,43 @@ const sortCtx = useTableSort(
   () => props.remote,
   emit as import("../../../composables/use-table-sort").TableSortEmit,
   () => props.columns,
+  // ⚠️ 传 getter 而不是 `props.sortConfig`：composable 在 setup 里解构，
+  //    裸值会固化成一个快照，父组件之后换 `orders` / `multiple` 就看不到了。
+  () => props.sortConfig,
 );
 
 const { handleSort } = sortCtx;
 
+/**
+ * 是否启用虚拟滚动（`virtualScroll` 三态解析结果）。
+ *
+ * - `true` / `false`：显式强制，直接返回（不受任何前提约束）。
+ * - `null`（默认）：**自动**，需同时满足下列四个前提。
+ *
+ * ⚠️ 四个前提都是有实测依据的，不是防御性冗余：
+ * 1. **已配置 `height` / `maxHeight`** —— 虚拟模式的外层容器高度取自
+ *    `heightValue || maxHeightValue`；两者都没配时容器高度为 auto，而内层
+ *    `virtual-container` 仍被撑到 `totalHeight`（全部行高之和）。结果是
+ *    「只渲染首批可见行 + 巨量空白」，且外层不可滚动 → 完全不可用。
+ * 2. **非 `fillContainer`** —— 它靠 `height: 100%` 撑满，与虚拟模式的
+ *    `height: <具体值>` 写法冲突。
+ * 3. **非 `expandable`** —— 虚拟模式把展开行绝对定位在 `(i+1) * rowHeight`，
+ *    但 `totalHeight` 只按 `行数 × rowHeight` 计算，未计入展开行高度 →
+ *    展开后会与下一行**重叠**。这是既有限制，自动启用不能把它变成默认行为。
+ * 4. **数据量 > `virtualScrollThreshold`** —— 短列表全量渲染更省。
+ */
+const shouldUseVirtualScroll = computed(() => {
+  if (props.virtualScroll != null) return props.virtualScroll;
+  if (props.fillContainer) return false;
+  if (props.expandable) return false;
+  if (!heightValue.value && !maxHeightValue.value) return false;
+  return displayData.value.length > resolvedVirtualScrollThreshold.value;
+});
+
 const virtualCtx = useTableVirtual(
-  () => props.virtualScroll,
-  () => props.rowHeight,
-  () => props.overscan,
+  () => shouldUseVirtualScroll.value,
+  () => resolvedRowHeight.value,
+  () => resolvedOverscan.value,
   () => displayData.value,
   () => props.remote,
   () => props.loadMore,
@@ -1291,8 +1405,8 @@ if (import.meta.env.DEV) {
 const tableClasses = computed(() =>
   cn(
     "yd-table-wrapper",
-    props.bordered && "yd-table-wrapper--bordered",
-    props.size && `yd-table-wrapper--${props.size}`,
+    resolvedBordered.value && "yd-table-wrapper--bordered",
+    resolvedSize.value && `yd-table-wrapper--${resolvedSize.value}`,
   ),
 );
 
@@ -1306,6 +1420,17 @@ const isRemote = computed(() => props.remote || !!props.proxyConfig);
 const proxyTotal = ref(0);
 const effectiveRemoteTotal = computed(() => (props.proxyConfig ? proxyTotal.value : props.total));
 
+/**
+ * 解析某列的自定义筛选方法：**列级 `Column.filterMethod` 优先，表级 prop 兜底**。
+ *
+ * ⚠️ 返回值必须是稳定引用 —— `useTableDataPipeline` 用函数身份做筛选结果缓存键。
+ * 列级方法取自 `props.columns`（父组件持有的数组），表级取自 props，两者都稳定。
+ */
+const resolveFilterMethod = (key: string): FilterMethod | undefined => {
+  const col = leafColumns.value.find((c) => c.key === key);
+  return col?.filterMethod ?? props.filterMethod;
+};
+
 const dataCtx = useTableDataPipeline(
   {
     internalData,
@@ -1316,6 +1441,7 @@ const dataCtx = useTableDataPipeline(
     treeFlatData: computed(() => treeCtx.flatData.value),
     sortedData: sortCtx.sortedData,
     filterStates: computed(() => filterStates.value),
+    getFilterMethod: resolveFilterMethod,
     remoteTotal: effectiveRemoteTotal.value,
     externalCurrentPage:
       props.currentPage !== undefined ? computed(() => props.currentPage!) : undefined,
@@ -1336,6 +1462,36 @@ const {
   handlePageChange,
   handlePageSizeChange,
 } = dataCtx;
+
+/**
+ * 树形数据的异步到达 / 筛选变化后，再尝试应用 `TreeConfig.defaultExpandAll`。
+ *
+ * ⚠️ 必须放在 `useTableDataPipeline` **之后**：`watch` 会在创建时**立即求值**数据源，
+ * 若放在 `useTableTree` 附近会撞上「`filteredData` 尚未初始化」的循环依赖（见上方注释）。
+ *
+ * ⚠️ 监听 `filteredData`（而非 `internalData`）：数据已到达但被筛选临时清空时，
+ * 清除筛选后 `internalData` 不再变化，只有 `filteredData` 会变 —— 此时仍需展开。
+ *
+ * 只负责「首次拿到非空数据」这一次，之后由用户手动展开/折叠接管
+ * （`initExpandState` 内部有一次性落定标志）。
+ */
+watch(filteredData, () => treeCtx.initExpandState());
+
+/**
+ * 翻页 / 改每页条数时按 `checkboxConfig.reserve` 决定是否清空选中。
+ *
+ * - `reserve: false`（**默认**，对齐 vxe-table / Element Plus）：翻页即清空；
+ * - `reserve: true`：跨页保留。
+ *
+ * ⚠️ 只在**确实有选中**时才清空 —— 否则每翻一页都会派发一次无意义的
+ * `selection-change: []`，父组件会收到大量噪音事件。
+ * ⚠️ 不监听 `displayData`：排序 / 数据刷新也会换数组引用，那时清空选中是错的。
+ */
+watch([dataCurrentPage, localPageSize], () => {
+  if (props.checkboxConfig?.reserve === true) return;
+  if (selectionCtx.selectedKeys.value.size === 0) return;
+  selectionCtx.clearSelection();
+});
 
 // ===========================================================================
 // Proxy mode (server-side data fetching)
@@ -1488,13 +1644,13 @@ const filterOptions = computed(() => {
 const subPropsCtx = useTableSubComponentProps({
   // Props (already reactive in Vue 3)
   columns: props.columns,
-  virtualScroll: props.virtualScroll,
+  getVirtualScroll: () => shouldUseVirtualScroll.value,
   stickyHeader: props.stickyHeader,
   expandable: props.expandable,
   hover: props.hover,
-  stripe: props.stripe,
-  rowHeight: props.rowHeight,
-  showOverflowTooltip: props.showOverflowTooltip,
+  stripe: resolvedStripe.value,
+  rowHeight: resolvedRowHeight.value,
+  showOverflowTooltip: resolvedShowOverflowTooltip.value,
   globalFormatter: props.formatter,
   rowClassName: props.rowClassName,
   cellClassName: props.cellClassName,
@@ -1515,7 +1671,7 @@ const subPropsCtx = useTableSubComponentProps({
   customConfig: props.customConfig,
   keyboardConfig: props.keyboardConfig,
   rowDrag: props.rowDrag,
-  size: props.size,
+  size: resolvedSize.value,
   // Computed/ref values (getters for reactivity tracking)
   getLeafColumns: () => leafColumns.value,
   getDisplayData: () => displayData.value,
@@ -1649,7 +1805,7 @@ function scrollToRow(keyOrIndex: string | number) {
   // Bounds check
   if (rowIndex < 0 || rowIndex >= data.length) return;
 
-  const rowHeight = props.rowHeight || 48;
+  const rowHeight = resolvedRowHeight.value;
   const targetScrollTop = rowIndex * rowHeight;
   scrollContainer.value.scrollTop = targetScrollTop;
 }

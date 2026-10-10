@@ -38,6 +38,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import YdButton from "../../../src/components/base/button/button.vue";
 import YdTable from "../../../src/components/data-display/table/table.vue";
 import type { ProxyConfig, EditRules } from "../../../src/components/data-display/table/types";
 import type { TableRow } from "../../../src/types";
@@ -106,7 +107,8 @@ function triggerFocus() {
   tableRef.value?.focusCell(0, "name");
 }
 function triggerValidate() {
-  tableRef.value?.validateCell(0, "name");
+  const row = data.value[0];
+  if (row) tableRef.value?.validateCell(0, "name", row.name, row);
 }
 function triggerImport() {
   tableRef.value?.importFromString('[{"name":"导入-A"},{"name":"导入-B"}]', "json");

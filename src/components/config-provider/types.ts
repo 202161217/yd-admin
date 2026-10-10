@@ -7,6 +7,8 @@
  * 避免 .vue 普通脚本块的导出无法被 .ts 模块解析的问题。
  */
 
+import type { ComponentSize } from "../../types";
+
 /** Theme token configuration for custom theming / 主题令牌配置 */
 export interface ThemeTokens {
   /** Primary color / 主色 */
@@ -51,4 +53,33 @@ export interface ThemeTokens {
   borderRadius?: string | number;
   /** Additional custom CSS variables / 额外自定义 CSS 变量 */
   [key: string]: string | number | undefined;
+}
+
+/**
+ * 表格全局默认配置（`YdConfigProvider` 的 `table` 域）。
+ *
+ * 语义 = **默认值**，不是强制值：仅在对应 prop **未被显式传入**时生效。
+ * 「显式传 `false`」与「没传」由 `table.vue` 用 `instance.vnode.props`
+ * 的 `hasOwnProperty` 区分（`withDefaults` 之后 `props.x` 无法区分这两者）。
+ *
+ * ⚠️ 每个字段都必须在 `table.vue` 有**真实读取点**，否则 `check-config-consumers`
+ * 守卫直接报错 —— 这正是它要防的「声明了但不生效」。
+ */
+export interface TableConfig {
+  /** 默认尺寸 */
+  size?: ComponentSize;
+  /** 默认行高（虚拟滚动） */
+  rowHeight?: number;
+  /** 默认预渲染行数（虚拟滚动） */
+  overscan?: number;
+  /** 默认虚拟滚动自动启用阈值 */
+  virtualScrollThreshold?: number;
+  /** 默认空数据文案 */
+  emptyText?: string;
+  /** 默认是否显示斑马纹 */
+  stripe?: boolean;
+  /** 默认是否显示边框 */
+  bordered?: boolean;
+  /** 默认是否对所有单元格启用溢出提示 */
+  showOverflowTooltip?: boolean;
 }

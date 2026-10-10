@@ -18,6 +18,17 @@ export interface CheckboxConfig {
   disabled?: (row: Record<string, unknown>, index: number) => boolean;
   /** 勾选前的拦截，返回 false 取消勾选 */
   beforeCheck?: (row: Record<string, unknown>, index: number) => boolean;
+  /**
+   * 翻页 / 改每页条数时是否**保留**已选中的行（跨页保留）。
+   *
+   * - `false`（**默认**，对齐 vxe-table / Element Plus）：翻页即清空选中；
+   * - `true`：跨页保留，回到原页时原行仍处于勾选态。
+   *
+   * @remarks 0.4.5 之前本项不存在，选中 key 会静默跨页残留 —— 由于
+   * `getSelectedRows()` 只返回**当前页**内的行，残留的 key 既不显示也无法取回，
+   * 属于「看不见的状态」。现在由本项显式定义语义。
+   */
+  reserve?: boolean;
 }
 
 /** 单选框列配置 */
@@ -90,6 +101,24 @@ export type RowStyleFunction = (
  */
 export type HeaderStyleFunction = (column: Column) => Record<string, string> | undefined;
 
+/**
+ * 自定义筛选匹配方法（列级 `Column.filterMethod` / 表级 `filterMethod`）。
+ *
+ * 返回 `true` 保留该行，`false` 过滤掉该行。
+ *
+ * ⚠️ **一旦某列解析到 `filterMethod`，该列的内置匹配（text / number / date /
+ * select）会被整体短路** —— 自定义方法对该列的所有筛选状态负全责，包括
+ * `select` 类型（此时不再走「选中值集合成员」的语义，也不再走倒排索引快路径）。
+ *
+ * ⚠️ **函数身份即缓存键**：`filteredData` 的缓存会记住函数的**引用**。请在
+ * 组件外（或 `columns` 定义处）放置稳定引用，不要写内联箭头函数 —— 每次渲染
+ * 都新建引用会让筛选结果缓存反复失效（并可能返回上一次的结果直到下一次重算）。
+ *
+ * @param value - 该行在该列上的原始单元格值（即 `row[key]`）
+ * @param row   - 当前行数据
+ */
+export type FilterMethod = (value: unknown, row: Record<string, unknown>) => boolean;
+
 /** 表格列定义 */
 export interface Column {
   /** 特殊列类型：seq=序号列, checkbox=复选框列, radio=单选框列 */
@@ -99,6 +128,14 @@ export interface Column {
   width?: string | number;
   minWidth?: string | number;
   sortable?: boolean;
+  /**
+   * 点击本列表头时**不清理其它列的排序**（即本列参与多列排序，无需按住 Shift）。
+   *
+   * 与表级 `sortConfig.multiple` 的区别：本项只对**本列**的点击生效。
+   * @remarks 2026-10-10 之前本字段只存在于文档 / demo / README，`Column` 类型里
+   * 没有、也从未接线 —— 属于「文档承诺了但功能不存在」。现已补全。
+   */
+  multipleSortable?: boolean;
   /** 支持列宽调整 */
   resizable?: boolean;
   /** 支持列拖拽排序 */
@@ -117,6 +154,12 @@ export interface Column {
   filterType?: "text" | "number" | "select" | "date";
   /** 预设筛选选项（select 类型用） */
   filterOptions?: Array<{ label: string; value: string | number }>;
+  /**
+   * 自定义筛选匹配方法（**列级**，优先于表级 `filterMethod`）。
+   *
+   * 存在时该列的内置匹配（text/number/date/select）被整体短路，见 `FilterMethod`。
+   */
+  filterMethod?: FilterMethod;
   /** 多级表头子列定义 */
   children?: Column[];
   /** 是否可编辑（Phase 2.3） */
@@ -294,6 +337,36 @@ export interface DefaultSort {
   key: string;
   /** 排序方向 */
   order: "asc" | "desc";
+}
+
+/**
+ * 排序配置 —— 控制点击表头时的排序行为。
+ *
+ * 不传时行为与历史版本完全一致：单列排序（多列需按住 Shift），
+ * 循环顺序 `asc → desc → 取消`。
+ */
+export interface SortConfig {
+  /**
+   * 是否启用多列排序（**无需按住 Shift**）。
+   * @default false —— 多列需按住 Shift 点击表头
+   */
+  multiple?: boolean;
+  /**
+   * 点击表头时的排序循环顺序，`null` 表示「取消排序（移出排序列表）」。
+   *
+   * 例：`["asc", "desc"]` 只在这两个方向间循环，永不取消；
+   * `[null, "asc"]` 则从 `asc` 开始，`asc` 之后再点回到取消。
+   * @default ["asc", "desc", null]
+   */
+  orders?: Array<"asc" | "desc" | null>;
+  /**
+   * 远程排序：只派发 `sort` / `sort-change` 事件，不做本地排序。
+   *
+   * 与表级 `remote` 的区别：`remote` 会让**筛选与分页**也走远程语义，
+   * 本项**只影响排序**。
+   * @default false
+   */
+  remote?: boolean;
 }
 
 /** 自定义排序比较方法（Phase 2.5） */

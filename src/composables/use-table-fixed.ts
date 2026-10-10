@@ -3,11 +3,17 @@
  *
  * Computes left/right sticky offsets for fixed columns and provides
  * style helpers for both virtual scroll and normal table modes.
+ *
+ * ⚠️ 固定列的偏移只能由「可解析为像素」的宽度累加得出（见 `table-column-width.ts`）：
+ * `%` / `auto` / `rem` / `calc()` 的真实像素宽需要渲染后测量，这里无法得知，
+ * 一律按 `DEFAULT_COLUMN_WIDTH_PX` 回落并在开发期提示。
+ * 因此**固定列请使用数字或 px 字符串宽度**，否则 left/right 偏移只是近似值。
  */
 
 import { computed } from "vue";
 import type { ComputedRef } from "vue";
 import type { Column } from "../components/data-display/table/types.js";
+import { parseColumnWidthToPx } from "./table-column-width.js";
 
 export interface UseTableFixedReturn {
   fixedLeftOffsets: ComputedRef<Record<string, number>>;
@@ -22,20 +28,13 @@ export function useTableFixed(
   columns: () => Column[],
   columnWidthProvider: (col: Column) => string,
 ): UseTableFixedReturn {
-  // Parse a CSS width value to pixels
-  function _parseWidthToPx(width: string | number | undefined): number {
-    if (width == null) return 100;
-    if (typeof width === "number") return width;
-    return parseFloat(width.replace("px", "")) || 100;
-  }
-
   const fixedLeftOffsets = computed(() => {
     const offsets: Record<string, number> = {};
     let cumulativeLeft = 0;
     for (const col of columns()) {
       if (col.fixed === "left") {
         offsets[col.key] = cumulativeLeft;
-        cumulativeLeft += _parseWidthToPx(columnWidthProvider(col));
+        cumulativeLeft += parseColumnWidthToPx(columnWidthProvider(col));
       }
     }
     return offsets;
@@ -49,7 +48,7 @@ export function useTableFixed(
       const col = cols[i]!;
       if (col.fixed === "right") {
         offsets[col.key] = cumulativeRight;
-        cumulativeRight += _parseWidthToPx(columnWidthProvider(col));
+        cumulativeRight += parseColumnWidthToPx(columnWidthProvider(col));
       }
     }
     return offsets;

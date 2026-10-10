@@ -1,7 +1,7 @@
 /**
  * useLayoutSettings 测试 — 设置解析优先级、可见性切换。
  *
- * ⚠️ 原先还有一个 `watchAndEmit` 用例。该 helper 已删除（v0.4.12）：
+ * ⚠️ 原先还有一个 `watchAndEmit` 用例。该 helper 已删除（v0.4.5）：
  *   它把事件名拼成裸字符串 `` `update:${event}` ``，`vue-tsc` 与
  *   `audit-emits` 都拦不住拼错。改用显式 `emit("update:xxx", v)` 后，
  *   接线由 `tests/layout-components.test.ts` 的 `update:headerHeight` /

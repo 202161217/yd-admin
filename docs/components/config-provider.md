@@ -30,6 +30,31 @@ import YdButton from '../../src/components/base/button/button.vue'
 | locale | `string`                       | `'zh-CN'` | 语言设置         |
 | size   | `'xs' \| 'sm' \| 'md' \| 'lg'` | `'md'`    | 组件尺寸         |
 | zIndex | `number`                       | `1000`    | 弹层基础 z-index |
+| table  | `TableConfig`                  | —         | 表格全局默认配置 |
+
+### 表格全局默认配置（`table`）
+
+`table` 域为 `YdTable` 提供**默认值**：仅在对应 prop **未被显式传入**时生效；
+显式传入的值一律优先（**包括显式传 `false`**，因此可以用 `:stripe="false"` 关掉全局的 `stripe: true`）。
+
+```vue
+<template>
+  <YdConfigProvider :table="{ size: 'small', stripe: true, bordered: true, rowHeight: 40 }">
+    <YdTable :data="rows" :columns="columns" />
+  </YdConfigProvider>
+</template>
+```
+
+| 字段                   | 类型            | 说明                     |
+| ---------------------- | --------------- | ------------------------ |
+| size                   | `ComponentSize` | 默认尺寸                 |
+| rowHeight              | `number`        | 默认行高（虚拟滚动）     |
+| overscan               | `number`        | 默认预渲染行数           |
+| virtualScrollThreshold | `number`        | 默认虚拟滚动自动启用阈值 |
+| emptyText              | `string`        | 默认空数据文案           |
+| stripe                 | `boolean`       | 默认是否显示斑马纹       |
+| bordered               | `boolean`       | 默认是否显示边框         |
+| showOverflowTooltip    | `boolean`       | 默认是否启用溢出提示     |
 
 ### 主题
 

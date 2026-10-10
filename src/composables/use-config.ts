@@ -4,7 +4,7 @@
 import { inject, computed, ref, type Ref } from "vue";
 import { YD_CONFIG_KEY } from "../constants/injection-keys";
 import type { ComponentSize } from "../types";
-import type { ThemeTokens } from "../components/config-provider/types";
+import type { ThemeTokens, TableConfig } from "../components/config-provider/types";
 
 export interface ConfigContext {
   theme: Ref<string | ThemeTokens>;
@@ -12,6 +12,8 @@ export interface ConfigContext {
   locale: Ref<string>;
   size: Ref<ComponentSize>;
   zIndex: Ref<number>;
+  /** 表格全局默认配置（仅在 `YdTable` 对应 prop 未显式传入时生效） */
+  table?: Ref<TableConfig | undefined>;
   /** Mutate global theme (single source of truth in ConfigProvider) */
   setTheme?: (theme: "light" | "dark" | "auto" | "corporate" | ThemeTokens) => void;
   getTheme?: () => string | ThemeTokens;
@@ -35,6 +37,7 @@ export function useConfig(): ConfigContext {
     locale: config?.locale ?? computed(() => DEFAULT_LOCALE),
     size: config?.size ?? computed(() => DEFAULT_SIZE),
     zIndex: config?.zIndex ?? computed(() => DEFAULT_Z_INDEX),
+    table: config?.table ?? computed(() => undefined),
     setTheme: config?.setTheme,
     getTheme: config?.getTheme,
   };

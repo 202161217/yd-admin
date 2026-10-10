@@ -1,7 +1,36 @@
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { SortState, Column, SortMethod } from "../components/data-display/table/types";
+import type {
+  SortState,
+  Column,
+  SortMethod,
+  SortConfig,
+} from "../components/data-display/table/types";
 import type { TableRow } from "../types";
+
+/** 默认排序循环顺序；`null` = 取消排序 */
+const DEFAULT_SORT_ORDERS: Array<"asc" | "desc" | null> = ["asc", "desc", null];
+
+/** 循环中的首个可排序方向（跳过 `null`；全为 `null` 时回落 `asc`） */
+function firstSortOrder(orders: Array<"asc" | "desc" | null>): "asc" | "desc" {
+  for (const order of orders) {
+    if (order !== null) return order;
+  }
+  return "asc";
+}
+
+/**
+ * 在循环顺序里取下一个状态。
+ * 当前值不在循环里时从第一项重新开始（保证任何输入都能继续循环）。
+ */
+function nextSortOrder(
+  orders: Array<"asc" | "desc" | null>,
+  current: "asc" | "desc" | null,
+): "asc" | "desc" | null {
+  const index = orders.indexOf(current);
+  if (index < 0) return orders[0] ?? null;
+  return orders[(index + 1) % orders.length] ?? null;
+}
 
 export interface TableSortEmit {
   (e: "sort", key: string, order: "asc" | "desc" | null): void;
@@ -26,8 +55,24 @@ export function useTableSort(
   isRemote: () => boolean,
   emit: TableSortEmit,
   getColumns?: () => Column[],
+  /**
+   * 排序配置读取器（`sortConfig`）。
+   *
+   * ⚠️ 必须是 getter 而不是裸对象：setup 里解构裸对象拿到的是**快照**，
+   * 父组件之后换掉 `orders` / `multiple` 就看不到了。
+   */
+  getSortConfig?: () => SortConfig | undefined,
 ): UseTableSortReturn {
   const sortStates = ref<SortState[]>([]);
+
+  /** 远程排序 = 表级 remote，或 `sortConfig.remote` */
+  const isRemoteSort = () => isRemote() || getSortConfig?.()?.remote === true;
+
+  /** 解析生效的排序循环顺序（空数组视为未配置） */
+  function resolveSortOrders(): Array<"asc" | "desc" | null> {
+    const orders = getSortConfig?.()?.orders;
+    return orders && orders.length > 0 ? orders : DEFAULT_SORT_ORDERS;
+  }
 
   const sortedKeys = computed(() => sortStates.value.map((s) => s.key));
 
@@ -44,13 +89,13 @@ export function useTableSort(
   });
 
   // Find the sortMethod for a column key
-  function getSortMethodForKey(key: string): SortMethod | undefined {
+  function findColumn(key: string): Column | undefined {
     if (!getColumns) return undefined;
     const columns = getColumns();
     // Search in flat + children
-    function find(cols: Column[]): SortMethod | undefined {
+    function find(cols: Column[]): Column | undefined {
       for (const col of cols) {
-        if (col.key === key && col.sortMethod) return col.sortMethod;
+        if (col.key === key) return col;
         if (col.children?.length) {
           const found = find(col.children);
           if (found) return found;
@@ -59,6 +104,15 @@ export function useTableSort(
       return undefined;
     }
     return find(columns);
+  }
+
+  function getSortMethodForKey(key: string): SortMethod | undefined {
+    return findColumn(key)?.sortMethod;
+  }
+
+  /** 该列是否声明了 `multipleSortable`（点击时不清理其它列的排序） */
+  function isColumnMultipleSortable(key: string): boolean {
+    return findColumn(key)?.multipleSortable === true;
   }
 
   // Default comparison with locale-aware string handling
@@ -94,7 +148,7 @@ export function useTableSort(
       return _cachedSortedData;
     }
 
-    if (isRemote()) {
+    if (isRemoteSort()) {
       _cachedDataSource = dataSource;
       _cachedSortStates = currentSortStates;
       _cachedSortedData = [...dataSource];
@@ -108,13 +162,23 @@ export function useTableSort(
       return _cachedSortedData;
     }
 
+    // 先把每个排序列的自定义 sortMethod 解析一次（每个 key 只查一次列树）。
+    // ⚠️ 不能在比较器内调用 `getSortMethodForKey`：它要递归遍历 `columns`，
+    // 而比较器会被调用 ~n·log n 次 → 整体退化为 O(n·log n × 列数)。
+    const customSortMethods = new Map<string, SortMethod>();
+    for (const state of currentSortStates) {
+      if (!state.key || state.order === null) continue;
+      const customSort = getSortMethodForKey(state.key);
+      if (customSort) customSortMethods.set(state.key, customSort);
+    }
+
     const data = [...dataSource];
     data.sort((a, b) => {
       for (const state of currentSortStates) {
         if (!state.key || state.order === null) continue;
 
-        // Use custom sortMethod if provided on the column
-        const customSort = getSortMethodForKey(state.key);
+        // 查表（O(1)），不再遍历列树
+        const customSort = customSortMethods.get(state.key);
         let result: number;
         if (customSort) {
           result = customSort(a, b);
@@ -133,44 +197,36 @@ export function useTableSort(
     return data;
   });
 
+  /**
+   * 点击表头推进排序状态。
+   *
+   * - 多列模式（追加/更新该列，不动其它列）的判定，三者取或：
+   *   ① `sortConfig.multiple === true`（表级恒开）；② 该列 `multipleSortable: true`；
+   *   ③ 按住 `Shift`。否则为单列模式（**替换**整个排序列表）。
+   * - 循环顺序由 `sortConfig.orders` 决定（默认 `["asc", "desc", null]`），
+   *   `null` = 取消排序（把该列移出排序列表）。
+   */
   function handleSort(key: string, event?: MouseEvent) {
-    const isMultiSort = event?.shiftKey;
+    const isMultiSort =
+      getSortConfig?.()?.multiple === true ||
+      event?.shiftKey === true ||
+      isColumnMultipleSortable(key);
+    const orders = resolveSortOrders();
+    const existingIndex = sortStates.value.findIndex((s) => s.key === key);
 
-    if (isMultiSort) {
-      const existingIndex = sortStates.value.findIndex((s) => s.key === key);
-      if (existingIndex >= 0) {
-        const existing = sortStates.value[existingIndex]!;
-        if (existing.order === null) {
-          sortStates.value = sortStates.value.map((s, i) =>
-            i === existingIndex ? { ...s, order: "asc" as const } : s,
-          );
-        } else if (existing.order === "asc") {
-          sortStates.value = sortStates.value.map((s, i) =>
-            i === existingIndex ? { ...s, order: "desc" as const } : s,
-          );
-        } else {
-          sortStates.value = sortStates.value.filter((_, i) => i !== existingIndex);
-        }
-      } else {
-        sortStates.value = [
-          ...sortStates.value,
-          { key, order: "asc" as const, priority: sortStates.value.length + 1 },
-        ];
-      }
+    if (existingIndex < 0) {
+      const entry: SortState = {
+        key,
+        order: firstSortOrder(orders),
+        priority: isMultiSort ? sortStates.value.length + 1 : 1,
+      };
+      sortStates.value = isMultiSort ? [...sortStates.value, entry] : [entry];
     } else {
-      const existingIndex = sortStates.value.findIndex((s) => s.key === key);
-      if (existingIndex >= 0) {
-        const existing = sortStates.value[existingIndex]!;
-        if (existing.order === "asc") {
-          sortStates.value = sortStates.value.map((s, i) =>
-            i === existingIndex ? { ...s, order: "desc" as const } : s,
-          );
-        } else {
-          sortStates.value = sortStates.value.filter((_, i) => i !== existingIndex);
-        }
-      } else {
-        sortStates.value = [{ key, order: "asc", priority: 1 }];
-      }
+      const next = nextSortOrder(orders, sortStates.value[existingIndex]!.order);
+      sortStates.value =
+        next === null
+          ? sortStates.value.filter((_, i) => i !== existingIndex)
+          : sortStates.value.map((s, i) => (i === existingIndex ? { ...s, order: next } : s));
     }
 
     sortStates.value = sortStates.value.map((s, i) => ({ ...s, priority: i + 1 }));

@@ -3,8 +3,9 @@
  */
 import { describe, test, expect, vi } from "vite-plus/test";
 import { computed, ref } from "vue";
+import type { Ref } from "vue";
 import { useTableDataPipeline } from "../src/composables/use-table-data-pipeline";
-import type { FilterState } from "../src/components/data-display/table/types";
+import type { FilterState, FilterMethod } from "../src/components/data-display/table/types";
 
 type Row = Record<string, unknown>;
 
@@ -277,5 +278,104 @@ describe("useTableDataPipeline — page handlers", () => {
     const { api } = setup({ externalCurrentPage: current, externalPageSize: size });
     expect(api.currentPage.value).toBe(3);
     expect(api.localPageSize.value).toBe(8);
+  });
+});
+
+// ── P1-a：filterMethod（列级 + 表级自定义匹配）───────────────────────────
+// 契约：某列解析到 filterMethod 时，该列的内置匹配（text/number/date/select）
+// 被**整体短路**；列级优先于表级兜底；函数身份纳入缓存键。
+describe("useTableDataPipeline — filterMethod", () => {
+  function setupWithMethod(
+    filterStates: Ref<Record<string, FilterState>>,
+    getFilterMethod: (key: string) => FilterMethod | undefined,
+  ) {
+    return useTableDataPipeline(
+      {
+        internalData: ref<Row[]>(DATA),
+        remote: computed(() => false),
+        pagination: computed(() => true),
+        pageSize: 10,
+        treeConfig: computed(() => undefined),
+        treeFlatData: computed<Row[]>(() => []),
+        sortedData: computed<Row[]>(() => DATA),
+        filterStates: computed(() => filterStates.value),
+        remoteTotal: 0,
+        getFilterMethod,
+      },
+      vi.fn() as never,
+      vi.fn() as never,
+    );
+  }
+
+  test("表级 filterMethod 接管该列匹配（内置 contains 被短路）", () => {
+    const api = setupWithMethod(
+      ref({ name: makeFilter({ key: "name", value: "a", operator: "contains" }) }),
+      () => (value) => String(value).toUpperCase().startsWith("B"),
+    );
+    // 内置 contains('a') 会命中 1/2/4；自定义方法只放行 Banana
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([2]);
+  });
+
+  test("列级 filterMethod 优先于表级兜底", () => {
+    const columnMethod: FilterMethod = (value) => String(value).toUpperCase().startsWith("C");
+    const tableMethod: FilterMethod = (value) => String(value).toUpperCase().startsWith("B");
+    const api = setupWithMethod(
+      ref({ name: makeFilter({ key: "name", value: "a", operator: "contains" }) }),
+      (key) => (key === "name" ? columnMethod : tableMethod),
+    );
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([3]);
+  });
+
+  test("filterMethod 返回 false 的行全部被过滤", () => {
+    const api = setupWithMethod(
+      ref({ name: makeFilter({ key: "name", value: "a" }) }),
+      () => () => false,
+    );
+    expect(api.filteredData.value).toEqual([]);
+  });
+
+  test("filterMethod 收到 (value, row) 两个参数", () => {
+    const seen: Array<[unknown, unknown]> = [];
+    const api = setupWithMethod(
+      ref({ age: makeFilter({ key: "age", type: "number", min: 0 }) }),
+      () => (value, row) => {
+        seen.push([value, row.id]);
+        return true;
+      },
+    );
+    expect(api.filteredData.value).toHaveLength(4);
+    expect(seen).toEqual([
+      [10, 1],
+      [20, 2],
+      [30, 3],
+      [5, 4],
+    ]);
+  });
+
+  test("select 列带 filterMethod 时退出倒排索引，改走自定义匹配", () => {
+    const api = setupWithMethod(
+      ref({ tag: makeFilter({ key: "tag", type: "select", selectedValues: ["vegetable"] }) }),
+      // 自定义方法完全无视 selectedValues：只排除 berry
+      () => (value) => value !== "berry",
+    );
+    // 若仍走集合索引，selectedValues=["vegetable"] 无命中 → 空数组
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([1, 2, 4]);
+  });
+
+  test("缓存键纳入 filterMethod 身份：换函数后不返回旧结果", () => {
+    const filterStates = ref<Record<string, FilterState>>({
+      name: makeFilter({ key: "name", value: "a" }),
+    });
+    let method: FilterMethod = (value) => value === "Apple";
+    const api = setupWithMethod(filterStates, () => method);
+
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([1]);
+
+    // 换一个函数引用；筛选状态内容不变（仅对象身份变化以触发重算）
+    method = (value) => value === "Banana";
+    filterStates.value = { ...filterStates.value };
+
+    // 若缓存键不含函数身份，这里会命中旧缓存并返回 [1]
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([2]);
   });
 });

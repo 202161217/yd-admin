@@ -5,12 +5,90 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.12] - 2026-10-09
+## [0.4.5] - 2026-10-09
 
 > 本轮主题：**修掉两条「声明了但不生效」的静默缺陷，并把 emits 声明纳入门禁**。
 >
 > 承接同日完成的 emits 全量审计（`docs/analysis/emits-audit-2026-10-09.md`，119 组件 / 536 条声明）。
 > 三个发现，按「已存在的 bug → 整条门禁空转」递进：
+
+> **追加（2026-10-10）**：以 vxe-table 4.22.3 为参照，对 `YdTable` 做了四轮能力补齐 ——
+> 第 1 步纯算法（排序查表 / 筛选枚举收敛 / 选择行索引）、第 2 步 P0（ResizeObserver 修
+> `visibleCount` / 虚拟滚动自动启用阈值 / `YdConfigProvider` 新增 `table` 域）、
+> 第 3 步 P1（`filterMethod` / `sortConfig` / `selection.reserve`）、
+> 第 4 步 P2（固定列宽度语义：`%` / `auto` 不再被当作同数字的 px）。
+> 研读报告与功能点对照表见 `docs/analysis/vxe-table-4.22.3-*.md`。
+
+### 新增（YdTable · vxe-table 对标 · 2026-10-10）
+
+- **表级 `filterMethod` + 列级 `Column.filterMethod`** —— 业务自定义筛选匹配
+  `(value, row) => boolean`。解析顺序：**列级 → 表级 → 内置匹配**。
+  ⚠️ 某列一旦解析到 `filterMethod`，该列的**内置匹配（text/number/date/select）被整体短路**，
+  包括 `filterType: 'select'` —— 此时不再按「选中值集合成员」判断，也不再走倒排索引快路径。
+  ⚠️ 函数身份即缓存键：请传稳定引用，内联箭头函数会让筛选结果缓存反复失效。
+- **表级 `sortConfig`**（`multiple` / `orders` / `remote`）—— 排序行为可配：
+  免 Shift 多列排序、自定义点击循环顺序（`orders` 含 `null` 才循环到「取消排序」）、
+  只派发事件不本地排序（`remote` 只影响排序，与表级 `remote` 的筛选/分页语义互不干扰）。
+- **`Column.multipleSortable`** —— 点击本列时不清理其它列排序。
+  ⚠️ 该字段此前只存在于 `docs/components/table.md` / `TableDemo.vue` / 组件 README，
+  `Column` 类型里没有、也从未接线（「文档承诺了但功能不存在」），本次补全。
+- **`CheckboxConfig.reserve`** —— 翻页 / 改每页条数时是否保留已选中行（默认 `false`）。
+
+### 变更（YdTable · vxe-table 对标 · 2026-10-10）
+
+- **`CheckboxConfig.reserve` 默认 `false`（对齐 vxe-table / Element Plus）：翻页即清空选中。**
+  此前选中 key 会静默跨页残留 —— 而 `getSelectedRows()` 只返回**当前页**内的行，
+  残留 key 既不显示也无法取回，属于「看不见的状态」。需要跨页保留请显式写 `reserve: true`。
+  ⚠️ 这是本批唯一的**行为变更**。
+- **`sortConfig` 未传时排序行为与历史版本完全一致**（单列、多列需按 Shift、`asc → desc → 取消`）。
+  `sortConfig.orders` 显式给出时才改变循环；`orders` 为空数组视为未配置。
+- ⚠️ **「取消排序」的边界**：`sortStates` 中出现 `order: null` 的条目时，单列模式下的处理
+  由「移除」改为「推进到 `orders` 的下一项」。该状态在本库内不可达（`useTableSort` 只写入
+  `asc` / `desc`，且 `sortStates` 未对外暴露写入通道），故无实际影响。
+
+### 性能（YdTable · vxe-table 对标 · 2026-10-10）
+
+- **排序**：`sortMethod` 解析移出比较器 —— 排序前一次性建 `Map<key, SortMethod>`，
+  比较器内 O(1) 查表。原先在比较器里递归遍历列树 → 整体退化为 `O(n·log n × 列数)`。
+- **筛选**：唯一值枚举范围收敛到「可筛选列」（未声明可筛选列时保留原有退化分支）；
+  `filterMethod` 每个激活筛选列**只解析一次**（若放进逐行扫描会退化成 `O(行数 × 列树遍历)`）。
+- **选择**：`getData().indexOf(row)` 改为一次性建 `WeakMap<row, index>` 索引
+  （`isRowDisabled` / `isRowRadioDisabled` 在模板里逐行调用 → 原先全表 `O(n²)`）。
+
+### 修复（YdTable · 固定列宽度 · 2026-10-10）
+
+- **固定列的 `%` / `auto` 宽度不再被当成「同数字的 px」**
+  （`use-table-fixed.ts` / `use-table-column-resize.ts`）。
+  旧实现用 `parseFloat(width.replace("px", ""))` 求像素宽：`"50%"` → 50、`"1.5rem"` → 1.5、
+  `"Infinitypx"` → `Infinity`。这些值一旦进入固定列偏移的**累加**，就会让其后的每一列错位，
+  且**没有任何信号**（`"Infinitypx"` 更会把其后所有列的偏移污染成 `Infinity`）。
+  现语义：只有「宽度字符串本身能确定的像素值」（有限非负数字 / `120` / `120px`，大小写与首尾空白容错）
+  才参与累加，其余一律回落默认列宽 `100px`，并在开发期提示一次（同一取值只提示一次，避免多实例刷屏）。
+  ⚠️ **这是行为变更**：`width: '50%'` 的固定列，其偏移由 `50` 变为 `100`
+  （两者都是近似值，但后者确定、可解释、且与「未声明宽度」一致）。
+  ⚠️ **约束**：固定列请使用数字或 `px` 字符串 —— `%` / `auto` / `rem` / `calc()` 的真实像素宽
+  取决于容器宽度与字号，必须渲染后测量才能得知，composable 层拿不到。
+  已写入 `docs/components/table.md`（「固定列宽度约束」）。
+  **非固定列不受影响**：宽度仍原样透传给样式，浏览器照常渲染 `%`。
+- **拖拽调宽的起点**同样改用该解析（列 `resizable`）：`%` 列拖动时以默认列宽 `100px` 为起点，
+  而不是被误当作 50px。
+
+### 修复（YdTable · 树形 `defaultExpandAll` 生效时机 · 2026-10-10）
+
+- **`TreeConfig.defaultExpandAll` 在异步数据下静默失效**：`initExpandState()` 只在 `onMounted`
+  调用一次，而 `expandAll()` 是「按**当时**的数据收集所有父节点 key」——挂载那一刻数据通常还是 `[]`，
+  于是收集到空集合、展开态为空，**数据到达后再也不会展开**（而异步加载恰恰是树形表格的常态）。
+  现改为「**树数据首次非空时**应用一次」：
+  - `table.vue` 新增 `watch(filteredData, () => treeCtx.initExpandState())`。
+    ⚠️ 必须放在 `useTableDataPipeline` **之后** —— `watch` 会在创建时立即求值数据源，
+    放在 `useTableTree` 附近会撞上「`filteredData` 尚未初始化」的循环依赖（挂载即抛
+    `ReferenceError`）。⚠️ 监听 `filteredData` 而非 `internalData`：数据已到达但被筛选
+    临时清空时，清除筛选后 `internalData` 不再变化、只有 `filteredData` 会变，此时仍需展开。
+  - `useTableTree.initExpandState` 内加**一次性落定**标志（数据为空时不落定），
+    保证「只应用一次」——用户手动折叠后刷新数据**不会**被强行重新展开；
+    需要重新全展开请显式调 `expandAll()`。
+- **文档修正**：`TreeConfig.expandIconSize` 文档写 `12`、实现为 `14`；`expandIcon` 文档写 `-`、
+  实现默认 `'expand-right'`。已按实现改正，并补「`defaultExpandAll` 的生效时机」小节。
 
 ### 新增
 
@@ -41,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `proxy-data-load` ← `useTableProxy` 新增 `onLoaded`，`loadData` 落库（setData/setTotal）时触发。
   - `chat-page.update-conversation` **从 API 与文档下线**：该组件是受控透传（不持有会话数据），
     无自然发射点、零消费方、零 demo。按「不造假事件」原则，不补发假事件，改为删 `Emits` 声明
-    + 删 `docs/components/chat-page.md` 事件表对应行。
+    - 删 `docs/components/chat-page.md` 事件表对应行。
   - 守卫同步（两条 emit 守卫经 `pnpm guard` 串联）：`audit-emits.mjs --check`（声明 → 发射，
     查死事件）+ `check-event-listeners.js --check`（监听 → 声明，专抓 `@size-change` 这类落到
     `$attrs` 的死监听）**全绿**：164 组件 / 500 非原生监听 / 0 漂移；基线收敛到 4 条**未文档化**的
@@ -91,11 +169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   （既有 `crud-page.test.ts` 把 `YdPagination` 整个 stub 掉，**这正是死接线长期无人发现的原因**），
   并含「改条数只发一次 `change`」的次数断言（证伪实验确认旧接线会发 **2 次**，其中一次带过期 `pageSize`）。
 
-## [0.4.11] - 2026-10-09
-
 > 本轮主题：**把「手写实例类型」这条门禁盲区彻底封掉**。
 >
-> 0.4.10 只给 4 个接口加了编译期契约。验收复查时用一次性探针**实测全部 23 个 `*Instance`**，
+> 此前只给 4 个接口加了编译期契约。验收复查时用一次性探针**实测全部 23 个 `*Instance`**，
 > 结果 **11 个有漂移** —— 而且漂移分两类，**只有一类能用类型系统抓**：
 >
 > - **A 类「声明了，但运行时不存在」**（高危）：消费者按类型写 `ref.value.xxx()` 能编译，
@@ -104,7 +180,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >   （`keyof InstanceType<typeof Comp>` 混入 `$attrs` / `$props` / `DefaultKeys<…>` /
 >   `keyof ComponentCustomProperties`，无法与「expose 的键」区分）→ 改用文本守卫。
 >
-> 本轮同时暴露并修掉了 0.4.10 契约的两个能力边界（见下「方法论增量」）。
+> 本轮同时暴露并修掉了上述契约的两个能力边界（见下「方法论增量」）。
 
 ### 破坏性变更（`0.x` 内按 patch 发布）
 
@@ -220,14 +296,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **且 harness 本身必须先证伪**：注入「删掉 expose」的缺陷，确认该断言**真的会红** ——
   否则「11/11 通过」可能只是 11 条假绿。
 
-## [0.4.10] - 2026-10-09
-
-> 本轮主题：**收掉 0.4.9 结尾列的「记录但未修」三项** —— ① `keyboardConfig` 整组不可达；
+> 本轮主题：**收掉此前结尾列的「记录但未修」三项** —— ① `keyboardConfig` 整组不可达；
 > ② `selection-change` / `radio-change` 重复发射；③ 基线里 29 项库内遗留死配置。
 > 三项都按「穷尽核实 → 判定 → 实现或删除 → 补回归测试 → 同步文档与守卫基线」走完，
 > 且**每一项都做了证伪**（注入缺陷 → 确认该红的是否真的红了 → 还原）。
 >
-> 核心判据仍是 0.4.9 提出的四分类：**A 零读取 + 功能不存在（删）· B 零读取 + 功能恒开（接线「关掉」开关）·
+> 核心判据仍是此前提出的四分类：**A 零读取 + 功能不存在（删）· B 零读取 + 功能恒开（接线「关掉」开关）·
 > C 有读取点但输入恒为字面 `undefined`（接线）· D 零读取 + 子系统整体不可达（接线或删）**。
 > 本轮新增**第三类守卫误判**的识别：**透传字段**与**外部协议载荷**（见下）。
 
@@ -236,7 +310,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`useTableKeyboard` 暴露 `isEnabled()` / `focusFirstCell()`**，供组件侧接线
   （前者决定根元素是否可聚焦，后者供「无焦点格时按 Enter 进入」）。
 - **`tests/table-keyboard-wiring.test.ts`（11 例，组件级接线测试）**。**为什么必须有它**：
-  `useTableKeyboard` 的单元测试在 0.4.9 之前就一直存在且全绿 —— 因为缺陷根本不在 composable 里，
+  `useTableKeyboard` 的单元测试在此前就一直存在且全绿 —— 因为缺陷根本不在 composable 里，
   而在「`handleKeydown` 从未被绑到任何 DOM 事件上」。单元测试测不到「有没有接线」，
   只有挂载真实组件、断言 `document.activeElement` 与 `tabindex` 才能发现。
   覆盖：默认不可聚焦（负例**带正对照**）/ `enabled: true` 时 `tabindex="0"` /
@@ -251,10 +325,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 修复
 
-#### 1. `keyboardConfig` 整组接线（0.4.9 的「未修但已标注」）
+#### 1. `keyboardConfig` 整组接线（此前「未修但已标注」）
 
-0.4.9 核实到 `handleKeydown` 被当 prop 传给 `YdTableBody` 却**从未绑定到任何 DOM 事件**。
-本轮接线，并在过程中定清了 0.4.9 留下的四个待定问题：
+此前核实到 `handleKeydown` 被当 prop 传给 `YdTableBody` 却**从未绑定到任何 DOM 事件**。
+本轮接线，并在过程中定清了此前留下的四个待定问题：
 
 - **焦点如何进入**：单元格是普通 `<div>`，点击**不设焦点** → keydown 事件目标是 `body`，
   冒泡不到根元素。⇒ 绑定改到 `table.vue` 的**根元素**（不是 body 内部），
@@ -368,7 +442,7 @@ composable 提前 return（不发），wrapper 却**无条件照发 1 条**（pa
 - `tests/tree-deep.test.ts` 有一例名为 `"highlightCurrentRow highlights active node"` 的测试，
   标题指向一个**已被删除的配置**（`SelectConfig.highlightCurrentRow`），实际断言的是
   `defaultSelectedKeys` 产生的 `--selected` 类 —— **用例名撒谎**。已改名并新增
-  `"checkConfig.showIndeterminate 默认开、可关（0.4.10 接线）"`（含 `expect("indeterminate" in el)` 防假绿）。
+  `"checkConfig.showIndeterminate 默认开、可关（此前接线）"`（含 `expect("indeterminate" in el)` 防假绿）。
 
 ### 证伪记录（逐条注入缺陷 → 跑 → 记录哪条红 → 还原）
 
@@ -391,10 +465,10 @@ formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-
 - `pnpm guard` **11/11 全绿**；config-consumers 输出
   `4226 处字段声明，1797 个字段名，2 个已知无消费者 = 基线，0 个新增`。
 - `npx vue-tsc --noEmit` 零 error（含新契约文件）；`validate:types:demo` 零 error。
-- `vp test` **399 文件 / 8171 用例全绿**（对比 0.4.9 基线 398/8147：**+1 文件、+24 用例**）。
+- `vp test` **399 文件 / 8171 用例全绿**（对比此前基线 398/8147：**+1 文件、+24 用例**）。
 - `vp pack --clean` **82 files / 3.59 MB**，磁盘实为 **82**（= 报告数，本次 `--clean` 已清干净）。
 - `validate:exports` ✅ / `validate:size` ✅（82 files / 3504.96 kB raw / 789.63 kB gz，
-  较 0.4.9 的 3500.67/786.88 微增 —— 来自 `components/types.ts` 的实例类型对齐与新契约）。
+  较此前基线的 3500.67/786.88 微增 —— 来自 `components/types.ts` 的实例类型对齐与新契约）。
 
 ### 附带：清掉了仓库预存的格式债
 
@@ -403,13 +477,11 @@ formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-
 对 19 个**显式路径** `--fix`（**不是**全库 `--fix` —— 那会改写全库行尾），
 逐个 `diff` 审查确认**纯格式**（表格对齐 / 换行 / 引号 / JSON 单行化），
 并逐文件核验 **CRLF 数 == 总行数**（行尾零污染）。
-其中 7 个是本轮改动文件；另外 12 个是 0.4.9 明确「未动」的预存问题 ——
+其中 7 个是本轮改动文件；另外 12 个是此前明确「未动」的预存问题 ——
 本轮一并修掉，使 `pnpm check` 的格式步骤转绿（此前长期为红，而它是验证链第一步）。
 
-## [0.4.9] - 2026-10-09
-
 > 本轮主题：**消灭 YdTable 里「声明了但不生效」的配置**，并加一道守卫防复发。
-> 起因是 0.4.8 遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
+> 起因是此前遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
 > **11 个字段 + 3 个非字段缺陷**，且原清单漏掉了最严重的一类。
 > 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](docs/analysis/table-config-audit-2026-10-09.md)。
 
@@ -476,7 +548,7 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
 
 - `docs/components/table.md`：修正 `EditConfig` / `KeyboardConfig` / `Column` 三张表；
   新增表级 `checkboxConfig` / `radioConfig` 两行；`showInsertStatus` 的「仅登记，未参与渲染」
-  已过时（功能一直在渲染，只是关不掉）→ 改为准确描述；顶部加 v0.4.9 迁移警告块。
+  已过时（功能一直在渲染，只是关不掉）→ 改为准确描述；顶部加迁移警告块。
 - `table/README.md`：**Props 表此前列出 7 个组件里根本不存在的 prop**
   （`sortConfig` / `filterConfig` / `exportConfig` / `tooltipConfig` / `contextMenuConfig` /
   `columnResizeConfig` / `fixedConfig`），另有 `field`（真名 `key`）、
@@ -512,8 +584,6 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
    只能靠行为测试兜底。
 
 **结论：守卫过了 ≠ 配置都生效了。**
-
-## [0.4.8] - 2026-10-09
 
 > 本轮主题：**`useTableProxy` 服务端模式的三个 P1 缺陷**（重复请求 / 卸载后仍请求 / 乱序覆盖）。
 > 三条都是运行时行为修正，`proxyConfig` 用户可直接受益；非 proxy 用户不受影响。
@@ -560,8 +630,6 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
 | 拆回两个独立 watcher                   | ✅ 红 2 例，均为 `expected 1 times, but got 2 times`；其余 3 例保持绿                                                                 |
 | 去掉 `onUnmounted` 里的 `clearTimeout` | ✅ 红 1 例，`expected 1 to be +0`（卸载后 `getTimerCount()` 仍为 1）                                                                  |
 | 去掉两处 `seq` 判定 + `finally` 守卫   | ✅ 红 2 例：`expected [ 'NEW', 'OLD' ] to deeply equal [ 'NEW' ]`（覆盖新结果）与 `expected false to be true`（loading 被旧请求关掉） |
-
-## [0.4.7] - 2026-10-09
 
 > 本轮主题：**YdTable 结构优化（阶段 1）+ 修正一处大规模类型契约漂移**。
 > ① 为 table 加独立子路径入口，非 table 用户 gzip 体积 68.47 → 23.96 kB；
@@ -650,15 +718,13 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
 | 新增 `zzFakeFlatMethod` 但不进分组              | 覆盖测试变红 | ✅ 红，报 `["zzFakeFlatMethod"]`                                                        |
 | 分组名沿用 `data` / `columns`                   | 类型检查变红 | ✅ 红，实例类型变成 `TableRow[] & {...}`                                                |
 
-## [0.4.6] - 2026-10-08
-
 > 本轮主题：**YdTable 数据回传 API 对齐主流组件库**。把上一轮新增的 `syncData` 开关去掉，
 > 改为 Vue 原生的 `v-model:data` 语义；并补上 `dataIsolation` 解决「嵌套引用共享导致父子
 > 静默不一致」这个真实缺陷。
 
 ### ⚠️ 破坏性变更
 
-- **移除 `syncData` prop**。上一轮（0.4.5）引入的布尔开关在主流组件库里没有对应物：
+- **移除 `syncData` prop**。此前引入的布尔开关在主流组件库里没有对应物：
   antd / Element / PrimeVue 一律是「绑了 `v-model:xxx` 就是双向，不绑就是单向」，
   不需要额外开关。现在**直接绑 `v-model:data`（或监听 `@update:data`）即可**：
 
@@ -705,8 +771,6 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
   契约用例红（引用断言失败）。两轮证伪确认断言能区分两种模式。另发现原「deep 编辑写回」
   用例**两轮证伪都不红**（只断言写回的话浅拷贝下同样成立，属恒真断言）→ 补上「嵌套仍隔离」
   断言后才具备区分能力。
-
-## [0.4.5] - 2026-10-08
 
 > 本轮主题：**YdTable 单元格编辑的数据回传链路修复 + 双向同步能力**。全部结论均由
 > 真实组件 `mount` 实测得到（不是读代码推断），并逐条做了证伪实验。

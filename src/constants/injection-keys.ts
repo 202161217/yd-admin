@@ -6,7 +6,7 @@ import type { InjectionKey, ComputedRef, Ref } from "vue";
 import { inject } from "vue";
 
 import type { ComponentSize } from "../types";
-import type { ThemeTokens } from "../components/config-provider/types";
+import type { ThemeTokens, TableConfig } from "../components/config-provider/types";
 
 /** ConfigProvider 上下文注入键 */
 export interface ConfigProviderContext {
@@ -15,6 +15,8 @@ export interface ConfigProviderContext {
   locale: ComputedRef<string>;
   size: ComputedRef<ComponentSize>;
   zIndex: ComputedRef<number>;
+  /** 表格全局默认配置（仅在 `YdTable` 对应 prop 未显式传入时生效） */
+  table?: ComputedRef<TableConfig | undefined>;
   /** Mutate global theme (single source of truth in ConfigProvider) */
   setTheme?: (theme: "light" | "dark" | "auto" | "corporate" | ThemeTokens) => void;
   getTheme?: () => string | ThemeTokens;

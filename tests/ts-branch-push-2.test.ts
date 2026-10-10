@@ -1369,8 +1369,8 @@ describe("use-table-filter.ts", () => {
     const page = ref(3);
     const v = mod.useTableFilter(
       {
-        columns: computed([]),
-        dataSource: computed([]),
+        columns: computed(() => []),
+        dataSource: computed(() => []),
         remote: ref(false),
         getCurrentPage: () => page,
         e: (s: string) => `yd-${s}`,

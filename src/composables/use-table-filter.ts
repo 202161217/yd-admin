@@ -84,8 +84,20 @@ export function useTableFilter(
   const uniqueValuesCache = computed(() => {
     const map = new Map<string, unknown[]>();
     const seenMap = new Map<string, Set<unknown>>();
+    // 枚举范围收敛到「可筛选列」：筛选下拉只会为 `filterable` 列取值
+    // （见 table.vue 的 `filterOptions`：仅 `col.filterable && filterType === "select"` 才调用），
+    // 宽表下可避免逐行扫描全部字段。
+    // 未声明任何可筛选列时（如直接单测本 composable）退化为遍历行自身的全部键，
+    // 以保持既有语义 —— `getUniqueValues` 对任意行字段仍返回其去重值。
+    const filterableKeys = options.columns.value
+      .filter((col) => col.filterable)
+      .map((col) => col.key);
+    const restrictToFilterable = filterableKeys.length > 0;
     for (const row of options.dataSource.value) {
-      for (const key of Object.keys(row)) {
+      const keys = restrictToFilterable ? filterableKeys : Object.keys(row);
+      for (const key of keys) {
+        // 行上不存在的键不参与枚举（与 `Object.keys(row)` 的原语义一致）
+        if (!Object.prototype.hasOwnProperty.call(row, key)) continue;
         if (!map.has(key)) {
           map.set(key, []);
           seenMap.set(key, new Set());

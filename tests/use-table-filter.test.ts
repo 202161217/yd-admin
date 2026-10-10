@@ -215,3 +215,52 @@ describe("useTableFilter", () => {
     expect(currentPage.value).toBe(3);
   });
 });
+
+// ── 唯一值枚举范围（性能优化：只扫可筛选列）─────────────────────────────
+// 背景：原先 `uniqueValuesCache` 逐行 `Object.keys(row)` 枚举全部字段，
+// 宽表下即使只有一个 select 筛选列也要扫全表所有字段。
+// 现收敛为「只枚举 filterable 列」，并保留「无 filterable 列时退化」的既有语义。
+describe("useTableFilter — 唯一值枚举范围", () => {
+  const data = [
+    { name: "Alice", age: 25, internalNote: "note-x" },
+    { name: "Bob", age: 30, internalNote: "note-x" },
+  ];
+
+  function setup(columns: Array<Record<string, unknown>>) {
+    const emit = vi.fn();
+    return useTableFilter(
+      {
+        columns: computed(() => columns) as any,
+        dataSource: computed(() => data) as any,
+        remote: computed(() => false) as any,
+        getCurrentPage: () => ref(1),
+        e: (c: string) => c,
+      },
+      emit as any,
+    );
+  }
+
+  test("存在可筛选列时，只枚举可筛选列（非筛选列返回空）", () => {
+    const filter = setup([{ key: "name", filterable: true, filterType: "text" }]);
+    expect(filter.getUniqueValues("name")).toEqual(["Alice", "Bob"]);
+    // internalNote 不是可筛选列 → 不再被枚举（筛选下拉也从不会为它取值）
+    expect(filter.getUniqueValues("internalNote")).toEqual([]);
+  });
+
+  test("未声明任何可筛选列时退化为全字段枚举（保持既有语义）", () => {
+    const filter = setup([]);
+    expect(filter.getUniqueValues("internalNote")).toEqual(["note-x"]);
+    expect(filter.getUniqueValues("name")).toEqual(["Alice", "Bob"]);
+  });
+
+  test("行上不存在的键不参与枚举", () => {
+    const filter = setup([{ key: "missing", filterable: true, filterType: "text" }]);
+    expect(filter.getUniqueValues("missing")).toEqual([]);
+  });
+
+  test("selectAllValues 在可筛选列上仍取到全部去重值", () => {
+    const filter = setup([{ key: "internalNote", filterable: true, filterType: "select" }]);
+    filter.selectAllValues("internalNote");
+    expect(filter.getFilterState("internalNote")?.selectedValues).toEqual(["note-x"]);
+  });
+});

@@ -2,7 +2,7 @@
  * useTableVirtual 测试 — 总高、窗口计算、行缓存、滚动节流与加载更多。
  */
 import { describe, test, expect, vi, afterEach } from "vite-plus/test";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { useTableVirtual } from "../src/composables/use-table-virtual";
 
@@ -199,5 +199,53 @@ describe("useTableVirtual", () => {
     expect(caf).toHaveBeenCalledWith(42);
     rafSpy.mockRestore();
     caf.mockRestore();
+  });
+
+  // ── P0-1：容器尺寸变化后 visibleCount 必须跟随更新 ──────────────────────────
+  // 旧实现直接读 `scrollContainer.value?.clientHeight` —— DOM 尺寸不是响应式的，
+  // 容器 resize 后 computed 不会重算（表现为「视口变大却仍只渲染原先那么多行」）。
+  // 断言量 = visibleCount 的**数值变化**，而不是「ResizeObserver 被调用过」。
+  test("容器 resize 后 visibleCount 跟随更新（ResizeObserver）", async () => {
+    let roCallback: ResizeObserverCallback | null = null;
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        roCallback = cb;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    const original = (globalThis as Record<string, unknown>).ResizeObserver;
+    (globalThis as Record<string, unknown>).ResizeObserver = FakeResizeObserver;
+    try {
+      const { wrapper, api } = setup({ containerHeight: 400 });
+      // 容器 ref 在挂载后才被赋值 → 观察器要到下一个 tick 才建立
+      await nextTick();
+      expect(api.visibleCount.value).toBe(16); // ceil(400/40)=10 + 3*2
+      expect(roCallback).toBeTypeOf("function");
+
+      // 模拟容器被拉高到 800px，并触发 ResizeObserver 回调
+      const el = api.scrollContainer.value!;
+      Object.defineProperty(el, "clientHeight", { value: 800, configurable: true });
+      (roCallback as unknown as ResizeObserverCallback)([], {} as ResizeObserver);
+      await nextTick();
+      expect(api.visibleCount.value).toBe(26); // ceil(800/40)=20 + 6
+      wrapper.unmount();
+    } finally {
+      (globalThis as Record<string, unknown>).ResizeObserver = original;
+    }
+  });
+
+  test("无 ResizeObserver 环境安全降级：仍读一次 clientHeight", async () => {
+    const original = (globalThis as Record<string, unknown>).ResizeObserver;
+    delete (globalThis as Record<string, unknown>).ResizeObserver;
+    try {
+      const { wrapper, api } = setup({ containerHeight: 400 });
+      await nextTick();
+      expect(api.visibleCount.value).toBe(16);
+      wrapper.unmount();
+    } finally {
+      (globalThis as Record<string, unknown>).ResizeObserver = original;
+    }
   });
 });

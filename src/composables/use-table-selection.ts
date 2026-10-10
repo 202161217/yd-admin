@@ -55,6 +55,29 @@ export function useTableSelection(
   const checkboxConfig = () => toValue(options.checkboxConfig);
   const radioConfig = () => toValue(options.radioConfig);
 
+  /**
+   * 行 → 下标 的 O(1) 索引。
+   *
+   * 原先四处都用 `getData().indexOf(row)`；而 `isRowDisabled` / `isRowRadioDisabled`
+   * 会在模板里**逐行调用**（每行一次线性扫描）→ 全表 O(n²)。
+   * 改为一次性建索引：WeakMap 不持有行对象的强引用，也不污染用户数据。
+   * 语义与 `Array.prototype.indexOf` 对齐 —— 同一行对象重复出现时取**首次**下标。
+   */
+  const rowIndexMap = computed(() => {
+    const map = new WeakMap<TableRow, number>();
+    const data = getData();
+    for (let i = 0; i < data.length; i++) {
+      const row = data[i];
+      if (row !== undefined && !map.has(row)) map.set(row, i);
+    }
+    return map;
+  });
+
+  /** 等价于 `getData().indexOf(row)`（未命中返回 -1） */
+  function indexOfRow(row: TableRow): number {
+    return rowIndexMap.value.get(row) ?? -1;
+  }
+
   // ==================== Checkbox (multi-select) ====================
 
   /** 已选中的行 key 集合 */
@@ -94,7 +117,7 @@ export function useTableSelection(
   /** 切换单行选中 */
   function toggleRowSelection(row: TableRow) {
     const key = row[rowKey] as string | number;
-    const index = getData().indexOf(row);
+    const index = indexOfRow(row);
 
     // 检查是否禁用
     const cbCfg = checkboxConfig();
@@ -165,7 +188,7 @@ export function useTableSelection(
   /** 切换单选选中 */
   function toggleRadio(row: TableRow) {
     const key = row[rowKey] as string | number;
-    const index = getData().indexOf(row);
+    const index = indexOfRow(row);
 
     // 检查是否禁用
     if (radioConfig()?.disabled?.(row, index)) return;
@@ -196,7 +219,7 @@ export function useTableSelection(
   function isRowDisabled(row: TableRow): boolean {
     const cfg = checkboxConfig();
     if (!cfg?.disabled) return false;
-    const index = getData().indexOf(row);
+    const index = indexOfRow(row);
     return cfg.disabled(row, index);
   }
 
@@ -204,7 +227,7 @@ export function useTableSelection(
   function isRowRadioDisabled(row: TableRow): boolean {
     const cfg = radioConfig();
     if (!cfg?.disabled) return false;
-    const index = getData().indexOf(row);
+    const index = indexOfRow(row);
     return cfg.disabled(row, index);
   }
 

@@ -21,7 +21,7 @@ function baseOptions(overrides: { treeConfigValue?: Record<string, unknown> } = 
   return {
     options: {
       columns: COLS,
-      virtualScroll: false,
+      getVirtualScroll: () => false,
       stickyHeader: false,
       expandable: false,
       hover: true,
@@ -183,7 +183,7 @@ describe("useTableSubComponentProps — bodyProps", () => {
     expect(api.getCellStyle(COLS[0]!)).toEqual({ padding: "0px" });
     const { api: virtualApi } = (() => {
       const { options, refs } = baseOptions();
-      const o = { ...options, virtualScroll: true };
+      const o = { ...options, getVirtualScroll: () => true };
       const slot = {} as Record<string, unknown>;
       const Comp = defineComponent({
         setup() {

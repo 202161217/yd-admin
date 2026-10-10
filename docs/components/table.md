@@ -149,6 +149,34 @@ filterOptions: [ { label: '启用', value: 'active' }, { label: '禁用', value:
 { title: '创建时间', key: 'createTime', filterable: true, filterType: 'date' }
 ```
 
+### 自定义筛选方法（`filterMethod`）
+
+内置匹配覆盖不了业务语义时（例如按拼音首字母、按标签数组包含、按区间分桶），
+给列加 `filterMethod` 即可接管该列的匹配：
+
+```vue
+<script setup>
+// ⚠️ 请放在组件外或模块级常量，保持**稳定引用**（函数身份是筛选结果缓存键的一部分）
+const nameFilter = (value, row) => String(value).startsWith(String(row.__keyword));
+</script>
+```
+
+```js
+// 列级（优先）
+{ title: "姓名", key: "name", filterable: true, filterMethod: (value, row) => String(value).startsWith("A") }
+```
+
+也可以给**整表**一个兜底方法（列级没写时生效）：
+
+```vue
+<YdTable :dataSource="data" :columns="columns" :filter-method="globalFilterMethod" />
+```
+
+解析顺序：**列级 `Column.filterMethod` → 表级 `filterMethod` → 内置匹配**。
+
+⚠️ 某列一旦解析到 `filterMethod`，该列的**内置匹配（文本/数值/日期/多选）会被整体短路**，
+包括 `filterType: 'select'` —— 此时不再按「选中值集合成员」判断，也不走倒排索引快路径。
+
 ### 远程模式筛选
 
 在 `remote` 模式下，筛选条件通过 `filter-change` 事件传递给父组件：
@@ -169,10 +197,34 @@ function handleFilterChange(filterStates) {
 
 ## 列排序
 
-```vue
-// 单列排序 { title: '姓名', key: 'name', sortable: true } // 多列排序（Shift+点击） { title:
-'姓名', key: 'name', sortable: true, multipleSortable: true }
+```js
+// 单列排序
+{ title: '姓名', key: 'name', sortable: true }
+
+// 该列参与多列排序（点击本列时不清理其它列的排序，无需按 Shift）
+{ title: '姓名', key: 'name', sortable: true, multipleSortable: true }
 ```
+
+### 排序配置（`sortConfig`）
+
+```vue
+<YdTable
+  :dataSource="data"
+  :columns="columns"
+  :sort-config="{ multiple: true, orders: ['asc', 'desc'], remote: false }"
+/>
+```
+
+| 字段       | 类型                             | 默认值                  | 说明                                                      |
+| ---------- | -------------------------------- | ----------------------- | --------------------------------------------------------- |
+| `multiple` | `boolean`                        | `false`                 | 免按 Shift 的多列排序（表级恒开）                         |
+| `orders`   | `Array<'asc' \| 'desc' \| null>` | `['asc', 'desc', null]` | 点击表头的循环顺序，`null` = 取消排序                     |
+| `remote`   | `boolean`                        | `false`                 | 只派发 `sort` / `sort-change`，不做本地排序（只影响排序） |
+
+多列模式的判定：**`sortConfig.multiple` 或该列 `multipleSortable` 或按住 Shift**，三者取其一。
+
+`orders` 示例：`['asc', 'desc']` 只在这两个方向间循环、永不取消；`[null, 'asc']` 从 `asc` 开始，
+再点回到取消。不传时行为与历史版本完全一致（`asc → desc → 取消`）。
 
 ## 列拖拽排序
 
@@ -185,6 +237,27 @@ function handleFilterChange(filterStates) {
 ```vue
 { title: '姓名', key: 'name', resizable: true }
 ```
+
+### 固定列宽度约束（`fixed`）
+
+固定列的 `left` / `right` 偏移由**各固定列宽度累加**得出。而 `%` / `auto` / `rem` / `calc()`
+的真实像素宽取决于容器宽度与字号，**必须渲染后测量才能得知**，组件内部拿不到。
+
+因此：
+
+- **固定列请使用数字或 px 字符串宽度**：`width: 120` 或 `width: '120px'`。
+- 固定列若写了 `%` / `auto` / `rem` / `calc()`：该列宽度仍会**原样透传给样式**（浏览器能正常渲染），
+  但**偏移累加会按默认列宽 `100px` 回落**，导致其后所有固定列错位；开发期控制台会提示一次。
+- 拖拽调宽（`resizable`）的**起点**同样只能取可解析的像素宽；`%` 列拖动时会以默认列宽 `100px` 为起点。
+
+```vue
+<!-- ✅ 推荐：偏移精确 -->
+{ title: '序号', key: 'seq', fixed: 'left', width: 60 }
+<!-- ⚠️ 偏移会错位：该列按 100px 计入累加 -->
+{ title: '序号', key: 'seq', fixed: 'left', width: '10%' }
+```
+
+非固定列不受此约束，可自由使用 `%` / `auto`。
 
 ## 虚拟滚动
 
@@ -245,65 +318,68 @@ const customSummary = ({ columns, data }) => {
 
 ### 表格属性
 
-| 属性名              | 类型                                                                                 | 默认值              | 说明                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------- |
-| dataSource          | `Record<string, unknown>[]`                                                          | `[]`                | 表格数据                                                                                 |
-| columns             | `Column[]`                                                                           | `[]`                | 列配置                                                                                   |
-| loading             | `boolean`                                                                            | `false`             | 加载状态                                                                                 |
-| loadingText         | `string`                                                                             | `'加载中...'`       | 加载提示文本                                                                             |
-| skeleton            | `boolean`                                                                            | `false`             | 显示骨架屏                                                                               |
-| skeletonRows        | `number`                                                                             | `5`                 | 骨架屏行数                                                                               |
-| pagination          | `boolean`                                                                            | `false`             | 启用分页                                                                                 |
-| pageSize            | `number`                                                                             | `10`                | 每页条数                                                                                 |
-| hover               | `boolean`                                                                            | `true`              | 行悬停效果                                                                               |
-| stripe              | `boolean`                                                                            | `false`             | 斑马纹                                                                                   |
-| bordered            | `boolean`                                                                            | `false`             | 边框                                                                                     |
-| emptyText           | `string`                                                                             | `'暂无数据'`        | 空数据提示                                                                               |
-| height              | `string \| number`                                                                   | `undefined`         | 表格高度                                                                                 |
-| maxHeight           | `string \| number`                                                                   | `undefined`         | 最大高度（非虚拟滚动）                                                                   |
-| stickyHeader        | `boolean`                                                                            | `false`             | 固定表头                                                                                 |
-| expandable          | `boolean`                                                                            | `false`             | 可展开行                                                                                 |
-| virtualScroll       | `boolean`                                                                            | `false`             | 虚拟滚动                                                                                 |
-| rowHeight           | `number`                                                                             | `48`                | 行高（虚拟滚动）                                                                         |
-| overscan            | `number`                                                                             | `5`                 | 预渲染行数                                                                               |
-| showOverflowTooltip | `boolean`                                                                            | `false`             | 全局溢出提示                                                                             |
-| exportable          | `boolean`                                                                            | `false`             | 启用导出工具栏                                                                           |
-| exportFilename      | `string`                                                                             | `'table-data'`      | 导出文件名前缀                                                                           |
-| remote              | `boolean`                                                                            | `false`             | 远程模式                                                                                 |
-| total               | `number`                                                                             | `0`                 | 总记录数（远程模式）                                                                     |
-| loadMore            | `boolean`                                                                            | `false`             | 滚动加载更多                                                                             |
-| rowKey              | `string`                                                                             | `'__key'`           | 行唯一标识字段名（**启用编辑时必须指向数据中真实存在的唯一字段**，详见「编辑数据回传」） |
-| size                | `'mini' \| 'small' \| 'medium' \| 'large'`                                           | `'medium'`          | 表格尺寸                                                                                 |
-| seqColumn           | `boolean`                                                                            | `false`             | 显示序号列                                                                               |
-| checkboxColumn      | `boolean`                                                                            | `false`             | 显示复选框列                                                                             |
-| radioColumn         | `boolean`                                                                            | `false`             | 显示单选框列                                                                             |
-| checkboxConfig      | `CheckboxConfig`                                                                     | -                   | 复选框列配置（**表级**，配合 `checkboxColumn`；含 `showAll`/`disabled`/`beforeCheck`）   |
-| radioConfig         | `RadioConfig`                                                                        | -                   | 单选框列配置（**表级**，配合 `radioColumn`；含 `disabled`）                              |
-| selectedKeys        | `(string \| number)[]`                                                               | -                   | 受控：已选中行 key 列表                                                                  |
-| radioValue          | `string \| number \| null`                                                           | -                   | 受控：单选框选中的行 key                                                                 |
-| showSizeChanger     | `boolean`                                                                            | `false`             | 显示每页条数选择器                                                                       |
-| pageSizeOptions     | `number[]`                                                                           | `[10, 20, 50, 100]` | 每页条数选项                                                                             |
-| ariaLabel           | `string`                                                                             | `undefined`         | 无障碍标签                                                                               |
-| formatter           | `FormatterFunction`                                                                  | -                   | 全局列格式化函数                                                                         |
-| rowClassName        | `RowClassNameFunction`                                                               | -                   | 行样式类名函数                                                                           |
-| cellClassName       | `CellClassNameFunction`                                                              | -                   | 单元格样式类名函数                                                                       |
-| headerClassName     | `HeaderClassNameFunction`                                                            | -                   | 列头样式类名函数                                                                         |
-| rowStyle            | `RowStyleFunction`                                                                   | -                   | 行内样式函数                                                                             |
-| headerStyle         | `HeaderStyleFunction`                                                                | -                   | 列头内样式函数                                                                           |
-| showSummary         | `boolean`                                                                            | `false`             | 是否显示汇总行，开启后自动对数值列求和                                                   |
-| summaryMethod       | `(options: { columns: Column[]; data: TableRow[] }) => (string \| number \| null)[]` | -                   | 自定义汇总方法，返回值数组与叶子列一一对应，传入时覆盖默认求和                           |
-| footerData          | `Record<string, unknown>[]`                                                          | -                   | 尾部汇总数据                                                                             |
-| spanMethod          | `SpanMethodFunction`                                                                 | -                   | 单元格合并方法                                                                           |
-| defaultSort         | `{ key: string, order: 'asc' \| 'desc' }`                                            | -                   | 默认排序配置（`Column.defaultSortOrder` 已于 0.4.9 删除，请用此项）                      |
-| editConfig          | `EditConfig`                                                                         | -                   | 单元格编辑配置                                                                           |
-| menuConfig          | `MenuConfig`                                                                         | -                   | 右键菜单配置                                                                             |
-| treeConfig          | `TreeConfig`                                                                         | -                   | 树形表格配置                                                                             |
-| editRules           | `EditRules`                                                                          | -                   | 编辑验证规则                                                                             |
-| customConfig        | `CustomConfig`                                                                       | -                   | 列自定义配置                                                                             |
-| importOptions       | `ImportOptions`                                                                      | -                   | 导入配置                                                                                 |
-| keyboardConfig      | `KeyboardConfig`                                                                     | -                   | 键盘导航配置                                                                             |
-| rowDrag             | `RowDragConfig`                                                                      | -                   | 行拖拽配置                                                                               |
-| dataIsolation       | `'shared' \| 'deep'`                                                                 | `'shared'`          | 内部副本与 `data` 的隔离级别；`'deep'` 递归深拷贝，嵌套字段互不影响                      |
+| 属性名                 | 类型                                                                                 | 默认值              | 说明                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------ |
+| dataSource             | `Record<string, unknown>[]`                                                          | `[]`                | 表格数据                                                                                         |
+| columns                | `Column[]`                                                                           | `[]`                | 列配置                                                                                           |
+| loading                | `boolean`                                                                            | `false`             | 加载状态                                                                                         |
+| loadingText            | `string`                                                                             | `'加载中...'`       | 加载提示文本                                                                                     |
+| skeleton               | `boolean`                                                                            | `false`             | 显示骨架屏                                                                                       |
+| skeletonRows           | `number`                                                                             | `5`                 | 骨架屏行数                                                                                       |
+| pagination             | `boolean`                                                                            | `false`             | 启用分页                                                                                         |
+| pageSize               | `number`                                                                             | `10`                | 每页条数                                                                                         |
+| hover                  | `boolean`                                                                            | `true`              | 行悬停效果                                                                                       |
+| stripe                 | `boolean`                                                                            | `false`             | 斑马纹                                                                                           |
+| bordered               | `boolean`                                                                            | `false`             | 边框                                                                                             |
+| emptyText              | `string`                                                                             | `'暂无数据'`        | 空数据提示                                                                                       |
+| height                 | `string \| number`                                                                   | `undefined`         | 表格高度                                                                                         |
+| maxHeight              | `string \| number`                                                                   | `undefined`         | 最大高度（非虚拟滚动）                                                                           |
+| stickyHeader           | `boolean`                                                                            | `false`             | 固定表头                                                                                         |
+| expandable             | `boolean`                                                                            | `false`             | 可展开行                                                                                         |
+| virtualScroll          | `boolean \| null`                                                                    | `null`              | 虚拟滚动：`true` 强制开 / `false` 强制关 / `null` 自动（见下行）                                 |
+| virtualScrollThreshold | `number`                                                                             | `100`               | 虚拟滚动自动启用阈值；自动还需已配 `height`/`maxHeight`，且非 `fillContainer`/`expandable`       |
+| rowHeight              | `number`                                                                             | `48`                | 行高（虚拟滚动）                                                                                 |
+| overscan               | `number`                                                                             | `5`                 | 预渲染行数                                                                                       |
+| showOverflowTooltip    | `boolean`                                                                            | `false`             | 全局溢出提示                                                                                     |
+| exportable             | `boolean`                                                                            | `false`             | 启用导出工具栏                                                                                   |
+| exportFilename         | `string`                                                                             | `'table-data'`      | 导出文件名前缀                                                                                   |
+| remote                 | `boolean`                                                                            | `false`             | 远程模式                                                                                         |
+| total                  | `number`                                                                             | `0`                 | 总记录数（远程模式）                                                                             |
+| loadMore               | `boolean`                                                                            | `false`             | 滚动加载更多                                                                                     |
+| rowKey                 | `string`                                                                             | `'__key'`           | 行唯一标识字段名（**启用编辑时必须指向数据中真实存在的唯一字段**，详见「编辑数据回传」）         |
+| size                   | `'mini' \| 'small' \| 'medium' \| 'large'`                                           | `'medium'`          | 表格尺寸                                                                                         |
+| seqColumn              | `boolean`                                                                            | `false`             | 显示序号列                                                                                       |
+| checkboxColumn         | `boolean`                                                                            | `false`             | 显示复选框列                                                                                     |
+| radioColumn            | `boolean`                                                                            | `false`             | 显示单选框列                                                                                     |
+| checkboxConfig         | `CheckboxConfig`                                                                     | -                   | 复选框列配置（**表级**，配合 `checkboxColumn`；含 `showAll`/`disabled`/`beforeCheck`/`reserve`） |
+| radioConfig            | `RadioConfig`                                                                        | -                   | 单选框列配置（**表级**，配合 `radioColumn`；含 `disabled`）                                      |
+| selectedKeys           | `(string \| number)[]`                                                               | -                   | 受控：已选中行 key 列表                                                                          |
+| radioValue             | `string \| number \| null`                                                           | -                   | 受控：单选框选中的行 key                                                                         |
+| filterMethod           | `FilterMethod`                                                                       | -                   | 表级自定义筛选匹配方法（列级 `Column.filterMethod` 的兜底；命中即短路该列内置匹配）              |
+| showSizeChanger        | `boolean`                                                                            | `false`             | 显示每页条数选择器                                                                               |
+| pageSizeOptions        | `number[]`                                                                           | `[10, 20, 50, 100]` | 每页条数选项                                                                                     |
+| ariaLabel              | `string`                                                                             | `undefined`         | 无障碍标签                                                                                       |
+| formatter              | `FormatterFunction`                                                                  | -                   | 全局列格式化函数                                                                                 |
+| rowClassName           | `RowClassNameFunction`                                                               | -                   | 行样式类名函数                                                                                   |
+| cellClassName          | `CellClassNameFunction`                                                              | -                   | 单元格样式类名函数                                                                               |
+| headerClassName        | `HeaderClassNameFunction`                                                            | -                   | 列头样式类名函数                                                                                 |
+| rowStyle               | `RowStyleFunction`                                                                   | -                   | 行内样式函数                                                                                     |
+| headerStyle            | `HeaderStyleFunction`                                                                | -                   | 列头内样式函数                                                                                   |
+| showSummary            | `boolean`                                                                            | `false`             | 是否显示汇总行，开启后自动对数值列求和                                                           |
+| summaryMethod          | `(options: { columns: Column[]; data: TableRow[] }) => (string \| number \| null)[]` | -                   | 自定义汇总方法，返回值数组与叶子列一一对应，传入时覆盖默认求和                                   |
+| footerData             | `Record<string, unknown>[]`                                                          | -                   | 尾部汇总数据                                                                                     |
+| spanMethod             | `SpanMethodFunction`                                                                 | -                   | 单元格合并方法                                                                                   |
+| defaultSort            | `{ key: string, order: 'asc' \| 'desc' }`                                            | -                   | 默认排序配置（`Column.defaultSortOrder` 已于 0.4.9 删除，请用此项）                              |
+| sortConfig             | `SortConfig`                                                                         | -                   | 排序配置（`multiple` / `orders` / `remote`，见「列排序」）                                       |
+| editConfig             | `EditConfig`                                                                         | -                   | 单元格编辑配置                                                                                   |
+| menuConfig             | `MenuConfig`                                                                         | -                   | 右键菜单配置                                                                                     |
+| treeConfig             | `TreeConfig`                                                                         | -                   | 树形表格配置                                                                                     |
+| editRules              | `EditRules`                                                                          | -                   | 编辑验证规则                                                                                     |
+| customConfig           | `CustomConfig`                                                                       | -                   | 列自定义配置                                                                                     |
+| importOptions          | `ImportOptions`                                                                      | -                   | 导入配置                                                                                         |
+| keyboardConfig         | `KeyboardConfig`                                                                     | -                   | 键盘导航配置                                                                                     |
+| rowDrag                | `RowDragConfig`                                                                      | -                   | 行拖拽配置                                                                                       |
+| dataIsolation          | `'shared' \| 'deep'`                                                                 | `'shared'`          | 内部副本与 `data` 的隔离级别；`'deep'` 递归深拷贝，嵌套字段互不影响                              |
 
 ### EditConfig
 
@@ -320,14 +396,23 @@ const customSummary = ({ columns, data }) => {
 
 ### TreeConfig
 
-| 属性名           | 类型      | 默认值       | 说明              |
-| ---------------- | --------- | ------------ | ----------------- |
-| childrenField    | `string`  | `'children'` | children 字段名   |
-| rowField         | `string`  | `'id'`       | 行唯一标识字段名  |
-| indent           | `number`  | `20`         | 缩进像素值        |
-| defaultExpandAll | `boolean` | `false`      | 默认展开所有节点  |
-| expandIcon       | `string`  | -            | 展开/折叠图标名称 |
-| expandIconSize   | `number`  | `12`         | 展开图标尺寸      |
+| 属性名           | 类型      | 默认值           | 说明                                                       |
+| ---------------- | --------- | ---------------- | ---------------------------------------------------------- |
+| childrenField    | `string`  | `'children'`     | children 字段名                                            |
+| rowField         | `string`  | `'id'`           | 行唯一标识字段名                                           |
+| indent           | `number`  | `20`             | 缩进像素值                                                 |
+| defaultExpandAll | `boolean` | `false`          | 默认展开所有节点（在**树数据首次非空**时生效，见下方说明） |
+| expandIcon       | `string`  | `'expand-right'` | 展开/折叠图标名称                                          |
+| expandIconSize   | `number`  | `14`             | 展开图标尺寸                                               |
+
+#### `defaultExpandAll` 的生效时机
+
+「默认展开」在**树数据首次非空**的那一刻应用一次，之后由用户的手动展开/折叠接管：
+
+- **异步加载**（挂载时 `data` 还是 `[]`，请求回来后才有数据）→ 数据到达后自动展开；
+  数据被筛选临时清空、之后又恢复可见时同样会展开。
+- **只应用一次**：展开后用户手动折叠，再刷新数据**不会**被强行重新展开。
+  需要重新全展开请显式调用表格实例的 `expandAll()`。
 
 ### MenuConfig
 
@@ -396,32 +481,33 @@ const customSummary = ({ columns, data }) => {
 
 ### Column 列配置
 
-| 属性名              | 类型                                                      | 默认值      | 说明                                                                 |
-| ------------------- | --------------------------------------------------------- | ----------- | -------------------------------------------------------------------- |
-| type                | `'seq' \| 'checkbox' \| 'radio'`                          | -           | 标记「特殊列」：该列会被汇总行 / 键盘导航 / 列自定义跳过，且始终可见 |
-| title               | `string`                                                  | -           | 列标题                                                               |
-| key                 | `string`                                                  | -           | 列字段名                                                             |
-| width               | `string \| number`                                        | `undefined` | 列宽度                                                               |
-| minWidth            | `string \| number`                                        | `undefined` | 列最小宽度                                                           |
-| sortable            | `boolean`                                                 | `false`     | 启用排序                                                             |
-| multipleSortable    | `boolean`                                                 | `false`     | 支持多列排序                                                         |
-| resizable           | `boolean`                                                 | `false`     | 支持调整列宽                                                         |
-| draggable           | `boolean`                                                 | `false`     | 支持拖拽排序                                                         |
-| filterable          | `boolean`                                                 | `false`     | 启用筛选                                                             |
-| filterType          | `'text' \| 'number' \| 'select' \| 'date'`                | `'text'`    | 筛选类型                                                             |
-| filterOptions       | `Array<{ label: string, value: string \| number }>`       | `[]`        | 筛选选项（select 类型）                                              |
-| align               | `'left' \| 'center' \| 'right'`                           | `'left'`    | 对齐方式                                                             |
-| headerAlign         | `'left' \| 'center' \| 'right'`                           | -           | 列头对齐方式（不设置则使用 align）                                   |
-| fixed               | `'left' \| 'right'`                                       | `undefined` | 固定列                                                               |
-| showOverflowTooltip | `boolean`                                                 | `false`     | 溢出显示提示                                                         |
-| formatter           | `(value, row, column) => string \| number`                | -           | 列格式化函数                                                         |
-| children            | `Column[]`                                                | -           | 多级表头子列定义                                                     |
-| editable            | `boolean`                                                 | `false`     | 是否可编辑                                                           |
-| editor              | `'input' \| 'select' \| 'number' \| 'date' \| 'textarea'` | -           | 单元格编辑器类型                                                     |
-| editorOptions       | `{ options?, placeholder?, disabled? }`                   | -           | 编辑器配置                                                           |
-| sortMethod          | `(a, b) => number`                                        | -           | 自定义排序方法                                                       |
-| slots               | `{ default?, header?, edit? }`                            | -           | 声明式 slot 映射                                                     |
-| renderCell          | `(row, column, rowIndex) => VNode`                        | -           | 自定义单元格渲染函数                                                 |
+| 属性名              | 类型                                                      | 默认值      | 说明                                                                       |
+| ------------------- | --------------------------------------------------------- | ----------- | -------------------------------------------------------------------------- |
+| type                | `'seq' \| 'checkbox' \| 'radio'`                          | -           | 标记「特殊列」：该列会被汇总行 / 键盘导航 / 列自定义跳过，且始终可见       |
+| title               | `string`                                                  | -           | 列标题                                                                     |
+| key                 | `string`                                                  | -           | 列字段名                                                                   |
+| width               | `string \| number`                                        | `undefined` | 列宽度（固定列请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)） |
+| minWidth            | `string \| number`                                        | `undefined` | 列最小宽度                                                                 |
+| sortable            | `boolean`                                                 | `false`     | 启用排序                                                                   |
+| multipleSortable    | `boolean`                                                 | `false`     | 点击本列时不清理其它列排序（即参与多列排序，无需 Shift）                   |
+| resizable           | `boolean`                                                 | `false`     | 支持调整列宽                                                               |
+| draggable           | `boolean`                                                 | `false`     | 支持拖拽排序                                                               |
+| filterable          | `boolean`                                                 | `false`     | 启用筛选                                                                   |
+| filterType          | `'text' \| 'number' \| 'select' \| 'date'`                | `'text'`    | 筛选类型                                                                   |
+| filterOptions       | `Array<{ label: string, value: string \| number }>`       | `[]`        | 筛选选项（select 类型）                                                    |
+| filterMethod        | `FilterMethod`                                            | -           | 列级自定义筛选匹配 `(value, row) => boolean`（命中即短路该列内置匹配）     |
+| align               | `'left' \| 'center' \| 'right'`                           | `'left'`    | 对齐方式                                                                   |
+| headerAlign         | `'left' \| 'center' \| 'right'`                           | -           | 列头对齐方式（不设置则使用 align）                                         |
+| fixed               | `'left' \| 'right'`                                       | `undefined` | 固定列（宽度请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)）   |
+| showOverflowTooltip | `boolean`                                                 | `false`     | 溢出显示提示                                                               |
+| formatter           | `(value, row, column) => string \| number`                | -           | 列格式化函数                                                               |
+| children            | `Column[]`                                                | -           | 多级表头子列定义                                                           |
+| editable            | `boolean`                                                 | `false`     | 是否可编辑                                                                 |
+| editor              | `'input' \| 'select' \| 'number' \| 'date' \| 'textarea'` | -           | 单元格编辑器类型                                                           |
+| editorOptions       | `{ options?, placeholder?, disabled? }`                   | -           | 编辑器配置                                                                 |
+| sortMethod          | `(a, b) => number`                                        | -           | 自定义排序方法                                                             |
+| slots               | `{ default?, header?, edit? }`                            | -           | 声明式 slot 映射                                                           |
+| renderCell          | `(row, column, rowIndex) => VNode`                        | -           | 自定义单元格渲染函数                                                       |
 
 ::: tip 已删除的列字段
 `Column.checkboxConfig` / `Column.radioConfig` / `Column.defaultSortOrder` / `Column._rowSpan`
@@ -430,11 +516,16 @@ const customSummary = ({ columns, data }) => {
 
 ### CheckboxConfig（表级 `checkboxConfig`）
 
-| 属性名      | 类型                      | 默认值 | 说明                                                         |
-| ----------- | ------------------------- | ------ | ------------------------------------------------------------ |
-| showAll     | `boolean`                 | `true` | 是否显示表头「全选」复选框（`false` 只关全选，行复选框保留） |
-| disabled    | `(row, index) => boolean` | -      | 禁用行选择的条件                                             |
-| beforeCheck | `(row, index) => boolean` | -      | 勾选前的拦截，返回 `false` 取消本次勾选                      |
+| 属性名      | 类型                      | 默认值  | 说明                                                         |
+| ----------- | ------------------------- | ------- | ------------------------------------------------------------ |
+| showAll     | `boolean`                 | `true`  | 是否显示表头「全选」复选框（`false` 只关全选，行复选框保留） |
+| disabled    | `(row, index) => boolean` | -       | 禁用行选择的条件                                             |
+| beforeCheck | `(row, index) => boolean` | -       | 勾选前的拦截，返回 `false` 取消本次勾选                      |
+| reserve     | `boolean`                 | `false` | 翻页 / 改每页条数时是否**保留**已选中行（`true` = 跨页保留） |
+
+> ⚠️ 使用复选框列时**务必显式指定 `rowKey`**：默认值 `__key` 不会被自动写入行数据，
+> 此时 `row["__key"]` 恒为 `undefined`，所有行共用一个 key，勾选任意一行会表现为「全选」。
+> 请把 `rowKey` 指向数据中真实存在的唯一字段（如 `id`）。开发环境下组件会给出一次告警。
 
 ### RadioConfig（表级 `radioConfig`）
 
@@ -601,9 +692,9 @@ rows = [...rows];        // ✅ 替换引用才会同步
 | row-drag-end           | `({ dragRow, dropRow, newIndex, oldIndex })`  | 行拖拽结束                                               |
 | update:data            | `(data: TableRow[])`                          | 内部数据变更后回抛最新数据（绑定 `v-model:data` 即生效） |
 
-::: tip 0.4.12 起：以下 4 个事件现已真实发射
+::: tip 0.4.5 起：以下 4 个事件现已真实发射
 `cell-focus` / `cell-validate` / `import` / `proxy-data-load` 此前仅在类型与文档中声明、实现从未调用（emits 审计发现的「死事件」）。
-自 0.4.12 起，它们分别在**自然完成点**补发真实 `emit`，并配套对应 composable 的可选回调（不破坏既有调用方）：
+自 0.4.5 起，它们分别在**自然完成点**补发真实 `emit`，并配套对应 composable 的可选回调（不破坏既有调用方）：
 
 - `cell-focus` ← `useTableKeyboard` 的 `onCellFocus`（`focusCell` 落焦时触发）
 - `cell-validate` ← `useTableValidation` 的 `onCellValidated`（`validateCell` 完成时触发，携带 `valid`）
@@ -611,7 +702,7 @@ rows = [...rows];        // ✅ 替换引用才会同步
 - `proxy-data-load` ← `useTableProxy` 的 `onLoaded`（`loadData` 落库时触发，携带 `data` / `total`）
 
 > 注意：`import` 事件**仅**由 `importFromString()` 触发；工具栏「文件导入」走 `pickAndImport()`，它调用的是 `ImportOptions.onImported` 回调而非组件 `emit`。
-:::
+> :::
 
 ## 事件示例
 

@@ -3,6 +3,7 @@
  */
 import { expect, test, describe, vi } from "vite-plus/test";
 import { useTableSort } from "../src/composables/use-table-sort";
+import type { SortConfig } from "../src/components/data-display/table/types";
 
 function createMockEmit() {
   return vi.fn();
@@ -179,5 +180,137 @@ describe("useTableSort", () => {
     sort.handleSort("name");
     const names = sort.sortedData.value.map((r) => r.name);
     expect(names).toEqual([null, "Alice", "Bob"]);
+  });
+});
+
+// ── P1-b：sortConfig（orders / multiple / remote）─────────────────────
+// 契约：默认行为完全不变（orders 默认 ["asc","desc",null]，多列需按 Shift）。
+describe("useTableSort — sortConfig", () => {
+  const data = [
+    { name: "Charlie", age: 30 },
+    { name: "Alice", age: 25 },
+    { name: "Bob", age: 35 },
+  ];
+
+  function setupCfg(sortConfig?: SortConfig) {
+    const emitFn = createMockEmit();
+    const emit: any = (e: string, ...args: unknown[]) => emitFn(e, ...args);
+    const sort = useTableSort(
+      () => data,
+      () => false,
+      emit,
+      undefined,
+      () => sortConfig,
+    );
+    return { sort, emitFn };
+  }
+
+  test("multiple:true 时不按 Shift 也能叠加多列排序", () => {
+    const { sort } = setupCfg({ multiple: true });
+    sort.handleSort("name");
+    sort.handleSort("age");
+    expect(sort.sortStates.value.map((s) => s.key)).toEqual(["name", "age"]);
+    expect(sort.sortStates.value.map((s) => s.priority)).toEqual([1, 2]);
+  });
+
+  test("负对照：未配置 multiple 时第二列替换第一列（既有行为不变）", () => {
+    const { sort } = setupCfg();
+    sort.handleSort("name");
+    sort.handleSort("age");
+    expect(sort.sortStates.value.map((s) => s.key)).toEqual(["age"]);
+  });
+
+  test("multiple:true 时点击已排序列仍按 orders 循环（不追加重复列）", () => {
+    const { sort } = setupCfg({ multiple: true });
+    sort.handleSort("name");
+    sort.handleSort("age");
+    sort.handleSort("name");
+    expect(sort.sortStates.value.map((s) => `${s.key}:${s.order}`)).toEqual([
+      "name:desc",
+      "age:asc",
+    ]);
+  });
+
+  test("orders 不含 null 时循环回第一项，永不进入未排序", () => {
+    const { sort } = setupCfg({ orders: ["desc", "asc"] });
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("desc");
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("asc");
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("desc");
+    expect(sort.sortStates.value).toHaveLength(1);
+  });
+
+  test("orders 显式含 null 时与默认一致（asc→desc→取消）", () => {
+    const { sort } = setupCfg({ orders: ["asc", "desc", null] });
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("asc");
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("desc");
+    sort.handleSort("name");
+    expect(sort.sortStates.value).toEqual([]);
+  });
+
+  test("orders 以 null 开头时首点落到第一个非 null 顺序", () => {
+    const { sort } = setupCfg({ orders: [null, "desc"] });
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("desc");
+  });
+
+  test("orders 为空数组时回落到默认顺序", () => {
+    const { sort } = setupCfg({ orders: [] });
+    sort.handleSort("name");
+    expect(sort.getSortOrder("name")).toBe("asc");
+    sort.handleSort("name");
+    sort.handleSort("name");
+    expect(sort.sortStates.value).toEqual([]);
+  });
+
+  test("remote:true 只派发事件，不做本地排序", () => {
+    const { sort, emitFn } = setupCfg({ remote: true });
+    sort.handleSort("name");
+    expect(sort.sortedData.value.map((r) => r.name)).toEqual(["Charlie", "Alice", "Bob"]);
+    expect(emitFn).toHaveBeenCalledWith("sort", "name", "asc");
+    expect(emitFn).toHaveBeenCalledWith("sort-change", sort.sortStates.value);
+  });
+
+  test("负对照：未配置 remote 时仍做本地排序", () => {
+    const { sort } = setupCfg();
+    sort.handleSort("name");
+    expect(sort.sortedData.value.map((r) => r.name)).toEqual(["Alice", "Bob", "Charlie"]);
+  });
+});
+
+// ── Column.multipleSortable：列级「不清理其它列」开关 ────────────────────
+// 背景：该字段此前只存在于 docs / demo / README，`Column` 类型里没有、也从未接线
+// —— 文档承诺了但功能不存在。此处钉死它现在真的生效。
+describe("useTableSort — Column.multipleSortable", () => {
+  const data = [{ name: "Charlie" }, { name: "Alice" }, { name: "Bob" }];
+
+  function setupCols(columns: Array<Record<string, unknown>>) {
+    const emitFn = createMockEmit();
+    const emit: any = (e: string, ...args: unknown[]) => emitFn(e, ...args);
+    const sort = useTableSort(
+      () => data,
+      () => false,
+      emit,
+      () => columns as never,
+    );
+    return { sort, emitFn };
+  }
+
+  test("声明 multipleSortable 的列点击时不清理其它列", () => {
+    const { sort } = setupCols([{ key: "age", title: "Age", multipleSortable: true }]);
+    sort.handleSort("name"); // name 未声明 → 单列模式（替换）
+    sort.handleSort("age"); // age 声明了 → 多列模式（追加）
+    expect(sort.sortStates.value.map((s) => s.key)).toEqual(["name", "age"]);
+  });
+
+  test("负对照：未声明的列点击仍替换（默认行为不变）", () => {
+    const { sort } = setupCols([{ key: "age", title: "Age" }]);
+    sort.handleSort("name");
+    sort.handleSort("age");
+    expect(sort.sortStates.value.map((s) => s.key)).toEqual(["age"]);
   });
 });

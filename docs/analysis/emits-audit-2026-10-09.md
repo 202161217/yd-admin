@@ -270,7 +270,7 @@ npx --no-install vp lint src/__tmp.ts   # → Found 0 warnings and 0 errors
 
 ---
 
-## 4. 本轮落地（2026-10-09，v0.4.12）
+## 4. 本轮落地（2026-10-09，v0.4.5）
 
 ### 4.1 代码
 

@@ -7,12 +7,32 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { FilterState } from "../components/data-display/table/types";
+import type { FilterState, FilterMethod } from "../components/data-display/table/types";
 import type { TableRow } from "../types";
 
 // ============================================================
 // Types
 // ============================================================
+
+/**
+ * 为每个 `filterMethod` 函数分配一个稳定的自增 id，用作筛选结果缓存键的一部分。
+ *
+ * ⚠️ 不能直接把函数拼进缓存键：`String(fn)` 恒为 `"function () { ... }"` 之类，
+ * 不同函数会互相撞车，导致「换了 filterMethod 却命中旧缓存」。
+ * WeakMap 不持有强引用，函数被回收后 id 一并释放。
+ */
+let filterMethodSeq = 0;
+const filterMethodIds = new WeakMap<object, number>();
+
+function filterMethodToken(fn: FilterMethod | undefined): string {
+  if (!fn) return "-";
+  let id = filterMethodIds.get(fn);
+  if (id === undefined) {
+    id = ++filterMethodSeq;
+    filterMethodIds.set(fn, id);
+  }
+  return `#${id}`;
+}
 
 interface UseTableDataPipelineOptions {
   /** Shared internal mutable data ref (owned by the caller) */
@@ -31,6 +51,11 @@ interface UseTableDataPipelineOptions {
   sortedData: ComputedRef<TableRow[]>;
   /** Filter states from filter composable */
   filterStates: ComputedRef<Record<string, FilterState>>;
+  /**
+   * 解析某个列 key 的自定义筛选方法（列级 `Column.filterMethod` 优先，表级兜底）。
+   * 返回 `undefined` 表示该列没有自定义方法，走内置匹配。
+   */
+  getFilterMethod?: (key: string) => FilterMethod | undefined;
   /** Remote total prop */
   remoteTotal: number;
   /** External currentPage ref (optional - if provided, enables external control) */
@@ -102,12 +127,24 @@ export function useTableDataPipeline(
       return newData;
     }
 
+    // 解析每个激活筛选列的自定义方法（列级优先 / 表级兜底）。
+    // ⚠️ 每个 filter 只解析一次：下面的行扫描会逐行调用 `matchesFilter`，
+    //    若在扫描内部重新解析，会退化成 O(行数 × 列树遍历)。
+    const methodByKey = new Map<string, FilterMethod>();
+    for (const f of activeFilters) {
+      const method = options.getFilterMethod?.(f.key);
+      if (method) methodByKey.set(f.key, method);
+    }
+
     // Create stable cache key from active filter values
+    // ⚠️ 必须带上 filterMethod 的**身份令牌**：筛选值不变但方法换了函数引用时，
+    //    若键里没有方法身份，会命中旧缓存返回上一次的结果。
     const filterKey = activeFilters
       .map((f) => {
-        if (f.type === "select") return `${f.key}:${f.selectedValues?.join(",")}`;
-        if (f.type === "number") return `${f.key}:${f.min}-${f.max}:${f.value}`;
-        return `${f.key}:${f.value}:${f.operator || "contains"}`;
+        const token = filterMethodToken(methodByKey.get(f.key));
+        if (f.type === "select") return `${f.key}:${f.selectedValues?.join(",")}:${token}`;
+        if (f.type === "number") return `${f.key}:${f.min}-${f.max}:${f.value}:${token}`;
+        return `${f.key}:${f.value}:${f.operator || "contains"}:${token}`;
       })
       .join("|");
 
@@ -122,12 +159,19 @@ export function useTableDataPipeline(
       return _cachedFilteredData;
     }
 
-    // Split active filters: `select` is an exact value-set match and can be sped
-    // up with an inverted index; the rest (number/text/date) still need a scan.
-    const selectFilters = activeFilters.filter(
-      (f) => f.type === "select" && f.selectedValues && f.selectedValues.length > 0,
-    );
-    const hasNonSelect = activeFilters.some((f) => f.type !== "select");
+    // Split active filters:
+    // - `select` **且没有自定义方法** = 精确值集合匹配，可用倒排索引加速；
+    // - 其余（number/text/date，以及任何带 filterMethod 的列，含 select 类型）
+    //   必须逐行扫描 —— 自定义方法语义由用户函数决定，索引化会改变行为。
+    const isIndexableSelect = (f: FilterState) =>
+      f.type === "select" &&
+      !!f.selectedValues &&
+      f.selectedValues.length > 0 &&
+      !methodByKey.has(f.key);
+
+    const selectFilters = activeFilters.filter(isIndexableSelect);
+    const scanFilters = activeFilters.filter((f) => !isIndexableSelect(f));
+    const hasScan = scanFilters.length > 0;
     const rowCount = currentSortedData.length;
 
     // ---------------------------------------------------------
@@ -172,9 +216,14 @@ export function useTableDataPipeline(
       selectPositionSets.push(positions);
     }
 
-    // Replicates the original per-filter semantics for the non-select types
-    // (text substring / number range / date substring) exactly.
-    const matchesNonSelect = (row: TableRow, filter: FilterState): boolean => {
+    // Per-row scan predicate. Replicates the original per-filter semantics for the
+    // non-select types (text substring / number range / date substring) exactly,
+    // unless the column has a custom `filterMethod` — which short-circuits everything.
+    const matchesFilter = (row: TableRow, filter: FilterState): boolean => {
+      // 自定义方法最高优先级：存在即整体短路该列的内置匹配
+      const custom = methodByKey.get(filter.key);
+      if (custom) return custom(row[filter.key], row) === true;
+
       const cellValue = row[filter.key];
       let strValue = "";
       if (cellValue != null) {
@@ -231,15 +280,11 @@ export function useTableDataPipeline(
       return out;
     };
 
-    const nonSelectFilters = activeFilters.filter((f) => f.type !== "select");
-
     let result: TableRow[];
 
     if (selectFilters.length === 0) {
-      // No select filters → fall back to the original scan over every row.
-      result = currentSortedData.filter((row) =>
-        nonSelectFilters.every((f) => matchesNonSelect(row, f)),
-      );
+      // No indexable select filters → fall back to the original scan over every row.
+      result = currentSortedData.filter((row) => scanFilters.every((f) => matchesFilter(row, f)));
     } else {
       // Combined candidate = rows passing ALL select filters (AND across filters,
       // union within each filter). Order preserved by scanning positions ascending.
@@ -248,7 +293,7 @@ export function useTableDataPipeline(
         candidate = intersectSets(candidate, selectPositionSets[i]!);
       }
 
-      if (!hasNonSelect) {
+      if (!hasScan) {
         // All active filters are select → pure set membership, no per-row scan.
         result = [];
         for (let pos = 0; pos < rowCount; pos++) {
@@ -256,13 +301,13 @@ export function useTableDataPipeline(
           if (row !== undefined && candidate.has(pos)) result.push(row);
         }
       } else {
-        // Mixed → intersect select candidates with per-row non-select checks.
+        // Mixed → intersect select candidates with per-row scan checks.
         result = [];
         for (let pos = 0; pos < rowCount; pos++) {
           if (!candidate.has(pos)) continue;
           const row = currentSortedData[pos];
           if (row === undefined) continue;
-          if (nonSelectFilters.every((f) => matchesNonSelect(row, f))) result.push(row);
+          if (scanFilters.every((f) => matchesFilter(row, f))) result.push(row);
         }
       }
     }

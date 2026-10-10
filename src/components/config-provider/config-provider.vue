@@ -7,9 +7,9 @@
 <script lang="ts">
 // 普通脚本块：re-export 公开类型（定义在 ./types 单一来源）。
 // 注意：script setup 内禁止顶层 export，故在此 re-export 供外部消费。
-import type { ThemeTokens } from "./types";
+import type { ThemeTokens, TableConfig } from "./types";
 
-export type { ThemeTokens } from "./types";
+export type { ThemeTokens, TableConfig } from "./types";
 
 /** YdConfigProvider props（公开类型，供外部消费 d.ts） */
 export interface Props {
@@ -21,6 +21,13 @@ export interface Props {
   persist?: boolean;
   /** Storage key for persistence (only used when `persist` is true) */
   storageKey?: string;
+  /**
+   * 表格全局默认配置。
+   *
+   * 仅在 `YdTable` 的对应 prop **未被显式传入**时生效
+   * （显式传入的值一律优先，包括显式传 `false`）。
+   */
+  table?: TableConfig;
 }
 </script>
 
@@ -237,5 +244,6 @@ provide(YD_CONFIG_KEY, {
   locale: computed(() => props.locale),
   size: computed(() => props.size),
   zIndex: computed(() => props.zIndex),
+  table: computed(() => props.table),
 });
 </script>

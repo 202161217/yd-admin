@@ -115,7 +115,7 @@ describe("YdLayout", () => {
     expect(wrapper.emitted("update:siderWidth")).toBeTruthy();
   });
 
-  // ── 内部状态 → 回写事件 的接线验证（v0.4.12）─────────────────────────
+  // ── 内部状态 → 回写事件 的接线验证（v0.4.5）─────────────────────────
   //
   // `layout.vue` 里 5 行 `watch(internalX, (v) => emit("update:X", v))` 是
   // 「prop → 内部态 → 回写事件」的**唯一通道**。它们原先由一个

@@ -9,6 +9,7 @@
 import { ref, onUnmounted } from "vue";
 import type { Ref } from "vue";
 import type { Column } from "../components/data-display/table/types.js";
+import { parseColumnWidthToPx } from "./table-column-width.js";
 
 export interface UseTableColumnResizeOptions {
   columns: Column[];
@@ -58,9 +59,12 @@ export function useTableColumnResize(
   function _handleResizeMove(event: MouseEvent) {
     if (!_resizeColumnKey) return;
     const delta = event.clientX - _resizeStartX;
-    const currentWidth = parseFloat(
+    // 拖拽起点同样只能取「可解析为像素」的宽度（见 table-column-width.ts）：
+    // 百分比 / auto 列没有可用的像素起点，按默认列宽回落，
+    // 否则 `"50%"` 会被当成 50px —— 拖一下就跳到 50px 附近。
+    const currentWidth = parseColumnWidthToPx(
       columnWidths.value[_resizeColumnKey] ||
-        String(columns().find((c) => c.key === _resizeColumnKey)?.width ?? "100").replace("px", ""),
+        columns().find((c) => c.key === _resizeColumnKey)?.width,
     );
     const newWidth = Math.max(50, Math.round(currentWidth + delta));
     columnWidths.value[_resizeColumnKey] = `${newWidth}px`;

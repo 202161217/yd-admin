@@ -1,4 +1,4 @@
-import { computed, ref, onUnmounted } from "vue";
+import { computed, ref, watch, onUnmounted } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import type { TableRow } from "../types";
 
@@ -31,6 +31,50 @@ export function useTableVirtual(
   let rafId: number | null = null;
   const lastNonZeroHeight = ref(0);
 
+  /**
+   * 容器高度的**响应式镜像**。
+   *
+   * ⚠️ 不能直接读 `scrollContainer.value?.clientHeight`：DOM 尺寸不是响应式的，
+   * 容器 resize（窗口缩放 / 侧栏折叠 / 内容变化）后 `visibleCount` 不会重算 ——
+   * 表现为「视口变大，却仍只渲染原先那么多行」。
+   * 这里由 ResizeObserver 把它镜像进 ref；无 ResizeObserver 的环境
+   * （SSR / happy-dom）退化为「容器就绪时读一次 clientHeight」，与既有行为一致。
+   */
+  const containerHeightRef = ref(0);
+
+  let resizeObserver: ResizeObserver | null = null;
+
+  /** 把容器当前高度读进响应式镜像（无容器时记 0，由 visibleCount 回落 400） */
+  function syncContainerHeight(): void {
+    const el = scrollContainer.value;
+    containerHeightRef.value = el ? el.clientHeight : 0;
+  }
+
+  function disconnectObserver(): void {
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+  }
+
+  // 容器 ref 由消费方（table.vue 的 `ref="scrollContainer"`）在挂载时赋值，
+  // 故用 watch 而非 onMounted：既覆盖「挂载后才就绪」，也覆盖「容器被替换」。
+  watch(
+    scrollContainer,
+    (el) => {
+      disconnectObserver();
+      if (el && typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          syncContainerHeight();
+        });
+        resizeObserver.observe(el);
+      }
+      // 无论有没有 ResizeObserver，都先同步一次当前高度
+      syncContainerHeight();
+    },
+    { immediate: true },
+  );
+
   const totalHeight = computed(() => {
     const current = getDisplayData().length * getRowHeight();
     if (current > 0) {
@@ -50,7 +94,9 @@ export function useTableVirtual(
 
   const visibleCount = computed(() => {
     if (!getVirtualScroll()) return getDisplayData().length;
-    const containerHeight = scrollContainer.value?.clientHeight || 400;
+    // 高度取自响应式镜像（见 containerHeight）；镜像为 0 时回落 400，
+    // 与「容器尚未就绪 / 不可见」的既有行为一致。
+    const containerHeight = containerHeightRef.value || 400;
     return Math.ceil(containerHeight / getRowHeight()) + getOverscan() * 2;
   });
 
@@ -111,6 +157,7 @@ export function useTableVirtual(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    disconnectObserver();
   });
 
   return {

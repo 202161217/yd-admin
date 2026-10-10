@@ -154,3 +154,68 @@ describe("useTableSelection — radio single-select", () => {
     expect(api.isRowRadioDisabled(DATA[0]!)).toBe(false);
   });
 });
+
+// ── 行下标语义（`indexOf` → WeakMap 索引优化后必须保持一致）─────────────
+// 背景：`isRowDisabled` / `isRowRadioDisabled` 会在模板里逐行调用，
+// 原先每次 `getData().indexOf(row)` 使全表退化为 O(n²)。
+// 改为一次性建 WeakMap 索引；此处钉死「传给 disabled 回调的下标」与
+// `Array.prototype.indexOf` 完全一致（含重复引用取首次、未命中为 -1）。
+describe("useTableSelection — 行下标语义", () => {
+  test("checkbox disabled 回调收到行在数据中的真实下标", () => {
+    const seen: Array<[string, number]> = [];
+    const { api } = setup({
+      checkboxConfig: {
+        disabled: (row, index) => {
+          seen.push([String(row.id), index]);
+          return index === 1;
+        },
+      },
+    });
+    expect(api.isRowDisabled(DATA[1]!)).toBe(true);
+    expect(api.isRowDisabled(DATA[0]!)).toBe(false);
+    expect(api.isRowDisabled(DATA[2]!)).toBe(false);
+    expect(seen).toContainEqual(["1", 0]);
+    expect(seen).toContainEqual(["2", 1]);
+    expect(seen).toContainEqual(["3", 2]);
+  });
+
+  test("radio disabled 回调同样收到真实下标", () => {
+    const { api } = setup({ radioConfig: { disabled: (_row, index) => index === 2 } });
+    expect(api.isRowRadioDisabled(DATA[2]!)).toBe(true);
+    expect(api.isRowRadioDisabled(DATA[0]!)).toBe(false);
+    expect(api.isRowRadioDisabled(DATA[1]!)).toBe(false);
+  });
+
+  test("同一行对象重复出现时取首次下标（与 indexOf 一致）", () => {
+    const dup: TableRow = { id: 9, name: "dup" };
+    // ⚠️ 重复引用刻意放在下标 1 与 3（而非 0）——若实现退化成「恒返回 0」
+    // 这类错误，期望值 1 会让用例转红；放在 0 则与错误值重合，探针失效。
+    const data: TableRow[] = [{ id: 1, name: "A" }, dup, { id: 2, name: "B" }, dup];
+    const seen: number[] = [];
+    const api = useTableSelection(
+      {
+        getData: () => data,
+        rowKey: "id",
+        checkboxConfig: {
+          disabled: (_row, index) => {
+            seen.push(index);
+            return false;
+          },
+        },
+      },
+      vi.fn() as never,
+    );
+    api.isRowDisabled(dup);
+    // 首次出现下标为 1（`indexOf` 语义），不是 0、不是 3
+    expect(seen).toEqual([1]);
+  });
+
+  test("数据中不存在的行按 -1 语义处理（不会被误判为禁用）", () => {
+    // 谓词「凡存在于数据中的行都禁用」：只有真实下标 ≥ 0 才命中。
+    // 若实现退化成「恒返回 0」，幽灵行会被误判为禁用 → 用例转红。
+    const { api } = setup({ checkboxConfig: { disabled: (_row, index) => index >= 0 } });
+    expect(api.isRowDisabled({ id: 999, name: "ghost" })).toBe(false);
+    // 正对照：数据中真实存在的行仍按 `index >= 0` 命中禁用
+    expect(api.isRowDisabled(DATA[0]!)).toBe(true);
+  });
+});

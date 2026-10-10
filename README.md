@@ -371,7 +371,7 @@ vp test
 
 ## 📋 更新日志
 
-### v0.4.12
+### v0.4.5
 
 - 🐛 **收口 5 个「文档承诺但从未发射」的死事件**（emits 审计延续）：`YdTable` 的 `cell-focus` / `cell-validate` / `import` / `proxy-data-load` 在各自自然完成点补发真实 `emit`（由对应 composable 的可选回调驱动，不破坏既有调用方）；`chat-page.update-conversation` 因组件是受控透传、无自然发射点且零消费方，从 API 与文档下线。
 - 🆕 **`YdPagination` 新增语义事件** `page-change(page, pageSize)` / `size-change(pageSize, page)`：与 `update:currentPage` / `update:pageSize`（v-model 通道）在同一次交互中同时触发，语义通道给业务查询、v-model 通道给受控绑定（同一件事请二选一监听，同时监听会重复请求）。

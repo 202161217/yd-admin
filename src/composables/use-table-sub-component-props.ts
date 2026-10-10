@@ -32,7 +32,6 @@ import type { TableRow } from "../types";
 interface UseTableSubComponentPropsOptions {
   // -- Props (already reactive, passed directly) --
   columns: Column[];
-  virtualScroll: boolean;
   stickyHeader: boolean;
   expandable: boolean;
   hover: boolean;
@@ -66,6 +65,14 @@ interface UseTableSubComponentPropsOptions {
   size: TableSize;
 
   // -- Computed/ref values (wrapped as getters for reactivity) --
+  /**
+   * 是否启用虚拟滚动。
+   *
+   * ⚠️ 必须是 getter：`table.vue` 侧传的是 `shouldUseVirtualScroll`（computed），
+   * 而它在 `headerProps` / `bodyProps` / `getCellStyle` 里被读取。若传 `.value`
+   * 快照，数据量跨过阈值时子组件不会重算 —— 正是「声明了但不生效」那一类。
+   */
+  getVirtualScroll: () => boolean;
   getLeafColumns: () => Column[];
   getDisplayData: () => TableRow[];
   getExpandedRows: () => Set<string | number>;
@@ -148,7 +155,7 @@ interface UseTableSubComponentPropsOptions {
 export function useTableSubComponentProps(options: UseTableSubComponentPropsOptions) {
   const headerProps = computed(() => ({
     columns: options.columns,
-    virtualScroll: options.virtualScroll,
+    virtualScroll: options.getVirtualScroll(),
     stickyHeader: options.stickyHeader,
     expandable: options.expandable,
     allExpanded: options.getIsAllExpanded(),
@@ -176,7 +183,7 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
   }));
 
   function getCellStyle(col: Column): Record<string, string> | undefined {
-    if (options.virtualScroll) return options.getVirtualCellStyle(col);
+    if (options.getVirtualScroll()) return options.getVirtualCellStyle(col);
     return options.getNormalCellStyle(col);
   }
 
@@ -185,7 +192,7 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
     data: options.getDisplayData(),
     hover: options.hover,
     stripe: options.stripe,
-    virtualScroll: options.virtualScroll,
+    virtualScroll: options.getVirtualScroll(),
     rowHeight: options.rowHeight,
     cellHeight: options.cellHeight,
     startIndex: options.getStartIndex(),
