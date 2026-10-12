@@ -82,15 +82,31 @@
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
       <div :class="e('filter-dropdown-body')">
-        <input
-          :class="e('filter-input')"
-          type="date"
-          :value="filterState?.value || ''"
-          @input="$emit('update-value', ($event.target as HTMLInputElement).value)"
-        />
+        <!-- 日期筛选是**区间**：只填一端即只约束该端；两端同一天即「精确到该天」 -->
+        <div :class="e('filter-range')">
+          <input
+            :class="e('filter-input')"
+            type="date"
+            :aria-label="t('table.filterDateStart')"
+            :value="filterState?.dateRange?.start || ''"
+            @input="$emit('update-date-start', ($event.target as HTMLInputElement).value)"
+          />
+          <span :class="e('filter-range-separator')">~</span>
+          <input
+            :class="e('filter-input')"
+            type="date"
+            :aria-label="t('table.filterDateEnd')"
+            :value="filterState?.dateRange?.end || ''"
+            @input="$emit('update-date-end', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
       </div>
     </template>
     <div :class="e('filter-dropdown-footer')">
+      <!-- 仅在列声明了 `filterDefault` 时出现：否则「重置」与「清除」等价，摆两个按钮只会误导 -->
+      <button v-if="column.filterDefault" :class="e('filter-reset-btn')" @click="$emit('reset')">
+        {{ t("table.filterReset") }}
+      </button>
       <button :class="e('filter-clear-btn')" @click="$emit('clear')">
         {{ t("table.filterClear") }}
       </button>
@@ -115,7 +131,8 @@ interface FilterOption {
 }
 
 interface Props {
-  column: { key: string; title: string; filterType?: string };
+  /** 只声明本组件用得到的字段，避免与 `Column` 重复维护（`filterDefault` 仅用于决定是否显示「重置」） */
+  column: { key: string; title: string; filterType?: string; filterDefault?: unknown };
   filterState?: FilterState;
   options?: FilterOption[];
 }
@@ -132,10 +149,13 @@ defineEmits<{
   (e: "update-value", value: string): void;
   (e: "update-min", value: string): void;
   (e: "update-max", value: string): void;
+  (e: "update-date-start", value: string): void;
+  (e: "update-date-end", value: string): void;
   (e: "select-all"): void;
   (e: "clear-select"): void;
   (e: "toggle-select", value: unknown): void;
   (e: "clear"): void;
+  (e: "reset"): void;
   (e: "apply"): void;
 }>();
 </script>

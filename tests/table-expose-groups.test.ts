@@ -1,7 +1,7 @@
 /**
  * YdTable 分组暴露契约测试
  *
- * 背景：`defineExpose` 在 46 个扁平方法之外追加了 12 个分组对象，用于按域发现 API。
+ * 背景：`defineExpose` 在 49 个扁平方法之外追加了 12 个分组对象，用于按域发现 API。
  * 分组是**纯追加**的，但如果只是「加了就算」，很容易出现三类静默缺陷：
  *
  *   1. 分组里写错函数（复制粘贴串行）→ 调用后行为完全不对，类型也拦不住（签名可能兼容）
@@ -54,10 +54,17 @@ const GROUPS = {
   sort: { by: "sortBy", clear: "clearSort" },
   filters: {
     clear: "clearAllFilters",
+    reset: "resetFilter",
+    recover: "recoverFilter",
     activeCount: "getActiveFilterCount",
     getStates: "getFilterStates",
   },
-  tree: { expandAll: "expandAll", collapseAll: "collapseAll", toggle: "toggleExpandRow" },
+  tree: {
+    expandAll: "expandAll",
+    collapseAll: "collapseAll",
+    toggle: "toggleExpandRow",
+    getExpandedKeys: "getTreeExpandedKeys",
+  },
   validation: {
     all: "validateAll",
     row: "validateRow",

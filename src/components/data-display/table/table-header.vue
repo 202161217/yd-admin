@@ -84,7 +84,7 @@
           :rowspan="cell.rowspan > 1 ? cell.rowspan : undefined"
           :style="
             thStyle({
-              ...(cell.col.width ? { width: cell.col.width, minWidth: cell.col.width } : {}),
+              ...(columnWidthStyle(cell.col) ?? {}),
               ...(props.headerStyle ? props.headerStyle(cell.col) : {}),
               ...(cell.col.fixed ? getHeaderFixedStyle(cell.col) : {}),
             })
@@ -158,10 +158,13 @@
               @update-value="$emit('update-filter-value', cell.col.key, $event)"
               @update-min="$emit('update-filter-min', cell.col.key, $event)"
               @update-max="$emit('update-filter-max', cell.col.key, $event)"
+              @update-date-start="$emit('update-filter-date-start', cell.col.key, $event)"
+              @update-date-end="$emit('update-filter-date-end', cell.col.key, $event)"
               @select-all="$emit('select-all', cell.col.key)"
               @clear-select="$emit('clear-select', cell.col.key)"
               @toggle-select="$emit('toggle-select', cell.col.key, $event)"
               @clear="$emit('clear-filter', cell.col.key)"
+              @reset="$emit('reset-filter', cell.col.key)"
               @apply="$emit('apply-filter')"
             />
           </template>
@@ -232,6 +235,7 @@
         <th
           v-for="(col, colIndex) in columns"
           :key="col.key"
+          :data-col-key="col.key"
           :class="[
             e('th'),
             (col.headerAlign || col.align) && e(`th--${col.headerAlign || col.align}`),
@@ -245,7 +249,7 @@
           :draggable="col.draggable"
           :style="
             thStyle({
-              ...(col.width ? { width: col.width, minWidth: col.width } : {}),
+              ...(columnWidthStyle(col) ?? {}),
               ...(props.headerStyle ? props.headerStyle(col) : {}),
               ...(col.fixed ? getHeaderFixedStyle(col) : {}),
             })
@@ -316,10 +320,13 @@
               @update-value="$emit('update-filter-value', col.key, $event)"
               @update-min="$emit('update-filter-min', col.key, $event)"
               @update-max="$emit('update-filter-max', col.key, $event)"
+              @update-date-start="$emit('update-filter-date-start', col.key, $event)"
+              @update-date-end="$emit('update-filter-date-end', col.key, $event)"
               @select-all="$emit('select-all', col.key)"
               @clear-select="$emit('clear-select', col.key)"
               @toggle-select="$emit('toggle-select', col.key, $event)"
               @clear="$emit('clear-filter', col.key)"
+              @reset="$emit('reset-filter', col.key)"
               @apply="$emit('apply-filter')"
             />
           </template>
@@ -397,85 +404,99 @@
         <YdIcon :name="allExpanded ? 'expand-down' : 'expand-right'" :size="14" />
       </span>
     </div>
-    <div
-      v-for="(col, colIndex) in columns"
-      :key="col.key"
-      role="columnheader"
-      :class="[
-        e('th'),
-        (col.headerAlign || col.align) && e(`th--${col.headerAlign || col.align}`),
-        col.fixed && e(`th--fixed-${col.fixed}`),
-        col.resizable && e('th--resizable'),
-        col.draggable && e('th--draggable'),
-        draggedColIndex === colIndex && e('th--dragging'),
-        draggedOverColIndex === colIndex && e('th--drag-over'),
-        props.headerClassName && props.headerClassName(col),
-      ]"
-      :draggable="col.draggable"
-      :style="{
-        ...(col.width ? { width: col.width, minWidth: col.width, flexShrink: 0 } : { flex: 1 }),
-        ...(props.headerStyle ? props.headerStyle(col) : {}),
-        ...(col.fixed ? getHeaderFixedStyle(col) : {}),
-        ...headerHeightStyle,
-      }"
-      @dragstart="onDragStart($event, colIndex)"
-      @dragover="onDragOver($event, colIndex)"
-      @dragleave="$emit('column-drag-leave')"
-      @drop="onDrop($event, colIndex)"
-      @dragend="$emit('column-drag-end')"
-    >
-      <div :class="e('th-content')">
-        <slot :name="col.slots?.header || `header-${col.key}`" :column="col">
-          <span :class="e('th-label')">{{ col.title }}</span>
-        </slot>
-        <template v-if="col.sortable">
-          <button
-            :class="e('sort-btn')"
-            :aria-label="`Sort by ${col.title}`"
-            :aria-sort="
-              sortedKeySet.has(col.key)
-                ? sortOrders[col.key] === 'asc'
-                  ? 'ascending'
-                  : 'descending'
-                : undefined
-            "
-            @click="$emit('sort', col.key, $event)"
-          >
-            <YdIcon
-              v-if="sortedKeySet.has(col.key)"
-              :name="sortOrders[col.key] === 'asc' ? 'sort-up' : 'sort-down'"
-              :size="14"
-              :class="[e('sort-icon'), e('sort-icon--active')]"
-            />
-            <YdIcon v-else name="sort" :size="14" :class="e('sort-icon')" />
-            <span
-              v-if="sortPriorities[col.key] && sortStatesLength > 1"
-              :class="e('sort-priority')"
-              >{{ sortPriorities[col.key] }}</span
+    <template v-for="col in columns" :key="col.key">
+      <!-- 横向虚拟滚动的占位列：只占宽度，不渲染内容 -->
+      <div
+        v-if="isVirtualXSpacer(col)"
+        :class="[e('th'), e('th--vx-spacer')]"
+        :style="{ width: spacerWidth(col), flexShrink: 0, ...headerHeightStyle }"
+        aria-hidden="true"
+      />
+      <div
+        v-else
+        role="columnheader"
+        :data-col-key="col.key"
+        :class="[
+          e('th'),
+          (col.headerAlign || col.align) && e(`th--${col.headerAlign || col.align}`),
+          col.fixed && e(`th--fixed-${col.fixed}`),
+          col.resizable && e('th--resizable'),
+          col.draggable && e('th--draggable'),
+          // ⚠️ 用「全量列里的下标」而不是 `v-for` 下标：横向虚拟滚动会切片，
+          //    切片下标与 `draggedColIndex`（来自全量列）不在同一坐标系。
+          draggedColIndex === getLeafIndex(col) && e('th--dragging'),
+          draggedOverColIndex === getLeafIndex(col) && e('th--drag-over'),
+          props.headerClassName && props.headerClassName(col),
+        ]"
+        :draggable="col.draggable"
+        :style="{
+          ...virtualHeaderWidthStyle(col),
+          ...(props.headerStyle ? props.headerStyle(col) : {}),
+          ...(col.fixed ? getHeaderFixedStyle(col) : {}),
+          ...headerHeightStyle,
+        }"
+        @dragstart="onDragStart($event, getLeafIndex(col))"
+        @dragover="onDragOver($event, getLeafIndex(col))"
+        @dragleave="$emit('column-drag-leave')"
+        @drop="onDrop($event, getLeafIndex(col))"
+        @dragend="$emit('column-drag-end')"
+      >
+        <div :class="e('th-content')">
+          <slot :name="col.slots?.header || `header-${col.key}`" :column="col">
+            <span :class="e('th-label')">{{ col.title }}</span>
+          </slot>
+          <template v-if="col.sortable">
+            <button
+              :class="e('sort-btn')"
+              :aria-label="`Sort by ${col.title}`"
+              :aria-sort="
+                sortedKeySet.has(col.key)
+                  ? sortOrders[col.key] === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : undefined
+              "
+              @click="$emit('sort', col.key, $event)"
             >
-          </button>
-        </template>
-        <template v-if="col.filterable">
-          <button
-            :class="[e('filter-btn'), { [e('filter-btn--active')]: filteredKeySet.has(col.key) }]"
-            @click.stop="$emit('toggle-filter', col.key)"
-          >
-            <YdIcon
-              :name="filteredKeySet.has(col.key) ? 'filter-filled' : 'filter'"
-              :size="14"
-              :class="[
-                e('filter-icon'),
-                { [e('filter-icon--active')]: filteredKeySet.has(col.key) },
-              ]"
-            />
-          </button>
+              <YdIcon
+                v-if="sortedKeySet.has(col.key)"
+                :name="sortOrders[col.key] === 'asc' ? 'sort-up' : 'sort-down'"
+                :size="14"
+                :class="[e('sort-icon'), e('sort-icon--active')]"
+              />
+              <YdIcon v-else name="sort" :size="14" :class="e('sort-icon')" />
+              <span
+                v-if="sortPriorities[col.key] && sortStatesLength > 1"
+                :class="e('sort-priority')"
+                >{{ sortPriorities[col.key] }}</span
+              >
+            </button>
+          </template>
+          <template v-if="col.filterable">
+            <button
+              :class="[e('filter-btn'), { [e('filter-btn--active')]: filteredKeySet.has(col.key) }]"
+              @click.stop="$emit('toggle-filter', col.key)"
+            >
+              <YdIcon
+                :name="filteredKeySet.has(col.key) ? 'filter-filled' : 'filter'"
+                :size="14"
+                :class="[
+                  e('filter-icon'),
+                  { [e('filter-icon--active')]: filteredKeySet.has(col.key) },
+                ]"
+              />
+            </button>
+          </template>
+        </div>
+        <!-- Resize handle -->
+        <template v-if="col.resizable">
+          <div
+            :class="e('resize-handle')"
+            @mousedown.stop="$emit('start-resize', $event, col.key)"
+          />
         </template>
       </div>
-      <!-- Resize handle -->
-      <template v-if="col.resizable">
-        <div :class="e('resize-handle')" @mousedown.stop="$emit('start-resize', $event, col.key)" />
-      </template>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -487,6 +508,8 @@ import type { CheckboxConfig, Column, FilterState } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTableFilterDropdown from "./table-filter-dropdown.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { columnWidthStyle, computeFixedOffsets } from "../../../composables/table-column-width";
+import { isVirtualXSpacer } from "../../../composables/use-table-virtual-x";
 import { t } from "../../../locales";
 
 defineOptions({ name: "YdTableHeader" });
@@ -553,6 +576,14 @@ function buildHeaderRows(columns: Column[], maxDepth: number): HeaderCell[][] {
 
 const props = defineProps<{
   columns: Column[];
+  /**
+   * **全量**有效列树。
+   *
+   * 横向虚拟滚动会把 `columns` 换成「切片后的列」，而下标类信息（拖拽索引、
+   * 固定列偏移）必须回到全量列上算 —— 否则切片一滚动，下标就与表体 / 拖拽状态错位。
+   * 未提供时回落到 `columns`（= 未切片，行为不变）。
+   */
+  allColumns?: Column[];
   virtualScroll: boolean;
   stickyHeader: boolean;
   expandable: boolean;
@@ -589,6 +620,7 @@ const emit = defineEmits<{
   (e: "toggle-filter", key: string): void;
   (e: "apply-filter"): void;
   (e: "clear-filter", key: string): void;
+  (e: "reset-filter", key: string): void;
   (e: "select-all", key: string): void;
   (e: "clear-select", key: string): void;
   (e: "toggle-select", key: string, value: unknown): void;
@@ -596,6 +628,8 @@ const emit = defineEmits<{
   (e: "update-filter-value", key: string, value: string): void;
   (e: "update-filter-min", key: string, value: string): void;
   (e: "update-filter-max", key: string, value: string): void;
+  (e: "update-filter-date-start", key: string, value: string): void;
+  (e: "update-filter-date-end", key: string, value: string): void;
   (e: "start-resize", event: MouseEvent, key: string): void;
   (e: "column-drag-start", index: number): void;
   (e: "column-drag-over", index: number): void;
@@ -632,7 +666,7 @@ function thStyle(
 // Multi-level header computeds
 // ---------------------------------------------------------------------------
 
-const leafColumns = computed(() => getLeafColumns(props.columns));
+const leafColumns = computed(() => getLeafColumns(props.allColumns ?? props.columns));
 const maxHeaderDepth = computed(() => getMaxDepth(props.columns));
 const headerRows = computed(() => buildHeaderRows(props.columns, maxHeaderDepth.value));
 const sortedKeySet = computed(() => new Set(props.sortedKeys));
@@ -647,36 +681,14 @@ const filteredKeySet = computed(() => new Set(props.filteredKeys));
 const showAllCheckbox = computed(() => props.checkboxConfig?.showAll !== false);
 
 // Compute fixed column sticky offsets for <th> elements
-function _parseWidth(width: string | number | undefined): number {
-  if (width == null) return 100;
-  if (typeof width === "number") return width;
-  return parseFloat(String(width).replace("px", "")) || 100;
-}
+//
+// ⚠️ 必须与表体（`use-table-fixed.ts`）**共用** `computeFixedOffsets`，且传**叶子列**。
+// 历史缺陷：这里曾自带一套 `parseFloat(width.replace("px",""))` 的解析，
+// 而表体用 `parseColumnWidthToPx` —— 同一个 `"50%"` 固定列在表头按 50px、
+// 在表体按 100px 累加，表头与表体错位 50px（且只有表体打印了回落告警）。
+const headerFixedLeftOffsets = computed(() => computeFixedOffsets(leafColumns.value, "left"));
 
-const headerFixedLeftOffsets = computed(() => {
-  const offsets: Record<string, number> = {};
-  let cumulative = 0;
-  for (const col of leafColumns.value) {
-    if (col.fixed === "left") {
-      offsets[col.key] = cumulative;
-      cumulative += _parseWidth(col.width);
-    }
-  }
-  return offsets;
-});
-
-const headerFixedRightOffsets = computed(() => {
-  const offsets: Record<string, number> = {};
-  let cumulative = 0;
-  const cols = leafColumns.value;
-  for (let i = cols.length - 1; i >= 0; i--) {
-    if (cols[i]!.fixed === "right") {
-      offsets[cols[i]!.key] = cumulative;
-      cumulative += _parseWidth(cols[i]!.width);
-    }
-  }
-  return offsets;
-});
+const headerFixedRightOffsets = computed(() => computeFixedOffsets(leafColumns.value, "right"));
 
 function getHeaderFixedStyle(col: Column): Record<string, string> | undefined {
   if (col.fixed === "left") {
@@ -688,9 +700,27 @@ function getHeaderFixedStyle(col: Column): Record<string, string> | undefined {
   return undefined;
 }
 
+/**
+ * 虚拟模式表头宽度样式：声明了宽度 → 定宽且不收缩；未声明 → 均分剩余空间。
+ *
+ * ⚠️ 模板里不写多行三元表达式（Vue 模板表达式解析器会报 `Unexpected token`）。
+ */
+function virtualHeaderWidthStyle(col: Column): Record<string, string> {
+  const widthStyle = columnWidthStyle(col);
+  return widthStyle ? { ...widthStyle, flexShrink: "0" } : { flex: "1" };
+}
+
 /** Get the index of a leaf column in the flat leaf-columns list (for drag/drop) */
 function getLeafIndex(col: Column): number {
   return leafColumns.value.findIndex((c) => c.key === col.key);
+}
+
+/**
+ * 横向虚拟滚动的**占位列**：只占宽度、不渲染内容（把被折叠掉的列宽补回来，
+ * 从而保持表头 / 表体的总宽与滚动条长度不变）。
+ */
+function spacerWidth(col: Column): string {
+  return `${typeof col.width === "number" ? col.width : Number.parseFloat(String(col.width)) || 0}px`;
 }
 
 // ---------------------------------------------------------------------------

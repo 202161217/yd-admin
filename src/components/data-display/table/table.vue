@@ -11,7 +11,9 @@
     <!-- State priority: skeleton > loading > empty > data -->
     <!-- Loading overlay (shows only when skeleton is not displayed) -->
     <div v-if="combinedLoading && !skeleton" :class="e('loading')">
-      <YdSpin :size="32" :tip="loadingText || t('table.loading')" />
+      <slot name="loading">
+        <YdSpin :size="32" :tip="loadingText || t('table.loading')" />
+      </slot>
     </div>
 
     <!-- Skeleton loading (highest priority state) -->
@@ -29,8 +31,8 @@
             <th
               v-for="(col, index) in leafColumns"
               :key="index"
-              :class="e('skeleton-cell')"
-              :style="col.width ? { width: col.width, minWidth: col.width } : {}"
+              :class="[e('skeleton-cell'), col.fixed && e(`skeleton-cell--fixed-${col.fixed}`)]"
+              :style="[columnWidthStyle(col), getFixedStyle(col)]"
             >
               <div :class="e('skeleton-title')" />
             </th>
@@ -45,7 +47,12 @@
               { [e('skeleton-row--stripe')]: resolvedStripe && rowIndex % 2 === 1 },
             ]"
           >
-            <td v-for="(_col, colIndex) in leafColumns" :key="colIndex" :class="e('skeleton-cell')">
+            <td
+              v-for="(col, colIndex) in leafColumns"
+              :key="colIndex"
+              :class="[e('skeleton-cell'), col.fixed && e(`skeleton-cell--fixed-${col.fixed}`)]"
+              :style="getFixedStyle(col)"
+            >
               <div :class="e('skeleton-content')" :style="{ width: getSkeletonWidth(colIndex) }" />
             </td>
           </tr>
@@ -78,6 +85,7 @@
             @toggle-filter="toggleFilterDropdown"
             @apply-filter="handleApplyFilter"
             @clear-filter="handleClearFilter"
+            @reset-filter="handleResetFilter"
             @select-all="selectAllValues"
             @clear-select="clearSelectValues"
             @toggle-select="toggleSelectValue"
@@ -85,6 +93,8 @@
             @update-filter-value="handleUpdateFilterValue"
             @update-filter-min="handleUpdateFilterMin"
             @update-filter-max="handleUpdateFilterMax"
+            @update-filter-date-start="handleUpdateFilterDateStart"
+            @update-filter-date-end="handleUpdateFilterDateEnd"
             @start-resize="startResize"
             @column-drag-start="handleColumnDragStart"
             @column-drag-over="handleColumnDragOver"
@@ -126,10 +136,11 @@
             <div
               v-for="(col, idx) in leafColumns"
               :key="col.key"
-              :class="e('summary-cell')"
+              :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
               :style="[
-                { width: col.width ? col.width + 'px' : undefined },
+                columnWidthStyle(col),
                 col.align ? { textAlign: col.align } : {},
+                getFixedStyle(col),
               ]"
             >
               {{ summaryCells[idx] }}
@@ -162,8 +173,12 @@
                 <div
                   v-for="col in leafColumns"
                   :key="col.key"
-                  :class="[e('footer-cell'), col.align && e(`footer-cell--${col.align}`)]"
-                  :style="col.width ? { width: col.width, minWidth: col.width } : {}"
+                  :class="[
+                    e('footer-cell'),
+                    col.align && e(`footer-cell--${col.align}`),
+                    col.fixed && e(`footer-cell--fixed-${col.fixed}`),
+                  ]"
+                  :style="[columnWidthStyle(col), getFixedStyle(col)]"
                 >
                   {{ row[col.key] }}
                 </div>
@@ -182,6 +197,7 @@
             @toggle-filter="toggleFilterDropdown"
             @apply-filter="handleApplyFilter"
             @clear-filter="handleClearFilter"
+            @reset-filter="handleResetFilter"
             @select-all="selectAllValues"
             @clear-select="clearSelectValues"
             @toggle-select="toggleSelectValue"
@@ -189,6 +205,8 @@
             @update-filter-value="handleUpdateFilterValue"
             @update-filter-min="handleUpdateFilterMin"
             @update-filter-max="handleUpdateFilterMax"
+            @update-filter-date-start="handleUpdateFilterDateStart"
+            @update-filter-date-end="handleUpdateFilterDateEnd"
             @start-resize="startResize"
             @column-drag-start="handleColumnDragStart"
             @column-drag-over="handleColumnDragOver"
@@ -227,8 +245,12 @@
               <td
                 v-for="(col, idx) in leafColumns"
                 :key="col.key"
-                :class="e('summary-cell')"
-                :style="col.align ? { textAlign: col.align } : {}"
+                :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
+                :style="[
+                  columnWidthStyle(col),
+                  col.align ? { textAlign: col.align } : {},
+                  getFixedStyle(col),
+                ]"
               >
                 {{ summaryCells[idx] }}
               </td>
@@ -261,8 +283,12 @@
                 <td
                   v-for="col in leafColumns"
                   :key="col.key"
-                  :class="[e('footer-cell'), col.align && e(`footer-cell--${col.align}`)]"
-                  :style="col.width ? { width: col.width, minWidth: col.width } : {}"
+                  :class="[
+                    e('footer-cell'),
+                    col.align && e(`footer-cell--${col.align}`),
+                    col.fixed && e(`footer-cell--fixed-${col.fixed}`),
+                  ]"
+                  :style="[columnWidthStyle(col), getFixedStyle(col)]"
                 >
                   {{ row[col.key] }}
                 </td>
@@ -414,6 +440,7 @@ import {
   toRaw,
   getCurrentInstance,
   onMounted,
+  onUpdated,
   onUnmounted,
 } from "vue";
 import { cn } from "../../../utils";
@@ -424,13 +451,22 @@ import { onEvent } from "../../../utils/event-registry";
 import { useTableFilter } from "../../../composables/use-table-filter";
 import { useTableSort } from "../../../composables/use-table-sort";
 import { useTableVirtual } from "../../../composables/use-table-virtual";
+import { useTableVirtualX } from "../../../composables/use-table-virtual-x";
 import type { FilterState } from "../../../composables/use-table-filter";
 import { useTableTooltip } from "../../../composables/use-table-tooltip";
 import { useTableColumnResize } from "../../../composables/use-table-column-resize";
+import {
+  applyColumnWidthOverrides,
+  columnWidthStyle,
+  parseColumnWidthToPx,
+} from "../../../composables/table-column-width";
+import { isAutoColumnWidth } from "../../../composables/table-column-auto-width";
+import { useTableAutoWidth } from "../../../composables/use-table-auto-width";
 import { useTableFixed } from "../../../composables/use-table-fixed";
 import { useTableExport } from "../../../composables/use-table-export";
 import { useTableSelection } from "../../../composables/use-table-selection";
 import { useTableTree } from "../../../composables/use-table-tree";
+import { findTreePath, getAtPath, replaceAtPath } from "../../../composables/table-tree-path";
 import { useTableValidation } from "../../../composables/use-table-validation";
 import { useTableCustom } from "../../../composables/use-table-custom";
 import { useTableImport } from "../../../composables/use-table-import";
@@ -460,8 +496,12 @@ import type {
   ContextMenuItem,
   DefaultSort,
   SortConfig,
+  SortMethod,
   SpanMethodFunction,
+  MergeCell,
   TreeConfig,
+  TreeExpandChangeParams,
+  VirtualXConfig,
   EditRules,
   CustomConfig,
   ImportOptions,
@@ -536,7 +576,22 @@ interface Props {
   virtualScroll?: boolean | null;
   /** 虚拟滚动自动启用阈值（仅 `virtualScroll` 为 `null` 时生效，默认 100） */
   virtualScrollThreshold?: number;
+  /**
+   * 横向虚拟滚动（列虚拟化，对齐 vxe-table 的 `virtualXConfig`）。
+   *
+   * 宽表时只渲染横向可视区内的列，两侧用占位宽度撑住 —— 列位置与滚动条长度
+   * 与「全量渲染」完全一致。**仅在虚拟滚动模式下生效**（见 `VirtualXConfig`）。
+   */
+  virtualXConfig?: VirtualXConfig;
   rowHeight?: number;
+  /**
+   * **变高行**：按内容**实测**行高（仅虚拟滚动模式生效）。
+   *
+   * 默认 `false` —— 行高恒为 `rowHeight`，行为与本 prop 出现前**完全一致**。
+   * 开启后 `rowHeight` 变成**最小行高**（与 vxe 的 `getRowMaxHeight()` 同语义）：
+   * 内容换行 / 富文本行会自动变高，矮内容行不会低于 `rowHeight`。
+   */
+  autoRowHeight?: boolean;
   overscan?: number;
   /** Global: show ellipsis with tooltip for all cells */
   showOverflowTooltip?: boolean;
@@ -600,6 +655,8 @@ interface Props {
   footerData?: FooterData;
   /** 单元格合并方法 */
   spanMethod?: SpanMethodFunction;
+  /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
+  mergeCells?: MergeCell[];
   /** 单元格编辑配置 */
   editConfig?: EditConfig;
   /** 右键菜单配置 */
@@ -613,6 +670,16 @@ interface Props {
    * 含 `multiple`（免 Shift 多列）、`orders`（循环顺序）、`remote`（只派发事件不本地排序）。
    */
   sortConfig?: SortConfig;
+  /**
+   * 表级自定义排序比较方法 —— 列级 `Column.sortMethod` 的**兜底**。
+   *
+   * 解析顺序：列的 `sortMethod` → 本 prop → 内置比较（`localeCompare` + 数值感知）。
+   * 与表级 `filterMethod` 完全对称：列级一旦声明即短路到内置比较之外。
+   *
+   * ⚠️ 请传**稳定引用**（组件外定义），不要写内联箭头函数 —— 函数身份会参与
+   * 「每个排序列只解析一次」的预解析，内联箭头会让预解析每次重建。
+   */
+  sortMethod?: SortMethod;
   /** 树形表格配置 */
   treeConfig?: TreeConfig;
   /** 编辑验证规则 */
@@ -685,6 +752,7 @@ const props = withDefaults(defineProps<Props>(), {
   virtualScroll: null,
   virtualScrollThreshold: 100,
   rowHeight: 48,
+  autoRowHeight: false,
   overscan: 5,
   showOverflowTooltip: false,
   exportable: false,
@@ -709,11 +777,13 @@ const props = withDefaults(defineProps<Props>(), {
   size: "medium",
   footerData: undefined,
   spanMethod: undefined,
+  mergeCells: undefined,
   editConfig: undefined,
   dataIsolation: "shared",
   menuConfig: undefined,
   defaultSort: undefined,
   sortConfig: undefined,
+  sortMethod: undefined,
   treeConfig: undefined,
   editRules: undefined,
   customConfig: undefined,
@@ -738,6 +808,11 @@ interface Emits {
   (e: "cell-click", row: TableRow, column: Column, index: number): void;
   (e: "cell-dblclick", row: TableRow, column: Column, index: number): void;
   (e: "expand", row: TableRow, index: number): void;
+  /**
+   * 树形展开状态变更（用户点击展开图标，或调用 `expandAll()` / `collapseAll()`）。
+   * 受控模式（`treeConfig.expandRowKeys` 有值）下必须监听本事件并回写该 prop。
+   */
+  (e: "tree-expand-change", params: TreeExpandChangeParams): void;
   (e: "scroll-end"): void;
   (e: "column-resize", key: string, width: string): void;
   (e: "column-reorder", fromIndex: number, toIndex: number): void;
@@ -896,6 +971,9 @@ const resolvedBordered = computed(() =>
 const resolvedRowHeight = computed(() =>
   isProvided("rowHeight") ? props.rowHeight : (tableDefaults.value.rowHeight ?? 48),
 );
+const resolvedAutoRowHeight = computed(() =>
+  isProvided("autoRowHeight") ? props.autoRowHeight : (tableDefaults.value.autoRowHeight ?? false),
+);
 const resolvedOverscan = computed(() =>
   isProvided("overscan") ? props.overscan : (tableDefaults.value.overscan ?? 5),
 );
@@ -943,7 +1021,39 @@ function setInternalData(rows: TableRow[]) {
  */
 const tableBodyRef = ref<{ commitPendingEdit?: () => void } | null>(null);
 
-const leafColumns = computed(() => getLeafColumns(props.columns));
+/**
+ * 渲染用的**有效宽度**（宽度解析的单一入口）。
+ *
+ * 优先级：**拖拽覆盖 > `auto` 实测 > 列自身声明**。
+ *
+ * ⚠️ `auto` 的实测值来自 `autoWidthCtx`（声明在下方）—— 这里是**惰性引用**：
+ * `computed` 首次渲染才求值，届时 `autoWidthCtx` 已就绪。判据 =「这段引用会在
+ * setup 期间被求值吗？」（会 → TDZ；不会 → 安全）。
+ */
+function resolveRenderWidth(col: Column): string | number | undefined {
+  const declared = getColumnWidth(col);
+  if (!isAutoColumnWidth(declared)) return declared;
+  return autoWidthCtx.getAutoWidth(col) ?? declared;
+}
+
+/**
+ * 拖拽调宽后的「有效列」——**所有宽度消费者的单一入口**。
+ *
+ * 拖拽是非受控的：结果记在 `useTableColumnResize` 的覆盖表里，这里把它落到 `width` 上，
+ * 于是下游读 `col.width` 的地方（表头 th / 表体 td / 骨架屏 / 汇总行 / 表尾 /
+ * 固定列偏移）全部自动生效。
+ *
+ * ⚠️ 这正是此前缺陷的根因：拖拽结果只喂给了固定列偏移的累加，**没进渲染链路**，
+ * 所以「拖了没反应」、而固定列还会表头表体错位。
+ *
+ * ⚠️ 惰性引用：`getColumnWidth` 由 `useTableColumnResize` 提供（声明在下方），
+ * `computed` 首次渲染才求值，故声明顺序无影响。
+ */
+const effectiveColumns = computed<Column[]>(() =>
+  applyColumnWidthOverrides(props.columns, resolveRenderWidth),
+);
+
+const leafColumns = computed(() => getLeafColumns(effectiveColumns.value));
 
 // 汇总行装配外移 use-table-summary.ts（P3.6）
 const { summaryCells } = useTableSummary({
@@ -982,6 +1092,8 @@ const {
   applyFilter,
   clearFilter,
   clearAllFilters: _clearAllFilters,
+  resetFilter,
+  recoverFilter,
   toggleSelectValue,
   selectAllValues,
   clearSelectValues,
@@ -1012,6 +1124,7 @@ const filterHandlersCtx = useTableFilterHandlers({
   applyFilter,
   clearFilter,
   clearAllFilters: _clearAllFilters,
+  resetFilter,
   e,
 });
 
@@ -1019,10 +1132,13 @@ const {
   handleClearAllFilters: clearAllFilters,
   handleApplyFilter,
   handleClearFilter,
+  handleResetFilter,
   handleUpdateFilterOperator,
   handleUpdateFilterValue,
   handleUpdateFilterMin,
   handleUpdateFilterMax,
+  handleUpdateFilterDateStart,
+  handleUpdateFilterDateEnd,
   handleFilterOutsideClick,
 } = filterHandlersCtx;
 
@@ -1055,12 +1171,27 @@ const {
 const { exportToCSV, exportToExcel, exportToJSON } = useTableExport({
   columns: () => props.columns,
   data: () => displayData.value,
-  filename: props.exportFilename,
+  // getter（非快照）：导出方法在**调用时**读 `filename`，快照会用到挂载时的旧值
+  get filename() {
+    return props.exportFilename;
+  },
 });
 
-const { getVirtualCellStyle, getNormalCellStyle } = useTableFixed(
-  () => props.columns,
-  getColumnWidth,
+const { getFixedStyle, getVirtualCellStyle, getNormalCellStyle } = useTableFixed(
+  // ⚠️⚠️ 固定列偏移有**两个各自独立**的列源，必须同时对齐 `effectiveColumns`：
+  //    - 表头 ← `use-table-sub-component-props.ts:197` 的 `allColumns`
+  //      （实参 = 本文件的 `getAllColumns()` → `effectiveColumns`），
+  //      再由 `table-header.vue:669` 取叶子列；
+  //    - 表体 ← 这里传的 `getLeafColumns()`（实参 = `leafColumns`，
+  //      即 `getLeafColumns(effectiveColumns)`；**必须是叶子列** —— 偏移要按列序累加）。
+  //    二者最终都落在「`effectiveColumns` 的叶子列」上才同源 —— `computeFixedOffsets`
+  //    只是共用的**算法**，它管不了**列源**。实测只改其中一个（表体退回原始声明）：
+  //    表头 `left` 仍是 500px、表体变成 180px，**错位 320px**；且 jsdom 测不出来
+  //    （`auto` 的实测宽在没有布局引擎的环境里恒为 `undefined`，两边一起退回同一个值
+  //    → 看着还是「一致」）。→ **改这两个 getter 中的任何一个，必须同时改另一个。**
+  () => leafColumns.value,
+  // 有效宽度已经落在 `col.width` 上，故取值器就是恒等 —— 偏移与单元格样式同源。
+  (col) => col.width,
 );
 
 const sortCtx = useTableSort(
@@ -1071,6 +1202,9 @@ const sortCtx = useTableSort(
   // ⚠️ 传 getter 而不是 `props.sortConfig`：composable 在 setup 里解构，
   //    裸值会固化成一个快照，父组件之后换 `orders` / `multiple` 就看不到了。
   () => props.sortConfig,
+  // 表级 `sortMethod`：列级未声明时的兜底（与表级 `filterMethod` 对称）。
+  // 同样传 getter —— 父组件运行时换函数要能立刻生效。
+  () => props.sortMethod,
 );
 
 const { handleSort } = sortCtx;
@@ -1109,6 +1243,8 @@ const virtualCtx = useTableVirtual(
   () => props.remote,
   () => props.loadMore,
   emit,
+  undefined,
+  () => resolvedAutoRowHeight.value,
 );
 
 const { scrollContainer, handleScroll, totalHeight } = virtualCtx;
@@ -1179,9 +1315,44 @@ const keyboardConfigRef = computed(() => props.keyboardConfig);
 // `undefined`，于是 flatData 里的 `data.value.length` 抛 TypeError，组件挂载即失败。
 // filteredData 是 computed，这里只是惰性引用（真正求值发生在首次渲染时），
 // 所以声明顺序上的前后无影响。
+/**
+ * 懒加载取到子节点后的写回（`treeConfig.loadMethod`）。
+ *
+ * - **嵌套模式**：按 `rowField` 递归定位 + 沿路径不可变重建（与单元格编辑写回同一套实现）；
+ * - **`transform` 扁平模式**：树是运行时构建的，直接把子行追加进数据（父字段缺失时补上）。
+ *
+ * 走 `setInternalData` 替换数组引用（`internalData` 是 `shallowRef`，就地改属性不触发更新），
+ * 于是筛选/排序/树扁平化会自然重算，`v-model:data` 也会收到 `update:data`。
+ */
+function injectTreeChildren(parent: TableRow, children: TableRow[]) {
+  const cfg = props.treeConfig;
+  if (!cfg) return;
+  const childrenField = cfg.childrenField ?? "children";
+  const rowField = cfg.rowField ?? "id";
+  const key = parent[rowField] as string | number;
+  const data = internalData.value;
+
+  if (cfg.transform === true) {
+    const parentField = cfg.parentField ?? "parentId";
+    const appended = children.map((child) =>
+      child[parentField] === undefined ? { ...child, [parentField]: key } : child,
+    );
+    setInternalData([...data, ...appended]);
+    return;
+  }
+
+  const path = findTreePath(data, key, childrenField, rowField);
+  if (!path) return;
+  const node = getAtPath(data, path, childrenField);
+  if (!node) return;
+  setInternalData(replaceAtPath(data, path, { ...node, [childrenField]: children }, childrenField));
+}
+
 const treeCtx = useTableTree(
   computed(() => filteredData.value),
   treeConfigRef,
+  emit as (e: "tree-expand-change", params: TreeExpandChangeParams) => void,
+  injectTreeChildren,
 );
 
 // Validation
@@ -1200,6 +1371,108 @@ const customCtx = useTableCustom(
   customConfigRef,
 );
 
+/**
+ * 行首「特殊列」（序号 / 勾选 / 单选 / 展开）的总宽度。
+ *
+ * ⚠️ 这四个宽度在 `table-header.vue` / `table-body.vue` 的模板里是**字面量**
+ * （`60px` / `50px` / `50px` / `40px`），改那边必须同步改这里 ——
+ * 横向虚拟滚动靠它把「可视区间」换算到列坐标系；不同步会让切片整体偏移，
+ * 表现为「滚动后左侧多出一条空白 / 少渲染一列」。
+ */
+const SPECIAL_COLUMN_WIDTHS = { seq: 60, checkbox: 50, radio: 50, expand: 40 } as const;
+
+/**
+ * 行首「特殊列」（序号 / 勾选 / 单选 / 展开）的总宽度。
+ *
+ * 两处消费者必须同源：① 横向虚拟滚动的可视区间换算；② `auto` 列宽的「可用宽」
+ * （它们占掉容器宽度，必须扣掉）。历史上只有 ①，`auto` 若各算一份必然漂移。
+ */
+const specialColumnsWidth = computed(
+  () =>
+    (props.seqColumn ? SPECIAL_COLUMN_WIDTHS.seq : 0) +
+    (props.checkboxColumn ? SPECIAL_COLUMN_WIDTHS.checkbox : 0) +
+    (props.radioColumn ? SPECIAL_COLUMN_WIDTHS.radio : 0) +
+    (props.expandable ? SPECIAL_COLUMN_WIDTHS.expand : 0),
+);
+
+/**
+ * 横向虚拟滚动的输入列：**与表体渲染的列完全同源**
+ * （叶子列 + 可见性过滤），否则切片后表头与表体会错列。
+ */
+const virtualXSourceColumns = computed(() =>
+  leafColumns.value.filter((col) => customCtx.isColumnVisible(col.key)),
+);
+
+const virtualXCtx = useTableVirtualX({
+  getColumns: () => virtualXSourceColumns.value,
+  // 与固定列偏移同源的像素解析（拖拽覆盖优先）——`%` / `auto` 按默认列宽回落
+  getWidth: (col) => parseColumnWidthToPx(getColumnWidth(col)),
+  getScrollLeft: () => virtualCtx.scrollLeft.value,
+  getContainerWidth: () => virtualCtx.containerWidth.value,
+  getVirtualScroll: () => shouldUseVirtualScroll.value,
+  getConfig: () => props.virtualXConfig,
+  getLeadingOffset: () => specialColumnsWidth.value,
+});
+
+// ── 列宽 `auto` 自适应（B7）──────────────────────────────────────────────────
+//
+// 普通（真实 `<table>`）模式由 `table-layout: auto` **原生**承担「按内容排 + 撑满容器」；
+// 虚拟模式是 `display: flex` 的 div 行，没有这个算法 —— 每个单元格按**自己那一行**的
+// 内容定宽 → 同列跨行错位、整行不撑满容器。这里在虚拟模式下**全局实测一次**，
+// 把结果落到 `effectiveColumns` 的 `width` 上（于是表头 / 表体 / 固定列偏移 /
+// 横向虚拟滚动切片全部自动同源）。
+//
+// ⚠️ 实测必须基于**声明值**为 `auto` 的列：`effectiveColumns` 上的 `width` 已经是
+// 上一轮算出的像素值，再判 `isAutoColumnWidth` 会得到 `false` → 第二帧起能力静默失效。
+
+/** 声明为 `auto` 且当前**可见**的叶子列（取 `props.columns` 的声明值） */
+const declaredAutoColumns = computed<Column[]>(() => {
+  const visibleKeys = new Set(virtualXSourceColumns.value.map((col) => col.key));
+  return getLeafColumns(props.columns).filter(
+    (col) => visibleKeys.has(col.key) && isAutoColumnWidth(col.width),
+  );
+});
+
+/**
+ * 真正按 `auto` 渲染的列 —— 被**拖拽调过宽**的列退出 `auto`（用户显式意图优先），
+ * 此后它按普通定宽列参与「可用宽」的扣减。
+ */
+const autoWidthColumns = computed<Column[]>(() =>
+  declaredAutoColumns.value.filter((col) => isAutoColumnWidth(getColumnWidth(col))),
+);
+
+/** 可分配给 `auto` 列的像素宽 = 容器可视宽 − 非 auto 列宽 − 行首特殊列宽 */
+const autoWidthAvailable = computed(() => {
+  const containerWidth = virtualCtx.containerWidth.value;
+  if (!(containerWidth > 0)) return 0;
+  const autoKeys = new Set(autoWidthColumns.value.map((col) => col.key));
+  let used = specialColumnsWidth.value;
+  for (const col of virtualXSourceColumns.value) {
+    if (autoKeys.has(col.key)) continue;
+    used += parseColumnWidthToPx(getColumnWidth(col));
+  }
+  return containerWidth - used;
+});
+
+const autoWidthCtx = useTableAutoWidth({
+  getEnabled: () => shouldUseVirtualScroll.value,
+  getContainerEl: () => scrollContainer.value,
+  getAutoColumns: () => autoWidthColumns.value,
+  getAvailable: () => autoWidthAvailable.value,
+  getDataRef: () => displayData.value,
+});
+
+// 测量时机：`onMounted` / `onUpdated` 都在「本次 DOM 更新完成且已接入文档」之后
+// （与变高行的测量同一道理 —— `ref` 回调里祖先还没接入文档，量出来恒为 0）。
+// 容器宽变化不一定伴随组件更新，故另补一条 post-flush 的 watch。
+onMounted(() => autoWidthCtx.scheduleMeasure());
+onUpdated(() => autoWidthCtx.scheduleMeasure());
+watch(
+  () => virtualCtx.containerWidth.value,
+  () => autoWidthCtx.scheduleMeasure(),
+  { flush: "post" },
+);
+
 // Import
 const importCtx = useTableImport(importOptionsRef, {
   onImported: (data) => emit("import", data),
@@ -1210,11 +1483,16 @@ const editCtx = useTableCellEditing(
   {
     getInternalData: () => internalData.value,
     setInternalData: (rows) => setInternalData(rows as import("../../../types").TableRow[]),
-    rowKey: props.rowKey || "__key",
+    // getter（非快照）：`rowKey` / `editConfig` 在编辑回调里被读取，快照会用到旧值
+    get rowKey() {
+      return props.rowKey || "__key";
+    },
     getDisplayData: () => displayData.value,
     getLeafColumns: () => leafColumns.value,
     getTreeConfig: () => props.treeConfig,
-    editConfig: props.editConfig,
+    get editConfig() {
+      return props.editConfig;
+    },
   },
   emit as {
     (
@@ -1534,7 +1812,10 @@ const expandCtx = useTableExpand(
   {
     getDisplayData: () => displayData.value,
     getRowKey,
-    expandable: props.expandable,
+    // getter（非快照）：`expandable` 在 `isAllExpanded` computed 里被读取
+    get expandable() {
+      return props.expandable;
+    },
   },
   emit as (e: "expand", row: TableRow, index: number) => void,
 );
@@ -1552,8 +1833,13 @@ const rowHandlersCtx = useTableRowHandlers(
     getInternalData: () => internalData.value,
     setInternalData: (rows) => setInternalData(rows as import("../../../types").TableRow[]),
     editingCell,
-    editConfig: props.editConfig,
-    rowDrag: props.rowDrag,
+    // getter（非快照）：在事件回调里被读取，快照会用到旧值
+    get editConfig() {
+      return props.editConfig;
+    },
+    get rowDrag() {
+      return props.rowDrag;
+    },
     handleEditSave,
     commitPendingEdit: () => tableBodyRef.value?.commitPendingEdit?.(),
   },
@@ -1642,36 +1928,107 @@ const filterOptions = computed(() => {
 });
 
 const subPropsCtx = useTableSubComponentProps({
-  // Props (already reactive in Vue 3)
-  columns: props.columns,
+  // ⚠️ 这些一律写成 **getter 属性**，而不是 `x: props.x` 的**取值快照**。
+  //    `headerProps` / `bodyProps` 是 computed，**读取 `options.x` 时才惰性求值** →
+  //    getter 体内的 `props.x`（或 computed `.value`）会被该 computed 追踪依赖。
+  //    若写成快照，computed 对这些 prop 没有依赖 → **运行期改 prop 子组件不更新**
+  //    （`stripe` / `rowHeight` / `spanMethod` / `mergeCells` … 全部受影响，属静默缺陷）。
+  // ⚠️⚠️ 表头侧的固定列偏移**只认这两个**（`allColumns` 优先，见 `use-table-sub-component-props.ts:197`）；
+  //    表体侧走 `useTableFixed` 的列源（= `leafColumns`）—— 见 `useTableFixed(...)` 处的注释。
+  //    **改这里必须同步改那里**，否则表头 / 表体偏移错位（实测 320px，jsdom 测不出来）。
+  getEffectiveColumns: () => effectiveColumns.value,
+  getVirtualXEnabled: () => virtualXCtx.enabled.value,
+  getVirtualXColumns: () => virtualXCtx.columns.value,
+  getAllColumns: () => effectiveColumns.value,
   getVirtualScroll: () => shouldUseVirtualScroll.value,
-  stickyHeader: props.stickyHeader,
-  expandable: props.expandable,
-  hover: props.hover,
-  stripe: resolvedStripe.value,
-  rowHeight: resolvedRowHeight.value,
-  showOverflowTooltip: resolvedShowOverflowTooltip.value,
-  globalFormatter: props.formatter,
-  rowClassName: props.rowClassName,
-  cellClassName: props.cellClassName,
-  rowStyle: props.rowStyle,
-  headerClassName: props.headerClassName,
-  headerStyle: props.headerStyle,
-  headerHeight: props.headerHeight,
-  cellHeight: props.cellHeight,
-  seqColumn: props.seqColumn,
-  checkboxColumn: props.checkboxColumn,
-  radioColumn: props.radioColumn,
-  checkboxConfig: props.checkboxConfig,
-  footerData: props.footerData,
-  spanMethod: props.spanMethod,
-  editConfig: props.editConfig,
-  editRules: props.editRules,
-  treeConfig: props.treeConfig,
-  customConfig: props.customConfig,
-  keyboardConfig: props.keyboardConfig,
-  rowDrag: props.rowDrag,
-  size: resolvedSize.value,
+  // 变高行：表体要据此决定「用 min-height（内容定高）还是固定 height」
+  getAutoRowHeight: () => virtualCtx.autoRowHeight.value,
+  // 表体负责**测量**（它才持有行元素、才判得准时机），这里只做转发
+  measureRow: (index, height) => virtualCtx.measureRow(index, height),
+  get stickyHeader() {
+    return props.stickyHeader;
+  },
+  get expandable() {
+    return props.expandable;
+  },
+  get hover() {
+    return props.hover;
+  },
+  get stripe() {
+    return resolvedStripe.value;
+  },
+  get rowHeight() {
+    return resolvedRowHeight.value;
+  },
+  get showOverflowTooltip() {
+    return resolvedShowOverflowTooltip.value;
+  },
+  get globalFormatter() {
+    return props.formatter;
+  },
+  get rowClassName() {
+    return props.rowClassName;
+  },
+  get cellClassName() {
+    return props.cellClassName;
+  },
+  get rowStyle() {
+    return props.rowStyle;
+  },
+  get headerClassName() {
+    return props.headerClassName;
+  },
+  get headerStyle() {
+    return props.headerStyle;
+  },
+  get headerHeight() {
+    return props.headerHeight;
+  },
+  get cellHeight() {
+    return props.cellHeight;
+  },
+  get seqColumn() {
+    return props.seqColumn;
+  },
+  get checkboxColumn() {
+    return props.checkboxColumn;
+  },
+  get radioColumn() {
+    return props.radioColumn;
+  },
+  get checkboxConfig() {
+    return props.checkboxConfig;
+  },
+  get footerData() {
+    return props.footerData;
+  },
+  get spanMethod() {
+    return props.spanMethod;
+  },
+  get mergeCells() {
+    return props.mergeCells;
+  },
+  get editConfig() {
+    return props.editConfig;
+  },
+  get editRules() {
+    return props.editRules;
+  },
+  get treeConfig() {
+    return props.treeConfig;
+  },
+  get customConfig() {
+    return props.customConfig;
+  },
+  get keyboardConfig() {
+    return props.keyboardConfig;
+  },
+  get rowDrag() {
+    return props.rowDrag;
+  },
+  get size() {
+    return resolvedSize.value;
+  },
   // Computed/ref values (getters for reactivity tracking)
   getLeafColumns: () => leafColumns.value,
   getDisplayData: () => displayData.value,
@@ -1704,10 +2061,7 @@ const subPropsCtx = useTableSubComponentProps({
   getTotalHeight: () => virtualCtx.totalHeight.value,
   getVisibleRows: () => virtualCtx.visibleRows.value,
   // Tree
-  getTreeFlatData: () => treeCtx.flatData.value,
-  treeGetIndent: treeCtx.getIndent,
   treeToggleExpand: treeCtx.toggleExpand,
-  getTreeExpandedKeys: () => treeCtx.expandedKeys.value,
   // Validation
   getCellErrors: validationCtx.getCellErrors,
   hasCellError: validationCtx.hasCellError,
@@ -1805,9 +2159,9 @@ function scrollToRow(keyOrIndex: string | number) {
   // Bounds check
   if (rowIndex < 0 || rowIndex >= data.length) return;
 
-  const rowHeight = resolvedRowHeight.value;
-  const targetScrollTop = rowIndex * rowHeight;
-  scrollContainer.value.scrollTop = targetScrollTop;
+  // ⚠️ 不能用 `rowIndex × rowHeight`：变高行模式下每行高度不同，必须问虚拟滚动模块
+  //    要**前缀和**里的真实偏移（非自适应模式下它内部就是 `index × rowHeight`，行为不变）。
+  scrollContainer.value.scrollTop = virtualCtx.getRowOffset(rowIndex);
 }
 
 /**
@@ -1821,11 +2175,22 @@ function getFilterStates(): Record<string, FilterState> {
   return filterStates.value;
 }
 
+/**
+ * 只读展开集 —— 与 `expandAll()` / `collapseAll()` 配对（只读、不改）。
+ *
+ * ⚠️ 必须是**具名常量**：`defineExpose` 的扁平入口与 `tree` 分组入口要引用**同一函数**，
+ *    否则 `t.getTreeExpandedKeys !== t.tree.getExpandedKeys`，「分组指向同一实现」就成了空话。
+ * 返回**副本**：外部拿到数组后 `push` 不会污染内部展开集。
+ */
+const getTreeExpandedKeys = (): Array<string | number> => [...treeCtx.expandedKeys.value];
+
 defineExpose({
   exportToCSV,
   exportToExcel,
   exportToJSON,
   clearAllFilters,
+  resetFilter,
+  recoverFilter,
   getActiveFilterCount,
   getFilterStates,
   // Selection methods
@@ -1838,6 +2203,8 @@ defineExpose({
   expandAll: treeCtx.expandAll,
   collapseAll: treeCtx.collapseAll,
   toggleExpandRow: treeCtx.toggleExpand,
+  // 只读展开集（与 expandAll / collapseAll 配对）—— 与 tree.getExpandedKeys 同一引用
+  getTreeExpandedKeys,
   // Phase 3: Validation
   validateAll: validationCtx.validateAll,
   validateRow: validationCtx.validateRow,
@@ -1882,7 +2249,7 @@ defineExpose({
   isZoomed,
 
   // ==========================================================================
-  // 分组视图 —— 与上面 46 个扁平方法**指向同一批实现**（`t.selection.clear === t.clearSelection`），
+  // 分组视图 —— 与上面 48 个扁平方法**指向同一批实现**（`t.selection.clear === t.clearSelection`），
   // 仅为按域发现 API 而追加。扁平方法全部保留，不做任何移除或改名。
   // 每个成员都能在扁平清单里找到对应项，由 `tests/table-expose-groups.test.ts` 钉死。
   // ==========================================================================
@@ -1921,9 +2288,11 @@ defineExpose({
     by: sortCtx.sortBy,
     clear: sortCtx.clearSort,
   },
-  /** 筛选域：`clear` / `activeCount` / `getStates` */
+  /** 筛选域：`clear` / `reset` / `recover` / `activeCount` / `getStates` */
   filters: {
     clear: clearAllFilters,
+    reset: resetFilter,
+    recover: recoverFilter,
     activeCount: getActiveFilterCount,
     getStates: getFilterStates,
   },
@@ -1931,6 +2300,7 @@ defineExpose({
     expandAll: treeCtx.expandAll,
     collapseAll: treeCtx.collapseAll,
     toggle: treeCtx.toggleExpand,
+    getExpandedKeys: getTreeExpandedKeys,
   },
   validation: {
     all: validationCtx.validateAll,

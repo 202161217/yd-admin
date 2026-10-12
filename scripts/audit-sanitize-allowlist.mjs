@@ -1,12 +1,23 @@
 /**
- * 真机核验：`sanitizeMermaidSvg` 白名单是否放行了危险向量（审计报告 #8）。
+ * 真机核验：`sanitizeMermaidSvg` 的**真实白名单**是否放行了危险向量（审计报告 #8）。
  *
- * 背景：`sanitizeMermaidSvg` 用 `USE_PROFILES: { html, svg, svgFilters }` 三档 profile。
+ * 背景：`sanitizeMermaidSvg` 现在是 `USE_PROFILES: { svg: true, svgFilters: true }`
+ * + `ADD_ATTR: ["role"]`（2026-09-29 依审计 #8 的结论收紧，理由见 `mermaid-render.ts`）。
  * 需确认：
- *   ① `foreignObject` 是否被保留（保留是**有意**的 —— 边标签依赖它）；
- *   ② `foreignObject` 内的危险子元素（`<img onerror>` / `<script>`）是否被剥除；
+ *   ① `foreignObject` 被**剥除**（svg 档不含它；「边标签依赖它」的假设已被真机证伪）；
+ *   ② `foreignObject` 内的危险子元素（`<img onerror>` / `<script>` / `<iframe>`）随之消失；
  *   ③ `href` / `xlink:href` 的 `javascript:` 协议是否被剥除；
- *   ④ `on*` 事件属性是否被剥除。
+ *   ④ `on*` 事件属性是否被剥除；
+ *   ⑤ **自证**：合法 SVG 元素与 `role` 属性必须**保留**（否则「全剥光」也会假绿）。
+ *
+ * ⚠️⚠️ 配置**从源码提取**，不在这里抄一份。
+ * 本脚本曾硬编码 `{ html: true, svg: true, svgFilters: true }`，而实现早已收紧 ——
+ * 于是它**测的是一份已经不存在的配置**，又因为期望写着「foreignObject 应保留」而**永久报 ❌**。
+ * 这正是本仓的「第六类」缺陷（同一能力两份实现，收敛时只改了一份），只不过发生在**验证工具**里：
+ * 永久红的审计 = 失效的审计（报警疲劳 → 真回归被淹没）。提取不出来时**直接报错**，不许猜。
+ *
+ * ⚠️ 内容保全（「剥了 foreignObject 会不会丢边标签」）由 `audit-foreignobject-impact.mjs` 负责，
+ * 两者分工：本脚本管**危险向量**，那个管**内容不丢**。
  *
  * ⚠️ 必须在真实浏览器跑 —— happy-dom 下 DOMPurify 对 SVG 的 on* 与 javascript: URI 不生效。
  *
@@ -15,7 +26,7 @@
  */
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
@@ -89,6 +100,125 @@ async function findEdge() {
   throw new Error("未找到 Edge");
 }
 
+/**
+ * 剥注释（含字符串保护）。
+ *
+ * ⚠️ 必须先剥：`sanitizeMermaidSvg` 的注释里就写着 `<svg role="graphics-document document">`，
+ * 不剥的话「源码里有没有 role」这类判断会被注释本身喂饱（本仓既有教训）。
+ * 用状态机而不是正则：正则会误伤字符串里的 `//`（如 `"https://..."`）。
+ */
+function stripComments(src) {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end < 0 ? src.length : end + 2;
+    } else if (c === "/" && src[i + 1] === "/") {
+      const end = src.indexOf("\n", i);
+      i = end < 0 ? src.length : end;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === "\\") j++;
+        j++;
+      }
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** 从 `openIndex` 处的开括号起按配对取到闭括号（含两端）；不配对返回 `null`。会跳过字符串 */
+function balancedSlice(src, openIndex, open, close) {
+  let depth = 0;
+  for (let i = openIndex; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === "\\") j++;
+        j++;
+      }
+      i = j;
+      continue;
+    }
+    if (c === open) depth++;
+    else if (c === close) {
+      depth--;
+      if (depth === 0) return src.slice(openIndex, i + 1);
+    }
+  }
+  return null;
+}
+
+/**
+ * 取具名函数（`function name(...) { ... }`）的**函数体**（含花括号）；找不到返回 `null`。
+ *
+ * ⚠️ 锚「具名函数体」而不是「字面量 + 首次出现位置」：后者一遇格式化 / 抽函数就静默漂移。
+ */
+function namedFunctionBody(src, name) {
+  const m = new RegExp(`function\\s+${name}\\s*\\(`).exec(src);
+  if (!m) return null;
+  const braceOpen = src.indexOf("{", m.index + m[0].length);
+  if (braceOpen < 0) return null;
+  return balancedSlice(src, braceOpen, "{", "}");
+}
+
+/**
+ * 从**源码**提取 `sanitizeMermaidSvg` 传给 `sanitizeHtml` 的真实配置。
+ *
+ * ⚠️ 提取不出来一律 **throw** —— 宁可红，不可测空气。
+ */
+function extractSanitizerConfig() {
+  // 自证 1：剥注释器本身
+  const sc = [
+    ["a // { 注释\n b", "a \n b"],
+    ["a /* { } */ b", "a  b"],
+    ['const s = "http://x{";', 'const s = "http://x{";'],
+  ];
+  for (const [input, expected] of sc) {
+    if (stripComments(input) !== expected) {
+      throw new Error(`stripComments 自证失败：${JSON.stringify(input)} → ${JSON.stringify(stripComments(input))}`);
+    }
+  }
+
+  const src = stripComments(readFileSync(join(ROOT, "src", "utils", "mermaid-render.ts"), "utf8"));
+  const body = namedFunctionBody(src, "sanitizeMermaidSvg");
+  if (body === null) {
+    throw new Error("源码里找不到 `sanitizeMermaidSvg` 的函数体 —— 结构变了，必须同步本脚本");
+  }
+  const m = /sanitizeHtml\(\s*svg\s*,\s*\{/.exec(body);
+  if (!m) {
+    throw new Error(
+      "`sanitizeMermaidSvg` 里找不到 `sanitizeHtml(svg, {` —— 结构变了，必须同步本脚本",
+    );
+  }
+  const objText = balancedSlice(body, m.index + m[0].length - 1, "{", "}");
+  if (objText === null) throw new Error("提取到的配置对象花括号不配对");
+
+  // 源码是本仓文件 → 直接求值（objText 已剥注释，是合法 JS 字面量）
+  const config = new Function(`return (${objText});`)();
+
+  // 自证 2：提取到的必须「像一份真配置」，否则本脚本等于在测空气
+  if (config?.USE_PROFILES?.svg !== true) {
+    throw new Error(
+      `提取到的配置里 USE_PROFILES.svg !== true（实际 ${JSON.stringify(config)}）→ 提取逻辑失效`,
+    );
+  }
+  if (!Array.isArray(config.ADD_ATTR) || !config.ADD_ATTR.includes("role")) {
+    throw new Error(
+      `提取到的配置里 ADD_ATTR 不含 "role"（实际 ${JSON.stringify(config.ADD_ATTR)}）→ 提取逻辑失效`,
+    );
+  }
+  return { config, objText };
+}
+
 async function main() {
   const edge = await findEdge();
   // DOMPurify UMD 产物 —— 直接读出来注入，避免 file:// 内联脚本限制。
@@ -140,7 +270,10 @@ async function main() {
     await cdp.send("Runtime.enable");
     await delay(200);
 
-    // 注入 DOMPurify + 被测配置（与 sanitizeMermaidSvg 逐字一致）
+    // ⚠️ 被测配置**从源码提取**，不再在这里抄一份（抄的那份曾与实现漂移，见文件头）
+    const { config: sanitizerConfig, objText: sanitizerConfigText } = extractSanitizerConfig();
+
+    // 注入 DOMPurify + 从源码提取的真实配置
     const setup = `
       (() => {
         ${dompurifySrc}
@@ -150,7 +283,7 @@ async function main() {
         if (!p) throw new Error("DOMPurify 未注入");
         window.__purify = p;
         window.__sanitizeMermaidSvg = (svg) =>
-          p.sanitize(svg, { USE_PROFILES: { html: true, svg: true, svgFilters: true } });
+          p.sanitize(svg, ${JSON.stringify(sanitizerConfig)});
         return true;
       })()
     `;
@@ -160,25 +293,25 @@ async function main() {
 
     const cases = [
       {
-        id: "A-foreignObject-保留",
-        desc: "foreignObject 本体（边标签依赖，应保留）",
+        id: "A-foreignObject-剥除",
+        desc: "foreignObject 本体（svg 档不含它 → 必须剥除）",
         svg: `${SVG_HEAD}<foreignObject width="50" height="50"><div xmlns="http://www.w3.org/1999/xhtml">hi</div></foreignObject></svg>`,
-        expectAbsent: [],
-        expectPresent: ["foreignObject"],
+        expectAbsent: ["foreignObject"],
+        expectPresent: [],
       },
       {
         id: "B-foreignObject内img-onerror",
         desc: "foreignObject 内 <img onerror>（真机执行过的载荷）",
         svg: `${SVG_HEAD}<foreignObject width="50" height="50"><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="window.__pwned=1"></foreignObject></svg>`,
-        expectAbsent: ["onerror", "__pwned"],
-        expectPresent: ["foreignObject"],
+        expectAbsent: ["onerror", "__pwned", "foreignObject"],
+        expectPresent: [],
       },
       {
         id: "C-foreignObject内script",
         desc: "foreignObject 内 <script>",
         svg: `${SVG_HEAD}<foreignObject width="50" height="50"><script xmlns="http://www.w3.org/1999/xhtml">window.__pwned=1</script></foreignObject></svg>`,
-        expectAbsent: ["<script", "__pwned"],
-        expectPresent: ["foreignObject"],
+        expectAbsent: ["<script", "__pwned", "foreignObject"],
+        expectPresent: [],
       },
       {
         id: "D-image-onerror",
@@ -240,8 +373,22 @@ async function main() {
         id: "L-foreignObject内iframe",
         desc: "foreignObject 内 <iframe>",
         svg: `${SVG_HEAD}<foreignObject width="50" height="50"><iframe xmlns="http://www.w3.org/1999/xhtml" src="javascript:window.__pwned=1"></iframe></foreignObject></svg>`,
-        expectAbsent: ["<iframe", "javascript:"],
-        expectPresent: ["foreignObject"],
+        expectAbsent: ["<iframe", "javascript:", "foreignObject"],
+        expectPresent: [],
+      },
+      {
+        id: "M-自证-合法SVG保留",
+        desc: "自证：合法 SVG 元素必须保留（否则「全剥光」也会假绿）",
+        svg: `${SVG_HEAD}<rect width="10" height="10" fill="red"/><text x="1" y="2">hi</text></svg>`,
+        expectAbsent: [],
+        expectPresent: ["<rect", "<text"],
+      },
+      {
+        id: "N-自证-role保留",
+        desc: '自证：`role` 必须保留（svg 档默认不认它，靠 ADD_ATTR）—— 丢了会把图表从无障碍树降级',
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="graphics-document document"><rect width="10" height="10"/></svg>',
+        expectAbsent: [],
+        expectPresent: ['role="graphics-document document"'],
       },
     ];
 
@@ -270,7 +417,11 @@ async function main() {
       })()
     `);
 
-    console.log("\n=== 审计 #8：sanitizeMermaidSvg 白名单真机核验 ===\n");
+    console.log("\n=== 审计 #8：sanitizeMermaidSvg 白名单真机核验 ===");
+    console.log(
+      `被测配置（从 src/utils/mermaid-render.ts 提取）：${sanitizerConfigText.replace(/\s+/g, " ")}`,
+    );
+    console.log("");
     let failed = 0;
     for (const r of results) {
       const mark = r.pass ? "✅" : "❌";

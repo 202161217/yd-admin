@@ -20,6 +20,7 @@ import type {
   HeaderClassNameFunction,
   HeaderStyleFunction,
   SpanMethodFunction,
+  MergeCell,
   ValidationError,
   TableSize,
 } from "../components/data-display/table/types";
@@ -31,7 +32,6 @@ import type { TableRow } from "../types";
 
 interface UseTableSubComponentPropsOptions {
   // -- Props (already reactive, passed directly) --
-  columns: Column[];
   stickyHeader: boolean;
   expandable: boolean;
   hover: boolean;
@@ -56,6 +56,7 @@ interface UseTableSubComponentPropsOptions {
   checkboxConfig: import("../components/data-display/table/types").CheckboxConfig | undefined;
   footerData: Record<string, unknown>[] | undefined;
   spanMethod: SpanMethodFunction | undefined;
+  mergeCells: MergeCell[] | undefined;
   editConfig: import("../components/data-display/table/types").EditConfig | undefined;
   editRules: import("../components/data-display/table/types").EditRules | undefined;
   treeConfig: import("../components/data-display/table/types").TreeConfig | undefined;
@@ -74,6 +75,38 @@ interface UseTableSubComponentPropsOptions {
    */
   getVirtualScroll: () => boolean;
   getLeafColumns: () => Column[];
+  /**
+   * **有效列树**（已应用拖拽覆盖的宽度，含 `children` 多级结构）。
+   *
+   * ⚠️ 表头必须拿**完整树**（`buildHeaderRows` 要靠 `children` 生成多级表头），
+   * 不能拿叶子列；但宽度又必须来自有效列 —— 故单列一个入口。
+   */
+  getEffectiveColumns: () => Column[];
+  /**
+   * **横向虚拟滚动**是否启用。
+   * 未提供 = 未启用（历史行为），故本组选项全部可选。
+   */
+  getVirtualXEnabled?: () => boolean;
+  /**
+   * 横向虚拟滚动切片后的列（仅启用时有意义）。
+   * ⚠️ 必须与表体渲染的列**同源**（叶子列 + 可见性过滤），否则表头与表体会错列。
+   */
+  getVirtualXColumns?: () => Column[];
+  /**
+   * **全量**有效列树 —— 表头用它算拖拽索引与固定列偏移。
+   * 横向虚拟滚动会把渲染列换成切片，索引必须回到全量列上取。
+   */
+  getAllColumns?: () => Column[];
+  /**
+   * **变高行**是否生效（仅虚拟滚动模式）。
+   * 未提供 = 未启用（历史行为），故本组选项可选。
+   */
+  getAutoRowHeight?: () => boolean;
+  /**
+   * 上报某行的**实测高度**（变高行用）。
+   * 未提供 = 不测量（历史行为）。
+   */
+  measureRow?: (index: number, height: number) => void;
   getDisplayData: () => TableRow[];
   getExpandedRows: () => Set<string | number>;
   getIsAllExpanded: () => boolean;
@@ -110,10 +143,15 @@ interface UseTableSubComponentPropsOptions {
   getVisibleRows: () => TableRow[];
 
   // -- Tree context --
-  getTreeFlatData: () => TableRow[];
-  treeGetIndent: (level: number) => number;
+  /**
+   * 切换某行的展开/折叠。
+   *
+   * ⚠️ 树形上下文**只有这一个入口**：`treeConfig` 直接透传（表体自己读），
+   * 展开状态经 `row._treeExpanded` / `row._treeLevel` 随**行数据**下发。
+   * 历史上还有 `getTreeFlatData` / `treeGetIndent` / `getTreeExpandedKeys` 三个入口，
+   * 但它们一路传到 `YdTableBody` 后**从未被读取**（零读取死链）→ 已删除。
+   */
   treeToggleExpand: (row: TableRow) => void;
-  getTreeExpandedKeys: () => Set<string | number>;
 
   // -- Validation context --
   getCellErrors: (rowIndex: number, columnKey: string) => ValidationError[];
@@ -153,8 +191,15 @@ interface UseTableSubComponentPropsOptions {
 // ============================================================
 
 export function useTableSubComponentProps(options: UseTableSubComponentPropsOptions) {
+  /** 横向虚拟滚动是否启用（未提供该组选项时恒为 false = 历史行为） */
+  const virtualXOn = () => options.getVirtualXEnabled?.() === true;
+
   const headerProps = computed(() => ({
-    columns: options.columns,
+    columns: virtualXOn()
+      ? (options.getVirtualXColumns?.() ?? options.getEffectiveColumns())
+      : options.getEffectiveColumns(),
+    // ⚠️ 拖拽索引 / 固定列偏移必须回到**全量**列上算 —— 切片会让下标错位
+    allColumns: options.getAllColumns?.() ?? options.getEffectiveColumns(),
     virtualScroll: options.getVirtualScroll(),
     stickyHeader: options.stickyHeader,
     expandable: options.expandable,
@@ -188,12 +233,17 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
   }
 
   const bodyProps = computed(() => ({
-    columns: options.getLeafColumns(),
+    columns: virtualXOn()
+      ? (options.getVirtualXColumns?.() ?? options.getLeafColumns())
+      : options.getLeafColumns(),
     data: options.getDisplayData(),
     hover: options.hover,
     stripe: options.stripe,
     virtualScroll: options.getVirtualScroll(),
     rowHeight: options.rowHeight,
+    // 变高行：表体据此决定「固定 height」还是「min-height + 内容定高」，并上报实测
+    adaptiveRowHeight: options.getAutoRowHeight?.() ?? false,
+    measureRow: options.measureRow,
     cellHeight: options.cellHeight,
     startIndex: options.getStartIndex(),
     totalHeight: options.getTotalHeight(),
@@ -217,11 +267,9 @@ export function useTableSubComponentProps(options: UseTableSubComponentPropsOpti
     isRowRadioDisabled: options.isRowRadioDisabled,
     footerData: options.footerData,
     spanMethod: options.spanMethod,
+    mergeCells: options.mergeCells,
     treeConfig: options.treeConfig,
-    treeData: options.treeConfig ? options.getTreeFlatData() : undefined,
-    treeGetIndent: options.treeGetIndent,
     treeToggleExpand: options.treeToggleExpand,
-    treeExpandedKeys: options.getTreeExpandedKeys(),
     editRules: options.editRules,
     validationErrors: options.getCellErrors,
     validationHasError: options.hasCellError,

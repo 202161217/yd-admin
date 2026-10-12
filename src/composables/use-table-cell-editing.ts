@@ -57,6 +57,36 @@ export function pickExplicitKey(
 }
 
 /**
+ * 行 → 下标 的惰性索引。
+ *
+ * ⚠️ `resolveRowKey` 会被 `table.vue` 的 `getRowKey` **逐行**调用，而默认
+ * `rowKey`（`__key`）通常并不存在于业务数据里 → 每行都会走下标兜底。
+ * 若兜底每次都 `source.indexOf(row)`，一屏渲染就是「行数 × 全集」→ O(n²)。
+ *
+ * 以 `source` 的**数组引用**为键：写入侧（`internalData`）一律整体替换新数组
+ * （`shallowRef` 同引用赋值不触发更新，原地改本就无效），所以引用变化即内容变化。
+ * 另存 `length` 作纵深防御 —— 万一有 `triggerRef` 配合原地 push/splice，
+ * 长度不一致会强制重建，不会给出陈旧下标。
+ */
+const rowIndexCache = new WeakMap<object, { map: WeakMap<object, number>; length: number }>();
+
+function indexOfRow(source: TableRow[], row: TableRow): number {
+  let entry = rowIndexCache.get(source);
+  if (!entry || entry.length !== source.length) {
+    const map = new WeakMap<object, number>();
+    for (let i = 0; i < source.length; i++) {
+      const item = source[i];
+      // 只记首次出现的下标，与 `Array.prototype.indexOf` 的语义保持一致
+      if (item !== null && typeof item === "object" && !map.has(item)) map.set(item, i);
+    }
+    entry = { map, length: source.length };
+    rowIndexCache.set(source, entry);
+  }
+  const hit = entry.map.get(row);
+  return hit === undefined ? -1 : hit;
+}
+
+/**
  * 行在 UI 上使用的稳定 key（`:key` / 高亮 / 拖拽 / 展开共用）。
  *
  * 与 `pickExplicitKey` 的区别：本函数**必须**返回一个可用值，因此最后会回落到
@@ -73,60 +103,12 @@ export function resolveRowKey(
 ): string | number {
   const explicit = pickExplicitKey(row, rowKey, treeConfig);
   if (explicit !== undefined) return explicit;
-  const idx = source.indexOf(row);
+  const idx = indexOfRow(source, row);
   return idx === -1 ? `${ROW_KEY_FALLBACK_PREFIX}unknown` : `${ROW_KEY_FALLBACK_PREFIX}${idx}`;
 }
 
-/** 树形定位：按 key 在嵌套结构中找出「根到目标节点」的下标链 */
-function findTreePath(
-  nodes: TableRow[],
-  key: string | number,
-  childrenField: string,
-  rowField: string,
-): number[] | null {
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    if (!node) continue;
-    if (node[rowField] === key) return [i];
-    const children = node[childrenField];
-    if (Array.isArray(children) && children.length > 0) {
-      const sub = findTreePath(children as TableRow[], key, childrenField, rowField);
-      if (sub) return [i, ...sub];
-    }
-  }
-  return null;
-}
-
-/** 按下标链取出节点 */
-function getAtPath(nodes: TableRow[], path: number[], childrenField: string): TableRow | null {
-  let current: TableRow | undefined = nodes[path[0]!];
-  for (let i = 1; i < path.length; i++) {
-    if (!current) return null;
-    const children = (current[childrenField] as TableRow[] | undefined) ?? [];
-    current = children[path[i]!];
-  }
-  return current ?? null;
-}
-
-/** 按下标链返回「末级节点被替换掉」的新数组（不改原数组） */
-function replaceAtPath(
-  nodes: TableRow[],
-  path: number[],
-  newRow: TableRow,
-  childrenField: string,
-): TableRow[] {
-  const head = path[0]!;
-  const rest = path.slice(1);
-  const out = [...nodes];
-  if (rest.length === 0) {
-    out[head] = newRow;
-    return out;
-  }
-  const node = out[head]!;
-  const children = (node[childrenField] as TableRow[] | undefined) ?? [];
-  out[head] = { ...node, [childrenField]: replaceAtPath(children, rest, newRow, childrenField) };
-  return out;
-}
+// 树形定位 / 重建工具已抽到 `table-tree-path.ts`（懒加载注入子节点也要用同一套实现）
+import { findTreePath, getAtPath, replaceAtPath } from "./table-tree-path";
 
 // ============================================================
 // Types

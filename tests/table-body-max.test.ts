@@ -194,7 +194,7 @@ describe("YdTable body max branches", () => {
       childrenField: "children",
       defaultExpandAll: true,
     });
-    const { flatData, initExpandState } = useTableTree(data as never, config);
+    const { flatData, initExpandState } = useTableTree(data as never, config, () => {});
     initExpandState();
     await nextTick();
     expect(flatData.value.length).toBe(2);
@@ -202,7 +202,7 @@ describe("YdTable body max branches", () => {
     expect(flatData.value[1]._treeLevel).toBe(1);
   });
 
-  test("treeConfig with expandRowKeys", async () => {
+  test("toggleExpand reveals children in non-controlled mode", async () => {
     const { useTableTree } = await import("../src/composables/use-table-tree");
     const { ref } = await import("vue");
     const data = ref([
@@ -216,7 +216,7 @@ describe("YdTable body max branches", () => {
       rowField: "id",
       childrenField: "children",
     });
-    const { flatData, toggleExpand, expandedKeys } = useTableTree(data as never, config);
+    const { flatData, toggleExpand, expandedKeys } = useTableTree(data as never, config, () => {});
     await nextTick();
     expect(flatData.value.length).toBe(1);
     toggleExpand(data.value[0] as never);
@@ -243,7 +243,7 @@ describe("YdTable body max branches", () => {
       childrenField: "children",
       defaultExpandAll: true,
     });
-    const { flatData, initExpandState } = useTableTree(data as never, config);
+    const { flatData, initExpandState } = useTableTree(data as never, config, () => {});
     initExpandState();
     await nextTick();
     const leafToggles = flatData.value.filter((r) => r._treeIsLeaf);

@@ -2,7 +2,7 @@
  * YdTable 共享类型定义
  */
 import type { VNode } from "vue";
-import type { ComponentSize } from "../../../types";
+import type { ComponentSize, TableRow } from "../../../types";
 
 /** 表格尺寸 — 同 ComponentSize */
 export type TableSize = ComponentSize;
@@ -127,6 +127,18 @@ export interface Column {
   key: string;
   width?: string | number;
   minWidth?: string | number;
+  /**
+   * 列最大宽度。
+   *
+   * - **拖拽调宽**（`resizable`）会被钳制在此值以内（可解析为像素时）；
+   * - 渲染时同时写入 `max-width`，但**实际封顶效果取决于表格布局算法**：
+   *   自动表格布局对单元格 `max-width` 的支持在浏览器间并不一致。
+   *   需要「列宽严格可控」时，请配合表级令牌 `--yd-table-layout: fixed`
+   *   （见 `docs/components/table.md` 的「表格布局」）。
+   *
+   * `%` / `auto` / `rem` / `calc()` 无法解析为像素 → **不参与拖拽钳制**（交给 CSS）。
+   */
+  maxWidth?: string | number;
   sortable?: boolean;
   /**
    * 点击本列表头时**不清理其它列的排序**（即本列参与多列排序，无需按住 Shift）。
@@ -160,6 +172,16 @@ export interface Column {
    * 存在时该列的内置匹配（text/number/date/select）被整体短路，见 `FilterMethod`。
    */
   filterMethod?: FilterMethod;
+  /**
+   * 筛选**默认值**（「重置」的目标状态）。
+   *
+   * 声明后，「重置」该列筛选（面板的「重置」按钮 / `tableRef.resetFilter(key)`）会把
+   * 筛选状态恢复到此值；未声明时「重置」等价于清空（与 `clearFilter` 行为一致）。
+   *
+   * 只需写要约束的字段（如 `{ type: "select", selectedValues: ["active"] }`），
+   * 未写的字段重置后即为「未约束」。`key` 由表格按列 key 填充，无需（也不应）声明。
+   */
+  filterDefault?: Partial<Omit<FilterState, "key">>;
   /** 多级表头子列定义 */
   children?: Column[];
   /** 是否可编辑（Phase 2.3） */
@@ -223,6 +245,18 @@ export interface FilterState {
   value?: string;
   min?: number;
   max?: number;
+  /**
+   * 日期区间（仅 `type: "date"`）。
+   *
+   * - `start` / `end` 只写一端时只约束该端；
+   * - 边界**不含时间部分**时按**本地日历日**比较（`2026-01-01` 命中 `2026-01-01 10:30`）；
+   *   含时间部分（如 `2026-01-01 10:30`）时按**毫秒**比较；
+   * - 边界无法解析为日期时**忽略该边界**（DEV 告警一次）。
+   *
+   * ⚠️ `type: "date"` 的匹配**只读本字段**，不再读 `value`（`value` 仅用于 `text` / `number`）。
+   * 语义见 `src/composables/table-date-value.ts`。
+   */
+  dateRange?: { start?: string; end?: string };
   selectedValues?: Array<string | number>;
 }
 
@@ -239,6 +273,27 @@ export type SpanMethodFunction = (params: {
   rowIndex: number;
   columnIndex: number;
 }) => SpanResult | undefined;
+
+/**
+ * 声明式单元格合并项（A29）—— `spanMethod` 的数据版替代。
+ *
+ * 每条描述**一个合并区**的左上角锚点及其跨度；组件据此自动隐藏被覆盖的单元格。
+ * 与 `spanMethod` 二选一：`spanMethod` 存在时优先，`mergeCells` 仅在未提供 `spanMethod` 时生效。
+ *
+ * @remarks `row` 是**当前渲染数据**（排序 / 筛选 / 分页后）的行下标，从 0 起；
+ * 因此数据被重排后同一份配置指向的行会变化 —— 静态表头式合并可放心用，
+ * 动态数据请改用 `spanMethod`（可按 `rowKey` 计算）。
+ */
+export interface MergeCell {
+  /** 合并区左上角所在行下标（当前渲染数据，从 0 起） */
+  row: number;
+  /** 合并区左上角所在列的 `Column.key` */
+  col: string;
+  /** 纵向跨行数（默认 1，即不跨行） */
+  rowspan?: number;
+  /** 横向跨列数（默认 1，即不跨列） */
+  colspan?: number;
+}
 
 /**
  * 单条单元格变更明细（`getModifiedRecords()` 的元素）
@@ -352,6 +407,17 @@ export interface SortConfig {
    */
   multiple?: boolean;
   /**
+   * 多列排序时，**优先级**按什么排。
+   *
+   * - `true`（默认）：按**点击先后** —— 先点的列优先级高；
+   * - `false`：按列在表格中的**左右顺序** —— 与点击先后无关。
+   *
+   * ⚠️ 运行时切换会**立即重排**已有排序状态（排序顺序与优先级角标同步更新），
+   * 不是等下一次点击才生效。
+   * @default true
+   */
+  chronological?: boolean;
+  /**
    * 点击表头时的排序循环顺序，`null` 表示「取消排序（移出排序列表）」。
    *
    * 例：`["asc", "desc"]` 只在这两个方向间循环，永不取消；
@@ -390,6 +456,109 @@ export interface TreeConfig {
   expandIcon?: string;
   /** 展开图标尺寸 */
   expandIconSize?: number;
+  /**
+   * **树连接线**（对齐 vxe-table 的 `tree-config.showLine`）。默认 `false`。
+   *
+   * 开启后为第 L 层节点渲染 L 个「槽位」（每个宽 `indent`，**总缩进宽度与关闭时完全一致**），
+   * 槽位画竖线或 `├` / `└` 分支线，把层级关系画出来：
+   *
+   * ```text
+   * A                      ← 第 0 层：无槽位，不画线
+   * ├── A1                 ← 第 1 层：1 个槽位（自身还有后续兄弟 → ├）
+   * │   ├── A1a            ← 第 2 层：槽位 0 = A1 还有兄弟 → 竖线；槽位 1 = ├
+   * │   └── A1b            ←                                 槽位 1 = └
+   * └── A2                 ← 第 1 层：最后一个 → └
+   * ```
+   *
+   * - 槽位 `i` 是否画竖线，取决于「该节点在第 `i+1` 层的祖先**是否还有后续兄弟**」——
+   *   即某一支结束后，其**内侧**槽位全部留空（`A2` 的子节点左侧不会再有竖线）。
+   * - 连线**贯穿整行高度**，相邻行的竖线首尾相接。
+   * - 纯视觉增强：不影响筛选 / 排序 / 展开 / 选择，也不改变 `_treeLevel` 与缩进宽度。
+   *
+   * ⚠️ 与 vxe 的差异：vxe 另有 `treeConfig.showRootLine`（默认 `true`）控制**根级**连线。
+   * 本仓**不实现** —— 根节点无父可连，为其再画一条贯穿竖线只增加视觉噪声；
+   * 本仓 `showLine: true` 的视觉等价于 vxe 的 `showRootLine: false`。
+   * @default false
+   */
+  showLine?: boolean;
+  /** 数据为**扁平**结构（靠 `parentField` 指向父行，而非 `childrenField` 嵌套）：
+   *  先按 `rowField` + `parentField` 构建成树再渲染，**不修改用户数据**。默认 `false`。 */
+  transform?: boolean;
+  /** 父行标识字段名（仅 `transform: true` 时生效），默认 `'parentId'` */
+  parentField?: string;
+  /**
+   * 懒加载（大树的按需加载）：`childrenField` 为 `undefined` 的节点视为**尚未加载**，
+   * 仍显示展开图标；展开时调用 `loadMethod` 取子节点并写回该行。
+   * 已加载的**空数组**（`[]`）才算真正的叶子。
+   * ⚠️ `expandAll()` 只能展开**已加载**的节点 —— 未加载的节点无法凭空展开。
+   * @default false
+   */
+  lazy?: boolean;
+  /**
+   * 懒加载取子节点（仅 `lazy: true` 时生效），返回的数组会写回该行。
+   * 返回非数组 / 抛错 / reject → 该节点按「无子节点」处理，并在开发期给出一次警告。
+   */
+  loadMethod?: (row: TableRow) => TableRow[] | Promise<TableRow[]>;
+  /**
+   * 受控展开的行 key 集合。
+   * 不传 = 非受控（内部维护）；传数组（**含 `[]`**）= 受控：展开集只由本字段决定，
+   * 变更通过 `tree-expand-change` 上报，父组件回写本字段。
+   * ⚠️ 判据 `!== undefined`：`[]`（受控且全折叠）与「没传」不同义。
+   * ⚠️ 受控下 `defaultExpandAll` 不生效，`expandAll()` / `collapseAll()` 也只派发事件。
+   */
+  expandRowKeys?: (string | number)[];
+  /**
+   * **深度筛选**（对齐 vxe-table 的 `filterConfig.isDeep` + `searchTree`）。默认 `false`。
+   *
+   * - `false`（默认，历史行为）：筛选只作用于**根层级** —— 根节点自身命中即整棵子树保留，
+   *   未命中的根连同子树一起消失，**后代从不参与匹配**。
+   * - `true`：筛选**深入每一层** —— 一个节点保留当且仅当
+   *   ① 它自身命中，或 ② 它有任一后代命中（此时它作为**路径**保留）。
+   *   自身命中的节点其**整棵子树**一并保留（与 `false` 时「命中即保子树」的语义一致）。
+   *
+   * ⚠️ 深度筛选下，未命中但有后代命中的节点会返回**浅拷贝**（不修改用户数据）；
+   * 自身命中的节点返回**原对象**。
+   * ⚠️ 深度筛选要求被筛的每一行都能按 `rowField` / `parentField`（`transform: true`）
+   * 或 `childrenField`（`transform: false`）串成树 —— 与 `lazy` 未加载的节点无关
+   * （未加载的节点没有子节点，按叶子处理）。
+   * @default false
+   */
+  filterDeep?: boolean;
+}
+
+/**
+ * **横向虚拟滚动**配置（对齐 vxe-table 的 `virtualXConfig`）。
+ *
+ * 宽表（列数很多）时，只渲染**横向可视区**内的列，两侧用占位宽度撑住，
+ * 使滚动条长度 / 列位置与「全量渲染」**完全一致**（占位只是把不可见的列折叠掉）。
+ *
+ * ⚠️ **只在虚拟滚动模式下生效**（`virtualScroll` 解析为真）。普通表格模式由浏览器
+ * 原生横向滚动承担，DOM 里本来就只有一份列，无需虚拟化。
+ * ⚠️ 列宽必须是**可解析为像素**的取值（数字 / `px` 字符串）才能参与偏移累加；
+ * `%` / `auto` 列按 {@link DEFAULT_COLUMN_WIDTH_PX} 回落 —— 与固定列偏移同一取舍。
+ */
+export interface VirtualXConfig {
+  /**
+   * 是否启用横向虚拟滚动。
+   * - `undefined`（默认）：**自动** —— 虚拟滚动已开启且列数 > `threshold` 时启用；
+   * - `true`：强制启用（列数少也启用，便于测试 / 特殊场景）；
+   * - `false`：强制关闭。
+   */
+  enabled?: boolean;
+  /** 自动启用的列数阈值（仅 `enabled` 为 `undefined` 时参与判定），默认 `20`。 */
+  threshold?: number;
+  /** 可视区左右两侧各额外保留的列数（滚动时减少白屏），默认 `1`。 */
+  overscan?: number;
+}
+
+/** `tree-expand-change` 载荷 */
+export interface TreeExpandChangeParams {
+  /** 触发变更的行；`null` = 展开全部 / 折叠全部 */
+  row: TableRow | null;
+  /** 变更后是否展开（`row === null` 时为「是否全部展开」） */
+  expanded: boolean;
+  /** 变更后的**完整**展开集（可直接回写 `expandRowKeys`） */
+  expandedKeys: (string | number)[];
 }
 
 /** 树形节点内部扩展字段 */
@@ -402,6 +571,16 @@ export interface TreeNode {
   _treeIsLeaf?: boolean;
   /** 展开状态（树内部使用） */
   _treeExpanded?: boolean;
+  /** 懒加载进行中（仅 `treeConfig.lazy` 时出现，树内部使用） */
+  _treeLoading?: boolean;
+  /**
+   * 连接线标记（**仅 `treeConfig.showLine` 时出现**，树内部使用）。
+   *
+   * 长度为 `_treeLevel`，`_treeLineFlags[i]` = 「本行在第 `i+1` 层的祖先**是否还有后续兄弟**」，
+   * 即该槽位是否要画一条贯穿竖线。最后一位（`i === _treeLevel - 1`）表示**本行自身**
+   * 是否还有后续兄弟 —— 决定末位槽位画 `├` 还是 `└`。
+   */
+  _treeLineFlags?: boolean[];
 }
 
 /** 验证规则（Phase 3.2） */

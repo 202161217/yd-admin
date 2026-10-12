@@ -15,13 +15,8 @@
             getRowClassName(row, startIndex + index),
           ]"
           :draggable="rowDrag?.enabled ? 'true' : undefined"
-          :style="{
-            position: 'absolute',
-            top: `${(startIndex + index) * rowHeight}px`,
-            height: `${rowHeight}px`,
-            width: '100%',
-            display: 'flex',
-          }"
+          :ref="(el) => onRowRef(row.__virtualIndex ?? 0, el)"
+          :style="virtualRowStyle(row)"
           @click="emitRowClick(row)"
           @contextmenu.prevent="emitContextMenu($event, row, undefined, startIndex + index)"
           @dragstart="handleRowDragStart($event, row)"
@@ -127,75 +122,84 @@
               <YdIcon name="expand-right" :size="14" />
             </span>
           </div>
-          <div
-            v-for="col in visibleColumns"
-            :key="col.key"
-            role="cell"
-            :class="[
-              e('td'),
-              col.align && e(`td--${col.align}`),
-              col.fixed && e(`td--fixed-${col.fixed}`),
-              shouldShowTooltip(col) && e('td--ellipsis'),
-              getCellClassName(row, col, startIndex + index),
-              // Validation error
-              validationHasError?.(startIndex + index, col.key) && e('td--error'),
-              // Keyboard focus
-              focusedCell &&
-                focusedCell.rowIndex === startIndex + index &&
-                focusedCell.columnKey === col.key &&
-                e('td--focused'),
-            ]"
-            :style="{ ...getCellStyle(col), ...cellHeightStyle }"
-            :title="
-              shouldShowTooltip(col)
-                ? undefined
-                : String(formatCellValue(row[col.key], row, col) ?? '')
-            "
-            @mouseenter="
-              shouldShowTooltip(col)
-                ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
-                : undefined
-            "
-            @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
-            @click.stop="emitCellClick(row, col, startIndex + index)"
-            @dblclick.stop="emitCellDblClick(row, col, startIndex + index)"
-            @contextmenu.prevent.stop="emitContextMenu($event, row, col, startIndex + index)"
-          >
-            <slot
-              name="default"
-              :row="row"
-              :column="col"
-              :index="startIndex + index"
-              :size="props.size || 'medium'"
+          <template v-for="col in visibleColumns" :key="col.key">
+            <!-- 横向虚拟滚动的占位列：只占宽度，不渲染内容 -->
+            <div
+              v-if="isVirtualXSpacer(col)"
+              :class="[e('td'), e('td--vx-spacer')]"
+              :style="{ width: spacerWidth(col), flexShrink: 0, ...cellHeightStyle }"
+              aria-hidden="true"
+            />
+            <div
+              v-else
+              role="cell"
+              :data-col-key="col.key"
+              :class="[
+                e('td'),
+                col.align && e(`td--${col.align}`),
+                col.fixed && e(`td--fixed-${col.fixed}`),
+                shouldShowTooltip(col) && e('td--ellipsis'),
+                getCellClassName(row, col, startIndex + index),
+                // Validation error
+                validationHasError?.(startIndex + index, col.key) && e('td--error'),
+                // Keyboard focus
+                focusedCell &&
+                  focusedCell.rowIndex === startIndex + index &&
+                  focusedCell.columnKey === col.key &&
+                  e('td--focused'),
+              ]"
+              :style="{ ...getCellStyle(col), ...cellHeightStyle }"
+              :title="
+                shouldShowTooltip(col)
+                  ? undefined
+                  : String(formatCellValue(row[col.key], row, col) ?? '')
+              "
+              @mouseenter="
+                shouldShowTooltip(col)
+                  ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
+                  : undefined
+              "
+              @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
+              @click.stop="emitCellClick(row, col, startIndex + index)"
+              @dblclick.stop="emitCellDblClick(row, col, startIndex + index)"
+              @contextmenu.prevent.stop="emitContextMenu($event, row, col, startIndex + index)"
             >
               <slot
-                :name="col.slots?.default || col.key"
+                name="default"
                 :row="row"
                 :column="col"
                 :index="startIndex + index"
                 :size="props.size || 'medium'"
               >
                 <slot
-                  name="custom-cell"
+                  :name="col.slots?.default || col.key"
                   :row="row"
                   :column="col"
-                  :row-index="startIndex + index"
-                  :value="row[col.key]"
+                  :index="startIndex + index"
+                  :size="props.size || 'medium'"
                 >
-                  <CellRenderer
-                    v-if="typeof col.renderCell === 'function'"
-                    :render-fn="col.renderCell"
+                  <slot
+                    name="custom-cell"
                     :row="row"
-                    :col="col"
+                    :column="col"
                     :row-index="startIndex + index"
-                  />
-                  <template v-else>
-                    {{ formatCellValue(row[col.key], row, col) }}
-                  </template>
+                    :value="row[col.key]"
+                  >
+                    <CellRenderer
+                      v-if="typeof col.renderCell === 'function'"
+                      :render-fn="col.renderCell"
+                      :row="row"
+                      :col="col"
+                      :row-index="startIndex + index"
+                    />
+                    <template v-else>
+                      {{ formatCellValue(row[col.key], row, col) }}
+                    </template>
+                  </slot>
                 </slot>
               </slot>
-            </slot>
-          </div>
+            </div>
+          </template>
         </div>
         <div
           v-if="expandable && isExpanded(startIndex + index, row)"
@@ -302,6 +306,7 @@
         <template v-for="(col, colIndex) in visibleColumns" :key="col.key">
           <td
             v-if="!isCellHidden(row, col, rowIndex, visibleColIndex(colIndex))"
+            :data-col-key="col.key"
             :class="[
               e('td'),
               col.align && e(`td--${col.align}`),
@@ -326,6 +331,8 @@
               isRowInserted(row) &&
                 props.editConfig?.showInsertStatus !== false &&
                 e('td--inserted'),
+              // 树连接线的定位容器（仅树节点列 + `showLine`）：连线用绝对定位铺满整行
+              treeConfig?.showLine && col.key === treeConfigDisplayKey && e('td--tree-line'),
             ]"
             :style="{
               ...cellHeightStyle,
@@ -357,21 +364,41 @@
           >
             <!-- Tree mode: indent + toggle -->
             <template v-if="treeConfig && col.key === treeConfigDisplayKey">
+              <!--
+                缩进占位：连线**开或关**都存在，宽度恒为 `level × indent` ——
+                连线是覆盖层（绝对定位），不参与布局，几何因此完全不变。
+              -->
+              <span class="yd-table__tree-indent" :style="{ width: `${treeIndentWidth(row)}px` }" />
+              <!--
+                连接线（`treeConfig.showLine`）：第 L 层渲染 L 个槽位，每个宽 `indent`。
+                纵向由绝对定位铺满整个单元格（`top: 0; bottom: 0`），相邻行的竖线首尾相接。
+              -->
               <span
-                class="yd-table__tree-indent"
-                :style="{
-                  width: `${((row._treeLevel as number) || 0) * ((treeConfig.indent as number) || 20)}px`,
-                }"
-              />
+                v-if="treeConfig.showLine && treeIndentWidth(row) > 0"
+                class="yd-table__tree-lines"
+                aria-hidden="true"
+                :style="{ width: `${treeIndentWidth(row)}px` }"
+              >
+                <span
+                  v-for="(slotClass, lineIndex) in treeLineSlots(row)"
+                  :key="lineIndex"
+                  class="yd-table__tree-line"
+                  :class="slotClass"
+                  :style="{ width: `${treeIndentWidth(row, 1)}px` }"
+                />
+              </span>
               <span
                 :class="[
                   'yd-table__tree-toggle',
                   row._treeExpanded && 'yd-table__tree-toggle--expanded',
                   row._treeIsLeaf && 'yd-table__tree-toggle--leaf',
+                  row._treeLoading && 'yd-table__tree-toggle--loading',
                 ]"
                 @click.stop="treeToggleExpand?.(row)"
               >
+                <YdSpin v-if="row._treeLoading" :size="14" />
                 <YdIcon
+                  v-else
                   :name="treeConfig.expandIcon || 'expand-right'"
                   :size="treeConfig.expandIconSize || 14"
                 />
@@ -525,6 +552,7 @@ import type {
   RowStyleFunction,
   FooterData,
   SpanMethodFunction,
+  MergeCell,
   TreeConfig,
   EditConfig,
   EditRules,
@@ -536,8 +564,20 @@ import type {
 } from "./types.js";
 import type { TableRow } from "../../../types";
 import YdIcon from "../../base/icon/icon.vue";
+import YdSpin from "../../feedback/spin/spin.vue";
 import { useNamespace } from "../../../composables/use-namespace";
-import { computed, ref, nextTick, watch, onBeforeUnmount, defineComponent, type VNode } from "vue";
+import { isVirtualXSpacer } from "../../../composables/use-table-virtual-x";
+import {
+  computed,
+  ref,
+  nextTick,
+  watch,
+  onBeforeUnmount,
+  onMounted,
+  onUpdated,
+  defineComponent,
+  type VNode,
+} from "vue";
 
 defineOptions({ name: "YdTableBody" });
 
@@ -568,6 +608,18 @@ const props = defineProps<{
   startIndex: number;
   totalHeight: number;
   visibleRows: TableRow[];
+  /**
+   * **变高行**：行高由内容实测决定（`min-height: rowHeight`，不给固定 `height`）。
+   * 未提供 = 固定行高（历史行为）。
+   */
+  adaptiveRowHeight?: boolean;
+  /**
+   * 上报某行的**实测高度**（变高行用）；未提供 = 不测量。
+   *
+   * ⚠️ 传的是**高度**而不是元素：测量时机（DOM 是否已接入文档、是否已布局）只有持有
+   * 行元素的表体才判断得准（见 `measureRenderedRows` 的注释）。
+   */
+  measureRow?: (index: number, height: number) => void;
   expandable: boolean;
   expandedRows: Set<string | number>;
   showOverflowTooltip: boolean;
@@ -590,16 +642,12 @@ const props = defineProps<{
   footerData?: FooterData;
   /** Cell merge method */
   spanMethod?: SpanMethodFunction;
+  /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
+  mergeCells?: MergeCell[];
   /** Tree table config */
   treeConfig?: TreeConfig;
-  /** Flattened tree data (when treeConfig is enabled) */
-  treeData?: TableRow[];
-  /** Get tree indent for level */
-  treeGetIndent?: (level: number) => number;
   /** Toggle tree node expand */
   treeToggleExpand?: (row: TableRow) => void;
-  /** Expanded tree keys */
-  treeExpandedKeys?: Set<string | number>;
   /** Edit validation rules */
   editRules?: EditRules;
   /** Get cell validation errors */
@@ -677,6 +725,14 @@ const visibleColumns = computed(() => {
   return props.columns.filter((col) => props.isColumnVisible!(col.key));
 });
 
+/**
+ * 横向虚拟滚动的**占位列**：只占宽度、不渲染内容（把被折叠掉的列宽补回来，
+ * 从而保持行的总宽与滚动条长度不变）。
+ */
+function spacerWidth(col: Column): string {
+  return `${typeof col.width === "number" ? col.width : Number.parseFloat(String(col.width)) || 0}px`;
+}
+
 // ==================== Expand Content Virtualization ====================
 // Buffer zone: render expand content for rows within this many positions of visible range
 const EXPAND_BUFFER = 3;
@@ -695,6 +751,79 @@ function isExpandContentVisible(index: number): boolean {
   if (!range) return true;
   return index >= range.start && index <= range.end;
 }
+
+/**
+ * 虚拟模式下**行元素**的行内样式。
+ *
+ * ⚠️⚠️ `top` 必须取 `row.__virtualTop`（由 `useTableVirtual` 按**前缀和**算好），
+ * 不能再写成 `index × rowHeight` —— 变高行模式下每行高度不同，乘法是错的。
+ * 取 `__virtualTop` 要用 `??` 而**不是** `||`：第一行的偏移恰好是 `0`，
+ * 用 `||` 会被当成「没有值」而回落到乘法。
+ *
+ * ⚠️⚠️ 变高行模式必须给 `min-height` 而**不能**给固定 `height`：
+ * 行高一旦被固定，量出来的永远是那个固定值，**自适应等于没开**。
+ * 用 `min-height`（= `rowHeight`）而不是 `height: auto`，是为了让矮内容行
+ * 不低于用户配置的 `rowHeight` —— 与 vxe `getRowMaxHeight()`（取实测与配置的较大者）同语义。
+ */
+function virtualRowStyle(row: TableRow): Record<string, string> {
+  const style: Record<string, string> = {
+    position: "absolute",
+    top: `${row.__virtualTop ?? (row.__virtualIndex ?? 0) * props.rowHeight}px`,
+    width: "100%",
+    // ⚠️⚠️ 必须与 `.yd-table__virtual-header` 同样补 `min-width: max-content`：
+    // 行是 flex 容器，`width: 100%` 解析到的是**视口宽**，列总宽 > 视口宽时列是**溢出**的，
+    // 行的内容盒只有视口那么宽 → 固定列的 `position: sticky` 活动范围被钳在行内 →
+    // 横向滚动时固定列随内容滚走（实测滚到最右时 L.left 从应有的 12 变成 -1996）。
+    minWidth: "max-content",
+    display: "flex",
+  };
+  if (props.adaptiveRowHeight) style.minHeight = `${props.rowHeight}px`;
+  else style.height = `${props.rowHeight}px`;
+  return style;
+}
+
+/**
+ * 已渲染的行元素（键 = **行下标**），供变高行的**测量**使用。
+ *
+ * ⚠️ 模板里是内联箭头 ref，每次渲染都是新函数 → Vue 会「旧函数传 `null` + 新函数传元素」，
+ * 即**每次 patch 都会回调一次**；这里只负责登记 / 注销元素，**不在回调里测量**（原因见下）。
+ */
+const rowEls = new Map<number, HTMLElement>();
+
+function onRowRef(index: number, el: unknown): void {
+  if (el) rowEls.set(index, el as HTMLElement);
+  else rowEls.delete(index);
+}
+
+/**
+ * 把当前渲染的每一行的**实测高度**上报给上层（变高行）。
+ *
+ * ⚠️⚠️ **不能在 `ref` 回调里量**（本文件曾如此，是真实缺陷）：
+ * Vue 挂载 DOM 是**自底向上**插入的 —— 行元素的 `ref` 触发时，它的祖先很可能**还没接入
+ * 文档**（整棵树要等根节点插入才连通）。此时 `getBoundingClientRect()` **恒为 0**
+ * （未接入文档的元素没有布局盒）。0 会被 `measureRow` 当成「还没布局」丢弃，
+ * 而此后若没有别的重渲染，就**再也不会补测** → 变高行静默失效（行位置全按 `rowHeight` 估）。
+ * 真机实测：`ref` 回调里 24 次测量**全部返回 0**；容器总高停在 `8 × rowHeight`，
+ * 而行本身已按内容变高（50/100/70/150…）→ 行与行互相重叠。
+ * ⚠️ 单测抓不到它：`getBoundingClientRect` 被桩成非零时，ref 回调路径是「绿」的。
+ *
+ * 改为在 `onMounted` / `onUpdated` 里量：两者都在**本次 DOM 更新完成、且已接入文档**
+ * 之后才跑，`getBoundingClientRect()` 必然拿到真实布局；且天然按帧合并，不会每行一次强制重排。
+ */
+function measureRenderedRows(): void {
+  if (!props.measureRow) return;
+  for (const [index, el] of rowEls) {
+    const height = el.getBoundingClientRect().height;
+    // ⚠️ **只用 `> 0` 判据**，不要加 `isConnected`：
+    // 游离 / `display: none` / 尚未布局的元素 rect 本来就是 0，`> 0` 已经把它们排除了；
+    // 而加了 `isConnected` 会把「挂载在游离容器上」的合法场景（如测试里的 `mount()`）
+    // 一并误杀 —— 那类元素一旦被布局过，rect 是有效的。
+    if (height > 0) props.measureRow(index, height);
+  }
+}
+
+onMounted(measureRenderedRows);
+onUpdated(measureRenderedRows);
 
 // Inline editor logic
 //
@@ -863,6 +992,40 @@ const treeConfigDisplayKey = computed(() => {
   return first?.key || "";
 });
 
+/**
+ * 树缩进宽度（px）= `level × indent`。
+ *
+ * 连接线**开或关**都走这一个口径 —— 连线只是把「一个空白块」换成 N 个槽位，
+ * 几何上不得有任何变化。`unit = 1` 时返回单个槽位的宽度（即 `indent`）。
+ */
+function treeIndentWidth(row: TableRow, unit = 0): number {
+  const indent = (props.treeConfig?.indent as number) || 20;
+  if (unit === 1) return indent;
+  return ((row._treeLevel as number) || 0) * indent;
+}
+
+/**
+ * 连接线槽位的样式类列表（仅 `treeConfig.showLine` 时使用），长度 = 层级。
+ *
+ * 末位槽位（`index === level - 1`）是「本行自己的枝」，画 `├`（还有后续兄弟）或
+ * `└`（最后一个）；更靠外的槽位只画**贯穿竖线**（该层祖先还有后续兄弟），否则留空 ——
+ * 某一支结束后，其内侧槽位不再有竖线。
+ */
+function treeLineSlots(row: TableRow): string[] {
+  const level = (row._treeLevel as number) || 0;
+  const flags = (row._treeLineFlags as boolean[] | undefined) ?? [];
+  const slots: string[] = [];
+  for (let index = 0; index < level; index++) {
+    const hasNext = flags[index] === true;
+    if (index === level - 1) {
+      slots.push(hasNext ? "yd-table__tree-line--branch" : "yd-table__tree-line--elbow");
+    } else {
+      slots.push(hasNext ? "yd-table__tree-line--vertical" : "yd-table__tree-line--blank");
+    }
+  }
+  return slots;
+}
+
 // Map visible column index to original column index (for spanMethod)
 function visibleColIndex(visibleIdx: number): number {
   if (!props.isColumnVisible) return visibleIdx;
@@ -982,18 +1145,64 @@ function getCellClassName(row: Record<string, unknown>, col: Column, index: numb
     .join(" ");
 }
 
+// 声明式合并查找表（A29）：锚点 `行下标:列key` → 跨度。仅 `spanMethod` 未提供时生效。
+const mergeCellMap = computed(() => {
+  const map = new Map<string, { rowspan: number; colspan: number }>();
+  for (const m of props.mergeCells ?? []) {
+    const rowspan = m.rowspan ?? 1;
+    const colspan = m.colspan ?? 1;
+    // 跨度为 1 的项无实际合并意义 → 忽略（避免污染查找表）
+    if (rowspan <= 1 && colspan <= 1) continue;
+    map.set(`${m.row}:${m.col}`, { rowspan, colspan });
+  }
+  return map;
+});
+
+// 被合并覆盖的单元格集合（`行下标:列key`）→ `isCellHidden` 的 O(1) 判定。
+// ⚠️ 必须一次性展开成集合：`spanMethod` 那条「同列回扫 / 同行回扫」的启发式抓不到
+// **斜对角**被覆盖的格子（2×2 合并里既不在锚点行也不在锚点列的那一格）。
+// ⚠️ 抽成显式标注的纯函数：嵌套循环里用 `columns[c]` 索引会让 SFC 类型推断成环（TS7022）。
+function buildMergedCovered(list: MergeCell[] | undefined, columns: Column[]): Set<string> {
+  const set = new Set<string>();
+  if (!list || list.length === 0) return set;
+  const colIndexByKey = new Map<string, number>();
+  columns.forEach((col, i) => colIndexByKey.set(col.key, i));
+  for (const m of list) {
+    const rowspan = m.rowspan ?? 1;
+    const colspan = m.colspan ?? 1;
+    if (rowspan <= 1 && colspan <= 1) continue;
+    const c0 = colIndexByKey.get(m.col);
+    if (c0 === undefined) continue;
+    for (let dr = 0; dr < rowspan; dr++) {
+      for (let dc = 0; dc < colspan; dc++) {
+        if (dr === 0 && dc === 0) continue; // 锚点自身不隐藏
+        const key = columns[c0 + dc]?.key;
+        if (key !== undefined) set.add(`${m.row + dr}:${key}`);
+      }
+    }
+  }
+  return set;
+}
+
+const mergedCovered = computed(() => buildMergedCovered(props.mergeCells, props.columns));
+
 // Span method support for cell merge
 function getSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number) {
-  if (!props.spanMethod) return { rowspan: 1, colspan: 1 };
-  const result = props.spanMethod({ row, column: col, rowIndex, columnIndex: colIndex });
-  if (!result) return { rowspan: 1, colspan: 1 };
-  return { rowspan: result.rowspan || 1, colspan: result.colspan || 1 };
+  // `spanMethod` 优先；未提供时回落到声明式 `mergeCells`
+  if (props.spanMethod) {
+    const result = props.spanMethod({ row, column: col, rowIndex, columnIndex: colIndex });
+    if (!result) return { rowspan: 1, colspan: 1 };
+    return { rowspan: result.rowspan || 1, colspan: result.colspan || 1 };
+  }
+  return mergeCellMap.value.get(`${rowIndex}:${col.key}`) ?? { rowspan: 1, colspan: 1 };
 }
 
 // Cache getSpan results to avoid redundant calls for the same cell
-// Cleared on data/spanMethod change to prevent unbounded growth (memory leak fix)
+// Cleared on data/spanMethod/mergeCells change to prevent unbounded growth (memory leak fix)
 const spanCache = new Map<string, { rowspan: number; colspan: number }>();
-watch([() => props.data, () => props.spanMethod, () => props.columns], () => spanCache.clear());
+watch([() => props.data, () => props.spanMethod, () => props.mergeCells, () => props.columns], () =>
+  spanCache.clear(),
+);
 function cachedSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number) {
   const key = `${getRowKeyStr(row)}:${col.key}:${rowIndex}:${colIndex}`;
   let result = spanCache.get(key);
@@ -1006,7 +1215,8 @@ function cachedSpan(row: TableRow, col: Column, rowIndex: number, colIndex: numb
 
 // Track which cells are hidden by span merge (colspan/rowspan > 1)
 function isCellHidden(row: TableRow, col: Column, rowIndex: number, colIndex: number): boolean {
-  if (!props.spanMethod) return false;
+  // 声明式合并（无 spanMethod 时生效）：O(1) 命中被覆盖集合 —— 含 2×2 合并的斜对角格
+  if (!props.spanMethod) return mergedCovered.value.has(`${rowIndex}:${col.key}`);
   // Check all previous columns in this row for colspan covering this cell
   for (let ci = 0; ci < colIndex; ci++) {
     const prevCol = props.columns[ci]!;

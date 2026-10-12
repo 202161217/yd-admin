@@ -147,6 +147,25 @@ describe("useTableFilter", () => {
     expect(filter.isColumnFiltered("age")).toBe(true);
   });
 
+  test("isColumnFiltered returns true for date filter with dateRange", () => {
+    const { filter } = setup();
+    filter.applyFilter("created", { type: "date", dateRange: { start: "2026-01-01" } });
+    expect(filter.isColumnFiltered("created")).toBe(true);
+  });
+
+  test("isColumnFiltered returns false for date filter with empty dateRange", () => {
+    const { filter } = setup();
+    filter.applyFilter("created", { type: "date", dateRange: { start: "", end: "" } });
+    expect(filter.isColumnFiltered("created")).toBe(false);
+  });
+
+  test("isColumnFiltered ignores `value` for date filters", () => {
+    // 日期匹配只认 `dateRange`（见 table-date-value.ts）；`value` 不再参与日期筛选
+    const { filter } = setup();
+    filter.applyFilter("created", { type: "date", value: "2026-01-01" });
+    expect(filter.isColumnFiltered("created")).toBe(false);
+  });
+
   test("getUniqueValues returns distinct values", () => {
     const { filter } = setup();
     const values = filter.getUniqueValues("status");

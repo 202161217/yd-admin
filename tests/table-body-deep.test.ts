@@ -315,8 +315,20 @@ describe("YdTable deep", () => {
     await nextTick();
     const resizeHandle = wrapper.find(".yd-table__resize-handle");
     expect(resizeHandle.exists()).toBe(true);
-    await resizeHandle.trigger("mousedown");
-    expect(wrapper.emitted("column-resize") || true).toBeTruthy();
+    // ⚠️ 旧写法 `expect(wrapper.emitted("column-resize") || true).toBeTruthy()` 恒真，
+    //    等于没有断言 —— 正是「拖拽调宽未接入渲染」长期漏网的原因。
+    //    这里改为真拖一次：起点 0 → 移到 100，列未声明宽度（默认 100px）→ 200px。
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("mousedown", { clientX: 0, bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(
+      new MouseEvent("mousemove", { clientX: 100, bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(
+      new MouseEvent("mouseup", { clientX: 100, bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(wrapper.emitted("column-resize")).toEqual([["name", "200px"]]);
   });
 
   test("header sticky", async () => {

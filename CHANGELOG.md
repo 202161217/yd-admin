@@ -12,12 +12,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > 承接同日完成的 emits 全量审计（`docs/analysis/emits-audit-2026-10-09.md`，119 组件 / 536 条声明）。
 > 三个发现，按「已存在的 bug → 整条门禁空转」递进：
 
-> **追加（2026-10-10）**：以 vxe-table 4.22.3 为参照，对 `YdTable` 做了四轮能力补齐 ——
+> **追加（2026-10-10）**：以 vxe-table 4.22.3 为参照，对 `YdTable` 做了六轮能力补齐 ——
 > 第 1 步纯算法（排序查表 / 筛选枚举收敛 / 选择行索引）、第 2 步 P0（ResizeObserver 修
 > `visibleCount` / 虚拟滚动自动启用阈值 / `YdConfigProvider` 新增 `table` 域）、
 > 第 3 步 P1（`filterMethod` / `sortConfig` / `selection.reserve`）、
-> 第 4 步 P2（固定列宽度语义：`%` / `auto` 不再被当作同数字的 px）。
+> 第 4 步 P2（固定列宽度语义：`%` / `auto` 不再被当作同数字的 px；树形 `defaultExpandAll` 生效时机）、
+> 第 5 步 P2+（日期筛选：字符串包含 → 区间 + 日期语义比较）、
+> 第 6 步 P2+（树形受控展开 `expandRowKeys` / 树扁平转树 `transform` / 加载态 `loading` 插槽）。
 > 研读报告与功能点对照表见 `docs/analysis/vxe-table-4.22.3-*.md`。
+
+### 新增（YdTable · `sortConfig.chronological` 多列排序时序 · 2026-10-12）
+
+- **`sortConfig.chronological`** —— 决定多列排序时**谁的优先级高**（即表头角标 `1` / `2`）。
+  - `true`（**默认**）：按**点击先后** —— 先点的列先比（本仓历史行为，行为不变）；
+  - `false`：按列在表格中的**左右顺序** —— 与点击先后无关。
+  - ⚠️ 运行时切换会**立即重排**已有排序状态（排序顺序与角标同步更新），
+    不是等下一次点击才生效。
+  - 实现要点：点击先后单独存一份 `clickSeq`（`false` 会把数组排成列顺序，
+    点击序就丢了 → 翻回 `true` 无法还原）；顺序与 `priority` 由 `applySortOrder` 统一落地，
+    且**顺序与名次都没变时返回同一引用** —— `sortedData` 的 fast-path 靠引用相等短路，
+    每次返回新数组会让它恒失效。
+  - 无列信息（未传 `columns`）时 `false` 退回原顺序，不抛错、不丢列。
+  - 文档：`docs/components/table.md` 的「排序配置（`sortConfig`）」节新增字段行 + 用法示例。
+  - 测试：`tests/use-table-sort.test.ts`（10 条）+ `tests/table-sort-chronological.test.ts`
+    （端到端 2 条，挂真实 `YdTable` 点表头后断言渲染行序）。两次证伪分别得 **5 红 / 2 红**，
+    与预测逐条一致。
+
+### 新增（YdTable · 表级 `sortMethod` · 2026-10-12）
+
+- **表级 `sortMethod`** —— 列级 `Column.sortMethod` 的**兜底**，与表级 `filterMethod` 完全对称。
+  解析顺序：**列级 `sortMethod` → 表级 `sortMethod` → 内置比较**（`localeCompare` + 数值感知）。
+  - 语义：`sortMethod` 是**升序**比较器（返回负数 / `0` / 正数），降序由组件对结果取反 ——
+    **不需要**在方法里判断方向。
+  - ⚠️ 请传**稳定引用**（模块级常量）：函数身份参与「每个排序列只解析一次」的预解析，
+    内联箭头函数会让预解析每次重建。
+  - 性能约束不退化：比较器内**只查预解析出的 `Map`**（O1 的既有约定），
+    故本项不引入 O(n·log n × 列数) 退化；实测「表级方法每个排序列只解析 1 次」。
+  - 文档：`docs/components/table.md` 新增「自定义排序方法（`sortMethod`）」节 + 属性表行。
+
+### 优化（YdTable · 删除三个从未生效的树形 prop + 补齐文档承诺的实例方法 · 2026-10-12）
+
+- **删除 3 个「声明 → 传递 → 零读取」的死 prop**（`YdTableBody`）：
+  `treeData` / `treeGetIndent` / `treeExpandedKeys`。
+  它们一路从 `table.vue` → `useTableSubComponentProps` → `YdTableBody`，但**子组件从未读过**
+  —— 典型 C 类静默缺陷（守卫 `config-consumers` 只抓「零读者」，抓不到「读到了但输入没有出口」）。
+  最典型的是 `treeGetIndent`：看起来是「按层级算缩进」，实际模板把同样的算式**内联**了
+  （`table-body.vue`：`row._treeLevel * (treeConfig.indent || 20)`）。
+  同步删掉 `useTableSubComponentProps` 的对应选项与 `bodyProps` 字段、`table.vue` 的三个 getter，
+  以及只被这条死链读过的 `useTableTree.getIndent`。
+  **行为零变化**（这些 prop 从未生效），属 `0.x` 内的清理。
+- **修复：文档承诺了却不存在的实例方法 `getTreeExpandedKeys()`**。
+  `docs/components/table.md` 一直写「只想**读**当前展开集，用实例方法 `getTreeExpandedKeys()`」，
+  但 `YdTable` 实例上从来没有它（第五类静默缺陷：文档承诺、类型里没有）。
+  本轮补成真实 API：扁平方法 `getTreeExpandedKeys()` + 分组入口 `tree.getExpandedKeys`
+  （**同一函数引用**），返回**副本**（非受控给内部展开集、受控给 `expandRowKeys` 快照，
+  非树形表格返回 `[]`）。`TableInstance` 与 `defineExpose` 双向对齐，编译期契约零漂移。
 
 ### 新增（YdTable · vxe-table 对标 · 2026-10-10）
 
@@ -33,6 +82,414 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ⚠️ 该字段此前只存在于 `docs/components/table.md` / `TableDemo.vue` / 组件 README，
   `Column` 类型里没有、也从未接线（「文档承诺了但功能不存在」），本次补全。
 - **`CheckboxConfig.reserve`** —— 翻页 / 改每页条数时是否保留已选中行（默认 `false`）。
+- **树形受控展开 `TreeConfig.expandRowKeys` + `tree-expand-change` 事件** ——
+  传入 `expandRowKeys` 即进入**受控**模式：展开集只由该数组决定，组件不再自行修改内部状态，
+  所有变更通过 `tree-expand-change` 上报，父组件回写该字段即可（`v-model` 风格的受控用法）。
+  - **判据是「有没有传」而不是真值**：显式传 `[]` = 「受控且全部折叠」，与「不传」（非受控）是两种语义。
+  - 受控模式下 `defaultExpandAll` **不生效**（避免「两个来源打架」），
+    `expandAll()` / `collapseAll()` 也只派发事件、不改内部状态。
+  - 事件载荷 `{ row, expanded, expandedKeys }`；`row` 为 `null` 表示「展开全部 / 折叠全部」，
+    `expandedKeys` 是**完整**集合，可直接回写。
+  - ⚠️ `initExpandState`（`defaultExpandAll` 落定）**不派发**该事件 —— 初始化不是用户操作。
+  - ⚠️ 内部模块 `useTableTree` 的签名由 `(data, treeConfig)` 变为
+    `(data, treeConfig, emit)`（emit 必填，与 `useTableExpand` 同范式）；该模块未从包根导出，
+    对组件消费者无影响。
+- **树形扁平数据 `TreeConfig.transform` + `TreeConfig.parentField`** —— `transform: true` 时
+  `data` 是「每行带父 id」的**扁平**数组，组件先按 `rowField` + `parentField` 构建成树再渲染，
+  **不修改用户数据**（内部浅拷贝构建）。默认 `false`（`childrenField` 嵌套结构，历史行为不变）。
+  容错：父字段缺失 / 指向不存在的行 / 指向自身 → 归为根；父链成环 → 断开一条边
+  （否则展开后 DFS 会死循环 = 页面假死）。与 `expandRowKeys` / `defaultExpandAll` 正交。
+- **加载态自定义：`loading` 插槽** —— 加载遮罩内的内容可由插槽整体替换；不传时仍是
+  `YdSpin` + `loadingText`（默认行为不变，状态优先级 `skeleton` > `loading` > `empty` > 数据行不变）。
+  顺带补齐文档：`empty` 插槽**早已实现**却从未写进 `docs/components/table.md`
+  （矩阵 B10 记的「仅 `emptyText`」不准确）→ 本轮新增「插槽」小节，把 `toolbar` / `empty` /
+  `loading` / `footer` 与状态优先级一并写明（README 同步）。
+- **树形懒加载 `TreeConfig.lazy` + `TreeConfig.loadMethod`** —— 树形最后一项高价值能力。
+  `lazy: true` 时 `childrenField` 缺失的节点**不再被视为叶子**：展开它触发
+  `loadMethod(row)`（返回 `TableRow[]` 或 `Promise<TableRow[]>`），把子节点写回该节点后子行自然出现，
+  展开图标在请求期间显示 **loading 转圈**。
+  - **开关两态的唯一差异**：`lazy: false`（默认）时 `childrenField` 缺失的节点按**叶子**处理
+    （无展开图标 / 点击无效）；这是与历史行为完全一致的正对照。
+  - `loadMethod` 返回非数组 / 抛错 → **只警告一次**、节点按「无子节点」处理、不阻塞展开，
+    loading 自动清除、可再次点击重试（`warnedLoadFailed` 模块级去重，避免刷屏）。
+  - **同一节点并发点击只发一次请求**（`loadingKeys` 去重）；已加载（`childrenField` 已是数组，含 `[]`）
+    的节点再展开**不再**调用 `loadMethod`。
+  - 写回路径与单元格编辑同源：嵌套树按 `rowField` 递归定位 + 不可变重建（`findTreePath` /
+    `getAtPath` / `replaceAtPath`，已从 `use-table-cell-editing` 抽成 `table-tree-path` 复用）；
+    `transform` 扁平树则把子行按 `parentField` 追加回数据。
+  - 与受控展开正交：受控模式下 `toggleExpand` 仍只上报 `tree-expand-change`，但取数照常进行。
+  - ⚠️ `useTableTree` 签名再扩一位：`(data, treeConfig, emit, onLoadChildren?)`，新增的
+    `onLoadChildren` 是「取到子节点后写回」回调；该模块未从包根导出，对组件消费者无影响。
+- **声明式单元格合并 `mergeCells`** —— `spanMethod` 的**数据版**：数组描述若干合并区，
+  每条给出左上角锚点（`row` 行下标 + `col` 列 key）与跨度（`rowspan` / `colspan`，缺省 `1`）。
+  组件自动隐藏被覆盖的单元格。
+  - **与 `spanMethod` 二选一**：`spanMethod` 存在时优先，`mergeCells` 仅在未提供 `spanMethod` 时生效。
+  - **修正既有 `isCellHidden` 的斜对角盲区**：原「同行回扫 colspan / 同列回扫 rowspan」的启发式
+    抓不到 2×2 合并里**既不在锚点行、也不在锚点列**的那一格 → `mergeCells` 改为**一次性展开被覆盖集合**
+    做 O(1) 判定（`spanMethod` 路径保持不变，既有合并语义与性能均未动）。
+  - ⚠️ `row` 是**当前渲染数据**（排序 / 筛选 / 分页后）的行下标 —— 数据重排后同一份配置指向的行会变；
+    动态数据请改用 `spanMethod`（可按 `rowKey` 计算）。`mergeCells` 与 `spanMethod` 均**支持运行期变更**
+    （见下方「修复 · 子组件 props 运行期响应式」）。
+
+### 新增（YdTable · 筛选重置 / 恢复 · 2026-10-11）
+
+- **`Column.filterDefault` + `resetFilter` / `recoverFilter`** —— 对齐 vxe-table 4.22.3 的
+  `filterResetMethod` / `filterRecoverMethod` 能力：把筛选**重置到声明的默认值**（而不是清空），
+  并支持**撤销**上一次重置。
+  - **`Column.filterDefault`**：该列「重置」的目标状态（`Partial<FilterState>`，不含 `key`；
+    省略 `type` 时回落到列的 `filterType`）。声明后筛选面板底部出现「重置」按钮
+    （i18n 新增 `table.filterReset`）；**未声明的列不显示该按钮** —— 此时「重置」与「清除」
+    完全等价，摆两个只会误导。
+  - **`tableRef.resetFilter(key?)`**：重置某列（省略 `key` 则所有列）到 `filterDefault`；
+    该列无默认值时为清空 —— 即**默认行为与既有 `clearFilter` 完全一致**，属纯增量。
+  - **`tableRef.recoverFilter(key?)`**：撤销上一次重置，回到重置前的状态。
+    省略 `key` = 整体恢复且**消费**快照；带 `key` = 只恢复该列且**保留**快照（可逐列恢复）。
+  - **深拷贝**：`filterDefault` 深拷贝进筛选状态（含 `dateRange` / `selectedValues`）——
+    面板改动不会反向污染列声明，同一个默认值可反复重置。
+  - **快照失效规则**：任何其它筛选变更（`applyFilter` / `clearFilter` / `clearAllFilters`）都会
+    清空「重置前快照」，避免「恢复」把用户刚做的操作覆盖掉。
+  - 两个方法同时进入扁平 expose（48 个）与 `filters` 分组（`reset` / `recover`），
+    `TableInstance` 与编译期契约同步。
+  - 新增 `tests/table-filter-reset.test.ts`（16 条：composable 语义 + 面板按钮 + 端到端）。
+    证伪两轮：① `resetFilter` 空转 → **13 红 / 3 绿**（绿的是「无快照时空操作」与两条面板按钮
+    用例，本就不依赖 `resetFilter`）；② 去掉嵌套深拷贝 → **5 红**（深拷贝用例 + 4 条被共享列声明
+    污染的下游用例）。
+  - ⚠️ 与 vxe 的实现路径不同：vxe 把两者做成**渲染器钩子**，绑定在其
+    `filters: [{ label, value, checked, resetValue }]` 的「选项列表」模型上；本仓筛选模型是
+    「每列一份 `FilterState`」，没有选项列表，故改为原生 API + 列级默认值。
+- **顺带修正矩阵文档的两处陈旧行**：`A19`（树懒加载）实际已于 0.4.5 落地，但总表行仍写「无 / ➕」。
+
+### 新增（YdTable · 树深度筛选 · 2026-10-11）
+
+- **`TreeConfig.filterDeep`** —— 对齐 vxe-table 4.22.3 的 `filterConfig.isDeep`（`XEUtils.searchTree`）：
+  树形模式下筛选**深入每一层**，而不是只筛根层级。默认 `false`（历史行为不变）。
+  - **保留规则**：节点保留 ⟺ ① 自身命中 或 ② 有任一后代命中（作为通往命中项的路径保留）；
+    自身命中的节点其**整棵子树**一并保留。语义取自 `searchTree` 的 `isEvery: false` +
+    `original: true` 组合（读 `xe-utils@3.5.30/searchTree.js` 源码确认，非照搬文档）。
+  - **两种数据形态各自实现**：嵌套（`childrenField`）用显式栈后序 DFS，扁平（`transform: true`）
+    用 `parentField` 建索引后双向标记（自底向上标祖先 + 自顶向下标子树）；两者都不递归
+    （树深由用户数据决定，递归会爆栈），扁平形态对父链成环 / 自引用按 key 去重天然免疫。
+  - **不改动传入数据**：未命中但有后代命中的节点返回**浅拷贝**，自身命中的节点返回**原对象**
+    —— 与 vxe 一致。
+  - **筛选结果缓存键补上树配置判别段**（`deep:<off|nested|flat>:childrenField:rowField:parentField`）：
+    运行期切换 `filterDeep` / `transform` / `childrenField` / `rowField` / `parentField` 会自动重算。
+    ⚠️ 这一段是**语义必需**而非微优化：`filteredData` 的引用被 `watch(filteredData, …)` 的
+    `initExpandState` 按 `Object.is` 比较，返回新引用会**重置树的展开状态**。
+  - 实现落在 `use-table-data-pipeline.ts`，故 `total` / `totalPages` / `displayData` /
+    树形扁平化 / 编辑写回**全部自动一致**，无需各消费点单独适配。
+  - 新增 `tests/table-tree-filter-deep.test.ts`（22 条：嵌套 / 扁平两形态的保留规则、
+    「自身命中保留整支」、不改动原数据 / 自身命中零拷贝、无命中为空、无筛选直通、
+    父链成环与自引用不死循环、三条运行期缓存键切换、4 条端到端）。
+    证伪三轮：① 关掉深度分支 → **9 红 / 11 绿**；② 从缓存键去掉树判别段 → **3 红**；
+    ③ 去掉扁平形态的子树保留 → **2 红**。
+    ⚠️ 第三轮**首测只红了 1 条**（假绿）：原用例用 `contains: "Alpha"`，子节点 `Alpha-1`/`Alpha-2`
+    也被命中，于是「整支保留」在子树标记被删掉后依然成立 → 改用 `operator: "equals"` 的
+    精确匹配重新构造，才稳定红 2 条。
+  - ⚠️ vxe 的 `isDeep` 只对**虚拟树**（`treeConfig.transform: true`）有意义，`transform: false`
+    时会告警 `reqSupportProp(['transform=false', 'filter-config.isDeep=false'])`；本仓两种形态都支持。
+
+### 新增（YdTable · 树连接线 · 2026-10-11）
+
+- **`TreeConfig.showLine`** —— 对齐 vxe-table 4.22.3 的 `tree-config.showLine`：为每个树节点
+  渲染层级连接线（`├` / `└` / 竖线）。默认 `false`（历史行为不变）。
+  - **槽位规则**：第 L 层节点有 L 个槽位（每个宽 `indent`）。末位槽位画 `├`（还有后续兄弟）
+    或 `└`（最后一个）；更靠外的槽位在该层祖先还有后续兄弟时画**竖线**，否则**留空**。
+    新增内部字段 `TreeNode._treeLineFlags`（**仅 `showLine` 时挂**）承载它：
+    `_treeLineFlags[i]` = 「本行在第 `i+1` 层的祖先是否还有后续兄弟」，
+    由 `useTableTree.flatData` 的 DFS 栈帧逐层追加（`父标记 ++ [自己是否还有后续兄弟]`）。
+  - **几何完全不变**：缩进宽度仍为 `level × indent`、`_treeLevel` 不变、行高不变。
+    连线是**绝对定位的覆盖层**（`.yd-table__tree-lines`），`.yd-table__tree-indent` 占位照旧存在。
+  - **竖线纵向铺满整行**（`top: 0; bottom: 0`），相邻行的竖线首尾相接；接缝恰好是行分隔线，
+    而两者用的是**同一个颜色令牌**（`--yd-color-border`），视觉上连续无断口。
+  - **纯装饰**：`pointer-events: none` + `aria-hidden`，不挡单元格的点击 / 双击编辑 / 右键菜单。
+  - 与 `transform` / `lazy` / `filterDeep` / 受控展开**正交**，可任意组合。
+  - ⚠️ **不实现 vxe 的 `treeConfig.showRootLine`**（默认 `true`）—— 根节点无父可连，
+    为其再画一条贯穿竖线只增加视觉噪声；本仓 `showLine: true` 的视觉等价于
+    vxe 的 `showRootLine: false`。理由记入矩阵 A20 行与 `docs/components/table.md`。
+  - 新增 `tests/table-tree-show-line.test.ts`（15 条：标记语义逐行核对、默认关闭正对照、
+    两条独立闸门（槽位渲染 / 定位容器类）、扁平形态等价、运行期切换、槽位宽度与缩进几何、
+    `aria-hidden` 与空元素、不改动用户数据）。
+  - ⚠️⚠️ **本项的核心结论只能真机量**：新增 `scripts/browser-verify-tree-line.mjs`
+    （`pnpm verify:browser:tree-line`），自带静态服务 + import map 直引 `dist`，
+    同时挂 `showLine` 开 / 关两份表做对照，用 `getBoundingClientRect` /
+    `getComputedStyle` 核验 13 项（行高不变、缩进不变、竖线铺满、接缝 = 行分隔线、
+    `├/└` 横线在行中线、`└` 竖线只画上半段、槽位横向位置与宽度、`pointer-events: none`、
+    关闭态零槽位……），并**先量两个「已知正确样本」自证测量链路**。
+  - ⚠️⚠️ **真机当场推翻了一版实现**：最初用
+    `.yd-table__tree-lines { display: inline-flex; height: 100%; padding-block: …; margin-block: -… }`
+    想让竖线铺满行高 —— **真机量出来高度是 0**（td 的高度由表格布局决定，百分比高度不解析），
+    竖线整条不显示，而 jsdom 没有布局引擎、单测全绿。改为 `position: absolute; top: 0; bottom: 0`
+    后 13/13 通过。**这是「几何结论读 CSS 文本 / 靠单测一律不可信」的又一实例。**
+  - 证伪三轮：① `_treeLineFlags` 末位恒为 `true`（永远「还有后续兄弟」）→ **3 红 / 11 绿**；
+    ② 去掉槽位渲染的 `showLine` 闸门 → **1 红 / 14 绿**；③ 去掉定位容器类的 `showLine` 闸门
+    → **1 红 / 14 绿**（②③ 落在**不同**用例上，证明两个闸门各自承重）。
+
+### 新增（YdTable · 横向虚拟滚动 `virtualXConfig` · 2026-10-12）
+
+- **`virtualXConfig`（横向虚拟滚动 / 列虚拟化）** —— 对齐 vxe-table 4.22.3 的 `virtualXConfig`：
+  宽表横向滚动时**只渲染视口内的列**，视口左右两侧被折叠的列由**占位列**补足宽度。
+  默认 `undefined`（自动：虚拟滚动已开 且 列数 > `threshold`）。
+  - **`enabled` 是三态**：`true` 强制开 / `false` 强制关 / `undefined` 自动（`threshold` 默认 `20`）。
+  - **宽度守恒是核心不变式**：占位列的宽度 = 被折叠列的宽度之和，因此
+    **列位置、表头/表体对齐、`scrollWidth`（滚动条长度）与全量渲染逐像素一致**。
+  - ⚠️⚠️ **占位列必须是真实元素，不能用 `margin`**：`margin` 只把后续 flex 项推位
+    （列位置看着是对的），但它**不产生盒子、不计入滚动容器的可滚动溢出区** ——
+    真机实测 `scrollWidth` 从 `3000` 掉到 `800`，横向滚动条随之变短且**滚不到末尾**。
+    改用真实占位列后 `scrollWidth` 回到 `3000`。**jsdom 无布局引擎，这条缺陷单测一条都测不出来。**
+  - 占位列的**身份用 `WeakSet` 判定**，不做 key 匹配 —— 用户自己声明一个同 key 的列不会被误当成占位。
+  - **固定列不参与折叠**（`splitByFixed` → 表头 / 中间 / 表尾），始终渲染并钉在容器两侧。
+  - **表头与表体吃同一份切片**（`use-table-sub-component-props` 单一来源），结构上不可能错列。
+  - ⚠️ **视口 → 列坐标换算**：`viewLeft = max(0, scrollLeft - leadingOffset)`，
+    `viewRight = viewLeft + max(0, containerWidth - 左固定宽 - 右固定宽)`。
+    **左固定宽必须从 `viewLeft` 里去掉**（固定列与非固定块一起右移，两者相消）——
+    早期把左固定宽加进左界，会**跳过一列**并留出一条空白。
+    另有 `leadingOffset`（序号 60 / 勾选 50 / 单选 50 / 展开 40 的**字面宽度**）需扣掉，
+    否则前几列滚动时 `viewLeft` 不为 0、首个数据列会被提前折叠。
+  - ⚠️ **量不到容器宽度时（首帧 / SSR，`clientWidth === 0`）不切片**，退化为全量渲染 + 零占位，
+    否则整表渲染成空白。
+  - ⚠️ **只在虚拟滚动模式下生效**：普通 `<table>` 模式依赖浏览器原生横向滚动，不做列虚拟化。
+  - 新增 `tests/table-virtual-x.test.ts`（31 条）：纯函数层（全量直通、单侧 / 双侧占位、`overscan`、
+    零宽视口、全固定 / 空列、**`WeakSet` 身份**、固定列不切片、`leadingOffset` 相消、
+    **宽度守恒扫描**（各滚动位置 / 各 `overscan` 下总宽恒定））+ composable 层（三态、阈值、
+    容器宽为 0 的退化、容器宽变化、滚动驱动）+ 组件层（控制组、自动启用、表头/表体同切片、
+    占位宽度、滚动后切换、固定列恒渲染、非虚拟模式不受影响）。
+  - 证伪五轮：① 纯函数直接返回全量 → **13 红 / 16 绿**；② 占位宽度返回 `undefined` →
+    **3 红 / 26 绿**；③ 表头改用未切片列（表头/表体不同切片）→ **4 红 / 25 绿**；
+    ④ 左占位恒为 0 → **7 红 / 22 绿**；⑤ 固定列也参与切片 → **5 红 / 24 绿**。
+  - 新增真机核验 `scripts/browser-verify-virtual-x.mjs`（`pnpm verify:browser:virtual-x`）：
+    静态服务 + import map 直引 `dist`，同页挂 4 份表（全量基准 / 切片 / 固定列 / **未开横向虚拟滚动的宽表基线**），
+    核验 17 项并**先量两个「已知正确样本」自证测量链路**。
+
+### 修复（YdTable · 虚拟模式下宽表 + 固定列「钉不住」· 2026-10-12）
+
+> 由上一项的真机核验**顺带照出来**的缺陷，与横向虚拟滚动**无关**（见下方基线对照）。
+
+- **虚拟模式下，列总宽 > 视口宽时，固定列（`position: sticky`）会被内容一起带走** ——
+  表头 `.yd-table__virtual-header` 与表体行都是 `display: flex; width: 100%`，
+  而 `100%` 解析到的是**视口宽**（`.yd-table__virtual-container` 的宽），不是列总宽；
+  列总宽 > 视口宽时这些列是**溢出**在盒子外面的，于是这两个盒子的**内容盒只有视口那么宽**。
+  而 `sticky` 的活动范围 = 「最近包含块」∩「滚动视口」，横向滚到最右时二者**不再相交**，
+  `sticky` 退化成「钉在包含块边缘」→ 固定列随内容滚走。
+  - 真机实测（视口 676px、列总宽 3240px、滚到 `scrollLeft = 2564`）：
+    **修复前 `L.left = -1996.0`**（= 包含块右缘 `-1876` − 列宽 `120`），容器左缘 `12.0`；修复后 `12.0`。
+  - ⚠️ **`R` 列修复前「看起来正常」只是巧合**：滚到最右时末列的自然位置**恰好**落在容器右缘，
+    并不能证明 `sticky` 生效 —— 只测右侧固定列会漏掉这条缺陷。
+  - ⚠️⚠️ **该缺陷与横向虚拟滚动无关，是虚拟模式本来就有的**：探针里的 `#vxOff`
+    （`virtualXConfig: { enabled: false }`、全量渲染 32 列）复现出**完全相同**的 `-1996.0`。
+  - **修法**：`.yd-table__virtual-header` 与虚拟模式的行都补 `min-width: max-content`。
+    用 `min-width` 而不是 `width: max-content` —— 列很少（内容比视口窄）时仍需撑满视口，
+    否则表头底色 / 表体 hover 底色只铺到内容宽度。
+  - ⚠️ 同一根因还有一个**未修**的旁支（本次不动，另记）：虚拟模式的展开行 `.yd-table__expand-row`
+    也是 `width: 100%`，横向滚动时它的底色只铺到视口宽；它没有固定列、不是 flex，
+    修它需要「表格总宽」这个量，属于另一轮的事。
+
+### 新增（YdTable · 变高行 `autoRowHeight` · 2026-10-12）
+
+- **`autoRowHeight`（变高行 / 自动行高）** —— 对齐 vxe-table 4.22.3 的
+  `rowHeightStore` + `getRowMaxHeight()`：行内容换行 / 多行文本 / 自定义插槽导致行高不一致时，
+  实测每一行的真实高度并按**前缀和**排布后续行。默认 `false`。
+  - **语义：`rowHeight` 变成「最小行高」**（下界），数值上等价于 `max(实测, 配置)` ——
+    与 vxe 的 `getRowMaxHeight()` 同语义。组件对自适应行写的是 `min-height: rowHeight`
+    而非 `height`，因此**实测值必然 ≥ `rowHeight`**，矮内容行不会比关闭时更矮，
+    两套模式共用同一视觉基线。
+  - **`rowHeight` 是「下界」而不是「初值」**：未实测的行按 `rowHeight` 估位，实测行取实测值，
+    两套数字不会互相矛盾。⚠️ 不要改成「实测优先、可以比 `rowHeight` 小」。
+  - **行位置 = 前缀和**（`table-row-height.ts` 的 `buildRowOffsets`）：
+    `offsets[i]` = 第 `i` 行（含）之前的高度之和，长度 `count + 1`，`offsets[0] === 0`。
+  - **起始行 = 二分查找**（`findRowAtOffset`）：固定行高时「第几行」是一行除法，
+    变高行时只能二分 —— 行数上万时线性扫描每帧跑不起。上取中位避免死循环。
+    ⚠️ **非自适应路径保留原除法公式**（逐像素不变），只有自适应走二分：
+    两种算法在「行高恰好整除 / 视口底部压在行边界」等相位上会差 1 行，
+    统一成二分会让既有精确断言集体改数。
+  - ⚠️ **滚动锚定**：测量会改变前缀和 → 视口内容整体跳动。做法是先记下「视口顶部那一行」
+    在视口内的相对偏移，重算后把 `scrollTop` 补回去，让该行**原地不动**。
+    锚定后**同步回写** `scrollTop.value`，否则下一帧 `handleScroll` 会用容器旧值把它冲掉。
+  - **实测缓存按行下标**，`Map` 而非 `reactive`（滚动中高频写入，逐键建依赖收益为零）：
+    偏移表记忆化键 = **(数据引用, 版本号, 行数, 回落行高)**。⚠️ 键里**必须**含数据引用 ——
+    清空 `Map` 不改任何响应式状态，只按后三者做键会在换数据后（行数恰好相同）命中旧缓存。
+  - ⚠️ **数据变更作废必须惰性判断**，不能写成 `watch(() => getDisplayData(), …)`：
+    `watch` **创建时即求值**数据源，而 `useTableVirtual` 在 `table.vue` 中的调用点
+    **早于** `displayData` 的声明（它要到 `useTableDataPipeline` 返回后才解构出来）→
+    直接撞 TDZ（`ReferenceError: Cannot access 'displayData' before initialization`）。
+    改为在取用偏移表时惰性比对数据引用（`syncMeasuredData`）。
+  - ⚠️ **实测到 0 不能当成「这行没高度」**：行元素刚挂载 / `display: none` / 内容为空时
+    `getBoundingClientRect()` 会给 0，当作真实高度会让偏移表**塌陷**（出现负偏移、后续行重叠）。
+  - **0.5px 容差**：亚像素抖动（浏览器缩放 / 小数高度）会不断触发「测量 → 重算 → 重排」，
+    表现为滚动时持续抖动；实测值稳定后必须停止上报。
+  - ⚠️ **只在虚拟滚动模式下生效**（`autoRowHeight` 计算属性同时判「显式开启」与「虚拟滚动已开」）：
+    非虚拟模式走浏览器原生流式布局，行本来就自适应。
+  - **`measureRow` 传的是「高度」而不是「元素」**：测量时机（DOM 是否已接入文档、是否已布局）
+    只有持有行元素的表体判断得准，故测量落在 `table-body.vue`，`table.vue` 只做转发。
+  - ⚠️⚠️ **测量不能放在行元素的 `ref` 回调里**（本轮真机核验抓出的真实缺陷）：
+    Vue 挂载 DOM 是**自底向上**插入的 —— 行元素 `ref` 触发时，它的祖先很可能**还没接入文档**
+    （整棵树要等根节点插入才连通），此时 `getBoundingClientRect()` **恒为 0**。
+    0 会被 `measureRow` 当成「还没布局」丢弃，而此后若没有别的重渲染就**再也不会补测** →
+    变高行**静默失效**：容器总高停在 `行数 × rowHeight`，而行本身已按内容变高 → 行行重叠。
+    真机实测：`ref` 回调里 **24 次测量全部返回 0**；修复前该核验 **6 红 / 18 绿**。
+    **修法**：把测量移到 `onMounted` / `onUpdated` —— 两者都在「本次 DOM 更新完成且已接入文档」
+    之后才跑，`getBoundingClientRect()` 必然拿到真实布局，且天然按帧合并（不会每行一次强制重排）。
+    ⚠️ 单测**结构上抓不到**这条：`getBoundingClientRect` 被桩成非零时，`ref` 回调路径是「绿」的。
+  - `scrollToRow` 改走 `getRowOffset()`（自适应取前缀和，非自适应退化为 `index × rowHeight`），
+    变高行下用乘法会跳到错误位置。
+  - 新增 `tests/table-row-height.test.ts`（34 条，三层）：纯函数层（前缀和哨兵 / 等差 / 混合 /
+    长度不变式 / 0 与负数回落 / 单调不减；二分的边界 / 越界 / 负值 / 变高 / 零高行）+ composable 层
+    （非自适应逐像素不变 / 总高 / 每行 top / 未开启时 `measureRow` 无操作 / 非虚拟下恒 `false` /
+    实测后后续行下移 / 幂等 / 非法输入 / 二分区间 / `overscan` 外扩 / `getRowOffset` /
+    换数据作废 / `rowHeight` 变化 / 滚动锚定）+ 组件层（对照组固定 `height`、自适应 `min-height`、
+    实测进入偏移表、**不换数据时内容变高也会重新实测**、非虚拟模式不生效、`scrollToRow` 用前缀和）。
+  - 证伪七轮（每项独立回退、独立跑，逐条记录）：① 自适应 `startIndex` 二分 → 除法 →
+    **2 红 / 31 绿**；② 自适应行 `top` → `i × rowHeight` → **2 红 / 31 绿**；
+    ③ 行 `min-height` → `height` → **1 红 / 32 绿**；④ `buildRowOffsets` 的 `> 0` 守卫 →
+    **1 红 / 32 绿**（实测输出 `[0, 0, -5, 35]`，负偏移暴露塌陷）；⑤ `measureRow` 的滚动锚定 →
+    **1 红 / 32 绿**（`scrollTop` 停在 400 未补正到 500）；⑥ 数据变更作废失效 →
+    **1 红 / 32 绿**（总高 960 而非 800）；⑦ 偏移表缓存键去掉数据引用 → **1 红 / 32 绿**（同为 960）。
+    另加两轮针对**测量时机**：⑧ 去掉 `onUpdated` → **1 红 / 33 绿**（不换数据的内容变高不再重测）；
+    ⑨ 去掉 `onMounted` → **3 红 / 31 绿**（总高停在 160、`scrollToRow` 停在 120）。
+  - 新增真机核验 `scripts/browser-verify-row-height.mjs`（`pnpm verify:browser:row-height`）：
+    静态服务 + import map 直引 `dist`，同页挂**两张表、同一份数据**（固定行高作几何基准 / 变高行），
+    行高由**列插槽**渲染的声明高度 `div` 产生（内容高是探针自己写下的已知量），核验 **24 项**并
+    **先量三个「已知正确样本」自证测量链路**。⚠️ 两条探针自身的坑（都踩过并已内建断言）：
+    ① 页面上有**两层** `.yd-table__virtual-container`（外层含 sticky 表头、内层含行），
+    取错会让每行 top 都多算一个**表头高度**（实测恒定 `+31px`，极易误读成布局错乱）；
+    ② 生产构建里 DOM 上没有 `__vueParentComponent`，取组件实例必须走探针自己的 `ref`。
+  - ⚠️ **行高必须在真实浏览器里测量**：jsdom 无布局引擎、`getBoundingClientRect()` 恒为 0，
+    该能力的正确性单测**结构上无法覆盖**（组件层用例靠 `getBoundingClientRect` 桩驱动）——
+    本轮的测量时机缺陷正是单测全绿、真机全红。
+  - ⚠️ 两个夹具层面的坑（都踩过）：`table.vue` 是 **default export**，写 `import { YdTable }`
+    会拿到 `undefined`，而 VTU 报的是 `TypeError: Invalid value used as weak map key`（指不到病根）；
+    `scrollContainer` 的赋值触发**异步 watcher** → 容器尺寸要 `await nextTick()` 才读得到，
+    否则 `clientHeight` 恒为 0、`visibleCount` 静默回落到 400 的兜底值（断言照样「通过」，但是假绿）。
+
+### 性能 + 修复（YdTable · 行索引兜底 / `auto` 误告警 · 2026-10-12）
+
+> 承接 2026-10-10 的「性能（vxe-table 对标）」：当时收敛了**选择**侧的
+> `getData().indexOf(row)`，但 `resolveRowKey` 的下标兜底被漏掉了；顺带修掉
+> 列宽 `auto` 引入的一条**误导性告警**。
+
+- **性能 · `resolveRowKey` 的下标兜底不再逐行线性扫描。**
+  该函数被 `table.vue` 的 `getRowKey` **逐行**调用，而默认 `rowKey`（`__key`）通常并不存在于
+  业务数据里 → 每行都会走下标兜底；原先每次都 `source.indexOf(row)`，一屏渲染即
+  「行数 × 全集」→ 全表 `O(n²)`（1 万行 ≈ 1 亿次比较）。
+  现改为**惰性索引**（`WeakMap<source, { map, length }>`）：以 `source` 的**数组引用**为键
+  （写入侧一律整体替换新数组；`shallowRef` 同引用赋值本就不触发更新），另存 `length` 作纵深防御
+  —— 万一有 `triggerRef` 配合原地 `push` / `splice`，长度不一致会强制重建，不会给出陈旧下标
+  （陈旧下标会让新行退化成 `__row_unknown`，与其它定位失败的行撞 key → 勾选 / 高亮串行）。
+  至此 `src/` 里已**无任何** `indexOf` 线性扫描（`grep -rn "indexOf" src/` 只剩注释）。
+  ⚠️ 判别器刻意**不数 `indexOf` 调用次数**：把实现改成「每次调用都重建索引」同样是 `O(n²)`，
+  却一次 `indexOf` 都不调 → 会假绿。改数**元素读取次数**：实测 200 行 = 20100 次（≈ n²/2），
+  修后 < 800（≈ n）。
+- **修复 · `width: "auto"` 不再打印「无法解析为像素值」告警。**
+  `auto` 是**受支持**的列宽（实测自适应），像素值要等渲染后测量；测量就绪前按默认列宽回落是
+  **预期行为**。但 `parseColumnWidthToPx` 原先会走告警分支，等于把一个正常用法报成配置错误 ——
+  只在该列**同时固定**时才触发（此时 `computeFixedOffsets` 才会被求值），场景窄但提示完全误导。
+  现由 `isAutoColumnWidth` 豁免；该判据**下沉到 `table-column-width.ts` 作单一实现**
+  （`table-column-auto-width.ts` 再导出，公共引用路径不变），避免「解析器认的 `auto`」与
+  「分配器认的 `auto`」两份实现漂移。告警文案同步去掉 `auto`。
+- **文档 · 固定列偏移与 `auto` 的关系写明。** `useTableFixed` 收到的是 `leafColumns`
+  （= `getLeafColumns(effectiveColumns)`，`auto` 已解析为**实测像素值**），故 `auto` 固定列的
+  偏移**自动拿到实测宽**，不会回落 `100px`；仅「测量未就绪的首帧」短暂回落。
+  真机新增 `#autofixed` 表（`auto` 列同时固定）钉死这条不变式：`w2.left` 期望 `容器宽 − 200`，
+  而若误用原始声明会回落成 `80 + 100 = 180`（相差 320px，判别力充足）。
+
+### 新增（YdTable · 列宽 `auto` 自适应 · 2026-10-12）
+
+- **`Column.width: "auto"`（列宽内容自适应）** —— 对齐 vxe-table 4.22.3 的「实测 + 均值分配」：
+  列宽由**内容固有宽**决定，剩余空间**均分**给各 `auto` 列（于是整行**撑满容器**）。无新增 prop。
+  - **算法**（`src/composables/table-column-auto-width.ts`，纯函数）：① 各列取「表头 + 已渲染单元格」
+    的**内容固有宽最大值**；② 若所有 `auto` 列固有宽之和 < 可用宽（= 容器宽 − 定宽列 − 行首特殊列），
+    余量**均分**；③ 内容更宽时保持固有宽（横向滚动）；④ `minWidth` / `maxWidth`（可解析为像素时）
+    为下界 / 上界，且**某列触顶后余量继续分给未触顶的列**（水位填充循环）—— 只分一轮会让整行
+    短于容器、右端留白。
+  - **只在虚拟模式实测**：普通（真实 `<table>`）模式由 `table-layout: auto` **原生**承担
+    「按内容排 + 撑满容器」，组件**不写像素宽**（保持既有语义、零干预）。
+    ⚠️ 虚拟模式的行是 flex 容器，**没有**浏览器那套算法 —— 每个单元格会按**自己那一行**的内容定宽。
+    真机证伪实测（关掉本能力）：同一列各行宽度 = `[144,114,84,134]`（各自 = 本行内容 + padding）、
+    表头 `47.7`、整行总宽 `175.4`（容器 700）—— 即**列与列跨行错位 + 不撑满容器**，本能力正是修它。
+  - **测量技术：克隆真实单元格**（`use-table-auto-width.ts`）—— 深克隆单元格 → 抹掉行内样式 →
+    置 `width: max-content` → 量 `getBoundingClientRect().width` → 取各列最大。
+    ⚠️ **不用 `Range.getBoundingClientRect()`**：它对纯文本很准（真机自证：被 `overflow: hidden`
+    裁到 86px 的单元格，Range 仍给出 252px 的内容宽，与未裁剪的对照单元格**逐像素一致**），
+    但单元格里一旦是 `width: 100%` 的块级子元素，Range 量到的就是**单元格自身宽**
+    → 自适应退化成「原样不变」且**不报错**。
+    ⚠️ **不用 `scrollWidth`**：内容比列窄时 `scrollWidth === clientWidth`（真机：内容宽 14px 的
+    单元格 `scrollWidth` 给 144），拿不到固有宽。
+  - **测量时机刻意保守**：只在「容器宽 / 可用宽 / 各 `auto` 列的 `minWidth`·`maxWidth` / 数据引用」
+    变化时重测，**滚动时绝不重测** —— 虚拟模式只渲染可视行，跟着滚动重测会让列宽随可视内容抖动。
+    代价是「首屏没渲染到的超长内容不参与实测」，已在 `docs/components/table.md` 声明。
+  - 被**拖拽调过宽**的 `auto` 列退出 `auto`（用户显式意图优先），此后按普通定宽列参与分配。
+  - 实测宽度经 `effectiveColumns` 落到 `col.width`，于是**表头 / 表体 / 骨架屏 / 汇总行 / 表尾 /
+    固定列偏移 / 横向虚拟滚动切片**全部同源生效（不再各自按「默认列宽 100px」回落）。
+  - `data-col-key` 属性：`th` / `td` / 虚拟表头 `[role=columnheader]` / 虚拟单元格 `[role=cell]`
+    都挂上列 key，作为测量的**锚点**（无此属性时测量会静默跳过）。
+  - 新增测试 `tests/table-column-auto-width.test.ts`（**30 条**，三层：纯函数 16 / composable 9 / 端到端 5）。
+  - 新增真机核验 `scripts/browser-verify-auto-width.mjs`（`pnpm verify:browser:auto-width`）：
+    静态服务 + import map 直引 `dist`，同页挂**三张表、同一份数据**（全定宽作几何基准 / `auto` 列 /
+    非虚拟模式），`auto` 列内容由**列插槽**渲染的**声明宽度** `div` 产生（内容固有宽是探针自己
+    写下的已知量），核验 **14 项**，含 3 项自证与 1 项回归守卫。
+  - **证伪十轮**（逐项独立回退、独立跑）：
+
+    | #   | 改动                                           | 结果             |
+    | --- | ---------------------------------------------- | ---------------- |
+    | 1   | 关掉剩余均分                                   | 10 红 / 20 绿    |
+    | 2   | `maxWidth` 触顶后不再分配（水位填充只跑一轮）  | 1 红 / 29 绿     |
+    | 3   | 去掉防御性 `auto` 过滤（普通列也会被实测改写） | 1 红 / 29 绿     |
+    | 4   | 去掉「首帧没有单元格就不记账」守卫             | 1 红 / 29 绿     |
+    | 5   | 重测指纹去掉数据引用                           | 1 红 / 29 绿     |
+    | 6   | 去掉卸载时的测量容器清理                       | 1 红 / 29 绿     |
+    | 7   | 关掉 `auto` 实测解析（回落到列自身 `width`）   | 4 红 / 26 绿     |
+    | 8   | 非虚拟模式也解析 `auto`                        | 1 红 / 29 绿     |
+    | 9   | **真机**：关掉 `auto` 实测解析                 | **5 红 / 9 绿**  |
+    | 10  | **真机**：关掉均分                             | **2 红 / 12 绿** |
+
+  - ⚠️ 证伪 7 首轮只红 2 条（预测 4 条）→ 反查发现**两条测试自身有缺陷**并已修：
+    ① `toContain("width: 40px")` 会被 `max-width: 40px` **假命中**（断言必须按 `;` 切分后比对
+    属性名全等）；② 「跨行同宽」只断言「各行相同」，关掉能力后各行同样是 `auto`（照样绿）→
+    补「确实是像素值」的断言。修完重跑证伪 7 → **4 红 / 26 绿**，与预测一致。
+  - ⚠️ 夹具坑（已修）：用例在 `unmount()` 之前断言失败时组件不卸载 → 测量容器泄漏在 `body` 里 →
+    **下一条**用例的 `document.querySelector` 查到它，出现「级联红」。改为 `afterEach` 兜底卸载。
+  - ⚠️ 重命名（内部工具，不从 barrel 导出）：`parseColumnMaxWidthToPx` → `parseOptionalColumnWidthToPx`
+    —— `auto` 列宽的分配需要同时解析 `minWidth` 与 `maxWidth`，原名只提「Max」会误导。
+
+### 修复（测试 · `table-css-invariants` 守卫锚点脆弱 · 2026-10-12）
+
+- **B2 留下的文本守卫 `虚拟模式的行必须同时有 width: '100%' 与 minWidth: 'max-content'` 由绿转红**，
+  而它要守的修复（`virtualRowStyle` 里的 `minWidth: "max-content"`）**一直完好** —— 问题在守卫自身：
+  它用 `source.indexOf("position: 'absolute'")` 当锚点取 900 字符窗口，有**两个**脆弱点：
+  - ⚠️ **依赖字符串引号风格**：格式化把 `'` 规范成 `"` 就失配；
+  - ⚠️ **取的是「首次出现」**：同一个字面量在别处也有（模板里**展开行**的 `:style`），
+    虚拟行的内联样式被抽成 `virtualRowStyle` 之后，锚点就**静默漂到展开行**上，
+    窗口里自然找不到 `minWidth`。**红的是守卫，不是代码。**
+  - **修法**：锚「**具名函数体**」—— 按花括号配对取出 `function virtualRowStyle(...) { … }`，
+    再做**引号无关**匹配（`/minWidth:\s*["']max-content["']/`）。与引号风格、与函数在文件中的
+    位置都无关。同时补齐 `position` / `display` / `width` 的自证，避免「函数体取空 → 空转全绿」。
+  - 证伪：把 `minWidth: "max-content",` 注释掉 → **1 红 / 9 绿**（守卫仍承重）。
+  - 教训：**文本守卫的锚点必须锚在「语义结构」上，不能锚在「字面量 + 首次出现位置」上**；
+    否则格式化或一次无害的代码抽取就能让它静默失效（或反过来误报）。
+
+### 修复（YdTable · 子组件 props 运行期响应式 · 2026-10-11）
+
+- **一批「表级 prop」运行期变更不生效（静默缺陷）** —— `table.vue` 曾把
+  `useTableSubComponentProps` 的选项写成**取值快照**（`hover: props.hover`），
+  而 `headerProps` / `bodyProps` 是 `computed` —— 快照对 computed 不构成依赖，
+  于是**运行期改这些 prop 子组件不重算**：`columns` / `stripe` / `hover` / `rowHeight` /
+  `showOverflowTooltip` / `rowClassName` / `cellClassName` / `rowStyle` / `headerClassName` /
+  `headerStyle` / `headerHeight` / `cellHeight` / `seqColumn` / `checkboxColumn` / `radioColumn` /
+  `checkboxConfig` / `footerData` / `spanMethod` / `mergeCells` / `editConfig` / `editRules` /
+  `treeConfig` / `customConfig` / `keyboardConfig` / `rowDrag` / `size` / `stickyHeader` / `expandable`
+  全部受影响（`data` / 筛选 / 排序 / 选择等走 getter 的项不受影响）。
+  - **修法**：把上述选项在 `table.vue` 一律写成 **getter 属性**（`get hover() { return props.hover; }`），
+    computed 读取 `options.x` 时才惰性求值 → 追踪到 `props`（或 `resolvedXxx` computed）。
+    `useTableSubComponentProps` 的接口与既有测试**均无需改动**。
+  - 新增 `tests/table-props-reactivity.test.ts`（7 条，含 `data` 正对照）：改 prop → 断言子组件重算；
+    证伪：把 getter 还原成快照 → **6 条红、正对照绿**。
+- **同类缺陷：另 4 处 composable 选项也是取值快照** —— 同样改为 getter（读取时才求值）：
+  - `useTableExpand.expandable`（在 `isAllExpanded` computed 里读）、
+  - `useTableCellEditing.rowKey` / `editConfig`（在编辑回调里读）、
+  - `useTableRowHandlers.editConfig` / `rowDrag`（在事件回调里读）、
+  - `useTableExport.filename`：该 composable **在 setup 里解构** `const { filename } = options`，
+    单纯传 getter 无效 → 改为**不解构 `filename`**、在导出方法调用时读 `options.filename`。
+  - 新增 `tests/use-table-export.test.ts` 用例（filename 运行期变更 → 导出用最新值）；
+    证伪：还原解构 → 该用例红。
 
 ### 变更（YdTable · vxe-table 对标 · 2026-10-10）
 
@@ -73,6 +530,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **拖拽调宽的起点**同样改用该解析（列 `resizable`）：`%` 列拖动时以默认列宽 `100px` 为起点，
   而不是被误当作 50px。
 
+### 修复（YdTable · 固定列在骨架屏 / 汇总行 / 表尾未钉住 + 两条真机才暴露的 CSS 覆盖缺陷 · 2026-10-12）
+
+> 承接上一条优化：把「固定列」这条链上**剩下三处没接线的单元格**补齐，并修掉两条
+> **只有真机才暴露**的 CSS 覆盖缺陷（jsdom 没有布局引擎 → 单测全绿也看不出来）。
+
+- **骨架屏 / 汇总行 / 表尾的固定列此前完全没有 `position: sticky`。**
+  `getFixedStyle(col)` 只产出 `left` / `right` 偏移，`sticky` 全靠 `.yd-table__{th,td}--fixed-*` 这个类；
+  而这三处的单元格用的是自己的类（`skeleton-cell` / `summary-cell` / `footer-cell`），
+  **没有任何一处声明 `sticky`** → 偏移写进去也无效，横向滚动时它们跟着表体一起滑走
+  （表头 / 表体正常）。现补 `position: sticky` + 层级，并各自带上**不透明底色**
+  （sticky 元素必须有底色，否则横向滚动时下层内容会透上来；汇总行的底色原本在**行**上，
+  固定单元格必须自带同色）。**不复用 `td--fixed-*`**：那个类的 `background: var(--yd-color-bg)`
+  会把汇总行 / 表尾的 muted 冲成白的。
+- **⚠️ 修复：后置的 `position: relative` 规则把固定列的 `sticky` 静默覆盖。**
+  `.yd-table__th--resizable`（拖拽手柄）、`.yd-table__th`（筛选下拉定位）、
+  `.yd-table__virtual-header .yd-table__th`（虚拟表头）、`.yd-table__td--modified`（修改标记）
+  这四条都要为「绝对定位的装饰层」建立定位上下文，与 `.yd-table__*-fixed-*` **特异性相同或更高**、
+  声明更靠后 → `sticky` 被覆盖成 `relative`，`left` 退化成「相对自身平移」，
+  表头 / 表体固定列**整体错位**（真机实测 `th` 的计算值就是 `relative`）。
+  四条统一加 `:not(.yd-table__*-fixed-left):not(.yd-table__*-fixed-right)` 排除固定列
+  （装饰层锚定 `sticky` 元素同样成立，无副作用）。**默认路径即中招**（`stickyHeader` 默认 `false`）。
+- **⚠️ 修复：真实 `<table>` 内汇总行 / 表尾行的盒类型写错，把整张表撑爆。**
+  `.yd-table__summary-row` / `.yd-table__footer-row` 的 `display: flex` 是为**虚拟模式**
+  （同一个 class 挂在 `<div>` 上）准备的；普通模式下它们分别挂在 `<tfoot>` 与 `<tr>` 上。
+  - `table .yd-table__summary-row { display: table-row }` 用在 `<tfoot>` 上是错的
+    （`<tfoot>` 的正确盒类型是 `table-row-group`）→ `<tfoot>` 变成「行」、其子 `<tr>` 被包进匿名单元格；
+  - `<tr class="yd-table__footer-row">` 直接吃到了 `display: flex`，且**没有**对应的 `table` 作用域覆盖。
+    两者都会让浏览器包出「只有 1 个单元格」的匿名行 → 第 0 列被迫吞掉全部余量。
+    **真机实测**：600px 的表被撑到 1100px、col0 由 100px 变 600px、`scrollWidth` 600 → 1100；
+    汇总行 / 表尾与表体**按列全部错位**，且**固定列的 `left` 偏移一并失效**
+    （固定列不再钉住、随滚动一起走）。现按 `table` 作用域纠正为 `table-row-group` / `table-row`；
+    虚拟模式不在 `<table>` 内 → 两个模式互不干扰。
+- **测试**：
+  - 新增 `tests/table-css-invariants.test.ts`（6 例）—— 静态解析 `table.css` 的**文本守卫**：
+    ① 每条作用于单元格的 `position: relative` 规则必须排除固定列、或有更高特异性的 `sticky` 兜底；
+    ② 骨架屏 / 汇总行 / 表尾的固定列类必须声明 `sticky`；
+    ③ `table` 作用域内汇总行 / 表尾行的盒类型必须是 `table-row-group` / `table-row`（虚拟模式仍是 `flex`）。
+    ⚠️ 它只能拦「被改回去」，**替代不了真机验证**（jsdom 没有布局引擎）。
+  - 新增 `scripts/browser-verify-table-fixed.mjs`（`pnpm verify:browser:table-fixed`）——
+    挂**真实 `YdTable`**（普通模式 + 骨架屏各一份），CDP 读回几何，13 项断言：
+    五类固定单元格的 `position` 必须都是 `sticky`、横向滚动 150px 后**都不动**、
+    第 2 列相对第 1 列的偏移必须等于列宽、非固定列必须精确位移 −150、
+    汇总行 / 表尾与表体**按列对齐**、表宽必须等于列宽合计。含 2 个**已知正确样本**自证测量链路。
+    **证伪记录**：把两条修复还原成缺陷形态 → 13 项中 6 项变红（含 `th0/th1 = relative`、
+    表宽 1100、col0 = 600、固定列漂移、汇总/表尾错位），自证对照组保持绿。
+
+### 优化（YdTable · 宽度样式单一实现 + 死代码清理 + `maxWidth` / `tableLayout` · 2026-10-12）
+
+> 承接下一条修复：把「列宽」这条链上**残留的重复实现**一并收敛，并补齐 issue ② 的配置能力。
+
+- **宽度样式收敛为单一实现** `columnWidthStyle(col)`（`table-column-width.ts`）：
+  表头 `th`、表体 `td`、骨架屏、汇总行、表尾、虚拟表头**全部**改用它。
+  此前存在两条并行实现且语义不一致：
+  - `minWidth`：表体用 `col.minWidth`、**其余全部忽略**（改用 `col.width`）——
+    同一个 `{ width: 100, minWidth: 200 }` 的列，表头 `min-width: 100px`、表体 `min-width: 200px`；
+  - **普通模式的汇总行单元格完全没有宽度样式**（虚拟模式有）——「同一功能两处实现、其中一处漏写」。
+  - ⚠️ **行为变更**：`minWidth` 现在在表头 / 骨架屏 / 汇总行 / 表尾**也生效**（此前被忽略）。
+- **删除死代码 `useTableFixed.getVirtualHeaderStyle`**：它被返回，却**没有任何产品消费者**
+  （表头自己实现了 `virtualHeaderWidthStyle`），只有 3 个测试在直接调用它 —— 测试在测死代码。
+  相关测试改走等价入口 `getVirtualCellStyle`，保留分支覆盖。该 composable 未从包根导出，**对消费者无影响**。
+- **新增 `Column.maxWidth`**（与 `minWidth` 对称）：
+  - 渲染时写入 `max-width`，与 `width` / `minWidth` 同源；
+  - **拖拽调宽会被钳制**在可解析为像素的 `maxWidth` 以内（`%` / `auto` 表达不出像素上限 → 不钳制，交给 CSS）。
+- **新增表级令牌 `--yd-table-layout`**（默认 `auto`）：在任意祖先元素上覆盖为 `fixed`，
+  即可让列宽严格按 `Column.width` 分配（`table-layout: var(--yd-table-layout, auto)`）。
+  走**令牌**而非新增 prop —— 纯样式开关，符合本库既有约定。
+- **拖拽热路径**：`mousemove` 每帧不再无条件写入覆盖表 ——
+  取整后与上一帧同宽时跳过写入，避免鼠标静止时的整链空转重算。
+- **文档**：`docs/components/table.md` 新增「宽度约束（`minWidth` / `maxWidth`）」与
+  「表格布局（`--yd-table-layout`）」两节；`Column` 参数表补 `maxWidth`。
+
+### 修复（YdTable · 列宽拖拽未接入渲染 + 表头/表体偏移双实现 · 2026-10-11）
+
+- **拖拽调宽（`resizable`）此前完全没进入渲染链路**：拖拽结果只写进
+  `useTableColumnResize` 的内部状态、且**仅被固定列偏移的累加读取**，
+  而 `th` / `td` 的宽度一律读 `Column.width`。后果：
+  ① 普通列拖拽**零视觉反馈**（只有 `mouseup` 时发出 `column-resize`）；
+  ② 拖**固定列**时，被拖列自身宽度不变、但**其后固定列的表体偏移**按新宽度累加
+  → 表头与表体错位（实测 100px → 220px 时错位 120px）。
+  现由 `table.vue` 的 `effectiveColumns` 把拖拽覆盖落到列定义上，
+  **所有**宽度消费者（表头 th / 表体 td / 骨架屏 / 汇总行 / 表尾 / 固定列偏移）
+  自动生效 —— 单一入口，不再有「改了没反应」的分支。
+- **表头自带一套固定列偏移解析**（`parseFloat(width.replace("px",""))`）：
+  0.4.5 的固定列宽度修复只迁移了 `use-table-fixed.ts`、**漏了表头**。
+  同一个 `"50%"` 固定列在表头按 **50px**、表体按 **100px** 累加 → 表头表体错位 50px，
+  且只有表体打印了回落告警。现两处共用 `computeFixedOffsets`（唯一实现），
+  并统一传**叶子列 + 有效列**，从结构上保证表头与表体偏移一致。
+- **虚拟模式汇总行的宽度拼接非法**：`col.width + 'px'` 对字符串宽度会产出
+  `"50%px"` / `"120pxpx"`，整条声明被浏览器丢弃（宽度失效）。改用统一的 `columnWidthStyle()`。
+- **拖拽覆盖的失效规则**（避免引入新的陈旧状态）：覆盖记录「起点声明宽度 → 拖拽后宽度」，
+  外部把 `Column.width` 改成与起点不同的值即视为外部接管、覆盖失效；
+  外部回写 `column-resize` 给出的宽度则渲染值不变（无跳变）。
+- **测试**：`tests/table-body-deep.test.ts` 的 resize 用例此前是**假绿**
+  （`expect(wrapper.emitted("column-resize") || true).toBeTruthy()` —— `|| true` 恒真），
+  这正是本缺陷长期漏网的原因；已改为真拖一次并断言事件载荷。
+  新增 `tests/table-column-width-consistency.test.ts`（13 例）：拖拽后 th/td 同步且一致、
+  px / `%` / 拖拽后三种情形下**表头与表体固定列偏移相等**、多级表头一致、
+  未声明宽度不设置宽度、虚拟汇总行宽度合法。
+- **语义变更（需注意）**：拖拽现在是**非受控**的 —— 不接 `column-resize` 也会生效。
+  需要持久化请回写 `Column.width`；不希望可拖拽则不要声明 `resizable`。
+
 ### 修复（YdTable · 树形 `defaultExpandAll` 生效时机 · 2026-10-10）
 
 - **`TreeConfig.defaultExpandAll` 在异步数据下静默失效**：`initExpandState()` 只在 `onMounted`
@@ -89,6 +647,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     需要重新全展开请显式调 `expandAll()`。
 - **文档修正**：`TreeConfig.expandIconSize` 文档写 `12`、实现为 `14`；`expandIcon` 文档写 `-`、
   实现默认 `'expand-right'`。已按实现改正，并补「`defaultExpandAll` 的生效时机」小节。
+
+### 修复（YdTable · 日期筛选语义 · 2026-10-10）
+
+- **日期筛选由「字符串包含」改为「区间 + 日期语义比较」**。
+  旧实现是 `strValue.includes(String(filter.value))`，两个方向都错：
+  - **假阴性**：`2026-1-1` 的单元格匹配不到筛选值 `2026-01-01`（字面格式不同即失配）；
+  - **假阳性**：筛选值 `"1"` 会命中所有含 `1` 的日期。
+    实际只在「单元格与筛选值字面完全一致」这一种情况下可用。
+- **`FilterState` 新增 `dateRange?: { start?: string; end?: string }`**，日期筛选改为**区间**：
+  只填一端即只约束该端，两端同一天即「精确到该天」。下拉由单值输入改为 `起 ~ 止` 两个
+  `input[type=date]`（复用数值筛选的 `.filter-range` 布局），并补 `aria-label`（新增
+  `table.filterDateStart` / `table.filterDateEnd` 两个 key，中英同步）。
+- **匹配语义**（新内部模块 `src/composables/table-date-value.ts`，不从 barrel 导出）：
+  - 单元格值支持 `Date` / 毫秒时间戳 / 十位秒级时间戳串 / `YYYY-M-D`（`-` `.` `/` 分隔，
+    可带 `HH:mm[:ss]`）/ 八位 `YYYYMMDD` / 任何 `Date.parse` 认得的串；
+  - 边界**不含**时间部分 → 按**本地日历日**比较，**含边界日**；
+    边界**含**时间部分 → 按**毫秒**比较；
+  - 单元格值不是日期 → **不**命中；
+  - 边界无法解析 → 忽略该边界并 DEV 告警一次（同一值只提示一次）；
+    **两端都无法解析 ≡ 未设置筛选**（不误滤非日期行）。
+- ⚠️ **行为变更**：`type: "date"` 的匹配**只读 `dateRange`，不再读 `value`**。
+  远程模式下 `filter-change` 载荷中日期列由 `value` 变为 `dateRange`，请相应调整取值路径
+  （`filters.<key>.dateRange`）。这是本批第二个**行为变更**。
+- ⚠️ 三处容易连带出错的接线已一并修正（每一处都足以让「改了没反应」）：
+  1. `filteredData` 的 `activeFilters` 闸门原先按 `value` 判定日期筛选是否激活 ——
+     不改则「闸门说激活、匹配器不读 `value`」错位，空转一轮逐行扫描却过滤不掉任何行；
+  2. **筛选结果缓存键**原先对日期列拼的是 `f.value`（恒 `undefined`）——
+     不改则**只改区间会命中旧缓存**，返回上一次的结果（已补用例钉死）；
+  3. `useTableFilter.isColumnFiltered` 原先按 `value` 判定 ——
+     不改则区间筛选不计入「已启用 N 个筛选条件」徽标、`getActiveFilterCount()` 少算。
+- ⚠️ **时区**：`YYYY-M-D` 形态一律用 `new Date(y, m - 1, d, …)` 按**本地时区**构造，
+  不用 `new Date("2026-01-01")`（后者是 **UTC** 零点，在 UTC-5 这类负时区会落到前一天）。
+  另：`Date` 构造函数会把越界值**静默进位**（`2026-02-30` → 3 月 2 日），
+  故解析后回读分量核对，不存在的日期一律判为不可解析。
+- **新增测试**：`tests/table-date-value.test.ts`（35 条，含「本地时区而非 UTC」「不存在的日期」
+  「短数字不得被 `Date.parse` 宽松当成日期」等）、`tests/table-date-filter-integration.test.ts`
+  （9 条，挂真实 `YdTable` 走完 下拉 → 表头 → 表 → handler 四段事件链，防「监听不存在的事件」静默 no-op）。
+  证伪记录：新用例在旧实现下 **9 红 / 58 绿**（管线层），红值与我预测一致。
+
+### 性能（YdTable · 日期筛选边界只解析一次 · 2026-10-10）
+
+- **解析与匹配拆成两步 API**，把「不许在逐行扫描里重复解析边界」从注释约定升级为**类型约束**：
+  - `resolveDateRange(range)` —— **每个筛选列调用一次**，产出 `ResolvedDateRange`
+    （`constrained` / `startTime` / `endTime` / `startHasTime` / `endHasTime` / 两端的本地日键）；
+  - `matchDateFilter(cellValue, resolved)` —— **逐行调用**，只接受**已解析**对象，
+    单元格值只解析一次，日键惰性求值（`??=`）。
+- **原因**：把边界解析写在逐行匹配里，1 万行 × 2 边界 = 2 万次正则 + 2 万次 `Date` 构造 +
+  2 万次边界日键字符串拼接。`useTableDataPipeline` 现在在 fast-path **之后**、逐行扫描**之前**
+  按列预解析（缓存命中时一次都不解析）。
+- **证伪**：`tests/table-date-filter-resolve-once.test.ts` 用模块级调用计数钉死调用次数 ——
+  把解析挪回逐行路径后，500 行 → **501** 次（预测 1+500）、两列 × 200 行 → **402** 次（预测 2+400）；
+  还原后 4/4 复绿。非日期筛选 / 空 `dateRange` → **0** 次。
+
+### 性能（YdTable · 筛选热路径惰性求值 · 2026-10-10）
+
+- **`matchesFilter` 不再在谓词开头无条件做「字符串化 + 数值转换」**，改为**只在对应分支内**求值。
+  该谓词**逐行**调用，而 `stringifyCellValue` 只有 `text` 分支用、`Number()` 只有 `number` 分支用 ——
+  只启用 `number` / `date` 筛选时，原先每行都白做一次 `String()`（单元格是对象则 `JSON.stringify`），
+  1 万行即 1 万次无用序列化。
+- **可失败的断言**：`tests/table-data-pipeline-hotpath.test.ts`（模块 mock 计数）——
+  日期筛选 500 行 / 数值筛选 500 行 / 日期+数值 300 行 → **0 次**；
+  文本+数值 100 行 → **100 次**（只有文本列那次需要字符串化）；文本筛选 50 行 → 50 次（**正对照**，
+  证明计数真的有效）。**证伪记录**：改动前跑该文件 **4 红 / 4 绿**，红值与预测一致
+  （500 / 500 / 600 / 200）；正对照与「远程短路」「filterMethod 短路」三条本来就绿。
+- **顺带修掉一条假绿用例**：`tests/use-table-data-pipeline.test.ts` 的
+  `"repeated reads return the cached result reference"` 连读两次，命中的其实是 Vue `computed`
+  自身的备忘，**对闭包缓存无区分力**。已补真判别器「筛选状态换成**等价新对象**触发重算后仍返回
+  同一数组引用」（语义前提：`table.vue` 的 `watch(filteredData, () => treeCtx.initExpandState())`
+  按 `Object.is` 比较，重算返回新数组会让树的展开状态反复重置）。
+  证伪：注入 `false &&` 让 fast-path 永不命中 → 新用例 **1 红 / 40 绿**，而旧的假绿用例**仍绿**。
+
+### 修复（YdTable · 筛选下拉区间布局 · 2026-10-10）
+
+- **`.yd-table__filter-range` 此前只有 `--mini/--small/--large` 覆盖、没有基础规则**，
+  真机 `getComputedStyle` 实测 `display: block`、`.filter-input` 无宽度约束 →
+  区间两栏**上下换行**（日期 `top` 差 25px、数值筛选同样中招），`~` 分隔符孤立在第一行末。
+  已补基础样式：`display: flex` + `gap` + **`min-width: 0`**
+  （flex 子项默认 `min-width: auto` 等于内容固有宽度，`input` 的 `size=20` ≈ 177px 会顶住不让收缩）。
+- 真机复测（Edge headless + CDP 读 `getBoundingClientRect`，探针
+  `scripts/_probe-filter-range-layout.mjs`，可用 `PROBE_TABLE_CSS` 复现修复前）：
+
+  |                    | 修复前                | 修复后      |
+  | ------------------ | --------------------- | ----------- |
+  | 区间容器 `display` | `block`               | `flex`      |
+  | 日期两栏 `top`     | 78.8 / 104（换行）    | 76.3 / 76.3 |
+  | 数值两栏 `top`     | 93 / 118（换行）      | 90.5 / 90.5 |
+  | 区间输入宽         | 日期 112.3 / 数值 177 | 均 125.5    |
+  | 区间下拉宽         | 220px                 | 294px       |
+
+- ⚠️ 这是**既有缺陷**（数值筛选一直如此），修法同时改变数值筛选的布局。属**使用效果变更**。
+- ⚠️ 顺带补的 `.filter-input / .filter-select { width: 100%; min-width: 0 }` 还会让**文本筛选**
+  的两个控件由「参差宽」（`select` 49px、`input` 177px）变为**等宽铺满**（均 194px，下拉宽不变 220px）。
+  真机实测无溢出；这是**使用效果变更**，一并记录。
 
 ### 新增
 

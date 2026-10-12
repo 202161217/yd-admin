@@ -627,15 +627,9 @@ describe("use-table-tree.ts", () => {
     mod = await import("../src/composables/use-table-tree");
   });
 
-  test("getIndent with custom indent", () => {
-    const v = mod.useTableTree(ref([]), ref({ rowKey: "key", indent: 30 }));
-    expect(v.getIndent(0)).toBe(0);
-    expect(v.getIndent(2)).toBe(60);
-  });
-
   test("toggleExpand + expandAll + collapseAll", () => {
     const data = ref([{ key: "a", children: [{ key: "a1" }, { key: "a2" }] }, { key: "b" }]);
-    const v = mod.useTableTree(data, ref({ rowKey: "key", rowField: "key" }));
+    const v = mod.useTableTree(data, ref({ rowKey: "key", rowField: "key" }), () => {});
     v.expandAll();
     expect(v.expandedKeys.value.size).toBeGreaterThan(0);
     v.collapseAll();
@@ -651,6 +645,7 @@ describe("use-table-tree.ts", () => {
     const v = mod.useTableTree(
       data,
       ref({ rowKey: "key", rowField: "key", defaultExpandAll: true }),
+      () => {},
     );
     v.initExpandState();
     expect(v.expandedKeys.value.has("a")).toBe(true);

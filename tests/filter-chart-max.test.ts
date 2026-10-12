@@ -76,15 +76,37 @@ describe("TableFilterDropdown", () => {
     expect(checkboxes[1].element.checked).toBe(true);
   });
 
-  test("date range filter", async () => {
+  test("date range filter emits start / end separately", async () => {
     wrapper = mount(TableFilterDropdown, {
       props: { column: dateColumn },
     });
     await nextTick();
-    expect(wrapper.find("input[type='date']").exists()).toBe(true);
-    await wrapper.find("input[type='date']").setValue("2025-01-01");
-    expect(wrapper.emitted("update-value")).toBeTruthy();
-    expect(wrapper.emitted("update-value")![0]).toEqual(["2025-01-01"]);
+    const inputs = wrapper.findAll("input[type='date']");
+    expect(inputs.length).toBe(2);
+
+    await inputs[0]!.setValue("2025-01-01");
+    expect(wrapper.emitted("update-date-start")![0]).toEqual(["2025-01-01"]);
+
+    await inputs[1]!.setValue("2025-03-31");
+    expect(wrapper.emitted("update-date-end")![0]).toEqual(["2025-03-31"]);
+
+    // 日期筛选不再走 `update-value`（旧行为是单值字符串包含，已移除）
+    expect(wrapper.emitted("update-value")).toBeFalsy();
+  });
+
+  test("date range inputs are labelled and reflect dateRange state", async () => {
+    wrapper = mount(TableFilterDropdown, {
+      props: {
+        column: dateColumn,
+        filterState: { key: "date", type: "date", dateRange: { start: "2025-01-01" } },
+      },
+    });
+    await nextTick();
+    const inputs = wrapper.findAll("input[type='date']");
+    expect(inputs[0]!.element.value).toBe("2025-01-01");
+    expect(inputs[1]!.element.value).toBe("");
+    expect(inputs[0]!.attributes("aria-label")).toBeTruthy();
+    expect(inputs[1]!.attributes("aria-label")).toBeTruthy();
   });
 
   test("text input filter", async () => {

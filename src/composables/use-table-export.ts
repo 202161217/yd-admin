@@ -55,10 +55,13 @@ export interface UseTableExportReturn {
 }
 
 export function useTableExport(options: UseTableExportOptions): UseTableExportReturn {
-  const { columns, data, filename } = options;
+  // ⚠️ `filename` **不在此解构** —— 解构会把「运行期可变」的取值固化成一个 setup 快照，
+  //    之后父组件改 `exportFilename` 也只会用到旧名。改在**调用时**读 `options.filename`
+  //    （`table.vue` 侧以 getter 传入 → 读到最新值）。
+  const { columns, data } = options;
 
   function exportToCSV(customFilename?: string) {
-    const name = customFilename || filename;
+    const name = customFilename || options.filename;
     const cols = columns();
     const rows = data();
     const headers = cols.map((c) => c.title);
@@ -76,7 +79,7 @@ export function useTableExport(options: UseTableExportOptions): UseTableExportRe
   }
 
   function exportToExcel(customFilename?: string) {
-    const name = customFilename || filename;
+    const name = customFilename || options.filename;
     const cols = columns();
     const rows = data();
 
@@ -109,7 +112,7 @@ export function useTableExport(options: UseTableExportOptions): UseTableExportRe
   }
 
   function exportToJSON(customFilename?: string) {
-    const name = customFilename || filename;
+    const name = customFilename || options.filename;
     const cols = columns();
     const rows = data();
     const exportData = rows.map((row) => {

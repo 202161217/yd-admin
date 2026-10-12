@@ -1,6 +1,6 @@
 # vxe-table 4.22.3 ↔ YdTable 功能点逐项对比与优化清单
 
-> 对比基准：vxe-table `4.22.3`（`C:/development/tmp/vxe-study/vxe-table`）vs YdTable（当前工作树）。
+> 对比基准：vxe-table `4.22.3`（`C:/development/tmp/vxe-study/vxe-table`）vs YdTable（当前工作树）。  
 > 配套：`vxe-table-4.22.3-study.md`（架构）、`vxe-table-4.22.3-study-supplement.md`（四维复核）。
 >
 > **判定图例**：✅ 已对齐（无需动） · ⚠️ 需优化（有具体问题） · ➕ 建议新增 · ⏸ 待评估 · ❌ 不采纳
@@ -11,54 +11,54 @@
 
 ### A. 数据与算法层
 
-| #   | 功能点                     | vxe 4.22.3                                                         | YdTable                                                                                                 | 判定 | 说明                                          |
-| --- | -------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---- | --------------------------------------------- |
-| A1  | 单列排序                   | `handleSortEvent`（`table.ts:1516`）                               | `use-table-sort.ts:handleSort`                                                                          | ✅   | —                                             |
-| A2  | 多列排序                   | `sortConfig.multiple` + Shift                                      | Shift 触发                                                                                              | ⚠️   | 多列开关**不可配置**（硬编码 Shift）          |
-| A3  | 排序顺序可配               | `sortConfig.orders` 默认 `['asc','desc',null]`                     | 硬编码 asc→desc→none（`use-table-sort.ts:150-165`）                                                     | ➕   | 无法只要「升/降」两态                         |
-| A4  | 多列排序时序               | `sortConfig.chronological`（按 `sortTime` 排）                     | 无                                                                                                      | ➕   | vxe `table.ts:2427-2429`                      |
-| A5  | 自定义排序                 | 列级 `sortMethod` + 全局 `sortMethod`                              | 仅列级                                                                                                  | ⚠️   | 全局 `sortMethod` 缺失                        |
-| A6  | **排序算法**               | 先构建 `orderColumns`（`table.ts:2408-2426`）再 `orderBy` 一次完成 | **在比较器内查列树**（`use-table-sort.ts:117` 调用 `getSortMethodForKey`，定义在 `:47`）                | ⚠️⚠️ | **O(n log n) × O(列数) 树遍历**               |
-| A7  | 文本筛选                   | `filterMethod` / 内置                                              | `use-table-data-pipeline.ts:203-218`                                                                    | ✅   | 支持 contains/equals/startsWith/endsWith      |
-| A8  | 数值筛选                   | 内置                                                               | `:189-202`（min/max/精确）                                                                              | ✅   | —                                             |
-| A9  | 多选筛选                   | 内置                                                               | `:142-173` **倒排索引**                                                                                 | ✅   | YdTable 此处算法更优                          |
-| A10 | 日期筛选                   | 内置                                                               | `:219-223` **仅字符串包含**                                                                             | ⚠️   | 无范围/比较                                   |
-| A11 | 自定义筛选                 | 列级 `filterMethod` + 全局 `filterMethod`（`table.ts:2441-2450`）  | 无                                                                                                      | ➕   | 业务自定义匹配无法表达                        |
-| A12 | 筛选重置/恢复              | `filterResetMethod` / `filterRecoverMethod`                        | 无                                                                                                      | ➕   | —                                             |
-| A13 | 树深度筛选                 | `filterConfig.isDeep` + `searchTree`                               | 无                                                                                                      | ➕   | 树模式下筛选不深入子节点                      |
-| A14 | 唯一值枚举                 | `toFilters` 预计算                                                 | `use-table-filter.ts:84-102`                                                                            | ⚠️   | **遍历每行 `Object.keys(row)`（含非筛选列）** |
-| A15 | 本地分页                   | ✅                                                                 | `use-table-data-pipeline.ts:285-291`                                                                    | ✅   | —                                             |
-| A16 | 服务端分页/排序/筛选       | `proxyConfig`（独立包）                                            | `use-table-proxy.ts`                                                                                    | ✅   | YdTable 内置                                  |
-| A17 | 树（children 嵌套）        | ✅                                                                 | `use-table-tree.ts`                                                                                     | ✅   | —                                             |
-| A18 | 树 `transform`（扁平转树） | ✅ `toArrayTree`                                                   | 无                                                                                                      | ➕   | 父字段形式的扁平数据无法直接展示              |
-| A19 | 树懒加载 `lazy`            | ✅ `treeConfig.lazy` + `loadMethod`                                | 无                                                                                                      | ➕   | 大树的按需加载                                |
-| A20 | 树连线 `showLine`          | ✅                                                                 | 无                                                                                                      | ➕   | 视觉增强                                      |
-| A21 | 展开状态受控/保留          | `expandRowKeys` + `reserve`                                        | 仅 `defaultExpandAll`                                                                                   | ➕   | 无法外部控制展开集                            |
-| A22 | **树扁平化算法**           | 保留原行引用 + `treeExpandedMaps`                                  | **每次全量重建 + 每节点 spread**（`use-table-tree.ts:33-77`，`:61` `...node`）                          | ⚠️⚠️ | 展开一次 = O(全树) + 全量新对象               |
-| A23 | 单选/多选                  | ✅                                                                 | `use-table-selection.ts`                                                                                | ✅   | —                                             |
-| A24 | 全选/半选                  | ✅                                                                 | `:77-92` 单次 O(n)                                                                                      | ✅   | 实现良好                                      |
-| A25 | 禁用/拦截                  | `checkboxConfig.disabled/beforeCheck`                              | ✅（`CheckboxConfig`）                                                                                  | ✅   | 0.4.x 已修「声明了不生效」                    |
-| A26 | 跨页保留选择               | `checkboxConfig.reserve`                                           | 无                                                                                                      | ➕   | 翻页后选中项是否保留不可控                    |
-| A27 | **行索引查询**             | `fullAllDataRowIdData` 映射                                        | **`getData().indexOf(row)`**（`use-table-selection.ts:97/168/199/207`、`use-table-cell-editing.ts:76`） | ⚠️⚠️ | **`isRowDisabled` 每行调用 → 全表 O(n²)**     |
-| A28 | 合并单元格                 | `spanMethod`                                                       | `spanMethod`                                                                                            | ✅   | —                                             |
-| A29 | 配置式合并                 | `mergeCells` 数组                                                  | 无                                                                                                      | ➕   | —                                             |
-| A30 | 表尾合并                   | `mergeFooterItems`                                                 | 无                                                                                                      | ⏸    | 低频                                          |
+| #   | 功能点                     | vxe 4.22.3                                                         | YdTable                                                                                    | 判定 | 说明                                                                                                   |
+| --- | -------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------ |
+| A1  | 单列排序                   | `handleSortEvent`（`table.ts:1516`）                               | `use-table-sort.ts:handleSort`                                                             | ✅   | —                                                                                                      |
+| A2  | 多列排序                   | `sortConfig.multiple` + Shift                                      | `sortConfig.multiple` + `Column.multipleSortable` + Shift                                  | ✅   | 三态取或（0.4.5）                                                                                      |
+| A3  | 排序顺序可配               | `sortConfig.orders` 默认 `['asc','desc',null]`                     | `sortConfig.orders`（`use-table-sort.ts:resolveSortOrders`）                               | ✅   | 可只留「升/降」两态（0.4.5）                                                                           |
+| A4  | 多列排序时序               | `sortConfig.chronological`（按 `sortTime` 排）                     | `sortConfig.chronological`（0.4.5）                                                        | ✅   | 默认按**点击先后**；`false` 按**列左右顺序**；运行时切换立即重排（`use-table-sort.ts:applySortOrder`） |
+| A5  | 自定义排序                 | 列级 `sortMethod` + 全局 `sortMethod`                              | 列级 `Column.sortMethod` + **表级 `sortMethod`**（0.4.5）                                  | ✅   | 解析顺序：列级 → 表级 → 内置比较                                                                       |
+| A6  | **排序算法**               | 先构建 `orderColumns`（`table.ts:2408-2426`）再 `orderBy` 一次完成 | ✅ 预解析成 `Map`，比较器只查表（`use-table-sort.ts:165-192`）                             | ✅   | O1 已修                                                                                                |
+| A7  | 文本筛选                   | `filterMethod` / 内置                                              | `use-table-data-pipeline.ts:203-218`                                                       | ✅   | 支持 contains/equals/startsWith/endsWith                                                               |
+| A8  | 数值筛选                   | 内置                                                               | `:189-202`（min/max/精确）                                                                 | ✅   | —                                                                                                      |
+| A9  | 多选筛选                   | 内置                                                               | `:142-173` **倒排索引**                                                                    | ✅   | YdTable 此处算法更优                                                                                   |
+| A10 | 日期筛选                   | 内置                                                               | 区间 + 日期语义比较（`dateRange`，0.4.5）                                                  | ✅   | 边界解析失败即忽略（不再字符串包含）                                                                   |
+| A11 | 自定义筛选                 | 列级 `filterMethod` + 全局 `filterMethod`（`table.ts:2441-2450`）  | 列级 `Column.filterMethod` + **表级 `filterMethod`**（0.4.5）                              | ✅   | 解析顺序：列级 → 表级 → 内置匹配                                                                       |
+| A12 | 筛选重置/恢复              | `filterResetMethod` / `filterRecoverMethod`                        | `Column.filterDefault` + `resetFilter` / `recoverFilter`（0.4.5 新增）                     | ✅   | 原生 API 实现：vxe 的钩子绑定其「筛选选项列表」模型，本仓是「每列一份 FilterState」，无该模型          |
+| A13 | 树深度筛选                 | `filterConfig.isDeep` + `searchTree`                               | `treeConfig.filterDeep` + `use-table-data-pipeline.ts` 内置 DFS（0.4.5 新增）              | ✅   | 对齐 `searchTree` 语义：命中节点整支保留、命中后代保留祖先路径；嵌套/扁平两形态各自实现                |
+| A14 | 唯一值枚举                 | `toFilters` 预计算                                                 | ✅ 收敛到 `filterableKeys`（`use-table-filter.ts:142`）                                    | ✅   | O5 已修                                                                                                |
+| A15 | 本地分页                   | ✅                                                                 | `use-table-data-pipeline.ts:285-291`                                                       | ✅   | —                                                                                                      |
+| A16 | 服务端分页/排序/筛选       | `proxyConfig`（独立包）                                            | `use-table-proxy.ts`                                                                       | ✅   | YdTable 内置                                                                                           |
+| A17 | 树（children 嵌套）        | ✅                                                                 | `use-table-tree.ts`                                                                        | ✅   | —                                                                                                      |
+| A18 | 树 `transform`（扁平转树） | ✅ `toArrayTree`                                                   | `treeConfig.transform` + `parentField`（0.4.5 新增）                                       | ✅   | 父字段形式的扁平数据可直接展示                                                                         |
+| A19 | 树懒加载 `lazy`            | ✅ `treeConfig.lazy` + `loadMethod`                                | `treeConfig.lazy` + `loadMethod`（0.4.5 新增）                                             | ✅   | 叶子判定 `childrenField === undefined`；并发去重、失败只警告一次                                       |
+| A20 | 树连线 `showLine`          | ✅                                                                 | `treeConfig.showLine` + 绝对定位覆盖层（0.4.5 新增）                                       | ✅   | 不实现 `showRootLine`：根节点无父可连，等价于 vxe 的 `showRootLine: false`；几何由真机核验             |
+| A21 | 展开状态受控/保留          | `expandRowKeys` + `reserve`                                        | `treeConfig.expandRowKeys` + `tree-expand-change`（0.4.5 新增）                            | ✅   | `reserve` 不做：本仓展开态本就跨数据变更保留                                                           |
+| A22 | **树扁平化算法**           | 保留原行引用 + `treeExpandedMaps`                                  | **每次全量重建 + 每节点 spread**（`use-table-tree.ts:33-77`，`:61` `...node`）             | ⚠️⚠️ | 展开一次 = O(全树) + 全量新对象                                                                        |
+| A23 | 单选/多选                  | ✅                                                                 | `use-table-selection.ts`                                                                   | ✅   | —                                                                                                      |
+| A24 | 全选/半选                  | ✅                                                                 | `:77-92` 单次 O(n)                                                                         | ✅   | 实现良好                                                                                               |
+| A25 | 禁用/拦截                  | `checkboxConfig.disabled/beforeCheck`                              | ✅（`CheckboxConfig`）                                                                     | ✅   | 0.4.x 已修「声明了不生效」                                                                             |
+| A26 | 跨页保留选择               | `checkboxConfig.reserve`                                           | `checkboxConfig.reserve`（0.4.5）                                                          | ✅   | `table.vue:1769` 有真实读取点；默认 `false` = 翻页即清空                                               |
+| A27 | **行索引查询**             | `fullAllDataRowIdData` 映射                                        | ✅ 惰性索引 `WeakMap`（`use-table-selection.ts:58-79`、`use-table-cell-editing.ts:56-89`） | ✅   | O2 已修                                                                                                |
+| A28 | 合并单元格                 | `spanMethod`                                                       | `spanMethod`                                                                               | ✅   | —                                                                                                      |
+| A29 | 配置式合并                 | `mergeCells` 数组                                                  | `mergeCells`（0.4.5 新增，`spanMethod` 优先）                                              | ✅   | 声明式合并，自动隐藏被覆盖格                                                                           |
+| A30 | 表尾合并                   | `mergeFooterItems`                                                 | 无                                                                                         | ⏸    | 低频                                                                                                   |
 
 ### B. 渲染与性能层
 
-| #   | 功能点            | vxe 4.22.3                                          | YdTable                    | 判定 | 说明                                 |
-| --- | ----------------- | --------------------------------------------------- | -------------------------- | ---- | ------------------------------------ |
-| B1  | 纵向虚拟滚动      | ✅（渲染区/可见区分离）                             | `use-table-virtual.ts`     | ⚠️   | 固定行高、无阈值、容器尺寸非响应     |
-| B2  | 横向虚拟滚动      | `virtualXConfig`                                    | 无                         | ➕   | 宽表（>20 列）时明显                 |
-| B3  | 虚拟滚动阈值      | `gt`（`table.ts:4421`）                             | 无                         | ➕   | 短列表不必虚拟化                     |
-| B4  | 变高行            | `rowHeightStore` + `getRowMaxHeight`                | 无（固定 `rowHeight`）     | ➕   | 换行内容行不可用                     |
-| B5  | 单元格 pre-empty  | ✅（`body.ts:313-328`）                             | 无                         | ➕   | 合并单元格跨区错位的解法             |
-| B6  | 固定列            | ✅                                                  | `use-table-fixed.ts`       | ⚠️   | **`%`/`auto` 宽度偏移算错**（`:29`） |
-| B7  | 列宽自适应 `auto` | ✅ 实测 + 均值分配（`table.ts:2040-2139`）          | 无                         | ➕   | —                                    |
-| B8  | 渲染优化开关      | `computeIsBodyRenderOptimize`（`table.ts:505-523`） | 无                         | ➕   | 条件降级渲染                         |
-| B9  | 骨架屏            | 无                                                  | ✅ `skeleton`              | ✅   | **YdTable 领先**                     |
-| B10 | 空态自定义        | `emptyRender`                                       | 仅 `emptyText`             | ➕   | 无法放 VNode/插槽                    |
-| B11 | 加载态自定义      | `loadingConfig`                                     | 仅 `loading`/`loadingText` | ➕   | —                                    |
+| #   | 功能点            | vxe 4.22.3                                          | YdTable                                                 | 判定 | 说明                                                                 |
+| --- | ----------------- | --------------------------------------------------- | ------------------------------------------------------- | ---- | -------------------------------------------------------------------- |
+| B1  | 纵向虚拟滚动      | ✅（渲染区/可见区分离）                             | `use-table-virtual.ts`（`ResizeObserver` 镜像容器尺寸） | ✅   | 容器尺寸已响应；行高交给 `rowHeight` / `autoRowHeight`（见 B4）      |
+| B2  | 横向虚拟滚动      | `virtualXConfig`                                    | `virtualXConfig`（0.4.5）                               | ✅   | 占位列补足宽度，滚动条长度不变                                       |
+| B3  | 虚拟滚动阈值      | `gt`（`table.ts:4421`）                             | `virtualScrollThreshold`（默认 `100`，0.4.5）           | ✅   | 短列表不虚拟化（`table.vue:981`）                                    |
+| B4  | 变高行            | `rowHeightStore` + `getRowMaxHeight`                | `autoRowHeight`（0.4.5）                                | ✅   | 前缀和 + 二分定位 + 滚动锚定                                         |
+| B5  | 单元格 pre-empty  | ✅（`body.ts:313-328`）                             | 无                                                      | ➕   | 合并单元格跨区错位的解法                                             |
+| B6  | 固定列            | ✅                                                  | `use-table-fixed.ts`                                    | ✅   | O4 已修（唯一实现 + `auto` 实测值流回偏移）                          |
+| B7  | 列宽自适应 `auto` | ✅ 实测 + 均值分配（`table.ts:2040-2139`）          | `width: "auto"`（0.4.5）                                | ✅   | 虚拟模式实测 + 剩余均分；普通模式交给浏览器原生 `table-layout: auto` |
+| B8  | 渲染优化开关      | `computeIsBodyRenderOptimize`（`table.ts:505-523`） | 无                                                      | ➕   | 条件降级渲染                                                         |
+| B9  | 骨架屏            | 无                                                  | ✅ `skeleton`                                           | ✅   | **YdTable 领先**                                                     |
+| B10 | 空态自定义        | `emptyRender`                                       | `empty` 插槽（**早已实现**，0.4.5 补文档）              | ✅   | 矩阵原写「仅 `emptyText`」不准确                                     |
+| B11 | 加载态自定义      | `loadingConfig`                                     | `loading` 插槽 + `loadingText`（0.4.5 新增插槽）        | ✅   | 自定义加载内容                                                       |
 
 ### C. 交互与编辑层
 
@@ -81,20 +81,20 @@
 
 ### D. 工具与集成层
 
-| #   | 功能点                    | vxe 4.22.3                         | YdTable                         | 判定 | 说明                                 |
-| --- | ------------------------- | ---------------------------------- | ------------------------------- | ---- | ------------------------------------ |
-| D1  | 导出 CSV/Excel/JSON       | `exportConfig`                     | `use-table-export.ts`           | ✅   | **YdTable 的 CSV 注入防护更好**      |
-| D2  | 导入                      | `importConfig`                     | `use-table-import.ts`           | ✅   | —                                    |
-| D3  | 列自定义（显隐 + 持久化） | `customConfig`                     | `use-table-custom.ts`           | ✅   | —                                    |
-| D4  | 工具栏                    | 独立 `vxe-toolbar` 包              | `toolbarConfig`                 | ✅   | YdTable 内置                         |
-| D5  | 汇总 / 表尾               | `showFooter` + `footerMethod`      | `showSummary` + `summaryMethod` | ✅   | —                                    |
-| D6  | 打印                      | `printConfig`                      | 无                              | ❌   | `window.print()` 即可                |
-| D7  | 数据聚合 / 透视           | `aggregateConfig`                  | 无                              | ❌   | 独立业务域                           |
-| D8  | 国际化                    | 26 语言包                          | zh-CN / en-US                   | ⏸    | 按需扩，`locales` 守卫要求双语言同步 |
-| D9  | 无障碍                    | **0 个 `aria-*`/`role`**           | role + aria-sort + 键盘         | ✅   | **YdTable 明显领先**                 |
-| D10 | 声明式列 `<vxe-column>`   | ✅（provide/inject 注册）          | 仅 `columns` 数组               | ⏸    | 高成本（新组件 + 五关）              |
-| D11 | 全局配置下发              | 每个 prop 读 `getConfig().table.x` | ConfigProvider 无表格域         | ➕   | —                                    |
-| D12 | 实例方法 API              | `$table.*`（含私有）               | 46 扁平方法 + 分组视图          | ✅   | YdTable 分组视图更可发现             |
+| #   | 功能点                    | vxe 4.22.3                         | YdTable                                   | 判定 | 说明                                       |
+| --- | ------------------------- | ---------------------------------- | ----------------------------------------- | ---- | ------------------------------------------ |
+| D1  | 导出 CSV/Excel/JSON       | `exportConfig`                     | `use-table-export.ts`                     | ✅   | **YdTable 的 CSV 注入防护更好**            |
+| D2  | 导入                      | `importConfig`                     | `use-table-import.ts`                     | ✅   | —                                          |
+| D3  | 列自定义（显隐 + 持久化） | `customConfig`                     | `use-table-custom.ts`                     | ✅   | —                                          |
+| D4  | 工具栏                    | 独立 `vxe-toolbar` 包              | `toolbarConfig`                           | ✅   | YdTable 内置                               |
+| D5  | 汇总 / 表尾               | `showFooter` + `footerMethod`      | `showSummary` + `summaryMethod`           | ✅   | —                                          |
+| D6  | 打印                      | `printConfig`                      | 无                                        | ❌   | `window.print()` 即可                      |
+| D7  | 数据聚合 / 透视           | `aggregateConfig`                  | 无                                        | ❌   | 独立业务域                                 |
+| D8  | 国际化                    | 26 语言包                          | zh-CN / en-US                             | ⏸    | 按需扩，`locales` 守卫要求双语言同步       |
+| D9  | 无障碍                    | **0 个 `aria-*`/`role`**           | role + aria-sort + 键盘                   | ✅   | **YdTable 明显领先**                       |
+| D10 | 声明式列 `<vxe-column>`   | ✅（provide/inject 注册）          | 仅 `columns` 数组                         | ⏸    | 高成本（新组件 + 五关）                    |
+| D11 | 全局配置下发              | 每个 prop 读 `getConfig().table.x` | `YdConfigProvider` 的 `table` 域（0.4.5） | ✅   | 显式传 `false` 与没传靠 `vnode.props` 区分 |
+| D12 | 实例方法 API              | `$table.*`（含私有）               | 46 扁平方法 + 分组视图                    | ✅   | YdTable 分组视图更可发现                   |
 
 ---
 
@@ -103,6 +103,11 @@
 > 全部为本轮实测定位，附精确行号与改法。
 
 ### 🔴 O1 — 排序：比较器内查列树（`use-table-sort.ts:112-125`）
+
+> **✅ 2026-10-12 已修复**：排序前把每个排序列的 `sortMethod` **一次性**解析进
+> `customSortMethods: Map<string, SortMethod>`（`use-table-sort.ts:165-173`），
+> 比较器内只做 `Map.get`（`:181`）。原「在比较器内调 `getSortMethodForKey`」的写法已不存在。
+> 保留原文仅作存档。
 
 ```ts
 data.sort((a, b) => {
@@ -130,6 +135,21 @@ data.sort((a, b) => { ... const customSort = methodMap.get(state.key); ... });
 
 ### 🔴 O2 — 选择：逐行 `indexOf` 导致 O(n²)（`use-table-selection.ts:97/168/199/207`、`use-table-cell-editing.ts:76`）
 
+> **✅ 2026-10-12 已修复**：两处消费方各自建**惰性索引**，`indexOf` 线性扫描已从
+> `src/` 里彻底消失（全库 `grep -rn "indexOf" src/` 只剩注释）。
+>
+> - `use-table-selection.ts:58-79`：`rowIndexMap`（computed，`WeakMap<TableRow, number>`）
+>   - `indexOfRow(row)`；4 处消费（`:120/191/222/230`）全部走 O(1) 查表。
+> - `use-table-cell-editing.ts:56-89`：`rowIndexCache`（`WeakMap<source, {map, length}>`）
+>   - `indexOfRow(source, row)`。以**数组引用**为键（写入侧一律整体替换新数组），
+>     另存 `length` 作纵深防御 —— 万一有 `triggerRef` 配合原地 `push`/`splice`，
+>     长度不一致会强制重建，不会给出陈旧下标。
+>
+> 判别器（`tests/use-table-cell-editing.test.ts`）不用「`indexOf` 调用次数」而用
+> **元素读取次数**：改成「每次调用都重建索引」同样是 O(n²)，却一次 `indexOf` 都不调。
+> 实测 200 行 → 20100 次（≈ n²/2）→ 修后 < 800（≈ n）。
+> 保留原文仅作存档。
+
 ```ts
 function isRowDisabled(row) {
   const index = getData().indexOf(row); // ← :199 每行都线性扫一遍
@@ -147,7 +167,7 @@ function isRowDisabled(row) {
 
 ### 🟠 O3 — 树：展开一次全量重建（`use-table-tree.ts:33-77`）
 
-> **⛔ 2026-10-10 复盘：论证已被实测证伪，本项不采纳**（详见「四、明确不采纳」下的「O3 复盘」）。
+> **⛔ 2026-10-10 复盘：论证已被实测证伪，本项不采纳**（详见「四、明确不采纳」下的「O3 复盘」）。  
 > 保留原文仅作存档。
 
 ```ts
@@ -166,6 +186,30 @@ const flatData = computed(() => {
 
 ### 🟠 O4 — 固定列：`%` / `auto` 宽度偏移算错（`use-table-fixed.ts:29`）
 
+> **✅ 2026-10-12 已修复（并按 ① 落地，而非 ② 的「明确不支持」）**
+>
+> - 原 `parseFloat(width.replace("px","")) || 100` 的**近似解析已删除**：`parseColumnWidthToPx`
+>   只接受「有限非负数字」与「纯 px 字符串」，`%` / `rem` / `calc()` 一律回落
+>   `DEFAULT_COLUMN_WIDTH_PX` 并在开发期提示（**刻意不近似** —— `"50%"` 当 50px 会让其后
+>   所有固定列静默错位）。
+> - `computeFixedOffsets` 成为**唯一实现**，表头（`table-header.vue`）与表体
+>   （`use-table-fixed.ts`）共用；历史上两处各写一套，同一个 `"50%"` 列在表头按 50px、
+>   在表体按 100px 累加。
+> - **`auto` 走的是 ① 的真实测量路径**（B7）：`useTableFixed` 收到的是 `leafColumns`
+>   （= `getLeafColumns(effectiveColumns)`，`auto` 已解析为**实测像素值**）→
+>   偏移自动拿到实测宽，不会回落 100px。仅在「测量未就绪的首帧」短暂回落，随后
+>   `onUpdated` 重测并纠正。
+> - 配套修掉一个 B7 引入的**误导性告警**：`parseColumnWidthToPx("auto")` 原本会打印
+>   「无法解析为像素值」—— 把一个受支持的特性报成配置错误。现由
+>   `isAutoColumnWidth` 豁免（判据**下沉到 `table-column-width.ts` 单一实现**，
+>   `table-column-auto-width.ts` 再导出，避免「解析器认的 auto」与「分配器认的 auto」漂移）。
+>
+> 真机验证：`scripts/browser-verify-auto-width.mjs` 新增 `#autofixed` 表
+> （`auto` 列**同时固定**）—— 钉死「固定列偏移必须用有效列（含 auto 实测值）」
+> 这条不变式：`w2.left` 期望 `容器宽 − 200`（唯一 auto 列吃满剩余），
+> 而若误用原始声明会回落成 `80 + 100 = 180`，两者相差 320px。
+> 保留原文仅作存档。
+
 ```ts
 return parseFloat(width.replace("px", "")) || 100; // "50%" → 50（当成 50px）；"auto" → NaN → 100
 ```
@@ -177,6 +221,12 @@ return parseFloat(width.replace("px", "")) || 100; // "50%" → 50（当成 50px
 ---
 
 ### 🟡 O5 — 筛选：唯一值枚举遍历全部字段（`use-table-filter.ts:84-102`）
+
+> **✅ 2026-10-12 已修复**：`uniqueValuesCache`（`use-table-filter.ts:142`）的枚举范围
+> 收敛到 `filterableKeys`（`columns` 里 `filterable` 的列），宽表下不再逐行扫描全部字段。
+> **未声明任何可筛选列时**（例如直接单测本 composable）退化为 `Object.keys(row)`，
+> 以保持「`getUniqueValues` 对任意行字段都返回去重值」的既有语义。
+> 保留原文仅作存档。
 
 ```ts
 for (const row of options.dataSource.value) {
@@ -200,6 +250,22 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 
 **改法**：缓存移到 `computed` 外的 `ref`/`shallowRef`，用 `watch` 维护；或保留但加注释说明「缓存只做加速、不参与语义」。**属代码质量项，非功能缺陷。**
 
+> **✅ 2026-10-10 结案：不重构，已补注释 + 判别器测试。**
+>
+> 实测发现这个缓存**不是微优化，而是语义要求**：`table.vue` 有
+> `watch(filteredData, () => treeCtx.initExpandState())`，而 `watch` 默认按 `Object.is` 比较 ——
+> 若重算返回新数组，**树的展开状态会被反复重置**。
+>
+> 三个变量是 `useTableDataPipeline` 的**闭包变量**（每实例一份）→ 不存在跨实例 / 跨 SSR 请求泄漏；
+> `computed` 求值是**同步**的 → 不存在并发渲染交错写入；缓存只保证「相同输入 → 同一引用」，
+> **不参与语义判断**。⇒ 保留副作用实现，并在源码处补了完整说明（含「若要重构必须先确认
+> 引用稳定性与同步性两个前提」）。
+>
+> ⚠️ 同时发现既有用例 `"repeated reads return the cached result reference"` 是**假绿** ——
+> 连读两次命中 Vue `computed` 自身的备忘，对本缓存**无区分力**。已补真判别器：
+> 「筛选状态换成**等价新对象**触发重算后仍返回同一引用」。
+> **证伪记录**：注入 `false &&` 让 fast-path 永不命中 → 该用例 **1 红 / 40 绿**，而旧的假绿用例**仍绿**。
+
 ---
 
 ### 🟡 O7 — 日期筛选仅为字符串包含（`use-table-data-pipeline.ts:219-223`）
@@ -214,6 +280,18 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 
 空数据时回落到 `lastNonZeroHeight` / `height`，有测试断言回落 500。**可能是「加载中不塌陷」的有意设计** → **动之前先确认意图**（本仓明令：改默认值/语义前先 grep 测试依赖）。
 
+> **✅ 2026-10-10 结案：是「有意设计」，非缺陷 —— 不改。**
+>
+> 证据（测试名本身就是承诺）：
+>
+> - `tests/use-table-virtual.test.ts:71` **`"falls back to a configured height when data is empty"`**
+>   → 空数据 + `height: "500px"` 时 `totalHeight === 500`（`use-table-virtual.test.ts:91`）。
+> - `tests/list.test.ts:384` **`"preserves lastNonZeroHeight across data clear and repopulate"`**
+>   → 清空数据再回填，虚拟 spacer 高度**沿用上一次非零值**（`240px`）。
+>
+> 意图 = **数据清空 / 重新加载期间不塌陷滚动容器**（否则滚动条消失、滚动位置跳变）。
+> 属「测试即契约」，**改动会破坏既有已文档化行为** → 关闭本项。
+
 ---
 
 ### 🟡 O9 — 树形三个 prop 是完整死链（声明 → 传递 → 零读取）
@@ -226,14 +304,14 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 | `treeGetIndent`    | `table-body.vue` Props | 同上（源 `table.vue` 的 `treeCtx.getIndent`）     | **0**  |
 | `treeExpandedKeys` | `table-body.vue` Props | 同上（源 `table.vue` 的 `getTreeExpandedKeys()`） | **0**  |
 
-即：三个 prop 一路从 composable 接到子组件，**子组件从未读过**。最典型的是 `treeGetIndent`——
-它看起来是「按层级算缩进」的完整功能，实际上模板把同样的算式**内联**了
-（`table-body.vue:363`：`row._treeLevel * (treeConfig.indent || 20)`），
-所以 `useTableTree.getIndent` 是**只被这条死链"读过"**的死函数
+即：三个 prop 一路从 composable 接到子组件，**子组件从未读过**。最典型的是 `treeGetIndent`——  
+它看起来是「按层级算缩进」的完整功能，实际上模板把同样的算式**内联**了  
+（`table-body.vue:363`：`row._treeLevel * (treeConfig.indent || 20)`），  
+所以 `useTableTree.getIndent` 是**只被这条死链"读过"**&#x7684;死函数  
 （`config-consumers` 守卫只检查「有没有读取点」，抓不到这种「读到了但输入没有出口」的 C 类）。
 
-**⚠️ 不能直接删** —— 存在守卫级联，且属公共 API 变更（`YdTableBody` 经
-`components/index.ts → data-display → table/index.ts` 是**包根导出**，
+**⚠️ 不能直接删** —— 存在守卫级联，且属公共 API 变更（`YdTableBody` 经  
+`components/index.ts → data-display → table/index.ts` 是**包根导出**，  
 `UNREGISTERED_BY_DESIGN` 里只有两个 AI 基件，不含它）：
 
 ```
@@ -243,33 +321,49 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 删 treeGetIndent     → 同理牵连 useTableTree.getIndent
 ```
 
-另：`table-body.vue` 是**多根模板**（`<template v-if>` / `v-else`），
+另：`table-body.vue` 是**多根模板**（`<template v-if>` / `v-else`），  
 移除 prop 后若外部仍传同名 kebab 属性，Vue 会 DEV 告警并**丢弃**该属性（不会落到某个根元素上）。
 
-**建议**：单独一轮做，三处一起删（`table-body` Props + `use-table-sub-component-props` 的选项与
-`bodyProps` + `table.vue` 的三个 getter + `use-table-tree.ts` 的 `getIndent` / `expandedKeys`），
-并在 CHANGELOG 标注为「删除从未生效的 prop」。**本轮（行为修复轮）未动。**
+**✅ 已落地（0.4.5，2026-10-12）**：三处一起删 —— `table-body` Props（`treeData` /
+`treeGetIndent` / `treeExpandedKeys`）+ `use-table-sub-component-props` 的选项与 `bodyProps`
+
+- `table.vue` 的三个 getter + `use-table-tree.ts` 的 `getIndent`（`expandedKeys` **保留**，见下）。
+  CHANGELOG 标注为「删除从未生效的 prop」。
+
+**⚠️ 计划外的发现（已顺带修掉）**：`docs/components/table.md:745` 承诺「只想**读**当前展开集，
+用实例方法 `getTreeExpandedKeys()`」，但 `YdTable` 实例上**从来没有这个方法** —— 文档在撒谎。
+本轮把删掉的 `getTreeExpandedKeys` **getter 通道**改成真正的**实例方法**（扁平
+`getTreeExpandedKeys()` + 分组 `tree.getExpandedKeys`，同一函数引用），既让文档成真，
+又给 `useTableTree.expandedKeys` 找到了真实消费者（否则它只剩内部读取）。
+
+⚠️ 原判断「删 `treeExpandedKeys` 会触发 `config-consumers` 违规」**实测不成立**：
+该守卫按 `\b<字段名>\b` 计数，`expandedKeys` 在 `tree.vue` / `use-tree-data.ts` 等处大量出现
+（常见词盲区），且 `getIndent` 的声明/实现/返回三处自引用就够 `effective > 0`。
+`pnpm guard` 实测 14/14 全绿（改前改后一致）。**结论：守卫抓不到这一类，靠全库 grep + 人工清点。**
 
 ---
 
 ## 三、建议新增的功能点（按性价比排序）
 
-| 优先级 | 功能点                                       | 理由                                                   | 成本/风险                                 |
-| ------ | -------------------------------------------- | ------------------------------------------------------ | ----------------------------------------- |
-| **P0** | 虚拟滚动阈值 `virtualScrollThreshold`        | **本仓已有先例**（`select.vue:205-238`），形状照抄即可 | 低                                        |
-| **P0** | 容器尺寸响应（ResizeObserver）               | 修复 `visibleCount` 不更新                             | 低（需 `typeof ResizeObserver` 兜底）     |
-| **P0** | `ConfigProvider` 增 `table` 域               | 全局下发 `stripe`/`bordered`/`emptyText`/`rowHeight`   | 中（`config-consumers` 要求字段有读取点） |
-| **P1** | 列级 + 表级 `filterMethod`                   | 业务自定义匹配（A11）                                  | 中（需 `docs` 属性表 + 测试）             |
-| **P1** | `sortConfig`（`orders`/`multiple`/`remote`） | 排序行为可配（A2/A3）                                  | 中                                        |
-| **P1** | 选择 `reserve`（跨页保留）                   | 翻页选中语义（A26）                                    | 中                                        |
-| **P2** | 树 `expandRowKeys`（受控展开）               | 外部控制展开集（A21）                                  | 中                                        |
-| **P2** | `emptyRender` / `loadingConfig`              | 空态/加载态放 VNode（B10/B11）                         | 低                                        |
-| **P2** | 变高行                                       | 换行内容行（B4）                                       | 高（需测量 + 缓存）                       |
-| **P2** | 横向虚拟滚动                                 | 宽表（B2）                                             | 高                                        |
-| **P2** | 树 `transform` / `lazy`                      | 扁平数据、大树（A18/A19）                              | 中                                        |
-| **P3** | 配置式 `mergeCells`                          | 声明式合并（A29）                                      | 中                                        |
-| **P3** | 列宽 `auto` 自适应                           | 撑满容器（B7）                                         | 高（需实测算法）                          |
-| **P3** | 声明式列 `<YdTableColumn>`                   | 具名插槽列（D10）                                      | 高（新组件五关齐发）                      |
+| 优先级     | 功能点                                                                                          | 理由                                                   | 成本/风险                                 |
+| ---------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------- |
+| **P0**     | 虚拟滚动阈值 `virtualScrollThreshold`                                                           | **本仓已有先例**（`select.vue:205-238`），形状照抄即可 | 低                                        |
+| **P0**     | 容器尺寸响应（ResizeObserver）                                                                  | 修复 `visibleCount` 不更新                             | 低（需 `typeof ResizeObserver` 兜底）     |
+| **P0**     | `ConfigProvider` 增 `table` 域                                                                  | 全局下发 `stripe`/`bordered`/`emptyText`/`rowHeight`   | 中（`config-consumers` 要求字段有读取点） |
+| **P1**     | 列级 + 表级 `filterMethod`                                                                      | 业务自定义匹配（A11）                                  | 中（需 `docs` 属性表 + 测试）             |
+| **P1**     | `sortConfig`（`orders`/`multiple`/`remote`）                                                    | 排序行为可配（A2/A3）                                  | 中                                        |
+| **P1**     | 选择 `reserve`（跨页保留）                                                                      | 翻页选中语义（A26）                                    | 中                                        |
+| ~~**P2**~~ | ~~树 `expandRowKeys`（受控展开）~~ ✅ **已落地 0.4.5**                                          | 外部控制展开集（A21）                                  | 已完成                                    |
+| ~~**P2**~~ | ~~`emptyRender` / `loadingConfig`~~ ✅ **已落地 0.4.5**                                         | 空态/加载态放 VNode（B10/B11）                         | 已完成                                    |
+| ~~**P2**~~ | ~~变高行~~ ✅ **已落地 0.4.5**                                                                  | 换行内容行（B4）                                       | 已完成                                    |
+| ~~**P2**~~ | ~~横向虚拟滚动~~ ✅ **已落地 0.4.5**                                                            | 宽表（B2）                                             | 已完成                                    |
+| ~~**P2**~~ | ~~树 `transform`~~ ✅ **已落地 0.4.5** / ~~树 `lazy`~~ ✅ **已落地 0.4.5**                      | 扁平数据（A18 ✅）、大树（A19 ✅）                     | 已完成                                    |
+| ~~**P2**~~ | ~~树深度筛选（`treeConfig.filterDeep`）~~ ✅ **已落地 0.4.5**                                   | 整树查找命中行（A13）                                  | 已完成                                    |
+| ~~**P2**~~ | ~~树连接线（`treeConfig.showLine`）~~ ✅ **已落地 0.4.5**                                       | 层级关系可视化（A20）                                  | 已完成                                    |
+| ~~**P3**~~ | ~~配置式 `mergeCells`~~ ✅ **已落地 0.4.5**                                                     | 声明式合并（A29）                                      | 已完成                                    |
+| ~~**P3**~~ | ~~筛选重置/恢复（`Column.filterDefault` + `resetFilter`/`recoverFilter`）~~ ✅ **已落地 0.4.5** | 重置到声明的默认值（A12）                              | 已完成                                    |
+| ~~**P3**~~ | ~~列宽 `auto` 自适应~~ ✅ **已落地 0.4.5**                                                      | 撑满容器（B7）                                         | 已完成                                    |
+| **P3**     | 声明式列 `<YdTableColumn>`                                                                      | 具名插槽列（D10）                                      | 高（新组件五关齐发）                      |
 
 ---
 
@@ -296,15 +390,15 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 | `:key` 全变      | 行的 `:key` 是 `getRowKeyStr(row)` → `props.getRowKey(row)` → **由 rowKey/rowField 字段值派生**，与对象身份无关；虚拟模式下更是 `row.__virtualIndex`（窗口内绝对下标）                                       |
 | 子组件全部重渲染 | `table-body.vue` 的单元格是**内联 `<td>`**，每行唯一的子组件是 `<YdIcon>`（静态 `name`，不接收 `row`）→ 没有任何子组件因 `row` 身份变化而更新；而 `v-for` 数据源换了数组引用，`tbody` **本来就会整体重渲染** |
 
-即：稳定的行身份**换不来任何渲染收益**，剩下的只有「每个节点少一次对象展开」——
+即：稳定的行身份**换不来任何渲染收益**，剩下的只有「每个节点少一次对象展开」——  
 而遍历本身已是 `O(N)`，spread 只是常数因子。代价却是：
 
-- `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded` 是**已测试 + 已文档化**的对外契约
+- `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded` 是**已测试 + 已文档化**的对外契约  
   （`tests/use-table-tree.test.ts:51-55`、`tests/table-body-max.test.ts:201-202`、`docs/components/table.md`）；
-- 改成独立 `Map<rowKey, meta>` 要同步 `table-body.vue` 模板、删除 `table/TreeNode` 接口，
+- 改成独立 `Map<rowKey, meta>` 要同步 `table-body.vue` 模板、删除 `table/TreeNode` 接口，  
   并让 `config-consumers` 守卫新增违规。
 
-**结论**：收益 = 常数因子，风险 = 破坏已测试的公开契约。**不采纳**。
+**结论**：收益 = 常数因子，风险 = 破坏已测试的公开契约。**不采纳**。  
 若将来真要优化，应做 ②「展开/折叠只重算受影响的可见区间」，而不是 ①。
 
 ---
@@ -313,28 +407,64 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 
 ```
 第 0 步（零改动风险，先做）
-  └─ 确认 O8 totalHeight 空数据回落是「设计」还是「缺陷」（读 tests/table-virtual-height.test.ts + git blame）
+  └─ 确认 O8 totalHeight 空数据回落是「设计」还是「缺陷」  ✅ 结案：有意设计，不改（0.4.5）
 
 第 1 步（纯算法，行为不变，最安全）
-  ├─ O1 排序：比较器外解析 sortMethod Map
-  ├─ O5 筛选：唯一值只扫 filterable 列
-  └─ O2 选择：WeakMap 索引替代 indexOf
+  ├─ O1 排序：比较器外解析 sortMethod Map     ✅ 已落地（0.4.5）
+  ├─ O5 筛选：唯一值只扫 filterable 列        ✅ 已落地（0.4.5）
+  └─ O2 选择：WeakMap 索引替代 indexOf        ✅ 已落地（0.4.5）
+       └─ 覆盖两处消费方：selection 的 `rowIndexMap`（computed，4 处消费）
+          与 cell-editing 的 `rowIndexCache`（按数组引用失效 + length 纵深防御）
 
 第 2 步（P0 功能）
-  ├─ ResizeObserver 修 visibleCount
-  ├─ 虚拟滚动阈值（照 select.vue 形状）
-  └─ ConfigProvider table 域
+  ├─ ResizeObserver 修 visibleCount              ✅ 已落地（B1 复核为已完成）
+  ├─ 虚拟滚动阈值（照 select.vue 形状）           ✅ 已落地（B3：`virtualScrollThreshold` 默认 100）
+  └─ ConfigProvider table 域                    ✅ 已落地（D11 复核为已完成）
 
 第 3 步（P1）
-  └─ filterMethod / sortConfig / selection reserve
+  ├─ filterMethod / sortConfig                   ✅ 已落地（A2 / A3 / A5 / A10 / A11）
+  ├─ selection reserve                           ✅ 已落地（A26：`table.vue:1769` 有真实读取点）
+  └─ A4 多列排序时序 `sortConfig.chronological`   ✅ 已落地（0.4.5）
+       └─ 默认按点击先后（历史行为）；`false` 按列左右顺序；
+          点击序单独存 `clickSeq`（列序覆盖后可还原）+ `watch` 立即重排
 
 第 4 步（P2+，先补测试）
   ├─ O4 固定列宽度语义                    ✅ 已落地（0.4.5）
+  │    └─ `computeFixedOffsets` 唯一实现 + 拒绝近似解析（`"50%"` 不再当 50px）；
+  │       `auto` 走实测路径（`leafColumns` 同源 → 偏移拿到实测宽），
+  │       并豁免 `parseColumnWidthToPx` 的「无法解析」误告警
   ├─ 树 `defaultExpandAll` 异步失效        ✅ 已修复（0.4.5，本轮新发现）
   ├─ O3 树扁平化重写                      ⛔ 论证证伪，不采纳
-  ├─ O9 树三个死 prop                     ⏸ 待单独一轮（公共 API 变更 + 守卫级联）
-  └─ 变高行、横向虚拟滚动                 ⏸ 成本高，待用户确认
+  ├─ O7 日期筛选区间语义                   ✅ 已落地（0.4.5）
+  ├─ O6 computed 内闭包缓存               ✅ 结案：有意保留 + 补注释 + 补判别器（0.4.5）
+  ├─ O8 totalHeight 空数据回落             ✅ 结案：有意设计，不改（0.4.5）
+  ├─ 热路径惰性求值（strValue/numValue）   ✅ 已落地（0.4.5，自审新发现）
+  ├─ A21 树受控展开 `expandRowKeys`         ✅ 已落地（0.4.5）
+  ├─ A18 树扁平转树 `transform`             ✅ 已落地（0.4.5）
+  ├─ B11 加载态自定义 `loading` 插槽        ✅ 已落地（0.4.5）；B10 `empty` 插槽早已存在、本轮补文档
+  ├─ B2 横向虚拟滚动 `virtualXConfig`      ✅ 已落地（0.4.5）
+  │    └─ 顺带修掉：虚拟模式宽表 + 固定列「钉不住」（表头/表体行内容盒只有视口宽）
+  ├─ B4 变高行 `autoRowHeight`              ✅ 已落地（0.4.5）
+  │    └─ 前缀和 + 二分定位 + 滚动锚定；`rowHeight` 语义变为「最小行高」
+  ├─ O9 树三个死 prop                     ✅ 已落地（0.4.5）
+  │    └─ 删 `treeData` / `treeGetIndent` / `treeExpandedKeys`（零读取死链）+ `useTableTree.getIndent`；
+  │       顺带把文档承诺却不存在的实例方法 `getTreeExpandedKeys()` 补成真实 API
+  └─ B7 列宽 `auto` 自适应                 ✅ 已落地（0.4.5）
+       └─ 虚拟模式实测内容固有宽 + 剩余均分撑满容器；普通模式仍交给浏览器
 ```
+
+**剩余待办**（截至 2026-10-12）：
+
+> ⚠️ 本节曾多次被「陈旧行」误导（建议动手前**先在源码里 grep 一遍关键符号**）。以下已逐条复核并订正。
+
+- A 层：**A2 / A3 / A4 / A5 / A10 / A11 / A26 均已完成（0.4.5）** —— 实测 `sortConfig.multiple` /
+  `orders` / `chronological`、列级+表级 `filterMethod`、表级 `sortMethod`、日期区间语义、
+  `checkboxConfig.reserve`（`table.vue:1769` 有真实读取点）**都已在位**。**A 层已清空。**
+- B 层：**B1 / B3 已复核为已完成**（`ResizeObserver` 镜像容器尺寸；`virtualScrollThreshold` 默认 `100`）。
+  **仅剩：B5**（单元格 pre-empty）、**B8**（渲染优化开关）。
+- D 层：**D11 已复核为已完成**（`YdConfigProvider` 的 `table` 域）。**仅剩：D8**（国际化语言包）、
+  **D10**（声明式列 `<vxe-column>`，高成本）。
+- 已结案不再动：**O3**（论证证伪）、**O6** / **O8**（有意保留）、**O9**（0.4.5 已落地）。
 
 **统一纪律**（本仓既有硬规则）：
 
@@ -352,24 +482,39 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
 ```bash
 cd C:/development/workspace/web/yd-admin
 
-# O1 排序比较器内查列树
-grep -n "getSortMethodForKey\|data.sort" src/composables/use-table-sort.ts
+# O1 排序比较器内查列树 → ✅ 已修：比较器内只 `Map.get`，不再遍历列树
+grep -n "getSortMethodForKey\|customSortMethods\|data.sort" src/composables/use-table-sort.ts
+#   期望：`getSortMethodForKey` 只在预解析循环里（每个 key 一次）
 
-# O2 逐行 indexOf
-grep -n "indexOf(row)" src/composables/use-table-selection.ts src/composables/use-table-cell-editing.ts
+# O2 逐行 indexOf → ✅ 已修：`src/` 里已无任何 `indexOf` 调用（只剩注释里的历史说明）
+grep -rn "indexOf" src/
 
-# O3 树全量重建 + 复制行
+# O3 树全量重建 + 复制行（⛔ 论证已证伪，不采纳）
 grep -n "const flatData\|\.\.\.node" src/composables/use-table-tree.ts
 
-# O4 固定列宽度解析
-sed -n '26,30p' src/composables/use-table-fixed.ts
+# O4 固定列宽度解析 → ✅ 已修：唯一实现 + 拒绝近似 + `auto` 豁免误告警
+grep -n "isAutoColumnWidth\|PX_WIDTH_RE\|computeFixedOffsets" src/composables/table-column-width.ts
 
-# O5 唯一值遍历全部字段
-sed -n '84,102p' src/composables/use-table-filter.ts
+# O5 唯一值遍历全部字段 → ✅ 已修：收敛到 `filterableKeys`
+grep -n "filterableKeys\|uniqueValuesCache" src/composables/use-table-filter.ts
 
 # O6 computed 内副作用
 sed -n '76,100p' src/composables/use-table-data-pipeline.ts
 
+# 固定列偏移的**两条独立列源**（改一个必须同时改另一个；见 O4 详述）
+grep -n "getEffectiveColumns\|getAllColumns\|getLeafColumns: () => leafColumns" \
+  src/components/data-display/table/table.vue
+sed -n '192,198p;230,236p' src/composables/use-table-sub-component-props.ts
+
 # 本仓阈值虚拟滚动先例
 sed -n '205,240p;326,331p' src/components/base/select/select.vue
+```
+
+真机核验（**先 `vp pack`**，产物过期会核验到旧代码）：
+
+```bash
+pnpm run verify:browser:auto-width     # auto 列宽 + auto 固定列偏移（19 项）
+pnpm run verify:browser:table-fixed    # 固定列 / 汇总行 / 表尾对齐（13 项）
+pnpm run verify:browser:virtual-x      # 横向虚拟滚动（18 项）
+pnpm run verify:browser:row-height     # 变高行（25 项）
 ```

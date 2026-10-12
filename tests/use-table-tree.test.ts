@@ -1,9 +1,9 @@
 /**
  * useTableTree 测试 — 树形拍平(DFS)、展开/折叠、默认配置合并与缩进。
  */
-import { describe, test, expect } from "vite-plus/test";
+import { describe, test, expect, vi } from "vite-plus/test";
 import { ref } from "vue";
-import { useTableTree } from "../src/composables/use-table-tree";
+import { useTableTree, type TreeExpandEmit } from "../src/composables/use-table-tree";
 import type { TreeConfig } from "../src/components/data-display/table/types";
 
 type Row = Record<string, unknown> & { children?: Row[] };
@@ -18,10 +18,10 @@ const TREE: Row[] = [
   { id: 3, name: "leaf-3" },
 ];
 
-function setup(config?: TreeConfig) {
+function setup(config?: TreeConfig, emit: TreeExpandEmit = () => {}) {
   const data = ref<Row[]>(TREE);
   const treeConfig = ref<TreeConfig | undefined>(config);
-  const api = useTableTree(data as never, treeConfig);
+  const api = useTableTree(data as never, treeConfig, emit);
   return { api, data, treeConfig };
 }
 
@@ -95,11 +95,5 @@ describe("useTableTree — expand/collapse", () => {
     const { api } = setup();
     api.initExpandState();
     expect(api.expandedKeys.value.size).toBe(0);
-  });
-
-  test("getIndent scales by level and indent", () => {
-    const { api } = setup({ indent: 24 });
-    expect(api.getIndent(0)).toBe(0);
-    expect(api.getIndent(2)).toBe(48);
   });
 });

@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import type {
   SortState,
@@ -62,6 +62,13 @@ export function useTableSort(
    * 父组件之后换掉 `orders` / `multiple` 就看不到了。
    */
   getSortConfig?: () => SortConfig | undefined,
+  /**
+   * 表级 `sortMethod` 读取器 —— 列级 `Column.sortMethod` 的**兜底**。
+   *
+   * 解析顺序：列的 `sortMethod` → 本读取器 → 内置 `defaultCompare`。
+   * ⚠️ 必须是 getter：父组件运行时换函数要能立刻生效（裸值会固化成快照）。
+   */
+  getGlobalSortMethod?: () => SortMethod | undefined,
 ): UseTableSortReturn {
   const sortStates = ref<SortState[]>([]);
 
@@ -73,6 +80,103 @@ export function useTableSort(
     const orders = getSortConfig?.()?.orders;
     return orders && orders.length > 0 ? orders : DEFAULT_SORT_ORDERS;
   }
+
+  /**
+   * 多列排序的**优先级时序**是否按「点击先后」。
+   *
+   * `chronological !== false`（含未配置）→ 按点击先后 = **本仓历史行为**；
+   * `false` → 按列在表格中的左右顺序（对齐 vxe-table 的默认值）。
+   * ⚠️ 判据用 `!== false`（「默认开」惯例），不用真值判断。
+   */
+  function resolveChronological(): boolean {
+    return getSortConfig?.()?.chronological !== false;
+  }
+
+  /**
+   * 点击先后（key 序列）。
+   *
+   * ⚠️ 必须有它：`chronological: false` 会把 `sortStates` 排成「列顺序」，
+   * 此时**点击先后这个信息就从数组顺序里丢失了** —— 运行时把 `chronological` 翻回
+   * `true` 就没法还原。故点击先后单独存一份。
+   */
+  const clickSeq = ref<string[]>([]);
+
+  /** 排不进的 key 一律垫底（`Infinity - Infinity = NaN` 会让比较器失效，故用大整数） */
+  const UNRANKED = Number.MAX_SAFE_INTEGER;
+
+  /** 列在表格中的**左右顺序**（DFS 前序）→ key → 序号。取不到列树时返回空表。 */
+  function columnIndexMap(): Map<string, number> {
+    const map = new Map<string, number>();
+    if (!getColumns) return map;
+    let i = 0;
+    const walk = (cols: Column[]) => {
+      for (const col of cols) {
+        if (col.key !== undefined && col.key !== null && col.key !== "") {
+          map.set(String(col.key), i++);
+        }
+        if (col.children?.length) walk(col.children);
+      }
+    };
+    walk(getColumns());
+    return map;
+  }
+
+  /**
+   * 把状态排成**生效顺序**并重排 `priority`。
+   *
+   * - `chronological !== false`（默认）→ 按 `clickSeq`（点击先后，= 历史行为）；
+   * - `false` → 按列在表格中的左右顺序。
+   *
+   * ⚠️ 顺序与 `priority` **都没变时返回同一引用** —— `sortedData` 的 fast-path 靠
+   * `sortStates` 的引用相等短路，每次返回新数组会让它恒失效（O1 的既有约束）。
+   */
+  function applySortOrder(states: SortState[]): SortState[] {
+    if (states.length <= 1) {
+      return states.length === 1 && states[0]!.priority !== 1
+        ? [{ ...states[0]!, priority: 1 }]
+        : states;
+    }
+    const chrono = resolveChronological();
+    const colIdx = chrono ? null : columnIndexMap();
+    const seq = clickSeq.value;
+    const rank = (key: string): number => {
+      if (chrono) {
+        const i = seq.indexOf(key);
+        return i < 0 ? UNRANKED : i;
+      }
+      return colIdx!.get(key) ?? UNRANKED;
+    };
+    const ordered = [...states].sort((a, b) => rank(a.key) - rank(b.key));
+    const unchanged = ordered.every((s, i) => s === states[i] && s.priority === i + 1);
+    if (unchanged) return states;
+    return ordered.map((s, i) => (s.priority === i + 1 ? s : { ...s, priority: i + 1 }));
+  }
+
+  /**
+   * 列左右顺序的**签名**（DFS 前序的 key 序列，用 `|` 连接）。
+   *
+   * ⚠️ 为什么需要它：`chronological: false` 的优先级取自「列的左右顺序」，
+   * 而列顺序**会被拖拽重排**（`column-reorder` 由父组件受控重排 `columns`）。
+   * 没有这条 watch，重排后优先级会**停在旧列序上**，要等下一次点击才生效 ——
+   * 正是本仓最忌讳的「声明了但不生效」。
+   *
+   * ⚠️ 为什么用**签名**而不是 `getColumns()` 的引用：父组件若**原地**重排
+   * （`splice` / `sort` / 换元素），数组引用不变 → 直接 watch 引用会**漏掉**。
+   */
+  const columnOrderSignature = computed(() => [...columnIndexMap().keys()].join("|"));
+
+  /**
+   * 运行时切换 `chronological`（或**列左右顺序变化**）→ 立即按新口径重排既有排序状态。
+   *
+   * ⚠️ 没有它，`chronological` 只在**下一次点击**才生效，而优先级角标（`sortPriorities`）
+   * 与实际排序顺序会不一致 —— 正是本仓最忌讳的「声明了但不生效」。
+   *
+   * ⚠️ 列序变化这条在 `chronological !== false` 下是**无害的**：`applySortOrder`
+   * 按点击先后取序、根本不读列，顺序与名次都没变时返回**同一引用** → 不触发重渲染。
+   */
+  watch([() => getSortConfig?.()?.chronological, columnOrderSignature], () => {
+    sortStates.value = applySortOrder(sortStates.value);
+  });
 
   const sortedKeys = computed(() => sortStates.value.map((s) => s.key));
 
@@ -106,8 +210,14 @@ export function useTableSort(
     return find(columns);
   }
 
+  /**
+   * 解析某列的排序比较方法：**列级 `Column.sortMethod` 优先，表级 `sortMethod` 兜底**。
+   *
+   * ⚠️ 调用方（`sortedData` 的预解析循环）只允许**每个 key 调用一次** ——
+   * 它内部要遍历列树；放进比较器会退化成 O(n·log n × 列数)。
+   */
   function getSortMethodForKey(key: string): SortMethod | undefined {
-    return findColumn(key)?.sortMethod;
+    return findColumn(key)?.sortMethod ?? getGlobalSortMethod?.();
   }
 
   /** 该列是否声明了 `multipleSortable`（点击时不清理其它列的排序） */
@@ -205,6 +315,8 @@ export function useTableSort(
    *   ③ 按住 `Shift`。否则为单列模式（**替换**整个排序列表）。
    * - 循环顺序由 `sortConfig.orders` 决定（默认 `["asc", "desc", null]`），
    *   `null` = 取消排序（把该列移出排序列表）。
+   * - 多列时的**优先级时序**由 `sortConfig.chronological` 决定（默认按点击先后，
+   *   `false` 时按列的左右顺序），统一交给 `applySortOrder` 落地。
    */
   function handleSort(key: string, event?: MouseEvent) {
     const isMultiSort =
@@ -215,21 +327,28 @@ export function useTableSort(
     const existingIndex = sortStates.value.findIndex((s) => s.key === key);
 
     if (existingIndex < 0) {
-      const entry: SortState = {
-        key,
-        order: firstSortOrder(orders),
-        priority: isMultiSort ? sortStates.value.length + 1 : 1,
-      };
+      // ⚠️ **先写 `clickSeq` 再调 `applySortOrder`** —— 后者正是按点击先后取序。
+      //    单列模式直接覆盖（不是 push）：否则上一轮的残留 key 会把名次算歪。
+      clickSeq.value = isMultiSort ? [...clickSeq.value.filter((k) => k !== key), key] : [key];
+      const entry: SortState = { key, order: firstSortOrder(orders), priority: 1 };
       sortStates.value = isMultiSort ? [...sortStates.value, entry] : [entry];
     } else {
       const next = nextSortOrder(orders, sortStates.value[existingIndex]!.order);
-      sortStates.value =
-        next === null
-          ? sortStates.value.filter((_, i) => i !== existingIndex)
-          : sortStates.value.map((s, i) => (i === existingIndex ? { ...s, order: next } : s));
+      if (next === null) {
+        clickSeq.value = clickSeq.value.filter((k) => k !== key);
+        sortStates.value = sortStates.value.filter((_, i) => i !== existingIndex);
+      } else {
+        // 已排序列只换方向：**不动它在点击序里的名次**（否则每点一次方向就掉到末位）。
+        if (!clickSeq.value.includes(key)) clickSeq.value = [...clickSeq.value, key];
+        sortStates.value = sortStates.value.map((s, i) =>
+          i === existingIndex ? { ...s, order: next } : s,
+        );
+      }
     }
 
-    sortStates.value = sortStates.value.map((s, i) => ({ ...s, priority: i + 1 }));
+    // 数组顺序即**生效顺序**（`sortedData` 按数组顺序逐列比较），`priority` 只是角标。
+    // 两者都由 `applySortOrder` 统一重排，避免「角标 1、实际第 2 顺位」这种不一致。
+    sortStates.value = applySortOrder(sortStates.value);
 
     const currentOrder = sortStates.value.find((s) => s.key === key)?.order ?? null;
     emit("sort", key, currentOrder);
@@ -237,12 +356,14 @@ export function useTableSort(
   }
 
   function sortBy(key: string, order: "asc" | "desc") {
-    sortStates.value = [{ key, order, priority: 1 }];
+    clickSeq.value = [key];
+    sortStates.value = applySortOrder([{ key, order, priority: 1 }]);
     emit("sort", key, order);
     emit("sort-change", sortStates.value);
   }
 
   function clearSort() {
+    clickSeq.value = [];
     sortStates.value = [];
     emit("sort-change", []);
   }

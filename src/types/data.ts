@@ -89,6 +89,15 @@ export interface TableRow extends Record<string, unknown> {
   __key?: string | number;
   /** 虚拟索引 (内部使用) */
   __virtualIndex?: number;
+  /**
+   * 行顶边相对虚拟容器的偏移（px，内部使用）。
+   *
+   * ⚠️ 只在**虚拟滚动**模式下由 `useTableVirtual` 盖在行数据的**副本**上，
+   * 不会写回用户数据。读它时必须用 `??` 而不是 `||` —— 第一行的偏移就是 `0`。
+   */
+  __virtualTop?: number;
+  /** 行的布局高度（px，内部使用）；变高行模式下为实测值（≥ `rowHeight`） */
+  __virtualHeight?: number;
 }
 
 /** 分页参数 */

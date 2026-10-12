@@ -74,20 +74,6 @@ describe("useTableFixed — getFixedStyle", () => {
 });
 
 describe("useTableFixed — style helpers", () => {
-  test("getVirtualHeaderStyle uses width/minWidth with flexShrink and fixed offsets", () => {
-    const api = setup([
-      { title: "a", key: "a", fixed: "left", width: 100 },
-      { title: "b", key: "b" },
-    ]);
-    expect(api.getVirtualHeaderStyle({ title: "a", key: "a", fixed: "left", width: 100 })).toEqual({
-      width: "100px",
-      minWidth: "100px",
-      flexShrink: "0",
-      left: "0px",
-    });
-    expect(api.getVirtualHeaderStyle({ title: "b", key: "b" })).toEqual({ flex: "1" });
-  });
-
   test("getVirtualCellStyle has no flex when width missing", () => {
     const api = setup([{ title: "a", key: "a", width: 100 }]);
     expect(api.getVirtualCellStyle({ title: "a", key: "a", width: 100 })).toEqual({
@@ -146,7 +132,7 @@ describe("useTableFixed — O4 非 px 宽度语义", () => {
 
       // 宽度本身仍原样透传给样式：浏览器能正常渲染百分比，只是偏移是近似值
       expect(
-        api.getVirtualHeaderStyle({ title: "b", key: "b", fixed: "left", width: "50%" }),
+        api.getVirtualCellStyle({ title: "b", key: "b", fixed: "left", width: "50%" }),
       ).toEqual({ width: "50%", minWidth: "50%", flexShrink: "0", left: "100px" });
     } finally {
       warn.mockRestore();

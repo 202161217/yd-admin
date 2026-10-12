@@ -113,6 +113,48 @@ describe("useTableFilterHandlers", () => {
     );
   });
 
+  test("handleUpdateFilterDateStart sets start and keeps the existing end", () => {
+    const { api, applyFilter, filterStates } = setup();
+    filterStates.value.date = makeState("date", {
+      type: "date",
+      dateRange: { end: "2026-03-31" },
+    });
+    api.handleUpdateFilterDateStart("date", "2026-01-01");
+    const payload = applyFilter.mock.calls[0]![1] as FilterState;
+    expect(payload.type).toBe("date");
+    expect(payload.dateRange).toEqual({ start: "2026-01-01", end: "2026-03-31" });
+  });
+
+  test("handleUpdateFilterDateEnd sets end and keeps the existing start", () => {
+    const { api, applyFilter, filterStates } = setup();
+    filterStates.value.date = makeState("date", {
+      type: "date",
+      dateRange: { start: "2026-01-01" },
+    });
+    api.handleUpdateFilterDateEnd("date", "2026-03-31");
+    const payload = applyFilter.mock.calls[0]![1] as FilterState;
+    expect(payload.dateRange).toEqual({ start: "2026-01-01", end: "2026-03-31" });
+  });
+
+  test("清空两端后 dateRange 整体消失（不在载荷里留空壳）", () => {
+    const { api, applyFilter, filterStates } = setup();
+    filterStates.value.date = makeState("date", {
+      type: "date",
+      dateRange: { start: "2026-01-01" },
+    });
+    api.handleUpdateFilterDateStart("date", "");
+    const payload = applyFilter.mock.calls[0]![1] as FilterState;
+    expect(payload.dateRange).toBeUndefined();
+    expect(payload.type).toBe("date");
+  });
+
+  test("无既有状态时日期 handler 也能工作", () => {
+    const { api, applyFilter } = setup();
+    api.handleUpdateFilterDateEnd("created", "2026-12-31");
+    const payload = applyFilter.mock.calls[0]![1] as FilterState;
+    expect(payload.dateRange).toEqual({ start: undefined, end: "2026-12-31" });
+  });
+
   test("filter outside click closes when target is outside dropdown and button", () => {
     const { api, activeFilterColumn } = setup();
     const e = makeClickIn(document.body);

@@ -16,7 +16,7 @@ const ROWS = [
   { name: "=SUM(A1:A2)", age: 5 },
 ];
 
-function setup() {
+function setup(filename: string | (() => string) = "report") {
   const captured: { blob: Blob | null; anchor: HTMLAnchorElement | null } = {
     blob: null,
     anchor: null,
@@ -33,7 +33,14 @@ function setup() {
   });
   const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  const api = useTableExport({ columns: () => COLS, data: () => ROWS, filename: "report" });
+  const api = useTableExport({
+    columns: () => COLS,
+    data: () => ROWS,
+    // getter：模拟 table.vue 侧的用法，使 `filename` 可在运行期变化
+    get filename() {
+      return typeof filename === "function" ? filename() : filename;
+    },
+  });
   return { api, captured, createSpy, urlSpy, revokeSpy, clickSpy };
 }
 
@@ -72,6 +79,16 @@ describe("useTableExport — CSV", () => {
     const { api, captured } = setup();
     api.exportToCSV("custom");
     expect(captured.anchor!.download).toBe("custom.csv");
+  });
+
+  test("filename 运行期变更 → 导出用最新值（不再固化 setup 快照）", () => {
+    let name = "first";
+    const { api, captured } = setup(() => name);
+    api.exportToCSV();
+    expect(captured.anchor!.download).toBe("first.csv"); // 正对照：旧值
+    name = "second";
+    api.exportToCSV();
+    expect(captured.anchor!.download).toBe("second.csv"); // 新值生效
   });
 });
 

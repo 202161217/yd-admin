@@ -50,6 +50,8 @@ function baseOptions(overrides: { treeConfigValue?: Record<string, unknown> } = 
       rowDrag: undefined,
       size: "default" as const,
       getLeafColumns: () => COLS,
+      // 表头拿的是**有效列树**（已应用拖拽覆盖宽度、保留 `children`），不是叶子列
+      getEffectiveColumns: () => COLS,
       getDisplayData: () => ROWS,
       getExpandedRows: () => new Set<string | number>(),
       getIsAllExpanded: () => allExpanded.value,
@@ -74,10 +76,7 @@ function baseOptions(overrides: { treeConfigValue?: Record<string, unknown> } = 
       getStartIndex: () => startIndex.value,
       getTotalHeight: () => 0,
       getVisibleRows: () => visibleRows.value,
-      getTreeFlatData: () => [],
-      treeGetIndent: () => 16,
       treeToggleExpand: () => {},
-      getTreeExpandedKeys: () => new Set<string | number>(),
       getCellErrors: () => [],
       hasCellError: () => false,
       getCellErrorMessage: () => "",
@@ -163,13 +162,13 @@ describe("useTableSubComponentProps — bodyProps", () => {
     expect(p.size).toBe("default");
     expect(p.onEditSave).toBeTypeOf("function");
     expect(p.validationErrors).toBeTypeOf("function");
-    expect(p.treeData).toBeUndefined();
+    expect(p.treeConfig).toBeUndefined();
   });
 
-  test("treeData is set only in tree mode", () => {
+  test("treeConfig is passed through only in tree mode", () => {
     const { api } = setup({ treeConfigValue: { treeKey: "children" } });
-    expect(api.bodyProps.value.treeData).toEqual([]);
-    expect(api.bodyProps.value.treeGetIndent(2)).toBe(16);
+    expect(api.bodyProps.value.treeConfig).toEqual({ treeKey: "children" });
+    expect(api.bodyProps.value.treeToggleExpand).toBeTypeOf("function");
   });
 
   test("recomputes data and selection fields reactively", () => {

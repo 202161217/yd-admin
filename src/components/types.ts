@@ -529,6 +529,22 @@ export interface TableInstance {
   // --- Filter Methods ---
   /** Clear all active filters */
   clearAllFilters: () => void;
+  /**
+   * Reset a column's filter (or every column's, when `key` is omitted) to its
+   * `Column.filterDefault`. Columns without a declared default are cleared —
+   * i.e. reset falls back to {@link TableInstance.clearAllFilters} semantics.
+   * @param key - Column key to reset; omit to reset all columns
+   */
+  resetFilter: (key?: string) => void;
+  /**
+   * Undo the last {@link TableInstance.resetFilter}, restoring the state that
+   * was in place just before it. No-op when there is nothing to recover
+   * (including after any other filter change, which invalidates the snapshot).
+   * @param key - Restore only this column (the snapshot is kept, so other
+   *              columns can still be recovered); omit to restore everything
+   *              (which consumes the snapshot)
+   */
+  recoverFilter: (key?: string) => void;
   /** Get the count of currently active filters */
   getActiveFilterCount: () => number;
   /** Read the current filter states, keyed by column key */
@@ -564,6 +580,14 @@ export interface TableInstance {
    * @param row - Row object to toggle
    */
   toggleExpandRow: (row: TableRow) => void;
+  /**
+   * Get the currently expanded tree row keys (**read-only**).
+   *
+   * 返回**副本**：非受控模式给出内部展开集，受控模式给出 `treeConfig.expandRowKeys` 的快照。
+   * 与 `expandAll()` / `collapseAll()` 配对 —— 只想读、不想接管展开状态时用它。
+   * 非树形表格返回空数组。
+   */
+  getTreeExpandedKeys: () => Array<string | number>;
 
   // --- Validation Methods ---
   // 注意：这些方法**同步**返回错误数组（空数组 = 通过），不是 `Promise<boolean>`。
@@ -770,17 +794,21 @@ export interface TableInstance {
     by: (key: string, order: "asc" | "desc") => void;
     clear: () => void;
   };
-  /** 筛选域（`filters`）：`clear` / `activeCount` / `getStates` */
+  /** 筛选域（`filters`）：`clear` / `reset` / `recover` / `activeCount` / `getStates` */
   filters: {
     clear: () => void;
+    reset: (key?: string) => void;
+    recover: (key?: string) => void;
     activeCount: () => number;
     getStates: () => Record<string, FilterState>;
   };
-  /** 树形域：`expandAll` / `collapseAll` / `toggle` */
+  /** 树形域：`expandAll` / `collapseAll` / `toggle` / `getExpandedKeys` */
   tree: {
     expandAll: () => void;
     collapseAll: () => void;
     toggle: (row: TableRow) => void;
+    /** 只读展开集（= 扁平方法 `getTreeExpandedKeys`） */
+    getExpandedKeys: () => Array<string | number>;
   };
   /** 验证域：`all` / `row` / `cell` / `getErrors` / `hasError` / `clear` */
   validation: {

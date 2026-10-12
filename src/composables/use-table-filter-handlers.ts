@@ -25,6 +25,8 @@ interface UseTableFilterHandlersOptions {
   clearFilter: (key: string) => void;
   /** Clear all filters method from useTableFilter */
   clearAllFilters: () => void;
+  /** Reset-to-default method from useTableFilter */
+  resetFilter: (key?: string) => void;
   /** Namespace function for CSS classes */
   e: (className: string) => string;
 }
@@ -38,6 +40,8 @@ interface UseTableFilterHandlersReturn {
   handleApplyFilter: () => void;
   /** Clear a specific filter and close dropdown */
   handleClearFilter: (key: string) => void;
+  /** Reset a specific filter to its column default and close dropdown */
+  handleResetFilter: (key: string) => void;
   /** Update filter operator */
   handleUpdateFilterOperator: (key: string, operator: string) => void;
   /** Update filter value */
@@ -46,8 +50,24 @@ interface UseTableFilterHandlersReturn {
   handleUpdateFilterMin: (key: string, value: string) => void;
   /** Update filter max (number type) */
   handleUpdateFilterMax: (key: string, value: string) => void;
+  /** Update filter date range start (date type) */
+  handleUpdateFilterDateStart: (key: string, value: string) => void;
+  /** Update filter date range end (date type) */
+  handleUpdateFilterDateEnd: (key: string, value: string) => void;
   /** Click-outside handler for closing filter dropdown */
   handleFilterOutsideClick: (event: MouseEvent) => void;
+}
+
+/**
+ * 组装日期区间。两端都为空时返回 `undefined` ——
+ * 避免在 `filter-change` 载荷里留下 `{ start: undefined, end: undefined }` 空壳，
+ * 否则下游（远程 `loadData`）看到「有 dateRange」却两端皆空。
+ */
+function buildDateRange(
+  start: string | undefined,
+  end: string | undefined,
+): FilterState["dateRange"] {
+  return start || end ? { start, end } : undefined;
 }
 
 // ============================================================
@@ -74,6 +94,11 @@ export function useTableFilterHandlers(
 
   function handleClearFilter(key: string) {
     options.clearFilter(key);
+    options.activeFilterColumn.value = null;
+  }
+
+  function handleResetFilter(key: string) {
+    options.resetFilter(key);
     options.activeFilterColumn.value = null;
   }
 
@@ -111,6 +136,24 @@ export function useTableFilterHandlers(
     });
   }
 
+  function handleUpdateFilterDateStart(key: string, value: string) {
+    const prev = options.filterStates.value[key]?.dateRange;
+    options.applyFilter(key, {
+      key,
+      type: "date",
+      dateRange: buildDateRange(value || undefined, prev?.end),
+    });
+  }
+
+  function handleUpdateFilterDateEnd(key: string, value: string) {
+    const prev = options.filterStates.value[key]?.dateRange;
+    options.applyFilter(key, {
+      key,
+      type: "date",
+      dateRange: buildDateRange(prev?.start, value || undefined),
+    });
+  }
+
   function handleFilterOutsideClick(event: MouseEvent) {
     if (!options.activeFilterColumn.value) return;
     const target = event.target as HTMLElement;
@@ -127,10 +170,13 @@ export function useTableFilterHandlers(
     handleClearAllFilters,
     handleApplyFilter,
     handleClearFilter,
+    handleResetFilter,
     handleUpdateFilterOperator,
     handleUpdateFilterValue,
     handleUpdateFilterMin,
     handleUpdateFilterMax,
+    handleUpdateFilterDateStart,
+    handleUpdateFilterDateEnd,
     handleFilterOutsideClick,
   };
 }

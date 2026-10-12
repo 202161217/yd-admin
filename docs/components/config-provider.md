@@ -49,6 +49,7 @@ import YdButton from '../../src/components/base/button/button.vue'
 | ---------------------- | --------------- | ------------------------ |
 | size                   | `ComponentSize` | 默认尺寸                 |
 | rowHeight              | `number`        | 默认行高（虚拟滚动）     |
+| autoRowHeight          | `boolean`       | 默认是否开启变高行       |
 | overscan               | `number`        | 默认预渲染行数           |
 | virtualScrollThreshold | `number`        | 默认虚拟滚动自动启用阈值 |
 | emptyText              | `string`        | 默认空数据文案           |

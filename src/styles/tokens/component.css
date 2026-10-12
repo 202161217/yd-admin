@@ -113,6 +113,13 @@
   /* 组件默认值 */
   --yd-avatar-size: 32px;
   --yd-loading-bar-duration: 300ms;
+  /*
+   * YdTable 的表格布局算法（`table-layout`）。
+   * 业务侧在任意祖先元素上覆盖为 `fixed`，即可让列宽严格按 `Column.width` 分配；
+   * 缺省 `auto` 保持历史行为（列宽只是「建议值」）。
+   * 见 docs/components/table.md 的「表格布局」。
+   */
+  --yd-table-layout: auto;
 
   /* Progress 高度 */
   --yd-progress-track-height-sm: 6px;

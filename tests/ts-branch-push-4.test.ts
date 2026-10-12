@@ -408,7 +408,12 @@ describe("use-table-data-pipeline.ts", () => {
       { key: "1", date: "2024-01-15" },
       { key: "2", date: "2024-02-20" },
     ];
-    const v = makePipeline({ data, filters: { date: { key: "date", type: "date", value: "01" } } });
+    const v = makePipeline({
+      data,
+      filters: {
+        date: { key: "date", type: "date", dateRange: { start: "2024-01-15", end: "2024-01-15" } },
+      },
+    });
     expect(v.filteredData.value.length).toBe(1);
   });
 

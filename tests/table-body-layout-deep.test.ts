@@ -197,6 +197,7 @@ describe("YdTable body deep", () => {
     const { flatData, toggleExpand, expandedKeys, initExpandState } = useTableTree(
       data as never,
       config,
+      () => {},
     );
     initExpandState();
     await nextTick();

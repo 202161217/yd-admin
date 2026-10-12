@@ -4,25 +4,26 @@
 
 ## 功能
 
-| 功能       | 描述                            |
-| ---------- | ------------------------------- |
-| 排序       | 单列/多列排序，自定义排序函数   |
-| 筛选       | 文本/数字/选择/日期四种筛选类型 |
-| 选择       | 复选框多选 + 单选框单选         |
-| 虚拟滚动   | 大数据量只渲染可见行            |
-| 列宽调整   | 拖拽调整列宽                    |
-| 列拖拽排序 | 拖拽调整列顺序                  |
-| 导出       | CSV/Excel/JSON 导出             |
-| 粘贴       | Ctrl+V 批量粘贴数据到单元格     |
-| 键盘导航   | 方向键移动焦点，Enter 进入编辑  |
-| 单元格编辑 | 双击或 Enter 进入编辑模式       |
-| 行展开     | 展开/折叠行详情                 |
-| 树形数据   | 支持树形表格                    |
-| 固定列     | 左侧/右侧固定列                 |
-| 单元格提示 | 鼠标悬停显示 tooltip            |
-| 右键菜单   | 自定义上下文菜单                |
-| 分页       | 内置分页组件                    |
-| 骨架屏     | 加载状态骨架屏                  |
+| 功能       | 描述                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| 排序       | 单列/多列排序，自定义排序函数                                                                                      |
+| 筛选       | 文本/数字/选择/日期四种筛选类型                                                                                    |
+| 选择       | 复选框多选 + 单选框单选                                                                                            |
+| 虚拟滚动   | 大数据量只渲染可见行                                                                                               |
+| 列宽调整   | 拖拽调整列宽                                                                                                       |
+| 列宽自适应 | `width: 'auto'` —— 内容固有宽实测 + 剩余空间均分撑满容器（虚拟模式）                                               |
+| 列拖拽排序 | 拖拽调整列顺序                                                                                                     |
+| 导出       | CSV/Excel/JSON 导出                                                                                                |
+| 粘贴       | Ctrl+V 批量粘贴数据到单元格                                                                                        |
+| 键盘导航   | 方向键移动焦点，Enter 进入编辑                                                                                     |
+| 单元格编辑 | 双击或 Enter 进入编辑模式                                                                                          |
+| 行展开     | 展开/折叠行详情                                                                                                    |
+| 树形数据   | 支持树形表格（`children` 嵌套 / `transform` 扁平转树 / `lazy` 懒加载 / `filterDeep` 深度筛选 / `showLine` 连接线） |
+| 固定列     | 左侧/右侧固定列                                                                                                    |
+| 单元格提示 | 鼠标悬停显示 tooltip                                                                                               |
+| 右键菜单   | 自定义上下文菜单                                                                                                   |
+| 分页       | 内置分页组件                                                                                                       |
+| 骨架屏     | 加载状态骨架屏                                                                                                     |
 
 ## 基础用法
 
@@ -63,46 +64,59 @@ const data = ref([
 > `checkboxConfig` / `radioConfig` 也不是表级 prop 而是挂在 `Column` 上且从未被读取
 > （0.4.9 已改为**表级** prop 并接线）。为避免再次漂移，这里不再复制整张表。
 
-| 分组        | Prop                                                                                                                                                                                                                                                            |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 数据 / 列   | `data` · `columns` · `rowKey` · `dataIsolation`                                                                                                                                                                                                                 |
-| 外观        | `height` · `maxHeight` · `fillContainer` · `stripe` · `border` · `hover` · `size`                                                                                                                                                                               |
-| 状态        | `loading` · `skeleton` · `loadingText` · `emptyText` · `preserveHeightDuringLoading`                                                                                                                                                                            |
-| 虚拟滚动    | `virtualScroll` · `rowHeight` · `overscan` · `loadMore`                                                                                                                                                                                                         |
-| 自动列      | `seqColumn` · `checkboxColumn` · `radioColumn` · `expandable`                                                                                                                                                                                                   |
-| 选择        | `checkboxConfig` · `radioConfig` · `selectedKeys` · `radioValue`                                                                                                                                                                                                |
-| 排序 / 筛选 | `defaultSort`                                                                                                                                                                                                                                                   |
-| 编辑        | `editConfig` · `editRules`                                                                                                                                                                                                                                      |
-| 树形        | `treeConfig`                                                                                                                                                                                                                                                    |
-| 分页        | `currentPage` · `currentPageSize` · `showSizeChanger` · `pageSizeOptions`                                                                                                                                                                                       |
-| 服务端      | `proxyConfig` · `remote`                                                                                                                                                                                                                                        |
-| 汇总        | `showSummary` · `summaryMethod` · `footerData`                                                                                                                                                                                                                  |
-| 其他        | `spanMethod` · `menuConfig` · `customConfig` · `importOptions` · `keyboardConfig` · `rowDrag` · `toolbarConfig` · `formatter` · `rowClassName` · `cellClassName` · `rowStyle` · `headerClassName` · `headerStyle` · `headerHeight` · `cellHeight` · `ariaLabel` |
+| 分组        | Prop                                                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 数据 / 列   | `data` · `columns` · `rowKey` · `dataIsolation`                                                                                                                                                                                                                                |
+| 外观        | `height` · `maxHeight` · `fillContainer` · `stripe` · `border` · `hover` · `size`                                                                                                                                                                                              |
+| 状态        | `loading` · `skeleton` · `loadingText` · `emptyText` · `preserveHeightDuringLoading`                                                                                                                                                                                           |
+| 虚拟滚动    | `virtualScroll` · `virtualScrollThreshold` · `virtualXConfig` · `rowHeight` · `autoRowHeight` · `overscan` · `loadMore`                                                                                                                                                        |
+| 自动列      | `seqColumn` · `checkboxColumn` · `radioColumn` · `expandable`                                                                                                                                                                                                                  |
+| 选择        | `checkboxConfig` · `radioConfig` · `selectedKeys` · `radioValue`                                                                                                                                                                                                               |
+| 排序 / 筛选 | `defaultSort`                                                                                                                                                                                                                                                                  |
+| 编辑        | `editConfig` · `editRules`                                                                                                                                                                                                                                                     |
+| 树形        | `treeConfig`                                                                                                                                                                                                                                                                   |
+| 分页        | `currentPage` · `currentPageSize` · `showSizeChanger` · `pageSizeOptions`                                                                                                                                                                                                      |
+| 服务端      | `proxyConfig` · `remote`                                                                                                                                                                                                                                                       |
+| 汇总        | `showSummary` · `summaryMethod` · `footerData`                                                                                                                                                                                                                                 |
+| 其他        | `spanMethod` · `mergeCells` · `menuConfig` · `customConfig` · `importOptions` · `keyboardConfig` · `rowDrag` · `toolbarConfig` · `formatter` · `rowClassName` · `cellClassName` · `rowStyle` · `headerClassName` · `headerStyle` · `headerHeight` · `cellHeight` · `ariaLabel` |
 
 ## Events
 
-完整签名以 `table.vue` 的 `Emits` 接口为准（27 个）。常用：
+完整签名以 `table.vue` 的 `Emits` 接口为准（26 个）。常用：
 
-| 事件                                            | 参数                                         | 描述                                 |
-| ----------------------------------------------- | -------------------------------------------- | ------------------------------------ |
-| `update:data`                                   | `(data)`                                     | 内部数据变更后回抛（`v-model:data`） |
-| `edit` / `edit-start` / `edit-end`              | `(row, column, value, oldValue)` / …         | 单元格编辑                           |
-| `selection-change` / `radio-change`             | `(keys)` / `(key)`                           | 选中变化                             |
-| `select-all`                                    | `(checked)`                                  | 全选变化                             |
-| `sort` / `sort-change`                          | `(key, order)` / `(sortStates)`              | 排序变化                             |
-| `filter-change`                                 | `(filterStates)`                             | 筛选变化                             |
-| `row-click`                                     | `(row)`                                      | 行点击                               |
-| `cell-click` / `cell-dblclick`                  | `(row, column, index)`                       | 单元格点击                           |
-| `cell-focus`                                    | `(rowIndex, columnKey)`                      | 单元格获得键盘焦点                   |
-| `cell-validate`                                 | `(rowIndex, columnKey, valid)`               | 单元格校验结果                       |
-| `expand`                                        | `(row, index)`                               | 行展开                               |
-| `column-resize` / `column-reorder`              | `(key, width)` / `(fromIndex, toIndex)`      | 列宽 / 列序                          |
-| `row-drag-end`                                  | `({ dragRow, dropRow, newIndex, oldIndex })` | 行拖拽结束                           |
-| `context-menu`                                  | `({ item, row, column, rowIndex })`          | 右键菜单                             |
-| `import`                                        | `(data)`                                     | 导入完成                             |
-| `scroll-end`                                    | –                                            | 虚拟滚动到底                         |
-| `update:currentPage` / `update:currentPageSize` | `(page)` / `(size)`                          | 分页受控                             |
-| `proxy-data-load`                               | `(data, total)`                              | 代理数据加载完成                     |
+| 事件                                            | 参数                                         | 描述                                       |
+| ----------------------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| `update:data`                                   | `(data)`                                     | 内部数据变更后回抛（`v-model:data`）       |
+| `edit` / `edit-start` / `edit-end`              | `(row, column, value, oldValue)` / …         | 单元格编辑                                 |
+| `selection-change` / `radio-change`             | `(keys)` / `(key)`                           | 选中变化                                   |
+| `select-all`                                    | `(checked)`                                  | 全选变化                                   |
+| `sort` / `sort-change`                          | `(key, order)` / `(sortStates)`              | 排序变化                                   |
+| `filter-change`                                 | `(filterStates)`                             | 筛选变化                                   |
+| `row-click`                                     | `(row)`                                      | 行点击                                     |
+| `cell-click` / `cell-dblclick`                  | `(row, column, index)`                       | 单元格点击                                 |
+| `cell-focus`                                    | `(rowIndex, columnKey)`                      | 单元格获得键盘焦点                         |
+| `cell-validate`                                 | `(rowIndex, columnKey, valid)`               | 单元格校验结果                             |
+| `expand`                                        | `(row, index)`                               | 行展开                                     |
+| `tree-expand-change`                            | `({ row, expanded, expandedKeys })`          | 树形展开变化（受控需回写 `expandRowKeys`） |
+| `column-resize` / `column-reorder`              | `(key, width)` / `(fromIndex, toIndex)`      | 列宽 / 列序                                |
+| `row-drag-end`                                  | `({ dragRow, dropRow, newIndex, oldIndex })` | 行拖拽结束                                 |
+| `context-menu`                                  | `({ item, row, column, rowIndex })`          | 右键菜单                                   |
+| `import`                                        | `(data)`                                     | 导入完成                                   |
+| `scroll-end`                                    | –                                            | 虚拟滚动到底                               |
+| `update:currentPage` / `update:currentPageSize` | `(page)` / `(size)`                          | 分页受控                                   |
+| `proxy-data-load`                               | `(data, total)`                              | 代理数据加载完成                           |
+
+## Slots
+
+| 插槽      | 插槽 props       | 描述                                                |
+| --------- | ---------------- | --------------------------------------------------- |
+| `toolbar` | -                | 整体替换工具栏（不传时按 `toolbarConfig` 渲染内置） |
+| `empty`   | -                | 空数据态内容（默认 `YdEmpty` + `emptyText`）        |
+| `loading` | -                | 加载态内容（默认 `YdSpin` + `loadingText`）         |
+| `footer`  | `{ footerData }` | 表尾内容（默认按 `footerData` 渲染）                |
+
+> ⚠️ 状态优先级 `skeleton` > `loading` > `empty` > 数据行：开启 `skeleton` 时加载遮罩
+> （含 `loading` 插槽）整体不渲染。列级插槽见 `Column.slots`。
 
 ## 编辑与数据回传
 
@@ -154,6 +168,7 @@ interface Column {
   type?: "seq" | "checkbox" | "radio"; // 标记特殊列：被汇总/键盘/列自定义跳过
   width?: number | string;
   minWidth?: number | string;
+  maxWidth?: number | string;
   fixed?: "left" | "right";
   align?: "left" | "center" | "right";
   headerAlign?: "left" | "center" | "right";
@@ -181,13 +196,17 @@ interface Column {
 }
 ```
 
+> `width` 支持 `'auto'`（列宽**内容自适应** + 剩余空间均分撑满容器）：虚拟滚动模式下由组件
+> **实测**内容固有宽后写成像素宽，普通模式仍交给浏览器（`table-layout: auto`）。
+> 详见 `docs/components/table.md` 的「列宽自适应（`auto`）」。
+
 > 0.4.9 删除了 `Column.checkboxConfig` / `Column.radioConfig` / `Column.defaultSortOrder` /
 > `Column._rowSpan` —— 它们从未被读取。复选框/单选框配置改挂**表级** `checkboxConfig` /
 > `radioConfig`，默认排序改用表级 `defaultSort`。
 
 ## Composables
 
-组件内部使用 23 个 composable，用于拆分状态与副作用。
+组件内部使用 24 个 composable，用于拆分状态与副作用。
 
 ::: warning 它们**不是公开 API**，不能 `import` 使用
 本包**没有** `yd-admin/composables` 这个子路径入口 —— `package.json` 的 `exports` 里
@@ -209,6 +228,7 @@ interface Column {
 | `useTableSelection`         | 复选/单选状态，发射 `selection-change` / `radio-change` / `select-all` |
 | `useTableFilter`            | 列筛选状态                                                             |
 | `useTableVirtual`           | 虚拟滚动窗口计算                                                       |
+| `useTableAutoWidth`         | 列宽 `auto` 的内容实测与剩余均分（仅虚拟模式）                         |
 | `useTableExport`            | 导出（CSV/Excel/JSON）                                                 |
 | `useTableClipboard`         | 复制 / 粘贴单元格                                                      |
 | `useTableExpand`            | 展开行                                                                 |
@@ -354,7 +374,7 @@ import { YdCard } from "yd-admin/data-display"; // 不再连带 table
 
 ## 暴露方法
 
-共 46 个，通过模板 ref 访问；另有 12 个**分组对象**（`selection` / `edit` / `rows` / `cols` /
+共 48 个，通过模板 ref 访问；另有 12 个**分组对象**（`selection` / `edit` / `rows` / `cols` /
 `sort` / `filters` / `tree` / `validation` / `keyboard` / `export` / `import` / `view`），
 分组成员与对应扁平方法是同一函数引用，仅用于按域发现 API。
 

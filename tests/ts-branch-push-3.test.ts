@@ -601,15 +601,16 @@ describe("useTableFixed branch coverage", () => {
     expect(inst.getNormalCellStyle({ key: "n" })).toBeUndefined();
   });
 
-  test("getVirtualHeaderStyle with width and minWidth", () => {
+  test("getVirtualCellStyle with width and minWidth", () => {
     const { inst } = setup();
-    const style = inst.getVirtualHeaderStyle({
+    const style = inst.getVirtualCellStyle({
       key: "a",
       fixed: "left",
       width: "100px",
       minWidth: "80px",
     });
     expect(style).toHaveProperty("width");
+    expect(style.minWidth).toBe("80px");
   });
 });
 

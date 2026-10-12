@@ -169,6 +169,43 @@ describe("row identity helpers", () => {
     );
   });
 
+  test("兜底下标用惰性索引：逐行解析的总元素读取量随行数线性增长，而非平方", () => {
+    const n = 200;
+    const rows = Array.from({ length: n }, (_, i) => ({ name: `R${i}` }));
+    let elementReads = 0;
+    const source = new Proxy(rows, {
+      get(target, prop, receiver) {
+        // 只统计「按下标取元素」——这正是线性扫描的代价所在。
+        // ⚠️ 不能只数 `indexOf` 的调用次数：把实现改成「每次调用都重建一遍索引」
+        //    同样退化为 O(n²)，却一次 `indexOf` 都不会调（判别器会假绿）。
+        if (typeof prop === "string" && /^\d+$/.test(prop)) elementReads += 1;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    for (let i = 0; i < n; i++) {
+      expect(resolveRowKey(rows[i]!, "__key", undefined, source)).toBe(
+        `${ROW_KEY_FALLBACK_PREFIX}${i}`,
+      );
+    }
+
+    // 线性实现：建一次索引 ≈ n 次元素读取；
+    // 平方实现：每次调用都扫一遍（命中位置平均 n/2）→ ≈ n²/2 = 20000 次。
+    expect(elementReads).toBeLessThan(n * 4);
+  });
+
+  test("同一数组引用原地增行后，兜底下标索引必须重建（不返回陈旧下标）", () => {
+    const rows: Array<Record<string, unknown>> = [{ name: "A" }];
+    expect(resolveRowKey(rows[0]!, "__key", undefined, rows)).toBe(`${ROW_KEY_FALLBACK_PREFIX}0`);
+
+    const appended = { name: "B" };
+    rows.push(appended);
+
+    // 索引以数组引用为键 → 必须靠 length 变化识别「内容已变」，否则新行会退化成
+    // `__row_unknown`，与其它定位失败的行撞 key（勾选/高亮串行）。
+    expect(resolveRowKey(appended, "__key", undefined, rows)).toBe(`${ROW_KEY_FALLBACK_PREFIX}1`);
+  });
+
   test("rowKey 字段缺失时按对象引用定位，写的是传入的那一行而不是第 0 行", () => {
     const data = ref<Array<Record<string, unknown>>>([{ name: "A" }, { name: "B" }, { name: "C" }]);
     const api = useTableCellEditing(

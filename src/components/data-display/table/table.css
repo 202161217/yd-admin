@@ -52,6 +52,12 @@
 }
 .yd-table__table {
   width: 100%;
+  /*
+   * 表格布局算法可由**业务侧覆盖**：在任意祖先元素上设 `--yd-table-layout: fixed`
+   * 即可让列宽严格按 `Column.width` 分配（内容不再把列撑开）。
+   * 缺省 `auto` = 保持历史行为（列宽只是「建议值」）。
+   */
+  table-layout: var(--yd-table-layout, auto);
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--yd-font-size-sm);
@@ -72,6 +78,19 @@
   border-bottom: 1px solid var(--yd-color-border);
   white-space: nowrap;
 }
+/*
+ * ⚠️⚠️ 不变式：**固定列的 `position` 只由本处（及下方骨架屏 / 汇总行 / 表尾的同类块）声明。**
+ *
+ * `position: sticky` 是固定列错位修复的**唯一**来源，但文件里另有多条
+ * `.yd-table__*--* { position: relative }` 规则（筛选下拉 / 拖拽手柄 / 修改标记 / 树连线，
+ * 用途是给绝对定位的装饰层建立定位上下文）。它们与 `--fixed-*` **特异性相同或更高**，
+ * 只要「更靠后」就会把 sticky 静默覆盖成 relative，`left/right` 偏移随之退化成
+ * 「相对自身平移」，表头与表体固定列错位 —— 而 jsdom 无布局引擎，单测全绿也看不出来。
+ *
+ * 因此：**新增任何 `position: relative` 规则时，必须用
+ * `:not(.yd-table__*--fixed-left):not(.yd-table__*--fixed-right)` 排除固定列。**
+ * 判据：把该规则作用到固定列上，`getComputedStyle(el).position` 还是不是 `sticky`？
+ */
 .yd-table__th--fixed-left,
 .yd-table__td--fixed-left {
   position: sticky;
@@ -104,6 +123,35 @@
 .yd-table__thead--sticky .yd-table__th--fixed-left,
 .yd-table__thead--sticky .yd-table__th--fixed-right {
   z-index: 15;
+}
+/*
+ * 骨架屏 / 汇总行 / 表尾的固定列。
+ *
+ * 这三处的单元格**各自有独立底色**（汇总行的底色在 `summary-row` 上、表尾是 muted、
+ * 骨架屏继承表格底色），所以**不复用** `td--fixed-*` —— 那个类的
+ * `background: var(--yd-color-bg)` 会把汇总行 / 表尾的 muted 冲成白的，与非固定列不一致。
+ * 这里只补 `position: sticky` + 层级，底色由各自的基础类提供。
+ *
+ * ⚠️ sticky 元素必须有**不透明**底色，否则横向滚动时表体内容会从底下穿透上来。
+ */
+.yd-table__skeleton-cell--fixed-left,
+.yd-table__skeleton-cell--fixed-right,
+.yd-table__summary-cell--fixed-left,
+.yd-table__summary-cell--fixed-right,
+.yd-table__footer-cell--fixed-left,
+.yd-table__footer-cell--fixed-right {
+  position: sticky;
+  z-index: 5;
+}
+/* 汇总行的底色在**行**上（cell 透明）→ 固定列必须自带同色底色 */
+.yd-table__summary-cell--fixed-left,
+.yd-table__summary-cell--fixed-right {
+  background: var(--yd-color-muted);
+}
+/* 骨架屏单元格原本无底色 → sticky 补一层表格底色 */
+.yd-table__skeleton-cell--fixed-left,
+.yd-table__skeleton-cell--fixed-right {
+  background: var(--yd-color-bg);
 }
 /* Shadow overlay at fixed column edges (default: non-bordered) */
 .yd-table__th--fixed-left::after,
@@ -206,12 +254,19 @@
   color: var(--yd-color-primary-400);
 }
 
-/* Column resize handle */
-.yd-table__th--resizable {
+/* Column resize handle
+ * ⚠️ 必须排除固定列：`fixed` 与 `resizable` **可以同时为真**（固定列也能拖拽调宽），
+ * 而本规则与 `.yd-table__th--fixed-left` 特异性相同、声明更靠后 —— 不排除就会把
+ * `sticky` 覆盖成 `relative`。拖拽手柄是绝对定位，锚定 `sticky` 元素同样成立，故排除无副作用。 */
+.yd-table__th--resizable:not(.yd-table__th--fixed-left):not(.yd-table__th--fixed-right) {
   position: relative;
 }
-/* Filter dropdown positioning */
-.yd-table__th {
+/* Filter dropdown positioning
+ * ⚠️ 必须排除固定列：固定列依赖 `position: sticky`，而本规则与
+ * `.yd-table__th--fixed-left` **特异性相同**、声明位置更靠后 —— 不排除就会把 sticky
+ * 覆盖成 relative，`left` 偏移随之退化成「相对自身左移」，表头与表体固定列错位。
+ * （`stickyHeader: true` 时侥幸正确：`.yd-table__thead--sticky th` 特异性更高。） */
+.yd-table__th:not(.yd-table__th--fixed-left):not(.yd-table__th--fixed-right) {
   position: relative;
 }
 .yd-table__resize-handle {
@@ -286,16 +341,60 @@
   position: relative;
   width: 100%;
 }
+
+/*
+ * 横向虚拟滚动（`virtualXConfig`）的**占位列**：只占宽度、不渲染内容，
+ * 把被折叠掉的列宽补回来 —— 行 / 表头的总宽与滚动条长度因此**完全不变**。
+ *
+ * ⚠️⚠️ 必须是**真实元素**：`margin` 只是把后续 flex 项推位（列位置能对上），
+ * 但它**不产生盒子、不计入滚动容器的可滚动溢出区** —— 实测 `scrollWidth`
+ * 会从 3000 掉到 800，横向滚动条随之变短且滚不到末尾（jsdom 无布局引擎，测不出来）。
+ * 宽度由行内 `style` 给出；`box-sizing: border-box`（全局 reset）保证它就是最终宽度。
+ */
+.yd-table__td--vx-spacer,
+.yd-table__th--vx-spacer {
+  padding: 0;
+  border-left: none;
+  border-right: none;
+  background: none;
+}
+/*
+ * ⚠️⚠️ `min-width: max-content` 不是可选的装饰，而是**固定列能钉住的必要条件**。
+ *
+ * 虚拟模式下「表头 / 表体行」都是 `display: flex; width: 100%`，而 `100%` 解析到的是
+ * **视口宽**（`.yd-table__virtual-container` 的宽），不是列的总宽 —— 列总宽 > 视口宽时，
+ * 它们是**溢出**在盒子外面的。于是这两个盒子的**内容盒只有视口那么宽**，
+ * 而 `position: sticky` 的固定列正是以「最近的包含块」为活动范围：
+ *   包含块 = 表头的内容盒（= 视口宽），可活动区间 = 包含块 ∩ 滚动视口。
+ * 横向滚到最右时二者**不再相交**，sticky 退化成「钉在包含块边缘」→ 固定列随内容一起滚走。
+ *
+ * 实测（真机，视口 676px、列总宽 3240px、滚到 scrollLeft=2564）：
+ *   修复前 L.left = -1996.0（= 包含块右缘 -1876 − 列宽 120），容器左缘 = 12.0；
+ *   修复后 L.left = 12.0。R 列修复前「看起来正常」只是**巧合** ——
+ *   滚到最右时末列的自然位置恰好就落在容器右缘，并不能证明 sticky 生效。
+ *
+ * ⚠️ 该缺陷与横向虚拟滚动（B2）**无关**，是虚拟模式 + 宽内容 + 固定列**本来就有的**
+ * 缺陷：探针里的 `#vxOff`（`virtualXConfig: { enabled: false }`、全量渲染 32 列）
+ * 复现出**完全相同**的 -1996.0。B2 的核验只是把它照出来了。
+ *
+ * 用 `min-width` 而不是 `width: max-content`：列很少（内容比视口窄）时仍需撑满视口，
+ * 否则表头底色 / 表体 hover 底色只铺到内容宽度。
+ */
 .yd-table__virtual-header {
   position: sticky;
   top: 0;
   z-index: 10;
   display: flex;
   width: 100%;
+  min-width: max-content;
   background: var(--yd-color-muted);
   border-bottom: 1px solid var(--yd-color-border);
 }
-.yd-table__virtual-header .yd-table__th {
+/* ⚠️ 同样必须排除固定列：虚拟表头也会挂 `th--fixed-*`（`table-header.vue` 虚拟分支），
+ * 而本规则特异性（0,2,0）**高于** `.yd-table__th--fixed-left`（0,1,0），会把 sticky 覆盖掉。
+ * 抬高到 0,4,0 后与 `--mini/--small/--large` 变体（同 0,4,0、声明更靠后）仍为平手且后者胜出。 */
+.yd-table__virtual-header
+  .yd-table__th:not(.yd-table__th--fixed-left):not(.yd-table__th--fixed-right) {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   text-align: left;
   font-weight: var(--yd-font-weight-semibold);
@@ -522,6 +621,42 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--yd-spacing-sm);
+}
+
+/*
+ * Filter controls（数值 / 日期筛选的「区间」两栏）
+ *
+ * ⚠️ `.filter-range` 与 `.filter-input` 此前**只有** `--mini/--small/--large` 的
+ *   padding/font-size 覆盖、**没有任何基础规则**：`.filter-range` 不是 flex 容器，
+ *   `.filter-input` 也没有宽度约束 → 「区间」里的两个 `<input>` 各占浏览器默认固有宽度
+ *   （真机实测：数值 177px、日期 112px），在 `max-width: 300px` 的下拉里必然**换行**
+ *   （两栏 top 相差 25px，`~` 分隔符孤立在第一行末）。数值筛选一直如此，日期筛选
+ *   改为两栏后同样中招。真机几何核验见 `scripts/_probe-filter-range-layout.mjs`。
+ */
+.yd-table__filter-range {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-sm);
+  /* 抬高收缩宽度下限：否则下拉被 `min-width: 220px` 定死，两栏各只剩 ~90px 偏窄 */
+  min-width: 268px;
+}
+
+.yd-table__filter-range .yd-table__filter-input {
+  flex: 1 1 0;
+  /* ⚠️ flex 子项默认 `min-width: auto` = 内容固有宽度（`input` 的 `size=20` 约 177px）
+     会顶住不让收缩 —— 不写这行，上面两行等于没写，照样溢出/换行 */
+  min-width: 0;
+}
+
+.yd-table__filter-range-separator {
+  flex: none;
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-table__filter-input,
+.yd-table__filter-select {
+  width: 100%;
+  min-width: 0;
 }
 
 /* Skeleton styles */
@@ -816,6 +951,17 @@
 .yd-table__footer-row {
   display: flex;
 }
+/*
+ * ⚠️ 普通（真实 `<table>`）模式下 `footer-row` 挂在 `<tr>` 上，而上面的 `display: flex`
+ * 是为**虚拟模式**（同一个 class 挂在 `<div>` 上）准备的。`<tr>` 被设成 flex 会被浏览器
+ * 包进匿名行 / 单元格，使整张表多出一行「只有 1 个单元格」的行 → 第 0 列被迫吞掉全部余量
+ * （真机实测：600px 的表被撑到 1100px、col0 由 100px 变 600px），表尾与表体列**全部错位**，
+ * 固定列的 `left` 偏移也随之失效（固定列不再钉住，随滚动一起走）。
+ * 按 `<table>` 作用域纠正为 `table-row`；虚拟模式不在 `<table>` 内，本规则不匹配。
+ */
+table .yd-table__footer-row {
+  display: table-row;
+}
 .yd-table__footer-cell {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font-weight: 600;
@@ -900,6 +1046,69 @@
   display: inline-block;
   flex-shrink: 0;
 }
+/*
+ * 树连接线（`treeConfig.showLine`）。
+ *
+ * 缩进占位仍是 `.yd-table__tree-indent`（宽度 = `level × indent`，与关闭时完全一致）；
+ * 连线是**覆盖层**，绝对定位铺满整个单元格，因此不影响行高与缩进。
+ *
+ * ⚠️ 为什么不用 `height: 100%`：td 的高度由表格布局决定，百分比高度在**真机**里会解析成 0
+ * （实测：`inline-flex + height: 100% + 负 margin` 的量出来是 0 高 → 竖线整条不显示，
+ * 而 jsdom 没有布局引擎，这个缺陷在单测里看不出来）。`top/bottom: 0` 不依赖百分比解析。
+ * ⚠️ `left` 必须等于 td 的 `padding-left`（绝对定位的包含块是**padding box**，
+ * 内容盒从 `padding-left` 开始）—— 改 `.yd-table__td` 的水平 padding 时这里要同步。
+ */
+.yd-table__td--tree-line {
+  position: relative;
+}
+/* 固定列是 `position: sticky`（本身已是定位元素），不能被覆盖成 relative */
+.yd-table__td--tree-line.yd-table__td--fixed-left,
+.yd-table__td--tree-line.yd-table__td--fixed-right {
+  position: sticky;
+}
+.yd-table__tree-lines {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--yd-spacing-base);
+  display: flex;
+  /* 纯装饰：不吃鼠标事件（否则会挡住单元格的点击 / 双击编辑 / 右键菜单） */
+  pointer-events: none;
+}
+.yd-table__tree-line {
+  position: relative;
+  height: 100%;
+  flex-shrink: 0;
+}
+/* 竖线：祖先层还有后续兄弟 → 贯穿本行 */
+.yd-table__tree-line--vertical::before,
+.yd-table__tree-line--branch::before,
+.yd-table__tree-line--elbow::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  border-left: 1px solid var(--yd-color-border);
+}
+.yd-table__tree-line--vertical::before,
+.yd-table__tree-line--branch::before {
+  top: 0;
+  bottom: 0;
+}
+/* └ 只画上半段竖线：本行的枝到此为止 */
+.yd-table__tree-line--elbow::before {
+  top: 0;
+  height: 50%;
+}
+/* ├ / └ 的横线：从槽位中线连到右侧（接上展开图标） */
+.yd-table__tree-line--branch::after,
+.yd-table__tree-line--elbow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  right: 0;
+  border-top: 1px solid var(--yd-color-border);
+}
 .yd-table__tree-toggle {
   display: inline-flex;
   align-items: center;
@@ -923,6 +1132,11 @@
 .yd-table__tree-toggle--leaf {
   visibility: hidden;
 }
+/* 懒加载进行中：取消「展开」旋转（避免 spinner 被转 90°），并禁用点击 */
+.yd-table__tree-toggle--loading {
+  transform: none;
+  cursor: default;
+}
 
 /* ---- Keyboard focus ---- */
 .yd-table__td--focused {
@@ -943,7 +1157,9 @@
 [data-theme="dark"] .yd-table__td--editing {
   background: rgba(64, 158, 255, 0.15) !important;
 }
-.yd-table__td--modified {
+/* ⚠️ 同上：固定列里的单元格被编辑后同样会挂 `td--modified`，必须排除固定列。
+ * 修改标记是绝对定位的 `::before`，锚定 `sticky` 元素同样成立。 */
+.yd-table__td--modified:not(.yd-table__td--fixed-left):not(.yd-table__td--fixed-right) {
   position: relative;
 }
 .yd-table__td--modified::before {
@@ -1021,8 +1237,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/*
+ * ⚠️ 普通模式下 `summary-row` 挂在 `<tfoot>` 上，正确的盒类型是 `table-row-group`
+ * （= `<tfoot>` 的默认值），**不是** `table-row`。写成 `table-row` 会让 `<tfoot>` 自己
+ * 变成一行、其子 `<tr>` 被包进匿名单元格 → 与上面 `footer-row` 完全相同的塌陷：
+ * 第 0 列撑爆、汇总行与表体列错位、固定列偏移失效。
+ * 虚拟模式下该 class 挂在 `<div>` 上且不在 `<table>` 内，本规则不匹配 → 仍走 `display: flex`。
+ */
 table .yd-table__summary-row {
-  display: table-row;
+  display: table-row-group;
 }
 table .yd-table__summary-cell {
   display: table-cell;

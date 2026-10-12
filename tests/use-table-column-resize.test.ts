@@ -41,7 +41,8 @@ describe("useTableColumnResize — width resize", () => {
     const { api } = setup();
     api.startResize(mouse("mousedown", 100), "a");
     document.dispatchEvent(mouse("mousemove", 140));
-    expect(api.columnWidths.value.a).toBe("140px");
+    // 覆盖记录 = 拖拽起点时的**声明宽度** + 拖拽后宽度
+    expect(api.columnWidths.value.a).toEqual({ from: 100, to: "140px" });
     document.dispatchEvent(mouse("mouseup", 140));
   });
 
@@ -50,10 +51,41 @@ describe("useTableColumnResize — width resize", () => {
     api.startResize(mouse("mousedown", 100), "b");
     document.dispatchEvent(mouse("mousemove", 130));
     document.dispatchEvent(mouse("mousemove", 160)); // 每次移动后起点重置为当前 clientX
-    expect(api.columnWidths.value.b).toBe("160px");
+    expect(api.columnWidths.value.b).toEqual({ from: undefined, to: "160px" });
     document.dispatchEvent(mouse("mousemove", 10));
-    expect(api.columnWidths.value.b).toBe("50px");
+    expect(api.columnWidths.value.b).toEqual({ from: undefined, to: "50px" });
     document.dispatchEvent(mouse("mouseup", 10));
+  });
+
+  test("值未变时不重写覆盖表（避免空转重算）", () => {
+    const { api } = setup();
+    api.startResize(mouse("mousedown", 100), "a");
+    document.dispatchEvent(mouse("mousemove", 140));
+    const first = api.columnWidths.value.a;
+    expect(first).toEqual({ from: 100, to: "140px" });
+    // 同一位置再发一次：取整后仍是 140px → 不写入新对象
+    document.dispatchEvent(mouse("mousemove", 140));
+    expect(api.columnWidths.value.a).toBe(first);
+    // 真正移动时才写入
+    document.dispatchEvent(mouse("mousemove", 145));
+    expect(api.columnWidths.value.a).toEqual({ from: 100, to: "145px" });
+    document.dispatchEvent(mouse("mouseup", 145));
+  });
+
+  test("拖拽被 maxWidth 钳制（可解析为像素时）", () => {
+    const { api } = setup([{ title: "A", key: "a", width: 100, maxWidth: 150 }]);
+    api.startResize(mouse("mousedown", 0), "a");
+    document.dispatchEvent(mouse("mousemove", 500)); // 想拉到 600px
+    expect(api.columnWidths.value.a).toEqual({ from: 100, to: "150px" });
+    document.dispatchEvent(mouse("mouseup", 500));
+  });
+
+  test("maxWidth 为百分比时不参与钳制（表达不出像素上限，交给 CSS）", () => {
+    const { api } = setup([{ title: "A", key: "a", width: 100, maxWidth: "50%" }]);
+    api.startResize(mouse("mousedown", 0), "a");
+    document.dispatchEvent(mouse("mousemove", 400));
+    expect(api.columnWidths.value.a).toEqual({ from: 100, to: "500px" });
+    document.dispatchEvent(mouse("mouseup", 400));
   });
 
   test("mouseup emits column-resize and detaches listeners", () => {
@@ -83,13 +115,41 @@ describe("useTableColumnResize — width resize", () => {
     expect(() => document.dispatchEvent(mouse("mousemove", 50))).not.toThrow();
   });
 
-  test("getColumnWidth prefers resized width then col width then 100px", () => {
+  test("getColumnWidth 返回有效宽度：覆盖优先 → 声明值 → undefined", () => {
     const { api } = setup();
-    expect(api.getColumnWidth({ title: "A", key: "a", width: 100 })).toBe("100px");
+    expect(api.getColumnWidth({ title: "A", key: "a", width: 100 })).toBe(100);
     expect(api.getColumnWidth({ title: "B", key: "b", width: "80px" })).toBe("80px");
-    expect(api.getColumnWidth({ title: "C", key: "c" })).toBe("100px");
-    api.columnWidths.value.a = "200px";
+    // 未声明宽度 → undefined（保持「不设置宽度、交给浏览器 auto」的语义，不是 "100px"）
+    expect(api.getColumnWidth({ title: "C", key: "c" })).toBeUndefined();
+    api.columnWidths.value.a = { from: 100, to: "200px" };
     expect(api.getColumnWidth({ title: "A", key: "a", width: 100 })).toBe("200px");
+  });
+
+  test("外部改声明宽度 → 覆盖失效（陈旧拖拽值不再盖住新声明值）", () => {
+    const { api } = setup();
+    api.columnWidths.value.a = { from: 100, to: "200px" };
+    // 声明值仍等于拖拽起点 → 覆盖生效
+    expect(api.getColumnWidth({ title: "A", key: "a", width: 100 })).toBe("200px");
+    // 外部把声明值改掉 → 视为外部接管，覆盖失效
+    expect(api.getColumnWidth({ title: "A", key: "a", width: 300 })).toBe(300);
+  });
+
+  test("父组件按 column-resize 回写宽度 → 渲染值保持不变", () => {
+    const { api } = setup();
+    api.columnWidths.value.a = { from: 100, to: "200px" };
+    // 回写值 = 拖拽结果本身：覆盖虽失效，渲染值仍是 200px（无跳变）
+    expect(api.getColumnWidth({ title: "A", key: "a", width: "200px" })).toBe("200px");
+  });
+
+  test("同义宽度比较：100 / '100' / '100px' / ' 100PX ' 均视为同义", () => {
+    const { api } = setup();
+    api.columnWidths.value.a = { from: 100, to: "200px" };
+    expect(api.getColumnWidth({ title: "A", key: "a", width: "100px" })).toBe("200px");
+    expect(api.getColumnWidth({ title: "A", key: "a", width: "100" })).toBe("200px");
+    expect(api.getColumnWidth({ title: "A", key: "a", width: " 100PX " })).toBe("200px");
+    // 负对照：百分比与像素不同义 → 覆盖失效
+    api.columnWidths.value.p = { from: 100, to: "200px" };
+    expect(api.getColumnWidth({ title: "P", key: "p", width: "50%" })).toBe("50%");
   });
 
   test("百分比宽度的拖拽起点不再把百分比当成同数字的 px（O4 同类）", () => {
@@ -99,7 +159,7 @@ describe("useTableColumnResize — width resize", () => {
       api.startResize(mouse("mousedown", 0), "p");
       document.dispatchEvent(mouse("mousemove", 0));
       // 旧行为：起点 50（把 "50%" 当 50px）→ "50px"；新行为：不可解析 → 回落 100px
-      expect(api.columnWidths.value.p).toBe("100px");
+      expect(api.columnWidths.value.p).toEqual({ from: "50%", to: "100px" });
       document.dispatchEvent(mouse("mouseup", 0));
     } finally {
       warn.mockRestore();

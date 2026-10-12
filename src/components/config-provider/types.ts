@@ -74,6 +74,8 @@ export interface TableConfig {
   overscan?: number;
   /** 默认虚拟滚动自动启用阈值 */
   virtualScrollThreshold?: number;
+  /** 默认是否按内容实测行高（变高行；仅虚拟滚动模式） */
+  autoRowHeight?: boolean;
   /** 默认空数据文案 */
   emptyText?: string;
   /** 默认是否显示斑马纹 */

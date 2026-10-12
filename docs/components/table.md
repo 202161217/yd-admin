@@ -122,6 +122,8 @@ table 是 `data-display` 里体积最大的单体。从 0.4.7 起它有了独立
 
 为列设置 `filterable: true` 即可启用筛选功能。支持四种筛选类型：
 
+> 树形模式默认**只筛根层级**；要在整棵树里找匹配行，见 [深度筛选（`filterDeep`）](#深度筛选filterdeep)。
+
 ### 文本筛选（默认）
 
 ```vue
@@ -148,6 +150,38 @@ filterOptions: [ { label: '启用', value: 'active' }, { label: '禁用', value:
 ```vue
 { title: '创建时间', key: 'createTime', filterable: true, filterType: 'date' }
 ```
+
+日期筛选是**区间**（起 ~ 止）：只填一端即只约束该端，两端填同一天即「精确到该天」。
+状态落在 `FilterState.dateRange`：
+
+```js
+{ key: 'createTime', type: 'date', dateRange: { start: '2026-01-01', end: '2026-03-31' } }
+```
+
+**匹配语义**（实现见 `src/composables/table-date-value.ts`）：
+
+| 情形                                     | 行为                                                                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单元格值                                 | 支持 `Date` / 毫秒时间戳 / 十位秒级时间戳串 / `YYYY-M-D`（`-` `.` `/` 分隔，可带 `HH:mm[:ss]`）/ 八位 `YYYYMMDD` / 任何 `Date.parse` 认得的串 |
+| 边界**不含**时间部分                     | 按**本地日历日**比较，**含边界日**（`2026-01-01` 命中 `2026-01-01 10:30`）                                                                    |
+| 边界**含**时间部分（`2026-01-01 10:30`） | 按**毫秒**比较                                                                                                                                |
+| 单元格值不是日期                         | **不**命中（日期列上的 `"apple"` 不会被某天命中）                                                                                             |
+| 边界无法解析为日期                       | 忽略该边界并 DEV 告警一次；**两端都无法解析 ≡ 未设置筛选**（不误滤）                                                                          |
+
+::: tip 为什么不再按字符串包含
+0.4.5 之前 `type: 'date'` 是 `String(filter.value)` 与单元格字符串做 `includes`：`2026-1-1`
+匹配不到 `2026-01-01`（字面格式不同即失配），而筛选值 `"1"` 又会命中所有含 `1` 的日期。
+:::
+
+::: warning 时区
+`YYYY-M-D` 形态一律按**本地时区**解析，不走 `new Date('2026-01-01')` 的 **UTC** 语义
+（后者在 UTC-5 这类负时区会落到前一天）。带 `Z` 的完整 ISO 串按**瞬时**语义处理。
+:::
+
+::: warning `type: 'date'` 不读 `value`
+日期匹配只读 `dateRange`，`value` 仅用于 `text` / `number`。远程模式下请从
+`filters.<key>.dateRange` 取区间，而不是 `filters.<key>.value`。
+:::
 
 ### 自定义筛选方法（`filterMethod`）
 
@@ -195,6 +229,58 @@ function handleFilterChange(filterStates) {
 </script>
 ```
 
+`FilterState` 的字段按 `type` 分工（**未用到的字段一律不读**）：
+
+| 字段             | 适用 `type`       | 说明                                                                 |
+| ---------------- | ----------------- | -------------------------------------------------------------------- |
+| `operator`       | `text`            | `contains` / `equals` / `startsWith` / `endsWith`（默认 `contains`） |
+| `value`          | `text` / `number` | 文本关键字 / 精确数值；**`date` 不读此字段**                         |
+| `min` / `max`    | `number`          | 数值区间（含端）                                                     |
+| `selectedValues` | `select`          | 选中值集合（集合内 OR，多个筛选列之间 AND）                          |
+| `dateRange`      | `date`            | 日期区间 `{ start?, end? }`，语义见上一节                            |
+
+### 筛选重置与恢复
+
+给列声明 `filterDefault` 后，该列的筛选面板底部会多出一个「重置」按钮 —— 它把这一列恢复到
+**声明的默认值**（而不是清空）。未声明 `filterDefault` 的列不显示该按钮（此时「重置」与
+「清除」完全等价，摆两个按钮只会误导）。
+
+```js
+const columns = [
+  {
+    title: "状态",
+    key: "status",
+    filterable: true,
+    filterType: "select",
+    filterOptions: [
+      { label: "启用", value: "active" },
+      { label: "禁用", value: "inactive" },
+    ],
+    // 面板「重置」与 tableRef.resetFilter('status') 都回到这里
+    filterDefault: { type: "select", selectedValues: ["active"] },
+  },
+  { title: "姓名", key: "name", filterable: true }, // 无默认值 → 不显示「重置」
+];
+```
+
+也可以程序化重置 / 撤销：
+
+```js
+tableRef.value.resetFilter("status"); // 单列回到 filterDefault（该列无默认值时 = 清空）
+tableRef.value.resetFilter(); // 所有列：有默认值的回默认、无默认值的清空
+tableRef.value.recoverFilter(); // 撤销上一次重置，回到重置前的状态
+```
+
+⚠️ 三条边界：
+
+- `filterDefault` 会**深拷贝**进筛选状态 —— 面板上的改动不会反向污染列声明，
+  同一个默认值可以反复重置。
+- 「恢复」只在**上一次重置之后、且期间没有其它筛选变更**时有效。任何其它筛选操作
+  （`applyFilter` / `clearFilter` / `clearAllFilters`）都会让快照失效 ——
+  否则「恢复」会把用户刚做的操作覆盖掉。
+- `recoverFilter()`（省略 key）是一次性撤销，调用后快照被消费；`recoverFilter(key)`
+  只恢复该列且**保留**快照，因此可以逐列恢复。
+
 ## 列排序
 
 ```js
@@ -211,20 +297,61 @@ function handleFilterChange(filterStates) {
 <YdTable
   :dataSource="data"
   :columns="columns"
-  :sort-config="{ multiple: true, orders: ['asc', 'desc'], remote: false }"
+  :sort-config="{ multiple: true, orders: ['asc', 'desc'], remote: false, chronological: true }"
 />
 ```
 
-| 字段       | 类型                             | 默认值                  | 说明                                                      |
-| ---------- | -------------------------------- | ----------------------- | --------------------------------------------------------- |
-| `multiple` | `boolean`                        | `false`                 | 免按 Shift 的多列排序（表级恒开）                         |
-| `orders`   | `Array<'asc' \| 'desc' \| null>` | `['asc', 'desc', null]` | 点击表头的循环顺序，`null` = 取消排序                     |
-| `remote`   | `boolean`                        | `false`                 | 只派发 `sort` / `sort-change`，不做本地排序（只影响排序） |
+| 字段            | 类型                             | 默认值                  | 说明                                                         |
+| --------------- | -------------------------------- | ----------------------- | ------------------------------------------------------------ |
+| `multiple`      | `boolean`                        | `false`                 | 免按 Shift 的多列排序（表级恒开）                            |
+| `orders`        | `Array<'asc' \| 'desc' \| null>` | `['asc', 'desc', null]` | 点击表头的循环顺序，`null` = 取消排序                        |
+| `remote`        | `boolean`                        | `false`                 | 只派发 `sort` / `sort-change`，不做本地排序（只影响排序）    |
+| `chronological` | `boolean`                        | `true`                  | 多列排序的**优先级**按「点击先后」（`false` = 按列左右顺序） |
 
 多列模式的判定：**`sortConfig.multiple` 或该列 `multipleSortable` 或按住 Shift**，三者取其一。
 
 `orders` 示例：`['asc', 'desc']` 只在这两个方向间循环、永不取消；`[null, 'asc']` 从 `asc` 开始，
 再点回到取消。不传时行为与历史版本完全一致（`asc → desc → 取消`）。
+
+`chronological` 决定**多列排序时谁优先**（表头角标 1 / 2 就是它）。列左右顺序是 `[姓名, 年龄]`，
+而用户先点「年龄」、再点「姓名」时：
+
+```vue
+<!-- 默认（chronological: true）→ 按点击先后 → 年龄优先级 1（先点的先比） -->
+<YdTable :dataSource="data" :columns="columns" :sort-config="{ multiple: true }" />
+
+<!-- chronological: false → 按列左右顺序 → 姓名优先级 1（与点击先后无关） -->
+<YdTable
+  :dataSource="data"
+  :columns="columns"
+  :sort-config="{ multiple: true, chronological: false }"
+/>
+```
+
+⚠️ 运行时切换 `chronological` 会**立即重排**已有排序（顺序与角标同步更新），不是等下一次点击才生效。
+同理，`chronological: false` 时**列被拖拽重排后优先级立即跟随新的列序**（不是等下一次点击）。
+
+### 自定义排序方法（`sortMethod`）
+
+内置比较（`localeCompare` + 数值感知）覆盖不了业务语义时（例如按自定义枚举序、按状态机优先级、
+按金额单位），给列加 `sortMethod` 即可接管该列的排序：
+
+```js
+// 列级（优先）—— 返回负数 / 0 / 正数
+{ title: "优先级", key: "priority", sortable: true, sortMethod: (a, b) => RANK[a.priority] - RANK[b.priority] }
+```
+
+也可以给**整表**一个兜底方法（列级没写时生效）：
+
+```vue
+<YdTable :dataSource="data" :columns="columns" :sort-method="globalSortMethod" />
+```
+
+解析顺序：**列级 `Column.sortMethod` → 表级 `sortMethod` → 内置比较**。
+
+⚠️ `sortMethod` 是**升序语义**的比较器：只返回负数 / `0` / 正数，降序由组件对结果取反 ——
+**不需要**在方法里判断方向。⚠️ 请传**稳定引用**（模块级常量），不要写内联箭头函数。
+多列排序时每个排序列的方法**只解析一次**，不随比较次数重算。
 
 ## 列拖拽排序
 
@@ -238,17 +365,111 @@ function handleFilterChange(filterStates) {
 { title: '姓名', key: 'name', resizable: true }
 ```
 
+**拖拽是非受控的**：拖动即生效（表头 `th` 与表体 `td` 同步变宽），**不需要**父组件配合。
+最小宽度 50px。
+
+需要持久化时监听 `column-resize` 并回写 `Column.width`：
+
+```vue
+<YdTable :columns="columns" :data="rows" @column-resize="onResize" />
+```
+
+```ts
+function onResize(key: string, width: string) {
+  columns.value = columns.value.map((c) => (c.key === key ? { ...c, width } : c));
+}
+```
+
+> **覆盖的失效规则**：拖拽结果记录为「起点声明宽度 → 拖拽后宽度」。
+> 只要外部把该列的 `Column.width` 改成**与起点不同**的值（例如换了一套列定义），
+> 拖拽覆盖立即失效、改用新声明值 —— 避免旧的拖拽宽度继续盖住新声明值（陈旧状态）。
+> 若外部回写的正是 `column-resize` 给出的宽度，渲染值不变（无跳变）。
+
+### 宽度约束（`minWidth` / `maxWidth`）
+
+```vue
+{ title: '姓名', key: 'name', width: 120, minWidth: 80, maxWidth: 240, resizable: true }
+```
+
+- `minWidth` / `maxWidth` 与 `width` 一起写入单元格样式，且**所有消费者同源**：
+  表头 `th`、表体 `td`、骨架屏、汇总行、表尾取到的 `min-width` / `max-width` 必然一致。
+- **拖拽会被 `maxWidth` 钳制**：能解析为像素的 `maxWidth` 即拖拽上限（下限固定 `50px`）。
+  `%` / `auto` / `rem` / `calc()` 表达不出像素上限 → **不参与钳制**（交给 CSS）。
+- 未声明 `width` 时**不写入任何宽度样式**（`minWidth` / `maxWidth` 一并忽略），
+  保持「交给浏览器 `auto`」的既有语义。
+
+> ⚠️ `max-width` 对表格单元格的**封顶效果取决于布局算法**，浏览器在自动布局下的支持并不一致。
+> 需要「列宽严格可控」时，请配合下面的 `--yd-table-layout: fixed`。
+
+### 列宽自适应（`auto`）
+
+把 `width` 写成 `'auto'`，该列的宽度由**内容实测**决定：
+
+```vue
+const columns = [ { title: '姓名', key: 'name', width: 'auto' }, { title: '备注', key: 'remark',
+width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
+```
+
+**算法（对齐 vxe-table 的「实测 + 均值分配」）**
+
+1. 实测每列内容的**固有宽度**（表头标题与已渲染的单元格取最大值）；
+2. 若所有 `auto` 列的固有宽之和**小于**可用宽（= 容器宽 − 定宽列宽 − 行首特殊列宽），
+   把**剩余空间均分**给它们 —— 于是整行**撑满容器**；
+3. 内容比可用宽更宽时保持固有宽，表格横向滚动；
+4. `minWidth` / `maxWidth`（**可解析为像素**时）分别是下界与上界；某列被 `maxWidth` 封顶后，
+   余量**继续分给还没封顶的列**。
+
+**生效范围**
+
+| 模式             | 行为                                                                              |
+| ---------------- | --------------------------------------------------------------------------------- |
+| 普通（真实表格） | `auto` **原样交给浏览器**（`table-layout: auto` 原生按内容排 + 撑满容器，零干预） |
+| 虚拟滚动         | 由组件**全局实测一次**后写成像素宽                                                |
+
+> ⚠️ 虚拟模式必须全局实测：虚拟模式的行是 flex 容器，**没有**浏览器那套自动表格布局 ——
+> 每个单元格会按**自己那一行**的内容定宽，结果是「同一列在各行宽度不同、列与列跨行错位」。
+
+**边界与约束**
+
+- ⚠️ **实测基于「已渲染的单元格」**：虚拟模式只渲染可视行，因此**首屏没渲染到的超长内容不参与实测**。
+  这是刻意的取舍 —— 若跟着滚动重测，列宽会随可视内容抖动。
+- **重测时机**：容器宽变化 / 换数据 / 改 `minWidth`·`maxWidth` / 拖拽调宽。
+  **滚动时不重测**（同上，避免抖动）。
+- 内容为**自定义插槽**时，按插槽**实际渲染出的内容**测量（组件克隆真实单元格量宽）。
+- 被**拖拽调过宽**的 `auto` 列退出 `auto`（用户显式意图优先），此后按普通定宽列参与分配。
+- 实测宽度会同步给**固定列偏移**与**横向虚拟滚动**的切片计算 —— 三处同源，不会各自按
+  「默认列宽 100px」回落。
+- ⚠️ 与「固定列宽度约束」的关系：`auto` 列在**虚拟模式**下已有真实像素宽，可直接参与固定列偏移；
+  但**非虚拟模式**下组件不写像素宽（交给浏览器），此时 `auto` 固定列仍按默认列宽 100px 累加偏移 ——
+  固定列请优先使用数字或 `px` 宽度。
+
+### 表格布局（`--yd-table-layout`）
+
+表格默认 `table-layout: auto`：列宽只是**建议值**，内容长会把列撑开。
+需要「列宽严格按 `Column.width` 分配」时，在**任意祖先元素**上覆盖令牌即可：
+
+```vue
+<div style="--yd-table-layout: fixed">
+  <YdTable :columns="columns" :data="rows" />
+</div>
+```
+
+> 走**设计令牌**而非新增 prop：这是纯样式开关，符合本库「不轻易为样式新增 prop」的既有约定
+> （参见 chat 列宽的 `--yd-chat-workspace-width`），业务侧也不必引用任何内部类名。
+
 ### 固定列宽度约束（`fixed`）
 
-固定列的 `left` / `right` 偏移由**各固定列宽度累加**得出。而 `%` / `auto` / `rem` / `calc()`
+固定列的 `left` / `right` 偏移由**各固定列宽度累加**得出。而 `%` / `rem` / `calc()`
 的真实像素宽取决于容器宽度与字号，**必须渲染后测量才能得知**，组件内部拿不到。
 
 因此：
 
 - **固定列请使用数字或 px 字符串宽度**：`width: 120` 或 `width: '120px'`。
-- 固定列若写了 `%` / `auto` / `rem` / `calc()`：该列宽度仍会**原样透传给样式**（浏览器能正常渲染），
+- 固定列若写了 `%` / `rem` / `calc()`：该列宽度仍会**原样透传给样式**（浏览器能正常渲染），
   但**偏移累加会按默认列宽 `100px` 回落**，导致其后所有固定列错位；开发期控制台会提示一次。
 - 拖拽调宽（`resizable`）的**起点**同样只能取可解析的像素宽；`%` 列拖动时会以默认列宽 `100px` 为起点。
+- 表头与表体共用同一套偏移解析（`computeFixedOffsets`）—— 同一列在表头与表体的 `left` / `right`
+  必然一致（历史缺陷：表头自带一套解析，`%` 列会出现表头 50px / 表体 100px 的错位）。
 
 ```vue
 <!-- ✅ 推荐：偏移精确 -->
@@ -257,13 +478,85 @@ function handleFilterChange(filterStates) {
 { title: '序号', key: 'seq', fixed: 'left', width: '10%' }
 ```
 
-非固定列不受此约束，可自由使用 `%` / `auto`。
+> **`auto` 是例外**：它不属于「无法解析」，而是**受支持**的列宽
+> （见[列宽自适应](#列宽自适应-auto)）。**虚拟模式**下组件已测出真实像素宽，
+> 会**直接参与固定列偏移累加**（不回落 100px）—— 只有「测量未就绪的首帧」短暂按默认列宽计算，
+> 随后立即纠正。**非虚拟模式**下组件不写像素宽（交给浏览器），此时 `auto` 固定列仍按
+> 默认列宽 `100px` 累加偏移，故固定列请优先使用数字或 `px`。
+
+非固定列不受此约束，可自由使用 `%` / `rem` / `calc()`。
 
 ## 虚拟滚动
 
 ```vue
 <YdTable :dataSource="largeData" :columns="columns" virtualScroll :rowHeight="48" :height="500" />
 ```
+
+### 横向虚拟滚动
+
+列很多（宽表）时，横向也只会渲染**视口内的列**，视口左右两侧被折叠的列由**占位列**补足宽度，
+因此列位置、表头/表体对齐、滚动条长度与全量渲染**逐像素一致**。
+
+```vue
+<YdTable
+  :dataSource="data"
+  :columns="columns"
+  virtualScroll
+  :height="500"
+  :virtualXConfig="{ enabled: true, overscan: 1 }"
+/>
+```
+
+| 字段        | 类型      | 默认值      | 说明                                              |
+| ----------- | --------- | ----------- | ------------------------------------------------- |
+| `enabled`   | `boolean` | `undefined` | `true` 强制开 / `false` 强制关 / `undefined` 自动 |
+| `threshold` | `number`  | `20`        | 自动启用的列数阈值（列数 > 阈值时启用）           |
+| `overscan`  | `number`  | `1`         | 可视区左右两侧各额外保留的列数                    |
+
+**前置条件与边界**
+
+- ⚠️ **只在虚拟滚动模式下生效**（`virtualScroll` 解析为真）。普通 `<table>` 模式依赖浏览器原生横向滚动，不做列虚拟化。
+- ⚠️ 列宽必须是**可解析为像素**的取值（`number` / `'100px'`）。`%` / `auto` / `rem` / `calc()` 会按 `100px` 回落参与累加，导致占位列宽度与实际不符。
+- **固定列不参与折叠**，始终渲染并钉在容器两侧。
+- 首帧 / SSR 下若量不到容器宽度（`clientWidth === 0`），**自动退化为全量渲染**，不会白屏。
+
+### 变高行（自动行高）
+
+行内容换行 / 多行文本 / 自定义插槽导致行高不一致时，开启 `autoRowHeight`，表格会**实测**每一行的
+真实高度并按前缀和排布后续行；滚动到任意位置都按二分定位起始行，行数上万也不会掉帧。
+
+```vue
+<YdTable
+  :dataSource="data"
+  :columns="columns"
+  virtualScroll
+  autoRowHeight
+  :rowHeight="40"
+  :height="500"
+/>
+```
+
+**语义：`rowHeight` 是「最小行高」，不是固定行高**
+
+- 未实测到的行按 `rowHeight` 估位；实测行取实测高度。
+- 组件对自适应行写的是 `min-height: rowHeight`（而非 `height`），因此**实测值必然 ≥ `rowHeight`** ——
+  内容更矮的行也不会比关闭时更矮，两套模式的视觉基线一致。与 vxe-table 的
+  `getRowMaxHeight()`（取实测与配置的较大者）同语义。
+
+**前置条件与边界**
+
+- ⚠️ **只在虚拟滚动模式下生效**。非虚拟模式走浏览器原生流式布局，行本来就自适应，无需也不该干预。
+- ⚠️ **行高必须在真实浏览器里测量**。`getBoundingClientRect()` 在 jsdom 中恒为 0，
+  单测无法覆盖该能力，需配合真实浏览器探针。
+- 测量会改变行位置，因此开启**滚动锚定**：测量发生在视口上方时，`scrollTop` 会被同步补正，
+  视口内容**原地不动**，不会出现「测一行、跳一下」。
+- 实测结果按**行下标**缓存；换数据（排序 / 筛选 / 翻页）时整份作废，不会让新数据沿用旧行高。
+- 高度上报有 **0.5px 容差**：亚像素抖动不会反复触发重排（否则滚动时会持续抖动）。
+- ⚠️ **运行时改了行内容后，需要一次重渲染才会被重新实测**（实测在 `onMounted` / `onUpdated` 里做）。
+  也就是说：改数据、改任一 prop、滚动、筛选等都会顺带触发重测；而**绕过 Vue 直接改 DOM**
+  （或内容变化不引起任何重渲染）不会自动重测 —— 此时可改一下 `data` 引用强制刷新。
+  ⚠️ 实测**必须**发生在「DOM 已接入文档并完成布局」之后，否则量到的是 0（行位置会静默退回按
+  `rowHeight` 估算）。组件已按此实现，业务侧无需关心。
 
 ## 高度控制
 
@@ -314,6 +607,34 @@ const customSummary = ({ columns, data }) => {
 </script>
 ```
 
+## 合并单元格
+
+两种方式，**二选一**（`spanMethod` 存在时优先）：
+
+- **函数式 `spanMethod`**：对每个单元格返回 `{ rowspan, colspan }`，可按 `rowKey` / 行内容动态计算；
+- **声明式 `mergeCells`**：数组描述若干「合并区」，每条给出左上角锚点（`row` 行下标 + `col` 列 key）与跨度。
+
+```vue
+<template>
+  <YdTable
+    :columns="columns"
+    :data="data"
+    :merge-cells="[
+      { row: 0, col: 'name', rowspan: 2 },
+      { row: 0, col: 'age', colspan: 2 },
+    ]"
+  />
+</template>
+```
+
+要点：
+
+- `mergeCells` 会自动隐藏被覆盖的单元格（含 2×2 合并的**斜对角格**）；`rowspan` / `colspan` 缺省为 `1`，
+  跨度为 `1` 的项不产生合并。
+- `row` 是**当前渲染数据**（排序 / 筛选 / 分页后）的行下标，数据重排后同一份配置指向的行会变化；
+  动态数据请改用 `spanMethod`（可按 `rowKey` 计算）。
+- `spanMethod` 与 `mergeCells` 均支持**运行期变更**（改 prop 即重算）。
+
 ## 属性
 
 ### 表格属性
@@ -338,7 +659,9 @@ const customSummary = ({ columns, data }) => {
 | expandable             | `boolean`                                                                            | `false`             | 可展开行                                                                                         |
 | virtualScroll          | `boolean \| null`                                                                    | `null`              | 虚拟滚动：`true` 强制开 / `false` 强制关 / `null` 自动（见下行）                                 |
 | virtualScrollThreshold | `number`                                                                             | `100`               | 虚拟滚动自动启用阈值；自动还需已配 `height`/`maxHeight`，且非 `fillContainer`/`expandable`       |
-| rowHeight              | `number`                                                                             | `48`                | 行高（虚拟滚动）                                                                                 |
+| virtualXConfig         | `VirtualXConfig`                                                                     | `undefined`         | **横向虚拟滚动**（宽表列虚拟化），仅虚拟滚动模式下生效，见「横向虚拟滚动」                       |
+| rowHeight              | `number`                                                                             | `48`                | 行高（虚拟滚动）；开启 `autoRowHeight` 时是**最小**行高                                          |
+| autoRowHeight          | `boolean`                                                                            | `false`             | **变高行**（自动行高），仅虚拟滚动模式生效，见「变高行」                                         |
 | overscan               | `number`                                                                             | `5`                 | 预渲染行数                                                                                       |
 | showOverflowTooltip    | `boolean`                                                                            | `false`             | 全局溢出提示                                                                                     |
 | exportable             | `boolean`                                                                            | `false`             | 启用导出工具栏                                                                                   |
@@ -368,9 +691,11 @@ const customSummary = ({ columns, data }) => {
 | showSummary            | `boolean`                                                                            | `false`             | 是否显示汇总行，开启后自动对数值列求和                                                           |
 | summaryMethod          | `(options: { columns: Column[]; data: TableRow[] }) => (string \| number \| null)[]` | -                   | 自定义汇总方法，返回值数组与叶子列一一对应，传入时覆盖默认求和                                   |
 | footerData             | `Record<string, unknown>[]`                                                          | -                   | 尾部汇总数据                                                                                     |
-| spanMethod             | `SpanMethodFunction`                                                                 | -                   | 单元格合并方法                                                                                   |
+| spanMethod             | `SpanMethodFunction`                                                                 | -                   | 单元格合并方法（函数式）                                                                         |
+| mergeCells             | `MergeCell[]`                                                                        | -                   | 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准，见「合并单元格」）                    |
 | defaultSort            | `{ key: string, order: 'asc' \| 'desc' }`                                            | -                   | 默认排序配置（`Column.defaultSortOrder` 已于 0.4.9 删除，请用此项）                              |
-| sortConfig             | `SortConfig`                                                                         | -                   | 排序配置（`multiple` / `orders` / `remote`，见「列排序」）                                       |
+| sortConfig             | `SortConfig`                                                                         | -                   | 排序配置（`multiple` / `orders` / `remote` / `chronological`，见「列排序」）                     |
+| sortMethod             | `SortMethod`                                                                         | -                   | 表级自定义排序比较方法（列级 `Column.sortMethod` 的兜底，见「列排序」）                          |
 | editConfig             | `EditConfig`                                                                         | -                   | 单元格编辑配置                                                                                   |
 | menuConfig             | `MenuConfig`                                                                         | -                   | 右键菜单配置                                                                                     |
 | treeConfig             | `TreeConfig`                                                                         | -                   | 树形表格配置                                                                                     |
@@ -380,6 +705,17 @@ const customSummary = ({ columns, data }) => {
 | keyboardConfig         | `KeyboardConfig`                                                                     | -                   | 键盘导航配置                                                                                     |
 | rowDrag                | `RowDragConfig`                                                                      | -                   | 行拖拽配置                                                                                       |
 | dataIsolation          | `'shared' \| 'deep'`                                                                 | `'shared'`          | 内部副本与 `data` 的隔离级别；`'deep'` 递归深拷贝，嵌套字段互不影响                              |
+
+### MergeCell（表级 `mergeCells` 的元素）
+
+| 属性名  | 类型     | 默认值 | 说明                                                |
+| ------- | -------- | ------ | --------------------------------------------------- |
+| row     | `number` | -      | 合并区左上角所在**行下标**（当前渲染数据，从 0 起） |
+| col     | `string` | -      | 合并区左上角所在列的 `Column.key`                   |
+| rowspan | `number` | `1`    | 纵向跨行数                                          |
+| colspan | `number` | `1`    | 横向跨列数                                          |
+
+> 与 `spanMethod` **二选一**：`spanMethod` 存在时优先，`mergeCells` 仅在未提供 `spanMethod` 时生效。
 
 ### EditConfig
 
@@ -396,14 +732,21 @@ const customSummary = ({ columns, data }) => {
 
 ### TreeConfig
 
-| 属性名           | 类型      | 默认值           | 说明                                                       |
-| ---------------- | --------- | ---------------- | ---------------------------------------------------------- |
-| childrenField    | `string`  | `'children'`     | children 字段名                                            |
-| rowField         | `string`  | `'id'`           | 行唯一标识字段名                                           |
-| indent           | `number`  | `20`             | 缩进像素值                                                 |
-| defaultExpandAll | `boolean` | `false`          | 默认展开所有节点（在**树数据首次非空**时生效，见下方说明） |
-| expandIcon       | `string`  | `'expand-right'` | 展开/折叠图标名称                                          |
-| expandIconSize   | `number`  | `14`             | 展开图标尺寸                                               |
+| 属性名           | 类型                                         | 默认值           | 说明                                                                                  |
+| ---------------- | -------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------- |
+| childrenField    | `string`                                     | `'children'`     | children 字段名                                                                       |
+| rowField         | `string`                                     | `'id'`           | 行唯一标识字段名                                                                      |
+| indent           | `number`                                     | `20`             | 缩进像素值                                                                            |
+| defaultExpandAll | `boolean`                                    | `false`          | 默认展开所有节点（在**树数据首次非空**时生效，见下方说明）                            |
+| expandIcon       | `string`                                     | `'expand-right'` | 展开/折叠图标名称                                                                     |
+| expandIconSize   | `number`                                     | `14`             | 展开图标尺寸                                                                          |
+| transform        | `boolean`                                    | `false`          | 数据为**扁平**结构（靠 `parentField` 指向父行）。见下方「扁平数据」                   |
+| parentField      | `string`                                     | `'parentId'`     | 父行标识字段名（仅 `transform: true` 时生效）                                         |
+| expandRowKeys    | `(string \| number)[]`                       | `undefined`      | 受控展开的行 key 集合；不传 = 非受控。见下方「受控展开」                              |
+| lazy             | `boolean`                                    | `false`          | 懒加载：展开 `childrenField` 缺失的节点时调用 `loadMethod` 取子节点。见下方「懒加载」 |
+| loadMethod       | `(row) => TableRow[] \| Promise<TableRow[]>` | `undefined`      | 懒加载取数回调（仅 `lazy: true` 时生效），返回子节点数组或 Promise                    |
+| filterDeep       | `boolean`                                    | `false`          | 筛选**深入每一层**（而非只筛根层级）。见下方「深度筛选」                              |
+| showLine         | `boolean`                                    | `false`          | 渲染树**连接线**（`├` / `└` / 竖线）。见下方「连接线」                                |
 
 #### `defaultExpandAll` 的生效时机
 
@@ -413,6 +756,175 @@ const customSummary = ({ columns, data }) => {
   数据被筛选临时清空、之后又恢复可见时同样会展开。
 - **只应用一次**：展开后用户手动折叠，再刷新数据**不会**被强行重新展开。
   需要重新全展开请显式调用表格实例的 `expandAll()`。
+
+#### 受控展开（`expandRowKeys`）
+
+默认（不传 `expandRowKeys`）展开状态由组件内部维护，即「非受控」。
+传入 `expandRowKeys` 后进入**受控**模式：展开集**只**由该数组决定，组件不再自行修改状态，
+所有变更通过 `tree-expand-change` 事件上报，父组件回写该字段即可。
+
+```vue
+<YdTable
+  :columns="columns"
+  :data="data"
+  :tree-config="{
+    rowField: 'id',
+    childrenField: 'children',
+    expandRowKeys: expandedKeys,
+  }"
+  @tree-expand-change="(p) => (expandedKeys = p.expandedKeys)"
+/>
+```
+
+要点：
+
+- **判据是「有没有传」而不是真值**：显式传 `[]` 表示「受控且全部折叠」，
+  与「不传」是两种语义（后者是非受控）。
+- 受控模式下 `defaultExpandAll` **不生效**（展开集由 `expandRowKeys` 唯一决定，
+  避免两个来源打架）；`expandAll()` / `collapseAll()` 也只会派发事件、不改内部状态。
+- `tree-expand-change` 的载荷是 `{ row, expanded, expandedKeys }`；
+  `row` 为 `null` 表示「展开全部 / 折叠全部」，`expandedKeys` 是**完整**集合，可直接回写。
+- 只想**读**当前展开集、不想接管，用非受控 + 实例方法 `getTreeExpandedKeys()`。
+
+#### 扁平数据（`transform`）
+
+后端常返回「每行带一个父 id」的**扁平**数组。`transform: true` 时组件先按
+`rowField` + `parentField` 构建成树再渲染，**不改动传入的数据**（内部用浅拷贝构建）：
+
+```vue
+<YdTable
+  :columns="columns"
+  :data="flatRows"
+  :tree-config="{ transform: true, rowField: 'id', parentField: 'parentId' }"
+/>
+```
+
+- 默认 `transform: false` —— 此时数据必须是 `childrenField` 嵌套结构（历史行为）。
+- 构建规则：父字段为空 / 指向不存在的行 / 指向自身 → 视为**根节点**；
+  父链成环时断开一条边（坏数据不会让组件卡死），但这类数据本身是错误，应在上游修正。
+- `rowField` 必须唯一；重复会让索引以后出现的为准。
+- `transform` 与 `expandRowKeys` / `defaultExpandAll` 正交，可任意组合。
+
+#### 懒加载（`lazy`）
+
+数据量大的树常把子节点留到「展开父节点时」再向后台请求。`lazy: true` 时，
+`childrenField` 为 `undefined` 的节点**不再被视为叶子** —— 展开它会触发 `loadMethod(row)`，
+把返回的子节点写回该节点后子行自然出现；展开图标在请求期间显示 **loading 转圈**。
+
+```vue
+<YdTable
+  :columns="columns"
+  :data="roots"
+  :tree-config="{
+    rowField: 'id',
+    childrenField: 'children',
+    lazy: true,
+    loadMethod: (row) => fetchChildren(row.id),
+  }"
+/>
+```
+
+要点：
+
+- **开关两态的唯一差异**：`lazy: false`（默认）时 `childrenField` 缺失的节点按**叶子**处理
+  （无展开图标 / 点击无效）；`lazy: true` 时它保留展开图标并等待加载。
+- `loadMethod` 返回**数组**或 **Promise<数组>** 均可；返回非数组 / 抛错 → **只警告一次**、
+  节点按「无子节点」处理、不阻塞展开，且 loading 会自动清除、可再次点击重试。
+- **同一节点并发点击只发一次请求**（`loadingKeys` 去重）；已加载（`childrenField` 已是数组，含 `[]`）
+  的节点再展开**不再**调用 `loadMethod`。
+- 与受控展开正交：受控模式下 `toggleExpand` 仍只上报 `tree-expand-change`，但取数照常进行，
+  父组件可随后把该 key 写进 `expandRowKeys`。
+- 与 `transform` 可组合：`transform: true` 的扁平数据也能懒加载 —— 取到子节点后按 `parentField` 追加回数据。
+
+#### 深度筛选（`filterDeep`）
+
+树形模式下**默认只筛根层级**：根节点自身不命中就被丢掉，其子树一并消失。业务上更常见的是
+「在整棵树里找匹配的行」—— 此时开 `filterDeep: true`：
+
+```vue
+<YdTable
+  :columns="columns"
+  :data="treeData"
+  :tree-config="{ rowField: 'id', childrenField: 'children', filterDeep: true }"
+/>
+```
+
+规则（对齐 vxe-table 的 `filterConfig.isDeep` + `XEUtils.searchTree`）：
+
+- 节点**保留** ⟺ ① 自身命中筛选 或 ② 有**任一后代**命中（作为通往命中项的路径保留）。
+- 自身命中的节点，其**整棵子树**一并保留（命中即认为整支都相关）；这与「仅保留命中的行」
+  不同，是 `searchTree` 的既定语义（`isEvery: false`）。
+- 若没有任何节点命中 → 结果为空数组。
+
+```text
+筛选 name 包含 "Beta"：
+  A
+  ├── A-1
+  └── B            ← 自身命中 → 整支保留
+      ├── B-1
+      └── B-2
+  C
+  └── Beta         ← 后代命中 → C 作为路径保留
+```
+
+最终保留 `B`（连同 `B-1`/`B-2`）与 `C → Beta`；`A` 与 `A-1` 都不命中、也没有命中后代，
+整支被移除。
+
+要点：
+
+- **`transform` 两种数据形态都支持**：嵌套（`childrenField`）与扁平（`transform: true`）
+  走各自实现，扁平形态下父链成环 / 自引用不会死循环（按 key 去重 + 访问集）。
+- **不改动传入数据**：未命中但有后代命中的节点返回**浅拷贝**；自身命中的节点返回**原对象**
+  （与 vxe 一致，便于下游按引用做 diff）。所以 `filteredData` 里的行引用**可能**与源数据不同，
+  写回请以 `rowField` 定位，不要按引用相等判断。
+- **缓存键已带上筛选配置**：运行时切换 `filterDeep` / `transform` / `childrenField` /
+  `rowField` / `parentField` 会**自动重算**，无需手动清缓存。
+- 与 `filterMethod` / `dateRange` / 多选等既有筛选**正交**：深度只改「命中后保留哪些行」，
+  不改「单行是否命中」。
+- 与懒加载（`lazy`）组合时，**尚未加载的子节点不参与匹配**（它们还不在数据里）。
+
+#### 连接线（`showLine`）
+
+层级深了以后，「缩进」本身不足以看出某个节点属于哪一支。`showLine: true` 为每个树节点
+渲染连接线，把父子关系画出来：
+
+```vue
+<YdTable
+  :columns="columns"
+  :data="treeData"
+  :tree-config="{ rowField: 'id', childrenField: 'children', showLine: true }"
+/>
+```
+
+```text
+A                        ← 第 0 层：无槽位（根节点不画线）
+├── A1                   ← 还有后续兄弟 → ├
+│   ├── A1a              ← 外侧槽位画竖线；自己是最后一个 → └
+│   └── A1b
+└── A2                   ← 最后一个 → └
+    └── A2a              ← A2 那一支已结束，外侧槽位留空
+B
+└── B1
+```
+
+要点：
+
+- **几何完全不变**：缩进宽度仍为 `level × indent`，`_treeLevel` 不变，行高不变
+  （真机逐行核对过：开 / 关两态的行高与展开图标 x 坐标完全一致）。连线是**覆盖层**，
+  不参与布局。
+- **槽位规则**：第 L 层节点有 L 个槽位（每个宽 `indent`）。末位槽位画 `├`（还有后续兄弟）
+  或 `└`（最后一个）；更靠外的槽位在该层祖先还有后续兄弟时画**竖线**，否则**留空** ——
+  所以「某一支结束后，其内侧槽位不再有竖线」。
+- **竖线纵向铺满整行**，相邻行的竖线首尾相接：接缝处正好是行分隔线，而两者用的是
+  **同一个颜色令牌**（`--yd-color-border`），视觉上连续无断口。
+- **纯装饰**：`pointer-events: none` + `aria-hidden`，不挡单元格的点击 / 双击编辑 / 右键菜单，
+  也不进入无障碍树。
+- 与 `transform`（扁平转树）、`lazy`、`filterDeep`、受控展开等**正交**，可任意组合。
+- ⚠️ 与 vxe 的差异：vxe 另有 `treeConfig.showRootLine`（默认 `true`）控制**根级**连线。
+  本仓**不实现** —— 根节点无父可连，为其再画一条贯穿竖线只增加视觉噪声；
+  本仓 `showLine: true` 的视觉等价于 vxe 的 `showRootLine: false`。
+- ⚠️ 真机几何由 `node scripts/browser-verify-tree-line.mjs` 核验（jsdom 没有布局引擎，
+  「竖线是否铺满整行」这类结论单测测不了）。
 
 ### MenuConfig
 
@@ -481,33 +993,35 @@ const customSummary = ({ columns, data }) => {
 
 ### Column 列配置
 
-| 属性名              | 类型                                                      | 默认值      | 说明                                                                       |
-| ------------------- | --------------------------------------------------------- | ----------- | -------------------------------------------------------------------------- |
-| type                | `'seq' \| 'checkbox' \| 'radio'`                          | -           | 标记「特殊列」：该列会被汇总行 / 键盘导航 / 列自定义跳过，且始终可见       |
-| title               | `string`                                                  | -           | 列标题                                                                     |
-| key                 | `string`                                                  | -           | 列字段名                                                                   |
-| width               | `string \| number`                                        | `undefined` | 列宽度（固定列请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)） |
-| minWidth            | `string \| number`                                        | `undefined` | 列最小宽度                                                                 |
-| sortable            | `boolean`                                                 | `false`     | 启用排序                                                                   |
-| multipleSortable    | `boolean`                                                 | `false`     | 点击本列时不清理其它列排序（即参与多列排序，无需 Shift）                   |
-| resizable           | `boolean`                                                 | `false`     | 支持调整列宽                                                               |
-| draggable           | `boolean`                                                 | `false`     | 支持拖拽排序                                                               |
-| filterable          | `boolean`                                                 | `false`     | 启用筛选                                                                   |
-| filterType          | `'text' \| 'number' \| 'select' \| 'date'`                | `'text'`    | 筛选类型                                                                   |
-| filterOptions       | `Array<{ label: string, value: string \| number }>`       | `[]`        | 筛选选项（select 类型）                                                    |
-| filterMethod        | `FilterMethod`                                            | -           | 列级自定义筛选匹配 `(value, row) => boolean`（命中即短路该列内置匹配）     |
-| align               | `'left' \| 'center' \| 'right'`                           | `'left'`    | 对齐方式                                                                   |
-| headerAlign         | `'left' \| 'center' \| 'right'`                           | -           | 列头对齐方式（不设置则使用 align）                                         |
-| fixed               | `'left' \| 'right'`                                       | `undefined` | 固定列（宽度请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)）   |
-| showOverflowTooltip | `boolean`                                                 | `false`     | 溢出显示提示                                                               |
-| formatter           | `(value, row, column) => string \| number`                | -           | 列格式化函数                                                               |
-| children            | `Column[]`                                                | -           | 多级表头子列定义                                                           |
-| editable            | `boolean`                                                 | `false`     | 是否可编辑                                                                 |
-| editor              | `'input' \| 'select' \| 'number' \| 'date' \| 'textarea'` | -           | 单元格编辑器类型                                                           |
-| editorOptions       | `{ options?, placeholder?, disabled? }`                   | -           | 编辑器配置                                                                 |
-| sortMethod          | `(a, b) => number`                                        | -           | 自定义排序方法                                                             |
-| slots               | `{ default?, header?, edit? }`                            | -           | 声明式 slot 映射                                                           |
-| renderCell          | `(row, column, rowIndex) => VNode`                        | -           | 自定义单元格渲染函数                                                       |
+| 属性名              | 类型                                                      | 默认值      | 说明                                                                                                                  |
+| ------------------- | --------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| type                | `'seq' \| 'checkbox' \| 'radio'`                          | -           | 标记「特殊列」：该列会被汇总行 / 键盘导航 / 列自定义跳过，且始终可见                                                  |
+| title               | `string`                                                  | -           | 列标题                                                                                                                |
+| key                 | `string`                                                  | -           | 列字段名                                                                                                              |
+| width               | `string \| number`                                        | `undefined` | 列宽度（固定列请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)；`'auto'` 见[列宽自适应](#列宽自适应-auto)） |
+| minWidth            | `string \| number`                                        | `undefined` | 列最小宽度                                                                                                            |
+| maxWidth            | `string \| number`                                        | `undefined` | 列最大宽度（拖拽上限，见[宽度约束](#宽度约束-minwidth--maxwidth)）                                                    |
+| sortable            | `boolean`                                                 | `false`     | 启用排序                                                                                                              |
+| multipleSortable    | `boolean`                                                 | `false`     | 点击本列时不清理其它列排序（即参与多列排序，无需 Shift）                                                              |
+| resizable           | `boolean`                                                 | `false`     | 支持调整列宽                                                                                                          |
+| draggable           | `boolean`                                                 | `false`     | 支持拖拽排序                                                                                                          |
+| filterable          | `boolean`                                                 | `false`     | 启用筛选                                                                                                              |
+| filterType          | `'text' \| 'number' \| 'select' \| 'date'`                | `'text'`    | 筛选类型（`date` 为**区间**筛选，语义见「列筛选 → 日期筛选」）                                                        |
+| filterOptions       | `Array<{ label: string, value: string \| number }>`       | `[]`        | 筛选选项（select 类型）                                                                                               |
+| filterMethod        | `FilterMethod`                                            | -           | 列级自定义筛选匹配 `(value, row) => boolean`（命中即短路该列内置匹配）                                                |
+| filterDefault       | `Partial<FilterState>`（不含 `key`）                      | -           | 该列筛选的**默认值**（「重置」的目标状态）；未声明则「重置」= 清空                                                    |
+| align               | `'left' \| 'center' \| 'right'`                           | `'left'`    | 对齐方式                                                                                                              |
+| headerAlign         | `'left' \| 'center' \| 'right'`                           | -           | 列头对齐方式（不设置则使用 align）                                                                                    |
+| fixed               | `'left' \| 'right'`                                       | `undefined` | 固定列（宽度请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)）                                              |
+| showOverflowTooltip | `boolean`                                                 | `false`     | 溢出显示提示                                                                                                          |
+| formatter           | `(value, row, column) => string \| number`                | -           | 列格式化函数                                                                                                          |
+| children            | `Column[]`                                                | -           | 多级表头子列定义                                                                                                      |
+| editable            | `boolean`                                                 | `false`     | 是否可编辑                                                                                                            |
+| editor              | `'input' \| 'select' \| 'number' \| 'date' \| 'textarea'` | -           | 单元格编辑器类型                                                                                                      |
+| editorOptions       | `{ options?, placeholder?, disabled? }`                   | -           | 编辑器配置                                                                                                            |
+| sortMethod          | `(a, b) => number`                                        | -           | 自定义排序方法                                                                                                        |
+| slots               | `{ default?, header?, edit? }`                            | -           | 声明式 slot 映射                                                                                                      |
+| renderCell          | `(row, column, rowIndex) => VNode`                        | -           | 自定义单元格渲染函数                                                                                                  |
 
 ::: tip 已删除的列字段
 `Column.checkboxConfig` / `Column.radioConfig` / `Column.defaultSortOrder` / `Column._rowSpan`
@@ -532,6 +1046,21 @@ const customSummary = ({ columns, data }) => {
 | 属性名   | 类型                      | 默认值 | 说明             |
 | -------- | ------------------------- | ------ | ---------------- |
 | disabled | `(row, index) => boolean` | -      | 禁用行选择的条件 |
+
+## 插槽
+
+| 插槽名    | 插槽 props       | 说明                                                    |
+| --------- | ---------------- | ------------------------------------------------------- |
+| `toolbar` | -                | 整体替换工具栏；不传时按 `toolbarConfig` 渲染内置工具栏 |
+| `empty`   | -                | 空数据态内容；不传时为 `YdEmpty` + `emptyText`          |
+| `loading` | -                | 加载态内容；不传时为 `YdSpin` + `loadingText`           |
+| `footer`  | `{ footerData }` | 表尾内容；不传时按 `footerData` 渲染内置表尾            |
+
+> ⚠️ 状态优先级：`skeleton` > `loading` > `empty` > 数据行。
+> 开启 `skeleton` 时加载遮罩**整体不渲染**（`loading` 插槽同样不会出现）。
+
+列级插槽见「Column 列配置」的 `Column.slots`（`default` / `header` / `edit`），
+也可直接用列 `key` 作为插槽名。
 
 ## 编辑数据回传
 
@@ -665,32 +1194,34 @@ rows = [...rows];        // ✅ 替换引用才会同步
 
 ## 事件
 
-| 事件名                 | 参数                                          | 说明                                                     |
-| ---------------------- | --------------------------------------------- | -------------------------------------------------------- |
-| sort                   | `(key: string, order: string)`                | 排序变化                                                 |
-| sort-change            | `(sortStates: SortState[])`                   | 多列排序变化                                             |
-| filter-change          | `(filterStates: Record<string, FilterState>)` | 筛选变化                                                 |
-| update:currentPage     | `(page: number)`                              | 页码变化                                                 |
-| update:currentPageSize | `(size: number)`                              | 每页条数变化                                             |
-| row-click              | `(row: Record<string, unknown>)`              | 行点击                                                   |
-| cell-click             | `(row, column, index)`                        | 单元格点击                                               |
-| cell-dblclick          | `(row, column, index)`                        | 单元格双击                                               |
-| expand                 | `(row, index)`                                | 行展开                                                   |
-| scroll-end             | `-`                                           | 滚动到底部                                               |
-| column-resize          | `(key, width)`                                | 列宽调整                                                 |
-| column-reorder         | `(fromIndex, toIndex)`                        | 列拖拽排序                                               |
-| selection-change       | `(keys: (string \| number)[])`                | 复选框选中变化                                           |
-| radio-change           | `(key: string \| number \| null)`             | 单选框选中变化                                           |
-| select-all             | `(checked: boolean)`                          | 全选/取消全选                                            |
-| edit                   | `(row, column, value, oldValue)`              | 单元格编辑完成                                           |
-| edit-start             | `(row, column)`                               | 开始编辑                                                 |
-| edit-end               | `(row, column)`                               | 结束编辑                                                 |
-| context-menu           | `({ item, row, column?, rowIndex })`          | 右键菜单点击                                             |
-| cell-validate          | `(rowIndex, columnKey, valid)`                | 单元格验证结果                                           |
-| import                 | `(data: Record<string, unknown>[])`           | 数据导入                                                 |
-| cell-focus             | `(rowIndex, columnKey)`                       | 单元格获得焦点                                           |
-| row-drag-end           | `({ dragRow, dropRow, newIndex, oldIndex })`  | 行拖拽结束                                               |
-| update:data            | `(data: TableRow[])`                          | 内部数据变更后回抛最新数据（绑定 `v-model:data` 即生效） |
+| 事件名                 | 参数                                               | 说明                                                            |
+| ---------------------- | -------------------------------------------------- | --------------------------------------------------------------- |
+| sort                   | `(key: string, order: string)`                     | 排序变化                                                        |
+| sort-change            | `(sortStates: SortState[])`                        | 多列排序变化                                                    |
+| filter-change          | `(filterStates: Record<string, FilterState>)`      | 筛选变化                                                        |
+| update:currentPage     | `(page: number)`                                   | 页码变化                                                        |
+| update:currentPageSize | `(size: number)`                                   | 每页条数变化                                                    |
+| row-click              | `(row: Record<string, unknown>)`                   | 行点击                                                          |
+| cell-click             | `(row, column, index)`                             | 单元格点击                                                      |
+| cell-dblclick          | `(row, column, index)`                             | 单元格双击                                                      |
+| expand                 | `(row, index)`                                     | 行展开                                                          |
+| tree-expand-change     | `({ row, expanded, expandedKeys })`                | 树形展开状态变化（受控模式下需回写 `treeConfig.expandRowKeys`） |
+| scroll-end             | `-`                                                | 滚动到底部                                                      |
+| column-resize          | `(key, width)`                                     | 列宽调整                                                        |
+| column-reorder         | `(fromIndex, toIndex)`                             | 列拖拽排序                                                      |
+| selection-change       | `(keys: (string \| number)[])`                     | 复选框选中变化                                                  |
+| radio-change           | `(key: string \| number \| null)`                  | 单选框选中变化                                                  |
+| select-all             | `(checked: boolean)`                               | 全选/取消全选                                                   |
+| edit                   | `(row, column, value, oldValue)`                   | 单元格编辑完成                                                  |
+| edit-start             | `(row, column)`                                    | 开始编辑                                                        |
+| edit-end               | `(row, column)`                                    | 结束编辑                                                        |
+| context-menu           | `({ item, row, column?, rowIndex })`               | 右键菜单点击                                                    |
+| cell-validate          | `(rowIndex, columnKey, valid)`                     | 单元格验证结果                                                  |
+| import                 | `(data: Record<string, unknown>[])`                | 数据导入                                                        |
+| cell-focus             | `(rowIndex, columnKey)`                            | 单元格获得焦点                                                  |
+| row-drag-end           | `({ dragRow, dropRow, newIndex, oldIndex })`       | 行拖拽结束                                                      |
+| proxy-data-load        | `(data: Record<string, unknown>[], total: number)` | `proxyConfig` 数据加载完成                                      |
+| update:data            | `(data: TableRow[])`                               | 内部数据变更后回抛最新数据（绑定 `v-model:data` 即生效）        |
 
 ::: tip 0.4.5 起：以下 4 个事件现已真实发射
 `cell-focus` / `cell-validate` / `import` / `proxy-data-load` 此前仅在类型与文档中声明、实现从未调用（emits 审计发现的「死事件」）。
@@ -713,7 +1244,7 @@ rows = [...rows];        // ✅ 替换引用才会同步
 
 ## 暴露方法
 
-共 46 个，全部通过模板 ref 访问：`tableRef.value.xxx()`。
+共 49 个，全部通过模板 ref 访问：`tableRef.value.xxx()`。
 
 | 方法名               | 参数                                       | 返回                          | 说明                                                              |
 | -------------------- | ------------------------------------------ | ----------------------------- | ----------------------------------------------------------------- |
@@ -721,6 +1252,8 @@ rows = [...rows];        // ✅ 替换引用才会同步
 | exportToExcel        | `(filename?: string)`                      | `void`                        | 导出 Excel                                                        |
 | exportToJSON         | `(filename?: string)`                      | `void`                        | 导出 JSON                                                         |
 | clearAllFilters      | –                                          | `void`                        | 清除所有筛选                                                      |
+| resetFilter          | `(key?: string)`                           | `void`                        | 重置某列（省略则全部）到 `Column.filterDefault`；无默认值 = 清空  |
+| recoverFilter        | `(key?: string)`                           | `void`                        | 撤销上一次重置；无可用快照时为空操作                              |
 | getActiveFilterCount | –                                          | `number`                      | 活跃筛选数量                                                      |
 | getFilterStates      | –                                          | `Record<string, FilterState>` | 当前筛选状态（按列 key 索引）                                     |
 | clearSelection       | –                                          | `void`                        | 清除复选框选中                                                    |
@@ -731,6 +1264,7 @@ rows = [...rows];        // ✅ 替换引用才会同步
 | expandAll            | –                                          | `void`                        | 展开所有树形节点                                                  |
 | collapseAll          | –                                          | `void`                        | 折叠所有树形节点                                                  |
 | toggleExpandRow      | `(row: TableRow)`                          | `void`                        | 切换某行展开/折叠（**行对象**）                                   |
+| getTreeExpandedKeys  | –                                          | `(string \| number)[]`        | 当前展开的树形行 key（**只读**，返回副本；非树形表格返回 `[]`）   |
 | validateAll          | –                                          | `ValidationError[]`           | 校验全部行，返回错误列表（**同步**返回，空数组 = 通过）           |
 | validateRow          | `(rowIndex, row)`                          | `ValidationError[]`           | 校验指定行                                                        |
 | validateCell         | `(rowIndex, columnKey, value, row)`        | `ValidationError[]`           | 校验指定单元格                                                    |
@@ -766,7 +1300,7 @@ rows = [...rows];        // ✅ 替换引用才会同步
 
 ### 分组视图（按域发现 API）
 
-上面 46 个方法之外，实例上还有 12 个**分组对象**，成员与扁平方法是**同一函数引用**
+上面 49 个方法之外，实例上还有 12 个**分组对象**，成员与扁平方法是**同一函数引用**
 （`tableRef.value.selection.clear === tableRef.value.clearSelection`）。
 分组只是让 IDE 补全能按域收敛，**扁平方法全部保留、未改名**。
 
@@ -777,8 +1311,8 @@ rows = [...rows];        // ✅ 替换引用才会同步
 | `rows`       | `get` / `getDisplay` / `set` / `reload`                                                                                |
 | `cols`       | `toggle` / `showAll` / `reset` / `isVisible`                                                                           |
 | `sort`       | `by` / `clear`                                                                                                         |
-| `filters`    | `clear` / `activeCount` / `getStates`                                                                                  |
-| `tree`       | `expandAll` / `collapseAll` / `toggle`                                                                                 |
+| `filters`    | `clear` / `reset` / `recover` / `activeCount` / `getStates`                                                            |
+| `tree`       | `expandAll` / `collapseAll` / `toggle` / `getExpandedKeys`                                                             |
 | `validation` | `all` / `row` / `cell` / `getErrors` / `hasError` / `clear`                                                            |
 | `keyboard`   | `focusCell` / `startEdit` / `clearFocus`                                                                               |
 | `export`     | `csv` / `excel` / `json`                                                                                               |

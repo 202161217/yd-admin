@@ -28,6 +28,8 @@ function setup(
     tree: boolean;
     remoteTotal: number;
     filterStates: Record<string, FilterState>;
+    /** 可变筛选状态：用于验证缓存失效（`filterStates` 是静态快照，无法改） */
+    filterStatesRef?: Ref<Record<string, FilterState>>;
     sortedData: Row[];
     externalCurrentPage?: { value: number };
     externalPageSize?: { value: number };
@@ -39,7 +41,9 @@ function setup(
   const treeConfig = computed(() => (overrides.tree ? { treeKey: "children" } : undefined));
   const treeFlatData = computed<Row[]>(() => [DATA[0]!, DATA[1]!]);
   const sortedData = computed<Row[]>(() => overrides.sortedData ?? internalData.value);
-  const filterStates = computed(() => overrides.filterStates ?? {});
+  const filterStates = computed(
+    () => overrides.filterStatesRef?.value ?? overrides.filterStates ?? {},
+  );
   const emitUpdate = vi.fn();
   const emitPageSizeUpdate = vi.fn();
   const api = useTableDataPipeline(
@@ -181,11 +185,13 @@ describe("useTableDataPipeline — filteredData", () => {
     expect(api.filteredData.value.map((r) => r.id)).toEqual([1, 4]);
   });
 
-  test("date filter checks substring inclusion", () => {
+  test("date filter without dateRange applies no constraint", () => {
+    // 0.4.5 起 `type: "date"` 的匹配只读 `dateRange`；只带 `value` 的状态视为**无约束**。
+    // 旧实现是 `strValue.includes(String(value))`（"Banana" 含 "ana" 即命中），属缺陷，已移除。
     const { api } = setup({
       filterStates: { name: makeFilter({ key: "name", type: "date", value: "ana" }) },
     });
-    expect(api.filteredData.value.map((r) => r.id)).toEqual([2]);
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([1, 2, 3, 4]);
   });
 
   test("object cell values are matched via JSON.stringify", () => {
@@ -202,6 +208,121 @@ describe("useTableDataPipeline — filteredData", () => {
     const first = api.filteredData.value;
     const second = api.filteredData.value;
     expect(second).toBe(first);
+  });
+
+  test("⚠️ 引用稳定性：筛选状态换成**等价新对象**触发重算后，仍返回同一数组引用", () => {
+    // 这条才是「闭包缓存」的真正判别器（上面那条连读两次命中的是 Vue computed
+    // 自身的备忘，对本缓存无区分力 —— 属假绿）。
+    // 语义前提：`table.vue` 有 `watch(filteredData, () => treeCtx.initExpandState())`，
+    // 而 `watch` 默认按 `Object.is` 比较 —— 重算若返回新数组，树展开状态会被反复重置。
+    const filterStatesRef = ref<Record<string, FilterState>>({
+      name: makeFilter({ key: "name", value: "apple" }),
+    });
+    const { api } = setup({ filterStatesRef });
+    const first = api.filteredData.value;
+
+    // 内容完全相同、只有对象身份变化：filterKey 不变，但依赖失效会让 computed 重算
+    filterStatesRef.value = { name: makeFilter({ key: "name", value: "apple" }) };
+    const second = api.filteredData.value;
+
+    expect(second.map((r) => r.id)).toEqual([1]);
+    expect(second).toBe(first);
+  });
+});
+
+describe("useTableDataPipeline — 日期筛选（dateRange）", () => {
+  // 覆盖各种「日期样值」：字面不同但同一天 / 带时间 / Date 实例 / 不存在的日期 / 非日期 / 空值
+  const DATE_DATA: Row[] = [
+    { id: 1, d: "2026-01-01" },
+    { id: 2, d: "2026-1-1" },
+    { id: 3, d: "2026-01-01 10:30:00" },
+    { id: 4, d: "2026-03-31" },
+    { id: 5, d: "2026-04-01" },
+    { id: 6, d: new Date(2026, 0, 1) },
+    { id: 7, d: "2026-02-30" },
+    { id: 8, d: "apple" },
+    { id: 9, d: null },
+    { id: 10, d: "2025-06-01" },
+  ];
+
+  function idsFor(range: { start?: string; end?: string } | undefined): number[] {
+    const { api } = setup({
+      sortedData: DATE_DATA,
+      filterStates: { d: makeFilter({ key: "d", type: "date", dateRange: range }) },
+    });
+    return api.filteredData.value.map((r) => r.id) as number[];
+  }
+
+  test("单日区间命中同一天的所有写法（旧实现因字面不同而失配）", () => {
+    expect(idsFor({ start: "2026-01-01", end: "2026-01-01" })).toEqual([1, 2, 3, 6]);
+  });
+
+  test("跨日区间含两端（含 start 当天末尾与 end 当天开头）", () => {
+    expect(idsFor({ start: "2026-01-01", end: "2026-03-31" })).toEqual([1, 2, 3, 4, 6]);
+  });
+
+  test("只给 start 只约束下界", () => {
+    expect(idsFor({ start: "2026-01-02" })).toEqual([4, 5]);
+  });
+
+  test("只给 end 只约束上界", () => {
+    expect(idsFor({ end: "2025-12-31" })).toEqual([10]);
+  });
+
+  test("非日期单元格、空值与不存在的日期一律排除", () => {
+    expect(idsFor({ start: "2026-01-01", end: "2026-12-31" })).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  test("边界为空对象 / 全空串 / undefined → 无约束", () => {
+    const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    expect(idsFor({})).toEqual(all);
+    expect(idsFor({ start: "", end: "" })).toEqual(all);
+    expect(idsFor(undefined)).toEqual(all);
+  });
+
+  test("无法解析的边界被忽略，另一侧仍生效", () => {
+    expect(idsFor({ start: "not-a-date" })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(idsFor({ start: "not-a-date", end: "2025-12-31" })).toEqual([10]);
+  });
+
+  test("⚠️ 区间变化必须让缓存失效（filterKey 必须含 dateRange）", () => {
+    const states = ref<Record<string, FilterState>>({
+      d: makeFilter({
+        key: "d",
+        type: "date",
+        dateRange: { start: "2026-01-01", end: "2026-01-01" },
+      }),
+    });
+    const { api } = setup({ sortedData: DATE_DATA, filterStatesRef: states });
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([1, 2, 3, 6]);
+
+    states.value = {
+      d: makeFilter({
+        key: "d",
+        type: "date",
+        dateRange: { start: "2026-03-01", end: "2026-03-31" },
+      }),
+    };
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([4]);
+  });
+
+  test("select 索引 + 日期扫描混合", () => {
+    const { api } = setup({
+      sortedData: [
+        { id: 1, d: "2026-01-01", tag: "a" },
+        { id: 2, d: "2026-01-01", tag: "b" },
+        { id: 3, d: "2026-05-01", tag: "a" },
+      ],
+      filterStates: {
+        tag: makeFilter({ key: "tag", type: "select", selectedValues: ["a"] }),
+        d: makeFilter({
+          key: "d",
+          type: "date",
+          dateRange: { start: "2026-01-01", end: "2026-01-31" },
+        }),
+      },
+    });
+    expect(api.filteredData.value.map((r) => r.id)).toEqual([1]);
   });
 });
 
