@@ -570,7 +570,7 @@ vp pack
 vp pack --watch
 ```
 
-> 说明：`vp dev` 启动的是 `apps/demo` 演示站点；库本身的产物构建用 `vp pack`，watch 用 `vp pack --watch`。CI 验证顺序见 AGENTS.md：`vp check` → `vp test` → `vp pack` → `pnpm validate:exports` → `pnpm validate:types`。
+> 说明：`vp dev` 启动的是 `apps/demo` 演示站点；库本身的产物构建用 `vp pack`，watch 用 `vp pack --watch`。验证顺序见 AGENTS.md（**这是本地链；CI 暂未接入**，见 6.3）：`vp check` → `vp test` → `vp pack` → `pnpm validate:exports` → `pnpm validate:types`。
 
 ### 6.2 发布流程
 
@@ -578,6 +578,24 @@ vp pack --watch
 2. 构建: `vp pack`
 3. 校验导出与类型: `pnpm validate:exports` 与 `pnpm validate:types`
 4. 发布: `npm publish`
+
+### 6.3 持续集成（CI）：**暂不接入**（2026-10-13 决策）
+
+**现状**：仓库唯一的流水线是 `.github/workflows/ci.yml`，但远端只有 Gitee（`origin = gitee.com/yuandingjyd/yd-admin`），该文件**从未触发过**；仓库也没有 Gitee Go 流水线（`.workflow/`）。
+
+**决策**：**暂不接入 CI**。所有门禁一律以**本地链**为准：
+
+```bash
+pnpm check && pnpm test && pnpm build \
+  && pnpm validate:exports && pnpm validate:types \
+  && pnpm validate:types:demo && pnpm validate:types:docs && pnpm validate:size
+```
+
+**因此必须遵守**：
+
+- **不要假设「CI 会拦住」**。任何门禁都必须在本地真跑过才算数（`pnpm check` 只做 format + lint，**不做类型检查**）。
+- 覆盖率阈值（行/函数/语句 80、分支 79）**不是门禁**，仅在 `pnpm test:coverage` 时生效 —— 详见 7.2。
+- ⚠️ `.github/workflows/ci.yml` 目前**自身也是坏的**，将来若要接入必须先修：矩阵 `node-version: [18, 20, 22]` 与 `vite-plus@1.1.0` 的 engines（`^22.18.0 || ^24.11.0 || >=26.0.0`）不符，18 / 20 跑不起来；`package.json` 的 `engines.node: ">=18.0.0"` 同样与实情不符。**本轮未动，属已知遗留。**
 
 ---
 
@@ -604,8 +622,8 @@ tests/
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
   `import { describe, it, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
-- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`，仅跑 `--coverage` 时生效）
-- 新增行为必须补测试，否则覆盖率门禁不通过
+- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。2026-10-13 实测基线 87.84 / 80.76 / 85.67 / 89.40 —— 四项均过线，但**分支余量仅 +1.76pp**。
+- 新增行为必须补测试（`tests/**/*.test.ts`，从 `vite-plus/test` 导入）—— 虽无自动门禁，但这是评审要求，不得因为「没有门禁」而省略。
 
 ```typescript
 import { describe, it, expect } from "vite-plus/test";

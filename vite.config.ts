@@ -147,6 +147,18 @@ export default defineConfig({
     // 需要更长的用例仍可显式指定（如 plugin 注册 60s）。
     // 注意：显式值会**覆盖**此默认值，故任何低于 30s 的显式超时都应同步提高。
     testTimeout: 30000,
+    // ⚠️⚠️ 下面的 `thresholds` **不是门禁** —— 本块没有 `enabled: true`，阈值只在显式传
+    //    `--coverage` 时生效；`pnpm test`（= `vp test`）不采集覆盖率，仓库里也没有任何
+    //    环节强制它（`.github/workflows/ci.yml` 在 Gitee 远端上从不触发，见 agents.md）。
+    //    2026-10-13 定案：**明确降级为「本地按需工具」**，不做 CI 门禁。别再把它当护栏。
+    //    命令 = `pnpm test:coverage`。
+    //    首次实测基线（2026-10-13，427 文件 / 8618 用例全绿，18m37s）：
+    //      statements 87.84% · branches 80.76% · functions 85.67% · lines 89.40%
+    //      ⇒ 四项均过线，但 **branches 余量仅 +1.76pp** —— 加了分支密集的代码后要复测。
+    //    ⚠️ 本机（Windows 沙箱）跑要绕 safe-delete：启动清 `coverage/`、收尾清 `.tmp`
+    //      都会被拦。用
+    //        ./node_modules/.bin/vp test --coverage --coverage.reportsDirectory=<新目录>
+    //      **收尾那次拦截会让退出码变成 1，但报告已完整产出、不是测试失败。**
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,vue}"],

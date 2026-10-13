@@ -177,6 +177,17 @@ pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclu
 - `scripts/size-report.js`：头注 `--save` 写入路径 `snapshots/` → 实际 `scripts/size-baseline.json`。
 - **实测闭环**：`maxWorkers` 3→4 翻覆无收益（4 worker 全量 427 文件 / 8618 全绿，但 1055.10s vs 基线 1018s / 1085s 噪声带内；每 worker 启动 3.95s → 5.16s，并行增益被启动争用抵消），维持 3，配置注释中的「待重新实测」TODO 关闭。
 
+### 工程决策（覆盖率门禁定案：降级为本地工具 · 2026-10-13）
+
+> 承接同日「文档订正」中记的「覆盖率仅 `--coverage` 时生效」。本轮把它从**悬置状态**收口为**明确决策**：不设 CI 门禁，降级为本地按需工具。**`src/` 零改动。**
+
+- **前置障碍已消除**：`vp test --coverage` 自 2026-09-20 起一直跑不动，成因是 vitest / vite-plus 版本劈叉（`assertCoverageProviderVersionMatch` 用 vite-plus 内置常量断言），该劈叉已在同日 vite-plus 1.1.0 / vitest 5.0.3 升级中消除 ⇒ **覆盖率首次可测**。
+- **首次实测**（全量 427 文件 / 8618 用例全绿，18m37s）：statements **87.84%**（23167/26374）· branches **80.76%**（15355/19012）· functions **85.67%**（5570/6501）· lines **89.40%**（20683/23135）。四项均高于阈值（80 / 79 / 80 / 80），**但 branches 余量仅 +1.76pp**。数字已用 `coverage-final.json` 独立重算，与 vitest 文本报告逐项一致。
+- **决策依据**：`.github/workflows/ci.yml` **从未运行过** —— 唯一远端是 Gitee（`gitee.com/yuandingjyd/yd-admin`），仓库没有 Gitee Go 流水线（`.workflow/`）。把 `--coverage` 加进该文件的实际执法力为零，只会再造一个「看起来有门禁、实际空转」；经确认**不做 CI**，故明确降级为本地工具并写进文档。
+- **顺带查实（未改，属遗留）**：该 CI 文件自身也是坏的 —— 矩阵 `node-version: [18, 20, 22]`，而 `vite-plus@1.1.0` 的 engines 是 `^22.18.0 || ^24.11.0 || >=26.0.0`（`vite` 同族），18 / 20 必挂；`package.json` 的 `engines.node: ">=18.0.0"` 同样与实情不符。修不修由后续决定。
+- **CI 决策入规范**：`CODING_STANDARDS.md` 新增 **§6.3「持续集成（CI）：暂不接入」** —— 写明「**不要假设 CI 会拦住**」、门禁一律以本地链为准、以及将来若要接入**必须先修**的配置（矩阵 node 版本与 `vite-plus@1.1.0` engines 不符、`package.json` 的 `engines.node` 不符）。
+- **改动**：`package.json` 新增 `test:coverage` 脚本；`vite.config.ts` 覆盖率块补决策与基线注释（含沙箱绕法）；`agents.md` 验证链段落改为「CI 不运行 + 本地链才是有效门禁」、Commands 增 `pnpm test:coverage` 条目；`CODING_STANDARDS.md` 去掉「覆盖率门禁不通过」的误导表述并新增 §6.3。**版本号不动**（工具 + 文档，沿用 `v0.4.5-dev.3`）。
+
 ### 修复（mermaid 消毒真机审计链 · 2026-10-13）
 
 > 本轮不动 `src/`，只修**验证工具自身**。三条缺陷同源：**验证工具抄了一份被测配置 /
