@@ -604,7 +604,7 @@ tests/
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
   `import { describe, it, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
-- 覆盖率目标: 行/函数/分支/语句均需 ≥ 80%（阈值见 `vite.config.ts`，未达标会导致 `vp test` 失败）
+- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`，仅跑 `--coverage` 时生效）
 - 新增行为必须补测试，否则覆盖率门禁不通过
 
 ```typescript

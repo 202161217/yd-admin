@@ -2,7 +2,7 @@
  * dist 体积快照 + 门禁（P5 E5 / R22 体积门禁）
  * 用法：vp pack 后运行
  *   node scripts/size-report.js          # 仅报告
- *   node scripts/size-report.js --save    # 写入 snapshots/size-baseline.json
+ *   node scripts/size-report.js --save    # 写入 scripts/size-baseline.json
  *   node scripts/size-report.js --check   # 对比基线 + 重依赖隔离断言，超阈值则退出 1
  *
  * 门禁两条线：

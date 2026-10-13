@@ -166,6 +166,17 @@ pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclu
 **附带实证收获**：从 vxe 4.22.3 源码确认 `sortOpts` 的解构里**确有 `chronological`**
 （`table.js:2255`），佐证 A4 的语义对齐方向；`sortMethod` 同为 `allSortMethod`。
 
+### 文档订正（验证链 / 覆盖率阈值 / 目录形态 · 2026-10-13）
+
+> 随 v0.4.5-dev.3 之后的审计：逐条比对 `AGENTS.md` / `CODING_STANDARDS.md` 与仓库现状，共 6 处漂移。**无行为变更。**
+
+- `AGENTS.md`：验证链不再声称「mirrors CI」—— 真实 CI（`.github/workflows/ci.yml`）跑 `pnpm check` → `pnpm test` → `pnpm build` → `pnpm validate:exports` → `pnpm validate:types` → `ls dist/*.d.ts`；`validate:types:demo` / `validate:types:docs` / `validate:size` 是**本地补强，CI 不覆盖**（原文档把前三者列入「CI 顺序」却漏了 size）。
+- `AGENTS.md` / `CODING_STANDARDS.md`：覆盖率阈值订正为行/函数/语句 80、**分支 79**，且**仅 `--coverage` 时生效**（默认不采集；CI 的 `pnpm test` 不触发覆盖率门禁）。
+- `AGENTS.md`：`tests/` 目录非扁平——已有 `base/`、`composables/`、`data-display/`、`helpers/` 四个子目录。
+- `AGENTS.md`：根级散落脚本清单（`_test.mjs` / `check-page*.mjs` / `debug-cdp.mjs` / `test-alignment.mjs`）**均已不存在**，全部收敛到 `scripts/`（19 个 `.mjs`）。
+- `scripts/size-report.js`：头注 `--save` 写入路径 `snapshots/` → 实际 `scripts/size-baseline.json`。
+- **实测闭环**：`maxWorkers` 3→4 翻覆无收益（4 worker 全量 427 文件 / 8618 全绿，但 1055.10s vs 基线 1018s / 1085s 噪声带内；每 worker 启动 3.95s → 5.16s，并行增益被启动争用抵消），维持 3，配置注释中的「待重新实测」TODO 关闭。
+
 ### 修复（mermaid 消毒真机审计链 · 2026-10-13）
 
 > 本轮不动 `src/`，只修**验证工具自身**。三条缺陷同源：**验证工具抄了一份被测配置 /

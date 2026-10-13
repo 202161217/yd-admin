@@ -35,7 +35,7 @@ Vue 3 + TypeScript admin component library (published as the `yd-admin` npm pack
 - `vp install` — install deps. `apps/demo` is a standalone project (own `package.json` + `pnpm-lock.yaml`, not a pnpm workspace member); install/run its deps separately from `apps/demo` if the demo build breaks.
 - `vp dev` — demo dev server (root `index.html`); `yd-admin` aliases to `src`.
 - `vp check` — lint + format check（**不含类型检查**；类型只有 `pnpm validate:types*` 拦得住，`tests/**` 不在其 include 内）。The staged hook is `vp check --fix` — always run this before committing.
-- `vp test` — Vitest (happy-dom). Coverage thresholds (80% lines/functions/branches/statements) are set in `vite.config.ts` and can fail the run.
+- `vp test` — Vitest (happy-dom). Coverage thresholds in `vite.config.ts`: lines / functions / statements 80%, branches 79% — only enforced when run with `--coverage` (coverage is not collected by default).
 - `vp fmt` — format fix.
 - `vp pack` — build the library to `dist/` (npm `build` script). `vp pack --watch` is the npm `dev` script (library watch, not the demo).
 - `pnpm validate:types` — `vue-tsc --noEmit` (tsconfig covers `src` + `docs/.vitepress/theme` only).
@@ -46,7 +46,7 @@ Vue 3 + TypeScript admin component library (published as the `yd-admin` npm pack
 - `pnpm validate:exports` — checks `package.json` `exports` targets exist in `dist/`; must run AFTER `vp pack`.
 - `pnpm docs:dev` / `docs:build` — Vitepress docs under `docs/`.
 
-Verification order (mirrors CI): `vp check` → `vp test` → `vp pack` → `pnpm validate:exports` → `pnpm validate:types` → `pnpm validate:types:demo` → `pnpm validate:types:docs`.
+Verification order: CI (`.github/workflows/ci.yml`, two jobs) runs `pnpm check` (incl. the 15 guards) → `pnpm test`, then `pnpm build` (= `vp pack`) → `pnpm validate:exports` → `pnpm validate:types` → `ls dist/*.d.ts`. The local full chain additionally runs what CI does **not** cover: `pnpm validate:types:demo`, `pnpm validate:types:docs`, `pnpm validate:size`.
 
 - **`pnpm guard` is 15 checks**: naming · locales · docs · prop-drift · event-listeners · demo-tags · registration · tokens · contrast · icons · docs-sidebar · config-consumers · instance-expose · emits · matrix-citations.
 - **`check-instance-expose` covers what the compiler cannot.** Hand-written `*Instance` interfaces in `src/components/types.ts` can drift from the real `defineExpose` in **two** directions. The _declared-but-not-exposed_ direction (consumer calls a method that does not exist → `undefined`) is caught by the compile-time contracts `src/types/table-instance-contract.ts` + `src/types/instance-contracts.ts` (`DriftedKeys` over `keyof Declared`). The reverse — _exposed-but-not-declared_ (consumer gets no type) — **cannot be done in the type system**, because `keyof InstanceType<typeof Comp>` also carries `$attrs` / `$props` / `DefaultKeys<…>` / `keyof ComponentCustomProperties`. So this text-level guard does a bidirectional key-set diff. It derives the interface↔component map **from the contract files**, so a new `*Instance` with no contract is itself an error. Its forward result must agree with `vue-tsc` — if the two ever disagree, **suspect this guard**.
@@ -56,7 +56,7 @@ Verification order (mirrors CI): `vp check` → `vp test` → `vp pack` → `pnp
 ## Tests
 
 - Import test APIs from `vite-plus/test`, NOT `vitest`: `import { describe, test, expect, vi } from "vite-plus/test"`.
-- Flat `tests/**/*.test.ts`; component tests use `@vue/test-utils` `mount`. New behavior needs tests or the 80% coverage gate fails.
+- `tests/**/*.test.ts` (incl. `base/`, `composables/`, `data-display/`, `helpers/` subdirectories); component tests use `@vue/test-utils` `mount`. New behavior needs tests or the coverage gate fails (when run with `--coverage`).
 
 ## Architecture
 
@@ -83,7 +83,7 @@ Verification order (mirrors CI): `vp check` → `vp test` → `vp pack` → `pnp
 
 ## Notes
 
-- Root-level `_test.mjs`, `check-page*.mjs`, `debug-cdp.mjs`, `test-alignment.mjs` are ad-hoc debugging scripts — not part of the build.
+- All scripts live in `scripts/`: guards are `check-*.js` / `audit-*.mjs`, real-browser probes are `browser-verify-*.mjs` plus one-off `_probe-*.mjs` (tracked, run on demand). There are no ad-hoc scripts at the repo root anymore.
 - Root `.env` holds secure-storage keys (`VITE_STORAGE_KEY`, `VITE_CRYPTO_SALT`, `VITE_SESSION_STORAGE_KEY`) used by `src/utils/secure-storage`; the demo loads it via `envDir` in `vite.config.ts`.
 - **`apps/demo/components.d.ts` is auto-generated and only declares UN-prefixed names** (`Button`, `Table`, …) — it does NOT declare `YdButton`. Demo templates therefore only type-check for `Yd*` tags that are explicitly imported in `<script setup>`. If you add a `<YdXxx>` tag to a demo file, add it to that file's import list too, or `pnpm validate:types:demo` / `pnpm guard:demo-tags` will fail. Note the resolver (`apps/demo/vite.config.ts` → `YdAdminResolver`) maps _any_ `Yd*` name at runtime, so a missing import does **not** break the demo in the browser — it only silently loses type checking. That is exactly why the guard exists.
 - `apps/demo/src/AIComponentsDemo.vue` is rendered by `App.vue` as the `#aicomponents` section — it is the **only** demo coverage for `YdArtifactsPanel`, `YdThoughtChain`, `YdMermaid`, `YdFileManager`, and `YdGenerativeUi`. Do not delete it without moving those showcases elsewhere.
