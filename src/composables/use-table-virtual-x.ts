@@ -41,6 +41,22 @@ function makeSpacerColumn(key: string, width: number): Column {
   return col;
 }
 
+/**
+ * 「渲染优化（条件降级）」被挡下的原因（`null` = 可安全折叠）。
+ *
+ * 以下场景下折叠会产出**错误布局**，故自动降级为全量渲染：
+ *
+ * - `merged-cells` —— 使用了 `spanMethod` / `mergeCells`：合并格可能跨越被折叠的列，
+ *   渲染出的 `colspan` 会大于实际渲染的列数；
+ * - `non-pixel-width` —— 存在无法解析为像素的列宽（`%` / `rem` / `calc()` 等）：
+ *   占位列宽度只能按默认列宽回落，「占位列 + 渲染列」的总宽与实际不符，
+ *   滚动条长度会随滚动位置漂移。
+ *
+ * ⚠️ **分组表头不在其列**：虚拟模式的表头是单层设计（把分组拍平），拿的就是叶子列，
+ * 折叠与否都对齐 —— 见 `use-table-sub-component-props.ts` 的 `headerProps.columns`。
+ */
+export type RenderOptimizeBlockReason = "merged-cells" | "non-pixel-width";
+
 /** 横向虚拟滚动：列切片结果 */
 export interface VirtualXSlice {
   /**
@@ -181,6 +197,11 @@ export interface UseTableVirtualXOptions {
    * 它们不参与切片，但占据行首空间，必须折进可视区间换算。
    */
   getLeadingOffset: () => number;
+  /**
+   * 当前场景**不可安全折叠**的原因；`null` / 未提供 = 安全。
+   * 只在 `renderOptimize` 为 `undefined`（自动）时参与判定。
+   */
+  getRenderOptimizeBlockedBy?: () => RenderOptimizeBlockReason | null;
 }
 
 export interface UseTableVirtualXReturn {
@@ -190,6 +211,23 @@ export interface UseTableVirtualXReturn {
   columns: ComputedRef<Column[]>;
   leftSpacer: ComputedRef<number>;
   rightSpacer: ComputedRef<number>;
+  /**
+   * 「渲染优化」的最终结果：**本次是否真的折叠**。
+   *
+   * ⚠️ 与 {@link enabled} **必须分开**：`enabled` 表达「配置层启用」，
+   * 本项表达「本次是否折叠」。混为一谈会让「场景不安全而降级」被误读成
+   * 「用户没开虚拟滚动」，排查时会去翻用户的配置，真因被藏起来。
+   */
+  renderOptimize: ComputedRef<boolean>;
+  /** 被挡下的原因（**始终**上报，硬开时也能看出「场景其实不安全」） */
+  renderOptimizeBlockedBy: ComputedRef<RenderOptimizeBlockReason | null>;
+  /**
+   * 切片是否**正在生效**（`enabled && renderOptimize && 容器宽已知`）。
+   *
+   * ⚠️ 这是「给下游传哪份列」的判据：未生效时必须回落到**全量列**（含分组表头的列树），
+   * 否则表头会收到叶子列数组、分组表头结构直接丢失。
+   */
+  active: ComputedRef<boolean>;
 }
 
 export function useTableVirtualX(options: UseTableVirtualXOptions): UseTableVirtualXReturn {
@@ -201,12 +239,31 @@ export function useTableVirtualX(options: UseTableVirtualXOptions): UseTableVirt
     return options.getColumns().length > (cfg?.threshold ?? 20);
   });
 
+  const renderOptimizeBlockedBy = computed<RenderOptimizeBlockReason | null>(
+    () => options.getRenderOptimizeBlockedBy?.() ?? null,
+  );
+
+  /**
+   * 「渲染优化」三态解析（默认 = 条件降级）：
+   * - `true`：**强制**折叠（跳过安全判定，自担风险）；
+   * - `false`：**关闭**渲染优化（永不折叠）；
+   * - `undefined`（默认）：**自动** —— 场景可安全折叠才折叠，否则全量渲染。
+   */
+  const renderOptimize = computed(() => {
+    const cfg = options.getConfig()?.renderOptimize;
+    if (cfg === true) return true;
+    if (cfg === false) return false;
+    return renderOptimizeBlockedBy.value == null;
+  });
+
   /**
    * 容器宽度未知（首帧 / SSR / 无布局引擎的测试环境）时**不做切片** ——
    * 此时算不出可视区间，切片只会退化成「只渲染 overscan 那几列」，
    * 反而把表格渲染成空白。渲染全量是安全的降级。
    */
-  const active = computed(() => enabled.value && options.getContainerWidth() > 0);
+  const active = computed(
+    () => enabled.value && renderOptimize.value && options.getContainerWidth() > 0,
+  );
 
   const slice = computed<VirtualXSlice>(() => {
     const columns = options.getColumns();
@@ -226,5 +283,8 @@ export function useTableVirtualX(options: UseTableVirtualXOptions): UseTableVirt
     columns: computed(() => slice.value.columns),
     leftSpacer: computed(() => slice.value.leftSpacer),
     rightSpacer: computed(() => slice.value.rightSpacer),
+    renderOptimize,
+    renderOptimizeBlockedBy,
+    active,
   };
 }

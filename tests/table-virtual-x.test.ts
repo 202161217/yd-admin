@@ -16,6 +16,7 @@ import {
   VX_SPACER_LEFT_KEY,
   VX_SPACER_RIGHT_KEY,
 } from "../src/composables/use-table-virtual-x";
+import type { RenderOptimizeBlockReason } from "../src/composables/use-table-virtual-x";
 import type { Column } from "../src/components/data-display/table/types";
 import YdTable from "../src/components/data-display/table/table.vue";
 
@@ -201,8 +202,12 @@ function setupVirtualX(
     virtualScroll: boolean;
     containerWidth: number;
     scrollLeft: number;
-    config: { enabled?: boolean; threshold?: number; overscan?: number } | undefined;
+    config:
+      | { enabled?: boolean; threshold?: number; overscan?: number; renderOptimize?: boolean }
+      | undefined;
     leadingOffset: number;
+    /** 模拟「当前场景不可安全折叠」的原因（`null` = 安全） */
+    blockedBy: RenderOptimizeBlockReason | null;
   }> = {},
 ) {
   // ⚠️ 必须 `reactive`：getter 读的是这里的字段，普通对象属性变更**不被追踪** →
@@ -214,6 +219,7 @@ function setupVirtualX(
     scrollLeft: overrides.scrollLeft ?? 0,
     config: overrides.config,
     leadingOffset: overrides.leadingOffset ?? 0,
+    blockedBy: overrides.blockedBy ?? null,
   });
   const slot = {} as Record<string, unknown>;
   const Comp = defineComponent({
@@ -226,6 +232,7 @@ function setupVirtualX(
         getVirtualScroll: () => state.virtualScroll,
         getConfig: () => state.config,
         getLeadingOffset: () => state.leadingOffset,
+        getRenderOptimizeBlockedBy: () => state.blockedBy,
       });
       slot.api = api;
       return () => h("div");
@@ -321,6 +328,89 @@ describe("useTableVirtualX — 切片与降级", () => {
     await nextTick();
     expect(api.columns.value[0]!.key).toBe(VX_SPACER_LEFT_KEY);
     expect(api.leftSpacer.value).toBe(1900);
+    wrapper.unmount();
+  });
+});
+
+describe("useTableVirtualX — 渲染优化（条件降级）", () => {
+  const realCount = (api: ReturnType<typeof useTableVirtualX>) =>
+    api.columns.value.filter((c) => !isVirtualXSpacer(c)).length;
+
+  test("默认（renderOptimize 未传）+ 场景安全 → 折叠", () => {
+    const { wrapper, api } = setupVirtualX({ columns: cols(30), containerWidth: 400 });
+    expect(api.enabled.value).toBe(true);
+    expect(api.renderOptimize.value).toBe(true);
+    expect(api.renderOptimizeBlockedBy.value).toBe(null);
+    expect(realCount(api)).toBe(5);
+    wrapper.unmount();
+  });
+
+  test("默认 + 场景不安全 → 降级为全量渲染（零占位），但 enabled 仍为 true", () => {
+    for (const reason of ["merged-cells", "non-pixel-width"] as const) {
+      const { wrapper, api } = setupVirtualX({
+        columns: cols(30),
+        containerWidth: 400,
+        blockedBy: reason,
+      });
+      // ⚠️ 两个量必须**分开**断言：`enabled` 是「配置层启用」，`renderOptimize` 是
+      //    「本次是否真的折叠」。降级不能被误报成「用户没开虚拟滚动」——
+      //    否则排查时会去翻用户的配置，而真正的原因（场景不安全）被藏起来。
+      expect(api.enabled.value).toBe(true);
+      expect(api.renderOptimize.value).toBe(false);
+      expect(api.renderOptimizeBlockedBy.value).toBe(reason);
+      expect(realCount(api)).toBe(30);
+      expect(api.leftSpacer.value).toBe(0);
+      expect(api.rightSpacer.value).toBe(0);
+      wrapper.unmount();
+    }
+  });
+
+  test("renderOptimize: true → 强制折叠（跳过安全判定）", () => {
+    // ⚠️ 这是上一条的**正对照**：唯一差异就是 `renderOptimize: true`。
+    //    若本组也全量渲染，说明上一条的红/绿与安全判定无关（断言是空壳）。
+    const { wrapper, api } = setupVirtualX({
+      columns: cols(30),
+      containerWidth: 400,
+      config: { renderOptimize: true },
+      blockedBy: "merged-cells",
+    });
+    expect(api.renderOptimize.value).toBe(true);
+    expect(realCount(api)).toBe(5);
+    // 被强制时**仍**报告原因（诊断：能看出「是硬开着的」而不是「场景安全」）
+    expect(api.renderOptimizeBlockedBy.value).toBe("merged-cells");
+    wrapper.unmount();
+  });
+
+  test("renderOptimize: false → 永不折叠（场景安全也全量渲染）", () => {
+    const { wrapper, api } = setupVirtualX({
+      columns: cols(30),
+      containerWidth: 400,
+      config: { renderOptimize: false },
+    });
+    expect(api.enabled.value).toBe(true);
+    expect(api.renderOptimize.value).toBe(false);
+    expect(realCount(api)).toBe(30);
+    wrapper.unmount();
+  });
+
+  test("与「容器宽度未知」正交：判定通过但容器宽为 0 时仍不切片（且不误报原因）", () => {
+    const { wrapper, api } = setupVirtualX({ columns: cols(30), containerWidth: 0 });
+    expect(api.renderOptimize.value).toBe(true);
+    expect(api.renderOptimizeBlockedBy.value).toBe(null);
+    expect(realCount(api)).toBe(30);
+    wrapper.unmount();
+  });
+
+  test("场景从不安全变为安全 → 折叠跟随（响应式）", async () => {
+    const { wrapper, api, state } = setupVirtualX({
+      columns: cols(30),
+      containerWidth: 400,
+      blockedBy: "merged-cells",
+    });
+    expect(realCount(api)).toBe(30);
+    state.blockedBy = null;
+    await nextTick();
+    expect(realCount(api)).toBe(5);
     wrapper.unmount();
   });
 });
@@ -484,6 +574,163 @@ describe("YdTable 横向虚拟滚动 — 端到端", () => {
     expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
     expect(wrapper.findAll("tbody .yd-table__tr").length).toBe(1);
     expect(wrapper.findAll("tbody .yd-table__tr").at(0)!.findAll(".yd-table__td").length).toBe(30);
+    wrapper.unmount();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. 端到端 —— 渲染优化（条件降级）
+//
+// 三种「折叠会产出错误布局」的场景，各自成对：**默认降级** + **强制折叠的正对照**。
+// 正对照是必需的 —— 只有「默认不折叠」会被「功能压根没开」解释掉。
+// ---------------------------------------------------------------------------
+
+/** n 个等宽列，宽度为 `%`（不可解析为像素 → 占位列宽度算不准） */
+function pctCols(n: number, width = "20%"): Column[] {
+  return Array.from({ length: n }, (_, i) => ({ key: `p${i}`, title: `P${i}`, width }));
+}
+
+/** n 个 `width: "auto"` 列（受支持特性：由实测回填像素值，**豁免**降级） */
+function autoCols(n: number): Column[] {
+  return Array.from({ length: n }, (_, i) => ({ key: `a${i}`, title: `A${i}`, width: "auto" }));
+}
+
+/** 3 组 × 10 叶子 = 30 个叶子列（分组表头：组头的 colspan 按叶子数算） */
+function groupedCols(): Column[] {
+  return Array.from({ length: 3 }, (_, g) => ({
+    key: `g${g}`,
+    title: `G${g}`,
+    children: Array.from({ length: 10 }, (_, i) => ({
+      key: `g${g}c${i}`,
+      title: `G${g}C${i}`,
+      width: 100,
+    })),
+  }));
+}
+
+/** 3 组 × 5 叶子 = 15 个叶子列（≤ 阈值 20 → 不触发横向虚拟滚动，用作基线对照） */
+function groupedCols15(): Column[] {
+  return Array.from({ length: 3 }, (_, g) => ({
+    key: `h${g}`,
+    title: `H${g}`,
+    children: Array.from({ length: 5 }, (_, i) => ({
+      key: `h${g}c${i}`,
+      title: `H${g}C${i}`,
+      width: 100,
+    })),
+  }));
+}
+
+describe("YdTable 渲染优化（条件降级）— 端到端", () => {
+  let restore: (() => void) | null = null;
+  afterEach(() => {
+    restore?.();
+    restore = null;
+    vi.restoreAllMocks();
+  });
+
+  /** 占位列总数（表头 / 表体各计）—— 折叠时 > 0，全量渲染时 = 0 */
+  const spacerCount = (wrapper: Wrapper) =>
+    wrapper.findAll(".yd-table__th--vx-spacer").length +
+    wrapper.findAll(".yd-table__td--vx-spacer").length;
+
+  test("护栏：普通宽表（无分组 / 无合并 / 像素宽）→ 仍然折叠", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true } });
+    // 这条防的是「一刀切把虚拟滚动关掉」——降级必须只针对不安全场景
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    expect(headerTitles(wrapper).length).toBe(5);
+    wrapper.unmount();
+  });
+
+  test("回归：分组表头 + 虚拟滚动（未触发列虚拟化）→ 表头与表体同列数", async () => {
+    // ⚠️ 虚拟模式的表头是**单层**的（`table-header.vue` 的 `virtual-header` 分支只渲染
+    //    一行，按 `columns` 逐个出 `th`），所以它必须拿到**叶子列**。
+    //    历史上这里传的是**列树**（`getEffectiveColumns()`）→ 3 个组头 vs 15 个表体格，
+    //    整表错位。本用例把这个既有缺陷钉住。
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: false } }, groupedCols15());
+    expect(headerCells(wrapper).length).toBe(15);
+    expect(rowCells(wrapper).length).toBe(15);
+    wrapper.unmount();
+  });
+
+  test("分组表头 + 横向虚拟滚动 → 折叠后表头与表体仍同列数", async () => {
+    // 分组表头**不是**降级理由：虚拟模式本就把分组拍平成单层表头，
+    // 折叠后表头拿切片后的叶子列，与表体同源 ⇒ 对齐。
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true } }, groupedCols());
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    expect(headerCells(wrapper).length).toBe(rowCells(wrapper).length);
+    wrapper.unmount();
+  });
+
+  test("spanMethod（合并单元格）→ 降级为全量渲染", async () => {
+    restore = stubClientWidth(400);
+    const spanMethod = () => ({ rowspan: 1, colspan: 1 });
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true }, spanMethod });
+    expect(spacerCount(wrapper)).toBe(0);
+    expect(rowCells(wrapper).length).toBe(30);
+    wrapper.unmount();
+  });
+
+  test("对照：spanMethod + renderOptimize: true → 强制折叠", async () => {
+    restore = stubClientWidth(400);
+    const spanMethod = () => ({ rowspan: 1, colspan: 1 });
+    const wrapper = await mountE2E({
+      virtualXConfig: { enabled: true, renderOptimize: true },
+      spanMethod,
+    });
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  test("声明式 mergeCells → 降级为全量渲染", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({
+      virtualXConfig: { enabled: true },
+      mergeCells: [{ row: 0, col: "c0", colspan: 2 }],
+    });
+    expect(spacerCount(wrapper)).toBe(0);
+    wrapper.unmount();
+  });
+
+  test("百分比列宽 → 降级为全量渲染", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true } }, pctCols(30));
+    expect(spacerCount(wrapper)).toBe(0);
+    expect(rowCells(wrapper).length).toBe(30);
+    wrapper.unmount();
+  });
+
+  test("对照：百分比列宽 + renderOptimize: true → 强制折叠", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E(
+      { virtualXConfig: { enabled: true, renderOptimize: true } },
+      pctCols(30),
+    );
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  test("护栏：`auto` 列宽 → 仍然折叠（**豁免**降级，不得按「未实测」拦）", async () => {
+    // `auto` 是受支持特性：宽度由实测回填。jsdom **没有布局引擎** ⇒ 实测恒为 0
+    // ⇒ 在这一刻永远是「未测出像素值」。
+    // 若把「未实测」也算成不安全，本用例会零占位列 —— 而真实浏览器里
+    // 「容器零尺寸 / 隐藏标签页」同样测不出，那就会**永久**关掉横向虚拟滚动。
+    // ⇒ 这正是 `isNonPixelColumnWidth` 显式豁免 `auto` 的原因（见其 JSDoc）。
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true } }, autoCols(30));
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    expect(headerCells(wrapper).length).toBe(rowCells(wrapper).length);
+    wrapper.unmount();
+  });
+
+  test("renderOptimize: false → 场景安全也不折叠", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({ virtualXConfig: { enabled: true, renderOptimize: false } });
+    expect(spacerCount(wrapper)).toBe(0);
+    expect(rowCells(wrapper).length).toBe(30);
     wrapper.unmount();
   });
 });

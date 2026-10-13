@@ -138,6 +138,26 @@ export function parseOptionalColumnWidthToPx(
 }
 
 /**
+ * 判据：列宽声明为**无法解析为像素**的取值（`%` / `rem` / `calc()` / `em` / `vw` …）。
+ *
+ * 用途 = 横向虚拟滚动的「渲染优化」安全判定。占位列的宽度只能由**像素宽累加**得出，
+ * 非像素列宽会回落 {@link DEFAULT_COLUMN_WIDTH_PX}，于是「占位列 + 渲染列」的总宽
+ * 与全量渲染不符 → 滚动条长度随滚动位置漂移。这类场景应**降级为全量渲染**。
+ *
+ * ⚠️ 三类**不算**不安全（别把它们并进来，会把虚拟滚动对绝大多数表格关掉）：
+ * - 未声明（`undefined`）—— 与固定列偏移同一取舍，按默认列宽参与累加；
+ * - `auto` —— 受支持的特性，由 `table-column-auto-width.ts` 实测后回填像素值；
+ * - 数字 / px 字符串 —— 本就可解析。
+ */
+export function isNonPixelColumnWidth(width: string | number | undefined): boolean {
+  if (width == null || typeof width === "number") return false;
+  // 空串等价于「未声明」（`toCssWidth` 也把它归一成 `undefined`）
+  if (String(width).trim() === "") return false;
+  if (isAutoColumnWidth(width)) return false;
+  return parseOptionalColumnWidthToPx(width) === undefined;
+}
+
+/**
  * 两个列宽取值是否「同义」。
  *
  * 用于判断外部是否已接管拖拽覆盖：`100` / `"100"` / `"100px"` / `" 100PX "` 视为同义，

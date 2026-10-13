@@ -46,19 +46,19 @@
 
 ### B. 渲染与性能层
 
-| #   | 功能点            | vxe 4.22.3                                                                         | YdTable                                                      | 判定 | 说明                                                                                 |
-| --- | ----------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------ |
-| B1  | 纵向虚拟滚动      | ✅（渲染区/可见区分离）                                                            | `use-table-virtual.ts`（`ResizeObserver` 镜像容器尺寸）      | ✅   | 容器尺寸已响应；行高交给 `rowHeight` / `autoRowHeight`（见 B4）                      |
-| B2  | 横向虚拟滚动      | `virtualXConfig`                                                                   | `virtualXConfig`（0.4.5）                                    | ✅   | 占位列补足宽度，滚动条长度不变                                                       |
-| B3  | 虚拟滚动阈值      | `virtualYOpts.gt`（vxe `table.js`）                                                | `virtualScrollThreshold`（默认 `100`，0.4.5）                | ✅   | 短列表不虚拟化（`table.vue` 的 `virtualScrollThreshold` 判定）                       |
-| B4  | 变高行            | `rowHeightStore` + `getRowMaxHeight`                                               | `autoRowHeight`（0.4.5）                                     | ✅   | 前缀和 + 二分定位 + 滚动锚定                                                         |
-| B5  | 单元格 pre-empty  | ✅（vxe `body.js` 的 `mergeBodyCellMaps` → `renderEmptyElement`）                  | ✅ `isCellHidden` / `buildMergedCovered`（`table-body.vue`） | ✅   | 语义不同：vxe 支持 `rowspan/colspan = 0` **显式置空**；本仓用覆盖集（含 2×2 斜对角） |
-| B6  | 固定列            | ✅                                                                                 | `use-table-fixed.ts`                                         | ✅   | O4 已修（唯一实现 + `auto` 实测值流回偏移）                                          |
-| B7  | 列宽自适应 `auto` | ✅ 实测 + 均分（vxe `table.js` 的 `computeAutoWidthColumnList` / `calcCellWidth`） | `width: "auto"`（0.4.5）                                     | ✅   | 虚拟模式实测 + 剩余均分；普通模式交给浏览器原生 `table-layout: auto`                 |
-| B8  | 渲染优化开关      | `computeIsBodyRenderOptimize`（vxe `table.js`）                                    | 无                                                           | ➕   | 条件降级渲染                                                                         |
-| B9  | 骨架屏            | 无                                                                                 | ✅ `skeleton`                                                | ✅   | **YdTable 领先**                                                                     |
-| B10 | 空态自定义        | `emptyRender`                                                                      | `empty` 插槽（**早已实现**，0.4.5 补文档）                   | ✅   | 矩阵原写「仅 `emptyText`」不准确                                                     |
-| B11 | 加载态自定义      | `loadingConfig`                                                                    | `loading` 插槽 + `loadingText`（0.4.5 新增插槽）             | ✅   | 自定义加载内容                                                                       |
+| #   | 功能点            | vxe 4.22.3                                                                         | YdTable                                                      | 判定 | 说明                                                                                                         |
+| --- | ----------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------ |
+| B1  | 纵向虚拟滚动      | ✅（渲染区/可见区分离）                                                            | `use-table-virtual.ts`（`ResizeObserver` 镜像容器尺寸）      | ✅   | 容器尺寸已响应；行高交给 `rowHeight` / `autoRowHeight`（见 B4）                                              |
+| B2  | 横向虚拟滚动      | `virtualXConfig`                                                                   | `virtualXConfig`（0.4.5）                                    | ✅   | 占位列补足宽度，滚动条长度不变                                                                               |
+| B3  | 虚拟滚动阈值      | `virtualYOpts.gt`（vxe `table.js`）                                                | `virtualScrollThreshold`（默认 `100`，0.4.5）                | ✅   | 短列表不虚拟化（`table.vue` 的 `virtualScrollThreshold` 判定）                                               |
+| B4  | 变高行            | `rowHeightStore` + `getRowMaxHeight`                                               | `autoRowHeight`（0.4.5）                                     | ✅   | 前缀和 + 二分定位 + 滚动锚定                                                                                 |
+| B5  | 单元格 pre-empty  | ✅（vxe `body.js` 的 `mergeBodyCellMaps` → `renderEmptyElement`）                  | ✅ `isCellHidden` / `buildMergedCovered`（`table-body.vue`） | ✅   | 语义不同：vxe 支持 `rowspan/colspan = 0` **显式置空**；本仓用覆盖集（含 2×2 斜对角）                         |
+| B6  | 固定列            | ✅                                                                                 | `use-table-fixed.ts`                                         | ✅   | O4 已修（唯一实现 + `auto` 实测值流回偏移）                                                                  |
+| B7  | 列宽自适应 `auto` | ✅ 实测 + 均分（vxe `table.js` 的 `computeAutoWidthColumnList` / `calcCellWidth`） | `width: "auto"`（0.4.5）                                     | ✅   | 虚拟模式实测 + 剩余均分；普通模式交给浏览器原生 `table-layout: auto`                                         |
+| B8  | 渲染优化开关      | `computeIsBodyRenderOptimize`（vxe `table.js`）                                    | `virtualXConfig.renderOptimize` 三态（0.4.5）                | ✅   | **条件降级**：合并单元格 / 非像素列宽时自动退回全量渲染，判定见 `use-table-virtual-x.ts` 的 `renderOptimize` |
+| B9  | 骨架屏            | 无                                                                                 | ✅ `skeleton`                                                | ✅   | **YdTable 领先**                                                                                             |
+| B10 | 空态自定义        | `emptyRender`                                                                      | `empty` 插槽（**早已实现**，0.4.5 补文档）                   | ✅   | 矩阵原写「仅 `emptyText`」不准确                                                                             |
+| B11 | 加载态自定义      | `loadingConfig`                                                                    | `loading` 插槽 + `loadingText`（0.4.5 新增插槽）             | ✅   | 自定义加载内容                                                                                               |
 
 ### C. 交互与编辑层
 
@@ -449,8 +449,15 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
   ├─ O9 树三个死 prop                     ✅ 已落地（0.4.5）
   │    └─ 删 `treeData` / `treeGetIndent` / `treeExpandedKeys`（零读取死链）+ `useTableTree.getIndent`；
   │       顺带把文档承诺却不存在的实例方法 `getTreeExpandedKeys()`（0.4.5 已重建为实例方法） 补成真实 API
-  └─ B7 列宽 `auto` 自适应                 ✅ 已落地（0.4.5）
-       └─ 虚拟模式实测内容固有宽 + 剩余均分撑满容器；普通模式仍交给浏览器
+  ├─ B7 列宽 `auto` 自适应                 ✅ 已落地（0.4.5）
+  │    └─ 虚拟模式实测内容固有宽 + 剩余均分撑满容器；普通模式仍交给浏览器
+  └─ B8 渲染优化开关 `virtualXConfig.renderOptimize`  ✅ 已落地（0.4.5）
+       └─ 三态：`undefined` 自动判定 / `true` 强制优化 / `false` 强制全量
+       └─ 自动判定走 `table.vue` 的 `renderOptimizeBlockedBy`：`spanMethod` 或非空 `mergeCells`
+          → `merged-cells`；列宽非像素（`%` / `calc` / `min-content` 等）
+          → `non-pixel-width`（判定函数 `table-column-width.ts` 的 `isNonPixelColumnWidth`）
+       └─ 顺带修掉：分组表头 + 横向虚拟滚动下 `headerProps.columns` 传的是**列树**而
+          表头组件按**叶子列**渲染 → 表头 3 格 vs 表体 15 格（已按渲染路径分支订正）
 ```
 
 **剩余待办**（截至 2026-10-13）：
@@ -466,7 +473,13 @@ const filteredData = computed(() => { ... _lastFilterKey = filterKey; ... });   
   `checkboxConfig.reserve`（`table.vue` 有真实读取点）**都已在位**。**A 层已清空。**
 - B 层：**B1 / B3 / B5 已复核为已完成**（`ResizeObserver` 镜像容器尺寸；`virtualScrollThreshold`
   默认 `100`；合并覆盖格 `isCellHidden` / `buildMergedCovered`）。
-  **仅剩：B8**（渲染优化开关 `computeIsBodyRenderOptimize`，vxe 有、本仓无）。
+  **B8 已完成（0.4.5）** —— 实现为 `virtualXConfig.renderOptimize` 三态开关 + 自动条件降级
+  （判定点 `table.vue` 的 `renderOptimizeBlockedBy`，消费点 `use-table-virtual-x.ts` 的
+  `renderOptimize` / `active`）。**B 层已清空。**
+  > 本轮在写 B8 的回归断言时**顺带查出一条既有缺陷**：分组表头 + 横向虚拟滚动下，
+  > `headerProps.columns` 传的是列**树**（`getEffectiveColumns()`），而表头组件在该模式下按
+  > **叶子列**渲染 ⇒ 实测「表头 3 格 / 表体 15 格」。该缺陷**与新功能无关**（未启用
+  > `renderOptimize` 也复现），已按渲染路径分支订正，并留作对齐回归断言。
 - D 层：**D11 已复核为已完成**（`YdConfigProvider` 的 `table` 域）。**仅剩：D8**（国际化语言包）、
   **D10**（声明式列 `<vxe-column>`，高成本）。
 - 已结案不再动：**O3**（论证证伪）、**O6** / **O8**（有意保留）、**O9**（0.4.5 已落地）。

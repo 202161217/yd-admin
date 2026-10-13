@@ -1,17 +1,22 @@
 /**
  * YdTable 列宽一致性回归测试
  *
- * 钉死三件事（此前全部缺失，导致两个缺陷长期漏网）：
+ * 钉死四件事（此前全部缺失，导致两个缺陷长期漏网）：
  * 1. **拖拽调宽真的进入渲染链路** —— th 与 td 的宽度同步变化，且两者一致；
  * 2. **表头与表体的固定列偏移同源** —— `%` / px / 拖拽后三种情形下必须相等
  *    （历史缺陷：表头用 `parseFloat(width.replace("px",""))`、表体用
  *    `parseColumnWidthToPx`，同一个 `"50%"` 列在表头按 50px、表体按 100px 累加）；
- * 3. **未声明宽度的列不设置宽度** —— 保持「交给浏览器 auto」的既有语义。
+ * 3. **未声明宽度的列不设置宽度** —— 保持「交给浏览器 auto」的既有语义；
+ * 4. **`isNonPixelColumnWidth` 的三类豁免** —— 横向虚拟滚动「渲染优化」的
+ *    安全判定（B8）：`undefined` / `auto` / 数字与 px 字符串**不算**不安全，
+ *    只有真正解析不出像素的取值（`%` / `rem` / `calc()` …）才降级。
+ *    豁免条件写错会**静默把虚拟滚动对绝大多数表格关掉**，故正反两侧都要钉。
  */
 import { describe, test, expect, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdTable from "../src/components/data-display/table/table.vue";
+import { isNonPixelColumnWidth } from "../src/composables/table-column-width";
 import type { Column } from "../src/components/data-display/table/types";
 
 const data = [
@@ -307,5 +312,58 @@ describe("列宽解析告警（auto 豁免）", () => {
     expect(warn).toHaveBeenCalledTimes(1);
 
     warn.mockRestore();
+  });
+});
+
+/**
+ * `isNonPixelColumnWidth` —— 横向虚拟滚动「渲染优化」的安全判定（B8）。
+ *
+ * ⚠️ 这是**豁免型**判据：判错的方向性后果不对称。
+ * 把「安全」误判成「不安全」⇒ 虚拟滚动被静默关掉（性能退化、但界面正确）；
+ * 把「不安全」误判成「安全」⇒ 折叠后总宽算错、滚动条长度漂移（**布局错误**）。
+ * 因此必须**正反两侧成对**断言，且「三类豁免」要逐类单列 —— 只测一个 `"50%"` 会漏掉
+ * 「顺手把 `auto` 也并进来」这类改动。
+ *
+ * ⚠️ 本组只关心**布尔判据**：`isNonPixelColumnWidth` 走的是
+ * `parseOptionalColumnWidthToPx`（**不告警**的那一个），故此处无需静音。
+ * 「无法解析要告警」是 `parseColumnWidthToPx` 的职责，由上一组用例负责。
+ */
+describe("isNonPixelColumnWidth — 渲染优化的安全判定（B8）", () => {
+  test("三类豁免：未声明 / auto / 数字与 px 字符串 → 不算不安全", () => {
+    // ⚠️ 本条的对照是下一条（「是 true」的那组）：本组全 `false`，
+    //    单看它用 `() => false` 也能全绿，两条合起来才钉死。
+    // ① 未声明：与固定列偏移同一取舍（按默认列宽参与累加）
+    expect(isNonPixelColumnWidth(undefined)).toBe(false);
+    // ② `auto`：受支持的特性，由实测回填像素值（`table-column-auto-width.ts`）
+    expect(isNonPixelColumnWidth("auto")).toBe(false);
+    // ③ 数字与 px 字符串：本就可解析
+    expect(isNonPixelColumnWidth(100)).toBe(false);
+    expect(isNonPixelColumnWidth(0)).toBe(false);
+    expect(isNonPixelColumnWidth("100")).toBe(false);
+    expect(isNonPixelColumnWidth("100px")).toBe(false);
+    expect(isNonPixelColumnWidth(" 100.5PX ")).toBe(false);
+    // 空串等价于「未声明」（`toCssWidth` 也把它归一成 `undefined`）
+    expect(isNonPixelColumnWidth("")).toBe(false);
+    expect(isNonPixelColumnWidth("   ")).toBe(false);
+  });
+
+  test("真正解析不出像素的取值 → 不安全（触发降级）", () => {
+    // ⚠️ 必须至少有一条「是 true」的断言 —— 否则整组用 `() => false` 实现也能全绿
+    //    （本判据最危险的错误形态就是「恒 false = 永不降级」）。
+    for (const width of ["50%", "10rem", "2em", "5vw", "calc(100% - 10px)", "min-content"]) {
+      expect(isNonPixelColumnWidth(width)).toBe(true);
+    }
+  });
+
+  test("豁免的 `auto` 判据必须与自动列宽模块**同源**（不得各写一份）", async () => {
+    // `table-column-auto-width.ts` 是 `isAutoColumnWidth` 的**再导出**，不是副本。
+    // 若哪天有人为了「解耦」把它复制一份，两处对 `auto` 的理解会各自漂移：
+    // 本判据放行 `auto`、而自动列宽模块不认它 ⇒ B7 实测回填的那条路悄悄断掉。
+    const autoWidthModule = await import("../src/composables/table-column-auto-width");
+    const widthModule = await import("../src/composables/table-column-width");
+    expect(autoWidthModule.isAutoColumnWidth).toBe(widthModule.isAutoColumnWidth);
+    // 正对照：确认拿到的确实是能判 `auto` 的那个函数（引用相等也可能是两个都坏了）
+    expect(autoWidthModule.isAutoColumnWidth("auto")).toBe(true);
+    expect(autoWidthModule.isAutoColumnWidth("50%")).toBe(false);
   });
 });

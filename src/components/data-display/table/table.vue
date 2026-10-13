@@ -452,12 +452,14 @@ import { useTableFilter } from "../../../composables/use-table-filter";
 import { useTableSort } from "../../../composables/use-table-sort";
 import { useTableVirtual } from "../../../composables/use-table-virtual";
 import { useTableVirtualX } from "../../../composables/use-table-virtual-x";
+import type { RenderOptimizeBlockReason } from "../../../composables/use-table-virtual-x";
 import type { FilterState } from "../../../composables/use-table-filter";
 import { useTableTooltip } from "../../../composables/use-table-tooltip";
 import { useTableColumnResize } from "../../../composables/use-table-column-resize";
 import {
   applyColumnWidthOverrides,
   columnWidthStyle,
+  isNonPixelColumnWidth,
   parseColumnWidthToPx,
 } from "../../../composables/table-column-width";
 import { isAutoColumnWidth } from "../../../composables/table-column-auto-width";
@@ -1403,6 +1405,37 @@ const virtualXSourceColumns = computed(() =>
   leafColumns.value.filter((col) => customCtx.isColumnVisible(col.key)),
 );
 
+/**
+ * **渲染优化（条件降级）安全判定**（B8）—— 折叠在这些场景下会产出错误布局，
+ * 故自动降级为**全量渲染**（降级只损失性能，不损失正确性）。
+ *
+ * 两个条件各对应一条已验证的失败形态（详见 `docs/components/table.md` 的「横向虚拟滚动」）：
+ *
+ * ① `merged-cells` —— 合并格可能跨越被折叠的列，渲染出的 `colspan` 会大于实际
+ *    渲染的列数；
+ * ② `non-pixel-width` —— 非像素列宽（`%` / `rem` / `calc()`）在累加时回落默认列宽，
+ *    占位列宽度与实际不符 → 总宽漂移、滚动条长度变化。
+ *
+ * ⚠️ **分组表头不构成降级理由**：虚拟模式的表头本就是单层（把分组拍平、只认叶子列），
+ * 折叠与否都与表体同源对齐。原先想按 vxe 的「无分组表头」条件照搬，实测发现
+ * 那会把表头从叶子列换成列树、反而制造 3 vs 15 的错位 —— 已在
+ * `use-table-sub-component-props.ts` 的 `headerProps.columns` 里按渲染路径修好。
+ * ⚠️ `auto` 列宽也**不算**不安全：它由 `useTableAutoWidth` 实测后回填像素值。实测在
+ * `onMounted` 里同步跑、容器尺寸要等 `ResizeObserver` 异步回调 ⇒ 正常路径下实测先完成。
+ * 唯一例外（数据晚于容器尺寸到位）只影响**一帧**的占位列宽，补测后自愈，**不降级** ——
+ * 因为无法区分「还没测」与「测不出来（容器零尺寸 / 无布局引擎）」，据此降级会让后一种
+ * 情形**永久**关掉横向虚拟滚动。
+ */
+const renderOptimizeBlockedBy = computed<RenderOptimizeBlockReason | null>(() => {
+  // ① `spanMethod` 优先于 `mergeCells`，两者任一存在都算有合并
+  if (props.spanMethod != null || (props.mergeCells?.length ?? 0) > 0) return "merged-cells";
+  // ② 只看**可见**列的**有效**宽度（拖拽覆盖优先）—— 不可见列不参与切片，不影响总宽
+  if (virtualXSourceColumns.value.some((col) => isNonPixelColumnWidth(getColumnWidth(col)))) {
+    return "non-pixel-width";
+  }
+  return null;
+});
+
 const virtualXCtx = useTableVirtualX({
   getColumns: () => virtualXSourceColumns.value,
   // 与固定列偏移同源的像素解析（拖拽覆盖优先）——`%` / `auto` 按默认列宽回落
@@ -1412,6 +1445,7 @@ const virtualXCtx = useTableVirtualX({
   getVirtualScroll: () => shouldUseVirtualScroll.value,
   getConfig: () => props.virtualXConfig,
   getLeadingOffset: () => specialColumnsWidth.value,
+  getRenderOptimizeBlockedBy: () => renderOptimizeBlockedBy.value,
 });
 
 // ── 列宽 `auto` 自适应（B7）──────────────────────────────────────────────────
@@ -1937,7 +1971,7 @@ const subPropsCtx = useTableSubComponentProps({
   //    表体侧走 `useTableFixed` 的列源（= `leafColumns`）—— 见 `useTableFixed(...)` 处的注释。
   //    **改这里必须同步改那里**，否则表头 / 表体偏移错位（实测 320px，jsdom 测不出来）。
   getEffectiveColumns: () => effectiveColumns.value,
-  getVirtualXEnabled: () => virtualXCtx.enabled.value,
+  getVirtualXActive: () => virtualXCtx.active.value,
   getVirtualXColumns: () => virtualXCtx.columns.value,
   getAllColumns: () => effectiveColumns.value,
   getVirtualScroll: () => shouldUseVirtualScroll.value,

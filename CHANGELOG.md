@@ -188,6 +188,50 @@ pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclu
 - **CI 决策入规范**：`CODING_STANDARDS.md` 新增 **§6.3「持续集成（CI）：暂不接入」** —— 写明「**不要假设 CI 会拦住**」、门禁一律以本地链为准、以及将来若要接入**必须先修**的配置（矩阵 node 版本与 `vite-plus@1.1.0` engines 不符、`package.json` 的 `engines.node` 不符）。
 - **改动**：`package.json` 新增 `test:coverage` 脚本；`vite.config.ts` 覆盖率块补决策与基线注释（含沙箱绕法）；`agents.md` 验证链段落改为「CI 不运行 + 本地链才是有效门禁」、Commands 增 `pnpm test:coverage` 条目；`CODING_STANDARDS.md` 去掉「覆盖率门禁不通过」的误导表述并新增 §6.3。**版本号不动**（工具 + 文档，沿用 `v0.4.5-dev.3`）。
 
+### 新增（YdTable · vxe-table 对标 · 渲染优化开关 B8 · 2026-10-13）
+
+> vxe 的 `computeIsBodyRenderOptimize` 思路是**条件降级**：先判定「当前场景能不能安全优化」，
+> 不能就退回完整渲染。本仓把它落到**横向虚拟滚动的折叠**上（`virtualXConfig.renderOptimize`）。
+
+- **新增 `VirtualXConfig.renderOptimize`**（三态）：`undefined`（默认）= 自动判定；
+  `true` = 跳过判定强制折叠；`false` = 永不折叠。
+- **自动判定的两个「不可安全折叠」场景**（各自对应一条实测到的错误布局）：
+  ① **单元格合并**（`spanMethod` / `mergeCells`）—— 合并格可能跨越被折叠的列，渲染出的
+  `colspan` 会大于实际渲染的列数；② **非像素列宽**（`%` / `rem` / `calc()`）—— 占位列宽度
+  只能按默认列宽回落，「占位列 + 渲染列」的总宽与实际不符 → 滚动条长度随滚动位置漂移。
+  不安全时**自动降级为全量渲染**（只损失性能、不损失正确性），并经 `renderOptimizeBlockedBy`
+  上报原因（硬开时也上报，便于诊断）。
+- **⚠️ 顺带修掉一条既有缺陷（虚拟模式表头拿错列）**：`table-header.vue` 的虚拟模式分支是
+  **单层**表头（按 `columns` 逐个出 `th`、只认叶子列），但接线传的是**列树** —— 于是
+  「分组表头 + 虚拟滚动」渲染成 3 个组头 vs 15 个表体格，**整表错位**（实测 `expected 3 to be 15`）。
+  已按**渲染路径**分流：虚拟模式 → 叶子列；普通 `<table>` 模式 → 列树（`buildHeaderRows`
+  靠 `children` 生成多级表头）。⇒ 因此**分组表头不构成降级理由**（照搬 vxe 的「无分组表头」
+  条件反而会制造错位），该条件已在实现中剔除并写明原因。
+- **`enabled` 与「本次是否折叠」解耦**：子组件拿列的判据从 `getVirtualXEnabled` 改为
+  `getVirtualXActive`（= `enabled && renderOptimize && 容器宽已知`）—— 否则「场景不安全而降级」
+  会被下游误读成「用户没开虚拟滚动」，排查时去翻用户的配置而真因被藏起来。
+- 改动：`use-table-virtual-x.ts`（新增 `RenderOptimizeBlockReason` / `renderOptimize` /
+  `renderOptimizeBlockedBy` / `active`）、`table-column-width.ts`（新增 `isNonPixelColumnWidth`）、
+  `use-table-sub-component-props.ts`（表头列来源分流 + 判据更名）、`table.vue`（安全判定装配）、
+  `table/types.ts`（`renderOptimize`）、`docs/components/table.md`（新增「条件降级」小节）。
+- **`auto` 列宽显式豁免**（`isNonPixelColumnWidth` 里的一条 `return false`，附理由）：
+  `auto` 由实测回填像素值，且实测在 `onMounted` 里**同步**跑、容器尺寸要等 `ResizeObserver`
+  异步回调 ⇒ 正常路径下实测先于切片完成。唯一例外是**数据晚于容器尺寸到位**（首帧无行可测
+  → 该次测量被跳过），只有**一帧**占位列宽偏差、`onUpdated` 补测后自愈。
+  **不把「auto 尚未实测」列为降级条件** —— 因为无法区分「还没测」与「测不出来」
+  （容器零尺寸 / 隐藏标签页 / 无布局引擎的 jsdom），据此降级会让后一种情形**永久**关掉
+  横向虚拟滚动，损失大于收益。该取舍已由护栏用例钉住（见下）。
+- **测试**：`tests/table-virtual-x.test.ts` 31 → **47 例**（新增 16）。先写测试确认 **11 红**
+  （5 条新 API 未定义 / 1 条判定缺失 / 5 条该降级却折叠），实现后全绿；每组场景均配
+  **正对照**（`renderOptimize: true` 强制折叠），并以两条护栏防止一刀切关掉虚拟滚动：
+  「普通宽表仍折叠」+「`auto` 列宽仍折叠」。
+- **补共享层契约测试**：`isNonPixelColumnWidth` 是新的导出判据，其 JSDoc 声明的
+  「三类豁免」（`undefined` / `auto` / 数字与 px）此前无任何测试覆盖 —— 而该判据判错的
+  方向性后果不对称（误判成不安全 ⇒ 虚拟滚动被静默关掉；误判成安全 ⇒ 布局错误）。
+  `tests/table-column-width-consistency.test.ts` 17 → **20 例**：豁免三类逐类单列、
+  不安全取值成组断言（含 `true` 侧，否则 `() => false` 实现也能全绿），
+  外加一条「`auto` 判据与 `table-column-auto-width.ts` **同源**」的不变式。
+
 ### 修复（mermaid 消毒真机审计链 · 2026-10-13）
 
 > 本轮不动 `src/`，只修**验证工具自身**。三条缺陷同源：**验证工具抄了一份被测配置 /

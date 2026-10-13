@@ -83,10 +83,14 @@ interface UseTableSubComponentPropsOptions {
    */
   getEffectiveColumns: () => Column[];
   /**
-   * **横向虚拟滚动**是否启用。
-   * 未提供 = 未启用（历史行为），故本组选项全部可选。
+   * **横向虚拟滚动是否正在折叠**（= `enabled && renderOptimize && 容器宽已知`）。
+   * 未提供 = 未折叠（历史行为），故本组选项全部可选。
+   *
+   * ⚠️⚠️ 必须是「**正在折叠**」而不是「配置层启用」：降级为全量渲染时（场景不安全 /
+   * 容器宽未知），表头必须拿回**完整列树**才能渲染分组表头 —— 若按 `enabled` 判断，
+   * 表头会拿到叶子列数组，分组表头的组头会**静默消失**。
    */
-  getVirtualXEnabled?: () => boolean;
+  getVirtualXActive?: () => boolean;
   /**
    * 横向虚拟滚动切片后的列（仅启用时有意义）。
    * ⚠️ 必须与表体渲染的列**同源**（叶子列 + 可见性过滤），否则表头与表体会错列。
@@ -191,13 +195,21 @@ interface UseTableSubComponentPropsOptions {
 // ============================================================
 
 export function useTableSubComponentProps(options: UseTableSubComponentPropsOptions) {
-  /** 横向虚拟滚动是否启用（未提供该组选项时恒为 false = 历史行为） */
-  const virtualXOn = () => options.getVirtualXEnabled?.() === true;
+  /** 横向虚拟滚动**是否正在折叠**（未提供 = 未折叠 = 历史行为） */
+  const virtualXOn = () => options.getVirtualXActive?.() === true;
 
   const headerProps = computed(() => ({
+    // ⚠️ 表头拿哪份列，取决于**渲染路径**，两条路径的要求不同：
+    //    - 虚拟模式（`getVirtualScroll()`）的表头是**单层**的（`table-header.vue` 的
+    //      `virtual-header` 分支只渲染一行，按 `columns` 逐个出 `th`）→ 必须给**叶子列**。
+    //      给列树会渲染成「每个组一个 `th`」（3 个组 vs 15 个叶子）→ 表头与表体错位。
+    //    - 普通 `<table>` 模式走 `buildHeaderRows`，靠 `children` 生成多级表头 → 必须给**列树**。
+    //    列虚拟化生效时用切片后的叶子列（与表体同源）。
     columns: virtualXOn()
-      ? (options.getVirtualXColumns?.() ?? options.getEffectiveColumns())
-      : options.getEffectiveColumns(),
+      ? (options.getVirtualXColumns?.() ?? options.getLeafColumns())
+      : options.getVirtualScroll()
+        ? options.getLeafColumns()
+        : options.getEffectiveColumns(),
     // ⚠️ 拖拽索引 / 固定列偏移必须回到**全量**列上算 —— 切片会让下标错位
     allColumns: options.getAllColumns?.() ?? options.getEffectiveColumns(),
     virtualScroll: options.getVirtualScroll(),
