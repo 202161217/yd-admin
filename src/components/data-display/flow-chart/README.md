@@ -614,7 +614,15 @@ chartRef.value?.getIsVirtualRendering(); // boolean
 
 ```ts
 type NodeType =
-  "rect" | "diamond" | "circle" | "terminal" | "gateway" | "ellipse" | "polygon" | "image" | "html";
+  | "rect"
+  | "diamond"
+  | "circle"
+  | "terminal"
+  | "gateway"
+  | "ellipse"
+  | "polygon"
+  | "image"
+  | "html";
 
 type PortPosition = "top" | "right" | "bottom" | "left";
 type PortShape = "circle" | "rect" | "diamond";
@@ -730,7 +738,11 @@ type NodeValidationRuleType =
   | "custom";
 
 type ConnectionValidationRuleType =
-  "valid-endpoints" | "no-self-connection" | "no-duplicate" | "max-connections" | "custom";
+  | "valid-endpoints"
+  | "no-self-connection"
+  | "no-duplicate"
+  | "max-connections"
+  | "custom";
 
 type GraphValidationRuleType = "no-orphan-nodes" | "no-cycles" | "connected-graph" | "custom";
 

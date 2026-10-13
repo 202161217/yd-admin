@@ -57,6 +57,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 修它需要先定位是哪一侧回归（vitest 4.1.11 或 vite-plus 1.0.0-rc.1），
 不宜靠重写 15 个文件的 mock 策略去掩盖。
 
+> **订正（2026-10-13 晚，依赖升级时复核）**：该批失败**已不复现** —— 升级前重跑全量
+> `vp test` 得 **427 文件 / 8618 用例全绿**，且 `tests/table-data-pipeline-hotpath.test.ts`
+> （用 `vi.mock` 拦 `src/` 模块 + 计数断言 + 正对照）**通过** ⇒ 当时记的
+> 「`vi.mock` 对 `src/` 静默失效」在本机**不可复现**，不应再当硬约束使用。
+> 另：本次升级已把 `vitest` 与 vite-plus 内置的 `@vitest/*` 收敛到同一版本
+> （见下节「适配」第 1 条），当年怀疑的「版本劈叉」成因已从结构上消除。
+
+### 依赖与工具链升级（2026-10-13）
+
+> 本轮主题：**把 vite-plus 及其周边依赖升到最新，并按 v4 → v5 的破坏性变更适配代码**。
+> 全程遵守「先基线、再改动、后证伪」—— 升级前先跑一次全量测试留对照，改完逐项比对。
+
+**版本变更**（`pnpm-workspace.yaml` 的 catalog + `package.json` 的 devDependencies）：
+
+| 依赖                                                                                                          | 旧                               | 新                                                                                   | 备注                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `vite-plus`                                                                                                   | `1.0.0-rc.1`                     | `1.1.0`                                                                              | 内置 vite 8.3.3 / rolldown 1.2.12 / tsdown 0.23.0                                                     |
+| `vite`（→ `@voidzero-dev/vite-plus-core`）                                                                    | `1.0.0-rc.1`                     | `1.1.0`                                                                              | 必须与 `vite-plus` 同版                                                                               |
+| `vitest` / `@vitest/coverage-v8`                                                                              | `4.1.11`                         | `5.0.3`                                                                              | **不能取 5.0.4**：vite-plus 1.1.0 按 `=5.0.3` 锁定，且 `@vitest/coverage-v8` 的 peer 是精确 `"5.0.3"` |
+| oxlint / oxfmt / oxlint-tsgolint 的 win32 绑定                                                                | `1.83.0` / `0.68.0` / `7.0.2001` | `1.87.0` / `0.72.0` / `7.0.2003`                                                     | 必须等于 vite-plus 内置的那一档                                                                       |
+| `@voidzero-dev/vite-plus-win32-x64-msvc`                                                                      | `0.3.3`                          | `1.1.0`                                                                              | 旧值是个错误残留（应随 `vite-plus` 走）                                                               |
+| `unplugin-vue`                                                                                                | `7.2.0`                          | `8.0.0`                                                                              | 要求 `vite ^8.3.0`，与 vite-plus-core 1.1.0（vite 8.3.3）匹配                                         |
+| `happy-dom`                                                                                                   | `20.14.5`                        | `21.0.1`                                                                             | 测试环境                                                                                              |
+| `vitepress`                                                                                                   | `2.0.0-alpha.18`                 | `2.0.0-alpha.20`                                                                     | `postcssIsolateStyles` 仍在导出                                                                       |
+| `vue-tsc`                                                                                                     | `3.3.11`                         | `3.3.13`                                                                             | 见「适配」第 4 条                                                                                     |
+| `katex` / `marked` / `shiki` / `dompurify` / `vue-i18n` / `vue-router` / `@types/node` / `@vitejs/plugin-vue` | —                                | `0.19.0` / `18.1.1` / `4.5.0` / `3.4.17` / `11.4.14` / `5.4.0` / `26.6.5` / `6.0.10` |                                                                                                       |
+
+**刻意不升**：`typescript` 锁 `^6.0.3`（6.x 最新即 6.0.3；7.x 是 Go 重写版，不在本轮范围）；
+`mermaid` 是 peer 且锁 `^11.0.0`（12 会改默认布局引擎并抬高 Node 要求）。
+pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclude` 追加了
+`dompurify@3.4.17` 与 `marked@18.1.1` 两条（新包尚未过发布冷却期）。
+
+**适配**（`src/` 未改动）：
+
+1. **消掉 vitest / vite-plus 的「版本劈叉」** —— 本次最有价值的一处结构修正。
+   旧状态下 `overrides.vitest@*` 把 `vitest` 钉在 4.1.11，而 vite-plus 自带的
+   `@vitest/mocker` / `@vitest/utils` / `@vitest/spy` 仍是 5.0.1 ⇒ 同一棵树里
+   **runner 是 4.x、mock 实现是 5.x**。新状态下两者都是 5.0.3。
+2. **`vitest` 不再是直接依赖** —— vite-plus 通过 `vite-plus/test*` 转出上游 vitest，
+   node 模式无需单独安装。`tests/table-dead-events-emit.test.ts` 里唯一一处
+   `import ... from "vitest"` 已改为 `vite-plus/test`（也符合 AGENTS.md 的既有约定）。
+3. **`vite.config.ts` 曾补 Vitest v5 兼容项 `clearMocks: false`，翻覆验证后已移除** ——
+   v5 起 `clearMocks` 默认为 `true`（每个用例前清空**所有** mock 的调用历史）。
+   按官方清理判据翻覆实测（2026-10-13）：默认值下全量 **427 文件 / 8618 用例全绿**
+   （含依赖计数断言的 `tests/table-data-pipeline-hotpath.test.ts`）⇒ 本库**并无**用例
+   依赖 v4「计数在文件内累积」语义，兼容钉已删，行为回到上游默认。判据链接：
+   https://viteplus.dev/guide/vitest-v5#remove-unneeded-compatibility-settings
+4. **`apps/demo/src/App.vue` 一处内联箭头处理器改为具名函数** ——
+   `@select="(item) => Notification.info(...)"` 在 `vue-tsc` 3.3.13 下报
+   `TS2339: Property 'value' does not exist`。
+   **① 先做基线对照**（`git worktree` + 旧 lockfile）：3.3.11 通过、3.3.13 报错
+   ⇒ 确认由升级引入。**② 再用一次性探针钉死触发条件**（A 导入绑定 + 显式箭头 /
+   B 导入绑定 + 非箭头 / C script 内普通对象 + 箭头 / D script 内 ref + 箭头 /
+   E 箭头只调本地函数）：**只有 A 报错** ⇒ `@vue/language-core` 把 `setup-maybe-ref`
+   的导入绑定一律按 ref 解包（生成 `.value`），而 `Notification` 是普通对象；
+   运行时走 `_unref()`，代码本身是对的 —— 属该补丁版的**类型侧假阳性**。
+   修法 = 把处理器挪进 script（与项目「模板里别写 TS 构造」同款处置），
+   并在原地留注释阻止改回内联箭头。
+5. **`oxfmt` 0.70 → 0.72 带来的存量格式变更**：6 个文件被判红（`CHANGELOG.md`、
+   `docs/components/tree.md`、`docs/components/tree-select.md`、
+   `docs/guide/design-tokens.md`、`src/components/data-display/flow-chart/README.md`、
+   本轮新增的一次性探针）。逐一确认为**存量**（`git diff` 为空、`CR` 计数为 0）后
+   按显式路径修，差异都是机械的（容器围栏 `:::` 不再缩进、续行缩进、超长联合类型换行）。
+
+**验证**（升级后全部重跑）：
+
+- `pnpm check` → 格式 1409 文件全绿 · lint **0 warning / 0 error**（542 文件 / 150 规则）·
+  15 项 guard 全绿。
+- `vp test` → **427 文件 / 8618 用例全绿**，与升级前基线**逐项一致**；耗时 1270s → 1128s。
+- `vp pack --clean` → 81 文件（`find dist -type f` 计数与报告一致，无残留旧产物）。
+- `validate:exports` / `validate:types` / `validate:types:demo` / `validate:types:docs` /
+  `validate:size` 全绿（体积 3626.28 kB raw / 834.04 kB gz，在门禁阈值内）。
+
+**环境备忘（非本次改动引起）**：`.bin/vp lint` 在 **Git Bash** 下报
+`Failed to spawn tsgolint … os error 231（所有管道范例都在使用中）`；
+**同一个二进制从 PowerShell / cmd 调用则正常**（type-aware 规则照跑，0/0）。
+即该报错是 Git Bash 的进程派生问题，与配置和依赖无关 —— 遇到时改用 PowerShell 跑
+`pnpm check`，或走 `npx --no-install vp lint`。
+
 > 本轮仍不动 `src/`，只修**分析文档的引用**与**验证工具**。
 
 - **实证：`docs/analysis/vxe-table-4.22.3-feature-matrix.md` 38 处 `` `file:L-L` `` 行号引用里，
@@ -1220,7 +1299,7 @@ composable 提前 return（不发），wrapper 却**无条件照发 1 条**（pa
 ### 验证
 
 - `pnpm check`（`vp check && pnpm guard`）**完整通过**：格式 `All 1348 files are correctly
-formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-drift.js`，
+  formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-drift.js`，
   属**预存**，非本轮引入）。
 - `pnpm guard` **11/11 全绿**；config-consumers 输出
   `4226 处字段声明，1797 个字段名，2 个已知无消费者 = 基线，0 个新增`。

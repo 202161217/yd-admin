@@ -3606,10 +3606,7 @@
               </div>
               <div class="card-content">
                 <div class="demo-row demo-row--align-center">
-                  <YdDropdown
-                    :items="dropdownItems"
-                    @select="(item) => Notification.info(`选择了: ${item.label}`)"
-                  >
+                  <YdDropdown :items="dropdownItems" @select="handleDropdownSelect">
                     <YdButton>下拉菜单 ▾</YdButton>
                   </YdDropdown>
                 </div>
@@ -6706,6 +6703,21 @@ const dropdownItems = [
   { label: "操作 2", key: "op2" },
   { label: "操作 3", key: "op3", disabled: true },
 ];
+/**
+ * YdDropdown 的 `select` 载荷（只用到了 `label`）。
+ *
+ * ⚠️ 两处约束，改这里之前先读：
+ *   1. `DropdownItem` 目前**未从包根导出**，所以这里按实际用到的字段结构化声明；
+ *      字段名若在组件侧漂移，这里的赋值会立刻报类型错（不是静默漂移）。
+ *   2. **不要把这个处理器改回模板内联箭头** `@select="(item) => Notification.info(...)"`。
+ *      `vue-tsc` 3.3.13 的 `@vue/language-core` 对「**导入的绑定** + 显式内联箭头」
+ *      会生成 `Notification.value`（把 `setup-maybe-ref` 一律当 ref 解包），
+ *      而 `Notification` 是普通对象 → 报 TS2339。运行时用 `_unref()`，是正确的，
+ *      纯属该版本的类型侧假阳性。判据见 memory/2026-10-13.md 的 A/B/C/D/E 探针。
+ */
+function handleDropdownSelect(item: { label: string }) {
+  Notification.info(`选择了: ${item.label}`);
+}
 const stepsItems = [
   { title: "步骤 1", description: "描述信息" },
   { title: "步骤 2", description: "描述信息" },

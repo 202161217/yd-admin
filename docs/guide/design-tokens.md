@@ -115,7 +115,7 @@ yd-admin 部分组件使用 `<Teleport to="body">` 将 dropdown、context menu �
 1. 如需自定义间距，优先通过 ConfigProvider 的 `theme` 属性统一覆盖
 2. 如需覆盖 `--yd-spacing-*`，注意上述组件的 dropdown/context-menu 区域可能不受影响（使用固定值）
 3. 如需调整这些组件的浮层尺寸，请参考各组件文档中的具体说明
-   :::
+:::
 
 ### 圆角系统
 

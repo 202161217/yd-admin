@@ -96,6 +96,23 @@ export default defineConfig({
   },
   test: {
     pool: "threads",
+    // ⚠️ `isolate: false` 已实测不可用（2026-10-13，vite-plus 1.1.0 / vitest 5.0.3），
+    //    不要再被 vitest 输出里「isolate: false 至少快 557.59s」的提示说服去翻覆：
+    //    - 当时基线（isolate 保持默认 true）= 427 文件 / 8618 用例全绿 / 1018s，
+    //      其中环境开销占 47% 墙钟（427 个文件各起 1 个 worker × ~3.95s）。
+    //    - 翻覆后 **327/427 文件在收集阶段即崩**：vite-plus-core 1.1.0 的
+    //      module-runner `posixPathToFileHref()` 里 `new URL("file://…")` 报
+    //      `TypeError: URL is not a constructor` —— 该 runner 依赖 Node 原生 URL
+    //      全局，isolate:false + happy-dom 复用 worker 时被环境全局覆盖。**工具链级**。
+    //    - 另有 8 例**语义级**跨文件泄漏：`vi.fn()` 计 0 次、全局监听计数串台、
+    //      markdown/shiki 冷启动预热超时 —— 本库测试本来就按「文件级隔离」写。
+    //    ⇒ 想省这 558s，得先让工具链修掉 URL 全局问题、再把按隔离写的测试改成
+    //      共享状态安全；两者都未做之前保持默认 `isolate: true`。
+    // Vitest v5 起 `clearMocks` 默认 `true`（每个用例前清空所有 mock 的调用历史）。
+    // 2026-10-13 实测：该默认值下全量 **427 文件 / 8618 用例全绿**（含依赖计数断言的
+    // `tests/table-data-pipeline-hotpath.test.ts`）⇒ 无需任何兼容钉。
+    // （v4→v5 迁移时曾按官方兼容清单钉过 `clearMocks: false`，翻覆验证后移除；
+    //  不要重新加回来。）
     // 并发上限 = 物理核数一半（本机 6 核 → 3）。
     // 动机：不限并发时 387 个文件的首次 transform 会同时争抢 CPU，把每文件「首挂载」
     // 的一次性开销放大数倍（见下方 testTimeout 注释），表现为偶发超时 / 墙钟断言抖动。

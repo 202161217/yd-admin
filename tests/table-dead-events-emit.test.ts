@@ -15,7 +15,7 @@
  *
  * ⚠️ 断言落在「因该行为而改变」的量上：事件是否被发射 + 参数是否正确。
  */
-import { describe, test, expect, vi } from "vitest";
+import { describe, test, expect, vi } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import YdTable from "../src/components/data-display/table/table.vue";
 import type { Column, EditRules } from "../src/components/data-display/table/types";
