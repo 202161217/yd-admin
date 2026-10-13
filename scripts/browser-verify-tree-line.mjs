@@ -16,13 +16,12 @@
  *
  * ⚠️ 依赖 `dist/` 已是最新（先跑 `vp pack`）。产物过期会核验到旧代码。
  */
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Cdp, EDGE_CANDIDATES } from "./browser-verify.mjs";
+import { EDGE_CANDIDATES, launchHeadlessEdge } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const PROBE_PATH = "/__tree-line-probe.html";
@@ -274,8 +273,7 @@ const MEASURE = `(() => {
 })()`;
 
 async function main() {
-  const edge = EDGE_CANDIDATES.find((candidate) => existsSync(candidate));
-  if (!edge) {
+  if (!EDGE_CANDIDATES.some((candidate) => existsSync(candidate))) {
     console.error("找不到 Edge 可执行文件：", EDGE_CANDIDATES.join(", "));
     process.exit(2);
   }
@@ -286,47 +284,18 @@ async function main() {
 
   const server = await startStaticServer();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const port = 9533 + Math.floor(Math.random() * 200);
-  const profileDir = join(ROOT, ".a11y-shots", `.edge-tree-line-${process.pid}-${Date.now()}`);
-  const browser = spawn(
-    edge,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-extensions",
-      "--hide-scrollbars",
-      `--user-data-dir=${profileDir}`,
-      `--remote-debugging-port=${port}`,
-      "--window-size=1280,900",
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
+  // ⚠️ 调试端口由 Edge **自选**（`--remote-debugging-port=0`）后从 DevToolsActivePort
+  // 读回。历史上这里手写过随机端口：上一次异常退出残留的 Edge 实例还没消亡时，新实例
+  // 绑不上该端口 → `fetch(/json/list)` 连到的是**旧页面**（setup 从未执行），表现为
+  // 偶发的 `window.__xxx is not a function`（本仓踩过两次）。启动与端口解析现已收敛到
+  // lib/cdp-browser.mjs；profile 目录也用独立 tmpdir，不复用 `.a11y-shots/.edge-*`
+  // （复用会被旧实例占住，新进程把请求转交给它 → 页面还是旧代码）。
+  const { cdp, close } = await launchHeadlessEdge("tree-line", {
+    extraArgs: ["--disable-extensions", "--hide-scrollbars", "--window-size=1280,900"],
+  });
+  await cdp.send("Page.enable");
 
-  let cdp = null;
   try {
-    const target = await (async () => {
-      const started = Date.now();
-      for (;;) {
-        try {
-          const response = await fetch(`http://127.0.0.1:${port}/json/list`);
-          const targets = await response.json();
-          const page = targets.find((item) => item.type === "page" && item.webSocketDebuggerUrl);
-          if (page) return page;
-        } catch {
-          /* 浏览器还没起来 */
-        }
-        if (Date.now() - started > 20000) throw new Error("等待浏览器调试端口超时");
-        await delay(300);
-      }
-    })();
-
-    cdp = await Cdp.connect(target.webSocketDebuggerUrl);
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-
     const exceptions = [];
     cdp.on("Runtime.exceptionThrown", (params) => {
       exceptions.push(params.exceptionDetails?.exception?.description ?? "unknown");
@@ -576,8 +545,7 @@ async function main() {
       /* 已经关了 */
     }
     await delay(400);
-    cdp?.close();
-    browser.kill();
+    close();
     server.close();
   }
 

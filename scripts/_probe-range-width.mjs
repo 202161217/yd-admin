@@ -11,12 +11,11 @@
  *
  * 用法：node scripts/_probe-range-width.mjs
  */
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Cdp, EDGE_CANDIDATES } from "./browser-verify.mjs";
+// 启动与 CDP 客户端收敛到共享层（端口自选 + 落地断言），见 lib/cdp-browser.mjs
+import { launchHeadlessEdge } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -52,54 +51,14 @@ const server = createServer((_req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 
-const edge = EDGE_CANDIDATES.find((candidate) => existsSync(candidate));
-if (!edge) {
-  console.error("找不到 Edge 可执行文件，候选：", EDGE_CANDIDATES.join(", "));
-  process.exit(2);
-}
+// 调试端口交给 Edge 自选：手写随机端口时，上次残留实例抢不到端口就会连到**旧页面**。
+const { cdp, close } = await launchHeadlessEdge("range-width", {
+  extraArgs: ["--disable-extensions", "--hide-scrollbars", "--window-size=1280,900"],
+  initialUrl: `http://127.0.0.1:${port}/`,
+});
 
-const debugPort = 9700 + Math.floor(Math.random() * 200);
-const profileDir = join(ROOT, ".a11y-shots", `.edge-probe-${process.pid}-${Date.now()}`);
-const browser = spawn(
-  edge,
-  [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-extensions",
-    "--hide-scrollbars",
-    `--user-data-dir=${profileDir}`,
-    `--remote-debugging-port=${debugPort}`,
-    "--window-size=1280,900",
-    "about:blank",
-  ],
-  { stdio: "ignore" },
-);
-
-let cdp = null;
 let fail = 0;
 try {
-  const target = await (async () => {
-    const started = Date.now();
-    for (;;) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-        const targets = await response.json();
-        const page = targets.find((item) => item.type === "page" && item.webSocketDebuggerUrl);
-        if (page) return page;
-      } catch {
-        /* 还没起来 */
-      }
-      if (Date.now() - started > 20000) throw new Error("等待浏览器调试端口超时");
-      await delay(300);
-    }
-  })();
-
-  cdp = await Cdp.connect(target.webSocketDebuggerUrl);
-  await cdp.send("Page.enable");
-  await cdp.send("Runtime.enable");
-  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await delay(900);
 
   const result = await cdp.eval(`(() => {
@@ -150,8 +109,7 @@ try {
     console.log(`${ok ? "PASS" : "FAIL"}  ${name}`);
   }
 } finally {
-  if (cdp) cdp.close();
-  browser.kill();
+  close();
   server.close();
 }
 console.log(fail === 0 ? "\nALL PASS" : `\n${fail} FAIL`);

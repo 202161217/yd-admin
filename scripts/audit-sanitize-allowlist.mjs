@@ -24,252 +24,35 @@
  * 做法：把 DOMPurify 从 node_modules 读出来（UMD 产物），在空白 `file://` 页里用
  * CDP `Runtime.evaluate` 注入并调用，**不依赖页内内联 script**（Edge 对 file:// 不执行内联脚本）。
  */
-import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { setTimeout as delay } from "node:timers/promises";
+import { extractSanitizerConfig, sanitizeFnSource } from "./lib/mermaid-sanitize-config.mjs";
+import { launchHeadlessEdge, assertGlobals } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const EDGE_CANDIDATES = [
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-];
-
-class Cdp {
-  constructor(socket) {
-    this.socket = socket;
-    this.seq = 0;
-    this.pending = new Map();
-    this.listeners = new Map();
-  }
-  static async connect(wsUrl) {
-    const socket = new WebSocket(wsUrl);
-    await new Promise((res, rej) => {
-      socket.onopen = res;
-      socket.onerror = () => rej(new Error(`无法连接 CDP：${wsUrl}`));
-    });
-    const cdp = new Cdp(socket);
-    socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && cdp.pending.has(message.id)) {
-        const { resolve: done, reject: fail } = cdp.pending.get(message.id);
-        cdp.pending.delete(message.id);
-        if (message.error) fail(new Error(JSON.stringify(message.error)));
-        else done(message.result);
-        return;
-      }
-      if (message.method) {
-        for (const handler of cdp.listeners.get(message.method) ?? []) handler(message.params);
-      }
-    };
-    return cdp;
-  }
-  send(method, params = {}) {
-    const id = ++this.seq;
-    return new Promise((done, fail) => {
-      this.pending.set(id, { resolve: done, reject: fail });
-      this.socket.send(JSON.stringify({ id, method, params }));
-    });
-  }
-  on(method, handler) {
-    if (!this.listeners.has(method)) this.listeners.set(method, []);
-    this.listeners.get(method).push(handler);
-  }
-  async eval(expression) {
-    const result = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (result.exceptionDetails) {
-      const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-      throw new Error(`页面内求值失败：${detail}`);
-    }
-    return result.result.value;
-  }
-  close() {
-    this.socket.close();
-  }
-}
-
-async function findEdge() {
-  for (const p of EDGE_CANDIDATES) if (existsSync(p)) return p;
-  throw new Error("未找到 Edge");
-}
-
-/**
- * 剥注释（含字符串保护）。
- *
- * ⚠️ 必须先剥：`sanitizeMermaidSvg` 的注释里就写着 `<svg role="graphics-document document">`，
- * 不剥的话「源码里有没有 role」这类判断会被注释本身喂饱（本仓既有教训）。
- * 用状态机而不是正则：正则会误伤字符串里的 `//`（如 `"https://..."`）。
- */
-function stripComments(src) {
-  let out = "";
-  let i = 0;
-  while (i < src.length) {
-    const c = src[i];
-    if (c === "/" && src[i + 1] === "*") {
-      const end = src.indexOf("*/", i + 2);
-      i = end < 0 ? src.length : end + 2;
-    } else if (c === "/" && src[i + 1] === "/") {
-      const end = src.indexOf("\n", i);
-      i = end < 0 ? src.length : end;
-    } else if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < src.length && src[j] !== c) {
-        if (src[j] === "\\") j++;
-        j++;
-      }
-      out += src.slice(i, j + 1);
-      i = j + 1;
-    } else {
-      out += c;
-      i++;
-    }
-  }
-  return out;
-}
-
-/** 从 `openIndex` 处的开括号起按配对取到闭括号（含两端）；不配对返回 `null`。会跳过字符串 */
-function balancedSlice(src, openIndex, open, close) {
-  let depth = 0;
-  for (let i = openIndex; i < src.length; i++) {
-    const c = src[i];
-    if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < src.length && src[j] !== c) {
-        if (src[j] === "\\") j++;
-        j++;
-      }
-      i = j;
-      continue;
-    }
-    if (c === open) depth++;
-    else if (c === close) {
-      depth--;
-      if (depth === 0) return src.slice(openIndex, i + 1);
-    }
-  }
-  return null;
-}
-
-/**
- * 取具名函数（`function name(...) { ... }`）的**函数体**（含花括号）；找不到返回 `null`。
- *
- * ⚠️ 锚「具名函数体」而不是「字面量 + 首次出现位置」：后者一遇格式化 / 抽函数就静默漂移。
- */
-function namedFunctionBody(src, name) {
-  const m = new RegExp(`function\\s+${name}\\s*\\(`).exec(src);
-  if (!m) return null;
-  const braceOpen = src.indexOf("{", m.index + m[0].length);
-  if (braceOpen < 0) return null;
-  return balancedSlice(src, braceOpen, "{", "}");
-}
-
-/**
- * 从**源码**提取 `sanitizeMermaidSvg` 传给 `sanitizeHtml` 的真实配置。
- *
- * ⚠️ 提取不出来一律 **throw** —— 宁可红，不可测空气。
- */
-function extractSanitizerConfig() {
-  // 自证 1：剥注释器本身
-  const sc = [
-    ["a // { 注释\n b", "a \n b"],
-    ["a /* { } */ b", "a  b"],
-    ['const s = "http://x{";', 'const s = "http://x{";'],
-  ];
-  for (const [input, expected] of sc) {
-    if (stripComments(input) !== expected) {
-      throw new Error(`stripComments 自证失败：${JSON.stringify(input)} → ${JSON.stringify(stripComments(input))}`);
-    }
-  }
-
-  const src = stripComments(readFileSync(join(ROOT, "src", "utils", "mermaid-render.ts"), "utf8"));
-  const body = namedFunctionBody(src, "sanitizeMermaidSvg");
-  if (body === null) {
-    throw new Error("源码里找不到 `sanitizeMermaidSvg` 的函数体 —— 结构变了，必须同步本脚本");
-  }
-  const m = /sanitizeHtml\(\s*svg\s*,\s*\{/.exec(body);
-  if (!m) {
-    throw new Error(
-      "`sanitizeMermaidSvg` 里找不到 `sanitizeHtml(svg, {` —— 结构变了，必须同步本脚本",
-    );
-  }
-  const objText = balancedSlice(body, m.index + m[0].length - 1, "{", "}");
-  if (objText === null) throw new Error("提取到的配置对象花括号不配对");
-
-  // 源码是本仓文件 → 直接求值（objText 已剥注释，是合法 JS 字面量）
-  const config = new Function(`return (${objText});`)();
-
-  // 自证 2：提取到的必须「像一份真配置」，否则本脚本等于在测空气
-  if (config?.USE_PROFILES?.svg !== true) {
-    throw new Error(
-      `提取到的配置里 USE_PROFILES.svg !== true（实际 ${JSON.stringify(config)}）→ 提取逻辑失效`,
-    );
-  }
-  if (!Array.isArray(config.ADD_ATTR) || !config.ADD_ATTR.includes("role")) {
-    throw new Error(
-      `提取到的配置里 ADD_ATTR 不含 "role"（实际 ${JSON.stringify(config.ADD_ATTR)}）→ 提取逻辑失效`,
-    );
-  }
-  return { config, objText };
-}
-
 async function main() {
-  const edge = await findEdge();
   // DOMPurify UMD 产物 —— 直接读出来注入，避免 file:// 内联脚本限制。
   const dompurifyPath = join(ROOT, "node_modules", "dompurify", "dist", "purify.min.js");
   const dompurifySrc = await readFile(dompurifyPath, "utf8");
 
-  // 空白页放在系统临时目录（不放仓库，避免 vite watcher 扫到锁文件崩溃）。
+  // 空白 file:// 页放在系统临时目录（不放仓库，避免 vite watcher 扫到锁文件崩溃）。
   const profileDir = join(tmpdir(), `yd-audit8-${Date.now()}`);
   const htmlPath = join(profileDir, "blank.html");
   const { mkdir, writeFile } = await import("node:fs/promises");
   await mkdir(profileDir, { recursive: true });
   await writeFile(htmlPath, "<!doctype html><html><body></body></html>", "utf8");
 
-  const port = 9223;
-  const child = spawn(
-    edge,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${profileDir}`,
-      "--allow-file-access-from-files",
-      `file:///${htmlPath.replace(/\\/g, "/")}`,
-    ],
-    { stdio: "ignore" },
-  );
+  // ⚠️ 随机端口 + setup 落地断言：固定端口会连到上次残留实例的旧页面
+  // （表现为莫名的 `window.__sanitizeMermaidSvg is not a function`）。
+  const { cdp, close } = await launchHeadlessEdge("audit8-allowlist", {
+    initialUrl: `file:///${htmlPath.replace(/\\/g, "/")}`,
+    pageUrlPattern: /^file:/,
+    extraArgs: ["--allow-file-access-from-files"],
+  });
 
-  let cdp;
   try {
-    // 等 target（按 file:// 筛，Edge 会另开 edge:// 页）
-    const targetUrl = `http://127.0.0.1:${port}/json/list`;
-    let page = null;
-    for (let i = 0; i < 80; i++) {
-      try {
-        const res = await fetch(targetUrl);
-        const list = await res.json();
-        page = list.find((t) => t.type === "page" && t.url.startsWith("file://"));
-        if (page?.webSocketDebuggerUrl) break;
-      } catch {
-        /* 还没起来 */
-      }
-      await delay(150);
-    }
-    if (!page?.webSocketDebuggerUrl) throw new Error("未找到 file:// page target");
-
-    cdp = await Cdp.connect(page.webSocketDebuggerUrl);
-    await cdp.send("Runtime.enable");
-    await delay(200);
-
     // ⚠️ 被测配置**从源码提取**，不再在这里抄一份（抄的那份曾与实现漂移，见文件头）
     const { config: sanitizerConfig, objText: sanitizerConfigText } = extractSanitizerConfig();
 
@@ -282,12 +65,13 @@ async function main() {
           : (typeof DOMPurify !== "undefined" ? DOMPurify : null);
         if (!p) throw new Error("DOMPurify 未注入");
         window.__purify = p;
-        window.__sanitizeMermaidSvg = (svg) =>
-          p.sanitize(svg, ${JSON.stringify(sanitizerConfig)});
+        ${sanitizeFnSource("__sanitizeMermaidSvg", sanitizerConfig)}
         return true;
       })()
     `;
     await cdp.eval(setup);
+    // setup 落地断言：连到旧页面时这里就直接报清楚，而不是让后面的用例莫名失败
+    await assertGlobals(cdp, ["__purify", "__sanitizeMermaidSvg"], "DOMPurify 注入");
 
     const SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">';
 
@@ -385,7 +169,7 @@ async function main() {
       },
       {
         id: "N-自证-role保留",
-        desc: '自证：`role` 必须保留（svg 档默认不认它，靠 ADD_ATTR）—— 丢了会把图表从无障碍树降级',
+        desc: "自证：`role` 必须保留（svg 档默认不认它，靠 ADD_ATTR）—— 丢了会把图表从无障碍树降级",
         svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="graphics-document document"><rect width="10" height="10"/></svg>',
         expectAbsent: [],
         expectPresent: ['role="graphics-document document"'],
@@ -448,12 +232,7 @@ async function main() {
     );
     process.exitCode = failed === 0 && execOk ? 0 : 1;
   } finally {
-    try {
-      cdp?.close();
-    } catch {
-      /* ignore */
-    }
-    child.kill();
+    close();
   }
 }
 

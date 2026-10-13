@@ -21,6 +21,115 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > 第 6 步 P2+（树形受控展开 `expandRowKeys` / 树扁平转树 `transform` / 加载态 `loading` 插槽）。
 > 研读报告与功能点对照表见 `docs/analysis/vxe-table-4.22.3-*.md`。
 
+### 修复（真机探针共享层 · 2026-10-13）
+
+> 本轮不动 `src/`。上轮把审计脚本收敛到 `scripts/lib/cdp-browser.mjs` 时**漏改了
+> 8 个脚本**，且共享层自身带回一个静默缺陷；另外撞上一个存量偶发的假红。
+
+- **共享层里 `Cdp.on()` 少了一行** —— 抽模块时把 `if (!has) this.listeners.set(method, [])`
+  里的 `set` 丢了：首次注册抛 `TypeError`，把 `if` 去掉就变成**静默 no-op**，
+  监听永远不注册。派遣端 `for (const handler of listeners.get(method) ?? [])` 看着是通的，
+  所以这条链「看起来接了、实际没接」—— 正是本仓反复踩的静默缺陷形态。
+  已修回来，并补 `tests/scripts-lib-cdp-browser.test.ts`（19 例）。
+- **8 个真机脚本迁到共享层**（5 个 `browser-verify-*` + `browser-verify.mjs` +
+  2 个一次性探针）：删掉各自抄的启动逻辑，净减 **366 行**。原来 7 个脚本手写随机端口、
+  1 个写死 `9411`；现在端口全部由 Edge 自选。迁移后**逐个真跑复验**：
+  auto-width 19/19、row-height 25/25、table-fixed 13/13、tree-line 13/13、
+  virtual-x 18/18、playground 7/7、两个探针全过。
+- **证伪**（两臂都中，已恢复）：把 `on()` 换回带 bug 的版本 → 4 条注册派遣用例红；
+  换成「每次注册都 `set([])` 重置数组」的变体 → 「多个 handler 按序收到」精确报红；
+  把探针页的自证全局改名 → `assertGlobals` 报「疑似连到残留的 Edge 实例」。
+- **顺带修掉场景 5 的存量假红**（先做基线对照：`ef72bf8` 连跑 3 轮红 2 轮，症状逐字相同
+  ⇒ 存量抖动，非本轮回归）。根因两条叠加：① `recorder.start()` 不带 timeslice，
+  录音期间**没有任何能证明「已有音频样本」的活信号**（`liveSeconds` 是 JS 定时器驱动的），
+  而 headless 假设备下首帧样本到达时间随机；② 重试时点的是**禁用中的按钮** ——
+  组件收尾期 `:disabled="disabled || isFinalizing"`，程序化 `.click()` 静默无效。
+  修法：**判据一步没让**（仍要求产出 > 0 字节音频），只把「尝试」本身重试且窗口逐轮放宽
+  （2s → 5s → 8s），并在每次点击前等按钮重新可用；第几次才录到样本会写进结果详情，
+  抖动在输出里可见而非被吞掉。失败文案也修了 —— 原前缀硬编码「均产出 0 字节」，
+  在「有音频但既无文本也没降级」这种形态下会与实读值自相矛盾。
+
+**⚠️ 未解决（存量，需决策）**：本轮跑全量 `vp test` 发现 **15 文件 / 121 用例失败**，
+排除本轮改动后数字完全一致 ⇒ 全部来自 `ef72bf8`（该提交新增 35 个测试文件但从未跑过全量）。
+根因是**工具链级**的：`vi.mock` 对 `src/` 源码**静默失效**（mock 工厂从不执行，
+对 node_modules 包正常）—— 已实证排除扩展名组合 / `vi.doMock` / 导入来源 / 最小配置 /
+直跑 `vitest` / 三种 pool。`tests/chat-store.test.ts` 头注记录过它**曾是生效的**。
+修它需要先定位是哪一侧回归（vitest 4.1.11 或 vite-plus 1.0.0-rc.1），
+不宜靠重写 15 个文件的 mock 策略去掩盖。
+
+> 本轮仍不动 `src/`，只修**分析文档的引用**与**验证工具**。
+
+- **实证：`docs/analysis/vxe-table-4.22.3-feature-matrix.md` 38 处 `` `file:L-L` `` 行号引用里，
+  至少 5 处是凭印象写的假引用**（vxe `body.ts:313-328` —— vxe 里查无 pre-empty 符号，
+  该处实为单元格高度计算；vxe `table.ts:4421` 实为行分组展开事件，`gt` 的真实用法在
+  `4216/4233`；vxe `table.ts:2040-2139` 实为 `calcCellHeight`，列宽 auto 的真实位置是
+  `computeAutoWidthColumnList`/`calcCellWidth`；`table.ts:505-523` 实为 `423`；
+  `table.ts:1516` 实为 `1392`），另有十余处被后续改动顶歪。
+  引用错了比没有引用更糟 —— 它会被当成「已实证的结论」传递下去。
+- **修法 = 行号引用 → 符号引用**（38 处全改）。行号天生会随每次改动漂移，符号不会。
+  顺带订正两条**判定**：**B5 单元格 pre-empty 本仓其实已实现**（`isCellHidden` /
+  `buildMergedCovered`，含 2×2 合并的斜对角；语义与 vxe 不同 —— vxe 支持
+  `rowspan/colspan = 0` 显式置空，本仓用覆盖集），B5 由「待办」改判 ✅；
+  **B8 确为真待办**（vxe 有 `computeIsBodyRenderOptimize`，本仓无）。
+- **新增第 15 项守卫 `scripts/check-matrix-citations.js`**（已挂进 `pnpm guard`）：
+  ① 分析文档**不得再写行号引用**；② 每个符号引用必须在该文件里真实存在
+  （按 basename 或相对路径解析；`symbol()` 的调用括号、测试标题、标注「已删除」的
+  历史引用都有专门处理）。当前 **26 处本仓符号引用全部解析**。
+- **vxe 侧引用另由一次性探针 `scripts/_probe-matrix-citations.mjs` 核验**（需联网取
+  vxe 4.22.3 源码，故不进 guard）：用「双边存在性」判据 —— token 必须在 vxe 源或本仓源里出现。
+  它当场抓出一处**我自己新写的错引**（`filterOpts.filterMethod` —— vxe 里是解构
+  `filterMethod: allFilterMethod`，字面点号不存在），已改为 `allFilterMethod`。
+  最终 **21 个 token 确认存在于 vxe 源**，其余为本仓符号。
+- **证伪**（两臂都中）：注入一个行号引用 → 守卫报「行号引用禁止」；把
+  `customSortMethods` 改成 `customSortMethodsTypo` → 守卫报「符号在文件里查不到」；
+  两者恢复后均回绿。
+
+**附带实证收获**：从 vxe 4.22.3 源码确认 `sortOpts` 的解构里**确有 `chronological`**
+（`table.js:2255`），佐证 A4 的语义对齐方向；`sortMethod` 同为 `allSortMethod`。
+
+### 修复（mermaid 消毒真机审计链 · 2026-10-13）
+
+> 本轮不动 `src/`，只修**验证工具自身**。三条缺陷同源：**验证工具抄了一份被测配置 /
+> 抄了一份启动逻辑，抄的那份与实现漂移后，工具开始测空气。**
+
+- **`scripts/audit-sanitize-allowlist.mjs` 永久报红（失效的审计）**：脚本在页内硬编码了
+  `USE_PROFILES: { html: true, svg: true, svgFilters: true }`，而 `sanitizeMermaidSvg`
+  早在审计 #8 时就已收紧为 `svg` 档 + `ADD_ATTR: ["role"]`；更糟的是 4 条 `foreignObject`
+  案例的期望写着「应保留」—— 按收紧后的正确行为它们**必须被剥除**，于是这 4 条
+  **永远报 ❌**。永久红的审计 = 报警疲劳，真回归会被淹没。
+- **`scripts/audit-profile-tightening.mjs` 结论行与现状矛盾**：仍写「⚠️ 8 类图有差异 →
+  需保留 html 档」。实测那 8 处差异**全部只是根 `<svg>` 上的 `role` 属性**
+  （`lostTags` 全空、原始产物 HTML 标签数全 0）—— 按这个结论会为了一个属性
+  保留整档 HTML 攻击面。正解（`svg` 档 + `ADD_ATTR: role`）其实早已落地。
+  现在判据改成「**生产配置产物 === 宽档产物**（逐字节）」+「原始产物 0 个 HTML 标签」，
+  两者都满足才判「收窄零代价」。
+- **探针注入的是字符串，不是配置对象**（上一项的根因之一）：`JSON.stringify(objText)`
+  把**源码文本**塞进了 `sanitize(svg, <string>)`，DOMPurify 收到字符串配置会**静默回落默认档**，
+  而默认档恰好 ≈ 宽档 → 探针显示「生产档 == 宽档」全绿，实际测的是默认档。
+  由 `sortConfig` 那句证伪抓到（注入 `FORBID_TAGS` 后探针仍绿）。
+- **固定调试端口 → 偶连残留实例的旧页面**：`--remote-debugging-port=9223/9224/9225/9226`
+  在上次异常退出后会连到**没有执行过 setup 的旧页面**，表现为莫名的
+  `window.__xxx is not a function`。实测踩到过两次（其中一次被误判为「重构把脚本改坏了」）。
+
+**结构性修复（共享实现，杜绝再抄一份）**：
+
+- 新增 `scripts/lib/mermaid-sanitize-config.mjs` —— 从 `src/utils/mermaid-render.ts`
+  **提取**真实消毒配置（花括号配对取具名函数体；剥注释器与「像一份真配置」两道自证；
+  提取不出来一律 throw，宁可红不可测空气），并生成页内消毒函数源码
+  （⚠️ 必须注入 `JSON.stringify(config)` 对象，理由见上）。
+- 新增 `scripts/lib/cdp-browser.mjs` —— Edge headless + CDP 启动共享层：
+  `--remote-debugging-port=0` 自选端口、从 `DevToolsActivePort` 读回、
+  连上后由 `assertGlobals` 断言 setup 真的落地（连到旧页面时报人话）。
+- 四个 `scripts/audit-*.mjs` 全部切到上述共享模块，删掉各自的 CDP 类与硬编码配置
+  （合计净减约 500 行重复实现）。
+
+**验证**：四个审计脚本全部复跑通过（结论见各自输出）；两次证伪记录在案 ——
+摘掉 `ADD_ATTR` → 提取器自证抛错（退出码 2）；注入 `FORBID_TAGS: ["style"]` →
+8/8 变红、退出码 1（修好注入前的同一个注入**不会**红，正是它暴露了「注入字符串」这个根因）；
+停用 setup → 断言以可读报错拦下。另新增一次性探针
+`scripts/_probe-dompurify-style.mjs`（真机确认 `<style>` 在各档下的去留与
+`FORBID_TAGS` 是否被尊重；happy-dom 下 DOMPurify 直接返回空串，不可用）。
+
 ### 新增（YdTable · `sortConfig.chronological` 多列排序时序 · 2026-10-12）
 
 - **`sortConfig.chronological`** —— 决定多列排序时**谁的优先级高**（即表头角标 `1` / `2`）。

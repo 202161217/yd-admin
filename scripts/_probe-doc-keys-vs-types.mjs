@@ -80,13 +80,19 @@ const MUST_BE_ABSENT = ["__definitelyNotAKey__", "zzzNoSuchConfigKey"];
 const selfCheck2 = MUST_BE_ABSENT.filter((k) => inTypes(k));
 
 console.log("=== 自证 ===");
-console.log(`自证1 已知正确样本全命中: ${selfCheck1.length === 0 ? "✅" : "❌ " + selfCheck1.join(",")}`);
-console.log(`自证2 人造样本全未命中: ${selfCheck2.length === 0 ? "✅" : "❌ " + selfCheck2.join(",")}`);
+console.log(
+  `自证1 已知正确样本全命中: ${selfCheck1.length === 0 ? "✅" : "❌ " + selfCheck1.join(",")}`,
+);
+console.log(
+  `自证2 人造样本全未命中: ${selfCheck2.length === 0 ? "✅" : "❌ " + selfCheck2.join(",")}`,
+);
 if (selfCheck1.length || selfCheck2.length) {
   console.log("→ 探针不可信，终止");
   process.exit(1);
 }
 
-console.log(`\n=== 结果 ===\n文档表格首列共 ${keys.length} 个标识符；类型里找不到的 ${missing.length} 个：\n`);
+console.log(
+  `\n=== 结果 ===\n文档表格首列共 ${keys.length} 个标识符；类型里找不到的 ${missing.length} 个：\n`,
+);
 console.log(missing.join("\n"));
 console.log(`\n（类型里能找到的 ${present.length} 个已省略）`);

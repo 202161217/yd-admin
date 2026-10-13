@@ -12,29 +12,19 @@
  *
  * 用法：node scripts/_probe-filter-range-layout.mjs
  */
-import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, unlinkSync } from "node:fs";
-import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+// 启动与 CDP 客户端收敛到共享层：端口由 Edge 自选（不再有 `PROBE_PORT` 这个固定值），
+// 连上后还有 `assertGlobals` 兜底「setup 真的落地」。见 lib/cdp-browser.mjs 头注。
+import { assertGlobals, launchHeadlessEdge } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const PORT = Number(process.env.PROBE_PORT ?? 9411);
 /**
  * 允许用另一份 `table.css` 复现「修复前」几何（相对 ROOT 的路径，供 `file://` 直开）。
  * 例：先把旧版导到 ROOT 下，再 `PROBE_TABLE_CSS=./.tmp-table-before.css node scripts/...`
  */
 const TABLE_CSS = process.env.PROBE_TABLE_CSS ?? "./src/components/data-display/table/table.css";
-
-const EDGE_CANDIDATES = [
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-  process.env.PROBE_BROWSER,
-].filter(Boolean);
-
-const browserPath = EDGE_CANDIDATES.find((p) => existsSync(p));
-if (!browserPath) throw new Error("找不到 Edge 可执行文件，可用 PROBE_BROWSER 指定");
 
 /**
  * 复刻真实 DOM 结构（class 名逐字取自 `table-filter-dropdown.vue`）。
@@ -101,27 +91,7 @@ const HTML = `<!doctype html>
 const htmlPath = join(ROOT, ".tmp-filter-range-probe.html");
 writeFileSync(htmlPath, HTML, "utf8");
 
-const profile = mkdtempSync(join(tmpdir(), "yd-probe-"));
-const browser = spawn(
-  browserPath,
-  [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    `--remote-debugging-port=${PORT}`,
-    `--user-data-dir=${profile}`,
-    `file:///${htmlPath.replace(/\\/g, "/")}`,
-  ],
-  { stdio: "ignore" },
-);
-
 const cleanup = () => {
-  try {
-    browser.kill();
-  } catch {
-    /* ignore */
-  }
   try {
     unlinkSync(htmlPath);
   } catch {
@@ -130,27 +100,11 @@ const cleanup = () => {
 };
 process.on("exit", cleanup);
 
-let ws;
-let seq = 0;
-const pending = new Map();
-
-function send(method, params = {}) {
-  const id = ++seq;
-  ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((res, rej) => pending.set(id, { res, rej }));
-}
-
-async function evaluate(expression) {
-  const out = await send("Runtime.evaluate", {
-    expression,
-    returnByValue: true,
-    awaitPromise: true,
-  });
-  if (out.exceptionDetails) {
-    throw new Error(out.exceptionDetails.exception?.description ?? "evaluate failed");
-  }
-  return out.result.value;
-}
+// 端口交给 Edge 自选；`file://` 直开，不需要 dev server。
+const { cdp, close } = await launchHeadlessEdge("filter-range", {
+  initialUrl: `file:///${htmlPath.replace(/\\/g, "/")}`,
+});
+const evaluate = (expression) => cdp.eval(expression);
 
 const MEASURE = `(() => {
   const rect = (id) => {
@@ -181,37 +135,10 @@ const MEASURE = `(() => {
   };
 })()`;
 
-const started = Date.now();
-let target;
-while (!target) {
-  try {
-    const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-    target = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  } catch {
-    /* 浏览器还没起来 */
-  }
-  if (!target) {
-    if (Date.now() - started > 20000) throw new Error("等待调试端口超时");
-    await delay(300);
-  }
-}
-
-ws = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((res, rej) => {
-  ws.addEventListener("open", res, { once: true });
-  ws.addEventListener("error", rej, { once: true });
-});
-ws.addEventListener("message", (ev) => {
-  const msg = JSON.parse(ev.data);
-  const entry = pending.get(msg.id);
-  if (!entry) return;
-  pending.delete(msg.id);
-  if (msg.error) entry.rej(new Error(JSON.stringify(msg.error)));
-  else entry.res(msg.result);
-});
-
-await send("Runtime.enable");
-await delay(800);
+// `__probeReady` 是探针自证：CSS 有没有真的加载进来（血量 0 与「CSS 没加载」
+// 在几何上同表现为 0，必须分开）。类型是 boolean，不是 function。
+await assertGlobals(cdp, { __probeReady: "boolean" }, "探针页 setup");
+await delay(300);
 
 const m = await evaluate(MEASURE);
 console.log("=== 真机几何（Edge headless + CDP）===");
@@ -254,6 +181,6 @@ console.log(
     `select=${m.tOp.w}x${m.tOp.h}@${m.tOp.top}  input=${m.tInput.w}x${m.tInput.h}@${m.tInput.top}`,
 );
 
-ws.close();
+close();
 cleanup();
 process.exit(problems.length === 0 ? 0 : 1);

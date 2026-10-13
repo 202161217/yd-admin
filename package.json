@@ -1,6 +1,6 @@
 {
   "name": "yd-admin",
-  "version": "0.4.5-dev.1",
+  "version": "0.4.5-dev.2",
   "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
   "keywords": [
     "admin",
@@ -53,7 +53,7 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check",
+    "guard": "node scripts/check-matrix-citations.js && node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check",
     "guard:naming": "node scripts/check-naming.js",
     "guard:contrast": "node scripts/check-contrast.js",
     "guard:prop-drift": "node scripts/check-prop-drift.js",

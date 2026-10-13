@@ -7,87 +7,16 @@
  * 本脚本用真实 mermaid（vite 预打包 ESM）render 若干含**边标签**的图，
  * 对比「消毒前 vs 消毒后」的文本内容，量化实际丢了多少。
  */
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
-import { tmpdir } from "node:os";
-import { setTimeout as delay } from "node:timers/promises";
+import { launchHeadlessEdge, assertGlobals } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const EDGE_CANDIDATES = [
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-];
-
 const MIME = { ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8" };
 
-class Cdp {
-  constructor(socket) {
-    this.socket = socket;
-    this.seq = 0;
-    this.pending = new Map();
-    this.listeners = new Map();
-  }
-  static async connect(wsUrl) {
-    const socket = new WebSocket(wsUrl);
-    await new Promise((res, rej) => {
-      socket.onopen = res;
-      socket.onerror = () => rej(new Error(`无法连接 CDP：${wsUrl}`));
-    });
-    const cdp = new Cdp(socket);
-    socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && cdp.pending.has(message.id)) {
-        const { resolve: done, reject: fail } = cdp.pending.get(message.id);
-        cdp.pending.delete(message.id);
-        if (message.error) fail(new Error(JSON.stringify(message.error)));
-        else done(message.result);
-        return;
-      }
-      if (message.method) {
-        for (const handler of cdp.listeners.get(message.method) ?? []) handler(message.params);
-      }
-    };
-    return cdp;
-  }
-  send(method, params = {}) {
-    const id = ++this.seq;
-    return new Promise((done, fail) => {
-      this.pending.set(id, { resolve: done, reject: fail });
-      this.socket.send(JSON.stringify({ id, method, params }));
-    });
-  }
-  on(method, handler) {
-    if (!this.listeners.has(method)) this.listeners.set(method, []);
-    this.listeners.get(method).push(handler);
-  }
-  async eval(expression) {
-    const result = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (result.exceptionDetails) {
-      const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-      throw new Error(`页面内求值失败：${detail}\n${expression.slice(0, 300)}`);
-    }
-    return result.result.value;
-  }
-  close() {
-    this.socket.close();
-  }
-}
-
-async function findEdge() {
-  for (const p of EDGE_CANDIDATES) if (existsSync(p)) return p;
-  throw new Error("未找到 Edge");
-}
-
 async function main() {
-  const edge = await findEdge();
   const vm = await import("node:vm");
   void vm;
 
@@ -121,56 +50,13 @@ async function main() {
   const port = server.address().port;
   const base = `http://127.0.0.1:${port}`;
 
-  const profileDir = join(tmpdir(), `yd-audit8b-${Date.now()}`);
+  // ⚠️ 随机端口 + setup 落地断言：固定端口会连到上次残留实例的旧页面
+  const { cdp, close } = await launchHeadlessEdge("audit8b-foreignobject", {
+    initialUrl: `${base}/blank.html`,
+    pageUrlPattern: /^http:\/\/127\.0\.0\.1/,
+  });
 
-  const dbgPort = 9224;
-  const child = spawn(
-    edge,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--remote-debugging-port=${dbgPort}`,
-      `--user-data-dir=${profileDir}`,
-      "--no-proxy-server",
-      "--proxy-bypass-list=<-loopback>",
-      `${base}/blank.html`,
-    ],
-    { stdio: "ignore" },
-  );
-
-  let cdp;
   try {
-    let page = null;
-    for (let i = 0; i < 80; i++) {
-      try {
-        const res = await fetch(`http://127.0.0.1:${dbgPort}/json/list`);
-        const list = await res.json();
-        page = list.find((t) => t.type === "page" && t.url.startsWith("http://127.0.0.1"));
-        if (page?.webSocketDebuggerUrl) break;
-      } catch {
-        /* not up yet */
-      }
-      await delay(150);
-    }
-    if (!page?.webSocketDebuggerUrl) throw new Error("未找到 page target");
-
-    cdp = await Cdp.connect(page.webSocketDebuggerUrl);
-    await cdp.send("Runtime.enable");
-    await cdp.send("Page.enable");
-    // 等文档就绪（页面可能仍在导航中 → 过早 eval 会撞 Execution context destroyed）
-    for (let i = 0; i < 60; i++) {
-      try {
-        const ready = await cdp.eval("document.readyState");
-        if (ready === "complete" || ready === "interactive") break;
-      } catch {
-        /* context 尚未建立 */
-      }
-      await delay(150);
-    }
-    await delay(300);
-
     await cdp.eval(`
       (() => {
         ${dompurifySrc}
@@ -195,6 +81,13 @@ async function main() {
         return true;
       })()
     `);
+
+    // setup 落地断言：连到残留实例的旧页面时，这里就直接报清楚
+    await assertGlobals(
+      cdp,
+      { __purify: "function", __sanitizeMermaidSvg: "function", __mermaid: "object" },
+      "DOMPurify + mermaid 注入",
+    );
 
     const diagrams = [
       {
@@ -252,12 +145,7 @@ async function main() {
       `结论：${anyFO ? (anyLost ? "❌ foreignObject 存在且剥除后丢内容" : "⚠️ foreignObject 存在但未丢文本") : "✅ 无 foreignObject（htmlLabels:false 下不需保留）"}`,
     );
   } finally {
-    try {
-      cdp?.close();
-    } catch {
-      /* ignore */
-    }
-    child.kill();
+    close();
     server.close();
   }
 }

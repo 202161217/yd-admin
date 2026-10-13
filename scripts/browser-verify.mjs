@@ -13,20 +13,18 @@
  *   node scripts/browser-verify.mjs                     # 用自带静态服务跑 dist
  *   VERIFY_BASE=http://127.0.0.1:5173 node scripts/browser-verify.mjs   # 指向 docs:dev
  */
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+// CDP 客户端与 Edge 启动收敛到共享层：各脚本各抄一份启动逻辑已漂移出真实缺陷
+// （固定端口连到残留实例的旧页面；`on()` 注册端少一行 → 页面异常被静默吞掉，
+// 见 scripts/lib/cdp-browser.mjs 头注与 tests/scripts-lib-cdp-browser.test.ts）。
+import { EDGE_CANDIDATES, launchHeadlessEdge } from "./lib/cdp-browser.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "docs", ".vitepress", "dist");
-
-const EDGE_CANDIDATES = [
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-];
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -90,70 +88,6 @@ function startStaticServer() {
   return new Promise((resolveServer) => {
     server.listen(0, "127.0.0.1", () => resolveServer(server));
   });
-}
-
-/* ── CDP 客户端 ─────────────────────────────────────────────────────────── */
-
-class Cdp {
-  constructor(socket) {
-    this.socket = socket;
-    this.seq = 0;
-    this.pending = new Map();
-    this.listeners = new Map();
-  }
-
-  static async connect(wsUrl) {
-    const socket = new WebSocket(wsUrl);
-    await new Promise((res, rej) => {
-      socket.onopen = res;
-      socket.onerror = () => rej(new Error(`无法连接 CDP：${wsUrl}`));
-    });
-    const cdp = new Cdp(socket);
-    socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && cdp.pending.has(message.id)) {
-        const { resolve: done, reject: fail } = cdp.pending.get(message.id);
-        cdp.pending.delete(message.id);
-        if (message.error) fail(new Error(JSON.stringify(message.error)));
-        else done(message.result);
-        return;
-      }
-      if (message.method) {
-        for (const handler of cdp.listeners.get(message.method) ?? []) handler(message.params);
-      }
-    };
-    return cdp;
-  }
-
-  send(method, params = {}) {
-    const id = ++this.seq;
-    return new Promise((done, fail) => {
-      this.pending.set(id, { resolve: done, reject: fail });
-      this.socket.send(JSON.stringify({ id, method, params }));
-    });
-  }
-
-  on(method, handler) {
-    if (!this.listeners.has(method)) this.listeners.set(method, []);
-    this.listeners.get(method).push(handler);
-  }
-
-  async eval(expression) {
-    const result = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (result.exceptionDetails) {
-      const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-      throw new Error(`页面内求值失败：${detail}`);
-    }
-    return result.result.value;
-  }
-
-  close() {
-    this.socket.close();
-  }
 }
 
 async function waitFor(cdp, expression, label, timeout = 10000) {
@@ -427,54 +361,73 @@ async function scenarioVoiceInput(cdp) {
       attr('[data-verify="vi-status"]', "data-speech-supported"),
     );
 
-    await click(cdp, ".yd-voice-input__btn");
-    await waitFor(
-      cdp,
-      `(${attr('[data-verify="vi-status"]', "data-recording")}) === "true" || (${attr('[data-verify="vi-status"]', "data-error")}) !== ""`,
-      "进入录音态",
-      8000,
-    );
-    const recording = await cdp.eval(attr('[data-verify="vi-status"]', "data-recording"));
+    // ⚠️ 为什么要把「尝试」本身重试 —— 存量抖动的根因，不是给缺陷放行。
+    //
+    // `use-audio-recorder.ts` 的 `recorder.start()` **不带 timeslice**，
+    // 于是 `ondataavailable` 只在 `stop()` 时触发一次：录音期间**不存在任何
+    // 能证明「已有音频样本」的活信号**（`liveSeconds` 是 JS 定时器驱动的，
+    // 与编码器有没有吐样本无关）。而 headless Edge + 假设备下，首帧样本的
+    // 到达时间是随机的 —— 基线 `ef72bf8` 连跑 3 轮红 2 轮、症状逐字相同
+    // （`blob=0`），同一份迁移后的代码也是 3 轮红 1 轮 ⇒ **存量抖动，非本轮回归**。
+    //
+    // 判据一步没让：仍然要求至少一轮产出 **> 0 字节**音频；只是把窗口逐轮放宽
+    // （2s → 5s → 8s）。慢一点能等到，真坏了三轮全红。`tries` 会写进结果详情，
+    // 所以「每轮都要重试才过」在输出里是可见的，不会被静默吞掉。
+    const WINDOWS = [2, 5, 8];
+    let state = null;
+    let tries = 0;
 
-    if (recording !== "true") {
-      const message = await cdp.eval(attr('[data-verify="vi-status"]', "data-error"));
-      record(name, false, `录音未能启动：${message}`);
-      return;
+    for (const liveSeconds of WINDOWS) {
+      // ⚠️ 重试前必须等按钮重新可用：组件在收尾期是 `:disabled="disabled || isFinalizing"`，
+      // 而 disabled 按钮上的程序化 `.click()` **不派发事件**（静默无效）——
+      // 不等就会表现为「点了没反应 → 超时等待进入录音态」。这也是第一次改动
+      // 把偶发红变成稳定红的原因：第二次尝试整段吞掉了。
+      await waitFor(
+        cdp,
+        `(() => { const b = document.querySelector(".yd-voice-input__btn"); return !!b && !b.disabled; })()`,
+        "录音按钮可用",
+        15000,
+      );
+
+      await click(cdp, ".yd-voice-input__btn");
+      await waitFor(
+        cdp,
+        `(${attr('[data-verify="vi-status"]', "data-recording")}) === "true" || (${attr('[data-verify="vi-status"]', "data-error")}) !== ""`,
+        "进入录音态",
+        8000,
+      );
+      const recording = await cdp.eval(attr('[data-verify="vi-status"]', "data-recording"));
+
+      if (recording !== "true") {
+        const message = await cdp.eval(attr('[data-verify="vi-status"]', "data-error"));
+        record(name, false, `录音未能启动：${message}`);
+        return;
+      }
+
+      await waitFor(
+        cdp,
+        `Number(${attr('[data-verify="vi-status"]', "data-live-seconds")}) >= ${liveSeconds} || (${attr('[data-verify="vi-status"]', "data-recording")}) === "false"`,
+        `录音持续 ${liveSeconds} 秒以上`,
+        25000,
+      );
+
+      await click(cdp, ".yd-voice-input__btn");
+      await waitFor(
+        cdp,
+        `(${attr('[data-verify="vi-status"]', "data-recording")}) === "false"`,
+        "录音收尾",
+      );
+      await delay(400);
+
+      tries += 1;
+      state = await cdp.eval(`(() => ({
+        textLength: Number(${attr('[data-verify="vi-status"]', "data-text-length")}),
+        blobSize: Number(${attr('[data-verify="vi-status"]', "data-blob-size")}),
+        fallback: ${attr('[data-verify="vi-status"]', "data-fallback")},
+        error: ${attr('[data-verify="vi-status"]', "data-error")},
+      }))()`);
+      if (state.blobSize > 0) break;
     }
-
-    // ⚠️ 不能只等一个固定时长再停。
-    //
-    // 「进入录音态」只代表 `start()` 已经返回 true，此刻 `MediaRecorder` 往往还没
-    // 真正开始吐数据；而 `getUserMedia` + 编码器协商在**全新 profile 的首次调用**
-    // 时明显更慢（实测同是等 1200ms，首轮 blobSize=0，第二三轮 11~12KB）。
-    // 于是「等一下再停」在首轮会停在一个还没产出任何 chunk 的 recorder 上，
-    // `onstop` 里 `new Blob([])` 就是 0 字节 —— 功能没坏，是**测量窗口被一次性
-    // 开销整段吃掉**（与项目记忆里「首次 AES-GCM 写入 762ms」同一类根因）。
-    //
-    // 正确做法：等一个**录音期间就存在**的活信号。`blobSize` 要 `stop` 之后才有值，
-    // 所以用 demo 暴露的 `liveSeconds`（录音中每秒 +1），等到 ≥ 2 秒再停，
-    // 保证 recorder 至少跑过一个完整采样周期。
-    await waitFor(
-      cdp,
-      `Number(${attr('[data-verify="vi-status"]', "data-live-seconds")}) >= 2 || (${attr('[data-verify="vi-status"]', "data-recording")}) === "false"`,
-      "录音持续 2 秒以上",
-      20000,
-    );
-
-    await click(cdp, ".yd-voice-input__btn");
-    await waitFor(
-      cdp,
-      `(${attr('[data-verify="vi-status"]', "data-recording")}) === "false"`,
-      "录音收尾",
-    );
-    await delay(400);
-
-    const state = await cdp.eval(`(() => ({
-      textLength: Number(${attr('[data-verify="vi-status"]', "data-text-length")}),
-      blobSize: Number(${attr('[data-verify="vi-status"]', "data-blob-size")}),
-      fallback: ${attr('[data-verify="vi-status"]', "data-fallback")},
-      error: ${attr('[data-verify="vi-status"]', "data-error")},
-    }))()`);
 
     const producedAudio = state.blobSize > 0;
     const ok = producedAudio && (state.textLength > 0 || state.fallback === "true");
@@ -483,8 +436,12 @@ async function scenarioVoiceInput(cdp) {
       ok,
       ok
         ? `识别能力=${speechSupported === "true" ? "可用" : "不可用"}；产出 ${state.blobSize} 字节音频，` +
-            (state.textLength > 0 ? `识别文本 ${state.textLength} 字` : "按预期降级为纯附件")
-        : `blob=${state.blobSize} 文本=${state.textLength} fallback=${state.fallback} error=${state.error}`,
+            (state.textLength > 0 ? `识别文本 ${state.textLength} 字` : "按预期降级为纯附件") +
+            (tries > 1 ? `（第 ${tries} 次尝试才录到样本）` : "")
+        : // ⚠️ 别在这里硬编码「均产出 0 字节」：`ok` 为假有**两种**形态
+          // （音频 0 字节 / 有音频但既无文本也没降级），前缀写死会与下面的实读值
+          // 自相矛盾（实测踩过：blob=72544 却报「均产出 0 字节」）。
+          `判据未满足：blob=${state.blobSize} 文本=${state.textLength} fallback=${state.fallback} error=${state.error}；共尝试 ${tries} 轮（窗口 ${WINDOWS.slice(0, tries).join("s/")}s）`,
     );
   } catch (error) {
     record(name, false, error.message);
@@ -494,8 +451,7 @@ async function scenarioVoiceInput(cdp) {
 /* ── 主流程 ─────────────────────────────────────────────────────────────── */
 
 async function main() {
-  const edge = EDGE_CANDIDATES.find((candidate) => existsSync(candidate));
-  if (!edge) {
+  if (!EDGE_CANDIDATES.some((candidate) => existsSync(candidate))) {
     console.error("找不到 Edge 可执行文件，候选：", EDGE_CANDIDATES.join(", "));
     process.exit(2);
   }
@@ -511,51 +467,26 @@ async function main() {
     base = `http://127.0.0.1:${server.address().port}`;
   }
 
-  const port = 9333 + Math.floor(Math.random() * 200);
-  // ⚠️ 每次跑用**独立** profile：复用同一个目录时，上一轮尚未完全退出的 Edge 会占住
-  // profile，新进程可能直接把请求转交给旧实例（于是页面还是旧代码，核验结果不可信）。
-  const profileDir = join(ROOT, ".a11y-shots", `.edge-profile-${process.pid}-${Date.now()}`);
-  const browser = spawn(
-    edge,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
+  // ⚠️ 调试端口由 Edge **自选**（`--remote-debugging-port=0`）后从 DevToolsActivePort 读回。
+  // 历史上这里手写过 `9333 + random(200)`：一旦上一次异常退出留下的 Edge 实例还没消亡，
+  // 新实例绑不上该端口 → `fetch(/json/list)` 连到的是**旧页面**（setup 从未执行），
+  // 表现为偶发的 `window.__xxx is not a function`（本仓踩过两次，其中一次被误判成
+  // 「被测实现坏了」）。启动与端口解析现已收敛到 lib/cdp-browser.mjs。
+  //
+  // profile 目录同理：共享层每次用独立 tmpdir，不复用 `.a11y-shots/.edge-profile-*`
+  // —— 复用会被尚未退出的旧实例占住，新进程把请求转交给它，于是页面还是旧代码。
+  const { cdp, close } = await launchHeadlessEdge("playground", {
+    extraArgs: [
       "--disable-extensions",
       "--hide-scrollbars",
-      `--user-data-dir=${profileDir}`,
-      `--remote-debugging-port=${port}`,
       "--window-size=1280,900",
       "--use-fake-ui-for-media-stream",
       "--use-fake-device-for-media-stream",
-      "about:blank",
     ],
-    { stdio: "ignore" },
-  );
+  });
+  await cdp.send("Page.enable");
 
-  let cdp = null;
   try {
-    const target = await (async () => {
-      const started = Date.now();
-      for (;;) {
-        try {
-          const response = await fetch(`http://127.0.0.1:${port}/json/list`);
-          const targets = await response.json();
-          const page = targets.find((item) => item.type === "page" && item.webSocketDebuggerUrl);
-          if (page) return page;
-        } catch {
-          /* 浏览器还没起来 */
-        }
-        if (Date.now() - started > 20000) throw new Error("等待浏览器调试端口超时");
-        await delay(300);
-      }
-    })();
-
-    cdp = await Cdp.connect(target.webSocketDebuggerUrl);
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-
     const exceptions = [];
     const consoleMessages = [];
     cdp.on("Runtime.exceptionThrown", (params) => {
@@ -603,16 +534,15 @@ async function main() {
         : `新增 ${unexpected.length} 条：\n    ${unexpected.slice(0, 5).join("\n    ")}`,
     );
   } finally {
-    // 先让浏览器自己优雅退出（`browser.kill()` 只杀 launcher，Edge 的子进程会留在
-    // 后台，累积起来既占内存，也会在下一轮抢 profile）
+    // 先让浏览器自己优雅退出（只 kill launcher 的话，Edge 的子进程会留在后台，
+    // 累积起来既占内存，也会在下一轮抢调试端口 / profile）
     try {
       await cdp?.send("Browser.close");
     } catch {
       /* 已经关了 */
     }
     await delay(400);
-    cdp?.close();
-    browser.kill();
+    close();
     server?.close();
   }
 
@@ -622,7 +552,9 @@ async function main() {
   process.exit(failures === 0 ? 0 : 1);
 }
 
-export { Cdp, DIST, ROOT, EDGE_CANDIDATES, MIME, delay };
+// 注：Cdp 已不再从这里转发 —— 所有脚本统一从 ./lib/cdp-browser.mjs 取，
+// 避免「一个模块同时是被测对象和它的分发点」。
+export { DIST, ROOT, EDGE_CANDIDATES, MIME, delay };
 
 // 仅在直接运行时执行（被 import 时只取工具函数，不跑核验）
 if (import.meta.filename === process.argv[1]) {
