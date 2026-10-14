@@ -111,6 +111,30 @@ function splitByFixed(columns: Column[]): { head: Column[]; middle: Column[]; ta
  * @param leadingOffset  渲染顺序上排在列之前的特殊列总宽度
  * @param overscan       两侧额外保留的列数
  */
+/** 单调非减数组里「第一个值 > target」的下标（不存在则返回长度） */
+function upperBound(arr: readonly number[], target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid]! > target) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** 单调非减数组里「第一个值 >= target」的下标（不存在则返回长度） */
+function lowerBound(arr: readonly number[], target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid]! >= target) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
 export function computeVirtualXSlice(
   columns: Column[],
   getWidth: (col: Column) => number,
@@ -138,22 +162,15 @@ export function computeVirtualXSlice(
   const viewLeft = Math.max(0, scrollLeft - leadingOffset);
   const viewRight = viewLeft + Math.max(0, containerWidth - fixedLeftWidth - fixedRightWidth);
 
-  // 首个「右边界越过 viewLeft」的列
-  let start = n;
-  for (let i = 0; i < n; i++) {
-    if (offsets[i + 1]! > viewLeft) {
-      start = i;
-      break;
-    }
-  }
-  // 首个「左边界到达 viewRight」的列
-  let end = n;
-  for (let i = 0; i < n; i++) {
-    if (offsets[i]! >= viewRight) {
-      end = i;
-      break;
-    }
-  }
+  // 首个「右边界越过 viewLeft」的列 —— 等价于「第一个 offsets[j] > viewLeft 的 j 减 1」
+  // 首个「左边界到达 viewRight」的列 —— 等价于「第一个 offsets[j] >= viewRight 的 j」
+  //
+  // ⚠️ 两者都走**二分**（offsets 单调非减）：滚动时每帧都会调本函数，
+  //    线性扫描是 O(列数)/帧；宽表（上百列）下二分把这段降到 O(log n)。
+  //    （曾计划「按 columns 引用缓存前缀和」—— 放弃：列宽可在列数组引用**不变**时
+  //    变化（列宽拖拽 / auto 实测值流回），引用缓存会静默给出错位的切片。）
+  let start = upperBound(offsets, viewLeft) - 1;
+  let end = lowerBound(offsets, viewRight);
   // 可视区极窄（甚至宽度为 0）时，`start === end` 会让整行渲染空白 →
   // 至少保留 1 列，再由 overscan 向两侧铺开。
   if (end <= start) end = Math.min(n, start + 1);

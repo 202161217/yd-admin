@@ -101,6 +101,15 @@ export function useTableRowHandlers(
     if (curRow && curCol) options.handleEditSave(curRow, curCol, curRow[curCol.key]);
   }
 
+  /**
+   * 顺序契约（**固定**，别调换）：
+   *   ① 先 `emit("cell-click")`  → ② `closeActiveEdit()` 收尾上一段编辑 → ③ 再决定开新编辑。
+   *
+   * ① 必须在最前：用户这次点击是「因」，必须最先可观测；且 ② 里的落库 /
+   * 业务回调一旦抛错，点击事件也已经送达，不会把整段交互一起吞掉。
+   * ② 必须在 ③ 之前：不先收尾，会出现两个编辑会话并存（`editingCell` 被覆盖），
+   * 上一个编辑器里未提交的输入直接丢失。
+   */
   function handleCellClick(row: TableRow, column: Column, index: number) {
     emit("cell-click", row, column, index);
     closeActiveEdit();

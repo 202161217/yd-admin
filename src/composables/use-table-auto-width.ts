@@ -134,10 +134,15 @@ export function useTableAutoWidth(options: UseTableAutoWidthOptions): UseTableAu
     return probe;
   }
 
-  /** 内容固有宽（含 padding / border）；不可测时返回 0 */
-  function naturalWidthOf(cell: Element): number {
-    const host = getProbe();
-    if (!host) return 0;
+  /**
+   * 造一个「内容固有宽」测量用克隆体（含 padding / border）。
+   *
+   * ⚠️ **不在此处挂载**：挂载/移除会强制浏览器重排（reflow）。曾经的实现
+   *    每个单元格各挂一次量一次 → N×M 次强制重排（B3-2）。现在由调用方
+   *    **一次性批量挂载、统一量宽、统一移除**，一整轮测量只触发一次布局。
+   */
+  function buildProbeClone(cell: Element): HTMLElement | null {
+    if (!getProbe()) return null;
     const computed = getComputedStyle(cell);
     const clone = cell.cloneNode(true) as HTMLElement;
     clone.removeAttribute("id");
@@ -153,10 +158,7 @@ export function useTableAutoWidth(options: UseTableAutoWidthOptions): UseTableAu
     clone.style.setProperty("display", "inline-block");
     clone.style.setProperty("position", "static");
     clone.style.setProperty("box-sizing", "border-box");
-    host.appendChild(clone);
-    const width = clone.getBoundingClientRect().width;
-    host.removeChild(clone);
-    return width;
+    return clone;
   }
 
   /**
@@ -187,18 +189,33 @@ export function useTableAutoWidth(options: UseTableAutoWidthOptions): UseTableAu
       if (list) list.push(cell);
       else cellsByKey.set(key, [cell]);
     }
-    const entries: AutoWidthEntry[] = columns.map((col) => {
-      let measured = 0;
-      for (const cell of cellsByKey.get(col.key) ?? []) {
-        const width = naturalWidthOf(cell);
-        if (width > measured) measured = width;
+    // B3-2：批量测量 —— 先统一挂载全部克隆体，再统一量宽，最后统一移除。
+    // 曾经的实现「挂一个→量一个→移除一个」会让每次 getBoundingClientRect
+    // 都撞上一次强制重排（N × M 次），列多 / 行长时整表明显卡顿。
+    const host = getProbe();
+    const measuredByKey = new Map<string, number>();
+    if (host) {
+      const mounted: Array<{ clone: HTMLElement; key: string }> = [];
+      for (const col of columns) {
+        for (const cell of cellsByKey.get(col.key) ?? []) {
+          const clone = buildProbeClone(cell);
+          if (!clone) continue;
+          host.appendChild(clone);
+          mounted.push({ clone, key: col.key });
+        }
       }
-      return {
-        key: col.key,
-        measured,
-        ...autoWidthClamps(col, parseOptionalColumnWidthToPx),
-      };
-    });
+      for (const { clone, key } of mounted) {
+        const width = clone.getBoundingClientRect().width;
+        const prev = measuredByKey.get(key);
+        if (prev === undefined || width > prev) measuredByKey.set(key, width);
+      }
+      for (const { clone } of mounted) host.removeChild(clone);
+    }
+    const entries: AutoWidthEntry[] = columns.map((col) => ({
+      key: col.key,
+      measured: measuredByKey.get(col.key) ?? 0,
+      ...autoWidthClamps(col, parseOptionalColumnWidthToPx),
+    }));
     const next = distributeAutoWidths({ entries, available: options.getAvailable() });
     if (!sameWidths(next, autoWidths.value)) autoWidths.value = next;
   }

@@ -106,6 +106,24 @@ describe("useTableRowHandlers", () => {
     expect(handleEditSave).not.toHaveBeenCalled();
   });
 
+  test("cell-click 先于收尾上一段编辑，收尾又先于新格 edit-start（B3-13）", () => {
+    // 顺序契约：emit(cell-click) → closeActiveEdit() → edit-start。
+    // 先发 click：用户这次点击是「因」，必须先可观测；若 closeActiveEdit 里的
+    // 落库/回调抛错，点击事件也已经送达，不会整段交互被吞掉。
+    const { api, emit, handleEditSave, data } = setup({ editConfig: { trigger: "click" } });
+    // 第一处编辑：name 列（有 editor）
+    api.handleCellClick(data[0]!, COLS[0]!, 0);
+    data[0]!.name = "edited";
+    // 点击另一行的 name 列
+    api.handleCellClick(data[1]!, COLS[0]!, 1);
+    const events = emit.mock.calls.map((c) => c[0]);
+    const clickSeq = emit.mock.invocationCallOrder[events.lastIndexOf("cell-click")]!;
+    const startSeq = emit.mock.invocationCallOrder[events.lastIndexOf("edit-start")]!;
+    const saveSeq = handleEditSave.mock.invocationCallOrder[0]!;
+    expect(clickSeq).toBeLessThan(saveSeq);
+    expect(saveSeq).toBeLessThan(startSeq);
+  });
+
   test("handleCellDblClick triggers edit on dblclick trigger", () => {
     const { api, editingCell, emit, data } = setup({ editConfig: { trigger: "dblclick" } });
     api.handleCellDblClick(data[0]!, COLS[0]!, 0);

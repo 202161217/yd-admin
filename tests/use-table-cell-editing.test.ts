@@ -95,6 +95,36 @@ describe("useTableCellEditing — cell edits", () => {
     );
   });
 
+  test("值未变也调用 afterEdit（保存即回调，B3-13）", () => {
+    // 「编辑后回调」的语义是**提交过一次**，不是「值发生了变化」；
+    // 变了才回调会让「打开编辑器直接回车」这类操作在各家业务里静默丢失。
+    const afterEdit = vi.fn();
+    const { api, data, emit } = setup({ editConfig: { afterEdit } });
+    const row = data.value[0]!;
+    api.handleEditSave(row, COLS[0]!, "A"); // oldValue === newValue
+    expect(afterEdit).toHaveBeenCalledTimes(1);
+    expect(afterEdit).toHaveBeenCalledWith({
+      row,
+      column: COLS[0],
+      value: "A",
+      oldValue: "A",
+    });
+    // 但「值变化」事件仍只在真的变了时发（两者是不同语义，别混为一谈）
+    expect(emit).not.toHaveBeenCalledWith(
+      "edit",
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(emit).toHaveBeenCalledWith("edit-end", row, COLS[0]);
+  });
+
+  test("afterEdit 未配置时值未变分支也不抛（B3-13）", () => {
+    const { api, data } = setup();
+    expect(() => api.handleEditSave(data.value[0]!, COLS[0]!, "A")).not.toThrow();
+  });
+
   test("handleEditCancel clears the editing cell", () => {
     const { api } = setup();
     api.editingCell.value = { rowIndex: 0, columnKey: "name" };

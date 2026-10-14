@@ -65,6 +65,18 @@ export function useTableVirtual(
   const lastNonZeroHeight = ref(0);
 
   /**
+   * 行高除数保护：非有限值或 ≤0 时按 1 计。
+   *
+   * ⚠️ `0` 在这里是**合法但致命**的输入：作为除数会得到 Infinity/NaN，
+   *    `startIndex` / `visibleCount` 全变 Infinity → `slice(Infinity, Infinity)`
+   *    恒为空数组 → 整表白屏。钳制是 domain 约束，不是「把 0 当缺省」。
+   */
+  const safeRowHeight = (): number => {
+    const h = getRowHeight();
+    return Number.isFinite(h) && h > 0 ? h : 1;
+  };
+
+  /**
    * 容器高度的**响应式镜像**。
    *
    * ⚠️ 不能直接读 `scrollContainer.value?.clientHeight`：DOM 尺寸不是响应式的，
@@ -182,7 +194,7 @@ export function useTableVirtual(
     const data = getDisplayData();
     const count = data.length;
     syncMeasuredData(data);
-    const fallback = getRowHeight();
+    const fallback = safeRowHeight();
     const version = heightVersion.value;
     const cached = offsetsCache;
     if (
@@ -225,7 +237,7 @@ export function useTableVirtual(
   const totalHeight = computed(() => {
     const current = autoRowHeight.value
       ? (rowOffsets.value[rowOffsets.value.length - 1] ?? 0)
-      : getDisplayData().length * getRowHeight();
+      : getDisplayData().length * safeRowHeight();
     if (current > 0) {
       lastNonZeroHeight.value = current;
       return current;
@@ -242,7 +254,7 @@ export function useTableVirtual(
     //    两种算法在「行高恰好整除 / 视口底部压在边界」等相位上会差 1 行，
     //    统一成二分会让既有 251 行测试里多条精确断言改数。
     if (autoRowHeight.value) return adaptiveRange.value.start;
-    return Math.max(0, Math.floor(scrollTop.value / getRowHeight()) - getOverscan());
+    return Math.max(0, Math.floor(scrollTop.value / safeRowHeight()) - getOverscan());
   });
 
   const visibleCount = computed(() => {
@@ -251,7 +263,7 @@ export function useTableVirtual(
     // 高度取自响应式镜像（见 containerHeight）；镜像为 0 时回落 400，
     // 与「容器尚未就绪 / 不可见」的既有行为一致。
     const containerHeight = containerHeightRef.value || 400;
-    return Math.ceil(containerHeight / getRowHeight()) + getOverscan() * 2;
+    return Math.ceil(containerHeight / safeRowHeight()) + getOverscan() * 2;
   });
 
   // Cache visible rows to avoid re-slicing on every scroll frame
@@ -288,7 +300,7 @@ export function useTableVirtual(
     cachedData = data;
     cachedVersion = version;
     cachedAdaptive = adaptive;
-    const fallback = getRowHeight();
+    const fallback = safeRowHeight();
     const offsets = adaptive ? rowOffsets.value : null;
     cachedResult = data.slice(start, start + count).map((row, idx) => {
       const i = start + idx;
@@ -346,28 +358,31 @@ export function useTableVirtual(
   /** 某行的顶边偏移（跳转用） */
   function getRowOffset(index: number): number {
     const clamped = Math.max(0, Math.min(index, getDisplayData().length));
-    if (!autoRowHeight.value) return clamped * getRowHeight();
+    if (!autoRowHeight.value) return clamped * safeRowHeight();
     return currentOffsets()[clamped] ?? 0;
   }
 
   function handleScroll() {
     if (!scrollContainer.value) return;
 
-    // Trigger load more immediately (no throttle) for responsiveness
-    if (isRemote() && getVirtualScroll() && isLoadMore()) {
-      const { scrollTop: st, scrollHeight, clientHeight } = scrollContainer.value;
-      if (scrollHeight - st - clientHeight < 50) {
-        emit("scroll-end");
-      }
-    }
-
-    // Throttle scrollTop updates to once per frame
+    // Throttle scroll state updates (and the load-more trigger) to once per frame.
+    // ⚠️ 触底判定**必须并入这个 rAF 分支**：scroll 事件的频率高于帧率，
+    //    在事件回调里立即 `emit("scroll-end")` 会让「加载更多」在一帧内连发
+    //    多个请求（远端重复取数）。与 scrollTop 同频即可避免。
     if (rafId !== null) return;
     rafId = requestAnimationFrame(() => {
       rafId = null;
-      if (scrollContainer.value) {
-        scrollTop.value = scrollContainer.value.scrollTop;
-        scrollLeft.value = scrollContainer.value.scrollLeft;
+      const el = scrollContainer.value;
+      if (!el) return;
+      scrollTop.value = el.scrollTop;
+      scrollLeft.value = el.scrollLeft;
+
+      // Trigger load more once per frame for responsiveness
+      if (isRemote() && getVirtualScroll() && isLoadMore()) {
+        const { scrollTop: st, scrollHeight, clientHeight } = el;
+        if (scrollHeight - st - clientHeight < 50) {
+          emit("scroll-end");
+        }
       }
     });
   }

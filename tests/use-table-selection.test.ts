@@ -92,11 +92,11 @@ describe("useTableSelection — checkbox multi-select", () => {
     expect(emit).toHaveBeenLastCalledWith("selection-change", []);
   });
 
-  test("setSelection installs keys without emitting", () => {
+  test("setSelection installs keys AND emits selection-change（B2-8：写状态必通知）", () => {
     const { api, emit } = setup();
     api.setSelection([2, 3]);
     expect(api.selectedKeys.value).toEqual(new Set([2, 3]));
-    expect(emit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith("selection-change", [2, 3]);
   });
 
   test("getSelectedRows and isRowSelected", () => {
@@ -138,11 +138,11 @@ describe("useTableSelection — radio single-select", () => {
     expect(emit).toHaveBeenLastCalledWith("radio-change", null);
   });
 
-  test("setRadioValue installs a value without emitting", () => {
+  test("setRadioValue installs a value AND emits radio-change（B2-8）", () => {
     const { api, emit } = setup();
     api.setRadioValue(3);
     expect(api.radioValue.value).toBe(3);
-    expect(emit).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith("radio-change", 3);
   });
 
   test("isRowRadioSelected and isRowRadioDisabled", () => {
@@ -217,5 +217,62 @@ describe("useTableSelection — 行下标语义", () => {
     expect(api.isRowDisabled({ id: 999, name: "ghost" })).toBe(false);
     // 正对照：数据中真实存在的行仍按 `index >= 0` 命中禁用
     expect(api.isRowDisabled(DATA[0]!)).toBe(true);
+  });
+});
+
+describe("useTableSelection — B2-8 受控写入必发事件 + 幂等", () => {
+  test("setSelection 发 selection-change（与 clear/toggle 同口径）", () => {
+    const emit = vi.fn();
+    const data = [{ id: 1 }, { id: 2 }];
+    const api = useTableSelection(
+      {
+        getData: () => data,
+        rowKey: "id",
+        checkboxConfig: () => undefined,
+        radioConfig: () => undefined,
+      },
+      emit as never,
+    );
+    api.setSelection([1, 2]);
+    expect(api.getSelectedRows()).toHaveLength(2);
+    expect(emit).toHaveBeenCalledWith("selection-change", [1, 2]);
+  });
+
+  test("setSelection 内容相同则早退（防止受控回写循环）", () => {
+    const emit = vi.fn();
+    const data = [{ id: 1 }, { id: 2 }];
+    const api = useTableSelection(
+      {
+        getData: () => data,
+        rowKey: "id",
+        checkboxConfig: () => undefined,
+        radioConfig: () => undefined,
+      },
+      emit as never,
+    );
+    api.setSelection([1]);
+    emit.mockClear();
+    api.setSelection([1]); // 同内容新数组
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  test("setRadioValue 发 radio-change 且同值早退", () => {
+    const emit = vi.fn();
+    const data = [{ id: 1 }, { id: 2 }];
+    const api = useTableSelection(
+      {
+        getData: () => data,
+        rowKey: "id",
+        checkboxConfig: () => undefined,
+        radioConfig: () => undefined,
+      },
+      emit as never,
+    );
+    api.setRadioValue(2);
+    expect(api.isRowRadioSelected(data[1]!)).toBe(true);
+    expect(emit).toHaveBeenCalledWith("radio-change", 2);
+    emit.mockClear();
+    api.setRadioValue(2);
+    expect(emit).not.toHaveBeenCalled();
   });
 });

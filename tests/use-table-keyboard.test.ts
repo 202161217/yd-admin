@@ -268,3 +268,61 @@ describe("useTableKeyboard — handleKeydown", () => {
     expect(api.editingCell.value).toBeNull();
   });
 });
+
+// ── B3-13：列索引缓存的 key + length 双校验 ────────────────────────────────
+// 背景：`getEditableColumns()` 原先只按 `getLeafColumns()` 的**引用**失效。
+// 调用方若原地增删元素（同引用、长度变），缓存不会重建 → `getColumnIndex`
+// 拿着陈旧下标 → 导航落到**已被删掉的列**上（跳错列，且不报错）。
+describe("useTableKeyboard — 列索引缓存双校验（B3-13）", () => {
+  /** getLeafColumns 返回调用方持有的同一个数组引用（可在测内原地改） */
+  function setupMutable() {
+    const cols: Column[] = [
+      { title: "a", key: "a" },
+      { title: "b", key: "b" },
+      { title: "c", key: "c" },
+    ];
+    const data = [{ id: 1 }, { id: 2 }];
+    const keyboardConfig = ref<KeyboardConfig | undefined>({ enabled: true });
+    const api = useTableKeyboard(
+      keyboardConfig,
+      () => cols,
+      () => data as never,
+      {},
+    );
+    return { api, cols };
+  }
+
+  test("原地删掉中间列（同引用）后，向左导航不落到已删除的列上", () => {
+    const { api, cols } = setupMutable();
+    api.focusCell(0, "a");
+    api.moveFocusRight();
+    expect(api.focusedCell.value?.columnKey).toBe("b");
+    api.moveFocusRight();
+    expect(api.focusedCell.value?.columnKey).toBe("c");
+    // 原地删除 b：数组引用不变，长度变化
+    cols.splice(1, 1);
+    api.moveFocusLeft();
+    expect(api.focusedCell.value?.columnKey).toBe("a");
+  });
+
+  test("原地追加列（同引用）后，向右导航能到新列", () => {
+    const { api, cols } = setupMutable();
+    api.focusCell(0, "c");
+    cols.push({ title: "d", key: "d" });
+    api.moveFocusRight();
+    expect(api.focusedCell.value?.columnKey).toBe("d");
+  });
+
+  test("焦点列被删掉时 getColumnIndex 语义为 -1（重建一次后仍查不到）", () => {
+    const { api, cols } = setupMutable();
+    api.focusCell(0, "c");
+    cols.pop(); // c 消失
+    // c 已不存在：向左导航应当原地不动，而不是跳到某个错列
+    api.moveFocusLeft();
+    expect(api.focusedCell.value?.columnKey).toBe("c");
+    // 剩下的列仍可正常导航
+    api.focusCell(0, "a");
+    api.moveFocusRight();
+    expect(api.focusedCell.value?.columnKey).toBe("b");
+  });
+});

@@ -33,16 +33,62 @@ export function useTableValidation(
   options?: {
     /** 单元格校验完成回调（valid = 本次校验是否通过） */
     onCellValidated?: (rowIndex: number, columnKey: string, valid: boolean) => void;
+    /**
+     * 行稳定键解析（table.vue 传 `getRowKey`）。
+     *
+     * 错误 Map 的内部键由此派生：**错误跟着行走**，排序/筛选后不再错位高亮。
+     * 未提供（或解析不出）时回落行索引 —— 与旧行为一致。
+     */
+    getRowKey?: (row: TableRow) => string | undefined;
   },
 ): UseTableValidationReturn {
-  /** Map of "rowIndex:columnKey" → ValidationError[] */
+  /** Map of "rowId\u0000columnKey" → ValidationError[] */
   const errors = reactive<Map<string, ValidationError[]>>(new Map());
 
-  /** Error count per row (rowIndex → count) */
-  const rowErrorCounts = reactive<Map<number, number>>(new Map());
+  /** Error count per row (rowId → count) */
+  const rowErrorCounts = reactive<Map<string, number>>(new Map());
 
-  function makeKey(rowIndex: number, columnKey: string): string {
-    return `${rowIndex}:${columnKey}`;
+  /** 键分隔符：行 id 可能含 `:`（如 `a:b`），用 NUL 保证不会撞键 */
+  const SEP = "\u0000";
+
+  /** 解析行的稳定 id；拿不到稳定键时回落行索引 */
+  function rowIdOf(rowIndex: number, row?: TableRow): string {
+    const target = row ?? data.value[rowIndex];
+    if (target) {
+      const stable = options?.getRowKey?.(target);
+      if (stable !== undefined && stable !== null && stable !== "") return String(stable);
+    }
+    return String(rowIndex);
+  }
+
+  function makeKey(rowIndex: number, columnKey: string, row?: TableRow): string {
+    return `${rowIdOf(rowIndex, row)}${SEP}${columnKey}`;
+  }
+
+  /**
+   * 把单元格值转成 `pattern` 可测的文本。
+   *
+   * ⚠️ 不能对 `value: unknown` 直接 `String(value)`：
+   *    - 对象会得到 `"[object Object]"` —— 任何 pattern 测它都只等于测一个常量；
+   *    - 这也正是类型检查拦的 base-to-string 坑（模板字符串把对象偷偷变字符串）。
+   * 标量按字面转；对象/数组转 JSON 文本（至少是可读、可测的确定值）；
+   * 无法序列化（循环引用）→ 空串。
+   */
+  function toPatternText(value: unknown): string {
+    if (typeof value === "string") return value;
+    if (
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      typeof value === "bigint" ||
+      typeof value === "symbol"
+    ) {
+      return String(value);
+    }
+    try {
+      return JSON.stringify(value) ?? "";
+    } catch {
+      return "";
+    }
   }
 
   /** Validate a single cell */
@@ -69,7 +115,7 @@ export function useTableValidation(
       }
     }
 
-    const key = makeKey(rowIndex, columnKey);
+    const key = makeKey(rowIndex, columnKey, row);
     if (cellErrors.length > 0) {
       errors.set(key, cellErrors);
     } else {
@@ -77,7 +123,7 @@ export function useTableValidation(
     }
 
     // Update row error count
-    updateRowErrorCount(rowIndex);
+    updateRowErrorCount(rowIndex, row);
 
     options?.onCellValidated?.(rowIndex, columnKey, cellErrors.length === 0);
 
@@ -122,7 +168,8 @@ export function useTableValidation(
     }
 
     // Pattern
-    if (rule.pattern && !rule.pattern.test(strValue)) {
+    // ⚠️ 必须转成"可测文本"再测：数字/布尔值也曾被当成空串去匹配（B2 批次修复）。
+    if (rule.pattern && !rule.pattern.test(toPatternText(value))) {
       return rule.message || t("validate.url");
     }
 
@@ -180,25 +227,26 @@ export function useTableValidation(
 
   /** Check if a row has any errors */
   function hasRowError(rowIndex: number): boolean {
-    return (rowErrorCounts.get(rowIndex) || 0) > 0;
+    return (rowErrorCounts.get(rowIdOf(rowIndex)) || 0) > 0;
   }
 
   /** Get error count for a row */
   function getRowErrorCount(rowIndex: number): number {
-    return rowErrorCounts.get(rowIndex) || 0;
+    return rowErrorCounts.get(rowIdOf(rowIndex)) || 0;
   }
 
   /** Update row error count — incremental via columnKey tracking */
-  function updateRowErrorCount(rowIndex: number) {
+  function updateRowErrorCount(rowIndex: number, row?: TableRow) {
     let count = 0;
-    const prefix = `${rowIndex}:`;
+    const prefix = `${rowIdOf(rowIndex, row)}${SEP}`;
     for (const [key] of errors) {
       if (key.startsWith(prefix)) count++;
     }
+    const rowId = rowIdOf(rowIndex, row);
     if (count > 0) {
-      rowErrorCounts.set(rowIndex, count);
+      rowErrorCounts.set(rowId, count);
     } else {
-      rowErrorCounts.delete(rowIndex);
+      rowErrorCounts.delete(rowId);
     }
   }
 
@@ -210,7 +258,7 @@ export function useTableValidation(
 
   /** Clear errors for a specific row */
   function clearRowErrors(rowIndex: number) {
-    const prefix = `${rowIndex}:`;
+    const prefix = `${rowIdOf(rowIndex)}${SEP}`;
     const keysToDelete: string[] = [];
     for (const [key] of errors) {
       if (key.startsWith(prefix)) keysToDelete.push(key);

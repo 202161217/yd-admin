@@ -75,6 +75,41 @@ describe("useTableExport — CSV", () => {
     expect(text).toContain("\t=SUM(A1:A2)");
   });
 
+  test("formula-like HEADERS are sanitized against CSV injection", async () => {
+    // 表头与数据格同样会被 Excel 当公式解释 —— 曾经的缺口：headers 未过 sanitizeCSVCell
+    const evilCols: Column[] = [
+      { title: "=cmd|'/c calc'!A1", key: "a" },
+      { title: "Name", key: "name" },
+    ];
+    const { captured } = setup();
+    const localApi = useTableExport({
+      columns: () => evilCols,
+      data: () => [{ a: 1, name: "x" }],
+      filename: "evil",
+    });
+    localApi.exportToCSV();
+    const text = await captured.blob!.text();
+    expect(text).toContain("\t=cmd|'/c calc'!A1,Name");
+  });
+
+  test("CSV header containing comma is quoted（不破坏列结构）", async () => {
+    const { captured } = setup();
+    const localApi = useTableExport({
+      columns: () => [{ title: "Last, First", key: "a" }],
+      data: () => [{ a: "x" }],
+      filename: "quoted",
+    });
+    localApi.exportToCSV();
+    const text = await captured.blob!.text();
+    expect(text.startsWith('\uFEFF"Last, First"\n')).toBe(true);
+  });
+
+  test("download filename goes through sanitizeFilename（路径/控制字符）", () => {
+    const { api, captured } = setup();
+    api.exportToCSV("../../etc/pa:ss*?");
+    expect(captured.anchor!.download).toBe(".._.._etc_pa_ss__.csv");
+  });
+
   test("custom filename overrides the default", () => {
     const { api, captured } = setup();
     api.exportToCSV("custom");
@@ -104,6 +139,33 @@ describe("useTableExport — Excel", () => {
     expect(text).toContain('<Data ss:Type="Number">30</Data>');
     expect(text).toContain("&lt;Builder&gt;");
     expect(text).toContain("&quot;");
+  });
+
+  test("formula-like values in XLS stay literal data (ss:Type=String，不被当公式执行)", async () => {
+    const { captured } = setup();
+    const localApi = useTableExport({
+      columns: () => [{ title: "A", key: "a" }],
+      data: () => [{ a: "=1+1" }],
+      filename: "xls",
+    });
+    localApi.exportToExcel();
+    const text = await captured.blob!.text();
+    expect(text).toContain('<Data ss:Type="String">=1+1</Data>');
+  });
+});
+
+describe("useTableExport — 资源回收", () => {
+  test("revokeObjectURL 延后执行（立即撤销会中止下载）", () => {
+    vi.useFakeTimers();
+    try {
+      const { api, revokeSpy } = setup();
+      api.exportToCSV();
+      expect(revokeSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(revokeSpy).toHaveBeenCalledWith("blob:mock");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

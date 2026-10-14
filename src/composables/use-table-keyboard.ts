@@ -83,18 +83,37 @@ export function useTableKeyboard(
   /** Get non-special columns (skip seq/checkbox/radio) — cached per leafColumns identity */
   function getEditableColumns(): Column[] {
     const leafCols = getLeafColumns();
-    if (leafCols !== _cachedLeafColumns) {
+    // ⚠️ 失效判据是**双校验**，不是只看引用：
+    //    ① 引用变化（常规路径：调用方给出新数组）；
+    //    ② 长度变化（调用方**原地**增删元素时引用不变，单看引用会让缓存陈旧，
+    //       表现为导航落到已删除的列上 —— 且不报错）。
+    if (
+      _cachedEditableColumns === null ||
+      leafCols !== _cachedLeafColumns ||
+      _cachedEditableColumns.length !== countEditable(leafCols)
+    ) {
       _cachedLeafColumns = leafCols;
       _cachedEditableColumns = leafCols.filter((col) => !col.type);
       _cachedColumnIndex = new Map();
       _cachedEditableColumns.forEach((c, i) => _cachedColumnIndex.set(c.key, i));
     }
-    return _cachedEditableColumns!;
+    return _cachedEditableColumns;
+  }
+
+  /** 可编辑列数量（只数不建数组，供缓存失效判据用） */
+  function countEditable(cols: Column[]): number {
+    let n = 0;
+    for (const col of cols) if (!col.type) n++;
+    return n;
   }
 
   /** Get column index in editable columns — O(1) lookup */
   function getColumnIndex(columnKey: string): number {
-    getEditableColumns(); // ensure cache is fresh
+    const cached = _cachedColumnIndex.get(columnKey);
+    if (cached !== undefined) return cached;
+    // key 不在缓存里：可能是上面第 ② 类陈旧（原地改过）→ 强制重建一次再看。
+    // 真正不存在的 key 仍然返回 -1（调用方据此不动焦点），不会指向别的列。
+    getEditableColumns();
     return _cachedColumnIndex.get(columnKey) ?? -1;
   }
 

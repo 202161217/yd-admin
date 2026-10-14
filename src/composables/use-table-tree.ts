@@ -8,17 +8,6 @@ export type TreeExpandEmit = (e: "tree-expand-change", params: TreeExpandChangeP
 /** 懒加载取到子节点后的写回回调（由组件实现：把 children 挂到 parent 上） */
 export type TreeLoadChildrenHandler = (parent: TableRow, children: TableRow[]) => void;
 
-/** 懒加载失败只警告一次（多实例/多次点击不刷屏） */
-let warnedLoadFailed = false;
-function warnLoadFailed(error?: unknown) {
-  if (warnedLoadFailed) return;
-  warnedLoadFailed = true;
-  console.warn(
-    "[YdTable] treeConfig.loadMethod 未返回数组或执行失败，该节点的子节点未加载。",
-    error ?? "",
-  );
-}
-
 export interface UseTableTreeReturn {
   treeConfig: ComputedRef<TreeConfig>;
   /** **生效**的展开集：受控取 prop，非受控取内部状态 */
@@ -98,6 +87,23 @@ export function useTableTree(
 
   /** 懒加载进行中的行 key（并发去重 + 供模板显示 loading） */
   const loadingKeys = ref<Set<string | number>>(new Set());
+
+  /**
+   * 懒加载失败只警告一次 —— **按实例去重**。
+   *
+   * ⚠️ 去重标记必须是**实例级**状态：模块级单例会让「页面 A 的表格加载失败过一次」
+   * 之后，页面 B 的同名告警**永远不再出现**（第一个实例把标个烧掉了），
+   * 而两个表格的失败是两件独立的事。
+   */
+  let warnedLoadFailed = false;
+  function warnLoadFailed(error?: unknown) {
+    if (warnedLoadFailed) return;
+    warnedLoadFailed = true;
+    console.warn(
+      "[YdTable] treeConfig.loadMethod 未返回数组或执行失败，该节点的子节点未加载。",
+      error ?? "",
+    );
+  }
 
   const resolvedConfig = computed<TreeConfig>(() => ({
     childrenField: "children",

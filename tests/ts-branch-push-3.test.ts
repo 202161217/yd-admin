@@ -683,7 +683,7 @@ describe("useTableDataPipeline branch coverage", () => {
         treeFlatData,
         sortedData,
         filterStates,
-        remoteTotal: 0,
+        remoteTotal: ref(0),
       },
       emitUpdate,
       emitPageSizeUpdate,

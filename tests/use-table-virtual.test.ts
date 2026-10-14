@@ -189,6 +189,38 @@ describe("useTableVirtual", () => {
     rafSpy.mockRestore();
   });
 
+  test("load-more trigger is coalesced into one rAF per frame (B3-11)", () => {
+    // 延迟型 rAF：手动控制帧边界，才能观测「一帧内多次 scroll」的行为。
+    // 真实浏览器 scroll 事件频率高于帧率，旧代码在每个 scroll 事件里立即 emit
+    // 「触底」→ 一帧内连发多个「加载更多」请求。
+    const queue: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queue.push(cb);
+      return queue.length;
+    });
+    const { wrapper, api, emit } = setup({ remote: true, loadMore: true, containerHeight: 400 });
+    const container = api.scrollContainer.value!;
+    Object.defineProperties(container, {
+      scrollTop: { value: 3800, configurable: true },
+      scrollHeight: { value: 4000, configurable: true },
+      clientHeight: { value: 400, configurable: true },
+    });
+    // 同一帧内连续 3 次 scroll
+    api.handleScroll();
+    api.handleScroll();
+    api.handleScroll();
+    // 合流：只排了 1 个 rAF，且帧末之前不 emit
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(emit).not.toHaveBeenCalled();
+    // 帧末：scrollTop 更新 + 触底判定各一次
+    for (const cb of queue.splice(0)) cb(0);
+    expect(api.scrollTop.value).toBe(3800);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith("scroll-end");
+    wrapper.unmount();
+    rafSpy.mockRestore();
+  });
+
   test("unmount cancels a pending rAF", () => {
     const raf = (_cb: FrameRequestCallback) => 42;
     const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation(raf);
@@ -247,5 +279,33 @@ describe("useTableVirtual", () => {
     } finally {
       (globalThis as Record<string, unknown>).ResizeObserver = original;
     }
+  });
+});
+
+describe("useTableVirtual — B2-5 rowHeight=0 除零防护", () => {
+  test("rowHeight=0 不再白屏（可见行非空、索引有限）", () => {
+    const { api } = setup({ rowHeight: 0, containerHeight: 400 });
+    expect(Number.isFinite(api.startIndex.value)).toBe(true);
+    expect(api.startIndex.value).toBe(0);
+    expect(Number.isFinite(api.visibleCount.value)).toBe(true);
+    expect(api.visibleCount.value).toBeGreaterThan(0);
+    expect(api.visibleRows.value.length).toBeGreaterThan(0);
+    expect(api.totalHeight.value).toBeGreaterThan(0);
+  });
+
+  test("rowHeight=0 时可见行的虚拟高度按 1 计（不再 Infinity）", () => {
+    const { api } = setup({ rowHeight: 0, containerHeight: 400 });
+    const first = api.visibleRows.value[0] as Record<string, number>;
+    expect(first.__virtualHeight).toBe(1);
+    expect(Number.isFinite(first.__virtualTop)).toBe(true);
+  });
+
+  test("非法行高（NaN / -1）同样被钳制（正对照 rowHeight=40 不受影响）", () => {
+    const nan = setup({ rowHeight: Number.NaN, containerHeight: 400 });
+    expect(nan.api.visibleRows.value.length).toBeGreaterThan(0);
+    const neg = setup({ rowHeight: -1, containerHeight: 400 });
+    expect(neg.api.visibleRows.value.length).toBeGreaterThan(0);
+    const normal = setup({ rowHeight: 40, containerHeight: 400 });
+    expect(normal.api.visibleCount.value).toBe(Math.ceil(400 / 40) + 3 * 2);
   });
 });

@@ -227,325 +227,340 @@
   <!-- Normal mode: tbody rows -->
   <template v-else>
     <tbody>
-      <tr
-        v-for="(row, rowIndex) in data"
-        :key="getRowKeyStr(row)"
-        :class="[
-          e('tr'),
-          {
-            [e('tr--hover')]: hover,
-            [e('tr--stripe')]: stripe && rowIndex % 2 === 1,
-            [e('tr--drag-over')]: rowDrag?.enabled && dragOverRowKey === getRowKeyStr(row),
-          },
-          getRowClassName(row, rowIndex),
-        ]"
-        :draggable="rowDrag?.enabled ? 'true' : undefined"
-        :style="getRowInlineStyle(row, rowIndex)"
-        @click="emitRowClick(row)"
-        @contextmenu.prevent="emitContextMenu($event, row, undefined, rowIndex)"
-        @dragstart="handleRowDragStart($event, row)"
-        @dragover="handleRowDragOver($event, row)"
-        @dragleave="handleRowDragLeave"
-        @drop="handleRowDrop($event, row)"
-        @dragend="handleRowDragEnd"
-      >
-        <td
-          v-if="seqColumn"
-          :class="e('td')"
-          :style="cellHeightStyle"
-          style="width: 60px; text-align: center"
+      <template v-for="(row, rowIndex) in data" :key="getRowKeyStr(row)">
+        <tr
+          :class="[
+            e('tr'),
+            {
+              [e('tr--hover')]: hover,
+              [e('tr--stripe')]: stripe && rowIndex % 2 === 1,
+              [e('tr--drag-over')]: rowDrag?.enabled && dragOverRowKey === getRowKeyStr(row),
+            },
+            getRowClassName(row, rowIndex),
+          ]"
+          :draggable="rowDrag?.enabled ? 'true' : undefined"
+          :style="getRowInlineStyle(row, rowIndex)"
+          @click="emitRowClick(row)"
+          @contextmenu.prevent="emitContextMenu($event, row, undefined, rowIndex)"
+          @dragstart="handleRowDragStart($event, row)"
+          @dragover="handleRowDragOver($event, row)"
+          @dragleave="handleRowDragLeave"
+          @drop="handleRowDrop($event, row)"
+          @dragend="handleRowDragEnd"
         >
-          {{ (startIndex || 0) + rowIndex + 1 }}
-        </td>
-        <td
-          v-if="rowDrag?.enabled"
-          :class="[e('td'), e('td--drag-handle')]"
-          :style="{ ...cellHeightStyle, width: '40px', textAlign: 'center', cursor: 'grab' }"
-        >
-          <slot name="row-drag-handle" :row="row" :row-index="rowIndex">
-            <YdIcon name="menu" :size="14" />
-          </slot>
-        </td>
-        <td
-          v-if="checkboxColumn"
-          :class="e('td')"
-          :style="{ ...cellHeightStyle, width: '50px', textAlign: 'center' }"
-        >
-          <input
-            type="checkbox"
-            :checked="isRowSelected ? isRowSelected(row) : false"
-            :disabled="isRowDisabled ? isRowDisabled(row) : false"
-            @change="$emit('toggle-row-selection', row)"
-          />
-        </td>
-        <td
-          v-if="radioColumn"
-          :class="e('td')"
-          :style="{ ...cellHeightStyle, width: '50px', textAlign: 'center' }"
-        >
-          <input
-            type="radio"
-            :checked="isRowRadioSelected ? isRowRadioSelected(row) : false"
-            :disabled="isRowRadioDisabled ? isRowRadioDisabled(row) : false"
-            @change="$emit('toggle-radio', row)"
-          />
-        </td>
-        <td
-          v-if="expandable"
-          :class="e('td')"
-          :style="{ ...cellHeightStyle, width: '40px', textAlign: 'center' }"
-        >
-          <span
-            :class="[e('expand-icon'), { [e('expand-icon--expanded')]: isExpanded(rowIndex, row) }]"
-            style="display: inline-flex; align-items: center; justify-content: center"
-            @click.stop="emitToggleExpand(rowIndex)"
-          >
-            <YdIcon name="expand-right" :size="14" />
-          </span>
-        </td>
-        <template v-for="(col, colIndex) in visibleColumns" :key="col.key">
           <td
-            v-if="!isCellHidden(row, col, rowIndex, visibleColIndex(colIndex))"
-            :data-col-key="col.key"
-            :class="[
-              e('td'),
-              col.align && e(`td--${col.align}`),
-              col.fixed && e(`td--fixed-${col.fixed}`),
-              shouldShowTooltip(col) && e('td--ellipsis'),
-              getCellClassName(row, col, rowIndex),
-              // Validation error
-              validationHasError?.(rowIndex, col.key) && e('td--error'),
-              // Keyboard focus
-              focusedCell &&
-                focusedCell.rowIndex === rowIndex &&
-                focusedCell.columnKey === col.key &&
-                e('td--focused'),
-              // Modified cell highlight
-              isCellModified(row, col) && e('td--modified'),
-              // Inserted row highlight
-              //
-              // ⚠️ 只拦**渲染**，不动数据：`insertedRows` 同时是 `getInsertedRows()` /
-              //    `getEditRecords()` 的数据源，把标记本身关掉会连带让公开 API 返回空。
-              //    （`showUpdateStatus` 走的是另一条路 —— 它拦在「记录」那一步，两者不对称，
-              //     但那边改行为属于破坏性变更，不在本次范围。）
-              isRowInserted(row) &&
-                props.editConfig?.showInsertStatus !== false &&
-                e('td--inserted'),
-              // 树连接线的定位容器（仅树节点列 + `showLine`）：连线用绝对定位铺满整行
-              treeConfig?.showLine && col.key === treeConfigDisplayKey && e('td--tree-line'),
-            ]"
-            :style="{
-              ...cellHeightStyle,
-              ...getCellStyle(col),
-              ...(cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).rowspan > 1
-                ? { verticalAlign: 'middle' }
-                : {}),
-            }"
-            :rowspan="
-              cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).rowspan || undefined
-            "
-            :colspan="
-              cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).colspan || undefined
-            "
-            :title="
-              shouldShowTooltip(col)
-                ? undefined
-                : String(formatCellValue(row[col.key], row, col) ?? '')
-            "
-            @mouseenter="
-              shouldShowTooltip(col)
-                ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
-                : undefined
-            "
-            @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
-            @click.stop="emitCellClick(row, col, rowIndex)"
-            @dblclick.stop="emitCellDblClick(row, col, rowIndex)"
-            @contextmenu.prevent.stop="emitContextMenu($event, row, col, rowIndex)"
+            v-if="seqColumn"
+            :class="e('td')"
+            :style="cellHeightStyle"
+            style="width: 60px; text-align: center"
           >
-            <!-- Tree mode: indent + toggle -->
-            <template v-if="treeConfig && col.key === treeConfigDisplayKey">
-              <!--
-                缩进占位：连线**开或关**都存在，宽度恒为 `level × indent` ——
-                连线是覆盖层（绝对定位），不参与布局，几何因此完全不变。
-              -->
-              <span class="yd-table__tree-indent" :style="{ width: `${treeIndentWidth(row)}px` }" />
-              <!--
-                连接线（`treeConfig.showLine`）：第 L 层渲染 L 个槽位，每个宽 `indent`。
-                纵向由绝对定位铺满整个单元格（`top: 0; bottom: 0`），相邻行的竖线首尾相接。
-              -->
-              <span
-                v-if="treeConfig.showLine && treeIndentWidth(row) > 0"
-                class="yd-table__tree-lines"
-                aria-hidden="true"
-                :style="{ width: `${treeIndentWidth(row)}px` }"
-              >
-                <span
-                  v-for="(slotClass, lineIndex) in treeLineSlots(row)"
-                  :key="lineIndex"
-                  class="yd-table__tree-line"
-                  :class="slotClass"
-                  :style="{ width: `${treeIndentWidth(row, 1)}px` }"
-                />
-              </span>
-              <span
-                :class="[
-                  'yd-table__tree-toggle',
-                  row._treeExpanded && 'yd-table__tree-toggle--expanded',
-                  row._treeIsLeaf && 'yd-table__tree-toggle--leaf',
-                  row._treeLoading && 'yd-table__tree-toggle--loading',
-                ]"
-                @click.stop="treeToggleExpand?.(row)"
-              >
-                <YdSpin v-if="row._treeLoading" :size="14" />
-                <YdIcon
-                  v-else
-                  :name="treeConfig.expandIcon || 'expand-right'"
-                  :size="treeConfig.expandIconSize || 14"
-                />
-              </span>
-            </template>
-            <slot
-              name="default"
-              :row="row"
-              :column="col"
-              :index="rowIndex"
-              :size="props.size || 'medium'"
+            {{ (startIndex || 0) + rowIndex + 1 }}
+          </td>
+          <td
+            v-if="rowDrag?.enabled"
+            :class="[e('td'), e('td--drag-handle')]"
+            :style="{ ...cellHeightStyle, width: '40px', textAlign: 'center', cursor: 'grab' }"
+          >
+            <slot name="row-drag-handle" :row="row" :row-index="rowIndex">
+              <YdIcon name="menu" :size="14" />
+            </slot>
+          </td>
+          <td
+            v-if="checkboxColumn"
+            :class="e('td')"
+            :style="{ ...cellHeightStyle, width: '50px', textAlign: 'center' }"
+          >
+            <input
+              type="checkbox"
+              :checked="isRowSelected ? isRowSelected(row) : false"
+              :disabled="isRowDisabled ? isRowDisabled(row) : false"
+              @change="$emit('toggle-row-selection', row)"
+            />
+          </td>
+          <td
+            v-if="radioColumn"
+            :class="e('td')"
+            :style="{ ...cellHeightStyle, width: '50px', textAlign: 'center' }"
+          >
+            <input
+              type="radio"
+              :checked="isRowRadioSelected ? isRowRadioSelected(row) : false"
+              :disabled="isRowRadioDisabled ? isRowRadioDisabled(row) : false"
+              @change="$emit('toggle-radio', row)"
+            />
+          </td>
+          <td
+            v-if="expandable"
+            :class="e('td')"
+            :style="{ ...cellHeightStyle, width: '40px', textAlign: 'center' }"
+          >
+            <span
+              :class="[
+                e('expand-icon'),
+                { [e('expand-icon--expanded')]: isExpanded(rowIndex, row) },
+              ]"
+              style="display: inline-flex; align-items: center; justify-content: center"
+              @click.stop="emitToggleExpand(rowIndex)"
             >
+              <YdIcon name="expand-right" :size="14" />
+            </span>
+          </td>
+          <template v-for="(col, colIndex) in visibleColumns" :key="col.key">
+            <td
+              v-if="!isCellHidden(row, col, rowIndex, visibleColIndex(colIndex))"
+              :data-col-key="col.key"
+              :class="[
+                e('td'),
+                col.align && e(`td--${col.align}`),
+                col.fixed && e(`td--fixed-${col.fixed}`),
+                shouldShowTooltip(col) && e('td--ellipsis'),
+                getCellClassName(row, col, rowIndex),
+                // Validation error
+                validationHasError?.(rowIndex, col.key) && e('td--error'),
+                // Keyboard focus
+                focusedCell &&
+                  focusedCell.rowIndex === rowIndex &&
+                  focusedCell.columnKey === col.key &&
+                  e('td--focused'),
+                // Modified cell highlight
+                isCellModified(row, col) && e('td--modified'),
+                // Inserted row highlight
+                //
+                // ⚠️ 只拦**渲染**，不动数据：`insertedRows` 同时是 `getInsertedRows()` /
+                //    `getEditRecords()` 的数据源，把标记本身关掉会连带让公开 API 返回空。
+                //    （`showUpdateStatus` 走的是另一条路 —— 它拦在「记录」那一步，两者不对称，
+                //     但那边改行为属于破坏性变更，不在本次范围。）
+                isRowInserted(row) &&
+                  props.editConfig?.showInsertStatus !== false &&
+                  e('td--inserted'),
+                // 树连接线的定位容器（仅树节点列 + `showLine`）：连线用绝对定位铺满整行
+                treeConfig?.showLine && col.key === treeConfigDisplayKey && e('td--tree-line'),
+              ]"
+              :style="{
+                ...cellHeightStyle,
+                ...getCellStyle(col),
+                ...(cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).rowspan > 1
+                  ? { verticalAlign: 'middle' }
+                  : {}),
+              }"
+              :rowspan="
+                cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).rowspan || undefined
+              "
+              :colspan="
+                cachedSpan(row, col, rowIndex, visibleColIndex(colIndex)).colspan || undefined
+              "
+              :title="
+                shouldShowTooltip(col)
+                  ? undefined
+                  : String(formatCellValue(row[col.key], row, col) ?? '')
+              "
+              @mouseenter="
+                shouldShowTooltip(col)
+                  ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
+                  : undefined
+              "
+              @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
+              @click.stop="emitCellClick(row, col, rowIndex)"
+              @dblclick.stop="emitCellDblClick(row, col, rowIndex)"
+              @contextmenu.prevent.stop="emitContextMenu($event, row, col, rowIndex)"
+            >
+              <!-- Tree mode: indent + toggle -->
+              <template v-if="treeConfig && col.key === treeConfigDisplayKey">
+                <!--
+                  缩进占位：连线**开或关**都存在，宽度恒为 `level × indent` ——
+                  连线是覆盖层（绝对定位），不参与布局，几何因此完全不变。
+                -->
+                <span
+                  class="yd-table__tree-indent"
+                  :style="{ width: `${treeIndentWidth(row)}px` }"
+                />
+                <!--
+                  连接线（`treeConfig.showLine`）：第 L 层渲染 L 个槽位，每个宽 `indent`。
+                  纵向由绝对定位铺满整个单元格（`top: 0; bottom: 0`），相邻行的竖线首尾相接。
+                -->
+                <span
+                  v-if="treeConfig.showLine && treeIndentWidth(row) > 0"
+                  class="yd-table__tree-lines"
+                  aria-hidden="true"
+                  :style="{ width: `${treeIndentWidth(row)}px` }"
+                >
+                  <span
+                    v-for="(slotClass, lineIndex) in treeLineSlots(row)"
+                    :key="lineIndex"
+                    class="yd-table__tree-line"
+                    :class="slotClass"
+                    :style="{ width: `${treeIndentWidth(row, 1)}px` }"
+                  />
+                </span>
+                <span
+                  :class="[
+                    'yd-table__tree-toggle',
+                    row._treeExpanded && 'yd-table__tree-toggle--expanded',
+                    row._treeIsLeaf && 'yd-table__tree-toggle--leaf',
+                    row._treeLoading && 'yd-table__tree-toggle--loading',
+                  ]"
+                  @click.stop="treeToggleExpand?.(row)"
+                >
+                  <YdSpin v-if="row._treeLoading" :size="14" />
+                  <YdIcon
+                    v-else
+                    :name="treeConfig.expandIcon || 'expand-right'"
+                    :size="treeConfig.expandIconSize || 14"
+                  />
+                </span>
+              </template>
               <slot
-                :name="col.slots?.default || col.key"
+                name="default"
                 :row="row"
                 :column="col"
                 :index="rowIndex"
                 :size="props.size || 'medium'"
               >
-                <!-- Inline editor -->
-                <template v-if="isCellEditing(rowIndex, col.key) && col.editor">
-                  <slot
-                    :name="col.slots?.edit || `edit-${col.key}`"
-                    :row="row"
-                    :column="col"
-                    :value="row[col.key]"
-                    :index="rowIndex"
-                  >
-                    <EditRenderer
-                      v-if="typeof col.renderEdit === 'function'"
-                      :render-fn="col.renderEdit"
+                <slot
+                  :name="col.slots?.default || col.key"
+                  :row="row"
+                  :column="col"
+                  :index="rowIndex"
+                  :size="props.size || 'medium'"
+                >
+                  <!-- Inline editor -->
+                  <template v-if="isCellEditing(rowIndex, col.key) && col.editor">
+                    <slot
+                      :name="col.slots?.edit || `edit-${col.key}`"
                       :row="row"
-                      :col="col"
-                      :value="getEditorValue(rowIndex, col)"
-                      :row-index="rowIndex"
-                    />
-                    <input
-                      v-else-if="col.editor === 'input' || col.editor === 'number'"
-                      :ref="
-                        (el) => {
-                          if (el) editorRef = el as HTMLInputElement;
-                        }
-                      "
-                      :type="col.editor === 'number' ? 'number' : 'text'"
-                      :value="getEditorValue(rowIndex, col)"
-                      :placeholder="col.editorOptions?.placeholder"
-                      :disabled="col.editorOptions?.disabled"
-                      class="yd-table__editor-input"
-                      @mousedown.stop
-                      @click.stop
-                      @input="handleEditorInput($event, col, rowIndex)"
-                      @blur="handleEditorBlur(col, rowIndex)"
-                      @keydown="handleEditorKeydown($event, col, rowIndex)"
-                    />
-                    <select
-                      v-else-if="col.editor === 'select'"
-                      :ref="
-                        (el) => {
-                          if (el) editorRef = el as HTMLSelectElement;
-                        }
-                      "
-                      :value="getEditorValue(rowIndex, col)"
-                      :disabled="col.editorOptions?.disabled"
-                      class="yd-table__editor-select"
-                      @mousedown.stop
-                      @click.stop
-                      @change="handleSelectChange($event, col, rowIndex)"
-                      @blur="handleEditorBlur(col, rowIndex)"
-                      @keydown="handleEditorKeydown($event, col, rowIndex)"
+                      :column="col"
+                      :value="row[col.key]"
+                      :index="rowIndex"
                     >
-                      <option
-                        v-for="opt in col.editorOptions?.options"
-                        :key="opt.value"
-                        :value="opt.value"
+                      <EditRenderer
+                        v-if="typeof col.renderEdit === 'function'"
+                        :render-fn="col.renderEdit"
+                        :row="row"
+                        :col="col"
+                        :value="getEditorValue(rowIndex, col)"
+                        :row-index="rowIndex"
+                      />
+                      <input
+                        v-else-if="col.editor === 'input' || col.editor === 'number'"
+                        :ref="
+                          (el) => {
+                            if (el) editorRef = el as HTMLInputElement;
+                          }
+                        "
+                        :type="col.editor === 'number' ? 'number' : 'text'"
+                        :value="getEditorValue(rowIndex, col)"
+                        :placeholder="col.editorOptions?.placeholder"
+                        :disabled="col.editorOptions?.disabled"
+                        class="yd-table__editor-input"
+                        @mousedown.stop
+                        @click.stop
+                        @input="handleEditorInput($event, col, rowIndex)"
+                        @blur="handleEditorBlur(col, rowIndex)"
+                        @keydown="handleEditorKeydown($event, col, rowIndex)"
+                      />
+                      <select
+                        v-else-if="col.editor === 'select'"
+                        :ref="
+                          (el) => {
+                            if (el) editorRef = el as HTMLSelectElement;
+                          }
+                        "
+                        :value="getEditorValue(rowIndex, col)"
+                        :disabled="col.editorOptions?.disabled"
+                        class="yd-table__editor-select"
+                        @mousedown.stop
+                        @click.stop
+                        @change="handleSelectChange($event, col, rowIndex)"
+                        @blur="handleEditorBlur(col, rowIndex)"
+                        @keydown="handleEditorKeydown($event, col, rowIndex)"
                       >
-                        {{ opt.label }}
-                      </option>
-                    </select>
-                    <input
-                      v-else-if="col.editor === 'date'"
-                      :ref="
-                        (el) => {
-                          if (el) editorRef = el as HTMLInputElement;
-                        }
-                      "
-                      type="date"
-                      :value="getEditorValue(rowIndex, col)"
-                      :placeholder="col.editorOptions?.placeholder"
-                      :disabled="col.editorOptions?.disabled"
-                      class="yd-table__editor-input"
-                      @mousedown.stop
-                      @click.stop
-                      @input="handleEditorInput($event, col, rowIndex)"
-                      @blur="handleEditorBlur(col, rowIndex)"
-                      @keydown="handleEditorKeydown($event, col, rowIndex)"
-                    />
-                    <textarea
-                      v-else-if="col.editor === 'textarea'"
-                      :ref="
-                        (el) => {
-                          if (el) editorRef = el as HTMLTextAreaElement;
-                        }
-                      "
-                      :value="getEditorValue(rowIndex, col)"
-                      :placeholder="col.editorOptions?.placeholder"
-                      :disabled="col.editorOptions?.disabled"
-                      class="yd-table__editor-textarea"
-                      @mousedown.stop
-                      @click.stop
-                      @input="handleEditorInput($event, col, rowIndex)"
-                      @blur="handleEditorBlur(col, rowIndex)"
-                      @keydown="handleEditorKeydown($event, col, rowIndex)"
-                    />
-                  </slot>
-                </template>
-                <!-- Normal display (not editing) -->
-                <template v-else>
-                  <slot
-                    name="custom-cell"
-                    :row="row"
-                    :column="col"
-                    :row-index="rowIndex"
-                    :value="row[col.key]"
-                  >
-                    <CellRenderer
-                      v-if="typeof col.renderCell === 'function'"
-                      :render-fn="col.renderCell"
+                        <option
+                          v-for="opt in col.editorOptions?.options"
+                          :key="opt.value"
+                          :value="opt.value"
+                        >
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                      <input
+                        v-else-if="col.editor === 'date'"
+                        :ref="
+                          (el) => {
+                            if (el) editorRef = el as HTMLInputElement;
+                          }
+                        "
+                        type="date"
+                        :value="getEditorValue(rowIndex, col)"
+                        :placeholder="col.editorOptions?.placeholder"
+                        :disabled="col.editorOptions?.disabled"
+                        class="yd-table__editor-input"
+                        @mousedown.stop
+                        @click.stop
+                        @input="handleEditorInput($event, col, rowIndex)"
+                        @blur="handleEditorBlur(col, rowIndex)"
+                        @keydown="handleEditorKeydown($event, col, rowIndex)"
+                      />
+                      <textarea
+                        v-else-if="col.editor === 'textarea'"
+                        :ref="
+                          (el) => {
+                            if (el) editorRef = el as HTMLTextAreaElement;
+                          }
+                        "
+                        :value="getEditorValue(rowIndex, col)"
+                        :placeholder="col.editorOptions?.placeholder"
+                        :disabled="col.editorOptions?.disabled"
+                        class="yd-table__editor-textarea"
+                        @mousedown.stop
+                        @click.stop
+                        @input="handleEditorInput($event, col, rowIndex)"
+                        @blur="handleEditorBlur(col, rowIndex)"
+                        @keydown="handleEditorKeydown($event, col, rowIndex)"
+                      />
+                    </slot>
+                  </template>
+                  <!-- Normal display (not editing) -->
+                  <template v-else>
+                    <slot
+                      name="custom-cell"
                       :row="row"
-                      :col="col"
+                      :column="col"
                       :row-index="rowIndex"
-                    />
-                    <template v-else>
-                      <!-- Validation error tooltip -->
-                      <template v-if="validationHasError?.(rowIndex, col.key)">
-                        <span class="yd-table__error-tip">{{
-                          validationErrorMessage?.(rowIndex, col.key)
-                        }}</span>
+                      :value="row[col.key]"
+                    >
+                      <CellRenderer
+                        v-if="typeof col.renderCell === 'function'"
+                        :render-fn="col.renderCell"
+                        :row="row"
+                        :col="col"
+                        :row-index="rowIndex"
+                      />
+                      <template v-else>
+                        <!-- Validation error tooltip -->
+                        <template v-if="validationHasError?.(rowIndex, col.key)">
+                          <span class="yd-table__error-tip">{{
+                            validationErrorMessage?.(rowIndex, col.key)
+                          }}</span>
+                        </template>
+                        {{ formatCellValue(row[col.key], row, col) }}
                       </template>
-                      {{ formatCellValue(row[col.key], row, col) }}
-                    </template>
-                  </slot>
-                </template>
+                    </slot>
+                  </template>
+                </slot>
               </slot>
-            </slot>
+            </td>
+          </template>
+        </tr>
+        <!-- 展开行（非虚拟模式）。
+             ⚠️ 曾经的缺陷：`<slot name="expand">` 只写在虚拟滚动分支里，而**自动模式下
+             `expandable` 会主动关掉虚拟滚动**（table.vue 的 shouldUseVirtualScroll 前提 3）
+             → 默认用法下展开内容根本不渲染。两个分支必须成对存在。 -->
+        <tr v-if="expandable && isExpanded(rowIndex, row)" :class="e('expand-row')">
+          <td :colspan="expandColSpan" :class="e('expand-cell')">
+            <slot name="expand" :row="row" :index="rowIndex" />
           </td>
-        </template>
-      </tr>
+        </tr>
+      </template>
     </tbody>
   </template>
 </template>
@@ -758,6 +773,22 @@ const cellHeightStyle = computed(() => {
 const visibleColumns = computed(() => {
   if (!props.isColumnVisible) return props.columns;
   return props.columns.filter((col) => props.isColumnVisible!(col.key));
+});
+
+/**
+ * 非虚拟模式展开行的 `colspan`：特殊列（序号 / 拖拽 / 多选 / 单选 / 展开）+ 可见数据列。
+ *
+ * ⚠️ 必须用 `visibleColumns`（而非 `props.columns`）：列被自定义隐藏时，
+ *    按全量列数会让展开行比数据行宽出一截。
+ */
+const expandColSpan = computed(() => {
+  let count = visibleColumns.value.length;
+  if (props.seqColumn) count++;
+  if (props.rowDrag?.enabled) count++;
+  if (props.checkboxColumn) count++;
+  if (props.radioColumn) count++;
+  if (props.expandable) count++;
+  return count;
 });
 
 /**
@@ -1062,16 +1093,22 @@ function treeLineSlots(row: TableRow): string[] {
 }
 
 // Map visible column index to original column index (for spanMethod)
-function visibleColIndex(visibleIdx: number): number {
-  if (!props.isColumnVisible) return visibleIdx;
-  let count = 0;
+//
+// ⚠️ 曾经每调一次都做 O(列数) 线性扫描 → 整表渲染 O(n × m²)。
+//    列与可见性不变时映射恒定，预计算成数组（B3-1）。
+const visibleIndexMap = computed(() => {
+  if (!props.isColumnVisible) return null;
+  const map: number[] = [];
   for (let i = 0; i < props.columns.length; i++) {
-    if (props.isColumnVisible(props.columns[i]!.key)) {
-      if (count === visibleIdx) return i;
-      count++;
-    }
+    if (props.isColumnVisible(props.columns[i]!.key)) map.push(i);
   }
-  return visibleIdx;
+  return map;
+});
+
+function visibleColIndex(visibleIdx: number): number {
+  const map = visibleIndexMap.value;
+  if (!map) return visibleIdx;
+  return map[visibleIdx] ?? visibleIdx;
 }
 
 function shouldShowTooltip(col: Column): boolean {
@@ -1202,8 +1239,12 @@ function getSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number)
 // Cache getSpan results to avoid redundant calls for the same cell
 // Cleared on data/spanMethod/mergeCells change to prevent unbounded growth (memory leak fix)
 const spanCache = new Map<string, { rowspan: number; colspan: number }>();
-watch([() => props.data, () => props.spanMethod, () => props.mergeCells, () => props.columns], () =>
-  spanCache.clear(),
+watch(
+  [() => props.data, () => props.spanMethod, () => props.mergeCells, () => props.columns],
+  () => {
+    spanCache.clear();
+    resetSpanMerge();
+  },
 );
 function cachedSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number) {
   const key = `${getRowKeyStr(row)}:${col.key}:${rowIndex}:${colIndex}`;
@@ -1215,23 +1256,83 @@ function cachedSpan(row: TableRow, col: Column, rowIndex: number, colIndex: numb
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// spanMethod 覆盖判定：增量单遍 + 行级缓存（B3-1）
+//
+// ⚠️ 曾经的实现**逐格回扫**：每个格子都回看「本行前序所有列 + 本列之前所有行」，
+//    整表渲染复杂度 O(n² × m)。上千行 + spanMethod 的下首次渲染要做上亿次 Map 查找
+//    （实测 800 行 × 4 列 ≈ 11s 才挂载完）。
+//
+// 现改为按行号**升序推进**，边推进边维护：
+//   · `active`：列下标 → 该列仍被某行 rowspan 覆盖到的最后行号（含）
+//   · `rowHidden`：行号 → 本行被覆盖（隐藏）的列下标集合（colspan 与 rowspan 两种来源）
+// 任意顺序的查询都由缓存回答（升序推进、乱序直接命中缓存）。
+//
+// ⚠️ 顺带修掉一个静默缺陷：`colspan × rowspan` 合并（如 2×2）的**斜对角格**。
+//    旧实现判 rowspan 覆盖时只看**同列**锚点，右侧被 rowspan 带下来的列漏判 →
+//    2×2 合并的第 2 行第 2 列会多渲染一格。声明式 `mergeCells` 路径本来就是对的
+//    （`buildMergedCovered` 含斜对角），只有 spanMethod 路径漏。
+// ---------------------------------------------------------------------------
+const spanMerge = {
+  /** 已推进到的行号（下一行待处理） */
+  built: 0,
+  /** 列下标 → 覆盖截止行号（含） */
+  active: new Map<number, number>(),
+  /** 行号 → 被隐藏的列下标集合 */
+  rowHidden: new Map<number, Set<number>>(),
+  /** 数据比请求行短时置位：下次请求需重置后重建（数据原地变长） */
+  stalled: false,
+};
+
+function resetSpanMerge() {
+  spanMerge.built = 0;
+  spanMerge.active.clear();
+  spanMerge.rowHidden.clear();
+  spanMerge.stalled = false;
+}
+resetSpanMerge();
+
+/** 把行号 <= uptoRow 的覆盖关系算完（升序推进，乱序查询由缓存兜住） */
+function ensureSpanMergeRows(uptoRow: number) {
+  if (spanMerge.stalled && uptoRow >= spanMerge.built) resetSpanMerge();
+  const cols = props.columns;
+  while (spanMerge.built <= uptoRow) {
+    const r = spanMerge.built;
+    const row = props.data[r];
+    if (row === undefined) {
+      spanMerge.stalled = true;
+      break;
+    }
+    const hidden = new Set<number>();
+    // ① 更早行的 rowspan 仍覆盖本行的列
+    for (const [ci, until] of spanMerge.active) {
+      if (until >= r) hidden.add(ci);
+    }
+    // ② 本行自身的 colspan / rowspan 锚点
+    for (let ci = 0; ci < cols.length; ci++) {
+      const span = cachedSpan(row, cols[ci]!, r, ci);
+      if (span.colspan > 1) {
+        const end = Math.min(ci + span.colspan, cols.length);
+        for (let c = ci + 1; c < end; c++) hidden.add(c);
+      }
+      if (span.rowspan > 1) {
+        const until = r + span.rowspan - 1;
+        // ⚠️ 覆盖范围含右侧被 colspan 带上的列（2×2 斜对角格靠这一行）
+        const end = Math.min(ci + span.colspan, cols.length);
+        for (let c = ci; c < end; c++) spanMerge.active.set(c, until);
+      }
+    }
+    if (hidden.size > 0) spanMerge.rowHidden.set(r, hidden);
+    spanMerge.built = r + 1;
+  }
+}
+
 // Track which cells are hidden by span merge (colspan/rowspan > 1)
 function isCellHidden(row: TableRow, col: Column, rowIndex: number, colIndex: number): boolean {
   // 声明式合并（无 spanMethod 时生效）：O(1) 命中被覆盖集合 —— 含 2×2 合并的斜对角格
   if (!props.spanMethod) return mergedCovered.value.has(`${rowIndex}:${col.key}`);
-  // Check all previous columns in this row for colspan covering this cell
-  for (let ci = 0; ci < colIndex; ci++) {
-    const prevCol = props.columns[ci]!;
-    const span = cachedSpan(row, prevCol, rowIndex, ci);
-    if (span.colspan > 1 && ci + span.colspan > colIndex) return true;
-  }
-  // Check all previous rows for rowspan covering this cell
-  for (let ri = 0; ri < rowIndex; ri++) {
-    const prevRow = props.data[ri]!;
-    const span = cachedSpan(prevRow, col, ri, colIndex);
-    if (span.rowspan > 1 && ri + span.rowspan > rowIndex) return true;
-  }
-  return false;
+  if (rowIndex >= spanMerge.built) ensureSpanMergeRows(rowIndex);
+  return spanMerge.rowHidden.get(rowIndex)?.has(colIndex) ?? false;
 }
 
 // Row drag state

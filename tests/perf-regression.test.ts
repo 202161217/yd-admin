@@ -47,7 +47,7 @@ describe("perf: table pipeline inverted index", () => {
         treeFlatData: computed(() => []),
         sortedData,
         filterStates,
-        remoteTotal: 0,
+        remoteTotal: ref(0),
       },
       () => {},
       () => {},

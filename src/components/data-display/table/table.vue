@@ -126,6 +126,16 @@
             <template v-for="name in forwardedColumnSlots" :key="name" #[name]="slotData">
               <slot :name="name" v-bind="slotData || {}" />
             </template>
+            <!-- §9.9.5 固定插槽透传：`expand` / `row-drag-handle` 由 table-body 直接消费，
+                 不属于「按列派生」的 forwardedColumnSlots 域，必须显式转发。
+                 （曾经的 bug：白名单漏了这两个名字 → 默认（非虚拟）模式下展开行
+                   根本没有渲染代码、虚拟模式下插槽内容为空、拖拽把手只剩兜底图标） -->
+            <template #expand="slotData">
+              <slot name="expand" v-bind="slotData || {}" />
+            </template>
+            <template #row-drag-handle="slotData">
+              <slot name="row-drag-handle" v-bind="slotData || {}" />
+            </template>
           </YdTableBody>
           <!-- Virtual mode summary row (fixed, outside virtual scroll) -->
           <div
@@ -246,6 +256,16 @@
           >
             <template v-for="name in forwardedColumnSlots" :key="name" #[name]="slotData">
               <slot :name="name" v-bind="slotData || {}" />
+            </template>
+            <!-- §9.9.5 固定插槽透传：`expand` / `row-drag-handle` 由 table-body 直接消费，
+                 不属于「按列派生」的 forwardedColumnSlots 域，必须显式转发。
+                 （曾经的 bug：白名单漏了这两个名字 → 默认（非虚拟）模式下展开行
+                   根本没有渲染代码、虚拟模式下插槽内容为空、拖拽把手只剩兜底图标） -->
+            <template #expand="slotData">
+              <slot name="expand" v-bind="slotData || {}" />
+            </template>
+            <template #row-drag-handle="slotData">
+              <slot name="row-drag-handle" v-bind="slotData || {}" />
             </template>
           </YdTableBody>
           <!-- Normal mode summary row -->
@@ -1501,6 +1521,8 @@ const validationCtx = useTableValidation(
   {
     onCellValidated: (rowIndex, columnKey, valid) =>
       emit("cell-validate", rowIndex, columnKey, valid),
+    // 错误跟着行走：排序/筛选/翻页后不再错位高亮（内部键 = 行稳定键 + 列键）
+    getRowKey: (row) => String(getRowKey(row)),
   },
 );
 
@@ -1904,7 +1926,10 @@ const dataCtx = useTableDataPipeline(
     sortedData: sortCtx.sortedData,
     filterStates: computed(() => filterStates.value),
     getFilterMethod: resolveFilterMethod,
-    remoteTotal: effectiveRemoteTotal.value,
+    // ⚠️ 传 `effectiveRemoteTotal` **引用本身**（不能 `.value` 解包）：
+    //    pipeline 的 `remoteTotal` 是 `Ref<number>`，远程请求返回后 props.total /
+    //    proxyTotal 变化必须能穿透到这里（快照化 = 分页总数冻结）。
+    remoteTotal: effectiveRemoteTotal,
     externalCurrentPage:
       props.currentPage !== undefined ? computed(() => props.currentPage!) : undefined,
     externalPageSize:

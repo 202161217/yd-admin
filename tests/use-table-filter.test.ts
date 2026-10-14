@@ -283,3 +283,86 @@ describe("useTableFilter — 唯一值枚举范围", () => {
     expect(filter.getFilterState("internalNote")?.selectedValues).toEqual(["note-x"]);
   });
 });
+
+// ── B3-7：数值 0 是合法筛选值（徽标少算）/ clearFilter 未复位页码 ──────────
+// 背景：`isColumnFiltered` 的数字分支用 `!!state.value`，把 `0` 当成「没填」，
+// 与数据管线的激活闸门（`f.value !== undefined && f.value !== ""`）口径不一致
+// —— 徽标与「已启用 N 个筛选条件」少算，而筛选其实在生效。
+describe("useTableFilter — 数值 0 与页码复位（B3-7）", () => {
+  const columns = [
+    { key: "name", title: "Name", filterable: true, filterType: "text" as const },
+    { key: "age", title: "Age", filterable: true, filterType: "number" as const },
+  ];
+  const dataSource = [
+    { name: "Alice", age: 0 },
+    { name: "Bob", age: 30 },
+  ];
+
+  function setup(overrides?: { remote?: boolean }) {
+    const emitFn = vi.fn();
+    const emit = (e: string, ...args: unknown[]) => emitFn(e, ...args);
+    const remote = ref(overrides?.remote ?? false);
+    const currentPage = ref(1);
+    const filter = useTableFilter(
+      {
+        columns: computed(() => columns),
+        dataSource: computed(() => dataSource),
+        remote,
+        getCurrentPage: () => currentPage,
+        e: (className: string) => `yd-table__${className}`,
+      },
+      emit as any,
+    );
+    return { filter, emitFn, remote, currentPage };
+  }
+
+  test("number filter value 0 counts as active (badge)", () => {
+    const { filter } = setup();
+    filter.applyFilter("age", { type: "number", value: 0 as unknown as string });
+    expect(filter.isColumnFiltered("age")).toBe(true);
+    expect(filter.activeFilterCount.value).toBe(1);
+    expect(filter.getActiveFilterCount()).toBe(1);
+  });
+
+  test("number filter empty value does not count as active", () => {
+    const { filter } = setup();
+    filter.applyFilter("age", { type: "number", value: "" });
+    expect(filter.isColumnFiltered("age")).toBe(false);
+  });
+
+  test("number filter without any constraint does not count as active", () => {
+    const { filter } = setup();
+    filter.applyFilter("age", { type: "number" });
+    expect(filter.isColumnFiltered("age")).toBe(false);
+  });
+
+  test("text filter empty value does not count as active", () => {
+    const { filter } = setup();
+    filter.applyFilter("name", { type: "text", value: "" });
+    expect(filter.isColumnFiltered("name")).toBe(false);
+  });
+
+  test("clearFilter resets page to 1 in local mode", () => {
+    const { filter, currentPage } = setup();
+    filter.applyFilter("name", { type: "text", value: "Alice" });
+    currentPage.value = 4;
+    filter.clearFilter("name");
+    expect(currentPage.value).toBe(1);
+  });
+
+  test("clearFilter without key resets page to 1 in local mode", () => {
+    const { filter, currentPage } = setup();
+    filter.applyFilter("name", { type: "text", value: "Alice" });
+    currentPage.value = 4;
+    filter.clearFilter();
+    expect(currentPage.value).toBe(1);
+  });
+
+  test("clearFilter does not reset page in remote mode", () => {
+    const { filter, currentPage } = setup({ remote: true });
+    filter.applyFilter("name", { type: "text", value: "Alice" });
+    currentPage.value = 4;
+    filter.clearFilter("name");
+    expect(currentPage.value).toBe(4);
+  });
+});

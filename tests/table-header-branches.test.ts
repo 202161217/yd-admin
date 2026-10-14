@@ -275,3 +275,70 @@ describe("YdTable table-header branches", () => {
     await nextTick();
   });
 });
+
+describe("B2-9 aria-sort 挂列头元素", () => {
+  let wrapper: ReturnType<typeof mount>;
+  afterEach(() => {
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  test("可排序列的 th 带 aria-sort，未排序时为 none", async () => {
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [
+          { key: "name", title: "Name", sortable: true },
+          { key: "age", title: "Age" },
+        ],
+        data: baseData,
+      },
+    });
+    await nextTick();
+    const nameTh = wrapper.findAll("th").find((th) => th.text().includes("Name"))!;
+    expect(nameTh.attributes("aria-sort")).toBe("none");
+    // 不可排序列不挂 aria-sort
+    const ageTh = wrapper.findAll("th").find((th) => th.text().includes("Age"))!;
+    expect(ageTh.attributes("aria-sort")).toBeUndefined();
+  });
+
+  test("排序后 aria-sort 跟着列头走（ascending/descending）", async () => {
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "age", title: "Age", sortable: true }],
+        data: baseData,
+      },
+    });
+    await nextTick();
+    const findTh = () => wrapper.findAll("th").find((th) => th.text().includes("Age"))!;
+
+    await wrapper.find(".yd-table__sort-btn").trigger("click");
+    expect(findTh().attributes("aria-sort")).toBe("ascending");
+
+    await wrapper.find(".yd-table__sort-btn").trigger("click");
+    expect(findTh().attributes("aria-sort")).toBe("descending");
+  });
+
+  test("排序按钮本身不再挂 aria-sort（WAI-ARIA 只认 columnheader）", async () => {
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "age", title: "Age", sortable: true }],
+        data: baseData,
+        sortedKeys: ["age"],
+        sortOrders: { age: "asc" },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find(".yd-table__sort-btn").attributes("aria-sort")).toBeUndefined();
+  });
+
+  test("可筛选列的筛选按钮带 aria-expanded（与多级表头分支同口径）", async () => {
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name", filterable: true }],
+        data: baseData,
+      },
+    });
+    await nextTick();
+    expect(wrapper.find(".yd-table__filter-btn").attributes("aria-expanded")).toBe("false");
+  });
+});

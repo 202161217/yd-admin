@@ -171,6 +171,26 @@ describe("useTableTree — 懒加载取数", () => {
     expect(warn).toHaveBeenCalledTimes(1); // 仍只警告一次
     warn.mockRestore();
   });
+
+  test("⚠️ 去重是**实例级**：第二个实例的失败仍要告警（B3-13）", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const loadMethod = vi.fn(async () => undefined as unknown as Row[]);
+      // 实例 A（第一张表）先失败一次
+      const a = setup([{ id: 1, name: "p" }], { lazy: true, loadMethod }, vi.fn() as never);
+      a.api.toggleExpand(a.api.flatData.value[0]!);
+      await flushAll();
+      expect(warn).toHaveBeenCalledTimes(1);
+      // 实例 B 是另一张表：它的失败是独立事件，必须也能看到告警
+      // （旧实现用模块级标记，B 永远不再告警）
+      const b = setup([{ id: 2, name: "q" }], { lazy: true, loadMethod }, vi.fn() as never);
+      b.api.toggleExpand(b.api.flatData.value[0]!);
+      await flushAll();
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 // ===========================================================================

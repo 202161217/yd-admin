@@ -370,7 +370,7 @@ describe("use-table-data-pipeline.ts", () => {
         treeFlatData: ref(opts.treeFlat || []),
         sortedData: ref(opts.sorted || opts.data || []),
         filterStates: ref(opts.filters || {}),
-        remoteTotal: opts.remoteTotal ?? 0,
+        remoteTotal: ref(opts.remoteTotal ?? 0),
       },
       vi.fn(),
       vi.fn(),

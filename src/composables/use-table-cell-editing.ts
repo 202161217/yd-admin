@@ -207,8 +207,13 @@ export function useTableCellEditing(
   function handleEditSave(row: TableRow, column: Column, newValue: unknown) {
     const oldValue = row[column.key];
     if (oldValue === newValue) {
+      // ⚠️ 「值未变」也要走 `afterEdit`：它的语义是**提交过一次**（保存即回调），
+      //    不是「值发生了变化」。若只在变化时回调，「打开编辑器直接回车」
+      //    这类操作在各家业务里会静默丢失。
+      //    与 `edit` 事件刻意区分：`edit` 只表示值真的变了（数据变更通知）。
       editingCell.value = null;
       emit("edit-end", row, column);
+      options.editConfig?.afterEdit?.({ row, column, value: newValue, oldValue });
       return;
     }
 

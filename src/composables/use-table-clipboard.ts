@@ -20,13 +20,20 @@ export function useTableClipboard(options: UseTableClipboardOptions): UseTableCl
     if (!editingCell.value) return;
     const text = event.clipboardData?.getData("text") || "";
     if (!text) return;
-    const rows = text.split("\n").filter((r) => r.length > 0);
+    // Windows / Excel 的 TSV 剪贴板用 CRLF 分隔行：只按 "\n" 切会给每行末
+    // 留一个 "\r"，文本编辑器会把它原样写进单元格（"v1\r"）。
+    const rows = text.split(/\r?\n/);
     const startRow = editingCell.value.rowIndex;
     const startColIdx = leafColumns.value.findIndex((c) => c.key === editingCell.value!.columnKey);
     if (startColIdx < 0) return;
 
     for (let ri = 0; ri < rows.length; ri++) {
-      const cells = rows[ri]!.split("\t");
+      const rowText = rows[ri]!;
+      // 空行 = 粘贴块结束。原先用 `filter(r => r.length > 0)` 剔除空行，
+      // 会把「中间空行」之后的整块数据整体上移到错误的行（错位且不报错）；
+      // 改为遇到空行即停 —— 宁可不贴剩下的，也不错位。
+      if (rowText.length === 0) break;
+      const cells = rowText.split("\t");
       for (let ci = 0; ci < cells.length; ci++) {
         const targetRowIdx = startRow + ri;
         const targetColIdx = startColIdx + ci;

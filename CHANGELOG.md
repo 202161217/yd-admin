@@ -66,6 +66,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `column.children` 不同步 → 2 红（两条嵌套用例）；去掉匿名分组键生成 → 2 红（同两条）。
   以上均已恢复。
 
+### 修复 + 优化（`YdTable` 综合审计 B1~B3 结案 · 2026-10-14）
+
+> 对约 14.2k 行的表格子系统做了一轮「安全 / 数据正确性 / 性能 / 抗性 / 语义一致性」综合审计
+> （`docs/reviews/CODE_REVIEW_2026-10-14.md`），按 P0→P1→P2 三批执行，共 **24 项**结案
+> （P0×2、P1×9、P2×13，其中 1 项经校验判定与既有设计决策冲突、不实施）。
+> 全部遵循「先写复现测试确认红 → 改码 → 转绿」，执行记录见
+> `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md`。
+
+**P0（正确性，2 项）**
+
+- `remoteTotal` 改为引用传递（`number` → `Ref<number>`）：旧签名在 setup 时把值冻结成快照，
+  远程分页/筛选后总数永不更新 → 分页条与数据不一致。
+- 非虚拟分支补齐展开行 `<tr>` 渲染，`YdTableBody` 显式转发 `#expand` / `#row-drag-handle`
+  插槽：此前 `#expand` 内容被静默丢弃（声明了但不生效）。
+
+**P1（安全与数据正确性，9 项）**
+
+- **CSV 导出公式注入**：表头与数据格共用同一「中和 + 引号包裹」口径（`= + - @` 前缀中和）；
+  三个导出入口的 `filename` 过 `sanitizeFilename`；`URL.revokeObjectURL` 延后一个宏任务
+  （立即撤销会中止部分浏览器的下载）。
+- **导入回调双发**：回调收敛到 `importFromString` 单一漏斗（props 渠道 / 组件事件渠道各一次）。
+- **CSV 解析重写为字符级状态机**：引号内逗号/换行、`""` 转义、CRLF 归一、BOM 剥离、空行跳过；
+  数字转换仅当 `String(Number(v)) === v` 才转（`"007"` 保持字符串，不丢前导零）。
+- **校验错误键**改为「行稳定键 + NUL + 列键」：排序/筛选/翻页后错误不再错位高亮；
+  `pattern` 先转文本再测（数字列此前形同虚设）。
+- **分页边界**：新增 `effectivePageSize`（非有限/≤1 → 1）、`totalPages` 下限 1、
+  切片夹到最后一页、非受控模式下页码越界自动回收。
+- `safeRowHeight()`：`rowHeight` 为 0 / 非有限值时不再除零白屏。
+- `isAllExpanded` 改集合判等，删除 `expandedCount` 死状态。
+- `setSelection` / `setRadioValue` 补发事件（与 clear 对称）+ 幂等早退（防受控回写循环）。
+- **a11y**：`aria-sort` 从排序按钮移到列头单元格（`role="columnheader"` 上才会被读屏识别），
+  筛选按钮补 `aria-expanded`。
+
+**P2（性能与抗性，13 项，12 项实施）**
+
+- **spanMethod 覆盖判定 O(n²m) → 增量单遍 O(nm)**：按行预算 hidden 集合，800 行 `spanMethod`
+  挂载 **~11.5s → 2.56s**；顺带修复 2×2 合并**斜对角格漏渲染**缺陷。
+- **auto 列宽批量测量**：`naturalWidthOf` 从「每格 append + 量宽」改为「克隆体批量挂载 /
+  统一量宽 / 统一移除」，N×M 次强制 reflow → 1 次。真机几何探针 **19/19** 通过
+  （jsdom 无布局引擎，`getBoundingClientRect()` 恒 0，只能测接线与算术）。
+- **虚拟横切改二分**（`upperBound` / `lowerBound`）替换线性扫描。
+- **筛选缓存键结构化**（`JSON.stringify` 分型序列化）：消除不同筛选生成同一键的撞键静默旧数据。
+- **列显隐 watch 按当前 `leafKeys` 重建**：剔除已删列的残留条目（`hiddenCount` 虚高、
+  localStorage 无界膨胀）。
+- **筛选徽标与页码**：`0` 是合法筛选值（旧口径 `!!value` 少算，而数据其实已被过滤）；
+  `clearFilter` 在非远程模式下复位到第 1 页（与 apply/clearAll/reset 同口径）。
+- **粘贴解析**：`split(/\r?\n/)` 吞掉 Windows TSV 的 `\r`；空行即停而非剔除
+  （剔除会让后续数据整体上移到错误的行）。
+- **合并跨度归一**（`merge-layout.ts`）：非正整数 → 1 + DEV 告警（`Infinity` 旧实现是死循环，
+  `1e9` 是十亿次空转）；超过上限夹紧；展开总量设乘积天花板；重复锚点 / 重复列 key 告警。
+- **触底判定并入 rAF**：与 `scrollTop` 同频，消除一帧内连发多个「加载更多」请求。
+- **语义一致**：键盘列索引缓存改 key + length 双校验（调用方原地增删列时引用不变）；
+  懒加载失败告警改实例级（模块级单例会烧掉其余实例的告警）；`afterEdit` 改为「保存即回调」
+  （与「值真的变了才发 `edit` 事件」刻意区分）；固定 `cell-click → 收尾编辑 → edit-start`
+  顺序并写成契约注释。
+
+**测试**：新增 4 个测试文件 / **36 例**，既有 15 个测试文件追加 **49 条**用例
+（含 3 条「把缺陷写成期望」的旧断言重写）。验证链：`pnpm check`（0 error / 0 warning +
+15 项 guard）、5 项 `validate`（exports / types / types:demo / types:docs / size）全过、
+**全量 433 文件 / 8765 用例全绿**。
+
 ### 修复（真机探针共享层 · 2026-10-13）
 
 > 本轮不动 `src/`。上轮把审计脚本收敛到 `scripts/lib/cdp-browser.mjs` 时**漏改了

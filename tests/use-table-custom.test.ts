@@ -215,4 +215,61 @@ describe("useTableCustom — 扩展行为", () => {
     await nextTick();
     expect(visibility.value).toEqual({ name: true, age: false });
   });
+
+  test("watch prunes stale entries of removed columns (B3-6)", async () => {
+    const columns = ref(makeColumns());
+    const cfg = ref({ storageKey: "prune" });
+    const { visibility, hiddenCount, hideColumn } = useTableCustom(columns, cfg);
+    hideColumn("age");
+    expect(visibility.value).toEqual({ name: true, age: false });
+    columns.value = [{ key: "name", title: "Name" }];
+    await nextTick();
+    // 残留 false 必须被剔除：否则 hiddenCount 虚高、localStorage 无界膨胀
+    expect(visibility.value).toEqual({ name: true });
+    expect(hiddenCount.value).toBe(0);
+    expect(JSON.parse(localStorage.getItem(STORAGE_PREFIX + "prune") ?? "{}")).toEqual({
+      name: true,
+    });
+  });
+
+  test("watch prunes stale nested leaf keys when a group is narrowed (B3-6)", async () => {
+    const wide: Column[] = [
+      {
+        key: "g",
+        title: "G",
+        children: [
+          { key: "a", title: "A" },
+          { key: "b", title: "B" },
+        ],
+      },
+      { key: "c", title: "C" },
+    ];
+    const narrow: Column[] = [{ key: "g", title: "G", children: [{ key: "a", title: "A" }] }];
+    const columns = ref<Column[]>(wide);
+    const cfg = ref({ storageKey: "prune-nested" });
+    const { visibility, hiddenCount, hideColumn } = useTableCustom(columns, cfg);
+    hideColumn("b");
+    expect(visibility.value).toEqual({ a: true, b: false, c: true });
+    columns.value = narrow;
+    await nextTick();
+    expect(visibility.value).toEqual({ a: true });
+    expect(hiddenCount.value).toBe(0);
+    expect(JSON.parse(localStorage.getItem(STORAGE_PREFIX + "prune-nested") ?? "{}")).toEqual({
+      a: true,
+    });
+  });
+
+  test("a column removed then re-added comes back visible (B3-6)", async () => {
+    const columns = ref(makeColumns());
+    const cfg = ref({ storageKey: "readd", defaultHidden: ["age"] });
+    const { visibility, isColumnVisible, toggleColumn } = useTableCustom(columns, cfg);
+    toggleColumn("age"); // age: true（显式翻回可见）
+    columns.value = [{ key: "name", title: "Name" }];
+    await nextTick();
+    expect(visibility.value).toEqual({ name: true });
+    columns.value = [...makeColumns()];
+    await nextTick();
+    expect(visibility.value).toEqual({ name: true, age: true });
+    expect(isColumnVisible("age")).toBe(true);
+  });
 });

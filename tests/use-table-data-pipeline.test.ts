@@ -2,7 +2,7 @@
  * useTableDataPipeline 测试 — 排序→过滤→分页管线、缓存、总数/页数与分页处理器。
  */
 import { describe, test, expect, vi } from "vite-plus/test";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import type { Ref } from "vue";
 import { useTableDataPipeline } from "../src/composables/use-table-data-pipeline";
 import type { FilterState, FilterMethod } from "../src/components/data-display/table/types";
@@ -26,7 +26,7 @@ function setup(
     pagination: boolean;
     pageSize: number;
     tree: boolean;
-    remoteTotal: number;
+    remoteTotal: Ref<number>;
     filterStates: Record<string, FilterState>;
     /** 可变筛选状态：用于验证缓存失效（`filterStates` 是静态快照，无法改） */
     filterStatesRef?: Ref<Record<string, FilterState>>;
@@ -56,7 +56,7 @@ function setup(
       treeFlatData,
       sortedData,
       filterStates,
-      remoteTotal: overrides.remoteTotal ?? 0,
+      remoteTotal: ref(overrides.remoteTotal ?? 0),
       externalCurrentPage: overrides.externalCurrentPage as never,
       externalPageSize: overrides.externalPageSize as never,
     },
@@ -332,6 +332,30 @@ describe("useTableDataPipeline — total & pages", () => {
     expect(api.total.value).toBe(99);
   });
 
+  test("remote total 是引用而非快照：.value 变化后 total / totalPages 跟随", () => {
+    const totalRef = ref(99);
+    const api = useTableDataPipeline(
+      {
+        internalData: ref<Row[]>(DATA),
+        remote: computed(() => true),
+        pagination: computed(() => true),
+        pageSize: 10,
+        treeConfig: computed(() => undefined),
+        treeFlatData: computed<Row[]>(() => []),
+        sortedData: computed<Row[]>(() => DATA),
+        filterStates: computed(() => ({})),
+        remoteTotal: totalRef,
+      },
+      vi.fn() as never,
+      vi.fn() as never,
+    );
+    expect(api.total.value).toBe(99);
+    expect(api.totalPages.value).toBe(10);
+    totalRef.value = 100;
+    expect(api.total.value).toBe(100);
+    expect(api.totalPages.value).toBe(10);
+  });
+
   test("total equals filtered length locally", () => {
     const { api } = setup();
     expect(api.total.value).toBe(4);
@@ -498,5 +522,100 @@ describe("useTableDataPipeline — filterMethod", () => {
 
     // 若缓存键不含函数身份，这里会命中旧缓存并返回 [1]
     expect(api.filteredData.value.map((r) => r.id)).toEqual([2]);
+  });
+});
+
+describe("useTableDataPipeline — B2-4 分页边界", () => {
+  test("pageSize=0 不再产出 NaN 页数与空表（钳制为 1）", () => {
+    const { api } = setup({ pageSize: 0 });
+    expect(api.totalPages.value).toBe(4); // 4 行 / 1
+    expect(Number.isNaN(api.totalPages.value)).toBe(false);
+    expect(api.displayData.value.map((r) => r.id)).toEqual([1]);
+  });
+
+  test("负页长同样被钳制", () => {
+    const { api } = setup({ pageSize: -5 });
+    expect(api.totalPages.value).toBe(4);
+    expect(api.displayData.value).toHaveLength(1);
+  });
+
+  test("handlePageSizeChange 拒绝把非法页长写进状态", () => {
+    const { api, emitPageSizeUpdate } = setup({ pageSize: 10 });
+    api.handlePageSizeChange(0);
+    expect(api.localPageSize.value).toBe(1);
+    expect(emitPageSizeUpdate).toHaveBeenCalledWith("update:currentPageSize", 1);
+    api.handlePageSizeChange(-3);
+    expect(api.localPageSize.value).toBe(1);
+  });
+
+  test("筛选后当前页越界 → 非受控自动回收到最后一页", async () => {
+    const filterStatesRef = ref<Record<string, FilterState>>({});
+    const { api, emitUpdate } = setup({
+      filterStatesRef,
+      pageSize: 2, // 4 行 → 2 页
+    });
+    api.handlePageChange(2);
+    expect(api.displayData.value.map((r) => r.id)).toEqual([3, 4]);
+
+    // 筛选剩 1 行 → 只剩 1 页，第 2 页越界
+    filterStatesRef.value = { name: makeFilter({ key: "name", value: "Apple" }) };
+    await nextTick();
+
+    expect(api.totalPages.value).toBe(1);
+    expect(api.currentPage.value).toBe(1);
+    expect(api.displayData.value.map((r) => r.id)).toEqual([1]);
+    expect(emitUpdate).toHaveBeenCalledWith("update:currentPage", 1);
+  });
+
+  test("受控模式下不内部改页码（由父组件决定）", async () => {
+    const filterStatesRef = ref<Record<string, FilterState>>({});
+    const externalCurrentPage = ref(2);
+    const { api } = setup({
+      filterStatesRef,
+      pageSize: 2,
+      externalCurrentPage: { value: 2 } as never,
+    });
+    // 让 internal ref 与外部的同一引用保持同步语义（controlled）
+    externalCurrentPage.value = 2;
+    filterStatesRef.value = { name: makeFilter({ key: "name", value: "Apple" }) };
+    await nextTick();
+    expect(api.currentPage.value).toBe(2); // 不被内部回收
+    // 但切片仍夹到最后一页，不会静默空白
+    expect(api.displayData.value.map((r) => r.id)).toEqual([1]);
+  });
+
+  test("改页长后 currentPage 归 1（既有行为不回退）", () => {
+    const { api } = setup({ pageSize: 2 });
+    api.handlePageChange(2);
+    api.handlePageSizeChange(4);
+    expect(api.currentPage.value).toBe(1);
+    expect(api.displayData.value).toHaveLength(4);
+  });
+});
+
+describe("useTableDataPipeline — B3-4 筛选缓存键不撞键", () => {
+  test("筛选 key/value 含分隔符时不再撞键（旧格式必然相撞的证明 + 行为断言）", () => {
+    // 旧格式：`${key}:${value}:${operator}:${token}` 直接拼接。
+    // 列名 "a" + 值 "c:contains"  与  列名 "a:c" + 值 "contains"
+    // 会拼出完全相同的字符串 → 后者命中前者的缓存，静默返回上一次的筛选结果。
+    const legacyKey = (key: string, value: string, operator: string, token = "-") =>
+      `${key}:${value}:${operator}:${token}`;
+    expect(legacyKey("a", "c:contains", "contains")).toBe(legacyKey("a:c", "contains", "contains"));
+
+    const rows = [
+      { a: "c:contains", "a:c": "zzz" },
+      { a: "other", "a:c": "contains" },
+    ];
+    const filterStates = ref<Record<string, FilterState>>({
+      a: makeFilter({ key: "a", value: "c:contains", operator: "contains" }),
+    });
+    const { api } = setup({ filterStatesRef: filterStates, sortedData: rows });
+    expect(api.filteredData.value.map((r) => r["a:c"])).toEqual(["zzz"]);
+
+    // 换一组「旧格式下键相同」的筛选状态 → 必须重新扫描，不能返回上一次的结果
+    filterStates.value = {
+      "a:c": makeFilter({ key: "a:c", value: "contains", operator: "contains" }),
+    };
+    expect(api.filteredData.value.map((r) => r.a)).toEqual(["other"]);
   });
 });

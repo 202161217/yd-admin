@@ -129,4 +129,46 @@ describe("useTableClipboard", () => {
     api.handleTablePaste(pasteEvent("v1\n\n"));
     expect(handleEditSave).toHaveBeenCalledTimes(1);
   });
+
+  test("CRLF rows do not leave a trailing \\r in pasted values (B3-8)", () => {
+    const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
+    const leafColumns = computed<Column[]>(() => [
+      { title: "A", key: "a", editor: "input" },
+      { title: "B", key: "b", editor: "input" },
+    ]);
+    const displayData = computed(() => [{ key: "r0" }, { key: "r1" }]);
+    const handleEditSave = vi.fn();
+    const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
+    editingCell.value = { rowIndex: 0, columnKey: "a" };
+    // Windows / Excel 的 TSV 剪贴板用 CRLF 分隔行
+    api.handleTablePaste(pasteEvent("v1\tv2\r\nv3\tv4"));
+    const calls = handleEditSave.mock.calls;
+    expect(calls.map((c) => c[0].key)).toEqual(["r0", "r0", "r1", "r1"]);
+    expect(calls.map((c) => c[2])).toEqual(["v1", "v2", "v3", "v4"]);
+  });
+
+  test("a middle empty row stops the paste instead of shifting rows up (B3-8)", () => {
+    const { api, editingCell, handleEditSave } = makeOptions();
+    editingCell.value = { rowIndex: 0, columnKey: "a" };
+    // 中间空行：不能靠 filter 剔除（那会让 v2 落到 r1，与用户粘贴的位置错位）
+    api.handleTablePaste(pasteEvent("v1\n\nv2"));
+    const calls = handleEditSave.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![0].key).toBe("r0");
+    expect(calls[0]![2]).toBe("v1");
+  });
+
+  test("CRLF block with a trailing CRLF pastes exactly the real rows (B3-8)", () => {
+    const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
+    const leafColumns = computed<Column[]>(() => [{ title: "A", key: "a", editor: "input" }]);
+    const displayData = computed(() => [{ key: "r0" }, { key: "r1" }]);
+    const handleEditSave = vi.fn();
+    const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
+    editingCell.value = { rowIndex: 0, columnKey: "a" };
+    api.handleTablePaste(pasteEvent("v1\r\nv2\r\n"));
+    expect(handleEditSave.mock.calls.map((c) => [c[0].key, c[2]])).toEqual([
+      ["r0", "v1"],
+      ["r1", "v2"],
+    ]);
+  });
 });

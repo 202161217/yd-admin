@@ -5,7 +5,7 @@
  * producing `filteredData`, `total`, `totalPages`, and `displayData`.
  */
 
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import type { FilterState, FilterMethod, TreeConfig } from "../components/data-display/table/types";
 import type { TableRow } from "../types";
@@ -190,8 +190,14 @@ interface UseTableDataPipelineOptions {
    * 返回 `undefined` 表示该列没有自定义方法，走内置匹配。
    */
   getFilterMethod?: (key: string) => FilterMethod | undefined;
-  /** Remote total prop */
-  remoteTotal: number;
+  /**
+   * Remote total **引用**（不是快照）。
+   *
+   * ⚠️ 传 `someComputed.value` 会在 setup 时把值冻结成普通 number：远程请求返回后
+   * `props.total` / `proxyTotal` 再变，`total` / `totalPages` 也不会重算 → 分页器
+   * 页数停在初始值、`handlePageChange` 用陈旧 `totalPages` 拦截合法翻页。
+   */
+  remoteTotal: Ref<number>;
   /** External currentPage ref (optional - if provided, enables external control) */
   externalCurrentPage?: Ref<number>;
   /** External pageSize ref (optional - if provided, enables external control) */
@@ -296,21 +302,21 @@ export function useTableDataPipeline(
     // Create stable cache key from active filter values
     // ⚠️ 必须带上 filterMethod 的**身份令牌**：筛选值不变但方法换了函数引用时，
     //    若键里没有方法身份，会命中旧缓存返回上一次的结果。
-    const filterKey = `${deepKey}|${activeFilters
-      .map((f) => {
+    // ⚠️ 整段用 `JSON.stringify` 结构化序列化，**不用 `:` / `|` 拼接**：
+    //    分隔符会被筛选值本身包含而撞键（如 key=`a` value=`b:contains` 与
+    //    key=`a:b` value=`contains` 拼出同一字符串）→ 命中旧缓存、静默返回上一次结果。
+    //    既有 dateRange 分支本就是 JSON.stringify，这里把全部类型统一成同一口径。
+    const filterKey = `${deepKey}|${JSON.stringify(
+      activeFilters.map((f) => {
         const token = filterMethodToken(methodByKey.get(f.key));
-        if (f.type === "select") return `${f.key}:${f.selectedValues?.join(",")}:${token}`;
-        if (f.type === "number") return `${f.key}:${f.min}-${f.max}:${f.value}:${token}`;
-        // ⚠️ 日期必须把 `dateRange` 编进缓存键。`type: "date"` 下 `value` 恒为 `undefined`，
-        //    若沿用下面的兜底分支，**只改区间**会得到完全相同的键 → 命中旧缓存返回上一次的结果。
-        //    `JSON.stringify` 而非拼接：拼接用的分隔符会被边界值本身包含而撞键
-        //    （撞键同样是「静默返回上一次结果」）。
-        if (f.type === "date") {
-          return `${f.key}:${JSON.stringify(f.dateRange ?? null)}:${token}`;
+        if (f.type === "select") return [f.key, "select", f.selectedValues ?? [], token];
+        if (f.type === "number") {
+          return [f.key, "number", f.min ?? null, f.max ?? null, f.value ?? null, token];
         }
-        return `${f.key}:${f.value}:${f.operator || "contains"}:${token}`;
-      })
-      .join("|")}`;
+        if (f.type === "date") return [f.key, "date", f.dateRange ?? null, token];
+        return [f.key, f.type, f.value ?? null, f.operator || "contains", token];
+      }),
+    )}`;
 
     const currentSortedData = options.sortedData.value;
 
@@ -512,20 +518,66 @@ export function useTableDataPipeline(
 
   // ==================== Total / Pagination ====================
 
+  /**
+   * 有效页长：异常输入（0 / 负数 / NaN / 小数）一律钳制为 ≥1 的整数。
+   *
+   * ⚠️ 这不是「把 0 当缺省回落默认值」：页长 0 时 `totalPages` 会算出 NaN、
+   *    `slice(start, start + 0)` 恒返回空数组 → 整表静默空白。除数为 0 无定义，
+   *    钳制是 domain 约束。
+   */
+  const effectivePageSize = computed(() => {
+    const size = localPageSize.value;
+    if (!Number.isFinite(size) || size < 1) return 1;
+    return Math.floor(size);
+  });
+
   const total = computed(() => {
-    if (options.remote.value) return options.remoteTotal;
+    if (options.remote.value) return options.remoteTotal.value;
     return filteredData.value.length;
   });
 
-  const totalPages = computed(() => Math.ceil(total.value / localPageSize.value));
+  const totalPages = computed(() => Math.max(1, Math.ceil(total.value / effectivePageSize.value)));
 
   const displayData = computed(() => {
     if (options.treeConfig.value) return options.treeFlatData.value;
     if (options.remote.value) return filteredData.value;
     if (!options.pagination.value) return filteredData.value;
-    const start = (currentPage.value - 1) * localPageSize.value;
-    return filteredData.value.slice(start, start + localPageSize.value);
+    // ⚠️ 页码越界时夹到最后一页再切片：受控模式下父组件可能给出超出范围的
+    //    currentPage，直接切会得到一张静默空表（只夹切片，不改受控状态）。
+    const lastPage = Math.max(1, totalPages.value);
+    const page = Math.min(Math.max(1, currentPage.value), lastPage);
+    const start = (page - 1) * effectivePageSize.value;
+    return filteredData.value.slice(start, start + effectivePageSize.value);
   });
+
+  // 当前页越界回收（**仅非受控**）：筛选 / 删行 / 改页长后 totalPages 变小，
+  // currentPage 可能停在超出范围的页上 → 静默空表。
+  // 受控时（externalCurrentPage 存在）由父组件决定页码，内部不写。
+  //
+  // ⚠️ watch 源必须是**廉价信号**（页码 / 页长 / 排序结果 / 筛选状态 / 远程总数），
+  //    不能直接 watch `filteredData` 或 `totalPages`：`watch` 在**创建时即求值数据源**，
+  //     那会把整轮筛选扫描提前到 setup 期间跑掉 —— 曾因此一次打破两个惰性守卫
+  //     （`table-date-filter-resolve-once` 的「未读就不解析日期边界」、
+  //       `table-data-pipeline-hotpath` 的「clear 后再读才计数」）。
+  //     回调里再读 `totalPages`（惰性）即可，命中缓存时不重复扫描。
+  watch(
+    [
+      currentPage,
+      localPageSize,
+      () => options.sortedData.value,
+      () => options.filterStates.value,
+      () => options.remoteTotal.value,
+    ],
+    () => {
+      if (options.externalCurrentPage) return;
+      const lastPage = Math.max(1, totalPages.value);
+      if (currentPage.value > lastPage) {
+        currentPage.value = lastPage;
+        emitUpdate("update:currentPage", lastPage);
+      }
+    },
+    { flush: "post" },
+  );
 
   // ==================== Page Handlers ====================
 
@@ -536,9 +588,11 @@ export function useTableDataPipeline(
   }
 
   function handlePageSizeChange(newPageSize: number) {
-    localPageSize.value = newPageSize;
+    // 与 effectivePageSize 同口径钳制，避免把 0/负数写进状态
+    const size = Number.isFinite(newPageSize) && newPageSize >= 1 ? Math.floor(newPageSize) : 1;
+    localPageSize.value = size;
     currentPage.value = 1;
-    emitPageSizeUpdate("update:currentPageSize", newPageSize);
+    emitPageSizeUpdate("update:currentPageSize", size);
     emitUpdate("update:currentPage", 1);
   }
 

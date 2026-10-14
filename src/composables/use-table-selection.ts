@@ -164,9 +164,22 @@ export function useTableSelection(
     emit("selection-change", []);
   }
 
-  /** 设置选中行（受控模式） */
+  /**
+   * 设置选中行（受控模式）。
+   *
+   * ⚠️ 与 clear/toggle 同口径：**写状态必发事件**。曾经的实现只改状态不通知，
+   *    受控方（`v-model:selected-keys` / `@selection-change`）拿不到变化 →
+   *    UI 与父组件状态静默分叉。
+   *
+   * ⚠️ 幂等早退：集合内容相同则什么都不做。table.vue 的受控 props watcher
+   *    会调本方法，若不早退，「emit → 父组件写回 props（新数组引用）→ watcher
+   *    → setSelection → 再 emit」会形成无限回写循环。
+   */
   function setSelection(keys: (string | number)[]) {
+    const cur = selectedKeys.value;
+    if (cur.size === keys.length && keys.every((k) => cur.has(k))) return;
     selectedKeys.value = new Set(keys);
+    emit("selection-change", Array.from(selectedKeys.value));
   }
 
   /** 获取当前选中的行数据 */
@@ -203,9 +216,11 @@ export function useTableSelection(
     emit("radio-change", null);
   }
 
-  /** 设置单选值（受控模式） */
+  /** 设置单选值（受控模式）—— 同上：写状态必发事件 + 幂等早退 */
   function setRadioValue(key: string | number | null) {
+    if (radioValue.value === key) return;
     radioValue.value = key;
+    emit("radio-change", key);
   }
 
   /** 判断行是否被单选选中 */

@@ -691,7 +691,7 @@ describe("useTableVirtual", () => {
     expect(r2.length).toBeGreaterThan(0);
   });
 
-  test("handleScroll with load-more", () => {
+  test("handleScroll with load-more", async () => {
     const emit = vi.fn();
     const container = { scrollTop: 100, clientHeight: 400, scrollHeight: 500 } as HTMLElement;
     const { scrollContainer, handleScroll } = useTableVirtual(
@@ -705,6 +705,9 @@ describe("useTableVirtual", () => {
     );
     scrollContainer.value = container;
     handleScroll();
+    // B3-11：触底判定并入 rAF 分支（scroll 频率高于帧率，事件内立即 emit 会连发请求）
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("scroll-end");
   });
 });
@@ -873,7 +876,7 @@ describe("useTableDataPipeline", () => {
           treeFlatData,
           sortedData,
           filterStates,
-          remoteTotal: 0,
+          remoteTotal: ref(0),
         },
         emit,
         emitPageSize,

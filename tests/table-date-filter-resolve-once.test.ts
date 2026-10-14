@@ -37,7 +37,7 @@ function makePipeline(filters: Record<string, unknown>, data: Record<string, unk
       treeFlatData: ref([]),
       sortedData: ref(data),
       filterStates: ref(filters),
-      remoteTotal: 0,
+      remoteTotal: ref(0),
     } as never,
     vi.fn() as never,
     vi.fn() as never,

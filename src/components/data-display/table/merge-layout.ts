@@ -42,15 +42,74 @@ export interface MergeItem {
 export const NO_MERGE: Readonly<MergeSpan> = { rowspan: 1, colspan: 1 };
 
 /**
- * 合并项是否**真的有合并意义**。
+ * 跨度上限。
  *
- * ⚠️ 跨度为 1 的项要忽略，否则会污染查找表 —— 更危险的是 `buildMergedCovered`：
- * 1×1 的项本身不覆盖任何格子，但把它当成合并项写进配置的人往往**以为**它生效了。
- * 这里统一判据，两处（查找表 / 覆盖集）必须用同一个函数，否则会出现
- * 「锚点认了、覆盖集没认」这种半生效状态。
+ * 声明式合并的跨度是**公开配置**：`rowspan: 1e9` 会让覆盖集展开十亿格，
+ * `rowspan: Infinity` 更是**死循环**（`dr < Infinity` 永假）。夹到上限 +
+ * DEV 告警：宁可合并区比配置的小（看得见），也不能把表格卡死。
  */
-function isEffectiveMerge(item: MergeItem): boolean {
-  return (item.rowspan ?? 1) > 1 || (item.colspan ?? 1) > 1;
+const MAX_SPAN = 10000;
+
+/**
+ * 覆盖格展开上限（`rowspan × colspan` 的乘积天花板）。
+ *
+ * 单维上限挡不住「两个方向同时极端」：10000 × 5000 = 五千万次 `Set.add`。
+ */
+const MAX_COVERED_CELLS = 1_000_000;
+
+/** DEV 告警去重表：同一取值只报一次（避免长配置刷屏） */
+const warnedValues = new Set<string>();
+
+function warnOnce(key: string, message: string): void {
+  if (!import.meta.env.DEV || warnedValues.has(key)) return;
+  warnedValues.add(key);
+  console.warn(message);
+}
+
+/** 把配置值转成 number；空串 / null / undefined / 非数值 → NaN */
+function toNumber(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return NaN;
+}
+
+/**
+ * 归一跨度：非正整数 → `1`（HTML 对非法 `rowspan` / `colspan` 的兜底也是 1），
+ * 超大 → {@link MAX_SPAN}。两种情况都 DEV 告警一次。
+ *
+ * ⚠️ `buildMergeSpanMap` 与 `buildMergedCovered` **必须**走同一个归一函数：
+ * 否则会出现「锚点渲染一个跨度、覆盖集按另一个形状展开」的半生效状态。
+ */
+function normalizeSpan(value: number | undefined, field: "rowspan" | "colspan"): number {
+  const raw = value === undefined ? 1 : toNumber(value);
+  if (!Number.isInteger(raw) || raw < 1) {
+    warnOnce(
+      `${field}:${String(value)}`,
+      `[YdTable] 声明式合并的 ${field} = ${String(value)} 不是正整数，已按 1 处理（该项不产生合并）。`,
+    );
+    return 1;
+  }
+  if (raw > MAX_SPAN) {
+    warnOnce(
+      `${field}:${String(value)}`,
+      `[YdTable] 声明式合并的 ${field} = ${String(value)} 超过上限 ${MAX_SPAN}，已按 ${MAX_SPAN} 处理。`,
+    );
+    return MAX_SPAN;
+  }
+  return raw;
+}
+
+/** 归一锚点行：非负整数才有效（否则该键永远不会被真实行下标命中） */
+function normalizeRow(row: number): number | null {
+  const n = toNumber(row);
+  if (!Number.isInteger(n) || n < 0) {
+    warnOnce(
+      `row:${String(row)}`,
+      `[YdTable] 声明式合并的锚点行 row = ${String(row)} 不是非负整数，已跳过该配置。`,
+    );
+    return null;
+  }
+  return n;
 }
 
 /**
@@ -62,11 +121,20 @@ function isEffectiveMerge(item: MergeItem): boolean {
 export function buildMergeSpanMap(list: MergeItem[] | undefined): Map<string, MergeSpan> {
   const map = new Map<string, MergeSpan>();
   for (const item of list ?? []) {
-    if (!isEffectiveMerge(item)) continue;
-    map.set(`${String(item.row)}:${item.col}`, {
-      rowspan: item.rowspan ?? 1,
-      colspan: item.colspan ?? 1,
-    });
+    const row = normalizeRow(item.row);
+    if (row === null) continue;
+    const rowspan = normalizeSpan(item.rowspan, "rowspan");
+    const colspan = normalizeSpan(item.colspan, "colspan");
+    if (rowspan <= 1 && colspan <= 1) continue;
+    const key = `${String(row)}:${item.col}`;
+    if (map.has(key)) {
+      warnOnce(
+        `dup:${key}`,
+        `[YdTable] 声明式合并出现重复锚点（row: ${String(row)}，col: "${item.col}"），` +
+          `后一条配置会覆盖前一条的跨度；两条的作用区也会叠加进「被覆盖格」集合。`,
+      );
+    }
+    map.set(key, { rowspan, colspan });
   }
   return map;
 }
@@ -89,19 +157,44 @@ export function buildMergedCovered(list: MergeItem[] | undefined, columns: Colum
   const set = new Set<string>();
   if (!list || list.length === 0) return set;
   const colIndexByKey = new Map<string, number>();
-  columns.forEach((col, i) => colIndexByKey.set(col.key, i));
+  columns.forEach((col, i) => {
+    // ⚠️ 列 key 重名时后者覆盖：锚点 `col` 会解析到**最后一个**同名列，
+    //    合并区因此挂到并非用户所想的那一列上（且不报错）。DEV 告警一次。
+    if (colIndexByKey.has(col.key)) {
+      warnOnce(
+        `dupcol:${col.key}`,
+        `[YdTable] 存在重复列 key "${col.key}"，声明式合并的锚点会解析到最后一个同名列，` +
+          `合并区可能挂错列。请保证 Column.key 唯一。`,
+      );
+    }
+    colIndexByKey.set(col.key, i);
+  });
   for (const item of list) {
-    if (!isEffectiveMerge(item)) continue;
-    const rowspan = item.rowspan ?? 1;
-    const colspan = item.colspan ?? 1;
+    const row = normalizeRow(item.row);
+    if (row === null) continue;
+    const rowspan = normalizeSpan(item.rowspan, "rowspan");
+    const colspan = normalizeSpan(item.colspan, "colspan");
+    if (rowspan <= 1 && colspan <= 1) continue;
     const c0 = colIndexByKey.get(item.col);
     // 锚点列不在 `columns` 里 → 整条配置无效，静默跳过（与「列不存在」的既有口径一致）
     if (c0 === undefined) continue;
-    for (let dr = 0; dr < rowspan; dr++) {
-      for (let dc = 0; dc < colspan; dc++) {
+    // 列方向最多只能覆盖到列数组末尾：先把上界收紧，省掉对不存在列的整轮空转
+    const colCap = Math.min(colspan, columns.length - c0);
+    // 乘积天花板：两个方向同时极端时，把展开总量压在上限内
+    let rowCap = rowspan;
+    if (rowspan * colCap > MAX_COVERED_CELLS) {
+      rowCap = Math.max(1, Math.floor(MAX_COVERED_CELLS / colCap));
+      warnOnce(
+        `product:${rowspan}x${colspan}`,
+        `[YdTable] 声明式合并的作用区（rowspan ${rowspan} × colspan ${colspan}）超过 ` +
+          `${MAX_COVERED_CELLS} 格，纵向下限已夹紧到 ${rowCap} 行。`,
+      );
+    }
+    for (let dr = 0; dr < rowCap; dr++) {
+      for (let dc = 0; dc < colCap; dc++) {
         if (dr === 0 && dc === 0) continue; // 锚点自身不隐藏
         const key = columns[c0 + dc]?.key;
-        if (key !== undefined) set.add(`${String(item.row + dr)}:${key}`);
+        if (key !== undefined) set.add(`${String(row + dr)}:${key}`);
       }
     }
   }

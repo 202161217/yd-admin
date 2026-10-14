@@ -82,6 +82,7 @@
           ]"
           :colspan="cell.colspan > 1 ? cell.colspan : undefined"
           :rowspan="cell.rowspan > 1 ? cell.rowspan : undefined"
+          :aria-sort="cell.isLeaf && cell.col.sortable ? ariaSortFor(cell.col.key) : undefined"
           :style="
             thStyle({
               ...(columnWidthStyle(cell.col) ?? {}),
@@ -109,13 +110,6 @@
               <button
                 :class="e('sort-btn')"
                 :aria-label="`Sort by ${cell.col.title}`"
-                :aria-sort="
-                  sortedKeySet.has(cell.col.key)
-                    ? sortOrders[cell.col.key] === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined
-                "
                 @click="$emit('sort', cell.col.key, $event)"
               >
                 <YdIcon
@@ -252,6 +246,7 @@
             props.headerClassName && props.headerClassName(col),
           ]"
           :draggable="col.draggable"
+          :aria-sort="col.sortable ? ariaSortFor(col.key) : undefined"
           :style="
             thStyle({
               ...(columnWidthStyle(col) ?? {}),
@@ -278,13 +273,6 @@
               <button
                 :class="e('sort-btn')"
                 :aria-label="`Sort by ${col.title}`"
-                :aria-sort="
-                  sortedKeySet.has(col.key)
-                    ? sortOrders[col.key] === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined
-                "
                 @click="$emit('sort', col.key, $event)"
               >
                 <YdIcon
@@ -307,6 +295,7 @@
                   e('filter-btn'),
                   { [e('filter-btn--active')]: filteredKeySet.has(col.key) },
                 ]"
+                :aria-expanded="activeFilterKey === col.key"
                 @click.stop="$emit('toggle-filter', col.key)"
               >
                 <YdIcon
@@ -439,6 +428,7 @@
           props.headerClassName && props.headerClassName(col),
         ]"
         :draggable="col.draggable"
+        :aria-sort="col.sortable ? ariaSortFor(col.key) : undefined"
         :style="{
           ...virtualHeaderWidthStyle(col),
           ...(props.headerStyle ? props.headerStyle(col) : {}),
@@ -464,13 +454,6 @@
             <button
               :class="e('sort-btn')"
               :aria-label="`Sort by ${col.title}`"
-              :aria-sort="
-                sortedKeySet.has(col.key)
-                  ? sortOrders[col.key] === 'asc'
-                    ? 'ascending'
-                    : 'descending'
-                  : undefined
-              "
               @click="$emit('sort', col.key, $event)"
             >
               <YdIcon
@@ -490,6 +473,7 @@
           <template v-if="col.filterable">
             <button
               :class="[e('filter-btn'), { [e('filter-btn--active')]: filteredKeySet.has(col.key) }]"
+              :aria-expanded="activeFilterKey === col.key"
               @click.stop="$emit('toggle-filter', col.key)"
             >
               <YdIcon
@@ -703,6 +687,19 @@ const maxHeaderDepth = computed(() => getMaxDepth(props.columns));
 const headerRows = computed(() => buildHeaderRows(props.columns, maxHeaderDepth.value));
 const sortedKeySet = computed(() => new Set(props.sortedKeys));
 const filteredKeySet = computed(() => new Set(props.filteredKeys));
+
+/**
+ * 某列的 `aria-sort` 取值。
+ *
+ * ⚠️ 必须挂在**列头单元格**（`<th>` / `role="columnheader"` 的 div）上：
+ *    WAI-ARIA 只允许 `aria-sort` 出现在 columnheader / rowheader 上，写在排序
+ *    `<button>` 内会被辅助技术直接忽略 —— 属性看着在、读屏永远不播排序状态。
+ *    `"none"` = 可排序但当前未排序（比不写更明确：读屏会念「未排序」）。
+ */
+function ariaSortFor(key: string): "ascending" | "descending" | "none" | undefined {
+  if (!sortedKeySet.value.has(key)) return "none";
+  return props.sortOrders[key] === "asc" ? "ascending" : "descending";
+}
 
 /**
  * 是否渲染「全选」复选框。

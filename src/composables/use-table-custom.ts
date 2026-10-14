@@ -164,17 +164,28 @@ export function useTableCustom(
 
   // Re-initialize if columns change
   watch(columns, () => {
+    // 与 initVisibility 同一口径：visibility 的键集 = 当前 leafKeys。
+    // 只补新列会让已删列的残留条目（尤其 false）永久留在 state 与 localStorage 里
+    // —— hiddenCount 虚高、存储无界膨胀。故此处按当前 leafKeys 整体重建。
     const leafKeys = getLeafKeys(columns.value);
-    const currentState = { ...visibility.value };
+    const current = visibility.value;
+    const nextState: ColumnVisibleState = {};
     let changed = false;
     for (const key of leafKeys) {
-      if (!(key in currentState)) {
-        currentState[key] = true;
+      if (key in current) {
+        // `?? true`：索引签名在 noUncheckedIndexedAccess 下是 `boolean | undefined`
+        nextState[key] = current[key] ?? true;
+      } else {
+        nextState[key] = true;
         changed = true;
       }
     }
+    // 键数不等 = 有残留条目被剔除
+    if (Object.keys(current).length !== Object.keys(nextState).length) {
+      changed = true;
+    }
     if (changed) {
-      visibility.value = currentState;
+      visibility.value = nextState;
       saveToStorage();
     }
   });

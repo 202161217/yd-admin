@@ -6,6 +6,7 @@
 
 import type { Column } from "../components/data-display/table/types";
 import type { TableRow } from "../types";
+import { sanitizeFilename } from "../utils/chat-export";
 
 export interface UseTableExportOptions {
   columns: () => Column[];
@@ -30,7 +31,9 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  // ⚠️ 不能立即撤销：部分浏览器会在 click() 的同一任务里中断已开始的下载，
+  //    导致 0 字节文件。延后一个宏任务，等浏览器拿到 blob 引用后再回收。
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function toExportString(val: unknown): string {
@@ -48,6 +51,12 @@ function sanitizeCSVCell(val: string): string {
   return val;
 }
 
+/** CSV 单元格：公式注入中和 + 引号包裹（表头与数据格共用同一口径） */
+function formatCSVCell(val: unknown): string {
+  const str = sanitizeCSVCell(toExportString(val));
+  return str.includes(",") || str.includes('"') ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
 export interface UseTableExportReturn {
   exportToCSV: (customFilename?: string) => void;
   exportToExcel: (customFilename?: string) => void;
@@ -61,17 +70,12 @@ export function useTableExport(options: UseTableExportOptions): UseTableExportRe
   const { columns, data } = options;
 
   function exportToCSV(customFilename?: string) {
-    const name = customFilename || options.filename;
+    const name = sanitizeFilename(customFilename || options.filename);
     const cols = columns();
     const rows = data();
-    const headers = cols.map((c) => c.title);
-    const dataRows = rows.map((row) =>
-      cols.map((col) => {
-        const val = row[col.key];
-        const str = sanitizeCSVCell(toExportString(val));
-        return str.includes(",") || str.includes('"') ? `"${str.replace(/"/g, '""')}"` : str;
-      }),
-    );
+    // 表头与数据格同等对待：列标题同样会被 Excel/Sheets 当公式解释
+    const headers = cols.map((c) => formatCSVCell(c.title));
+    const dataRows = rows.map((row) => cols.map((col) => formatCSVCell(row[col.key])));
     const csvContent = [headers.join(","), ...dataRows.map((r) => r.join(","))].join("\n");
     const bom = "\uFEFF";
     const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
@@ -79,7 +83,7 @@ export function useTableExport(options: UseTableExportOptions): UseTableExportRe
   }
 
   function exportToExcel(customFilename?: string) {
-    const name = customFilename || options.filename;
+    const name = sanitizeFilename(customFilename || options.filename);
     const cols = columns();
     const rows = data();
 
@@ -112,7 +116,7 @@ export function useTableExport(options: UseTableExportOptions): UseTableExportRe
   }
 
   function exportToJSON(customFilename?: string) {
-    const name = customFilename || options.filename;
+    const name = sanitizeFilename(customFilename || options.filename);
     const cols = columns();
     const rows = data();
     const exportData = rows.map((row) => {

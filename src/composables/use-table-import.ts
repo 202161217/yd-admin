@@ -13,6 +13,84 @@ export interface UseTableImportReturn {
   getAccept: () => string;
 }
 
+/** CSV 字段：值 + 是否被引号定界（决定要不要做数字转换与 trim） */
+interface CSVField {
+  value: string;
+  quoted: boolean;
+}
+
+/**
+ * 按字符切分 CSV（RFC 4180 语义）：
+ * - 引号内的逗号、换行、双写引号都是数据，不是分隔符；
+ * - 未加引号的字段 trim；加引号的字段保留原始内容。
+ */
+function splitCSVRecords(text: string): CSVField[][] {
+  // Excel 导出的文件常带 BOM，直接进表头会得到一个带不可见前缀的列名
+  const src = text.replace(/^\uFEFF/, "");
+  const records: CSVField[][] = [];
+  let fields: CSVField[] = [];
+  let current = "";
+  let quoted = false; // 当前字段是否出现过引号定界
+  let inQuotes = false; // 当前是否处于引号内部
+
+  const pushField = () => {
+    fields.push(
+      quoted ? { value: current, quoted: true } : { value: current.trim(), quoted: false },
+    );
+    current = "";
+    quoted = false;
+  };
+  const pushRecord = () => {
+    pushField();
+    records.push(fields);
+    fields = [];
+  };
+
+  for (let i = 0; i < src.length; i++) {
+    const char = src[i]!;
+    if (inQuotes) {
+      if (char === '"') {
+        if (src[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else if (char === "\r") {
+        if (src[i + 1] === "\n") i++;
+        current += "\n";
+      } else {
+        current += char;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inQuotes = true;
+      quoted = true;
+    } else if (char === ",") {
+      pushField();
+    } else if (char === "\n") {
+      pushRecord();
+    } else if (char === "\r") {
+      if (src[i + 1] === "\n") i++;
+      pushRecord();
+    } else {
+      current += char;
+    }
+  }
+  // 收尾：最后一条记录（无终止换行）
+  if (current !== "" || quoted || fields.length > 0) pushRecord();
+  return records;
+}
+
+/** 仅当字符串是数字的规范书写时才转数字（"007"→7 这类信息丢失不做） */
+function toNumericIfCanonical(value: string): string | number {
+  if (value === "") return value;
+  const num = Number(value);
+  if (!Number.isNaN(num) && String(num) === value) return num;
+  return value;
+}
+
 export function useTableImport(
   importOptions: Ref<ImportOptions | undefined>,
   options?: { onImported?: (data: TableRow[]) => void },
@@ -31,60 +109,30 @@ export function useTableImport(
 
   /** Parse CSV string into array of objects */
   function parseCSV(text: string): TableRow[] {
-    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-    if (lines.length === 0) return [];
+    const records = splitCSVRecords(text);
+    if (records.length === 0) return [];
 
     // Parse header
-    const headers = parseCSVLine(lines[0]!);
+    const headers = records[0]!.map((f) => f.value);
 
     // Parse data rows
     const result: TableRow[] = [];
-    for (let i = 1; i < lines.length; i++) {
-      const values = parseCSVLine(lines[i]!);
+    for (let i = 1; i < records.length; i++) {
+      const record = records[i]!;
+      // 空行（trailing newline 的产物 / 文件中间的空行）不入表
+      if (record.length === 1 && record[0]!.value === "" && !record[0]!.quoted) continue;
       const row: TableRow = {};
       for (let j = 0; j < headers.length; j++) {
-        const header = headers[j]!.trim();
-        const value = values[j]?.trim() ?? "";
-        // Try to parse numbers
-        const num = Number(value);
-        row[header] = value !== "" && !isNaN(num) ? num : value;
+        const field = record[j];
+        if (!field) {
+          row[headers[j]!] = "";
+          continue;
+        }
+        // 引号定界过的字段按字符串原样保留（"007" 不该变成 7）
+        row[headers[j]!] = field.quoted ? field.value : toNumericIfCanonical(field.value);
       }
       result.push(row);
     }
-    return result;
-  }
-
-  /** Parse a single CSV line, handling quoted fields */
-  function parseCSVLine(line: string): string[] {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      if (inQuotes) {
-        if (char === '"') {
-          if (i + 1 < line.length && line[i + 1] === '"') {
-            current += '"';
-            i++;
-          } else {
-            inQuotes = false;
-          }
-        } else {
-          current += char;
-        }
-      } else {
-        if (char === '"') {
-          inQuotes = true;
-        } else if (char === ",") {
-          result.push(current);
-          current = "";
-        } else {
-          current += char;
-        }
-      }
-    }
-    result.push(current);
     return result;
   }
 
@@ -127,7 +175,12 @@ export function useTableImport(
       }
 
       importProgress.value = 100;
+      // 单一回调漏斗：组件事件（options.onImported）与用户 props（importOptions.onImported）
+      // 都在这里发一次，`pick()` / `importFromString()` 两条入口行为完全一致。
+      // ⚠️ 曾只有 options 回调在这里发，props 回调只在 pickAndImport 里补发 →
+      //    pick 路径两条渠道各发一次，直调路径 props 渠道 0 次。
       options?.onImported?.(data);
+      importOptions.value?.onImported?.(data);
       return data;
     } catch (error) {
       throw new Error(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -194,8 +247,9 @@ export function useTableImport(
           return;
         }
         try {
+          // 不在此处补发 importOptions.onImported —— importFromString 已统一发过，
+          // 这里再发会让 props 渠道收到两次。
           const data = await importFromFile(file);
-          importOptions.value?.onImported?.(data);
           cleanup();
           resolve(data);
         } catch (error) {

@@ -41,25 +41,30 @@ export function useTableExpand(
   emit: (e: "expand", row: TableRow, index: number) => void,
 ): UseTableExpandReturn {
   const expandedRows = ref<Set<string | number>>(new Set());
-  // P1: Track expanded count to avoid O(n) scan in isAllExpanded
-  const expandedCount = ref(0);
 
+  /**
+   * 是否「当前可见行全部展开」。
+   *
+   * ⚠️ 必须按**集合判等**：曾经的实现用计数器与 `displayData.length` 比较，
+   *    筛选 / 翻页后可见行变少（或换成另一批行），计数就不再对应可见集合 →
+   *    `isAllExpanded` 恒 false，「全部展开」开关点一次只折叠、再点永远展开不了。
+   *    只扫可见行，O(n) 可接受；`expandedRows` 的 in-place 修改已配 `triggerRef`。
+   */
   const isAllExpanded = computed(() => {
-    if (!options.expandable || options.getDisplayData().length === 0) return false;
-    return expandedCount.value === options.getDisplayData().length;
+    if (!options.expandable) return false;
+    const data = options.getDisplayData();
+    if (data.length === 0) return false;
+    return data.every((row) => expandedRows.value.has(options.getRowKey(row)));
   });
 
-  // P3: In-place Set modification instead of creating new Set copies
   function toggleExpand(index: number) {
     const row = options.getDisplayData()[index];
     if (!row) return;
     const key = options.getRowKey(row);
     if (expandedRows.value.has(key)) {
       expandedRows.value.delete(key);
-      expandedCount.value--;
     } else {
       expandedRows.value.add(key);
-      expandedCount.value++;
     }
     triggerRef(expandedRows);
     emit("expand", row, index);
@@ -68,12 +73,10 @@ export function useTableExpand(
   function toggleExpandAll() {
     if (isAllExpanded.value) {
       expandedRows.value.clear();
-      expandedCount.value = 0;
       triggerRef(expandedRows);
     } else {
       const data = options.getDisplayData();
       expandedRows.value = new Set(data.map((row) => options.getRowKey(row)));
-      expandedCount.value = data.length;
     }
   }
 

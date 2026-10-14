@@ -75,7 +75,7 @@ function setup(opts: {
       treeFlatData: computed<Row[]>(() => []),
       sortedData: computed<Row[]>(() => data),
       filterStates: computed(() => filterStatesRef.value),
-      remoteTotal: 0,
+      remoteTotal: ref(0),
     },
     vi.fn() as never,
     vi.fn() as never,

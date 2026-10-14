@@ -131,12 +131,20 @@ export function useTableFilter(
     if (!state) return false;
     if (state.type === "select") return (state.selectedValues?.length ?? 0) > 0;
     if (state.type === "number")
-      return state.min !== undefined || state.max !== undefined || !!state.value;
+      return (
+        state.min !== undefined ||
+        state.max !== undefined ||
+        (state.value !== undefined && state.value !== "")
+      );
     // ⚠️ 日期筛选只认 `dateRange`，且判定与「激活闸门」/匹配器**同源**
     //    （共用 `hasDateRangeConstraint`）。若这里各写一份，区间筛选会不计入
     //    「已启用 N 个筛选条件」徽标，`getActiveFilterCount()` 也会少算。
     if (state.type === "date") return hasDateRangeConstraint(state.dateRange);
-    return !!state.value;
+    // ⚠️ text / number 的口径必须与数据管线的激活闸门**逐字一致**
+    //    （`src/composables/use-table-data-pipeline.ts` 的 filteredData 过滤器）：
+    //    原先的 `!!state.value` 把数字 `0` 当成「没填」，徽标与
+    //    「已启用 N 个筛选条件」少算，而筛选其实在生效（数据已被过滤）。
+    return state.value !== undefined && state.value !== "";
   }
 
   const uniqueValuesCache = computed(() => {
@@ -201,6 +209,11 @@ export function useTableFilter(
       filterStates.value = {};
     }
     preResetSnapshot.value = null;
+    // 与 applyFilter / clearAllFilters / resetFilter 同口径：撤销筛选后结果集
+    // 变大，非远程模式下必须回到第 1 页，否则可能停在已越界的空页上。
+    if (!options.remote.value) {
+      options.getCurrentPage().value = 1;
+    }
     emit("filter-change", filterStates.value);
   }
 
