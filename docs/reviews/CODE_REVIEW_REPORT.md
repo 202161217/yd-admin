@@ -1,5 +1,7 @@
 # Code Review Report - yd-admin Vue 3 Component Library
 
+> **⚠️ 历史快照**：本文是一次性审查轮次的记录，其中的测试数、文件数、版本号均对应**当时状态**，不是当前值。当前进度与验证状态以 `docs/reviews/OPTIMIZATION_PLAN.md`（总清单）、`CHANGELOG.md`（版本记录）、`docs/analysis/vxe-table-4.22.3-feature-matrix.md`（vxe-table 对标层）为准。
+
 ## Overview
 
 Comprehensive code quality and logic review of yd-admin Vue 3 component library. Examined 18+ key files across security modules, router system, composables, components, and stores.

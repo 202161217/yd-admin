@@ -1,5 +1,7 @@
 # Performance Optimization Summary
 
+> **⚠️ 历史快照**：本文是一次性优化轮次的记录，其中的测试数、体积、版本号均对应**当时状态**，不是当前值。当前进度与验证状态以 `docs/reviews/OPTIMIZATION_PLAN.md`（总清单）、`CHANGELOG.md`（版本记录）、`docs/analysis/vxe-table-4.22.3-feature-matrix.md`（vxe-table 对标层）为准。
+
 ## 完成优化
 
 ### 1. Watermark 组件 - Resize Handler 防抖
