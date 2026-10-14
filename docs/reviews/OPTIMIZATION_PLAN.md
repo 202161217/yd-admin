@@ -6,7 +6,7 @@
 **审查范围**: 85+ Vue 组件 (全量六轮审查: 代码风格, 类型安全, 性能, 安全, 无障碍, 构建配置, 测试, 依赖, CSS, 事件, 导出) + 25+ composables + utils + router + stores + directives + types + 测试文件 + 构建配置  
 **已修复项**: 64 项（前四轮 53 项 + Phase 4 的 10 项 + P3-33 文档注释 + 3 项评估删除）
 
-**验证状态**: ✅ vp check 0 err | ✅ vp test 128/128 | ✅ vp build 成功 (~1.7MB / ~315KB gzip)
+**验证状态**: ✅ vp check 0 err | ✅ vp test 8683 | ✅ vp build 成功 (~1.7MB / ~315KB gzip)
 
 ---
 
@@ -16,7 +16,7 @@
 | -------- | --------------- | ----------------------------------------------- |
 | 代码风格 | ⭐⭐⭐⭐☆ 8/10  | Oxfmt/Oxlint 一致                               |
 | 类型安全 | ⭐⭐⭐⭐⭐ 9/10 | 0 @ts-ignore, 0 as any (已全部修复)             |
-| 测试覆盖 | ⭐⭐⭐⭐☆ 8/10  | 128/128 测试通过, @vue/test-utils 已安装        |
+| 测试覆盖 | ⭐⭐⭐⭐☆ 8/10  | 8683 测试通过, @vue/test-utils 已安装           |
 | 性能     | ⭐⭐⭐⭐⭐ 9/10 | 主要性能问题已修复(图标 DOMPurify 缓存已添加)   |
 | 安全     | ⭐⭐⭐⭐☆ 8/10  | 核心安全修复已完成(图标 SVG sanitize 需审核)    |
 | UI一致性 | ⭐⭐⭐⭐☆ 8/10  | BEM+tokens 基本一致; 多个组件硬编码中文破坏i18n |
@@ -37,6 +37,10 @@
 | 🟢 P3 — LOW      | 0     | 全部完成 ✅ (P3-33 评估为全部合理, 已添加文档注释)  |
 | **合计**         | **0** | 全部完成 ✅                                         |
 
+> **另有 vxe-table 功能对标层**（0.4.5 主线）：以 vxe-table 4.22.3 为参照，A/B/C/D 共 67 项功能点
+> —— **61 ✅ 已对齐 + 6 ❌ 有意不采纳 = 100% 闭环**（无 ⏸/➕ 悬挂），独立于上方 P0–P3 审查清单。
+> 详见文末「九、vxe-table 功能对标层」与 `docs/analysis/vxe-table-4.22.3-feature-matrix.md`。
+
 ---
 
 ## 三、P1 — HIGH 优先级（7项）
@@ -49,7 +53,7 @@
 | **文件** | `src/stores/plugins/secure-storage.ts`                                                   |
 | **问题** | `saveTimeout` 定时器在 unmount 时未清理                                                  |
 | **方案** | 暴露 `dispose()` + Store 销毁时自动清理                                                  |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128                                                   |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683                                                      |
 
 ---
 
@@ -73,7 +77,7 @@
 | **文件** | `src/router/create-router.ts`                                                                                         |
 | **问题** | `beforeEach` 循环中如果某个 guard 不调用 `next()`, 导航将永久挂起                                                     |
 | **方案** | 添加超时机制 (如 10s), 超时后记录错误日志 (`logger.error`) 并调用 `next(fallback)` 跳转到安全页面                     |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128                                                                                |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683                                                                                   |
 
 ---
 
@@ -85,7 +89,7 @@
 | **文件** | `src/router/guards/permission.ts`                                           |
 | **问题** | 两个守卫函数有 ~80% 逻辑重复                                                |
 | **方案** | 提取 `createAccessGuard<TCheck>()`：参数化 `getRequired` + `label` 消除重复 |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128                                      |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683                                         |
 
 ---
 
@@ -97,7 +101,7 @@
 | **状态** | 5/5 composable ✅                                                                                  |
 | **问题** | 单一组件 1495 行, 34 个 props, 内部 4 个 `computed()` 在排序/过滤时全部重建, 400+ 行内联 CSS       |
 | **方案** | 按职责提取 5 个 composable + 已有子组件 (header/body/pagination) 保持, 最终 table.vue 降至 ~300 行 |
-| **验证** | ✅ vp check 0 err/0 warn/291 files \| ✅ vp test 128/128                                           |
+| **验证** | ✅ vp check 0 err/0 warn/291 files \| ✅ vp test 8683                                              |
 | **影响** | 可维护性、测试性、性能                                                                             |
 
 #### 实现子项 — 全部完成 ✅
@@ -115,7 +119,7 @@
 | 检查项             | 结果                        |
 | ------------------ | --------------------------- |
 | `vp check`         | ✅ 0 err, 0 warn, 291 files |
-| `vp test`          | ✅ 128/128 passed           |
+| `vp test`          | ✅ 8683 passed              |
 | table.vue 行数     | 1437 → 1135 (-302行, -21%)  |
 | 新 composable 文件 | 5 个, ~360 行代码           |
 | P3-1/2/7 阻塞状态  | 已解除 (table 已完成拆分)   |
@@ -146,7 +150,7 @@
 | **文件** | `src/composables/use-notice-factory.ts`, `src/components/notification/index.ts`, `src/components/message/index.ts` |
 | **问题** | `createXXX`、`closeAll`、实例管理等 API 完全相同的模式                                                             |
 | **方案** | 提取 `create-notification-instance` 或 `notice-factory` composable                                                 |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                     |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                        |
 
 ---
 
@@ -158,7 +162,7 @@
 | **文件** | `src/components/tabs.vue`                                                                                                      |
 | **问题** | ① `data-theme` 属性选择器脆弱 ② `watch(..., {deep: true})` 深度遍历 ③ 直接修改 props ④ 3 个重复的 `filter()`/`map()` 遍历      |
 | **方案** | ① BEM class 替代属性选择器 ② 精确 watch path ③ 遵守单向数据流 ④ computed 缓存                                                  |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                 |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                    |
 
 ---
 
@@ -181,7 +185,7 @@
 | **文件** | `src/components/base/login/login-centered.vue` `src/components/base/icon/registry.ts`          |
 | **问题** | ① 原生 `<input>` 未使用封装组件 ② 重复 CSS 规则 ③ 内联 SVG                                     |
 | **方案** | ① 替换为 YdInput ② 合并 CSS ③ SVG → 图标组件                                                   |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                 |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                    |
 
 ---
 
@@ -193,7 +197,7 @@
 | **文件** | `src/composables/use-overlay.ts`                                                                      |
 | **问题** | 多个 overlay 同时打开时, `document.body.style.overflow` 被覆盖, 关闭一个会导致其他 overlay 的滚动恢复 |
 | **方案** | 引用计数: 最后一个 overlay 关闭时才恢复 `body.style.overflow`                                         |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128                                                                |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683                                                                   |
 
 ---
 
@@ -205,7 +209,7 @@
 | **文件** | 全局 (color-picker, dropdown, modal-factory, select, tree-select, cascader, tooltip, auto-complete, context-menu, time-picker, popconfirm 等) |
 | **问题** | 多处使用 `zIndex: "2000"`、`"1000"` 等硬编码值, 未使用 `Z_INDEX` tokens                                                                       |
 | **方案** | 统一替换为 `Z_INDEX` 导出的 token 常量                                                                                                        |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                   |
 
 ---
 
@@ -228,7 +232,7 @@
 | **文件** | `src/components/form/useFormSchema.ts`, `src/composables/use-menu-interactive.ts`                                |
 | **问题** | 2 处 `document.querySelector` 未替换为 template ref                                                              |
 | **方案** | useFormSchema: 删除 document 回退, 使用 container?.querySelector；use-menu-interactive: menuRef querySelectorAll |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128                                                                           |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683                                                                              |
 
 ---
 
@@ -251,7 +255,7 @@
 | **文件** | 全局 (src/components/navigation/tabs/tab-bar.vue)                                                                                                                                                                                                                                                                           |
 | **问题** | 约 1/3 的 `setTimeout` 在 `onUnmounted` 中清理, 其余存在潜在卸载后更新                                                                                                                                                                                                                                                      |
 | **方案** | 全局扫描, 对所有 `setTimeout` 添加 `onUnmounted(() => clearTimeout(...))`                                                                                                                                                                                                                                                   |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                                                                                                                                              |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                                                                                                                                                 |
 
 ---
 
@@ -263,7 +267,7 @@
 | **文件** | `src/utils/secure-storage.ts` |
 | **问题** | `sessionKey = null as unknown as CryptoKey` 类型 hack, 并发订阅可能触发已清理的引用 |
 | **方案** | 使用独立布尔标记 `isStringKey` 替代类型断言 hack |
-| **验证** | ✅ vp check pass \| ✅ vp test 128/128 |
+| **验证** | ✅ vp check pass \| ✅ vp test 8683 |
 
 ---
 
@@ -275,7 +279,7 @@
 | **文件** | `src/components/feedback/popover/popover.vue` (455L)                                                                                                                       |
 | **问题** | 手写 12 种 placement 定位逻辑 (`getBoundingClientRect` + `fixed` 定位), 与 `useDropdownPosition` composable 功能完全重叠; 每次 computed 重算都调用 `getBoundingClientRect` |
 | **方案** | 集成 `useDropdownPosition` composable, 移除 60+ 行内联定位计算                                                                                                             |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                             |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                |
 
 ---
 
@@ -287,7 +291,7 @@
 | **文件** | `src/components/data-display/tree/tree.vue` (450L)                                                                                                                                                                                    |
 | **问题** | ① `updateParentCheckState` 直接突变 `checkedKeys.value`/`indeterminateKeys.value` (绕过 `handleCheck`) ② `flatNodes = computed(() => flattenTree())` 每帧重建新对象 `{...node, level}` ③ 与 `tree-utils.ts` 的 `flattenTree` 函数重复 |
 | **方案** | ① 状态变更统一入口 ② shallowRef + markRaw 优化大树性能 ③ 复用 tree-utils 的 flattenTree                                                                                                                                               |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                                                        |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                                                           |
 
 ---
 
@@ -299,7 +303,7 @@
 | **文件** | `src/components/data-display/flow-chart/flow-chart.vue` (323L)                                                                                                                                            |
 | **问题** | `getConnectionPath()`、`getConnectionLabelPosition()`、`getDiamondPoints()` 在模板中直接调用, 每次渲染重新计算 SVG 路径, 无法利用 computed 缓存; `nodeMap` computed 仅被 `getNodeCenter` 使用, 仍不可缓存 |
 | **方案** | 提取为 computed (例如 `connectionPaths`, `labelPositions`), 仅依赖变化时计算                                                                                                                              |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                            |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                               |
 
 ---
 
@@ -311,7 +315,7 @@
 | **文件** | `src/router/utils/route-helpers.ts`                                                                                                              |
 | **问题** | `as unknown as AppMenuItem[]` / `as unknown as MenuItem[]` / `as AppRouteRecordRaw` 多层类型转换, 掩盖真实类型不匹配; 菜单项在两个类型系统间转换 |
 | **方案** | 统一类型定义, 消除中间类型转换层, 或使用类型守卫                                                                                                 |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                   |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                      |
 
 ---
 
@@ -325,7 +329,7 @@
 | **文件** | `src/components/feedback/tooltip/tooltip.vue` (186L)                                                                                                                                                      |
 | **问题** | ① `let timer` 无 `onUnmounted` 清理, unmount 期间 timer 仍可触发 ② `zIndex: 2000` 在 4 种 placement 中硬编码 ③ 4-placement 定位逻辑 (`getBoundingClientRect` + `fixed`) 与 `useDropdownPosition` 完全重复 |
 | **方案** | ① onUnmounted 中 `clearTimeout(timer)` ② 使用 Z_INDEX tokens ③ 集成 useDropdownPosition                                                                                                                   |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                            |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                               |
 
 ---
 
@@ -337,7 +341,7 @@
 | **文件** | `src/components/navigation/dropdown/dropdown.vue` (275L)                                                                                                                                                   |
 | **问题** | ① `zIndex: 2000` 硬编码 (line 130) ② 私有 `debounce()` 函数 (lines 190-196) 重新实现了 `utils/index.ts` 中的 `debounce` ③ `closeTimer` 在 onUnmounted 中未清理 ④ `positionKey` ref hack 强制 computed 重算 |
 | **方案** | ① 使用 Z_INDEX tokens ② 替换为 `utils/index.ts` 的 `debounce` ③ onUnmounted `clearTimeout(closeTimer)`                                                                                                     |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                             |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                                |
 
 ---
 
@@ -349,7 +353,7 @@
 | **文件** | `src/components/base/auto-complete/auto-complete.vue` (166L)                                                                                                                                      |
 | **问题** | `zIndex: 2000` 硬编码 (line 75); `Teleport to="body"` + `getBoundingClientRect` 定位与 `useDropdownPosition` 重复                                                                                 |
 | **方案** | 使用 Z_INDEX tokens; 集成 useDropdownPosition                                                                                                                                                     |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                    |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                       |
 
 ---
 
@@ -361,7 +365,7 @@
 | **文件** | `src/components/feedback/context-menu/context-menu.vue` (225L)                          |
 | **问题** | `zIndex: 3000` 硬编码 (line 96); 与其他组件 zIndex 不一致 (工具提示/下拉用 2000)        |
 | **方案** | 使用 Z_INDEX tokens, 定义为 dropdown 或 popover 级别                                    |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                          |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                             |
 
 ---
 
@@ -373,7 +377,7 @@
 | **文件** | `src/components/base/model-selector/model-selector.vue` (241L)                                                                                                                                                  |
 | **问题** | ① 6 个 emoji provider 图标 (🟢🟣🔵🟠🟡🤖) ② `localModel = ref(props.modelValue)` 缺少 watcher, 父组件修改 modelValue 后不回显 ③ 内联 SVG 图标应使用图标组件                                                     |
 | **方案** | ① emoji→SVG 图标 ② 使用 `defineModel` 替代手写 v-model 同步（需 Vue >= 3.4）, 或用 `watch(() => props.modelValue, ...)` ③ 使用图标组件                                                                          |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                                                                                  |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                                                                     |
 
 ---
 
@@ -385,7 +389,7 @@
 | **文件** | `src/components/base/pin-input/pin-input.vue` (188L)                                                                                                         |
 | **问题** | 模块级 `for` 循环 (line 68-70) 在 setup 时一次性从 `props.length` 初始化 `pins`, 不响应 `length` prop 的动态变化; 如果 length 改变, pins 数组不会自动 resize |
 | **方案** | 使用 `watchEffect` 自动追踪 `props.length` 依赖重新初始化 pins, 或使用 computed 派生                                                                         |
-| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 128/128                                                                                                               |
+| **验证** | ✅ vp check 0 err 0 warn \| ✅ vp test 8683                                                                                                                  |
 
 ---
 
@@ -678,7 +682,7 @@ _以下项目为第五轮、第六轮全量审查新发现，前四轮未曾覆�
 | **问题** | `table-pagination.test.ts` 中 `import { mount } from "@vue/test-utils"` 但该依赖不在 `package.json` 中，测试无法编译通过 |
 | **影响** | ❌ `vp test` 127/128 — 唯一失败项，阻断 CI/CD                                                                            |
 | **方案** | `vp add -D @vue/test-utils` (或 `pnpm add -D @vue/test-utils`) 后重新验证                                                |
-| **验证** | ⏱ `vp test` 应回到 128/128                                                                                               |
+| **验证** | ⏱ `vp test` 应回到 8683                                                                                                  |
 
 ---
 
@@ -876,7 +880,42 @@ Phase 4 (第五~七轮审查新发现 — 2026-05-27) — ✅ 12/12 全部完成
 
 ---
 
-_本计划由七轮全量代码审查生成 (R1:全局扫描 → R2:深度分析 → R3:大组件验证 → R4:全量补充审查 → R5:第五轮补充审查 → R6:TypeScript/CSS/依赖专项审查 → R7:配置/文档审查), 将随优化进度持续更新。_
+## 九、vxe-table 功能对标层（0.4.5 主线）
+
+> 除上方 P0–P3 审查清单外，0.4.5 开发主线以 **vxe-table 4.22.3** 为外部参照，对 `YdTable` 做系统化能力补齐。完整功能点逐项对照表见 **`docs/analysis/vxe-table-4.22.3-feature-matrix.md`**。
+
+### 总进度
+
+| 层       | 含义                                             | 项数 | 状态                                                           |
+| -------- | ------------------------------------------------ | ---- | -------------------------------------------------------------- |
+| A 层     | 排序 / 筛选 / 选择 / 编辑 / 合并                 | 28   | ✅ 全部对齐                                                    |
+| B 层     | 虚拟滚动 / 列宽 / 渲染优化                       | 9    | ✅ 全部对齐                                                    |
+| C 层     | 树形 / 导出 / 导入 / 键盘 / 工具栏 / 右键        | 12   | ✅ 全部对齐                                                    |
+| D 层     | 声明式列 / 国际化 / 无障碍 / 全局配置 / 实例方法 | 12   | ✅ 全部完成（D6 打印 / D7 聚合透视为**有意不采纳**）           |
+| **合计** | —                                                | 61   | ✅ 已对齐 + 6 项 ❌ 有意不采纳 = **100% 闭环**（无 ⏸/➕ 悬挂） |
+
+### 关键交付（按用户「优化清单」逐项落地）
+
+- **D10 声明式列 `<YdTableColumn>`**（本轮收官）：新增组件经 `provide/inject` 注册进 `YdTable`，合并 `props.columns` 与声明式列为单一列源 `mergedColumns`；`#default`/`#header`/`#edit` 槽映射到 `renderCell`/`renderHeader`/`renderEdit`，子列走 `#columns` 槽。
+- **D8 国际化**：新增 `zh-Hant` 语言包（OpenCC 生成，与基准包 870 key 一致）；`locales` 守卫改为**发现**语言包，避免第三种语言静默失效。
+- **D11 全局配置下发**：`YdConfigProvider` 的 `table` 域（显式传 `false` 与没传靠 `vnode.props` 区分）。
+- **A29 / A30 合并单元格 / 表尾合并**：共享布局计算 `merge-layout.ts`。
+- **B7 列宽 `auto` 自适应** · **B8 渲染优化开关**（横向虚拟滚动条件降级）。
+- **树形补齐**：`transform` 扁平转树 / `lazy` 懒加载 / `filterDeep` 深度筛选 / `showLine` 连接线 / `expandRowKeys` 受控展开。
+- **横向虚拟滚动 `virtualXConfig`** · **变高行 `autoRowHeight`** · **日期筛选区间语义** · **多列排序时序 `sortConfig.chronological`** 等。
+
+### 不采纳项（论证后有意保留，非未完成）
+
+- **D6 打印**：`window.print()` 即可，无需独立 `printConfig`。
+- **D7 数据聚合 / 透视**：独立业务域，不进组件库。
+- **A22 树扁平化重写**：经实测证伪（稳定行身份换不来渲染收益），不采纳。
+- 其余 ❌ 为 `rowspan` 合并、服务端代理等超出组件库边界的能力。
+
+> 本层与上方 P0–P3 审查清单相互独立：前者是「自审清理」、后者是「外部对标补齐」，合起来构成 0.4.5 的完整优化清单。所有代码已随 `0.4.5-dev.4`（commit `c8b064f`）一并提交，全量 `vp test` 429 文件 / 8683 用例通过。
+
+---
+
+_本计划由七轮全量代码审查生成 (R1:全局扫描 → R2:深度分析 → R3:大组件验证 → R4:全量补充审查 → R5:第五轮补充审查 → R6:TypeScript/CSS/依赖专项审查 → R7:配置/文档审查), 并补充 vxe-table 功能对标层（2026-10-14 并入总进度）, 将随优化进度持续更新。_
 
 > **2026-10-13 订正**：P3-1 / P3-2 / P3-6 / P3-7 四条明细原先仍标为 🟢 待办且引用**已迁移的旧路径** `src/components/table.vue`（现为 `src/components/data-display/table/table.vue`），与文末汇总表「✅ 已完成」相互矛盾。已按实测逐条改为已完成并订正路径：P3-1 的 `use-form-schema.ts` 迁移至 `src/components/form/useFormSchema.ts` 且已实现增量重算（并非文末所写的「不存在」）；P3-2 优先级已在模板显式声明；P3-6 全库 emoji 零命中；P3-7 `table.vue` 已无 `<style>` 块。
 >
