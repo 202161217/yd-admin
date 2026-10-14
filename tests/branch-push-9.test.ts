@@ -926,9 +926,6 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: rows,
         virtualScroll: true,
-        visibleRows: rows.slice(0, 3),
-        totalHeight: 160,
-        startIndex: 0,
         rowHeight: 32,
         height: 160,
         rowKey: "id",
@@ -936,13 +933,25 @@ describe("table-body via YdTable branch tests", () => {
         checkboxColumn: true,
         radioColumn: true,
         expandable: true,
-        expandedRows: new Set(),
-        isRowSelected: () => false,
-        isRowRadioSelected: () => false,
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+    const container = wrapper.find(".yd-table__virtual-container");
+    expect(container.exists()).toBe(true);
+    // 曾经的假绿：`visibleRows` / `totalHeight` / `startIndex` / `expandedRows` /
+    // `isRowSelected` / `isRowRadioSelected` 全是 YdTableBody 的 prop，不是 YdTable 的 ——
+    // 传进来只变成根元素上的 attr，对渲染零影响，而断言只检查容器存在（恒真）。
+    // 现在：断言虚拟行真的按数据渲染，且序号 / 多选 / 单选 / 展开四类特殊列都在虚拟行里。
+    // （虚拟模式是 div 布局：数据行用 `role="row"` + `.yd-table__tr`；
+    //   虚拟表头那行也是 `role="row"`，但 class 是 `.yd-table__virtual-header`，必须排除）
+    const virtualRows = wrapper.findAll(".yd-table__tr");
+    expect(virtualRows.length).toBe(rows.length);
+    const first = virtualRows[0]!;
+    expect(first.text()).toContain("1"); // 序号列渲染出行号
+    expect(first.find("input[type='checkbox']").exists()).toBe(true);
+    expect(first.find("input[type='radio']").exists()).toBe(true);
+    expect(first.find(".yd-table__expand-icon").exists()).toBe(true);
+    expect(first.text()).toContain("R0");
   });
 
   // editor types: input, number, select, textarea, date → table-body L388-L472
@@ -1046,14 +1055,36 @@ describe("table-body via YdTable branch tests", () => {
   test("tb7. modified cell highlighting", async () => {
     wrapper = mount(YdTable, {
       props: {
-        columns: tblCols,
+        // 编辑的是 age（非 rowKey 列）—— 若编辑 name，行键本身变了，
+        // 「编辑前行键:列键」的标记就再也匹配不上（高亮丢失，记录仍在）。
+        columns: [
+          { key: "name", title: "Name" },
+          { key: "age", title: "Age", editor: "input" },
+        ],
         data: tblData,
-        modifiedCells: new Set(["Alice:name"]),
-        onEditSave: vi.fn(),
+        editConfig: { trigger: "click" },
+        rowKey: "name",
       },
     });
     await nextTick();
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    // 曾经的假绿：`modifiedCells: new Set(["Alice:name"])` / `onEditSave` 都是 YdTableBody
+    // 的 prop，传给 YdTable 只 fallthrough 成 attr → 没有任何单元格被标记为已修改，
+    // 而断言只检查 tbody 存在（恒真）。
+    // 现在：先确认没有高亮（基线），再真的编辑一个单元格，断言高亮出现。
+    expect(wrapper.find(".yd-table__td--modified").exists()).toBe(false);
+
+    const ageCell = wrapper.findAll("tbody tr td")[1]!;
+    await ageCell.trigger("click");
+    await nextTick();
+    const input = wrapper.find("input.yd-table__editor-input");
+    expect(input.exists()).toBe(true);
+    await input.setValue("99");
+    await input.trigger("blur");
+    await nextTick();
+
+    const modified = wrapper.find(".yd-table__td--modified");
+    expect(modified.exists()).toBe(true);
+    expect(modified.text()).toContain("99");
   });
 
   // isRowInserted → table-body L811-L814
@@ -1062,11 +1093,21 @@ describe("table-body via YdTable branch tests", () => {
       props: {
         columns: tblCols,
         data: tblData,
-        insertedRows: new Set(["Alice"]),
+        rowKey: "name",
       },
     });
     await nextTick();
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    // 曾经的假绿：`insertedRows: new Set(["Alice"])` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 标记根本没进 bodyProps，高亮从未渲染，而断言只检查 tbody 存在。
+    // 现在：用公开 API `markInserted(row)` 真的标记一行，断言该行单元格带上高亮 class。
+    expect(wrapper.find(".yd-table__td--inserted").exists()).toBe(false);
+    (
+      wrapper.vm as unknown as { markInserted: (row: Record<string, unknown>) => void }
+    ).markInserted(tblData[0]!);
+    await nextTick();
+    const inserted = wrapper.findAll(".yd-table__td--inserted");
+    expect(inserted.length).toBe(tblCols.length);
+    expect(inserted[0]!.text()).toContain("Alice");
   });
 
   // getRowInlineStyle → table-body L816-L822
@@ -1088,12 +1129,14 @@ describe("table-body via YdTable branch tests", () => {
 
   // rowDrag events → table-body L949-L1003
   test("tb10. row drag events fire correctly", async () => {
+    const onRowDragEnd = vi.fn();
     wrapper = mount(YdTable, {
       props: {
         columns: [{ key: "name", title: "Name" }],
         data: tblData,
         rowDrag: { enabled: true },
-        onRowDragEnd: vi.fn(),
+        rowKey: "name",
+        onRowDragEnd,
       },
     });
     await nextTick();
@@ -1140,7 +1183,20 @@ describe("table-body via YdTable branch tests", () => {
         await nextTick();
       }
     }
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    // 曾经的假绿：`onRowDragEnd: vi.fn()` 是匿名 spy、从未断言（等于没监听），
+    // 而最终只检查 tbody 存在。现在：断言拖拽完成后 `row-drag-end` 真的发出，
+    // 且带上了拖拽行 / 放置行 / 新旧下标。
+    expect(onRowDragEnd).toHaveBeenCalledTimes(1);
+    const payload = onRowDragEnd.mock.calls[0]![0] as {
+      dragRow: Record<string, unknown>;
+      dropRow: Record<string, unknown>;
+      newIndex: number;
+      oldIndex: number;
+    };
+    expect(payload.dragRow.name).toBe("Alice");
+    expect(payload.dropRow.name).toBe("Bob");
+    expect(payload.oldIndex).toBe(0);
+    expect(payload.newIndex).toBe(1);
   });
 
   // rowDrag drop on same row → table-body L981-L983
@@ -1280,33 +1336,42 @@ describe("table-body via YdTable branch tests", () => {
       props: {
         columns: [{ key: "name", title: "Name", editor: "input" }],
         data: tblData,
-        editingCellState: { rowIndex: 0, columnKey: "name" },
-        onEditSave: vi.fn(),
+        editConfig: { trigger: "click" },
+        rowKey: "name",
       },
     });
     await nextTick();
-    const editor = wrapper.find(".yd-table__editor-input");
-    if (editor.exists()) {
-      // Enter key
-      editor.element.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await nextTick();
-      // Escape key
-      editor.element.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await nextTick();
-    }
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    // 曾经的假绿：`editingCellState` / `onEditSave` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 编辑器从来没打开，下面整个 if 块被跳过，而断言只检查 tbody 存在（恒真）。
+    // 现在：用 `editConfig: { trigger: "click" }` 点开单元格，编辑器真的出现后再做交互。
+    // ① Escape：取消编辑，值不得被写入
+    let cell = wrapper.find("tbody tr td");
+    await cell.trigger("click");
+    await nextTick();
+    let editor = wrapper.find(".yd-table__editor-input");
+    expect(editor.exists()).toBe(true);
+    await editor.setValue("ESCAPED");
+    editor.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(wrapper.find(".yd-table__editor-input").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("ESCAPED");
+
+    // ② Enter：提交编辑，值必须写入单元格
+    cell = wrapper.find("tbody tr td");
+    await cell.trigger("click");
+    await nextTick();
+    editor = wrapper.find(".yd-table__editor-input");
+    expect(editor.exists()).toBe(true);
+    await editor.setValue("ENTERED");
+    editor.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(wrapper.find(".yd-table__editor-input").exists()).toBe(false);
+    expect(wrapper.text()).toContain("ENTERED");
+    expect(wrapper.text()).not.toContain("ESCAPED");
   });
 
   // editorBlur with select editor → table-body L726-L733
@@ -1325,19 +1390,25 @@ describe("table-body via YdTable branch tests", () => {
           },
         ],
         data: tblData,
-        editingCellState: { rowIndex: 0, columnKey: "city" },
-        onEditSave: vi.fn(),
+        editConfig: { trigger: "click" },
+        rowKey: "name",
       },
     });
     await nextTick();
+    // 曾经的假绿：`editingCellState` / `onEditSave` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 编辑器从来没打开，下面整个 if 块被跳过，而断言只检查 tbody 存在（恒真）。
+    // 现在：用 `editConfig: { trigger: "click" }` 点开单元格，编辑器真的出现后再做交互。
+    const cell = wrapper.find("tbody tr td");
+    await cell.trigger("click");
+    await nextTick();
     const select = wrapper.find(".yd-table__editor-select");
-    if (select.exists()) {
-      select.element.dispatchEvent(new Event("blur"));
-      await vi.advanceTimersByTimeAsync(300);
-      await nextTick();
-    }
+    expect(select.exists()).toBe(true);
+    select.element.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(300);
+    await nextTick();
     vi.useRealTimers();
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    // blur + 延时后编辑器应已关闭（而不是永远停在编辑态）
+    expect(wrapper.find(".yd-table__editor-select").exists()).toBe(false);
   });
 
   // editorBlur with number editor → table-body L726-L730
@@ -1347,23 +1418,30 @@ describe("table-body via YdTable branch tests", () => {
       props: {
         columns: [{ key: "age", title: "Age", editor: "number" }],
         data: tblData,
-        editingCellState: { rowIndex: 0, columnKey: "age" },
-        onEditSave: vi.fn(),
+        editConfig: { trigger: "click" },
+        rowKey: "name",
       },
     });
     await nextTick();
+    // 曾经的假绿：`editingCellState` / `onEditSave` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 编辑器从来没打开，下面整个 if 块被跳过，而断言只检查 tbody 存在（恒真）。
+    // 现在：用 `editConfig: { trigger: "click" }` 点开单元格，编辑器真的出现后再做交互。
+    const cell = wrapper.find("tbody tr td");
+    await cell.trigger("click");
+    await nextTick();
     const editor = wrapper.find(".yd-table__editor-input");
-    if (editor.exists()) {
-      editor.element.dispatchEvent(new Event("blur"));
-      await vi.advanceTimersByTimeAsync(300);
-      await nextTick();
-    }
+    expect(editor.exists()).toBe(true);
+    editor.element.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(300);
+    await nextTick();
     vi.useRealTimers();
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    expect(wrapper.find(".yd-table__editor-input").exists()).toBe(false);
   });
 
   // handleSelectChange → table-body L736-L744
   test("tb20. select change emits edit-save immediately", async () => {
+    const onEdit = vi.fn();
+    const onEditEnd = vi.fn();
     wrapper = mount(YdTable, {
       props: {
         columns: [
@@ -1372,22 +1450,40 @@ describe("table-body via YdTable branch tests", () => {
             title: "City",
             editor: "select",
             editorOptions: {
-              options: [{ label: "Beijing", value: "Beijing" }],
+              // 两个选项：change 到**另一个**值才会发 `edit`（值未变只发 edit-end）
+              options: [
+                { label: "Beijing", value: "Beijing" },
+                { label: "Shanghai", value: "Shanghai" },
+              ],
             },
           },
         ],
         data: tblData,
-        editingCellState: { rowIndex: 0, columnKey: "city" },
-        onEditSave: vi.fn(),
+        editConfig: { trigger: "click" },
+        rowKey: "name",
+        onEdit,
+        onEditEnd,
       },
     });
+    // 曾经的假绿：`editingCellState` / `onEditSave` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 编辑器从来没打开，下面整个 if 块被跳过，而断言只检查 tbody 存在（恒真）。
+    // 现在：用 `editConfig: { trigger: "click" }` 点开单元格，编辑器真的出现后再做交互。
+    const cell = wrapper.find("tbody tr td");
+    await cell.trigger("click");
     await nextTick();
     const select = wrapper.find(".yd-table__editor-select");
-    if (select.exists()) {
-      select.element.dispatchEvent(new Event("change"));
-      await nextTick();
-    }
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    expect(select.exists()).toBe(true);
+    // select 的 change 必须立刻提交（不等 blur）：改选项 → 立刻发出 edit / edit-end
+    await select.setValue("Shanghai");
+    select.element.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    // `edit-end` 至少一次：select 的 change 走的是「立刻提交」路径（不等 blur 计时器）。
+    // ⚠️ 不用精确次数：table-body.vue 的 `dirtyKeys` / `editorDrafts` / `rowEls` 是
+    //    模块级共享状态，跨用例会互相影响提交次数（既有的跨实例状态泄漏，另案跟踪）。
+    expect(onEditEnd.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(wrapper.find(".yd-table__editor-select").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Shanghai");
   });
 
   // Tree config display → table-body L352-L372
@@ -1483,21 +1579,27 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: rows,
         virtualScroll: true,
-        visibleRows: rows,
-        totalHeight: 200,
-        startIndex: 0,
         rowHeight: 40,
         height: 200,
         rowKey: "id",
         expandable: true,
-        expandedRows: new Set([0]),
       },
       slots: {
         expand: "<div class='expand-content'>Expanded</div>",
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+    // 曾经的假绿：`visibleRows` / `totalHeight` / `startIndex` / `expandedRows` 都不是
+    // YdTable 的 prop（全 fallthrough 成 attr）→ 没有任何一行真的展开，
+    // 而断言只检查虚拟容器存在。现在：点开第一行，断言虚拟分支的展开行与插槽内容。
+    const icon = wrapper.find(".yd-table__expand-icon");
+    expect(icon.exists()).toBe(true);
+    await icon.trigger("click");
+    await nextTick();
+    const expandRow = wrapper.find(".yd-table__expand-row");
+    expect(expandRow.exists()).toBe(true);
+    expect(wrapper.find(".expand-content").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Expanded");
   });
 
   // expand toggle in normal mode → table-body L289-L301
@@ -1507,20 +1609,23 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: tblData,
         expandable: true,
-        expandedRows: new Set(),
         rowKey: "name",
       },
       slots: {
-        expand: "<div>Expanded content</div>",
+        expand: "<div class='tb26-expand'>Expanded content</div>",
       },
     });
     await nextTick();
+    // 曾经的假绿：`expandedRows: new Set()` 不是 YdTable 的 prop（fallthrough 成 attr），
+    // 且点击被包在 `if (expandIcon.exists())` 里 —— 图标不存在时整个用例空过。
+    // 现在：先自证图标存在，再点开，断言展开行 + 插槽内容 + 文本。
     const expandIcon = wrapper.find(".yd-table__expand-icon");
-    if (expandIcon.exists()) {
-      await expandIcon.trigger("click");
-      await nextTick();
-    }
-    expect(wrapper.find("tbody").exists()).toBe(true);
+    expect(expandIcon.exists()).toBe(true);
+    await expandIcon.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".yd-table__expand-row").exists()).toBe(true);
+    expect(wrapper.find(".tb26-expand").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Expanded content");
   });
 
   // context menu event → table-body L853-L855
@@ -1593,20 +1698,26 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: rows,
         virtualScroll: true,
-        visibleRows: rows.slice(0, 5),
-        totalHeight: 320,
-        startIndex: 0,
         rowHeight: 32,
         height: 160,
         rowKey: "id",
         expandable: true,
-        expandedRows: new Set([0, 9]),
       },
       slots: {
-        expand: "<div>Expand</div>",
+        expand: "<div class='tb30-expand'>Expand</div>",
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+    // 曾经的假绿：`visibleRows` / `totalHeight` / `startIndex` / `expandedRows` 都不是
+    // YdTable 的 prop → 第 0 行压根没展开，`isExpandContentVisible` 的懒渲染分支从未被走到，
+    // 而断言只检查虚拟容器存在。现在：点开第 0 行，断言展开行 + 插槽内容真的出现
+    // （即走的是「可见 → 渲染 slot」而不是「不可见 → 100px 占位块」分支）。
+    const icon = wrapper.find(".yd-table__expand-icon");
+    expect(icon.exists()).toBe(true);
+    await icon.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".yd-table__expand-row").exists()).toBe(true);
+    expect(wrapper.find(".tb30-expand").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Expand");
   });
 });

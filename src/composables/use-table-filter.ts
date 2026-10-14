@@ -8,7 +8,7 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { FilterState } from "../components/data-display/table/types";
+import type { ColumnFilterType, FilterState } from "../components/data-display/table/types";
 import type { TableRow } from "../types";
 import { hasDateRangeConstraint } from "./table-date-value.js";
 
@@ -17,7 +17,8 @@ export type { FilterState } from "../components/data-display/table/types";
 export interface UseTableFilterColumn {
   key: string;
   filterable?: boolean;
-  filterType?: "text" | "number" | "select" | "date";
+  /** 与 `Column.filterType` 同源（`ColumnFilterType`） */
+  filterType?: ColumnFilterType;
   filterOptions?: Array<{ label: string; value: string | number }>;
   /** 「重置」该列筛选时的目标状态（未声明则重置为清空） */
   filterDefault?: Partial<Omit<FilterState, "key">>;

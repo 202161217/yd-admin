@@ -669,7 +669,6 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: tblData,
         expandable: true,
-        expandedRows: new Set([0]),
         rowKey: "name",
       },
       slots: {
@@ -677,8 +676,17 @@ describe("table-body via YdTable branch tests", () => {
       },
     });
     await nextTick();
+    // 曾经的假绿：传了 `expandedRows: new Set([0])`（YdTable 没这个 prop，
+    // 直接 fallthrough 成根元素上的 attr），于是没有任何一行真的处于展开态，
+    // 而断言只检查「展开图标存在」——图标在 expandable 下本来就存在，恒真。
+    // 现在：点开第一行，断言展开行容器 + 插槽内容 + 文本都真的渲染出来。
     const expandIcon = wrapper.find(".yd-table__expand-icon");
     expect(expandIcon.exists()).toBe(true);
+    await expandIcon.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".yd-table__expand-row").exists()).toBe(true);
+    expect(wrapper.find(".exp-content").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Expanded Content");
   });
 
   test("10. rowDrag=true and trigger drag events", async () => {
@@ -715,17 +723,28 @@ describe("table-body via YdTable branch tests", () => {
     expect(wrapper.find("th").exists()).toBe(true);
   });
 
-  test("12. remoteSort=true", async () => {
+  test("12. remote sort emits sort instead of sorting locally", async () => {
+    // 曾经的假绿：`remoteSort` 不是 YdTable 的 prop（远程排序的开关是
+    // `sortConfig: { remote: true }` 或表级 `remote`）→ fallthrough 成 attr，
+    // 而断言只检查 th 存在（恒真）。
+    // 现在：真的开远程排序，点表头，断言发了 `sort` 事件且**不**在本地重排。
+    const onSort = vi.fn();
     wrapper = mount(YdTable, {
       props: {
         columns: [{ key: "name", title: "Name", sortable: true }],
         data: tblData,
-        remoteSort: true,
-        onSortChange: vi.fn(),
+        sortConfig: { remote: true },
+        onSort,
       },
     });
     await nextTick();
-    expect(wrapper.find("th").exists()).toBe(true);
+    const before = wrapper.find("tbody").text();
+    await wrapper.find(".yd-table__sort-btn").trigger("click");
+    await nextTick();
+    expect(onSort).toHaveBeenCalledTimes(1);
+    expect(onSort.mock.calls[0]![0]).toBe("name");
+    // 远程排序下本地排序被短路：数据顺序不能变
+    expect(wrapper.find("tbody").text()).toBe(before);
   });
 
   test("13. columns with formatter function", async () => {
@@ -780,15 +799,19 @@ describe("table-body via YdTable branch tests", () => {
         columns: [{ key: "name", title: "Name" }],
         data: rows,
         virtualScroll: true,
-        visibleRows: rows.slice(0, 10),
-        totalHeight: 500,
-        startIndex: 0,
         rowHeight: 32,
         height: 320,
       },
     });
     await nextTick();
     expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+    // 曾经的假绿：`visibleRows` / `totalHeight` / `startIndex` 是 YdTableBody 的 prop，
+    // 传给 YdTable 只 fallthrough 成根元素 attr，对渲染零影响。
+    // 现在：断言虚拟行真的渲染，且行数远小于 50（否则「虚拟化」根本没被验证）。
+    const virtualRows = wrapper.findAll(".yd-table__tr");
+    expect(virtualRows.length).toBeGreaterThan(0);
+    expect(virtualRows.length).toBeLessThan(rows.length);
+    expect(virtualRows[0]!.text()).toContain("R0");
   });
 
   test("17. fixed columns (left and right)", async () => {
@@ -837,13 +860,16 @@ describe("table-body via YdTable branch tests", () => {
         seqColumn: true,
         checkboxColumn: true,
         radioColumn: true,
-        isRowSelected: (_row: Record<string, unknown>) => false,
-        isRowRadioSelected: (_row: Record<string, unknown>) => false,
       },
     });
     await nextTick();
+    // 曾经的假绿：`isRowSelected` / `isRowRadioSelected` 是 YdTableBody 的 prop，
+    // 传给 YdTable 只 fallthrough 成 attr（模板里本来就有 `? ... : false` 兜底）。
+    // 现在：除了控件存在，再断言序号列渲染出真实行号（内容断言，而非纯存在性）。
     expect(wrapper.find("input[type='checkbox']").exists()).toBe(true);
     expect(wrapper.find("input[type='radio']").exists()).toBe(true);
+    const firstRow = wrapper.find("tbody tr");
+    expect(firstRow.text()).toContain("1");
   });
 
   test("20. columns with dict config (formatter + filterable)", async () => {

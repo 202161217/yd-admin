@@ -352,7 +352,6 @@ describe("table-body.vue branches via YdTable", () => {
         ],
         rowClassName: (_row: Record<string, unknown>, index: number) =>
           index === 0 ? "first-row" : "other-row",
-        onRowClick: vi.fn(),
       },
       global: { stubs: commonStubs },
     });

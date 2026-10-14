@@ -376,6 +376,7 @@ vp test
 - 🐛 **收口 5 个「文档承诺但从未发射」的死事件**（emits 审计延续）：`YdTable` 的 `cell-focus` / `cell-validate` / `import` / `proxy-data-load` 在各自自然完成点补发真实 `emit`（由对应 composable 的可选回调驱动，不破坏既有调用方）；`chat-page.update-conversation` 因组件是受控透传、无自然发射点且零消费方，从 API 与文档下线。
 - 🆕 **`YdPagination` 新增语义事件** `page-change(page, pageSize)` / `size-change(pageSize, page)`：与 `update:currentPage` / `update:pageSize`（v-model 通道）在同一次交互中同时触发，语义通道给业务查询、v-model 通道给受控绑定（同一件事请二选一监听，同时监听会重复请求）。
 - 🔧 **启用并修复 lint**：`vp lint` / `vp check` 此前完全不读 `oxlintrc.json`，整套规则从未生效；配置迁入 `vite.config.ts`，源码 `src/**` 余 134 条 warning（0 error），作为可见债务保留。
+- 📖 **`YdTable` 可展开行文档补全**：明确 `#expand` 插槽用法与作用域参数（`{ row, index }`），并写清一条容易踩的限制 —— **`expandable` 会默认关掉虚拟滚动**（虚拟模式把展开行绝对定位在 `(i+1)*rowHeight`，而 `totalHeight` 不计展开行高度 → 展开后与下一行重叠），需要同时用时必须显式 `:virtualScroll="true"` 并自行控制展开内容高度。
 - 🔒 **表格综合审计结案（P0×2 / P1×9 / P2×13）**：修掉远程分页总数快照失效、`#expand` 插槽静默丢弃两条 P0；CSV 导出公式注入中和 + 文件名消毒、CSV 解析重写为字符级状态机、校验错误按行稳定键跟随、分页除零与越界回收；`spanMethod` 覆盖判定从 O(n²m) 降到增量单遍（800 行挂载 ~11.5s → 2.56s）、auto 列宽批量测量（真机探针 19/19）、虚拟横切改二分、合并跨度极端输入归一。审查报告与分批执行记录见 `docs/reviews/`。
 
 ### v0.2.1

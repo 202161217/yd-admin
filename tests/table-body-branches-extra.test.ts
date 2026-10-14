@@ -28,16 +28,25 @@ describe("YdTable body – global formatter", () => {
   test("globalFormatter formats all cells", async () => {
     wrapper = mount(YdTable, {
       props: {
-        columns: [{ key: "name", title: "Name" }],
+        columns: [
+          { key: "name", title: "Name" },
+          { key: "age", title: "Age" },
+        ],
         data: baseData,
-        globalFormatter: ({ value, column }: { value: unknown; column: { key: string } }) => {
+        // ⚠️ YdTable 上的入口叫 `formatter`；`globalFormatter` 是 YdTableBody 的 prop 名，
+        //    传给 YdTable 只会 fallthrough 成根元素 attr，格式化函数从未生效。
+        formatter: (value: unknown, _row: Record<string, unknown>, column: { key: string }) => {
           if (column.key === "name" && typeof value === "string") return value.toUpperCase();
-          return value;
+          return value as string | number;
         },
       },
     });
     await nextTick();
-    expect(wrapper.html()).not.toBe("");
+    // 曾经的假绿：断言只检查 html 非空（恒真）—— formatter 没接线也照样过。
+    // 现在：断言 name 列真的被大写、age 列原样返回。
+    const cells = wrapper.findAll("tbody tr")[0]!.findAll("td");
+    expect(cells[0]!.text()).toBe("ALICE");
+    expect(cells[1]!.text()).toBe("25");
   });
 });
 
@@ -136,11 +145,21 @@ describe("YdTable body – insertedRows highlight", () => {
       props: {
         columns: [{ key: "name", title: "Name" }],
         data: baseData,
-        insertedRows: new Set([1]),
+        rowKey: "id",
       },
     });
     await nextTick();
-    expect(wrapper.html()).not.toBe("");
+    // 曾经的假绿：`insertedRows: new Set([1])` 是 YdTableBody 的 prop，不是 YdTable 的
+    // → 标记根本没进 bodyProps，高亮从未渲染，而断言只检查 html 非空（恒真）。
+    // 现在：用公开 API `markInserted(row)` 真的标记一行，断言该行单元格带上高亮 class。
+    expect(wrapper.find(".yd-table__td--inserted").exists()).toBe(false);
+    (
+      wrapper.vm as unknown as { markInserted: (row: Record<string, unknown>) => void }
+    ).markInserted(baseData[0]!);
+    await nextTick();
+    const inserted = wrapper.findAll(".yd-table__td--inserted");
+    expect(inserted.length).toBe(1);
+    expect(inserted[0]!.text()).toContain("Alice");
   });
 });
 

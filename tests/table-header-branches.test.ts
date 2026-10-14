@@ -323,12 +323,17 @@ describe("B2-9 aria-sort 挂列头元素", () => {
       props: {
         columns: [{ key: "age", title: "Age", sortable: true }],
         data: baseData,
-        sortedKeys: ["age"],
-        sortOrders: { age: "asc" },
       },
     });
     await nextTick();
+    // 曾经的假绿：`sortedKeys` / `sortOrders` 是 YdTableHeader 的 prop，不是 YdTable 的
+    // → 从没排序；而「按钮上没有 aria-sort」这个断言无论排没排序都成立（恒真）。
+    // 现在：先点一次真的排上序，再断言 aria-sort 落在 <th>（columnheader）而不是按钮上。
+    await wrapper.find(".yd-table__sort-btn").trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-table__sort-btn").attributes("aria-sort")).toBeUndefined();
+    const th = wrapper.findAll("th").find((t) => t.text().includes("Age"))!;
+    expect(th.attributes("aria-sort")).toBe("ascending");
   });
 
   test("可筛选列的筛选按钮带 aria-expanded（与多级表头分支同口径）", async () => {

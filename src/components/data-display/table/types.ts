@@ -119,6 +119,18 @@ export type HeaderStyleFunction = (column: Column) => Record<string, string> | u
  */
 export type FilterMethod = (value: unknown, row: Record<string, unknown>) => boolean;
 
+/**
+ * 列筛选类型（`Column.filterType` / `FilterState.type` / 筛选下拉分支的**唯一真源**）。
+ *
+ * ⚠️ 四处必须同源：`Column.filterType`、`FilterState.type`、`UseTableFilterColumn.filterType`、
+ * 筛选下拉组件的 prop。历史上的写法是每处各抄一份字面量联合 —— 改漏一处就出现
+ * 「某类型在主表可用、下拉里没有对应分支」的漂移。
+ *
+ * 未知取值（JS 调用方直接传字符串）一律按 `text` 兜底，与
+ * `use-table-filter` 的 `buildResetState`（`column.filterType ?? "text"`）口径一致。
+ */
+export type ColumnFilterType = "text" | "number" | "select" | "date";
+
 /** 表格列定义 */
 export interface Column {
   /** 特殊列类型：seq=序号列, checkbox=复选框列, radio=单选框列 */
@@ -163,7 +175,7 @@ export interface Column {
   /** 启用列筛选 */
   filterable?: boolean;
   /** 筛选类型 */
-  filterType?: "text" | "number" | "select" | "date";
+  filterType?: ColumnFilterType;
   /** 预设筛选选项（select 类型用） */
   filterOptions?: Array<{ label: string; value: string | number }>;
   /**
@@ -271,7 +283,7 @@ export type FooterData = Record<string, unknown>[];
 /** 筛选状态 */
 export interface FilterState {
   key: string;
-  type: "text" | "number" | "select" | "date";
+  type: ColumnFilterType;
   operator?: "contains" | "equals" | "startsWith" | "endsWith";
   value?: string;
   min?: number;

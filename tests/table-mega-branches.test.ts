@@ -31,16 +31,20 @@ describe("YdTable mega branch coverage", () => {
         columns: [{ key: "name", title: "Name" }],
         data: rows,
         virtualScroll: true,
-        visibleRows: rows.slice(0, 10),
-        totalHeight: 1000,
-        startIndex: 0,
         rowHeight: 32,
         height: 320,
       },
     });
     await nextTick();
     expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
-    expect(wrapper.findAll("[role='row']").length).toBeGreaterThanOrEqual(1);
+    // 曾经的假绿：`visibleRows` / `totalHeight` / `startIndex` 都是 YdTableBody 的 prop，
+    // 传给 YdTable 只 fallthrough 成根元素 attr（对渲染零影响），断言却只查容器存在。
+    // 现在：断言虚拟行真的渲染出来，且行内容来自 props.data 而不是那几个假 prop。
+    // 数据行（`.yd-table__tr`）而非虚拟表头行（`.yd-table__virtual-header`）
+    const virtualRows = wrapper.findAll(".yd-table__tr");
+    expect(virtualRows.length).toBeGreaterThan(0);
+    expect(virtualRows.length).toBeLessThan(rows.length); // 虚拟化：远小于 50
+    expect(virtualRows[0]!.text()).toContain("R0");
   });
 
   test("2. virtualScroll + expandable with expandedRows", async () => {
@@ -51,7 +55,6 @@ describe("YdTable mega branch coverage", () => {
         data: rows,
         virtualScroll: true,
         expandable: true,
-        expandedRows: new Set([0, 2]),
         rowKey: "id",
         rowHeight: 32,
         height: 300,
@@ -61,8 +64,18 @@ describe("YdTable mega branch coverage", () => {
       },
     });
     await nextTick();
+    // 曾经的假绿：`expandedRows: new Set([0, 2])` 不是 YdTable 的 prop（fallthrough 成 attr）
+    // → 没有一行真的展开，而断言只数「展开图标 ≥1 个」（expandable 下图标本来就有）。
+    // 现在：点开第一行，断言展开行容器 + 插槽内容 + 文本。
+    const icon = wrapper.find(".yd-table__expand-icon");
+    expect(icon.exists()).toBe(true);
+    await icon.trigger("click");
+    await nextTick();
     const expandIcons = wrapper.findAll(".yd-table__expand-icon");
     expect(expandIcons.length).toBeGreaterThanOrEqual(1);
+    expect(wrapper.find(".yd-table__expand-row").exists()).toBe(true);
+    expect(wrapper.find(".exp-body").exists()).toBe(true);
+    expect(wrapper.text()).toContain("EXPANDED");
   });
 
   test("3. cell editing with editor select type", async () => {

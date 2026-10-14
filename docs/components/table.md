@@ -693,6 +693,44 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
   ⚠️ 实测**必须**发生在「DOM 已接入文档并完成布局」之后，否则量到的是 0（行位置会静默退回按
   `rowHeight` 估算）。组件已按此实现，业务侧无需关心。
 
+## 可展开行
+
+`expandable` 给每行加一个展开图标，点开后在该行下方渲染 `#expand` 插槽的内容。
+
+```vue
+<YdTable :dataSource="data" :columns="columns" expandable row-key="id">
+  <template #expand="{ row, index }">
+    <div class="detail">
+      <h4>{{ row.name }} 的明细</h4>
+      <p>第 {{ index + 1 }} 行 · {{ row.note }}</p>
+    </div>
+  </template>
+</YdTable>
+```
+
+| 插槽      | 作用域参数       | 说明                                     |
+| --------- | ---------------- | ---------------------------------------- |
+| `#expand` | `{ row, index }` | 展开行内容（`index` 是行在数据里的下标） |
+
+### ⚠️ `expandable` 会**默认关掉虚拟滚动**
+
+这是有意的限制，不是缺陷。原因是虚拟滚动把展开行**绝对定位**在 `(i + 1) * rowHeight`，
+而 `totalHeight` 只按 `行数 × rowHeight` 计算，**没有计入展开行的高度** —— 展开后会与
+下一行**重叠**。因此「自动启用」的三个前提里有一条是「非 `expandable`」。
+
+```vue
+<!-- 自动模式：expandable 在时，即使数据超过阈值、也配了 height，也不会走虚拟滚动 -->
+<YdTable :dataSource="rows" :columns="columns" expandable :height="500" />
+
+<!-- 确实需要同时用：显式强制。此时展开行会与后续行重叠，需要自己控制展开内容高度 -->
+<YdTable :dataSource="rows" :columns="columns" expandable :height="500" :virtualScroll="true" />
+```
+
+- `virtualScroll` 传 `true` / `false` 是**显式强制**，不受上述前提约束；不传（`undefined`）
+  才走「自动」判定。
+- 展开内容是**懒渲染**的：只有落在可见缓冲区（含上下各 3 行的缓冲带）内的行才真正渲染插槽
+  内容，缓冲区外用一个占位块撑住布局。
+
 ## 高度控制
 
 ### 固定高度（虚拟滚动）
@@ -1238,6 +1276,7 @@ B
 | `empty`   | -                | 空数据态内容；不传时为 `YdEmpty` + `emptyText`          |
 | `loading` | -                | 加载态内容；不传时为 `YdSpin` + `loadingText`           |
 | `footer`  | `{ footerData }` | 表尾内容；不传时按 `footerData` 渲染内置表尾            |
+| `expand`  | `{ row, index }` | 可展开行的内容，见「可展开行」                          |
 | `columns` | -                | 声明式列 `<YdTableColumn>` 的挂载点，见「声明式列」     |
 
 > ⚠️ `#columns` 与默认插槽职责不同：默认插槽是**单元格内容**，`#columns` 才是**列声明**。

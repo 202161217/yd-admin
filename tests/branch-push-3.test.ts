@@ -310,22 +310,25 @@ describe("table-body via YdTable — branch coverage", () => {
     expect(radios.length).toBe(2);
   });
 
-  test("selection with checkboxColumn and reserveSelection", async () => {
+  test("selection with checkboxColumn", async () => {
     wrapper = mount(YdTable, {
       props: {
         columns: [{ key: "name", title: "Name" }],
         data: [{ name: "Alice" }, { name: "Bob" }],
         checkboxColumn: true,
         rowKey: "name",
-        reserveSelection: true,
       },
     });
     await nextTick();
+    // 曾经的假绿：`reserveSelection` 不是 YdTable 的 prop（跨页保留的开关叫
+    // `checkboxConfig.reserve`）→ fallthrough 成 attr，从未验证过任何保留行为。
+    // 现在：断言复选框渲染 + 勾选真的发出 selection-change 且带上行键。
     const checkboxes = wrapper.findAll('tbody input[type="checkbox"]');
     expect(checkboxes.length).toBe(2);
     await checkboxes[0].trigger("change");
     await nextTick();
     expect(wrapper.emitted("selection-change")).toBeTruthy();
+    expect(wrapper.emitted("selection-change")![0]).toEqual([["Alice"]]);
   });
 
   test("columns with cellRenderer function", async () => {

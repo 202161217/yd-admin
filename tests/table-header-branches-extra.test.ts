@@ -74,11 +74,17 @@ describe("YdTable header – virtual scroll mode", () => {
         height: 200,
         rowHeight: 32,
         checkboxColumn: true,
-        rowSelection: { selectedRowKeys: [] },
       },
     });
     await nextTick();
-    expect(wrapper.html()).not.toBe("");
+    // 曾经的假绿：`rowSelection: { selectedRowKeys: [] }` 不是 YdTable 的 prop
+    // （fallthrough 成 attr），而断言只检查 html 非空（恒真）。
+    // 现在：断言虚拟行里真的有复选框，且勾选会发出 selection-change。
+    const boxes = wrapper.findAll('.yd-table__tr input[type="checkbox"]');
+    expect(boxes.length).toBeGreaterThan(0);
+    await boxes[0]!.setValue(true);
+    await nextTick();
+    expect(wrapper.emitted("selection-change")).toBeTruthy();
   });
 
   test("virtual scroll with radioColumn", async () => {
@@ -284,14 +290,20 @@ describe("YdTable header – sort priorities", () => {
           { key: "age", title: "Age", sortable: true },
         ],
         data: baseData,
-        sortState: [
-          { key: "name", order: "asc" },
-          { key: "age", order: "desc" },
-        ],
       },
     });
     await nextTick();
-    expect(wrapper.html()).not.toBe("");
+    // 曾经的假绿：`sortState: [{key, order}, ...]` 不是 YdTable 的 prop（YdTable 只有
+    // 单列 `defaultSort`）→ 一列都没排上，优先级角标从不出现，而断言只检查 html 非空。
+    // 现在：Shift + 点第二列真的开启多列排序，断言两个角标按点击序编号。
+    const buttons = wrapper.findAll(".yd-table__sort-btn");
+    expect(buttons.length).toBe(2);
+    await buttons[0]!.trigger("click");
+    await nextTick();
+    await buttons[1]!.trigger("click", { shiftKey: true });
+    await nextTick();
+    const badges = wrapper.findAll(".yd-table__sort-priority");
+    expect(badges.map((b) => b.text())).toEqual(["1", "2"]);
   });
 });
 

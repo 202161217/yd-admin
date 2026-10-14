@@ -1,6 +1,6 @@
 <template>
   <div :class="e('filter-dropdown')" @click.stop>
-    <template v-if="column.filterType === 'text' || !column.filterType">
+    <template v-if="resolvedFilterType === 'text'">
       <div :class="e('filter-dropdown-header')">
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
@@ -25,7 +25,7 @@
         />
       </div>
     </template>
-    <template v-else-if="column.filterType === 'number'">
+    <template v-else-if="resolvedFilterType === 'number'">
       <div :class="e('filter-dropdown-header')">
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
@@ -49,7 +49,7 @@
         </div>
       </div>
     </template>
-    <template v-else-if="column.filterType === 'select'">
+    <template v-else-if="resolvedFilterType === 'select'">
       <div :class="e('filter-dropdown-header')">
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
@@ -77,7 +77,7 @@
         </div>
       </div>
     </template>
-    <template v-else-if="column.filterType === 'date'">
+    <template v-else-if="resolvedFilterType === 'date'">
       <div :class="e('filter-dropdown-header')">
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
@@ -121,7 +121,7 @@
 import { computed } from "vue";
 import { t } from "../../../locales/index";
 import { useNamespace } from "../../../composables/use-namespace";
-import type { FilterState } from "./types.js";
+import type { ColumnFilterType, FilterState } from "./types.js";
 
 const { e } = useNamespace("yd-table");
 
@@ -132,12 +132,27 @@ interface FilterOption {
 
 interface Props {
   /** 只声明本组件用得到的字段，避免与 `Column` 重复维护（`filterDefault` 仅用于决定是否显示「重置」） */
-  column: { key: string; title: string; filterType?: string; filterDefault?: unknown };
+  column: { key: string; title: string; filterType?: ColumnFilterType; filterDefault?: unknown };
   filterState?: FilterState;
   options?: FilterOption[];
 }
 
 const props = defineProps<Props>();
+
+/**
+ * 归一后的筛选类型。
+ *
+ * ⚠️ 未知取值（JS 调用方绕过类型直接传字符串，如 `"boolean"`）**必须回落 text**：
+ *    直接 `v-if/v-else-if` 链会让任何未命中分支渲染出「只有底部按钮」的空面板，
+ *    用户看不到任何输入控件，也得不到任何提示。
+ *
+ * 与 `use-table-filter` 的 `buildResetState`（`column.filterType ?? "text"`）同源 ——
+ * 「缺省即 text」在重置路径和渲染路径上必须一致。
+ */
+const resolvedFilterType = computed<ColumnFilterType>(() => {
+  const type = props.column.filterType;
+  return type === "number" || type === "select" || type === "date" ? type : "text";
+});
 
 const selectedValuesSet = computed(() => {
   const values = props.filterState?.selectedValues;

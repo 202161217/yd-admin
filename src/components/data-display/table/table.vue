@@ -39,8 +39,10 @@
           </tr>
         </thead>
         <tbody>
+          <!-- `??` 而非 `||`：`skeletonRows: 0` 是合法取值（不渲染骨架行），
+               `||` 会把它回落成 5 行。props 默认值已由 withDefaults 给 5 -->
           <tr
-            v-for="rowIndex in skeletonRows || 5"
+            v-for="rowIndex in skeletonRows ?? 5"
             :key="rowIndex"
             :class="[
               e('skeleton-row'),
@@ -137,12 +139,11 @@
               <slot name="row-drag-handle" v-bind="slotData || {}" />
             </template>
           </YdTableBody>
-          <!-- Virtual mode summary row (fixed, outside virtual scroll) -->
-          <div
-            v-if="showSummary && summaryCells.length"
-            :class="e('summary-row')"
-            aria-rowindex="summary"
-          >
+          <!-- Virtual mode summary row (fixed, outside virtual scroll)
+               ⚠️ 不写 `aria-rowindex`：WAI-ARIA 要求它是 ≥1 的整数，且只对
+               `role="row"` / table/grid/treegrid 结构有意义。本行既没有 row role、
+               虚拟数据行也没有用它做行编号，写任何值都只会给读屏播报垃圾。 -->
+          <div v-if="showSummary && summaryCells.length" :class="e('summary-row')">
             <div
               v-for="(col, idx) in leafColumns"
               :key="col.key"

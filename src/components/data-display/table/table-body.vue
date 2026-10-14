@@ -210,7 +210,10 @@
             width: '100%',
           }"
         >
-          <div :colspan="columns.length + 1" :class="e('expand-cell')">
+          <!-- `colspan` 只对 <td>/<th> 有效；虚拟模式是 div 布局（flex），
+               写在这里是无效属性，既不撑宽也不被任何选择器读取 → 直接不写。
+               （非虚拟模式那份 `expandColSpan` 挂在真正的 <td> 上，两者不是一套 DOM） -->
+          <div :class="e('expand-cell')">
             <!-- Lazy render: only render when row is in visible buffer -->
             <template v-if="isExpandContentVisible(startIndex + index)">
               <slot name="expand" :row="row" :index="startIndex + index" />
