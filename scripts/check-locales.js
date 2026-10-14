@@ -1,17 +1,22 @@
 /**
  * 语言包守卫 — CI 阻断脚本
  *
- * CODING_STANDARDS.md §8.1：用户可见字符串必须同时维护在
- * zh-CN.json 与 en-US.json，且两文件 key 完全一致。
- * 本脚本做扁平化后的双向 key 集合比对，任何一侧缺失即阻断。
+ * CODING_STANDARDS.md §8.1：用户可见字符串必须同时维护在**所有**语言包里，
+ * 且 key 完全一致（`zh-CN` 为基准）。本脚本做扁平化后的双向 key 集合比对，
+ * 任何一侧缺失即阻断。
+ *
+ * ⚠️ **语言包列表是发现的，不是写死的**（2026-10-13）：此前这里硬编码
+ * `zh-CN` / `en-US` 两个文件 —— 那意味着**新增第三种语言时守卫会自动漏掉它**
+ * （新包 key 少一半也照样绿）。改为 glob `src/locales/langs/*.json` 后，
+ * 新包只要落进目录就自动纳入校验。`zh-CN` 缺了会显式报错（它是基准，不能没有）。
  *
  * 另拦截**同一对象内的重复键**：`JSON.parse` 对重复键静默取最后一个，
  * 前一条值永远不会生效、也不会有任何报错——与「幽灵 token」同类，
  * 都是配置写错了却完全无声。翻译或合并冲突时极易写出重复键，故显式拦截。
  *
  * 第三项（反向检查）——**组件引用的 key 是否真的存在**：
- * 前两项都只看「两份语言包彼此是否一致」⇒ **两边都不加就「一致通过」**。
- * 于是组件可以 `t("select.loading")` 引用一个两边都没有的 key，守卫全绿，
+ * 前两项都只看「各语言包彼此是否一致」⇒ **每边都不加就「一致通过」**。
+ * 于是组件可以 `t("select.loading")` 引用一个哪边都没有的 key，守卫全绿，
  * 而 `t()` 的兜底是 `return key`（见 `src/locales/index.ts` 的 `fallbackT`），
  * 界面直接把 `select.loading` 原文显示给用户（`aria-label` 位置则变成读屏念
  * "select dot loading"）。2026-09-29 实测一次抓出 7 处。
@@ -26,10 +31,21 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { resolve, join } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const FILES = {
-  "zh-CN": resolve(ROOT, "src/locales/langs/zh-CN.json"),
-  "en-US": resolve(ROOT, "src/locales/langs/en-US.json"),
-};
+const LANGS_DIR = resolve(ROOT, "src", "locales", "langs");
+
+/** 基准语言包：所有其它语言包都按它的 key 集合比对 */
+const BASE_LANG = "zh-CN";
+
+/** 发现目录下所有语言包（文件名 = locale，如 `zh-CN.json`） */
+const FILES = {};
+for (const name of readdirSync(LANGS_DIR)) {
+  const m = /^([\w-]+)\.json$/.exec(name);
+  if (m) FILES[m[1]] = join(LANGS_DIR, name);
+}
+if (!FILES[BASE_LANG]) {
+  console.error(`❌ [locales] 找不到基准语言包 src/locales/langs/${BASE_LANG}.json`);
+  process.exit(1);
+}
 
 /** 扁平化嵌套 JSON 为 dot-path key 集合 */
 function flatKeys(obj, prefix = "") {
@@ -152,12 +168,25 @@ for (const [lang, file] of Object.entries(FILES)) {
   dupsByLang[lang] = findDuplicateKeys(text);
 }
 
-const [zh, en] = [keysByLang["zh-CN"], keysByLang["en-US"]];
-const onlyZh = [...zh].filter((k) => !en.has(k));
-const onlyEn = [...en].filter((k) => !zh.has(k));
-
-for (const k of onlyZh) console.error(`❌ [locales] key 仅存在于 zh-CN: ${k}`);
-for (const k of onlyEn) console.error(`❌ [locales] key 仅存在于 en-US: ${k}`);
+// 每个非基准语言包都按基准包做**双向**差集（缺 key / 多 key 都要报）。
+const base = keysByLang[BASE_LANG];
+const otherLangs = Object.keys(keysByLang).filter((l) => l !== BASE_LANG);
+/** lang → { missing, extra } */
+const driftByLang = new Map();
+let driftCount = 0;
+for (const lang of otherLangs) {
+  const keys = keysByLang[lang];
+  const missing = [...base].filter((k) => !keys.has(k));
+  const extra = [...keys].filter((k) => !base.has(k));
+  driftByLang.set(lang, { missing, extra });
+  driftCount += missing.length + extra.length;
+  for (const k of missing) {
+    console.error(`❌ [locales] key 仅存在于 ${BASE_LANG}（${lang} 缺）: ${k}`);
+  }
+  for (const k of extra) {
+    console.error(`❌ [locales] key 仅存在于 ${lang}（${BASE_LANG} 缺）: ${k}`);
+  }
+}
 
 let dupCount = 0;
 for (const [lang, dups] of Object.entries(dupsByLang)) {
@@ -170,7 +199,9 @@ for (const [lang, dups] of Object.entries(dupsByLang)) {
 }
 
 console.log(
-  `Locales guard: zh-CN ${zh.size} keys, en-US ${en.size} keys, ${dupCount} duplicate keys`,
+  `Locales guard: ${Object.entries(keysByLang)
+    .map(([lang, keys]) => `${lang} ${keys.size} keys`)
+    .join(", ")}, ${dupCount} duplicate keys`,
 );
 
 // ── 反向检查：组件里 t("...") 引用的 key 是否真的存在 ────────────────
@@ -214,11 +245,16 @@ for (const file of collectSources(resolve(ROOT, "src"))) {
   const rel = file.slice(ROOT.length + 1).replace(/\\/g, "/");
   for (const m of text.matchAll(T_CALL_RE)) {
     const key = m[2];
-    if (!zh.has(key) || !en.has(key)) missingKeyRefs.push(`${rel} → t("${key}")`);
+    // key 必须在**每一个**语言包里都有 —— 只在基准包里查会漏掉「新语言包忘了加」
+    const missingIn = otherLangs.filter((lang) => !keysByLang[lang].has(key));
+    if (!base.has(key) || missingIn.length > 0) {
+      const where = !base.has(key) ? BASE_LANG : missingIn.join(" / ");
+      missingKeyRefs.push(`${rel} → t("${key}")（${where} 缺）`);
+    }
   }
   for (const m of text.matchAll(T_ARRAY_USE_RE)) {
     const key = m[2];
-    if (zh.has(key)) arrayKeyMisuse.push(`${rel} → t("${key}") 被当字符串下标/数组方法使用`);
+    if (base.has(key)) arrayKeyMisuse.push(`${rel} → t("${key}") 被当字符串下标/数组方法使用`);
   }
 }
 
@@ -229,8 +265,11 @@ for (const p of arrayKeyMisuse) {
   console.error(`❌ [locales] ${p} —— 该语言项是数组，t() 返回 string（fallback 下返回 key 原文）`);
 }
 
-if (onlyZh.length > 0 || onlyEn.length > 0) {
-  console.error(`\n❌ 语言包 key 不同步（CODING_STANDARDS.md §8.1）。`);
+if (driftCount > 0) {
+  console.error(
+    `\n❌ 语言包 key 不同步（CODING_STANDARDS.md §8.1）：` +
+      `${[...driftByLang].map(([l, d]) => `${l} 缺 ${d.missing.length} / 多 ${d.extra.length}`).join("，")}。`,
+  );
   process.exit(1);
 }
 if (dupCount > 0) {
@@ -240,7 +279,7 @@ if (dupCount > 0) {
 if (missingKeyRefs.length > 0) {
   console.error(
     `\n❌ 组件引用了不存在的 i18n key（${missingKeyRefs.length} 处）。` +
-      `\n   语言包新增 key 必须 zh-CN / en-US 同步；数组型语言项不要走 t()。`,
+      `\n   语言包新增 key 必须在**所有**语言包里同步；数组型语言项不要走 t()。`,
   );
   process.exit(1);
 }

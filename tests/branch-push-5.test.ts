@@ -956,8 +956,9 @@ describe("locales/index branch coverage", () => {
     expect(localeMod.resolveNestedKey(obj, "x.y")).toBeUndefined();
   });
 
-  test("supportedLocales has zh-CN and en-US", () => {
-    expect(localeMod.supportedLocales.length).toBe(2);
+  test("supportedLocales has zh-CN / zh-Hant / en-US", () => {
+    expect(localeMod.supportedLocales.length).toBe(3);
+    expect(localeMod.supportedLocales.map((l) => l.value)).toEqual(["zh-CN", "zh-Hant", "en-US"]);
   });
 });
 

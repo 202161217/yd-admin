@@ -24,6 +24,7 @@
 | 右键菜单   | 自定义上下文菜单                                                                                                   |
 | 分页       | 内置分页组件                                                                                                       |
 | 骨架屏     | 加载状态骨架屏                                                                                                     |
+| 声明式列   | `<YdTableColumn>` 子组件声明列，`#default` / `#header` / `#edit` 槽自定义渲染，`#columns` 槽写多级表头             |
 
 ## 基础用法
 
@@ -77,7 +78,7 @@ const data = ref([
 | 树形        | `treeConfig`                                                                                                                                                                                                                                                                   |
 | 分页        | `currentPage` · `currentPageSize` · `showSizeChanger` · `pageSizeOptions`                                                                                                                                                                                                      |
 | 服务端      | `proxyConfig` · `remote`                                                                                                                                                                                                                                                       |
-| 汇总        | `showSummary` · `summaryMethod` · `footerData`                                                                                                                                                                                                                                 |
+| 汇总        | `showSummary` · `summaryMethod` · `footerData` · `mergeFooterItems`                                                                                                                                                                                                            |
 | 其他        | `spanMethod` · `mergeCells` · `menuConfig` · `customConfig` · `importOptions` · `keyboardConfig` · `rowDrag` · `toolbarConfig` · `formatter` · `rowClassName` · `cellClassName` · `rowStyle` · `headerClassName` · `headerStyle` · `headerHeight` · `cellHeight` · `ariaLabel` |
 
 ## Events
@@ -203,6 +204,42 @@ interface Column {
 > 0.4.9 删除了 `Column.checkboxConfig` / `Column.radioConfig` / `Column.defaultSortOrder` /
 > `Column._rowSpan` —— 它们从未被读取。复选框/单选框配置改挂**表级** `checkboxConfig` /
 > `radioConfig`，默认排序改用表级 `defaultSort`。
+
+## 声明式列 <YdTableColumn>
+
+同一份 `Column` 也可以用子组件写在模板里，注册机制是 `provide/inject`（不是渲染插槽）：
+
+```vue
+<YdTable :data="rows" row-key="id">
+  <YdTableColumn field="name" title="姓名" width="120" sortable />
+
+  <!-- 多级表头：子列写在分组列自己的 #columns 里 -->
+  <YdTableColumn title="联系方式">
+    <template #columns>
+      <YdTableColumn field="phone" title="手机" />
+      <YdTableColumn field="email" title="邮箱" />
+    </template>
+  </YdTableColumn>
+
+  <!-- 自定义单元格：#default 槽即 renderCell（槽优先于 renderCell prop） -->
+  <YdTableColumn field="status" title="状态">
+    <template #default="{ row }">
+      <YdTag :type="row.status === 'active' ? 'success' : 'info'">{{ row.status }}</YdTag>
+    </template>
+  </YdTableColumn>
+</YdTable>
+```
+
+- 声明式列**追加在** `columns` 数组之后；不传数组时全部列都来自声明式。
+- 属性名与 `Column` 同名字段一致，`key` 是 Vue 保留属性 → 用 `field` / `columnKey`（后者优先）。
+- `#default` / `#header` / `#edit` 分别映射到 `renderCell` / `renderHeader` / `renderEdit`，
+  `#columns` 映射到 `children`。`renderEdit` 仍需声明 `editable` + `editor`。
+- ⚠️ **子列必须写 `#columns`，不能写默认插槽**：默认插槽是单元格内容，会被转发进每个单元格，
+  写进去会把列声明按单元格重复注册 → `Maximum recursive updates exceeded`。
+- 内部把 `props.columns` 与声明式列合并成单一列源 `mergedColumns`，下游所有 composable
+  （排序 / 筛选 / 列显隐 / 导出 / 自动列宽 / 列宽拖拽 / 单元格编辑）改读它。
+
+完整说明见 `docs/components/table.md` 的「声明式列」。
 
 ## Composables
 

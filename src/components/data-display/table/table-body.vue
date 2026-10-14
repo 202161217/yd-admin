@@ -427,8 +427,16 @@
                     :value="row[col.key]"
                     :index="rowIndex"
                   >
+                    <EditRenderer
+                      v-if="typeof col.renderEdit === 'function'"
+                      :render-fn="col.renderEdit"
+                      :row="row"
+                      :col="col"
+                      :value="getEditorValue(rowIndex, col)"
+                      :row-index="rowIndex"
+                    />
                     <input
-                      v-if="col.editor === 'input' || col.editor === 'number'"
+                      v-else-if="col.editor === 'input' || col.editor === 'number'"
                       :ref="
                         (el) => {
                           if (el) editorRef = el as HTMLInputElement;
@@ -563,6 +571,7 @@ import type {
   TableSize,
 } from "./types.js";
 import type { TableRow } from "../../../types";
+import { buildMergeSpanMap, buildMergedCovered, NO_MERGE, type MergeSpan } from "./merge-layout.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdSpin from "../../feedback/spin/spin.vue";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -593,6 +602,32 @@ const CellRenderer = defineComponent({
       (p.renderFn as (row: TableRow, col: Column, idx: number) => VNode | null)(
         p.row,
         p.col as Column,
+        p.rowIndex,
+      );
+  },
+});
+
+/**
+ * 编辑器 render 函数宿主（`Column.renderEdit`，D10 声明式列的 `#edit` 落点）。
+ *
+ * 与 `CellRenderer` 同一套路，多一个 `value`（编辑器要的是「当前正在编辑的值」，
+ * 而非整行）。只在单元格进入编辑态时才会被创建。
+ */
+const EditRenderer = defineComponent({
+  props: {
+    renderFn: { type: Function, required: true },
+    row: { type: Object, required: true },
+    col: { type: Object, required: true },
+    // 编辑器当前值可以是任意类型（含 `undefined`），故不限定 type
+    value: { type: null },
+    rowIndex: { type: Number, required: true },
+  },
+  setup(p) {
+    return () =>
+      (p.renderFn as (row: TableRow, col: Column, value: unknown, idx: number) => VNode | null)(
+        p.row,
+        p.col as Column,
+        p.value,
         p.rowIndex,
       );
   },
@@ -1146,55 +1181,22 @@ function getCellClassName(row: Record<string, unknown>, col: Column, index: numb
 }
 
 // 声明式合并查找表（A29）：锚点 `行下标:列key` → 跨度。仅 `spanMethod` 未提供时生效。
-const mergeCellMap = computed(() => {
-  const map = new Map<string, { rowspan: number; colspan: number }>();
-  for (const m of props.mergeCells ?? []) {
-    const rowspan = m.rowspan ?? 1;
-    const colspan = m.colspan ?? 1;
-    // 跨度为 1 的项无实际合并意义 → 忽略（避免污染查找表）
-    if (rowspan <= 1 && colspan <= 1) continue;
-    map.set(`${m.row}:${m.col}`, { rowspan, colspan });
-  }
-  return map;
-});
+// ⚠️ 算法与表尾 `mergeFooterItems`（A30）**同一实现**（`merge-layout.ts`）——
+//    两份实现里迟早会漏掉「斜对角被覆盖格」那条细节，详见该模块头注释。
+const mergeCellMap = computed(() => buildMergeSpanMap(props.mergeCells));
 
 // 被合并覆盖的单元格集合（`行下标:列key`）→ `isCellHidden` 的 O(1) 判定。
-// ⚠️ 必须一次性展开成集合：`spanMethod` 那条「同列回扫 / 同行回扫」的启发式抓不到
-// **斜对角**被覆盖的格子（2×2 合并里既不在锚点行也不在锚点列的那一格）。
-// ⚠️ 抽成显式标注的纯函数：嵌套循环里用 `columns[c]` 索引会让 SFC 类型推断成环（TS7022）。
-function buildMergedCovered(list: MergeCell[] | undefined, columns: Column[]): Set<string> {
-  const set = new Set<string>();
-  if (!list || list.length === 0) return set;
-  const colIndexByKey = new Map<string, number>();
-  columns.forEach((col, i) => colIndexByKey.set(col.key, i));
-  for (const m of list) {
-    const rowspan = m.rowspan ?? 1;
-    const colspan = m.colspan ?? 1;
-    if (rowspan <= 1 && colspan <= 1) continue;
-    const c0 = colIndexByKey.get(m.col);
-    if (c0 === undefined) continue;
-    for (let dr = 0; dr < rowspan; dr++) {
-      for (let dc = 0; dc < colspan; dc++) {
-        if (dr === 0 && dc === 0) continue; // 锚点自身不隐藏
-        const key = columns[c0 + dc]?.key;
-        if (key !== undefined) set.add(`${m.row + dr}:${key}`);
-      }
-    }
-  }
-  return set;
-}
-
 const mergedCovered = computed(() => buildMergedCovered(props.mergeCells, props.columns));
 
 // Span method support for cell merge
-function getSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number) {
+function getSpan(row: TableRow, col: Column, rowIndex: number, colIndex: number): MergeSpan {
   // `spanMethod` 优先；未提供时回落到声明式 `mergeCells`
   if (props.spanMethod) {
     const result = props.spanMethod({ row, column: col, rowIndex, columnIndex: colIndex });
-    if (!result) return { rowspan: 1, colspan: 1 };
+    if (!result) return NO_MERGE;
     return { rowspan: result.rowspan || 1, colspan: result.colspan || 1 };
   }
-  return mergeCellMap.value.get(`${rowIndex}:${col.key}`) ?? { rowspan: 1, colspan: 1 };
+  return mergeCellMap.value.get(`${String(rowIndex)}:${col.key}`) ?? NO_MERGE;
 }
 
 // Cache getSpan results to avoid redundant calls for the same cell

@@ -210,6 +210,37 @@ export interface Column {
   };
   /** 自定义单元格渲染函数，返回 VNode */
   renderCell?: (row: Record<string, unknown>, column: Column, rowIndex: number) => VNode;
+  /**
+   * 自定义**列头**渲染函数，返回 VNode（D10 新增）。
+   *
+   * 与 `renderCell` 对称：列头内容从「一个字符串 `title`」升级为「一个渲染函数」。
+   * 落点是 `table-header.vue` 的 `th-content`，**不含**排序按钮 / 筛选按钮 ——
+   * 那些是表格自己按 `sortable` / `filterable` 追加的兄弟节点，自定义列头不必
+   * （也无法）重复实现。
+   *
+   * @remarks 优先级：表格插槽 `header-<key>`（或 `slots.header` 指定的名字）
+   * 存在时**盖过**本函数；两者都没有才回落到 `<span>{{ title }}</span>`。
+   */
+  renderHeader?: (column: Column) => VNode;
+  /**
+   * 自定义**编辑器**渲染函数，返回 VNode（D10 新增）。
+   *
+   * 仅在「该单元格正处于编辑态」时被调用 —— 编辑态由 `editable` + `editor`
+   * （以及 `editConfig.trigger` / `beforeEdit` / `activeMethod`）决定，
+   * 本函数只替换**编辑态下的那个控件**（内置是 `input` / `select` / `textarea`）。
+   * 因此声明本函数时**仍需**给出 `editor`（它同时决定编辑触发时机）。
+   *
+   * ⚠️ 自定义控件需自行 `emit` 值变更：调用 `tableRef.updateCell(row, key, value)`
+   * 或走 `edit` 事件，否则值不会写回。
+   *
+   * @remarks 优先级同 `renderHeader`：`edit-<key>`（或 `slots.edit`）插槽优先。
+   */
+  renderEdit?: (
+    row: Record<string, unknown>,
+    column: Column,
+    value: unknown,
+    rowIndex: number,
+  ) => VNode;
 }
 
 /**
@@ -291,6 +322,42 @@ export interface MergeCell {
   col: string;
   /** 纵向跨行数（默认 1，即不跨行） */
   rowspan?: number;
+  /** 横向跨列数（默认 1，即不跨列） */
+  colspan?: number;
+}
+
+/**
+ * 声明式**表尾**合并项（A30）—— `mergeCells` 的表尾版。
+ *
+ * 每条描述 `footerData` 里**一个合并区**的左上角锚点及其**横向**跨度；
+ * 组件据此自动隐藏被覆盖的表尾单元格。与 `mergeCells` 是两套独立配置
+ * （表尾行下标与数据行下标是不同坐标系，共用一份配置没有意义）。
+ *
+ * @remarks
+ * - `row` 是 **`footerData` 数组的行下标**（从 0 起），不是数据行下标；
+ * - **只支持横向跨列（`colspan`）**：纵向跨行（`rowspan`）在虚拟滚动模式下
+ *   表尾是 `display: flex` 的 `div` 行，**无法表达跨行单元格** —— 与其提供一个
+ *   只在普通模式生效、虚拟模式静默失效的字段，不如不提供；需要跨行表尾请用
+ *   `#footer` 插槽自行渲染 `<tr>`；
+ * - 锚点列不存在（`col` 拼错 / 列被移除）时该条**静默忽略**，与 `mergeCells` 同口径；
+ * - 跨度为 1 的项视为「无合并」，不影响渲染。
+ *
+ * @example
+ * ```html
+ * <!-- columns: label / amount / tax；表尾首行把 label + amount 合成一格 -->
+ * <YdTable
+ *   :columns="columns"
+ *   :data="data"
+ *   :footer-data="[{ label: '合计', amount: 300, tax: 30 }]"
+ *   :merge-footer-items="[{ row: 0, col: 'label', colspan: 2 }]"
+ * />
+ * ```
+ */
+export interface MergeFooterItem {
+  /** 合并区左上角所在**表尾行**下标（`footerData` 数组下标，从 0 起） */
+  row: number;
+  /** 合并区左上角所在列的 `Column.key` */
+  col: string;
   /** 横向跨列数（默认 1，即不跨列） */
   colspan?: number;
 }

@@ -1,5 +1,6 @@
 export { default as YdCard } from "./card/card.vue";
 export { default as YdTable } from "./table/table.vue";
+export { default as YdTableColumn } from "./table/table-column.vue";
 export { default as YdProgress } from "./progress/progress.vue";
 export { default as YdStatistic } from "./statistic/statistic.vue";
 export { default as YdCollapse } from "./collapse/collapse.vue";

@@ -113,6 +113,7 @@ import YdLayoutFooter from "./components/layout/layout/layout-footer.vue";
 // Data Display
 import YdCard from "./components/data-display/card/card.vue";
 import YdTable from "./components/data-display/table/table.vue";
+import YdTableColumn from "./components/data-display/table/table-column.vue";
 import YdProgress from "./components/data-display/progress/progress.vue";
 import YdStatistic from "./components/data-display/statistic/statistic.vue";
 import YdCollapse from "./components/data-display/collapse/collapse.vue";
@@ -176,7 +177,8 @@ import { Modal } from "./components/feedback/modal/modal-factory.js";
 import { loadingBar } from "./composables/use-loading-bar.js";
 
 // ── i18n ─────────────────────────────────────────────────────────────
-import { setupI18n, changeLocale } from "./locales/index.js";
+import { setupI18n, changeLocale, getCurrentLocale } from "./locales/index.js";
+import type { HostI18n } from "./locales/index.js";
 
 // ── Constants ────────────────────────────────────────────────────────
 import { YD_CONFIG_KEY } from "./constants/injection-keys.js";
@@ -273,6 +275,7 @@ const components = [
   // Data Display
   YdCard,
   YdTable,
+  YdTableColumn,
   YdProgress,
   YdStatistic,
   YdCollapse,
@@ -327,22 +330,35 @@ const components = [
 export interface YdAdminPluginOptions {
   /** 全局组件尺寸 */
   size?: ComponentSize;
-  /** 默认语言 */
+  /**
+   * 默认语言。
+   *
+   * - **不传 `i18n`**（本库自建 vue-i18n 实例）：缺省 `zh-CN`；
+   * - **传了 `i18n`**（复用宿主实例）：只有**显式**传本项才会覆盖宿主的当前语言，
+   *   否则沿用宿主已有的语言（避免把「宿主用 fr-FR」悄悄改回 `zh-CN`）。
+   */
   locale?: string;
-  /** 宿主 i18n 实例（可选，复用宿主的 vue-i18n） */
-  i18n?: {
-    global: {
-      locale: { value: string } | string;
-      t: (key: string, params?: Record<string, unknown>) => string;
-      setLocaleMessage: (locale: string, messages: Record<string, unknown>) => void;
-    };
-  };
+  /**
+   * 宿主 i18n 实例（可选）—— 复用宿主的 vue-i18n，而不是自建一个。
+   *
+   * 传入后本库会把自带语言包 **merge** 进该实例（`mergeLocaleMessage`，不会覆盖宿主
+   * 同语言的既有文案），并让 `t()` / `setLocale()` / `changeLocale()` 全部走宿主实例；
+   * 同时**不会** `app.use` 本库实例（宿主已安装自己的）。
+   *
+   * @example
+   * ```ts
+   * const i18n = createI18n({ legacy: false, locale: "zh-CN" });
+   * app.use(i18n);
+   * app.use(YdAdmin, { i18n });
+   * ```
+   */
+  i18n?: HostI18n;
 }
 
 // ── Plugin Definition ────────────────────────────────────────────────
 const YdAdmin: Plugin<YdAdminPluginOptions> = {
   install(app: App, options: YdAdminPluginOptions = {}) {
-    const { size = "medium", locale = "zh-CN", i18n: _i18n } = options;
+    const { size = "medium", locale, i18n } = options;
 
     // 1. Register all components globally
     for (const component of components) {
@@ -353,8 +369,11 @@ const YdAdmin: Plugin<YdAdminPluginOptions> = {
     }
 
     // 2. Setup i18n
-    // TODO: When host provides i18n instance, merge its locale messages with yd-admin's
-    void setupI18n(app, { defaultLocale: locale });
+    //    传了 `i18n` ⇒ 复用宿主实例（本库语言包 merge 进去，不 `app.use`、不改宿主语言
+    //    除非显式传了 `locale`）；没传 ⇒ 自建实例（历史行为）。
+    //    ⚠️ `setupI18n` 是 async 但其函数体**没有 await** ⇒ 同步执行完，
+    //    故 `void` 调用后语言包已就绪，首屏组件不会拿到 key 原文。
+    void setupI18n(app, { defaultLocale: locale, host: i18n });
 
     // 3. Provide global config via injection
     const pluginTheme = ref<string>("light");
@@ -365,7 +384,11 @@ const YdAdmin: Plugin<YdAdminPluginOptions> = {
         pluginTheme.value = t as string;
       },
       getTheme: () => pluginTheme.value,
-      locale: computed(() => locale),
+      // ⚠️ 不能写成 `computed(() => locale)`：`locale` 未显式传时是 `undefined`，
+      //    而本项的类型是 `Ref<string>`。回落到 `getCurrentLocale()` 才是**真实**的
+      //    当前语言 —— 复用宿主实例时它可能就是宿主自己的语言（如 fr-FR），
+      //    写死 "zh-CN" 会让按语言格式化的地方（`dt` / `nf`）与 i18n 实际状态不一致。
+      locale: computed(() => locale ?? getCurrentLocale()),
       size: computed(() => size),
       zIndex: computed(() => 1000),
     });

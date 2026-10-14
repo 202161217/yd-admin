@@ -21,6 +21,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > 第 6 步 P2+（树形受控展开 `expandRowKeys` / 树扁平转树 `transform` / 加载态 `loading` 插槽）。
 > 研读报告与功能点对照表见 `docs/analysis/vxe-table-4.22.3-*.md`。
 
+### 新增（YdTable · 声明式列 `<YdTableColumn>` · D10 · 2026-10-14）
+
+> 对标 vxe-table 的 `<vxe-column>`：列声明从 `columns` 数组扩展到模板，多级表头、
+> 自定义单元格原地写槽，不必再维护一份 JS 数组。全部结案后 vxe-table 对标矩阵
+> **D 层清零**。
+
+- **新组件 `YdTableColumn`**（`src/components/data-display/table/table-column.vue`）：
+  挂载时经 `provide/inject` 把自己注册进表格，`YdTable` 合并 `props.columns` + 声明式列得到
+  **唯一列源 `mergedColumns`**，下游列宽拖拽 / 列排序 / 列显隐 / 导出 / 自动列宽 / 单元格编辑
+  / 具名插槽白名单全部改读它 —— 不是「两条腿各走一半」。
+- **`mergedColumns` 无声明式列时返回 `props.columns` 原引用**（不复制数组），
+  老用法的渲染路径零变化。
+- **`#default` / `#header` / `#edit` 三个槽**分别映射到 `renderCell` / `renderHeader` /
+  `renderEdit`（后两者为 `Column` 新增字段）。**槽优先于 prop**（与数组列
+  「`renderCell > slots`」的优先级相反，特此写进文档）。
+- **`Column.renderEdit` 仍需显式声明 `editable` + `editor`**：`table-body.vue` 只在编辑器
+  分支取用 `renderEdit`，自定义编辑器要自己把值写回数据。
+- 属性与 `Column` 同名字段一一对应；`key` 是 Vue 保留属性、组件上写不了，故用
+  **`field` / `columnKey`**（同时给出时 `columnKey` 优先）。无 `field` 但有子列时自动生成
+  `__yd_group_N` 分组键 —— `table-header.vue` 的分组表头用列 `key` 作 `:key`，
+  两个空串键会撞车。
+- **子列必须写在自己的 `#columns` 槽里**。表格的**默认插槽是单元格内容**、会被转发进每个
+  单元格：把 `<YdTableColumn>` 写进去等于每个单元格挂载一个实例、各自重复注册 →
+  `Maximum recursive updates exceeded`（**这不是使用习惯问题，是结构性约束**，
+  已注入缺陷复现并写进文档告警）。
+- 测试 `tests/table-column-declarative.test.ts`（**19 例**）：声明式列渲染 / 文档序 /
+  `field`≡`columnKey` / 追加在数组列后 / 宽度贯通 / `key==="columns"` 不被当单元格内容 /
+  三个槽 / 槽优先于 prop / 仅 prop 的 `renderCell` / 内联 `formatter` 不卡死 /
+  嵌套两行表头 / 两个匿名分组列键唯一 / `v-if` 增删 / 响应式 `title`/`width` /
+  排序打通 / 独立挂载与缺 `field` 的 DEV 告警。
+
+  **两条递归地雷（均已证伪）**：
+
+  1. `renderCell` / `renderHeader` / `renderEdit` 存的是**读 props 的稳定包装闭包**，
+     不是内联箭头 prop 本身 —— 父组件每次渲染都是新函数引用，`watchEffect` 触发
+     `touch()` → 重渲染 → 新引用，无限循环。换成裸 prop 引用 → 挂载即卡死。
+  2. `touch()` 由**签名指纹**把关（标量/对象/数组 prop 的 `JSON.stringify` + 透传函数 prop 的
+     `Function.prototype.toString()`），签名没变不通知表格。去掉守卫 →
+     「内联 `formatter`（每次渲染新引用）不卡死表格」一例挂住。
+
+  **其余证伪**：`mergedColumns` 忽略声明式列 → **16/17 红**；`forwardedColumnSlots` 的
+  `names.delete("columns")` 移到填充循环之前 → 卡死（`key==="columns"` 用例）；
+  `column.children` 不同步 → 2 红（两条嵌套用例）；去掉匿名分组键生成 → 2 红（同两条）。
+  以上均已恢复。
+
 ### 修复（真机探针共享层 · 2026-10-13）
 
 > 本轮不动 `src/`。上轮把审计脚本收敛到 `scripts/lib/cdp-browser.mjs` 时**漏改了
@@ -187,6 +232,135 @@ pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclu
 - **顺带查实（未改，属遗留）**：该 CI 文件自身也是坏的 —— 矩阵 `node-version: [18, 20, 22]`，而 `vite-plus@1.1.0` 的 engines 是 `^22.18.0 || ^24.11.0 || >=26.0.0`（`vite` 同族），18 / 20 必挂；`package.json` 的 `engines.node: ">=18.0.0"` 同样与实情不符。修不修由后续决定。
 - **CI 决策入规范**：`CODING_STANDARDS.md` 新增 **§6.3「持续集成（CI）：暂不接入」** —— 写明「**不要假设 CI 会拦住**」、门禁一律以本地链为准、以及将来若要接入**必须先修**的配置（矩阵 node 版本与 `vite-plus@1.1.0` engines 不符、`package.json` 的 `engines.node` 不符）。
 - **改动**：`package.json` 新增 `test:coverage` 脚本；`vite.config.ts` 覆盖率块补决策与基线注释（含沙箱绕法）；`agents.md` 验证链段落改为「CI 不运行 + 本地链才是有效门禁」、Commands 增 `pnpm test:coverage` 条目；`CODING_STANDARDS.md` 去掉「覆盖率门禁不通过」的误导表述并新增 §6.3。**版本号不动**（工具 + 文档，沿用 `v0.4.5-dev.3`）。
+
+### 工程决策（删除失效 CI 流水线 · 2026-10-13）
+
+> 承接同日覆盖率决策里的查实：那份流水线**从未触发过**、且自身是坏的。留着只会让人以为
+> 「有 CI 会拦住」。**`src/` 零改动。**
+
+- **删除 `.github/workflows/ci.yml`**（70 行 / 2 个 job：`lint-and-test` + `build`）与随之变空的
+  `.github/workflows/` 目录；`.github/ISSUE_TEMPLATE/`（3 个模板）**保留**。
+- **理由**：远端只有 Gitee，该 GitHub Actions 文件永不触发 ⇒ 门禁执法力为零；且其
+  `node-version: [18, 20, 22]` 矩阵与 `vite-plus@1.1.0` 的 engines
+  （`^22.18.0 || ^24.11.0 || >=26.0.0`）不符，18 / 20 本就跑不起来。
+- **同步订正 3 处引用**（删文件后不留悬空描述）：`CODING_STANDARDS.md` §6.3 改为「仓库没有任何
+  CI 流水线」（标题去掉「暂」）、`agents.md` 验证链告警段、`vite.config.ts` 覆盖率块注释。
+- **仍属遗留**：`package.json` 的 `engines.node: ">=18.0.0"` 与实情不符，**本轮未动** ——
+  已列入 §6.3 的「将来接入 CI 前必须先修」清单。
+
+### 新增（宿主 i18n 复用 —— `YdAdminPluginOptions.i18n` 真正生效 · 2026-10-13）
+
+> 修掉一条典型的「声明了但零读取点」缺陷：`YdAdminPluginOptions.i18n` 早在类型上公开，
+> 但 `setupI18n()` 从来没看过它 —— 调用方按文档传了宿主实例，组件库**照样自己 `createI18n`**，
+> 于是宿主切换语言时库内文案不跟随，而配置项看起来「已经传了」。
+
+- **`setupI18n` 新增宿主分支**：传入 `host` 时**不 `app.use`、不接管缺失 key 告警**，
+  只把库内语言包**合并**进宿主实例（`mergeLocaleMessage`，**不是** `setLocaleMessage` ——
+  后者会把宿主自己的文案整块替换掉）。
+- **`locale` 的语义随之分层**：走宿主分支时**只有显式传 `locale` 才覆盖宿主语言**；
+  不传则跟随宿主。`plugin.ts` 里 `locale` 的默认值从 `"zh-CN"` 改为 `undefined`
+  （否则「没传」会被静默当成「要求切到中文」，把宿主的语言选择覆盖掉）。
+- **`YdAdminPluginOptions.i18n` 收窄为 `HostI18n`**（只暴露 `global.locale` / `global.t` /
+  `global.mergeLocaleMessage`）：**刻意不暴露 `setLocaleMessage`** —— 传进来的宿主实例不该
+  被用来「整块替换文案」，API 面不提供就不会有人踩。
+- **`provide` 的 `locale` 改为 computed**：`locale: computed(() => locale ?? getCurrentLocale())`。
+  硬编码回落 `"zh-CN"` 会让 `dt` / `nf` 的格式化语言与 i18n 状态**分叉**（复用宿主实例时尤其明显）。
+- 改动：`src/locales/index.ts`（`HostI18n` / `I18nLike` / `adaptHost` / `mergePacksFor` /
+  `ensureI18nInstance`）、`src/plugin.ts`、`tests/locales-index.test.ts`（新增 6 例宿主分支，
+  含「不覆盖宿主语言」「合并而非替换」「`setLocaleMessage` 是诱饵函数、不得被调用」）、
+  `docs/guide/getting-started.md`（新增「插件选项」表 + 「国际化」小节与复用配方）。
+- **证伪**：把宿主分支条件改成 `if (false && host)` → **5 条用例红**（宿主 `t` 未被使用 /
+  语言包未合并 / 显式 `locale` 未覆盖 / 缺失 key 告警被误接管 / 实例非宿主），对照组全绿；已恢复。
+
+### 新增（YdTable · 表尾合并 `mergeFooterItems` · A30 · 2026-10-13）
+
+> 补齐 vxe `mergeFooterItems`（矩阵 A30）。**只做横向跨列**，纵向跨行**不提供字段** ——
+> 见下「为什么没有 `rowspan`」。
+
+- **新增 `MergeFooterItem[]` 与 `mergeFooterItems` prop**：每条给出 `footerData` 里一个合并区的
+  锚点（`row` 表尾行下标 + `col` 列 key）与 `colspan`，组件自动隐藏被覆盖的表尾格。
+- **与表体 `mergeCells` 同一实现**：新增 `merge-layout.ts`（`buildMergeSpanMap` /
+  `buildMergedCovered` / `NO_MERGE`），`table-body.vue` 的**内联实现改为调用它**。
+  抽这一层不是为了好看 —— 「斜对角被覆盖格」（2×2 合并里既不在锚点行、也不在锚点列的那一格）
+  必须**一次性展开成显式集合**，两份实现里迟早有一份漏掉它。
+- **虚拟滚动模式同样支持**：虚拟模式表尾是 `display: flex` 的 `div` 行、**没有 `colspan` 可用**，
+  锚点格宽度改为**各跨列宽度求和**（`parseColumnWidthToPx(getColumnWidth(col))`）——
+  与固定列偏移、横向切片**同一像素解析**，因此 `%` / `rem` / `auto` 的近似口径完全一致，
+  不会比既有行为更差。
+- **⚠️ 为什么没有 `rowspan`**：虚拟模式下的跨行单元格**结构上无法表达**。若提供该字段，
+  它会在普通模式生效、虚拟模式静默失效 —— 正是本仓最忌讳的缺陷形态。
+  故 `MergeFooterItem` 不含该字段（写上去被 TS 拦下，不是静默 no-op）；
+  需要跨行表尾请用 `#footer` 插槽自行渲染。已列入矩阵「明确不采纳」表并附理由。
+- **B8 渲染优化同步降级**：`renderOptimizeBlockedBy` 新增 `mergeFooterItems` 判据
+  （表尾合并格按「跨列宽度之和」定宽，折叠掉跨列中任一列都会让这个和不成立），
+  复用既有 `merged-cells` 原因，未新增联合类型成员。
+- 改动：`merge-layout.ts`（新）、`table/types.ts`（`MergeFooterItem`）、`table.vue`（prop /
+  两个渲染分支 / `renderOptimizeBlockedBy`）、`table-body.vue`（改用共享算法）、
+  `docs/components/table.md`（「表尾合并」小节 + 属性表 + 条件降级表）、
+  `src/components/data-display/table/README.md`、矩阵 A30 行与路线图。
+- **测试**：`tests/table-merge-footer.test.ts`（12 例：普通模式 9 + 虚拟模式 3），
+  并在 `tests/table-virtual-x.test.ts` 补 2 例降级护栏（含 `renderOptimize: true` 强制折叠的对照）。
+- **证伪（三轮，均已恢复）**：① 覆盖集传 `undefined` → **8 红**，剩下的 4 条全是「无合并」对照组
+  （不传 prop / 跨度 1 / 锚点列不存在 / 虚拟模式对照）；② 宽度求和不生效 → **精确 1 红**
+  （「锚点宽度 = 各跨列宽度之和」）；③ 降级判据去掉 `mergeFooterItems` → **精确 1 红**
+  （新增的降级护栏）。
+  ⚠️ 其中「普通模式与虚拟模式渲染格数一致」一例在证伪 ① 下**仍是绿的** —— 两条分支都渲染 3 格时
+  「数量一致」恒成立，是一条永远绿的假测试；已补钉「确实发生了合并（3 列 → 2 格）」后它才转红。
+
+### 新增（国际化 · 第三种语言包 `zh-Hant` + 语言包列表去硬编码 · D8 · 2026-10-13）
+
+> 补齐矩阵 D8。重点不在「多一个语言」，而在**把两处写死的语言列表拆掉** ——
+> 它们各自都能让「第三种语言」静默失效。
+
+- **新增 `src/locales/langs/zh-Hant.json`**（870 key，与基准包 `zh-CN` **完全一致**）：
+  由简体包经 OpenCC **`s2t` 字符级转换**生成，**不含地区特定用词**，故用**文字**子标签
+  （`zh-Hant`）而不是地区子标签（`zh-TW` / `zh-HK`）—— 文字标签才是对内容的准确描述；
+  需要某地区用词请**另开地区包**，不要就地改它（它同时服务所有繁体使用者）。
+  生成脚本**一次性使用、未入库**；产物已用「key 集合双向差集 + 占位符 `{label}` 原样保留」
+  自证。
+- **⚠️ `scripts/check-locales.js` 的语言包列表从写死改为发现**：此前硬编码
+  `zh-CN` / `en-US` 两个文件 —— **新增第三种语言时守卫会自动漏掉它**（新包 key 少一半照样绿）。
+  现改为 glob `src/locales/langs/*.json`，以 `zh-CN` 为基准做**双向**差集（缺 / 多都报），
+  并逐语言打印 key 数；`zh-CN` 缺失时显式报错（它是基准）。
+  反向检查（组件 `t("…")` 的 key 是否存在）同样改为「必须在**每一个**包里都存在」。
+- **⚠️ `mergePacksFor` 不再只合并「当前语言 + 兜底语言」**：写死列表的代价是
+  **宿主语言是第三种语言时那个包根本进不了宿主实例** —— 宿主切过去后文案全变 key 原文，
+  而本库这边毫无信号。改为合并**全部**已加载的包（逐包写进各自的 locale store，幂等且互不覆盖）。
+- `supportedLocales` 增 `{ label: "繁體中文", value: "zh-Hant" }`；
+  `CODING_STANDARDS.md` §8.1 改为「**新增语言包 = 一个文件 + 一条登记**」并写明两处去硬编码的理由；
+  `docs/guide/getting-started.md` 新增「内置语言包」表与 `changeLocale` 用法；矩阵 D8 行由 ⏸ 改 ✅。
+- **测试**：`tests/locales-index.test.ts` 新增「D8 语言包」describe（5 例：语言包列表、
+  **逐包** key 集合与基准一致、繁体验证 + 占位符保留、`changeLocale("zh-Hant")` 后真的解析出繁体
+  并在 `finally` 里还原、宿主语言为 `zh-Hant` 时其包确实被合并）；
+  `tests/branch-push-5.test.ts` 的 `supportedLocales` 断言由 2 改 3。
+- **证伪（两轮，均已恢复）**：① `mergePacksFor` 换回写死的两语言列表 → **精确 1 红**
+  （新增的「宿主语言是 zh-Hant」用例）；② 从 `zh-Hant.json` 删掉 `common.delete` →
+  守卫报「key 仅存在于 zh-CN（zh-Hant 缺）: common.delete」并 **exit 1**，同时 **4 条用例红**。
+
+### 变更（Node 版本声明对齐工具链 · 2026-10-13）
+
+- `package.json` 的 `engines.node` 由 `">=18.0.0"` 改为 **`"^22.18.0 || ^24.11.0 || >=26.0.0"`**，
+  与 `vite-plus@1.1.0` 自己的 `engines` **逐字一致**（照抄而非另写，防止再次漂移）；
+  `.nvmrc` `18` → `22`；`README.md` 与 `docs/guide/getting-started.md` 的环境要求同步；
+  `CODING_STANDARDS.md` §6.3 与 `agents.md` 的 CI 段落相应更新（原「将来接入 CI 前必须先修」的
+  遗留项据此结案）。
+
+### 文档（优化清单结案 · CSS 死代码扫描可行性实测 · 2026-10-13）
+
+- `docs/optimization-plan.md` 的「第三轮（未来优化方向）」6 项**逐项结案**：路由死类型（第七轮 R7a）、
+  `beforeLeave`（R7b）、`filterMenuItems`（R7c 保留）、`dompurify`（R7d 保留）、
+  `tabs.vue !important`（第二轮 R6b 已清零，实测 `!important` 计数 = 0）。
+- **PurgeCSS 式「全局 CSS 死代码扫描」→ 实测后判为「不采纳」**：`src/` 下 162 个 `.css` /
+  23,419 行；BEM class 名由 `useNamespace` 在**运行时**拼装（`ns.e("th")` → `yd-table__th`，
+  该字面量在源码中从不出现），按字面量扫描的误报率约 83%（1839/2219）；
+  改成**命名空间感知**后仍有 1998 个「查无引用」—— 因为仓库刻意保留了面向使用者的公开工具类
+  （`yd-button` / `yd-icon` / `yd-input--mini` / `yd-calendar` …），基于**名字**的扫描
+  结构性地无法区分「真死代码」与「对外承诺的公开类」。要真做只能走渲染期覆盖（成本远高于收益）。
+  一次性探针用完即删（**未提交**）。
+- `docs/reviews/OPTIMIZATION_PLAN.md` 订正 4 条明细：P3-1 / P3-2 / P3-6 / P3-7 原先仍标 🟢 待办
+  且引用**已迁移的旧路径** `src/components/table.vue`，与文末汇总表「✅ 已完成」自相矛盾。
+  按实测逐条改为已完成并订正路径（P3-1 的实现其实**存在**且已做「按依赖字段增量重算」，
+  并非文末所写的「文件不存在」）。
 
 ### 新增（YdTable · vxe-table 对标 · 渲染优化开关 B8 · 2026-10-13）
 

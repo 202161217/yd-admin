@@ -9,7 +9,7 @@ description: yd-admin 安装与快速上手指南
 
 ## 环境要求
 
-- **Node.js**: 18.0.0 或更高版本
+- **Node.js**: `^22.18.0 || ^24.11.0 || >=26.0.0`（与工具链 `vite-plus` 的 `engines` 一致，见 `package.json`）
 - **Vue**: 3.5.0 或更高版本
 - **TypeScript**: 5.0.0 或更高版本（推荐）
 
@@ -88,6 +88,62 @@ import { YdLayout, YdSpace } from "yd-admin/layout";
 // 只引入数据展示组件
 import { YdTable, YdList } from "yd-admin/data-display";
 ```
+
+## 插件选项
+
+`app.use(YdAdmin, options)` 支持：
+
+| 选项     | 类型            | 默认值     | 说明                                           |
+| -------- | --------------- | ---------- | ---------------------------------------------- |
+| `size`   | `ComponentSize` | `"medium"` | 全局组件尺寸                                   |
+| `locale` | `string`        | `"zh-CN"`  | 默认语言（传了 `i18n` 时语义见下）             |
+| `i18n`   | `HostI18n`      | —          | 复用宿主已有的 vue-i18n 实例（见下「国际化」） |
+
+### 国际化
+
+**不传 `i18n`**：组件库会**自建**一个 vue-i18n 实例。
+（`vue-i18n` 是**可选** peer 依赖；未安装时自动回落到内置文案，界面不会显示 key 原文。）
+
+```typescript
+app.use(YdAdmin, { locale: "en-US" });
+```
+
+**传 `i18n`**：宿主应用已有自己的 vue-i18n 实例时，复用它可以避免「一个 app 里两套 i18n」。
+组件库会把自带语言包 **合并**（`mergeLocaleMessage`）进该实例，语言状态与宿主共用同一份，
+并且**不会**再安装第二个实例：
+
+```typescript
+import { createI18n } from "vue-i18n";
+
+const i18n = createI18n({ legacy: false, locale: "zh-CN" });
+app.use(i18n); // 宿主先装自己的
+app.use(YdAdmin, { i18n });
+```
+
+> ⚠️ 传了 `i18n` 后，`locale` 选项**只有显式传入时**才会覆盖宿主的当前语言；不传则**沿用**
+> 宿主已有的语言（否则「宿主用 fr-FR」会被悄悄改回 `zh-CN`）。
+> 合并一律走 `mergeLocaleMessage`（**不**用 `setLocaleMessage`），故不会清掉宿主同语言的既有文案。
+
+#### 内置语言包
+
+| locale    | 语言     | 说明                                                           |
+| --------- | -------- | -------------------------------------------------------------- |
+| `zh-CN`   | 简体中文 | **基准包**，key 集合以它为准                                   |
+| `zh-Hant` | 繁體中文 | 由简体包按**字符级**转换（OpenCC `s2t`）生成，不含地区特定用词 |
+| `en-US`   | English  | —                                                              |
+
+```typescript
+import { supportedLocales, changeLocale } from "yd-admin";
+
+await changeLocale("zh-Hant"); // 运行期切换；会同步 <html lang>
+```
+
+新增语言包 = **放一个文件 + 登记一条**：把 `src/locales/langs/<locale>.json` 放进目录即被
+自动加载、并自动纳入 key 一致性校验（`scripts/check-locales.js` 的语言列表是**发现**出来的，
+不是写死的），再在 `supportedLocales` 里补一条 `{ label, value }` 即可。
+
+> ⚠️ `zh-Hant` 用**文字**子标签而不是地区子标签（`zh-TW` / `zh-HK`）：内容由字符级转换产出，
+> 不含地区特定用词，文字标签才是对内容的准确描述。需要某地区的用词请**另开地区包**。
 
 ## TypeScript 支持
 

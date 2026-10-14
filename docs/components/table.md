@@ -118,6 +118,117 @@ table 是 `data-display` 里体积最大的单体。从 0.4.7 起它有了独立
 只用到 `YdCard` / `YdEmpty` / `YdTimeline` 等轻量组件时，**不要**从主 barrel 引 `YdTable`。
 :::
 
+## 声明式列 <YdTableColumn>
+
+除了 `columns` 数组，也可以用 `<YdTableColumn>` 子组件直接声明列。列、多级表头、自定义
+单元格都写在模板里，不需要再维护一份 JS 数组：
+
+```vue
+<template>
+  <YdTable :data="data" row-key="id">
+    <YdTableColumn field="name" title="姓名" width="120" sortable />
+    <YdTableColumn field="age" title="年龄" align="right" />
+
+    <!-- 分组列：子列写在自己的 #columns 里 -->
+    <YdTableColumn title="联系方式">
+      <YdTableColumn field="phone" title="手机" />
+      <YdTableColumn field="email" title="邮箱" :width="200" />
+    </YdTableColumn>
+
+    <!-- 自定义单元格：#default 槽即 renderCell -->
+    <YdTableColumn field="status" title="状态">
+      <template #default="{ row }">
+        <YdTag :type="row.status === 'active' ? 'success' : 'info'">
+          {{ row.status === "active" ? "启用" : "停用" }}
+        </YdTag>
+      </template>
+    </YdTableColumn>
+  </YdTable>
+</template>
+```
+
+每条 `<YdTableColumn>` 会在挂载时把自己注册进表格，默认**追加在 `columns` 数组之后**。
+未指定 `field` / `columnKey` 且有子列时自动生成分组键。
+
+### 属性
+
+与 `Column` 同名字段一一对应（`width` / `minWidth` / `maxWidth` / `align` / `headerAlign` /
+`fixed` / `sortable` / `multipleSortable` / `resizable` / `draggable` / `showOverflowTooltip` /
+`type` / `editable` / `editor` / `editorOptions` / `filterable` / `filterType` / `filterOptions` /
+`filterMethod` / `filterDefault` / `sortMethod` / `formatter` / `renderCell` / `renderHeader` /
+`renderEdit`）。两处命名不同：
+
+| 组件属性    | 对应 `Column` 字段 | 说明                                                                                                  |
+| ----------- | ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `field`     | `key`              | 列字段名，同时用作插槽名（表格具名插槽兜底是按列 `key` 匹配的）                                       |
+| `columnKey` | `key`              | 显式指定列唯一键；与 `field` 同时给出时**以 `columnKey` 为准**（`key` 是 Vue 保留属性，组件上写不了） |
+
+### 插槽
+
+| 插槽       | 挂载点                                       | slot props                                | 对应 `Column` 字段 |
+| ---------- | -------------------------------------------- | ----------------------------------------- | ------------------ |
+| `#default` | 每个单元格                                   | `{ row, column, rowIndex, index, value }` | `renderCell`       |
+| `#header`  | 表头单元格                                   | `{ column }`                              | `renderHeader`     |
+| `#edit`    | 编辑态单元格（需 `editable` + `editConfig`） | `{ row, column, value, index, rowIndex }` | `renderEdit`       |
+| `#columns` | 子列挂在分组列下                             | -                                         | `children`         |
+
+**槽优先于 prop**：同时给了 `#default` 槽和 `renderCell` prop 时，以槽为准（`renderHeader` /
+`renderEdit` 同理）。这与「数组列」的 `renderCell > slots` 优先级相反——声明式列在模板里写着，
+槽必然离用户更近。
+
+### 与 `columns` 数组混用
+
+两种写法可以同时用，顺序固定为「`columns` 数组在前，声明式列在后」。所以**只**用声明式列时
+不必传空数组（`[]` 不传也行），想插到数组前面只能整体改成声明式。
+
+### 声明式列必须写在 `#columns` 槽里（子列）
+
+```vue
+<!-- ✅ 分组列的子列挂在 #columns -->
+<YdTableColumn title="分组">
+  <template #columns>
+    <YdTableColumn field="a" title="A" />
+  </template>
+</YdTableColumn>
+```
+
+分组列自己的默认槽是**它自己的单元格内容**，不是子列容器：
+
+```vue
+<!-- ❌ 子列写在默认槽里：会被当成分组列的单元格内容，注册不到表格 -->
+<YdTableColumn title="分组">
+  <YdTableColumn field="a" title="A" />
+</YdTableColumn>
+
+<!-- ✅ 分组列的默认槽另有他用：给分组列的所有单元格套一层 -->
+<YdTableColumn title="分组">
+  <template #columns>
+    <YdTableColumn field="a" title="A" />
+  </template>
+  <template #default="{ row }">
+    <em>{{ row.a }}</em>
+  </template>
+</YdTableColumn>
+```
+
+> ⚠️ **子列只能用 `#columns`，不能用默认插槽**：表格的默认插槽是**单元格内容**，会随每个
+> 单元格渲染一次；把 `<YdTableColumn>` 写进去会让它被反复注册，触发 `Maximum recursive
+> updates exceeded`。这是框架层面的约束，不是使用习惯问题。
+
+### 生效范围
+
+声明式列与数组列合并后走同一条管线，所以列宽拖拽、列排序、列显示/隐藏、导出、自动列宽、
+单元格编辑全部对声明式列生效，不需要额外开关。
+
+### 与 `Column` 数组写法的取舍
+
+|             | `columns` 数组                     | 声明式列                      |
+| ----------- | ---------------------------------- | ----------------------------- |
+| 动态增删列  | 直接改数组                         | `v-if` 控制 `<YdTableColumn>` |
+| 后端下发列  | 天然适合                           | 仍需转成数组                  |
+| 模板内联 UI | 需手写 `renderCell` / `slots` 映射 | 直接写槽                      |
+| 类型提示    | 走 `Column` 接口                   | 走组件 props（`field` 等）    |
+
 ## 列筛选
 
 为列设置 `filterable: true` 即可启用筛选功能。支持四种筛选类型：
@@ -519,10 +630,10 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 折叠在部分场景下会产出**错误布局**。默认（`undefined`）会先判定场景是否**可安全折叠**，
 不安全就**自动退化为全量渲染** —— 只损失性能，不损失正确性。
 
-| 场景                                                | 为什么不能折叠                                                                               |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 使用了**单元格合并**（`spanMethod` / `mergeCells`） | 合并格可能跨越被折叠的列，渲染出的 `colspan` 会大于实际渲染的列数                            |
-| 存在**非像素列宽**（`%` / `rem` / `calc()`）        | 占位列宽度只能按默认列宽回落，「占位列 + 渲染列」的总宽与实际不符 → 滚动条长度随滚动位置漂移 |
+| 场景                                                                     | 为什么不能折叠                                                                                                                                      |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 使用了**单元格合并**（`spanMethod` / `mergeCells` / `mergeFooterItems`） | 合并格可能跨越被折叠的列，渲染出的 `colspan` 会大于实际渲染的列数（表尾合并格同理：它按「跨列宽度之和」定宽，折叠掉跨列中任一列都会让这个和不成立） |
+| 存在**非像素列宽**（`%` / `rem` / `calc()`）                             | 占位列宽度只能按默认列宽回落，「占位列 + 渲染列」的总宽与实际不符 → 滚动条长度随滚动位置漂移                                                        |
 
 `true` 会**跳过判定强制折叠**（自担风险，主要给测试 / 特殊场景用）；`false` 则**永不折叠**。
 
@@ -659,7 +770,39 @@ const customSummary = ({ columns, data }) => {
   动态数据请改用 `spanMethod`（可按 `rowKey` 计算）。
 - `spanMethod` 与 `mergeCells` 均支持**运行期变更**（改 prop 即重算）。
 
+## 表尾合并
+
+表尾（`footerData`）用 `mergeFooterItems` 声明合并区，语义与 `mergeCells` 一致，
+**只支持横向跨列（`colspan`）**：
+
+```vue
+<template>
+  <YdTable
+    :columns="columns"
+    :data="data"
+    :footer-data="[{ label: '合计', amount: 300, tax: 30 }]"
+    :merge-footer-items="[{ row: 0, col: 'label', colspan: 2 }]"
+  />
+</template>
+```
+
+要点：
+
+- `row` 是 **`footerData` 的下标**（从 0 起），不是数据行下标 —— 与 `mergeCells.row` 是两套坐标系；
+- 锚点格渲染 `colspan`，被覆盖的表尾格**不出现在 DOM**；前导特殊列（序号 / 多选 / 单选 / 展开）不参与合并；
+- **虚拟滚动模式**下没有真实 `colspan` 可用，锚点格宽度 = 各跨列宽度**求和**
+  （与固定列偏移、横向切片同一像素解析：`%` / `rem` / `auto` 按默认列宽回落）；
+- 存在 `mergeFooterItems` 时，**横向虚拟滚动的渲染优化会自动降级**为全量渲染
+  （合并格可能跨越被折叠的列），与 `mergeCells` 同一判据；
+- 锚点列不存在 / 跨度为 `1` → 静默忽略（不报错、也不产生合并）；
+- 支持**运行期变更**（改 prop 即重算）。
+
+> 需要纵向跨行的表尾请改用 `#footer` 插槽自行渲染 `<tr>` / `<td>`（插槽存在时组件不再渲染内置表尾）。
+
 ## 属性
+
+> `columns` 之外的另一种声明方式是 `<YdTableColumn>` 子组件，字段与 `Column` 同名，
+> 属性与插槽清单见「[声明式列](#声明式列-ydtablecolumn)」。
 
 ### 表格属性
 
@@ -717,6 +860,7 @@ const customSummary = ({ columns, data }) => {
 | footerData             | `Record<string, unknown>[]`                                                          | -                   | 尾部汇总数据                                                                                     |
 | spanMethod             | `SpanMethodFunction`                                                                 | -                   | 单元格合并方法（函数式）                                                                         |
 | mergeCells             | `MergeCell[]`                                                                        | -                   | 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准，见「合并单元格」）                    |
+| mergeFooterItems       | `MergeFooterItem[]`                                                                  | -                   | 声明式**表尾**合并（只支持 `colspan`，见「表尾合并」）                                           |
 | defaultSort            | `{ key: string, order: 'asc' \| 'desc' }`                                            | -                   | 默认排序配置（`Column.defaultSortOrder` 已于 0.4.9 删除，请用此项）                              |
 | sortConfig             | `SortConfig`                                                                         | -                   | 排序配置（`multiple` / `orders` / `remote` / `chronological`，见「列排序」）                     |
 | sortMethod             | `SortMethod`                                                                         | -                   | 表级自定义排序比较方法（列级 `Column.sortMethod` 的兜底，见「列排序」）                          |
@@ -740,6 +884,17 @@ const customSummary = ({ columns, data }) => {
 | colspan | `number` | `1`    | 横向跨列数                                          |
 
 > 与 `spanMethod` **二选一**：`spanMethod` 存在时优先，`mergeCells` 仅在未提供 `spanMethod` 时生效。
+
+### MergeFooterItem（表级 `mergeFooterItems` 的元素）
+
+| 属性名  | 类型     | 默认值 | 说明                                                         |
+| ------- | -------- | ------ | ------------------------------------------------------------ |
+| row     | `number` | -      | 合并区左上角所在**表尾行下标**（`footerData` 下标，从 0 起） |
+| col     | `string` | -      | 合并区左上角所在列的 `Column.key`                            |
+| colspan | `number` | `1`    | 横向跨列数                                                   |
+
+> ⚠️ **没有 `rowspan`** —— 虚拟滚动模式下表尾是 `display: flex` 的 `div` 行，结构上无法表达跨行单元格。
+> 类型里不提供该字段（写上去会被 TS 拦下，不是静默失效）；需要跨行表尾请用 `#footer` 插槽自行渲染 `<tr>`。
 
 ### EditConfig
 
@@ -1079,6 +1234,10 @@ B
 | `empty`   | -                | 空数据态内容；不传时为 `YdEmpty` + `emptyText`          |
 | `loading` | -                | 加载态内容；不传时为 `YdSpin` + `loadingText`           |
 | `footer`  | `{ footerData }` | 表尾内容；不传时按 `footerData` 渲染内置表尾            |
+| `columns` | -                | 声明式列 `<YdTableColumn>` 的挂载点，见「声明式列」     |
+
+> ⚠️ `#columns` 与默认插槽职责不同：默认插槽是**单元格内容**，`#columns` 才是**列声明**。
+> 把 `<YdTableColumn>` 写进默认插槽会按单元格重复注册，触发递归更新上限。
 
 > ⚠️ 状态优先级：`skeleton` > `loading` > `empty` > 数据行。
 > 开启 `skeleton` 时加载遮罩**整体不渲染**（`loading` 插槽同样不会出现）。

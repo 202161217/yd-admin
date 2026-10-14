@@ -170,18 +170,27 @@
                   :class="e('footer-cell')"
                   style="width: 40px; flex-shrink: 0; text-align: center"
                 />
-                <div
-                  v-for="col in leafColumns"
-                  :key="col.key"
-                  :class="[
-                    e('footer-cell'),
-                    col.align && e(`footer-cell--${col.align}`),
-                    col.fixed && e(`footer-cell--fixed-${col.fixed}`),
-                  ]"
-                  :style="[columnWidthStyle(col), getFixedStyle(col)]"
-                >
-                  {{ row[col.key] }}
-                </div>
+                <!--
+                  A30 表尾合并：`v-for` 挂在 `<template>` 上、`v-if` 挂在内层 div ——
+                  同一元素上写 `v-if` + `v-for` 时 `v-if` 先求值、拿不到 `col` / `fIndex`。
+                  （`<template>` 不产生真实元素，flex 行布局不受影响。）
+                -->
+                <template v-for="col in leafColumns" :key="col.key">
+                  <div
+                    v-if="!isFooterCellCovered(fIndex, col)"
+                    :class="[
+                      e('footer-cell'),
+                      col.align && e(`footer-cell--${col.align}`),
+                      col.fixed && e(`footer-cell--fixed-${col.fixed}`),
+                    ]"
+                    :style="[
+                      footerCellStyle(col, footerCellSpan(fIndex, col).colspan),
+                      getFixedStyle(col),
+                    ]"
+                  >
+                    {{ row[col.key] }}
+                  </div>
+                </template>
               </div>
             </slot>
           </div>
@@ -280,18 +289,24 @@
                   :class="e('footer-cell')"
                   style="width: 40px; text-align: center"
                 />
-                <td
-                  v-for="col in leafColumns"
-                  :key="col.key"
-                  :class="[
-                    e('footer-cell'),
-                    col.align && e(`footer-cell--${col.align}`),
-                    col.fixed && e(`footer-cell--fixed-${col.fixed}`),
-                  ]"
-                  :style="[columnWidthStyle(col), getFixedStyle(col)]"
-                >
-                  {{ row[col.key] }}
-                </td>
+                <!-- A30 表尾合并：`v-if` 与 `v-for` 分挂两层（同元素上 `v-if` 先求值、拿不到 `col`） -->
+                <template v-for="col in leafColumns" :key="col.key">
+                  <td
+                    v-if="!isFooterCellCovered(fIndex, col)"
+                    :class="[
+                      e('footer-cell'),
+                      col.align && e(`footer-cell--${col.align}`),
+                      col.fixed && e(`footer-cell--fixed-${col.fixed}`),
+                    ]"
+                    :colspan="footerCellSpan(fIndex, col).colspan || undefined"
+                    :style="[
+                      footerCellStyle(col, footerCellSpan(fIndex, col).colspan),
+                      getFixedStyle(col),
+                    ]"
+                  >
+                    {{ row[col.key] }}
+                  </td>
+                </template>
               </tr>
             </slot>
           </tfoot>
@@ -427,6 +442,14 @@
         </div>
       </Transition>
     </Teleport>
+
+    <!--
+      D10 声明式列：**专供** `<YdTableColumn>` 的登记入口。
+      ⚠️ 不能用默认插槽 —— 表格的 `default` 插槽是**单元格内容**插槽，会经
+      `forwardedColumnSlots` 透传进 `YdTableBody` 的每一个单元格；把列定义放进去
+      会被当成单元格内容渲染（每个格子一份 → 列数无限增长）。
+    -->
+    <slot name="columns" />
   </div>
 </template>
 
@@ -442,8 +465,10 @@ import {
   onMounted,
   onUpdated,
   onUnmounted,
+  provide,
 } from "vue";
 import { cn } from "../../../utils";
+import { TABLE_COLUMN_REGISTRY_KEY, type ColumnRegistry } from "../../../constants/injection-keys";
 import { t } from "../../../locales";
 import { useConfig } from "../../../composables/use-config";
 import { deepCloneRows } from "./clone-rows";
@@ -485,6 +510,7 @@ import { useTableSubComponentProps } from "../../../composables/use-table-sub-co
 import { useTableProxy } from "../../../composables/use-table-proxy";
 import { getLeafColumns, type ToolbarButton } from "./types";
 import { useTableSummary } from "./use-table-summary";
+import { buildMergeSpanMap, buildMergedCovered, NO_MERGE, type MergeSpan } from "./merge-layout.js";
 import type {
   Column,
   SortState,
@@ -501,6 +527,7 @@ import type {
   SortMethod,
   SpanMethodFunction,
   MergeCell,
+  MergeFooterItem,
   TreeConfig,
   TreeExpandChangeParams,
   VirtualXConfig,
@@ -659,6 +686,17 @@ interface Props {
   spanMethod?: SpanMethodFunction;
   /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
   mergeCells?: MergeCell[];
+  /**
+   * 声明式**表尾**合并（A30）—— `mergeCells` 的表尾版，两套配置相互独立。
+   *
+   * 每条给出 `footerData` 里一个合并区的左上角锚点（`row` 表尾行下标 + `col` 列 key）
+   * 与**横向**跨度 `colspan`；组件自动隐藏被覆盖的表尾单元格。
+   *
+   * ⚠️ 只支持 `colspan`（横向跨列），**没有** `rowspan` —— 虚拟滚动模式下表尾是
+   * `display: flex` 的 div 行，结构上无法表达跨行单元格。需要跨行表尾请用 `#footer` 插槽。
+   * 类型里不提供该字段，写上去会被 TS 拦下（不是静默失效）。
+   */
+  mergeFooterItems?: MergeFooterItem[];
   /** 单元格编辑配置 */
   editConfig?: EditConfig;
   /** 右键菜单配置 */
@@ -780,6 +818,7 @@ const props = withDefaults(defineProps<Props>(), {
   footerData: undefined,
   spanMethod: undefined,
   mergeCells: undefined,
+  mergeFooterItems: undefined,
   editConfig: undefined,
   dataIsolation: "shared",
   menuConfig: undefined,
@@ -1023,6 +1062,49 @@ function setInternalData(rows: TableRow[]) {
  */
 const tableBodyRef = ref<{ commitPendingEdit?: () => void } | null>(null);
 
+// ── 声明式列（D10 · `<YdTableColumn>`）───────────────────────────────────────
+//
+// `columns` prop 与模板里的 `<YdTableColumn>` 是同一件事的两种写法，**合并成
+// 一个列源**，下游（表头 / 表体 / 筛选 / 排序 / 导出 / 列自定义 / 固定列偏移 /
+// 横向虚拟滚动）只认 `mergedColumns`，不再各自去读 `props.columns`。
+// 少改一处就是一个「有读取点但看不见声明式列」的静默缺陷。
+//
+// 顺序：**`props.columns` 在前，声明式列追加在后**。两者混用属于边角用法，
+// 但语义必须确定且可断言（不能靠「谁先谁后无所谓」糊过去）。
+//
+// ⚠️ 登记表是 `shallowRef` **快照**：`<YdTableColumn>` 原地改写自己的列对象
+//    （见该组件的文件头），改完调 `touch()` 换一次引用，这里才会重算。
+
+const declaredColumnEntries = new Map<number, Column>();
+let declaredColumnSeq = 0;
+const declaredColumns = shallowRef<Column[]>([]);
+
+/** 把登记表刷成**新数组** —— 引用不变时下游 `computed` 不会重算 */
+function syncDeclaredColumns(): void {
+  declaredColumns.value = [...declaredColumnEntries.values()];
+}
+
+provide<ColumnRegistry>(TABLE_COLUMN_REGISTRY_KEY, {
+  add(column) {
+    const id = ++declaredColumnSeq;
+    declaredColumnEntries.set(id, column);
+    syncDeclaredColumns();
+    return () => {
+      declaredColumnEntries.delete(id);
+      syncDeclaredColumns();
+    };
+  },
+  touch: syncDeclaredColumns,
+});
+
+const mergedColumns = computed<Column[]>(() => {
+  const declared = declaredColumns.value;
+  // 没有声明式列时**返回 `props.columns` 本身**（不复制）：绝大多数用法下
+  // 下游拿到的仍是原来的引用，行为与引入本特性之前逐字节一致。
+  if (declared.length === 0) return props.columns ?? [];
+  return [...(props.columns ?? []), ...declared];
+});
+
 /**
  * 渲染用的**有效宽度**（宽度解析的单一入口）。
  *
@@ -1052,10 +1134,58 @@ function resolveRenderWidth(col: Column): string | number | undefined {
  * `computed` 首次渲染才求值，故声明顺序无影响。
  */
 const effectiveColumns = computed<Column[]>(() =>
-  applyColumnWidthOverrides(props.columns, resolveRenderWidth),
+  applyColumnWidthOverrides(mergedColumns.value, resolveRenderWidth),
 );
 
 const leafColumns = computed(() => getLeafColumns(effectiveColumns.value));
+
+// ── 表尾声明式合并（A30 · `mergeFooterItems`）────────────────────────────────
+//
+// 与表体 `mergeCells`（A29）**同一套算法**（`merge-layout.ts`），差别只在行下标口径：
+// `mergeCells.row` = 数据行下标（排序/筛选/分页后），`mergeFooterItems.row` = `footerData` 下标。
+//
+// ⚠️ 列源必须是 `leafColumns` —— 与下方两个表尾分支的 `v-for` **同源**。改用
+//    `virtualXSourceColumns`（表体/表头用的可见列）会让「覆盖集」与表尾实际渲染的列
+//    对不上：覆盖集按**列 key** 判定，列集合不一致时被覆盖的格子仍会渲染出来。
+const footerMergeSpanMap = computed(() => buildMergeSpanMap(props.mergeFooterItems));
+
+const footerMergedCovered = computed(() =>
+  buildMergedCovered(props.mergeFooterItems, leafColumns.value),
+);
+
+/** 表尾单元格跨度；未命中 → {@link NO_MERGE}（不合并） */
+function footerCellSpan(rowIndex: number, col: Column): MergeSpan {
+  return footerMergeSpanMap.value.get(`${String(rowIndex)}:${col.key}`) ?? NO_MERGE;
+}
+
+/** 该表尾单元格是否被**别的**合并区覆盖 → 不渲染（与表体 `isCellHidden` 同一判据） */
+function isFooterCellCovered(rowIndex: number, col: Column): boolean {
+  return footerMergedCovered.value.has(`${String(rowIndex)}:${col.key}`);
+}
+
+/**
+ * 表尾单元格宽度样式。
+ *
+ * - 不合并 → 与单格完全一致（`columnWidthStyle`，表尾的**唯一**列宽实现）；
+ * - 合并 → **虚拟模式**的表尾是 flex 的 `div` 行，**没有 `colspan` 可用**，
+ *   宽度只能由各跨列宽度**求和**得出。求和用 `parseColumnWidthToPx(getColumnWidth(col))`
+ *   —— 与固定列偏移、横向切片**同一像素解析**（`%` / `rem` / `auto` 按默认列宽回落，
+ *   同一套 DEV 告警），而不是另起一套近似。因此合并格的宽度口径与既有的
+ *   「非像素列宽」近似**完全一致**，不会更差。
+ */
+function footerCellStyle(col: Column, colspan: number): Record<string, string> | undefined {
+  if (colspan <= 1) return columnWidthStyle(col);
+  const cols = leafColumns.value;
+  const start = cols.findIndex((c) => c.key === col.key);
+  if (start < 0) return columnWidthStyle(col);
+  let total = 0;
+  for (let i = start; i < start + colspan; i++) {
+    const c = cols[i];
+    if (!c) break;
+    total += parseColumnWidthToPx(getColumnWidth(c));
+  }
+  return total > 0 ? { width: `${total}px`, minWidth: `${total}px` } : columnWidthStyle(col);
+}
 
 // 汇总行装配外移 use-table-summary.ts（P3.6）
 const { summaryCells } = useTableSummary({
@@ -1074,13 +1204,20 @@ function toolbarButtonClass(btn: ToolbarButton): string {
 /** §9.9.5 显式插槽白名单：固定插槽（default/custom-cell 回退链）+ 由列配置派生的透传范围（单元格 / 列头 / 编辑器），禁止全量透传 */
 const forwardedColumnSlots = computed(() => {
   const names = new Set<string>(["default", "custom-cell"]);
-  for (const col of props.columns ?? []) {
+  // ⚠️ 列源用 `mergedColumns`（不是 `props.columns`）：声明式列同样要参与插槽白名单，
+  //    否则 `header-<key>` / `edit-<key>` 这类透传名会漏掉声明式列。
+  for (const col of mergedColumns.value) {
     names.add(col.slots?.default ?? String(col.key));
     if (col.slots?.header) names.add(col.slots.header);
     names.add(`header-${col.key}`);
     if (col.slots?.edit) names.add(col.slots.edit);
     names.add(`edit-${col.key}`);
   }
+  // ⚠️ 必须在集合**填完之后**再删：上面的 `String(col.key)` 会把 key 为 "columns"
+  //    的列重新加回来。"columns" 是**列定义**入口（D10），一旦被透传进
+  //    `YdTableBody` / `YdTableHeader`，就会被当成某个列的单元格内容渲染 ——
+  //    每格一份新的 `<YdTableColumn>` 实例、各自再登记一次，列数无限增长（实测死循环）。
+  names.delete("columns");
   return [...names];
 });
 
@@ -1168,10 +1305,10 @@ const {
   handleColumnDragLeave,
   handleColumnDrop,
   handleColumnDragEnd,
-} = useTableColumnResize(() => props.columns, emit);
+} = useTableColumnResize(() => mergedColumns.value, emit);
 
 const { exportToCSV, exportToExcel, exportToJSON } = useTableExport({
-  columns: () => props.columns,
+  columns: () => mergedColumns.value,
   data: () => displayData.value,
   // getter（非快照）：导出方法在**调用时**读 `filename`，快照会用到挂载时的旧值
   get filename() {
@@ -1200,7 +1337,7 @@ const sortCtx = useTableSort(
   () => internalData.value,
   () => props.remote,
   emit as import("../../../composables/use-table-sort").TableSortEmit,
-  () => props.columns,
+  () => mergedColumns.value,
   // ⚠️ 传 getter 而不是 `props.sortConfig`：composable 在 setup 里解构，
   //    裸值会固化成一个快照，父组件之后换 `orders` / `multiple` 就看不到了。
   () => props.sortConfig,
@@ -1369,7 +1506,7 @@ const validationCtx = useTableValidation(
 
 // Column custom visibility
 const customCtx = useTableCustom(
-  computed(() => props.columns),
+  computed(() => mergedColumns.value),
   customConfigRef,
 );
 
@@ -1427,8 +1564,17 @@ const virtualXSourceColumns = computed(() =>
  * 情形**永久**关掉横向虚拟滚动。
  */
 const renderOptimizeBlockedBy = computed<RenderOptimizeBlockReason | null>(() => {
-  // ① `spanMethod` 优先于 `mergeCells`，两者任一存在都算有合并
-  if (props.spanMethod != null || (props.mergeCells?.length ?? 0) > 0) return "merged-cells";
+  // ① 任何合并（表体 `spanMethod` / `mergeCells`、表尾 `mergeFooterItems`）——
+  //    合并格可能跨越被折叠的列，渲染出的 `colspan` 会大于实际渲染的列数；
+  //    表尾合并格同理（虚拟模式下它按「跨列宽度之和」定宽，折叠掉跨列中的任何一列
+  //    都会让这个和不成立）。
+  if (
+    props.spanMethod != null ||
+    (props.mergeCells?.length ?? 0) > 0 ||
+    (props.mergeFooterItems?.length ?? 0) > 0
+  ) {
+    return "merged-cells";
+  }
   // ② 只看**可见**列的**有效**宽度（拖拽覆盖优先）—— 不可见列不参与切片，不影响总宽
   if (virtualXSourceColumns.value.some((col) => isNonPixelColumnWidth(getColumnWidth(col)))) {
     return "non-pixel-width";
@@ -1459,10 +1605,10 @@ const virtualXCtx = useTableVirtualX({
 // ⚠️ 实测必须基于**声明值**为 `auto` 的列：`effectiveColumns` 上的 `width` 已经是
 // 上一轮算出的像素值，再判 `isAutoColumnWidth` 会得到 `false` → 第二帧起能力静默失效。
 
-/** 声明为 `auto` 且当前**可见**的叶子列（取 `props.columns` 的声明值） */
+/** 声明为 `auto` 且当前**可见**的叶子列（取**声明值**，即 `mergedColumns`） */
 const declaredAutoColumns = computed<Column[]>(() => {
   const visibleKeys = new Set(virtualXSourceColumns.value.map((col) => col.key));
-  return getLeafColumns(props.columns).filter(
+  return getLeafColumns(mergedColumns.value).filter(
     (col) => visibleKeys.has(col.key) && isAutoColumnWidth(col.width),
   );
 });
@@ -1695,7 +1841,7 @@ if (import.meta.env.DEV) {
       const field = props.rowKey;
       if (warnedRowKeyFields.has(field) || rows.length === 0) return;
       const editingEnabled =
-        !!props.editConfig || (props.columns ?? []).some((col) => col.editor || col.editable);
+        !!props.editConfig || mergedColumns.value.some((col) => col.editor || col.editable);
       if (!editingEnabled) return;
       const missing = rows.some((row) => {
         const value = row[field];
@@ -1736,7 +1882,11 @@ const effectiveRemoteTotal = computed(() => (props.proxyConfig ? proxyTotal.valu
  * 解析某列的自定义筛选方法：**列级 `Column.filterMethod` 优先，表级 prop 兜底**。
  *
  * ⚠️ 返回值必须是稳定引用 —— `useTableDataPipeline` 用函数身份做筛选结果缓存键。
- * 列级方法取自 `props.columns`（父组件持有的数组），表级取自 props，两者都稳定。
+ * 列级方法取自 `leafColumns`（`columns` prop / 声明式列持有的**列对象**，函数原样透传
+ * 故引用稳定），表级取自 props，两者都稳定。
+ *
+ * ⚠️ `<YdTableColumn>` 的 `#default` 等插槽**不**走这里 —— 插槽会被包成 render 函数，
+ *    与筛选缓存无关（筛选只看 `filterMethod`）。
  */
 const resolveFilterMethod = (key: string): FilterMethod | undefined => {
   const col = leafColumns.value.find((c) => c.key === key);

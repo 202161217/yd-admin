@@ -695,6 +695,30 @@ describe("YdTable 渲染优化（条件降级）— 端到端", () => {
     wrapper.unmount();
   });
 
+  // A30：表尾合并格在虚拟模式下按「跨列宽度之和」定宽，折叠掉跨列中的任何一列
+  // 都会让这个和不成立 —— 与表体合并是同一个失败形态，必须同样降级。
+  test("声明式 mergeFooterItems → 降级为全量渲染", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({
+      virtualXConfig: { enabled: true },
+      footerData: [{ c0: "c0", c1: "c1", c2: "c2" }],
+      mergeFooterItems: [{ row: 0, col: "c0", colspan: 2 }],
+    });
+    expect(spacerCount(wrapper)).toBe(0);
+    wrapper.unmount();
+  });
+
+  test("对照：mergeFooterItems + renderOptimize: true → 强制折叠", async () => {
+    restore = stubClientWidth(400);
+    const wrapper = await mountE2E({
+      virtualXConfig: { enabled: true, renderOptimize: true },
+      footerData: [{ c0: "c0", c1: "c1", c2: "c2" }],
+      mergeFooterItems: [{ row: 0, col: "c0", colspan: 2 }],
+    });
+    expect(spacerCount(wrapper)).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
   test("百分比列宽 → 降级为全量渲染", async () => {
     restore = stubClientWidth(400);
     const wrapper = await mountE2E({ virtualXConfig: { enabled: true } }, pctCols(30));

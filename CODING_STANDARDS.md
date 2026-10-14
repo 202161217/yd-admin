@@ -331,6 +331,7 @@ src/
 │   ├── index.ts
 │   └── langs/
 │       ├── zh-CN.json
+│       ├── zh-Hant.json
 │       └── en-US.json
 ├── resolver/            # unplugin-vue-components resolver
 ├── router/              # 路由相关
@@ -579,11 +580,14 @@ vp pack --watch
 3. 校验导出与类型: `pnpm validate:exports` 与 `pnpm validate:types`
 4. 发布: `npm publish`
 
-### 6.3 持续集成（CI）：**暂不接入**（2026-10-13 决策）
+### 6.3 持续集成（CI）：**不接入**（2026-10-13 决策）
 
-**现状**：仓库唯一的流水线是 `.github/workflows/ci.yml`，但远端只有 Gitee（`origin = gitee.com/yuandingjyd/yd-admin`），该文件**从未触发过**；仓库也没有 Gitee Go 流水线（`.workflow/`）。
+**现状**：仓库**没有任何 CI 流水线**。远端只有 Gitee（`origin = gitee.com/yuandingjyd/yd-admin`），
+仓库也没有 Gitee Go 流水线（`.workflow/`）。原先那份 GitHub Actions 文件
+（`.github/workflows/ci.yml`）在 Gitee 远端上**从未触发过**，已于 2026-10-13 **删除**
+（`.github/ISSUE_TEMPLATE/` 保留）。
 
-**决策**：**暂不接入 CI**。所有门禁一律以**本地链**为准：
+**决策**：**不接入 CI**。所有门禁一律以**本地链**为准：
 
 ```bash
 pnpm check && pnpm test && pnpm build \
@@ -595,7 +599,11 @@ pnpm check && pnpm test && pnpm build \
 
 - **不要假设「CI 会拦住」**。任何门禁都必须在本地真跑过才算数（`pnpm check` 只做 format + lint，**不做类型检查**）。
 - 覆盖率阈值（行/函数/语句 80、分支 79）**不是门禁**，仅在 `pnpm test:coverage` 时生效 —— 详见 7.2。
-- ⚠️ `.github/workflows/ci.yml` 目前**自身也是坏的**，将来若要接入必须先修：矩阵 `node-version: [18, 20, 22]` 与 `vite-plus@1.1.0` 的 engines（`^22.18.0 || ^24.11.0 || >=26.0.0`）不符，18 / 20 跑不起来；`package.json` 的 `engines.node: ">=18.0.0"` 同样与实情不符。**本轮未动，属已知遗留。**
+- ✅ **Node 版本声明已对齐工具链（2026-10-13）**：`package.json` 的 `engines.node`、`.nvmrc`、
+  `docs/guide/getting-started.md` 三处曾**都写 Node 18**，而 `vite-plus@1.1.0` 的 engines 是
+  `^22.18.0 || ^24.11.0 || >=26.0.0`（`vite` 同族）—— 18 / 20 根本跑不起来。
+  现已统一为该值（`engines.node` 直接照抄工具链的声明，避免再次漂移）。
+  **将来接入 CI 时，`node-version` 矩阵必须与 `engines.node` 一致。**
 
 ---
 
@@ -650,11 +658,28 @@ describe("YdButton", () => {
 src/locales/
 ├── index.ts        # 聚合导出 (vue-i18n messages / 语言包注册)
 └── langs/
-    ├── zh-CN.json  # 简体中文文案
-    └── en-US.json  # 英文文案
+    ├── zh-CN.json    # 简体中文文案（**基准包**，key 集合以它为准）
+    ├── zh-Hant.json  # 繁體中文文案（由 zh-CN 按字符级转换生成，见下）
+    └── en-US.json    # 英文文案
 ```
 
-> 用户可见字符串（如 `confirmText`、`cancelText`、空状态文案）**必须同时**维护在 `zh-CN.json` 与 `en-US.json` 两个文件中，保持 key 完全一致。
+> 用户可见字符串（如 `confirmText`、`cancelText`、空状态文案）**必须同时**维护在 `langs/` 下
+> **所有**语言包中，保持 key 完全一致（`zh-CN` 为基准）。
+
+**新增语言包 = 一个文件 + 一条登记**（2026-10-13 起）：
+
+1. 把 `src/locales/langs/<locale>.json` 放进目录 —— `import.meta.glob("./langs/*.json")`
+   会**自动加载**它，`scripts/check-locales.js` 也会**自动**把它纳入 key 一致性校验；
+2. 在 `src/locales/index.ts` 的 `supportedLocales` 里补一条 `{ label, value }`。
+
+> ⚠️ **守卫的语言包列表是「发现」出来的，不是写死的**。历史上它硬编码 `zh-CN` / `en-US`
+> 两个文件，代价是**新增第三种语言时守卫自动漏掉它** —— 新包 key 少一半也照样绿。
+> 同理 `mergePacksFor` 不再写死「当前语言 + 兜底语言」，而是合并**全部**已加载的包：
+> 写死列表会让「宿主语言是第三种语言」时那个包根本进不了宿主实例。
+
+> ⚠️ `zh-Hant` 是**机器转换**（OpenCC `s2t`，字符级）产出的，不含地区特定用词 ——
+> 因此用**文字**子标签而非地区子标签（`zh-TW` / `zh-HK`）。若要针对某地区做人工校订，
+> 请**另开一个地区包**（如 `zh-HK.json`），不要就地改 `zh-Hant.json`（它同时服务所有繁体使用者）。
 
 ### 8.2 使用方式
 
@@ -854,7 +879,7 @@ import { cn, debounce, throttle, generateId, deepClone } from "yd-admin";
 - [ ] 无 kebab 与 `update:` 表达同一语义的重复事件
 - [ ] `defineExpose` 仅暴露命令式方法，无纯数据名词（`value`/`size`/`color`）
 - [ ] 弹层开关统一 `visible`，无组件级 `theme` prop
-- [ ] 已补充 `src/locales/langs/zh-CN.json` 与 `en-US.json` 中的用户可见文案（如 `confirmText`/`cancelText`），两文件 key 一致
+- [ ] 已补充 `src/locales/langs/` 下**所有**语言包中的用户可见文案（如 `confirmText`/`cancelText`），各文件 key 与基准包 `zh-CN.json` 一致
 
 ### 9.8 存量整改优先级
 
@@ -936,6 +961,15 @@ View UI Plus（iView）是 `type` 用法最全的参照：它把 `type` 同时�
 3. **作用域插槽（scoped slot）** 透传的数据对象命名用 camelCase：`{ row, index }`、`{ item, level }`。
 4. **禁止使用 PascalCase / camelCase 作为模板中使用名**（模板中插槽名一律 kebab-case，如 `v-slot:page-header`）。
 5. **禁止隐式全量透传（0.2.x 起强制执行）**：组件透传插槽时**必须**显式声明允许的插槽名（用 `defineSlots` 或白名单），禁止 `v-for="(_, name) in $slots" #[name]="..."` 这类无条件全量透传（导致插槽不可发现、且外部 camelCase 名会破坏 kebab 约定）。动态插槽变量（`v-slot:[slotName]`）的值**必须**为 kebab-case。
+6. **禁止把「注册型插槽」挂到会被逐项渲染的插槽上（2026-10-13 D10 实证）**：一个插槽若作为
+   **子组件注册点**（子组件 `onMounted` 里向祖先 `provide` 注册自己、并 mutate 一个祖先读取的
+   响应式集合），它必须挂在**只渲染一次**的位置。若宿主**把这个插槽转发进每个单元格/每一行**
+   （`YdTable` 的默认插槽即如此：它是单元格内容，会随数据行数×列数实例化），子组件就会
+   **按实例重复注册** → 祖先集合无限增长 → `Maximum recursive updates exceeded`。
+   判据：**「这个插槽实例化几次？」**答不出确切次数（或答案是「每行一次」）就不能当注册点。
+   同类地雷还有两条：注册值若直接存**内联函数 prop**（父组件每次渲染新引用）会同样死循环，
+   必须存**读 props 的稳定包装闭包**；`touch()` 类「通知祖先重算」必须由**签名指纹**把关
+   （`JSON.stringify(标量/对象/数组) + Function.prototype.toString()`），签名没变不通知。
 
 ### 9.10 主题统一体系（0.2.x 起生效）
 

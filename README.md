@@ -311,7 +311,7 @@ const cloned = deepClone(obj);
 
 ### 环境要求
 
-- Node.js >= 18
+- Node.js `^22.18.0 || ^24.11.0 || >=26.0.0`（与工具链 `vite-plus` 的 `engines` 一致）
 - Vite+ (vp)
 
 ### 安装依赖

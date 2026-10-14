@@ -18,6 +18,7 @@ import {
   setLocale,
   setupI18n,
   registerLazyLocale,
+  resolveNestedKey,
 } from "../src/locales";
 
 afterEach(() => {
@@ -25,18 +26,71 @@ afterEach(() => {
 });
 
 describe("supportedLocales / eagerMessages", () => {
-  test("supportedLocales lists zh-CN and en-US", () => {
+  test("supportedLocales lists zh-CN / zh-Hant / en-US", () => {
     expect(supportedLocales).toEqual([
       { label: "简体中文", value: "zh-CN" },
+      { label: "繁體中文", value: "zh-Hant" },
       { label: "English", value: "en-US" },
     ]);
   });
 
-  test("eagerMessages loads both locale files with nested keys", () => {
+  test("eagerMessages loads every locale file with nested keys", () => {
     expect(eagerMessages["zh-CN"]).toBeDefined();
     expect(eagerMessages["en-US"]).toBeDefined();
+    expect(eagerMessages["zh-Hant"]).toBeDefined();
     const zh = eagerMessages["zh-CN"] as Record<string, Record<string, string>>;
     expect((zh["modal"] as Record<string, string>)["confirm"]).toBe("确定");
+  });
+});
+
+describe("D8 语言包（新增 zh-Hant）", () => {
+  /** 扁平化成 dot-path key 集合（与 `scripts/check-locales.js` 同一口径） */
+  function flatKeys(obj: Record<string, unknown>, prefix = ""): Set<string> {
+    const keys = new Set<string>();
+    for (const [k, v] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (const sub of flatKeys(v as Record<string, unknown>, path)) keys.add(sub);
+      } else {
+        keys.add(path);
+      }
+    }
+    return keys;
+  }
+
+  const langs = Object.keys(eagerMessages);
+  const base = flatKeys(eagerMessages["zh-CN"] as Record<string, unknown>);
+
+  test("发现的语言包不止两个（守卫不再靠硬编码列表）", () => {
+    expect(langs.sort()).toEqual(["en-US", "zh-CN", "zh-Hant"]);
+  });
+
+  test.each(langs)("%s 的 key 集合与 zh-CN 完全一致", (lang) => {
+    const keys = flatKeys(eagerMessages[lang] as Record<string, unknown>);
+    expect([...base].filter((k) => !keys.has(k))).toEqual([]); // 缺
+    expect([...keys].filter((k) => !base.has(k))).toEqual([]); // 多
+  });
+
+  test("zh-Hant 是繁体且**不照抄** zh-CN（抽查若干条）", () => {
+    const hant = eagerMessages["zh-Hant"] as Record<string, Record<string, string>>;
+    expect(hant["common"]!["delete"]).toBe("刪除");
+    expect(hant["common"]!["confirm"]).toBe("確認");
+    expect(hant["common"]!["noData"]).toBe("暫無數據");
+    // 插值占位符必须原样保留（机器转换最容易在这里出事）
+    expect(hant["form"]!["input"]).toBe("請輸入{label}");
+  });
+
+  test("changeLocale('zh-Hant') 后 t() 解析出繁体（不是 key 原文、也不是简体）", async () => {
+    try {
+      await changeLocale("zh-Hant");
+      expect(getCurrentLocale()).toBe("zh-Hant");
+      expect(t("common.delete")).toBe("刪除");
+      expect(t("form.input", { label: "名稱" })).toBe("請輸入名稱");
+    } finally {
+      // ⚠️ 语言状态是模块级共享的，必须还原 —— 否则后面的用例会读到 zh-Hant
+      await changeLocale("zh-CN");
+    }
+    expect(getCurrentLocale()).toBe("zh-CN");
   });
 });
 
@@ -196,5 +250,129 @@ describe("setupI18n 初始化", () => {
       expect.stringContaining("[yd-admin:locale]"),
       expect.stringContaining("Missing locale key: 'zzz.missing'"),
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 宿主 i18n 复用（`YdAdminPluginOptions.i18n`）
+//
+// 这个选项此前**声明了但实现里被丢弃**（`i18n: _i18n`）⇒ 传了静默无效，且
+// `config-consumers` 守卫抓不到（它把 `i18n: _i18n` 这个解构当成「有读取点」）。
+// 下面把这四条契约钉住：复用实例 / 只 merge 不替换 / 不重复安装 / 不擅自改宿主语言。
+//
+// ⚠️ 每个用例都 `vi.resetModules()` + 动态 import：`hostInstance` 是**模块级**单例，
+//    复用同一实例会让上一个用例注册的宿主污染下一个（假绿）。
+// ---------------------------------------------------------------------------
+describe("setupI18n — 宿主 i18n 复用", () => {
+  /** 最小宿主实例：`locale` 可读写、`t` 可辨识（返回 `host:` 前缀）、`merge` 记账 */
+  function makeHost(locale = "zh-CN") {
+    const merged = new Map<string, Record<string, unknown>>();
+    const setCalls: string[] = [];
+    const host = {
+      global: {
+        locale: { value: locale },
+        t: (key: string) => `host:${key}`,
+        mergeLocaleMessage: (l: string, messages: Record<string, unknown>) => {
+          setCalls.push(`merge:${l}`);
+          merged.set(l, { ...(merged.get(l) ?? {}), ...messages });
+        },
+        // 诱饵：本库**不得**用它（替换语义会清掉宿主同语言的既有文案）
+        setLocaleMessage: (l: string) => {
+          setCalls.push(`replace:${l}`);
+        },
+      },
+    };
+    return { host, merged, setCalls };
+  }
+
+  const fresh = async () => {
+    vi.resetModules();
+    const mod = await import("../src/locales");
+    // ⚠️ 模块顶部的 `void loadVueI18nModule()` 是**异步**的：`vi.resetModules()` 后
+    //    立刻取 `ensureI18nInstance()` 会拿到 null（vue-i18n 还没 import 完），
+    //    于是「自建实例」那条用例会假红。等它可用再往下走。
+    await vi.waitFor(() => expect(mod.isI18nAvailable()).toBe(true));
+    return mod;
+  };
+
+  test("复用宿主实例：t() 走宿主的翻译（不是本库 fallbackT）", async () => {
+    const locales = await fresh();
+    const { host } = makeHost();
+    void locales.setupI18n({ use: vi.fn() } as unknown as App, { host });
+
+    const inst = locales.getI18nInstance();
+    expect(inst).not.toBeNull();
+    // 宿主的 t 返回 `host:` 前缀 ⇒ 证明确实走宿主，而不是本库的 fallbackT
+    expect(inst!.global.t("modal.confirm")).toBe("host:modal.confirm");
+    expect(locales.t("modal.confirm")).toBe("host:modal.confirm");
+  });
+
+  test("语言包用 merge 注入（绝不替换宿主的同语言文案），且**不**重复 app.use", async () => {
+    const locales = await fresh();
+    const { host, merged, setCalls } = makeHost();
+    const useSpy = vi.fn();
+    void locales.setupI18n({ use: useSpy } as unknown as App, { host });
+
+    // ① 只 merge、不 replace —— 用 setLocaleMessage 会把宿主 zh-CN 的文案整体清掉
+    expect(setCalls.some((c) => c.startsWith("replace:"))).toBe(false);
+    // ② 本库语言包真的进去了（zh-CN + 兜底 en-US）
+    expect(locales.resolveNestedKey(merged.get("zh-CN")!, "modal.confirm")).toBe("确定");
+    expect(locales.resolveNestedKey(merged.get("en-US")!, "modal.confirm")).toBe("Confirm");
+    // ③ 宿主已 `app.use` 过自己的实例 ⇒ 本库不得再装一次（否则两套 i18n 抢同一个 app）
+    expect(useSpy).not.toHaveBeenCalled();
+  });
+
+  test("未显式传 locale ⇒ 沿用宿主语言；显式传 ⇒ 才覆盖", async () => {
+    const locales = await fresh();
+    const { host } = makeHost("fr-FR");
+    // 不传 locale：宿主是 fr-FR 就必须保持 fr-FR
+    void locales.setupI18n({ use: vi.fn() } as unknown as App, { host });
+    expect(host.global.locale.value).toBe("fr-FR");
+    expect(locales.getCurrentLocale()).toBe("fr-FR");
+  });
+
+  test("显式传 locale ⇒ 覆盖宿主语言（并同步 document.lang）", async () => {
+    const locales = await fresh();
+    const { host } = makeHost("fr-FR");
+    void locales.setupI18n({ use: vi.fn() } as unknown as App, {
+      host,
+      defaultLocale: "en-US",
+    });
+    expect(host.global.locale.value).toBe("en-US");
+    expect(locales.getCurrentLocale()).toBe("en-US");
+    expect(document.documentElement.getAttribute("lang")).toBe("en-US");
+  });
+
+  test("changeLocale 也走宿主实例（语言状态与宿主共用一份）", async () => {
+    const locales = await fresh();
+    const { host, merged } = makeHost("zh-CN");
+    void locales.setupI18n({ use: vi.fn() } as unknown as App, { host });
+
+    await locales.changeLocale("en-US");
+    expect(host.global.locale.value).toBe("en-US");
+    expect(locales.resolveNestedKey(merged.get("en-US")!, "modal.confirm")).toBe("Confirm");
+  });
+
+  // ⚠️ 这条钉的是「合并列表不能写死」：此前 `mergePacksFor` 只合并
+  //    「当前语言 + zh-CN」，宿主语言是第三种语言（如 zh-Hant）时**它的包根本进不去**
+  //    —— 宿主切过去之后文案全变 key 原文，而本库这边毫无信号。
+  test("宿主语言是 zh-Hant ⇒ zh-Hant 的包也真的合并进去了（不是只认 zh-CN / en-US）", async () => {
+    const locales = await fresh();
+    const { host, merged } = makeHost("zh-Hant");
+    void locales.setupI18n({ use: vi.fn() } as unknown as App, { host });
+
+    expect(locales.resolveNestedKey(merged.get("zh-Hant")!, "common.delete")).toBe("刪除");
+    // 其余语言包同样注入（宿主随时可切）
+    expect(locales.resolveNestedKey(merged.get("zh-CN")!, "common.delete")).toBe("删除");
+    expect(locales.resolveNestedKey(merged.get("en-US")!, "common.delete")).toBe("Delete");
+  });
+
+  test("对照：不传 i18n ⇒ 仍是自建实例 + app.use（历史行为不变）", async () => {
+    const locales = await fresh();
+    const useSpy = vi.fn();
+    void locales.setupI18n({ use: useSpy } as unknown as App);
+    expect(useSpy).toHaveBeenCalledTimes(1);
+    // 自建实例没有 `host:` 前缀 —— 与上面第一条形成对照
+    expect(locales.t("modal.confirm")).toBe("确定");
   });
 });

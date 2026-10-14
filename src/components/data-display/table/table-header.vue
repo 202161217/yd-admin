@@ -98,7 +98,12 @@
         >
           <div :class="e('th-content')">
             <slot :name="cell.col.slots?.header || `header-${cell.col.key}`" :column="cell.col">
-              <span :class="e('th-label')">{{ cell.col.title }}</span>
+              <HeaderRenderer
+                v-if="typeof cell.col.renderHeader === 'function'"
+                :render-fn="cell.col.renderHeader"
+                :col="cell.col"
+              />
+              <span v-else :class="e('th-label')">{{ cell.col.title }}</span>
             </slot>
             <template v-if="cell.isLeaf && cell.col.sortable">
               <button
@@ -262,7 +267,12 @@
         >
           <div :class="e('th-content')">
             <slot :name="col.slots?.header || `header-${col.key}`" :column="col">
-              <span :class="e('th-label')">{{ col.title }}</span>
+              <HeaderRenderer
+                v-if="typeof col.renderHeader === 'function'"
+                :render-fn="col.renderHeader"
+                :col="col"
+              />
+              <span v-else :class="e('th-label')">{{ col.title }}</span>
             </slot>
             <template v-if="col.sortable">
               <button
@@ -443,7 +453,12 @@
       >
         <div :class="e('th-content')">
           <slot :name="col.slots?.header || `header-${col.key}`" :column="col">
-            <span :class="e('th-label')">{{ col.title }}</span>
+            <HeaderRenderer
+              v-if="typeof col.renderHeader === 'function'"
+              :render-fn="col.renderHeader"
+              :col="col"
+            />
+            <span v-else :class="e('th-label')">{{ col.title }}</span>
           </slot>
           <template v-if="col.sortable">
             <button
@@ -502,7 +517,7 @@
 
 <script setup lang="ts">
 import "./table-header.css";
-import { computed } from "vue";
+import { computed, defineComponent, type VNode } from "vue";
 import { getLeafColumns } from "./types";
 import type { CheckboxConfig, Column, FilterState } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
@@ -513,6 +528,23 @@ import { isVirtualXSpacer } from "../../../composables/use-table-virtual-x";
 import { t } from "../../../locales";
 
 defineOptions({ name: "YdTableHeader" });
+
+/**
+ * 列头 render 函数宿主（`Column.renderHeader`，D10 声明式列的 `#header` 落点）。
+ *
+ * 与 `table-body.vue` 的 `CellRenderer` 同一套路：用一个极小的函数式组件包住
+ * `renderFn`，让模板里不必写 `v-html` / 手搓 `h()`。差别只在签名 ——
+ * 列头只吃 `column`（没有行上下文）。
+ */
+const HeaderRenderer = defineComponent({
+  props: {
+    renderFn: { type: Function, required: true },
+    col: { type: Object, required: true },
+  },
+  setup(p) {
+    return () => (p.renderFn as (col: Column) => VNode | null)(p.col as Column);
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Multi-level header helpers

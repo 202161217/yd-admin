@@ -306,16 +306,25 @@ R6d (依赖分析) ✅
 最终验证: vp check --fix → 249 文件 0 错误 ✅
 ```
 
-### 第三轮（未来优化方向）
+### 第三轮（未来优化方向）—— 结案状态（2026-10-13 复核）
 
-```
-1. 路由 6 个死类型清理（RouteContentRenderer, RenderPriority 等）
-2. GuardConfig.beforeLeave 接口实现
-3. filterMenuItems 简化为直接调用 use-menu
-4. dompurify 依赖移除（确认无人使用后删除）
-5. tabs.vue 8 处 !important 的可维护性改进
-6. 全局 CSS 死代码扫描（建议用 PurgeCSS）
-```
+| #   | 事项                                                           | 状态            | 结论                                                                                                                                                  |
+| --- | -------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 路由死类型清理（`RouteContentRenderer` / `RenderPriority` 等） | ✅ 已完成       | 第七轮 R7a：从 `router/index.ts` 移除 **5** 个破碎导出（原清单写「6 个」为计数不准）；`types.ts` 侧无残留、无 `beforeLeave`。                         |
+| 2   | `GuardConfig.beforeLeave` 接口                                 | ✅ 已结案       | 第七轮 R7b：**移除**而非实现——`setupGuards()` 只处理 `beforeEach`/`afterEach`/`beforeResolve`，该字段全域零读取点，属「声明了但永远不生效」。         |
+| 3   | `filterMenuItems` 简化为直接调用 `use-menu`                    | 🔒 保留（不改） | 第七轮 R7c：`route-helpers.ts` 的再导出是**有意为之的 API 聚合层**（统一路由辅助函数入口），value/effort 比过低。                                     |
+| 4   | `dompurify` 依赖移除                                           | 🔒 保留（不改） | 第七轮 R7d：**确实在用**（`icon.vue` SVG 消毒 / `markdown.vue` XSS 防护）。早期「零引用」结论是 `ripgrep` 不可用导致的假阴性。                        |
+| 5   | `tabs.vue` 8 处 `!important` 的可维护性改进                    | ✅ 已完成       | 第二轮 R6b（`!important` 治理）：实测 `tabs.vue` / `tabs.css` 当前 **`!important` 计数 = 0**；全库仅剩 113 处（多为覆盖宿主样式的必要声明）。         |
+| 6   | 全局 CSS 死代码扫描（建议用 PurgeCSS）                         | ❌ 不采纳       | 见下方「CSS 死代码扫描可行性实测」——本仓库的 class 名在**运行时**由 `useNamespace` 拼装，且刻意暴露大量公开工具类，基于名字的扫描器实测误报率约 90%。 |
+
+#### CSS 死代码扫描可行性实测（2026-10-13）
+
+按「第三轮」建议尝试引入 PurgeCSS 式死代码扫描，**实测结论：在本仓库不可行**。证据：
+
+- **规模**：`src/` 下 **162** 个 `.css` 文件 / **23,419** 行；`.vue` 内的 `<style>` 块仅 **3** 个。
+- **误报机制（根本原因）**：BEM class 名由 `useNamespace`（`src/composables/use-namespace.ts`）在**运行时**拼装 —— 例如 `ns.e("th")` → `yd-table__th`。该字符串在源码中**从不以字面量出现**（`grep -rn "yd-table__th\b" src/` 只命中 `.css` 自身），因此任何「按字面量 grep class 名」的扫描器都会把它判成死代码。
+- **改造后仍不成立**：把扫描器改成**命名空间感知**（收集 `e/b/m/em/is(...)` 的字符串实参 + 静态 `class="…"` token，再反推该 class 是否可能被挂载），声明 2219 个 class 中**仍有 1998 个**被标为「查无引用」——因为仓库刻意保留了**面向使用者的公开工具类**（`yd-button`、`yd-icon`、`yd-input--mini`、`yd-calendar`、`yd-markdown__toc` 等），它们本就不在库内部被引用，只在文档里对外承诺。
+- **结论**：基于**名字**的死 CSS 扫描在本仓库结构性地不可用，无法区分「真死代码」与「对外承诺的公开类」。若要真正治理，只能走**渲染期覆盖**（真机加载 demo 全量页面 + `getComputedStyle` 采集实际命中的 class 再取差集），成本远高于收益，**不列入优化项**。
 
 ---
 
@@ -369,10 +378,10 @@ R6d (依赖分析) ✅
 | `check-unused-props.ps1`  | 未使用 props 审计     | `C:\Users\User\AppData\Local\Temp\opencode\check-unused-props.ps1`  |
 | `check-withdefaults.ps1`  | withDefaults 冗余检查 | `C:\Users\User\AppData\Local\Temp\opencode\check-withdefaults.ps1`  |
 
-可在 CI 中重复使用以上脚本。
+以上为**一次性审计脚本**（位于系统临时目录，非仓库内）。本仓库**不接入 CI**（见 `CODING_STANDARDS.md` §6.3），这些脚本仅在需要时手工执行；仓库内的常驻门禁是 `pnpm guard` 的 15 项检查与 `scripts/check-*.js`。
 
 ---
 
 > 创建日期：2026-05-25
-> 最近更新：2026-05-25
+> 最近更新：2026-10-13（第三轮清单逐项结案；新增 CSS 死代码扫描可行性实测）
 > 基于多轮代码审计结果整理

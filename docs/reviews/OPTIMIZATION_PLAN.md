@@ -402,27 +402,27 @@
 
 ## 五、P3 — LOW 优先级（23项）
 
-### 🟢 P3-1: use-form-schema.ts 条件缓存优化 (BLOCKED by P1-5)
+### ✅ P3-1: use-form-schema.ts 条件缓存优化
 
-| 字段     | 值                                                         |
-| -------- | ---------------------------------------------------------- |
-| **状态** | ⏳ 待办 — table.vue内逻辑, 等待P1-5拆分后进行              |
-| **文件** | `src/composables/use-form-schema.ts`                       |
-| **问题** | `filteredSchema` 条件变化时未缓存失效, 可能导致 stale 数据 |
-| **方案** | 使用 `watch` 监听条件依赖, 条件变化时清除缓存              |
-| **预估** | ⏱ 15min                                                    |
+| 字段         | 值                                                                                                                                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **状态**     | ✅ 已完成 — 路径已迁移 + 已实现「按依赖字段增量重算」                                                                                                                                                                                                                           |
+| **文件**     | `src/components/form/useFormSchema.ts`（原 `src/composables/use-form-schema.ts`，已迁移）+ `src/components/form/schema-form/schema-form.vue`                                                                                                                                    |
+| **原始问题** | `filteredSchema` 条件变化时未缓存失效, 可能导致 stale 数据                                                                                                                                                                                                                      |
+| **现状**     | `schema-form.vue` 已实现：`collectDependentNames()` 静态解析 schema 中 `if`/`dependencies` 引用的字段名，`deep watch(internalModel)` 通过 `lastModel` 快照定位**本次实际变化的字段**，仅当变化字段命中依赖集时才 `filterFieldsForSchema()` 重建；无关字段输入不再触发全量重建。 |
+| **影响**     | ✅ 已解决 — 无 stale 数据，且避免每次按键全量重建                                                                                                                                                                                                                               |
 
 ---
 
-### 🟢 P3-2: table.vue skeleton/loading/empty 优先级逻辑 (BLOCKED by P1-5)
+### ✅ P3-2: table.vue skeleton/loading/empty 优先级逻辑
 
-| 字段     | 值                                                          |
-| -------- | ----------------------------------------------------------- |
-| **状态** | ⏳ 待办 — table.vue内逻辑, 等待P1-5拆分后进行               |
-| **文件** | `src/components/table.vue`                                  |
-| **问题** | skeleton/loading/empty/error 四种状态的渲染优先级未明确定义 |
-| **方案** | 定义明确的状态优先级: error > loading > empty > data        |
-| **预估** | ⏱ 10min                                                     |
+| 字段         | 值                                                                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **状态**     | ✅ 已完成                                                                                                                                                                                                                                        |
+| **文件**     | `src/components/data-display/table/table.vue`（原 `src/components/table.vue`，已迁移）                                                                                                                                                           |
+| **原始问题** | skeleton/loading/empty/error 四种状态的渲染优先级未明确定义                                                                                                                                                                                      |
+| **现状**     | 模板顶部已显式声明优先级并落地为 `v-if` 顺序：`<!-- State priority: skeleton > loading > empty > data -->`；skeleton 最高优先级，loading 覆盖层仅在 `combinedLoading && !skeleton` 时出现，empty 分支为 `displayData.length === 0 && !loading`。 |
+| **影响**     | ✅ 已解决 — 优先级显式化，不再依赖模板书写顺序的隐式约定                                                                                                                                                                                         |
 
 ---
 
@@ -459,26 +459,27 @@
 
 ---
 
-### 🟢 P3-6: table.vue emoji 导出按钮
+### ✅ P3-6: table.vue emoji 导出按钮
 
-| 字段     | 值                                                |
-| -------- | ------------------------------------------------- |
-| **文件** | `src/components/table.vue`                        |
-| **问题** | 导出功能按钮使用 emoji `📋` `📊` `📄`, 非专业图标 |
-| **方案** | 替换为 SVG 图标或图标组件                         |
-| **预估** | ⏱ 15min                                           |
+| 字段         | 值                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------- |
+| **状态**     | ✅ 已完成                                                                              |
+| **文件**     | `src/components/data-display/table/table.vue`（原 `src/components/table.vue`，已迁移） |
+| **原始问题** | 导出功能按钮使用 emoji `📋` `📊` `📄`, 非专业图标                                      |
+| **现状**     | 实测全库 `grep -rn "📋\|📊\|📄" src/` **零命中**；导出按钮已改用 `<YdIcon>` 图标组件。 |
+| **影响**     | ✅ 已解决                                                                              |
 
 ---
 
-### 🟢 P3-7: table.vue 400+ 行内联 CSS (BLOCKED by P1-5)
+### ✅ P3-7: table.vue 400+ 行内联 CSS
 
-| 字段     | 值                                                                 |
-| -------- | ------------------------------------------------------------------ |
-| **状态** | ⏳ 待办 — table.vue内样式, 等待P1-5拆分后进行                      |
-| **文件** | `src/components/table.vue`                                         |
-| **问题** | 400+ 行内联 `<style>` 包含 `@keyframes` 动画、复杂选择器, 难以维护 |
-| **方案** | 拆分到独立的 CSS 文件或用 scss 模块化管理                          |
-| **预估** | ⏱ 30min                                                            |
+| 字段         | 值                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **状态**     | ✅ 已完成                                                                                                                                                                                       |
+| **文件**     | `src/components/data-display/table/`（原 `src/components/table.vue`，已迁移）                                                                                                                   |
+| **原始问题** | 400+ 行内联 `<style>` 包含 `@keyframes` 动画、复杂选择器, 难以维护                                                                                                                              |
+| **现状**     | `table.vue` 内**已无任何 `<style>` 块**（实测 `grep -n "<style" table.vue` 零命中）；样式已拆分为同目录独立文件：`table.css` / `table-body.css` / `table-header.css` / `table-pagination.css`。 |
+| **影响**     | ✅ 已解决 — 模板与样式彻底分离                                                                                                                                                                  |
 
 ---
 
@@ -841,9 +842,10 @@ Phase 3 (大型重构 + P3) — ✅ ALL DONE
 ├── [x] P3-3~P3-25 除阻塞项外全部完成  ✅
 ├── [x] P3-14 filter ↔ crud 去重       ✅
 ├── [x] P3-24 data-theme 规范化         ✅
-├── [x] P3-1 (STALE — use-form-schema.ts 不存在)         ❌ 已取消
+├── [x] P3-1 filteredSchema 条件缓存             ✅ (路径迁移至 components/form/useFormSchema.ts；已实现按依赖字段增量重算)
 ├── [x] P3-2 skeleton/loading/empty 优先级逻辑            ✅
-└── [x] P3-7 table.vue 内联 CSS 提取独立文件             ✅ (525行 CSS → table.css, file: 1137→612行)
+├── [x] P3-6 table.vue emoji 导出按钮                     ✅ (全库 emoji 零命中，已用 YdIcon)
+└── [x] P3-7 table.vue 内联 CSS 提取独立文件             ✅ (已无 <style> 块 → table.css / table-body.css / table-header.css / table-pagination.css)
 
 Phase 4 (第五~七轮审查新发现 — 2026-05-27) — ✅ 12/12 全部完成
 ├── [x] P0-1 @vue/test-utils 缺失            🔴 CRITICAL ✅
@@ -875,3 +877,7 @@ Phase 4 (第五~七轮审查新发现 — 2026-05-27) — ✅ 12/12 全部完成
 ---
 
 _本计划由七轮全量代码审查生成 (R1:全局扫描 → R2:深度分析 → R3:大组件验证 → R4:全量补充审查 → R5:第五轮补充审查 → R6:TypeScript/CSS/依赖专项审查 → R7:配置/文档审查), 将随优化进度持续更新。_
+
+> **2026-10-13 订正**：P3-1 / P3-2 / P3-6 / P3-7 四条明细原先仍标为 🟢 待办且引用**已迁移的旧路径** `src/components/table.vue`（现为 `src/components/data-display/table/table.vue`），与文末汇总表「✅ 已完成」相互矛盾。已按实测逐条改为已完成并订正路径：P3-1 的 `use-form-schema.ts` 迁移至 `src/components/form/useFormSchema.ts` 且已实现增量重算（并非文末所写的「不存在」）；P3-2 优先级已在模板显式声明；P3-6 全库 emoji 零命中；P3-7 `table.vue` 已无 `<style>` 块。
+>
+> 另：Phase 4 中「CI修复」一项已随 2026-10-13 决策失效——本仓库**不接入 CI**，`.github/workflows/ci.yml` 已删除，见 `CODING_STANDARDS.md` §6.3。
