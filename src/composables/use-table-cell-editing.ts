@@ -123,8 +123,14 @@ interface UseTableCellEditingOptions {
   rowKey: string;
   /** Getter for current display data */
   getDisplayData: () => TableRow[];
-  /** Getter for leaf columns */
-  getLeafColumns: () => Column[];
+  /**
+   * Getter for **visible** leaf columns.
+   *
+   * ⚠️ 只用于给整行编辑的 `edit-start` / `edit-end` 找一个「代表列」形参
+   *    （整行编辑没有单一列）：取**首个可见列**，不要把被隐藏的列 emit 给
+   *    业务回调。按 key 精确查找列的逻辑不在这里，看不到这个 getter。
+   */
+  getVisibleLeafColumns: () => Column[];
   /** Getter for tree config（有值 = 写回走嵌套路径） */
   getTreeConfig?: () => TreeConfig | undefined;
   /** Edit config from props */
@@ -294,7 +300,10 @@ export function useTableCellEditing(
 
   function startRowEdit(rowIndex: number) {
     editingRow.value = { rowIndex };
-    emit("edit-start", options.getDisplayData()[rowIndex]!, options.getLeafColumns()[0]!);
+    // 全部列被隐藏时没有「代表列」可传：宁可跳过 emit，也不要 emit undefined
+    // （业务回调读 `column.key` 会 TypeError）。
+    const firstCol = options.getVisibleLeafColumns()[0];
+    if (firstCol) emit("edit-start", options.getDisplayData()[rowIndex]!, firstCol);
   }
 
   function cancelRowEdit() {
@@ -304,7 +313,8 @@ export function useTableCellEditing(
   function saveRowEdit() {
     if (!editingRow.value) return;
     const row = options.getDisplayData()[editingRow.value.rowIndex]!;
-    emit("edit-end", row, options.getLeafColumns()[0]!);
+    const firstCol = options.getVisibleLeafColumns()[0];
+    if (firstCol) emit("edit-end", row, firstCol);
     editingRow.value = null;
   }
 

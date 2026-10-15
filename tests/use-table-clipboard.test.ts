@@ -8,7 +8,7 @@ import type { Column } from "../src/components/data-display/table/types";
 
 function makeOptions(overrides: Partial<Record<string, unknown>> = {}) {
   const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
-  const leafColumns = computed<Column[]>(() => [
+  const visibleLeafColumns = computed<Column[]>(() => [
     { title: "A", key: "a", editor: "input" },
     { title: "B", key: "b", editor: "number" },
     { title: "C", key: "c" },
@@ -19,8 +19,8 @@ function makeOptions(overrides: Partial<Record<string, unknown>> = {}) {
     { key: "r2", a: "z", b: 3 },
   ]);
   const handleEditSave = vi.fn();
-  const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
-  return { editingCell, leafColumns, displayData, handleEditSave, api, ...overrides };
+  const api = useTableClipboard({ editingCell, visibleLeafColumns, displayData, handleEditSave });
+  return { editingCell, visibleLeafColumns, displayData, handleEditSave, api, ...overrides };
 }
 
 function pasteEvent(text: string): ClipboardEvent {
@@ -109,14 +109,14 @@ describe("useTableClipboard", () => {
 
   test("clips paste when columns exceed the leaf column count", () => {
     const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
-    const leafColumns = computed<Column[]>(() => [
+    const visibleLeafColumns = computed<Column[]>(() => [
       { title: "A", key: "a", editor: "input" },
       { title: "B", key: "b", editor: "input" },
       { title: "C", key: "c", editor: "input" },
     ]);
     const displayData = computed(() => [{ key: "r0" }]);
     const handleEditSave = vi.fn();
-    const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
+    const api = useTableClipboard({ editingCell, visibleLeafColumns, displayData, handleEditSave });
     editingCell.value = { rowIndex: 0, columnKey: "a" };
     api.handleTablePaste(pasteEvent("1\t2\t3\t4"));
     // 从列 a 开始，最多覆盖 a/b/c，第 4 列被裁剪
@@ -132,13 +132,13 @@ describe("useTableClipboard", () => {
 
   test("CRLF rows do not leave a trailing \\r in pasted values (B3-8)", () => {
     const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
-    const leafColumns = computed<Column[]>(() => [
+    const visibleLeafColumns = computed<Column[]>(() => [
       { title: "A", key: "a", editor: "input" },
       { title: "B", key: "b", editor: "input" },
     ]);
     const displayData = computed(() => [{ key: "r0" }, { key: "r1" }]);
     const handleEditSave = vi.fn();
-    const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
+    const api = useTableClipboard({ editingCell, visibleLeafColumns, displayData, handleEditSave });
     editingCell.value = { rowIndex: 0, columnKey: "a" };
     // Windows / Excel 的 TSV 剪贴板用 CRLF 分隔行
     api.handleTablePaste(pasteEvent("v1\tv2\r\nv3\tv4"));
@@ -160,10 +160,12 @@ describe("useTableClipboard", () => {
 
   test("CRLF block with a trailing CRLF pastes exactly the real rows (B3-8)", () => {
     const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
-    const leafColumns = computed<Column[]>(() => [{ title: "A", key: "a", editor: "input" }]);
+    const visibleLeafColumns = computed<Column[]>(() => [
+      { title: "A", key: "a", editor: "input" },
+    ]);
     const displayData = computed(() => [{ key: "r0" }, { key: "r1" }]);
     const handleEditSave = vi.fn();
-    const api = useTableClipboard({ editingCell, leafColumns, displayData, handleEditSave });
+    const api = useTableClipboard({ editingCell, visibleLeafColumns, displayData, handleEditSave });
     editingCell.value = { rowIndex: 0, columnKey: "a" };
     api.handleTablePaste(pasteEvent("v1\r\nv2\r\n"));
     expect(handleEditSave.mock.calls.map((c) => [c[0].key, c[2]])).toEqual([

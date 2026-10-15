@@ -1712,7 +1712,8 @@ const editCtx = useTableCellEditing(
       return props.rowKey || "__key";
     },
     getDisplayData: () => displayData.value,
-    getLeafColumns: () => leafColumns.value,
+    // ⚠️ 可见列：整行编辑的 `edit-start` / `edit-end` 拿它取「代表列」形参
+    getVisibleLeafColumns: () => visibleLeafColumns.value,
     getTreeConfig: () => props.treeConfig,
     get editConfig() {
       return props.editConfig;
@@ -1747,9 +1748,13 @@ const {
 } = editCtx;
 
 // Keyboard navigation
+//
+// ⚠️⚠️ 列源必须是 `visibleLeafColumns`（可见列），不能用全量 `leafColumns`：
+//    方向键按全量列走时，隐藏列也在导航序列里，而隐藏列**没有 `<td>`** ⇒
+//    焦点落到不存在的单元格上（焦点环消失、再按右键无反应）。
 const keyboardCtx = useTableKeyboard(
   keyboardConfigRef,
-  () => leafColumns.value,
+  () => visibleLeafColumns.value,
   () => displayData.value,
   {
     onCellEdit: (rowIndex, columnKey) => {
@@ -1768,11 +1773,14 @@ const keyboardCtx = useTableKeyboard(
 
 // ===========================================================================
 // Clipboard paste
+//
+// ⚠️⚠️ 列源必须是 `visibleLeafColumns`（可见列）：粘贴从当前单元格向右展开，
+//    按全量列走会把值写进**看不见的列**（贴 3 个值只看到 2 个生效）。
 // ===========================================================================
 
 const { handleTablePaste } = useTableClipboard({
   editingCell,
-  leafColumns,
+  visibleLeafColumns,
   displayData: computed(() => displayData.value),
   handleEditSave,
 });
@@ -2060,6 +2068,9 @@ const { expandedRows, isAllExpanded, toggleExpand, toggleExpandAll } = expandCtx
 const rowHandlersCtx = useTableRowHandlers(
   {
     getDisplayData: () => displayData.value,
+    // ⚠️ 故意用**全量** `leafColumns`（不是可见列）：这里唯一的用途是
+    //    `closeActiveEdit()` 按 **key** 精确找回当前编辑列（改可见列结果相同），
+    //    而全量更稳 —— 编辑进行中该列被隐藏时仍能落库收尾，不会丢用户的输入。
     getLeafColumns: () => leafColumns.value,
     getInternalData: () => internalData.value,
     setInternalData: (rows) => setInternalData(rows as import("../../../types").TableRow[]),
@@ -2148,7 +2159,9 @@ function getUniqueFilterOptions(col: Column): Array<{ label: string; value: unkn
 }
 const filterOptions = computed(() => {
   const map: Record<string, Array<{ label: string; value: unknown }>> = {};
-  for (const col of leafColumns.value) {
+  // ⚠️ 只给**可见**列建 select 筛选选项：筛选入口在表头，隐藏列没有入口 ⇒
+  //    为它算 unique 值既不可达又浪费（`getUniqueValues` 是逐行扫描）。
+  for (const col of visibleLeafColumns.value) {
     if (col.filterable && col.filterType === "select") {
       map[col.key] = col.filterOptions?.length
         ? (col.filterOptions as Array<{ label: string; value: unknown }>)

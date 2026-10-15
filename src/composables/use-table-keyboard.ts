@@ -22,7 +22,14 @@ export interface UseTableKeyboardReturn {
 
 export function useTableKeyboard(
   keyboardConfig: Ref<KeyboardConfig | undefined>,
-  getLeafColumns: () => Column[],
+  /**
+   * **可见**叶子列（不是全量列）—— 键盘导航按用户看得见的列移动。
+   *
+   * ⚠️ 调用方（`table.vue`）必须传 `visibleLeafColumns`：列自定义隐藏列后，
+   *    方向键若按全量列走，焦点会落到**不存在的单元格**上（隐藏列没有 `<td>`），
+   *    表现为「按右键焦点消失/不动」。
+   */
+  getVisibleColumns: () => Column[],
   getDisplayData: () => TableRow[],
   options?: {
     onCellEnter?: (rowIndex: number, columnKey: string) => void;
@@ -39,7 +46,7 @@ export function useTableKeyboard(
   /** Whether a cell is currently being edited */
   const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
 
-  /** Cached editable columns (invalidated when leafColumns change) */
+  /** Cached editable columns (invalidated when the visible column list changes) */
   let _cachedLeafColumns: Column[] | null = null;
   let _cachedEditableColumns: Column[] | null = null;
   let _cachedColumnIndex = new Map<string, number>();
@@ -80,9 +87,9 @@ export function useTableKeyboard(
     return focusedCell.value !== null;
   }
 
-  /** Get non-special columns (skip seq/checkbox/radio) — cached per leafColumns identity */
+  /** Get non-special columns (skip seq/checkbox/radio) — cached per visible-list identity */
   function getEditableColumns(): Column[] {
-    const leafCols = getLeafColumns();
+    const leafCols = getVisibleColumns();
     // ⚠️ 失效判据是**双校验**，不是只看引用：
     //    ① 引用变化（常规路径：调用方给出新数组）；
     //    ② 长度变化（调用方**原地**增删元素时引用不变，单看引用会让缓存陈旧，

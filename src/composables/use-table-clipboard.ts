@@ -4,7 +4,14 @@ import type { TableRow } from "../types";
 
 export interface UseTableClipboardOptions {
   editingCell: Ref<{ rowIndex: number; columnKey: string } | null>;
-  leafColumns: ComputedRef<Column[]>;
+  /**
+   * **可见**叶子列（不是全量列）—— 粘贴按用户看得见的列向右展开。
+   *
+   * ⚠️ 调用方（`table.vue`）必须传 `visibleLeafColumns`：列自定义隐藏列后，
+   *    若按全量列走，剪贴板里的值会被写进**看不见的列**（用户贴 3 个值，
+   *    只看到前 2 个生效，第 3 个静默落到隐藏列的数据里）。
+   */
+  visibleLeafColumns: ComputedRef<Column[]>;
   displayData: ComputedRef<TableRow[]>;
   handleEditSave: (row: TableRow, column: Column, newValue: unknown) => void;
 }
@@ -14,7 +21,7 @@ export interface UseTableClipboardReturn {
 }
 
 export function useTableClipboard(options: UseTableClipboardOptions): UseTableClipboardReturn {
-  const { editingCell, leafColumns, displayData, handleEditSave } = options;
+  const { editingCell, visibleLeafColumns, displayData, handleEditSave } = options;
 
   function handleTablePaste(event: ClipboardEvent) {
     if (!editingCell.value) return;
@@ -24,7 +31,9 @@ export function useTableClipboard(options: UseTableClipboardOptions): UseTableCl
     // 留一个 "\r"，文本编辑器会把它原样写进单元格（"v1\r"）。
     const rows = text.split(/\r?\n/);
     const startRow = editingCell.value.rowIndex;
-    const startColIdx = leafColumns.value.findIndex((c) => c.key === editingCell.value!.columnKey);
+    const startColIdx = visibleLeafColumns.value.findIndex(
+      (c) => c.key === editingCell.value!.columnKey,
+    );
     if (startColIdx < 0) return;
 
     for (let ri = 0; ri < rows.length; ri++) {
@@ -38,9 +47,9 @@ export function useTableClipboard(options: UseTableClipboardOptions): UseTableCl
         const targetRowIdx = startRow + ri;
         const targetColIdx = startColIdx + ci;
         if (targetRowIdx >= displayData.value.length) break;
-        if (targetColIdx >= leafColumns.value.length) break;
+        if (targetColIdx >= visibleLeafColumns.value.length) break;
         const row = displayData.value[targetRowIdx]!;
-        const col = leafColumns.value[targetColIdx]!;
+        const col = visibleLeafColumns.value[targetColIdx]!;
         if (col.editor) {
           const raw = cells[ci]!;
           if (col.editor === "number") {
