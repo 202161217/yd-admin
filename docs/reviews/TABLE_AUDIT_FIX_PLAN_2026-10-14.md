@@ -1,8 +1,8 @@
 # 表格审计问题优化计划（执行文件）
 
-**制定日期**: 2026-10-14
-**配套报告**: `docs/reviews/CODE_REVIEW_2026-10-14.md`（问题清单与定位）
-**当前进度**: B1（P0 × 2）**已实施并验证**；B2 / B3 / B4 待执行
+**制定日期**: 2026-10-14  
+**配套报告**: `docs/reviews/CODE_REVIEW_2026-10-14.md`（问题清单与定位）  
+**当前进度**: B1（P0 × 2）**已实施并验证**；B2 / B3 / B4 待执行  
 **验证链**（每批必跑）: `pnpm check`（format + lint + 15 guards）→ `pnpm validate:types` → `pnpm test`（本仓无 CI，本地链是唯一门禁）
 
 ---
@@ -22,7 +22,7 @@
 | P1-7 expandedCount 漂移          | 读码                                               | ✅ 真实（isAllExpanded 恒 false、残留不可见行 key）                                                                                                                                                                |
 | P1-8 selection 事件不对称        | 读码                                               | ✅ 真实（受控消费者依赖该事件时静默不同步）                                                                                                                                                                        |
 | P1-9 aria-sort 挂错元素          | 读码 + grep 三处                                   | ✅ 真实（在 button 上，不在 columnheader 上）                                                                                                                                                                      |
-| P2 筛选缓存键撞键                | 读码 + 注释自证（:308 dateRange 同类）             | ✅ 真实（需 key 含 `:`\|`-` 触发）                                                                                                                                                                                 |
+| P2 筛选缓存键撞键                | 读码 + 注释自证（:308 dateRange 同类）             | ✅ 真实（需 key 含 `:`&#124;`-` 触发）                                                                                                                                                                             |
 | P2 filterFlatDeep 重复 id        | 读码                                               | ✅ 真实（重名边界）                                                                                                                                                                                                |
 | P2 spanMethod 非整数/超大        | 读码                                               | ✅ 真实（边界输入）                                                                                                                                                                                                |
 | P2 spanMethod O(n²)              | 读码                                               | ✅ 真实（逐格回扫）                                                                                                                                                                                                |
@@ -87,7 +87,7 @@
 
 ## 三、B2 计划：P1 安全与数据正确性（9 项）
 
-> 每项执行序列：**先写复现测试（红）→ 改码 → 转绿** → 批末统一跑验证链。
+> 每项执行序列：**先写复现测试（红）→ 改码 → 转绿** → 批末统一跑验证链。  
 > 改动前 `cp <file> /tmp/yd-admin-backup-2026-10-14/`；还原用备份，**禁用 `git checkout --` / `git stash`**。
 
 | #                       | 位置                                        | 修法设计                                                                                                                                                                  | 规范性 / 可行性                                                                    | 回归风险与验证                                                      |
@@ -174,7 +174,7 @@
 
 ## 九、B2 执行记录（2026-10-14 已完成）
 
-> 执行方式与计划一致：**先写复现测试（确认红）→ 改码 → 转绿**，每项单独回归相关套件；批末统一跑 `pnpm check` + `validate:types` + 全量测试。
+> 执行方式与计划一致：**先写复现测试（确认红）→ 改码 → 转绿**，每项单独回归相关套件；批末统一跑 `pnpm check` + `validate:types` + 全量测试。  
 > 复现/回归测试落点：`tests/table-audit-b2-2026-10-14.test.ts`（B2-2/3/6 + B3-9）、各 composable 既有测试文件的追加 `describe` 块。
 
 | #    | 项             | 实施内容                                                                                                                                                                                                                                        | 与计划的差异 / 说明                                                                                                                                                                                                                                                               |
@@ -205,7 +205,7 @@
 
 ## 十、B3 执行记录（2026-10-14 已完成）
 
-> 执行方式与计划一致：**先写复现测试（确认红）→ 改码 → 转绿**，每项单独回归相关套件；批末统一跑
+> 执行方式与计划一致：**先写复现测试（确认红）→ 改码 → 转绿**，每项单独回归相关套件；批末统一跑  
 > `pnpm check` + `validate:types` / `types:demo` / `types:docs` / `exports` / `size` + 全量测试 + B3-2 真机探针。
 
 | #     | 项                 | 实施内容                                                                                                                                                                                                                                                                                                                                                                                                                    | 与计划的差异 / 说明                                                                                                                                                                                                                                                                                          |
@@ -240,68 +240,3 @@
 | 先红后绿                                       | B3-6 ×3、B3-7 ×3、B3-8 ×4、B3-11 ×1、B3-12 ×10、B3-13 ①×3 ②×1 ③×1 均**确认红后转绿**；B3-13 ④ 为契约钉死（改前改后均绿，已注明）                            |
 | 真机几何探针                                   | `node scripts/browser-verify-auto-width.mjs` → **19/19 通过**（B3-2）                                                                                       |
 | 全量 `vp test`                                 | **433 文件 / 8765 用例全绿**（12m41s）                                                                                                                      |
-
-## 十一、B4 执行记录（2026-10-14 已完成）
-
-> 执行方式与 B2/B3 一致：**先写复现测试（确认红）→ 改码 → 转绿**；批末统一跑 `pnpm check` +
-> `validate:types` / `types:demo` / `types:docs` / `exports` / `size` + 全量测试。
-> **B4-6（table.vue 拆分）按计划不进本批**，留待单独评审。
-
-| #    | 项                        | 实施内容                                                                                                                                                                                                                                                                                              | 与计划的差异 / 说明                                                                                                                                                                                                                                                                                                                                                              |
-| ---- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B4-1 | `skeletonRows \|\| 5`     | `table.vue` 改 `skeletonRows ?? 5`（+ 注释说明 `0` 是合法取值）                                                                                                                                                                                                                                       | 计划照办。props 默认值（`withDefaults` 给 5）保持不变，所以「不传 = 5 行」的行为没变，只有「显式传 0」从「回落成 5 行」变成「真的 0 行」                                                                                                                                                                                                                                         |
-| B4-2 | `aria-rowindex="summary"` | `table.vue` 虚拟模式汇总行**删除**该属性（+ 注释）                                                                                                                                                                                                                                                    | 计划给了「合法整数 或 去掉」两个选项，**选去掉**：该行没有 `role="row"`，虚拟数据行本身也没用 `aria-rowindex` 做行编号 —— 补一个整数只是在编造不存在的行序，等于给读屏播报垃圾。判据用「全表所有 `aria-rowindex` 必须匹配 `^[1-9]\d*$`」的通用断言钉死                                                                                                                           |
-| B4-3 | div 上的 `:colspan`       | `table-body.vue` 虚拟分支 `<div :colspan="columns.length + 1">` → 移除属性（+ 注释）                                                                                                                                                                                                                  | 该属性在 `<div>` 上完全无效（既不撑宽、也无选择器读取），且取值本身还是错的（用了全量 `columns` 而非 `visibleColumns`，与非虚拟分支的 `expandColSpan` 口径不一致）。补一条「非虚拟分支的 `<td>` 仍带合法 `colspan="3"`」的对照用例，确保两分支都不退化                                                                                                                           |
-| B4-4 | `filterType` 类型收紧     | ① `types.ts` 新增 `export type ColumnFilterType = "text" \| "number" \| "select" \| "date"`，并让 `Column.filterType`、`FilterState.type`、`UseTableFilterColumn.filterType`、筛选下拉的 prop 四处**同源**；② `table-filter-dropdown.vue` 新增 `resolvedFilterType` computed，未知取值**回落 `text`** | **超出计划**（计划只要求「收窄为联合类型」）：四处各抄一份字面量联合，改漏一处就出现「某类型在主表可用、下拉里没有对应分支」的漂移 —— 与 B3-7 的「口径同源」同一原则。回落 text 是**顺带修掉一个静默死角**：旧 `v-if/v-else-if` 链对未知取值会渲染出「只有底部三个按钮、没有任何输入控件」的空面板（`use-table-filter` 的重置路径本来就按 `?? "text"` 处理，两条路径口径不一致） |
-| B4-5 | **测试假绿治理**          | ① 写了一个一次性审计脚本（`mount(YdTable, {props})` 的 prop 键 vs `table.vue` 的 Props 声明），扫 **382 个站点**，把**全部**未声明 prop 清掉；② 12 处「弱断言/恒真断言」升级为内容或结构断言                                                                                                          | 计划只点了 4 个 prop 名（`expandedRows` / `visibleRows` / `totalHeight` / `startIndex`）作为例子。实测**共 17 个**未声明 prop 名、涉及 8 个测试文件、20+ 处调用点，逐条治理。详见下表                                                                                                                                                                                            |
-| B4-7 | 文档补展开行              | `docs/components/table.md` 新增「## 可展开行」（用法 + `#expand` 作用域 + **`expandable` 默认关掉虚拟滚动**的原因与显式强制写法 + 懒渲染缓冲带）；插槽表补 `expand` 行；`README.md` v0.4.5 补一条摘要                                                                                                 | 计划照办。原计划只说「补用户向说明」，实际把「为什么」也写进去（`totalHeight` 不计展开行高度 → 绝对定位后与下一行重叠），否则读者只会把这条限制当 bug 去提 issue                                                                                                                                                                                                                 |
-
-### B4-5 假绿清单（逐条：原来为什么是假绿 → 现在断言什么）
-
-| 文件:行                                  | 原状                                                                                                                       | 治理后                                                                                                                                     |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `branch-push-8.test.ts` test 9           | 传 `expandedRows: new Set([0])`（非 prop → fallthrough），断言只查「展开图标存在」                                         | 点开图标 → 断言 `.yd-table__expand-row` + 插槽内容 + 文本                                                                                  |
-| `branch-push-8.test.ts` test 12          | 传 `remoteSort`（非 prop）；`onSortChange: vi.fn()` 匿名且从不断言；只查 `th` 存在                                         | 改 `sortConfig: { remote: true }` + 具名 `onSort` spy → 断言 `sort` 事件发出且**本地顺序不变**（远程排序被短路）                           |
-| `branch-push-8.test.ts` test 16          | 传 `visibleRows` / `totalHeight` / `startIndex`（都是 body 的 prop）；只查容器存在                                         | 断言虚拟行**真的渲染**且行数 < 数据量（否则「虚拟化」根本没被验证）+ 首行内容                                                              |
-| `branch-push-8.test.ts` test 19          | 传 `isRowSelected` / `isRowRadioSelected`（body 的 prop）                                                                  | 去掉 → 断言复选框/单选框存在 **+** 序号列渲染出真实行号（内容断言）                                                                        |
-| `branch-push-9.test.ts` tb1              | 传 6 个 body prop；只查虚拟容器存在                                                                                        | 断言虚拟行数 = 数据量 + 首行含序号/复选/单选/展开四类特殊列 + 行内容                                                                       |
-| `branch-push-9.test.ts` tb7              | 传 `modifiedCells` / `onEditSave`（body 的 prop）；只查 `tbody` 存在                                                       | 基线确认无高亮 → **真的编辑**一个单元格（blur 提交）→ 断言 `td--modified` 出现且内容为新值                                                 |
-| `branch-push-9.test.ts` tb8              | 传 `insertedRows`（body 的 prop）；只查 `tbody` 存在                                                                       | 用公开 API `markInserted(row)` → 断言该行单元格带 `td--inserted` 且内容是那一行                                                            |
-| `branch-push-9.test.ts` tb10             | `onRowDragEnd: vi.fn()` 匿名且从不断言；只查 `tbody` 存在                                                                  | 具名 spy → 断言 `row-drag-end` **发出一次**且带 `dragRow` / `dropRow` / `oldIndex` / `newIndex`                                            |
-| `branch-push-9.test.ts` tb17/18/19/20    | 传 `editingCellState`（body 的 prop）→ **编辑器从未打开**，整个交互块被 `if (editor.exists())` 跳过，最后只查 `tbody` 存在 | 改 `editConfig: { trigger: "click" }` 点开单元格 → 自证编辑器存在 → 再做 Enter/Escape/blur/change 交互并断言**值是否写入**、编辑器是否关闭 |
-| `branch-push-9.test.ts` tb25/tb30        | 传 `expandedRows` → 没有一行展开，虚拟分支的展开行 / 懒渲染分支从未被走到                                                  | 点开图标 → 断言虚拟分支的展开行 + 插槽内容真的出现（即走的是「可见 → 渲染 slot」而非「不可见 → 占位块」）                                  |
-| `branch-push-9.test.ts` tb26             | `expandedRows` 非 prop **且**点击被包在 `if (expandIcon.exists())` 里（图标不存在就空过）                                  | 先自证图标存在（`expect(...).toBe(true)`）→ 点开 → 断言展开行 + 插槽内容 + 文本                                                            |
-| `table-mega-branches.test.ts` 1          | 传 3 个 body prop；断言 `[role='row'] >= 1`（虚拟表头那行也算，恒真）                                                      | 改查 `.yd-table__tr`（数据行）→ 断言行数 > 0 且 < 50 + 首行内容                                                                            |
-| `table-mega-branches.test.ts` 2          | 传 `expandedRows`；只数「展开图标 ≥ 1」（expandable 下图标本来就有）                                                       | 点开 → 断言展开行 + 插槽内容 + 文本                                                                                                        |
-| `table-body-branches-extra.test.ts` ×2   | 传 `globalFormatter`（**YdTable 上的入口叫 `formatter`**）/ `insertedRows`；断言 `html !== ""`（恒真）                     | 改 `formatter` → 断言 name 列真的被大写、age 列原样；`insertedRows` 改走 `markInserted` API + 断言高亮与内容                               |
-| `table-header-branches-extra.test.ts` ×2 | 传 `rowSelection` / `sortState`（都不是 YdTable 的 prop）；断言 `html !== ""`（恒真）                                      | 复选框：断言虚拟行里有复选框 **+** 勾选发出 `selection-change`；排序角标：Shift + 点第二列真的开多列排序 → 断言两个角标 = `["1","2"]`      |
-| `table-header-branches.test.ts` ×1       | 传 `sortedKeys` / `sortOrders`（header 的 prop）→ 从没排序，而「按钮上没有 aria-sort」无论排没排序都成立                   | 先点一次真的排上序 → 断言按钮无 `aria-sort`、**`<th>` 上有 `aria-sort="ascending"`**                                                       |
-| `branch-push-3.test.ts` ×1               | 传 `reserveSelection`（跨页保留的开关其实叫 `checkboxConfig.reserve`）；只查 `selection-change` 发出                       | 去掉伪 prop → 断言复选框数量 + `selection-change` 的**载荷是 `[["Alice"]]`**                                                               |
-| `branch-push-12.test.ts` ×1              | `onRowClick: vi.fn()` 匿名且从不断言（`row-click` 是已声明事件，属死代码）                                                 | 直接删除                                                                                                                                   |
-
-> **顺带发现（未修，另案）**：`table-body.vue` 的 `dirtyKeys` / `editorDrafts` / `rowEls` / `spanCache`
-> 是**模块级**可变状态（跨实例共享、卸载时不清）。实测同一份测试单独跑与全量跑时，`edit-end` 的
-> 触发次数会不同（0 次 / 2 次）—— 因此 tb20 的断言刻意用「≥ 1 次」而非精确次数。这是既有的跨实例
-> 状态泄漏，与 B4 的治理目标（假绿）相邻但不同源，登记待单独处理。
->
-> **顺带发现（不修，属既有语义）**：编辑**行键所在的列**本身（如 `rowKey: "name"` 时改 `name`），
-> 修改标记键 `"编辑前行键:列键"` 会与编辑后的行失配 → **高亮丢失**（`getModifiedRecords()` 记录仍在）。
-> 用例 tb7 因此改为编辑非行键列，并在注释里写明这个边界。
-
-### B4 测试落点
-
-- 新增 `tests/table-audit-b4-2026-10-14.test.ts`（**8 例**）：B4-1 ×3（显式 0 / 缺省 5 / 指定 3）、
-  B4-2 ×1（通用 ARIA 断言：全表 `aria-rowindex` 必须是 ≥1 整数）、B4-3 ×2（虚拟分支无 `colspan` +
-  非虚拟分支 `colspan` 合法）、B4-4 ×2（未声明 / 未知 `filterType` 都走 text 分支）。
-- 既有测试按新契约治理 **17 处**（见上表），全部从「恒真断言」升级为内容/结构断言。
-
-### B4 验证证据
-
-| 验证                                           | 结果                                                                                                                                                                                                           |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`（format + lint + 15 guards）      | `Found no warnings or lint errors in 544 files`；15 guards 全过（event-listeners 0 漂移 / config-consumers 0 新增 / emits 0 新增 / instance-expose 0 漂移）。期间按**显式路径** `vp fmt` 修了 5 个文件         |
-| `validate:types` / `types:demo` / `types:docs` | 全部 0 错误                                                                                                                                                                                                    |
-| `validate:exports` / `validate:size`           | 通过（`vp pack --clean` 后 **dist 实际文件数 81 = 报告数 81**，无陈旧产物；重依赖隔离检查通过）                                                                                                                |
-| 先红后绿                                       | B4-1 ×1、B4-2 ×1、B4-3 ×1 均**确认红后转绿**（红值分别：5 行 / `['summary']` / `colspan="2"`）；B4-3 的对照用例与 B4-4 为新增正向断言                                                                          |
-| fallthrough 审计                               | 治理前 **17 个未声明 prop 名 / 8 个测试文件**，治理后 **0**（脚本扫 382 个 `mount(YdTable, {...})` 站点，并单独核过 3 个「名字像 prop 实为已声明事件」的误报：`onRowClick` / `onSortChange` / `onRowDragEnd`） |
-| 全量 `vp test`                                 | **434 文件 / 8773 用例全绿**（17m49s）。较 B3 末次：+1 文件（新增 B4 复现/回归套件）、+8 用例                                                                                                                  |

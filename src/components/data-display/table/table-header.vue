@@ -503,7 +503,7 @@
 import "./table-header.css";
 import { computed, defineComponent, type VNode } from "vue";
 import { getLeafColumns } from "./types";
-import type { CheckboxConfig, Column, FilterState } from "./types.js";
+import type { Column, TableHeaderProps } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTableFilterDropdown from "./table-filter-dropdown.vue";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -590,45 +590,10 @@ function buildHeaderRows(columns: Column[], maxDepth: number): HeaderCell[][] {
 // Props
 // ---------------------------------------------------------------------------
 
-const props = defineProps<{
-  columns: Column[];
-  /**
-   * **全量**有效列树。
-   *
-   * 横向虚拟滚动会把 `columns` 换成「切片后的列」，而下标类信息（拖拽索引、
-   * 固定列偏移）必须回到全量列上算 —— 否则切片一滚动，下标就与表体 / 拖拽状态错位。
-   * 未提供时回落到 `columns`（= 未切片，行为不变）。
-   */
-  allColumns?: Column[];
-  virtualScroll: boolean;
-  stickyHeader: boolean;
-  expandable: boolean;
-  allExpanded: boolean;
-  sortedKeys: string[];
-  sortOrders: Record<string, string>;
-  sortPriorities: Record<string, number>;
-  sortStatesLength: number;
-  filteredKeys: string[];
-  activeFilterKey: string | null;
-  filterStates: Record<string, FilterState>;
-  filterOptions: Record<string, Array<{ label: string; value: unknown }>>;
-  draggedColIndex: number | null;
-  draggedOverColIndex: number | null;
-  seqColumn?: boolean;
-  checkboxColumn?: boolean;
-  radioColumn?: boolean;
-  /** 复选框列配置（表级）—— 只有 `showAll` 参与表头渲染 */
-  checkboxConfig?: CheckboxConfig;
-  isAllChecked?: boolean;
-  isIndeterminate?: boolean;
-  radioValue?: string | number | null;
-  headerClassName?: (
-    column: Column,
-  ) => string | Record<string, boolean> | Array<string | Record<string, boolean>>;
-  headerStyle?: (column: Column) => Record<string, string> | undefined;
-  headerHeight?: number | string;
-  cellHeight?: number | string;
-}>();
+// ⚠️⚠️ props 类型定义在 `./types.ts` 的 `TableHeaderProps`（**单一事实来源**）——
+// 装配器 `useTableSubComponentProps` 的 `headerProps` 输出类型由它派生，
+// 故两边字段名**结构上不可能漂移**（见该接口的 JSDoc）。
+const props = defineProps<TableHeaderProps>();
 
 const emit = defineEmits<{
   (e: "toggle-expand-all"): void;

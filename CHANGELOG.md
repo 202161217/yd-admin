@@ -5,6 +5,69 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-10-15
+
+> 本轮主题：**`YdTable` 装配层收口 —— 把「子组件 props 形状」收敛为单一事实来源，
+> 并修掉一条「可选 prop 名字漂移完全静默」的失效路径**。
+>
+> 承接 `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md` 的 B4-6（该计划里唯一被标记
+> 「大工程，**单独一批 + 单独评审**」的项）。独立评审与执行记录见
+> `docs/reviews/B4-6_INDEPENDENT_REVIEW_2026-10-15.md`。
+
+### 重构（B4-6 · `table.vue` 装配段外移）
+
+- ♻️ **装配段 158 行 → 58 行**（`table.vue` 2542 → 2442 行）：`useTableSubComponentProps({...})`
+  的入参从「逐字段 getter」改为「**源**」（`TableSubPropsSources`：`props` 对象本身 /
+  `Ref` / 函数），解包（`.value`）一律下沉到 composable 的 `computed` **内部**。
+- ♻️ **由此把「不许传取值快照」从注释级约束升级为类型级保证**：`computed` 只在**求值过程中
+  读取**的属性上建立依赖，传 `stripe: props.stripe` 这类快照会让 computed 对该 prop
+  **零依赖** ⇒ 运行期改 prop 子组件不更新（静默）。现在裸值不可赋值给 `Ref<T>`，**写不出来**。
+
+### 重构（子组件 props 收敛为单一事实来源）
+
+- ♻️ `TableHeaderProps`（27 字段）/ `TableBodyProps`（50 字段）从 `table-header.vue` /
+  `table-body.vue` 的**内联** `defineProps<{...}>()` 上移到 `table/types.ts`，两个子组件改为
+  `defineProps<导入类型>()`；装配器的输出类型 `TableHeaderOutput` / `TableBodyOutput` 由它们
+  **派生**。字段名从此只有 `types.ts` 一处来源，**两边结构上不可能漂移**。
+- ♻️ `RowKeyGetter` / `RowDragEndParams` 一并上移到 `table/types.ts`（避免
+  `types → composables` 的反向依赖）。
+
+### 修复
+
+- 🐛 **「可选 prop 名字漂移」原本完全静默**：装配器与子组件各自手写一份 props 形状，
+  子组件侧声明为**可选**的字段（body 36/50、header 12/27）改名后，`vue-tsc` 的 `v-bind`
+  展开检查（只覆盖「缺**必填** prop」）、lint、全部守卫**都不报**，功能静默失效
+  （子组件拿到 `undefined`，值 fallthrough 成根元素属性）。派生之后，同一条漂移在
+  `validate:types` 上**三处报错**（已做变异验证：改前 exit 0，改后 exit 2）。
+
+### 测试
+
+- ✅ 新增「**子组件 runtime props 键集 ≡ 装配器输出键集**」2 例 —— 这是
+  「`defineProps<导入类型>()` 在 SFC 编译期解析失败会**静默**退化成无 runtime props」这条
+  路径的**唯一**运行期判据（`vue-tsc` / lint / 守卫都不报）。用例已**证伪**
+  （把 props 声明清空即精确变红）。
+- ✅ `tests/use-table-sub-component-props.test.ts` 17 → **19 例**。
+
+### 注意（踩坑记录）
+
+- ⚠️ **派生类型不能用同态 `-?`**：`{ [K in keyof T]-?: T[K] }`（以及 `Required<T>`、
+  `{ [K in keyof T as K]-?: ... }`）会把可选属性隐含的 `| undefined` **一并剥掉**，
+  导致装配器合法传 `undefined` 的字段（如 `checkboxConfig`）编译不过。改用**别名约束**
+  `{ [K in Keys]-?: ... }`（`type Keys = keyof T`）后 `undefined` 原样保留。依据见
+  `table/types.ts` 的注释。
+- ⚠️ `check-prop-drift` 守卫**覆盖不到**这两个兄弟子组件：它的目录遍历只取
+  `<cat>/<name>/<name>.vue`，`table-header.vue` / `table-body.vue` 是 `table/` 下的兄弟文件，
+  **从未进入扫描集合**（既非 parsed 也非 skipped）。搬迁**不改变**这一点（实测改前后均为
+  `111 parsed / 2 skipped`）。属**独立遗留缺口**，本版未动。
+
+### 验证
+
+- `pnpm check`：`Found no warnings or lint errors in 544 files` + `All 1421 files are correctly
+  formatted` + 15 项守卫全过。
+- `validate:types` / `:demo` / `:docs` / `:exports`：4/4 exit 0。
+- 回归子集 **90 文件 / 2256 例**；全量 **434 文件 / 8786 例**全绿。
+- `vp pack --clean` exit 0；`validate:size` 通过（`find dist -type f | wc -l` = 报告数）。
+
 ## [0.4.5] - 2026-10-09
 
 > 本轮主题：**修掉两条「声明了但不生效」的静默缺陷，并把 emits 声明纳入门禁**。

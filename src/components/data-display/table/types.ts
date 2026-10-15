@@ -885,3 +885,193 @@ export interface ToolbarConfig {
   /** 自定义按钮列表 */
   buttons?: ToolbarButton[];
 }
+
+// ============================================================
+// 子组件 props（YdTableHeader / YdTableBody）
+// ============================================================
+
+/**
+ * 行键取值器：`rowKey` 列的值为准，缺省回落到内部行标识。
+ *
+ * ⚠️ 定义在本文件（而非 `use-table-sub-component-props.ts`）是为了让
+ * `TableBodyProps.getRowKey` 能引用它，而不产生 `types → composables` 的反向依赖。
+ */
+export type RowKeyGetter = (row: TableRow) => string | number;
+
+/** 行拖拽完成回调的载荷（与 `row-drag-end` 事件同形） */
+export interface RowDragEndParams {
+  dragRow: TableRow;
+  dropRow: TableRow;
+  newIndex: number;
+  oldIndex: number;
+}
+
+/**
+ * `YdTableHeader` 的 props。
+ *
+ * ⚠️⚠️ **单一事实来源**：`useTableSubComponentProps` 的 `headerProps` 输出类型由本接口
+ * **派生**（`TableHeaderOutput`，定义在本文件末尾）
+ * ⇒ 改这里的字段名会同时作用到子组件与装配器，两边**结构上不可能漂移**。
+ *
+ * 可选性按**子组件视角**写（装配器总是提供全部字段，见 `TableHeaderOutput`）。
+ */
+export interface TableHeaderProps {
+  columns: Column[];
+  /**
+   * **全量**有效列树。
+   *
+   * 横向虚拟滚动会把 `columns` 换成「切片后的列」，而下标类信息（拖拽索引、
+   * 固定列偏移）必须回到全量列上算 —— 否则切片一滚动，下标就与表体 / 拖拽状态错位。
+   * 未提供时回落到 `columns`（= 未切片，行为不变）。
+   */
+  allColumns?: Column[];
+  virtualScroll: boolean;
+  stickyHeader: boolean;
+  expandable: boolean;
+  allExpanded: boolean;
+  sortedKeys: string[];
+  sortOrders: Record<string, string>;
+  sortPriorities: Record<string, number>;
+  sortStatesLength: number;
+  filteredKeys: string[];
+  activeFilterKey: string | null;
+  filterStates: Record<string, FilterState>;
+  filterOptions: Record<string, Array<{ label: string; value: unknown }>>;
+  draggedColIndex: number | null;
+  draggedOverColIndex: number | null;
+  seqColumn?: boolean;
+  checkboxColumn?: boolean;
+  radioColumn?: boolean;
+  /** 复选框列配置（表级）—— 只有 `showAll` 参与表头渲染 */
+  checkboxConfig?: CheckboxConfig;
+  isAllChecked?: boolean;
+  isIndeterminate?: boolean;
+  radioValue?: string | number | null;
+  headerClassName?: HeaderClassNameFunction;
+  headerStyle?: HeaderStyleFunction;
+  headerHeight?: number | string;
+  cellHeight?: number | string;
+}
+
+/**
+ * `YdTableBody` 的 props。
+ *
+ * ⚠️⚠️ **单一事实来源**（同 {@link TableHeaderProps}）：装配器的 `bodyProps` 输出类型由本接口派生。
+ */
+export interface TableBodyProps {
+  columns: Column[];
+  data: TableRow[];
+  hover: boolean;
+  stripe: boolean;
+  virtualScroll: boolean;
+  rowHeight: number;
+  startIndex: number;
+  totalHeight: number;
+  visibleRows: TableRow[];
+  /**
+   * **变高行**：行高由内容实测决定（`min-height: rowHeight`，不给固定 `height`）。
+   * 未提供 = 固定行高（历史行为）。
+   */
+  adaptiveRowHeight?: boolean;
+  /**
+   * 上报某行的**实测高度**（变高行用）；未提供 = 不测量。
+   *
+   * ⚠️ 传的是**高度**而不是元素：测量时机（DOM 是否已接入文档、是否已布局）只有持有
+   * 行元素的表体才判断得准（见 `measureRenderedRows` 的注释）。
+   */
+  measureRow?: (index: number, height: number) => void;
+  expandable: boolean;
+  expandedRows: Set<string | number>;
+  showOverflowTooltip: boolean;
+  getCellStyle: (col: Column) => Record<string, string> | undefined;
+  getRowKey: RowKeyGetter;
+  globalFormatter?: FormatterFunction;
+  rowClassName?: RowClassNameFunction;
+  cellClassName?: CellClassNameFunction;
+  rowStyle?: RowStyleFunction;
+  insertedRows?: Set<string | number>;
+  /** Selection props */
+  seqColumn?: boolean;
+  checkboxColumn?: boolean;
+  radioColumn?: boolean;
+  isRowSelected?: (row: TableRow) => boolean;
+  isRowRadioSelected?: (row: TableRow) => boolean;
+  isRowDisabled?: (row: TableRow) => boolean;
+  isRowRadioDisabled?: (row: TableRow) => boolean;
+  /** Footer data */
+  footerData?: FooterData;
+  /** Cell merge method */
+  spanMethod?: SpanMethodFunction;
+  /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
+  mergeCells?: MergeCell[];
+  /** Tree table config */
+  treeConfig?: TreeConfig;
+  /** Toggle tree node expand */
+  treeToggleExpand?: (row: TableRow) => void;
+  /** Edit validation rules */
+  editRules?: EditRules;
+  /** Get cell validation errors */
+  validationErrors?: (rowIndex: number, columnKey: string) => ValidationError[];
+  /** Check if cell has validation error */
+  validationHasError?: (rowIndex: number, columnKey: string) => boolean;
+  /** Get cell validation error message */
+  validationErrorMessage?: (rowIndex: number, columnKey: string) => string;
+  /** Column custom config */
+  customConfig?: CustomConfig;
+  /** Check if column is visible */
+  isColumnVisible?: (columnKey: string) => boolean;
+  /** Keyboard navigation config */
+  keyboardConfig?: KeyboardConfig;
+  /** Currently focused cell */
+  focusedCell?: { rowIndex: number; columnKey: string } | null;
+  /** Currently editing cell */
+  editingCellState?: { rowIndex: number; columnKey: string } | null;
+  /** Cell editing config */
+  editConfig?: EditConfig;
+  /** Global edit save handler */
+  onEditSave?: (row: TableRow, column: Column, newValue: unknown) => void;
+  /** Modified cells set */
+  modifiedCells?: Set<string>;
+  /** Currently editing row */
+  editingRow?: { rowIndex: number } | null;
+  /** Table size */
+  size?: TableSize;
+  /** Cell height for body cells */
+  cellHeight?: number | string;
+  /** Row drag config */
+  rowDrag?: RowDragConfig;
+  /** Row drag end handler */
+  onRowDragEnd?: (params: RowDragEndParams) => void;
+}
+
+/**
+ * 装配器输出：键集 ≡ 子组件 prop 名，且**全部必填**（保证不漏输出）。
+ *
+ * ⚠️ 为什么约束写成**别名** `HeaderPropKeys`（= `keyof TableHeaderProps`）而不直接写
+ * `keyof TableHeaderProps`：**同态映射的 `-?` 会把可选属性隐含的 `| undefined` 一并剥掉**。
+ * 2026-10-15 实测（`vue-tsc --noEmit` + 布尔字面量断言）：
+ *   - `{ [K in keyof T]-?: T[K] }` 对 `x?: number` 得到 `x: number`（`undefined` 被剥）；
+ *   - 在映射体内显式写 `T[K] | undefined` 同样被剥；`Required<T>` 也一样；
+ *   - `{ [K in keyof T as K]-?: ... }`（键重映射）**仍然被剥**；
+ *   - 换成**别名约束** `{ [K in Keys]-?: ... }`（`type Keys = keyof T`）后**不再同态** ⇒
+ *     `undefined` 原样保留，且**不会**给本就必填的字段（如 `columns`）乱加 `undefined`。
+ *     （`{ [K in keyof T & string]-?: ... }` 也能保住，但会触发 lint
+ *     `no-redundant-type-constituents` —— 所有键本就是 `string`，`& string` 属冗余。）
+ * 装配器对这些字段**合法地**会传 `undefined`（如 `checkboxConfig` 未配置），故必须保住。
+ *
+ * 该写法**自我验证**：若语义将来变化，`useTableSubComponentProps` 里的
+ * `computed<TableHeaderOutput>` 立刻编译报错。
+ */
+type HeaderPropKeys = keyof TableHeaderProps;
+type BodyPropKeys = keyof TableBodyProps;
+
+export type TableHeaderOutput = {
+  [K in HeaderPropKeys]-?: undefined extends TableHeaderProps[K]
+    ? TableHeaderProps[K] | undefined
+    : TableHeaderProps[K];
+};
+export type TableBodyOutput = {
+  [K in BodyPropKeys]-?: undefined extends TableBodyProps[K]
+    ? TableBodyProps[K] | undefined
+    : TableBodyProps[K];
+};

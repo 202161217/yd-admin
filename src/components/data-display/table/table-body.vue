@@ -570,24 +570,7 @@
 
 <script setup lang="ts">
 import "./table-body.css";
-import type {
-  Column,
-  FormatterFunction,
-  RowClassNameFunction,
-  CellClassNameFunction,
-  RowStyleFunction,
-  FooterData,
-  SpanMethodFunction,
-  MergeCell,
-  TreeConfig,
-  EditConfig,
-  EditRules,
-  ValidationError,
-  CustomConfig,
-  KeyboardConfig,
-  RowDragConfig,
-  TableSize,
-} from "./types.js";
+import type { Column, TableBodyProps } from "./types.js";
 import type { TableRow } from "../../../types";
 import { buildMergeSpanMap, buildMergedCovered, NO_MERGE, type MergeSpan } from "./merge-layout.js";
 import YdIcon from "../../base/icon/icon.vue";
@@ -651,96 +634,10 @@ const EditRenderer = defineComponent({
   },
 });
 
-const props = defineProps<{
-  columns: Column[];
-  data: TableRow[];
-  hover: boolean;
-  stripe: boolean;
-  virtualScroll: boolean;
-  rowHeight: number;
-  startIndex: number;
-  totalHeight: number;
-  visibleRows: TableRow[];
-  /**
-   * **变高行**：行高由内容实测决定（`min-height: rowHeight`，不给固定 `height`）。
-   * 未提供 = 固定行高（历史行为）。
-   */
-  adaptiveRowHeight?: boolean;
-  /**
-   * 上报某行的**实测高度**（变高行用）；未提供 = 不测量。
-   *
-   * ⚠️ 传的是**高度**而不是元素：测量时机（DOM 是否已接入文档、是否已布局）只有持有
-   * 行元素的表体才判断得准（见 `measureRenderedRows` 的注释）。
-   */
-  measureRow?: (index: number, height: number) => void;
-  expandable: boolean;
-  expandedRows: Set<string | number>;
-  showOverflowTooltip: boolean;
-  getCellStyle: (col: Column) => Record<string, string> | undefined;
-  getRowKey: (row: TableRow) => string | number;
-  globalFormatter?: FormatterFunction;
-  rowClassName?: RowClassNameFunction;
-  cellClassName?: CellClassNameFunction;
-  rowStyle?: RowStyleFunction;
-  insertedRows?: Set<string | number>;
-  /** Selection props */
-  seqColumn?: boolean;
-  checkboxColumn?: boolean;
-  radioColumn?: boolean;
-  isRowSelected?: (row: TableRow) => boolean;
-  isRowRadioSelected?: (row: TableRow) => boolean;
-  isRowDisabled?: (row: TableRow) => boolean;
-  isRowRadioDisabled?: (row: TableRow) => boolean;
-  /** Footer data */
-  footerData?: FooterData;
-  /** Cell merge method */
-  spanMethod?: SpanMethodFunction;
-  /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
-  mergeCells?: MergeCell[];
-  /** Tree table config */
-  treeConfig?: TreeConfig;
-  /** Toggle tree node expand */
-  treeToggleExpand?: (row: TableRow) => void;
-  /** Edit validation rules */
-  editRules?: EditRules;
-  /** Get cell validation errors */
-  validationErrors?: (rowIndex: number, columnKey: string) => ValidationError[];
-  /** Check if cell has validation error */
-  validationHasError?: (rowIndex: number, columnKey: string) => boolean;
-  /** Get cell validation error message */
-  validationErrorMessage?: (rowIndex: number, columnKey: string) => string;
-  /** Column custom config */
-  customConfig?: CustomConfig;
-  /** Check if column is visible */
-  isColumnVisible?: (columnKey: string) => boolean;
-  /** Keyboard navigation config */
-  keyboardConfig?: KeyboardConfig;
-  /** Currently focused cell */
-  focusedCell?: { rowIndex: number; columnKey: string } | null;
-  /** Currently editing cell */
-  editingCellState?: { rowIndex: number; columnKey: string } | null;
-  /** Cell editing config */
-  editConfig?: EditConfig;
-  /** Global edit save handler */
-  onEditSave?: (row: TableRow, column: Column, newValue: unknown) => void;
-  /** Modified cells set */
-  modifiedCells?: Set<string>;
-  /** Currently editing row */
-  editingRow?: { rowIndex: number } | null;
-  /** Table size */
-  size?: TableSize;
-  /** Cell height for body cells */
-  cellHeight?: number | string;
-  /** Row drag config */
-  rowDrag?: RowDragConfig;
-  /** Row drag end handler */
-  onRowDragEnd?: (params: {
-    dragRow: TableRow;
-    dropRow: TableRow;
-    newIndex: number;
-    oldIndex: number;
-  }) => void;
-}>();
+// ⚠️⚠️ props 类型定义在 `./types.ts` 的 `TableBodyProps`（**单一事实来源**）——
+// 装配器 `useTableSubComponentProps` 的 `bodyProps` 输出类型由它派生，
+// 故两边字段名**结构上不可能漂移**（见该接口的 JSDoc）。
+const props = defineProps<TableBodyProps>();
 const emit = defineEmits<{
   (e: "row-click", row: TableRow): void;
   (e: "cell-click", row: TableRow, column: Column, index: number): void;

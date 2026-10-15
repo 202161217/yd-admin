@@ -2137,164 +2137,64 @@ const filterOptions = computed(() => {
   return map;
 });
 
-const subPropsCtx = useTableSubComponentProps({
-  // ⚠️ 这些一律写成 **getter 属性**，而不是 `x: props.x` 的**取值快照**。
-  //    `headerProps` / `bodyProps` 是 computed，**读取 `options.x` 时才惰性求值** →
-  //    getter 体内的 `props.x`（或 computed `.value`）会被该 computed 追踪依赖。
-  //    若写成快照，computed 对这些 prop 没有依赖 → **运行期改 prop 子组件不更新**
-  //    （`stripe` / `rowHeight` / `spanMethod` / `mergeCells` … 全部受影响，属静默缺陷）。
-  // ⚠️⚠️ 表头侧的固定列偏移**只认这两个**（`allColumns` 优先，见 `use-table-sub-component-props.ts:197`）；
-  //    表体侧走 `useTableFixed` 的列源（= `leafColumns`）—— 见 `useTableFixed(...)` 处的注释。
-  //    **改这里必须同步改那里**，否则表头 / 表体偏移错位（实测 320px，jsdom 测不出来）。
-  getEffectiveColumns: () => effectiveColumns.value,
-  getVirtualXActive: () => virtualXCtx.active.value,
-  getVirtualXColumns: () => virtualXCtx.columns.value,
-  getAllColumns: () => effectiveColumns.value,
-  getVirtualScroll: () => shouldUseVirtualScroll.value,
+// ── 子组件 props 装配 ────────────────────────────────────────────────────────
+//
+// ⚠️⚠️ 这里传的是**源**（`props` 对象本身 / `Ref` / 函数），**不是取值快照**。
+//    `headerProps` / `bodyProps` 是 computed —— 只有在 computed 内部**读取**才建立依赖。
+//    传快照（`stripe: props.stripe`）会让 computed 对那个 prop 零依赖 →
+//    **运行期改 prop 子组件不更新**（`stripe` / `rowHeight` / `spanMethod` / `mergeCells`
+//    … 全部受影响，属静默缺陷）。该不变式现由 `TableSubPropsSources` 的类型结构性保证
+//    （裸值不可赋值给 `Ref<T>`），不再只靠注释与测试兜底。
+// ⚠️⚠️ 表头侧的固定列偏移只认 `effectiveColumns`（见 `use-table-sub-component-props.ts`
+//    的 `headerProps.allColumns`）；表体侧走 `useTableFixed` 的列源（= `leafColumns`）。
+//    **改这里必须同步改那里**，否则表头 / 表体偏移错位（实测 320px，jsdom 测不出来）。
+const { headerProps, bodyProps } = useTableSubComponentProps({
+  props,
+  // 已解析值（考虑全局 config 与显式传入后的结果）
+  resolvedStripe,
+  resolvedRowHeight,
+  resolvedShowOverflowTooltip,
+  resolvedSize,
+  // 列
+  effectiveColumns,
+  leafColumns,
+  allColumns: effectiveColumns,
+  virtualX: virtualXCtx,
+  virtualScroll: shouldUseVirtualScroll,
   // 变高行：表体要据此决定「用 min-height（内容定高）还是固定 height」
-  getAutoRowHeight: () => virtualCtx.autoRowHeight.value,
+  autoRowHeight: virtualCtx.autoRowHeight,
   // 表体负责**测量**（它才持有行元素、才判得准时机），这里只做转发
-  measureRow: (index, height) => virtualCtx.measureRow(index, height),
-  get stickyHeader() {
-    return props.stickyHeader;
-  },
-  get expandable() {
-    return props.expandable;
-  },
-  get hover() {
-    return props.hover;
-  },
-  get stripe() {
-    return resolvedStripe.value;
-  },
-  get rowHeight() {
-    return resolvedRowHeight.value;
-  },
-  get showOverflowTooltip() {
-    return resolvedShowOverflowTooltip.value;
-  },
-  get globalFormatter() {
-    return props.formatter;
-  },
-  get rowClassName() {
-    return props.rowClassName;
-  },
-  get cellClassName() {
-    return props.cellClassName;
-  },
-  get rowStyle() {
-    return props.rowStyle;
-  },
-  get headerClassName() {
-    return props.headerClassName;
-  },
-  get headerStyle() {
-    return props.headerStyle;
-  },
-  get headerHeight() {
-    return props.headerHeight;
-  },
-  get cellHeight() {
-    return props.cellHeight;
-  },
-  get seqColumn() {
-    return props.seqColumn;
-  },
-  get checkboxColumn() {
-    return props.checkboxColumn;
-  },
-  get radioColumn() {
-    return props.radioColumn;
-  },
-  get checkboxConfig() {
-    return props.checkboxConfig;
-  },
-  get footerData() {
-    return props.footerData;
-  },
-  get spanMethod() {
-    return props.spanMethod;
-  },
-  get mergeCells() {
-    return props.mergeCells;
-  },
-  get editConfig() {
-    return props.editConfig;
-  },
-  get editRules() {
-    return props.editRules;
-  },
-  get treeConfig() {
-    return props.treeConfig;
-  },
-  get customConfig() {
-    return props.customConfig;
-  },
-  get keyboardConfig() {
-    return props.keyboardConfig;
-  },
-  get rowDrag() {
-    return props.rowDrag;
-  },
-  get size() {
-    return resolvedSize.value;
-  },
-  // Computed/ref values (getters for reactivity tracking)
-  getLeafColumns: () => leafColumns.value,
-  getDisplayData: () => displayData.value,
-  getExpandedRows: () => expandedRows.value,
-  getIsAllExpanded: () => isAllExpanded.value,
-  getInsertedRows: () => insertedRows.value,
-  // Sort
-  getSortedKeys: () => sortCtx.sortedKeys.value,
-  getSortOrders: () => sortCtx.sortOrders.value,
-  getSortPriorities: () => sortCtx.sortPriorities.value,
-  getSortStatesLength: () => sortCtx.sortStates.value.length,
-  // Filter
-  getFilterStates: () => filterStates.value,
-  getActiveFilterColumn: () => activeFilterColumn.value,
-  getFilteredKeys: () => filteredKeys.value,
-  getFilterOptions: () => filterOptions.value,
-  // Resize
-  getDraggedColumnIndex: () => draggedColumnIndex.value,
-  getDraggedOverColumnIndex: () => draggedOverColumnIndex.value,
-  // Selection
-  getIsAllChecked: () => selectionCtx.isAllChecked.value,
-  getIsIndeterminate: () => selectionCtx.isIndeterminate.value,
-  getRadioValue: () => selectionCtx.radioValue.value,
-  isRowSelected: selectionCtx.isRowSelected,
-  isRowRadioSelected: selectionCtx.isRowRadioSelected,
-  isRowDisabled: selectionCtx.isRowDisabled,
-  isRowRadioDisabled: selectionCtx.isRowRadioDisabled,
-  // Virtual
-  getStartIndex: () => virtualCtx.startIndex.value,
-  getTotalHeight: () => virtualCtx.totalHeight.value,
-  getVisibleRows: () => virtualCtx.visibleRows.value,
-  // Tree
-  treeToggleExpand: treeCtx.toggleExpand,
-  // Validation
-  getCellErrors: validationCtx.getCellErrors,
-  hasCellError: validationCtx.hasCellError,
-  getCellErrorMessage: validationCtx.getCellErrorMessage,
-  // Custom
-  isColumnVisible: customCtx.isColumnVisible,
-  // Keyboard
-  getFocusedCell: () => keyboardCtx.focusedCell.value,
-  getEditingCellState: () => editingCell.value,
-  // Edit
+  measureRow: virtualCtx.measureRow,
+  // 数据
+  displayData,
+  expandedRows,
+  isAllExpanded,
+  insertedRows,
+  // 排序 / 筛选 / 列拖拽
+  sort: sortCtx,
+  filterStates,
+  activeFilterColumn,
+  filteredKeys,
+  filterOptions,
+  draggedColumnIndex,
+  draggedOverColumnIndex,
+  // 选择 / 虚拟滚动 / 树 / 校验 / 列自定义 / 键盘
+  selection: selectionCtx,
+  virtual: virtualCtx,
+  tree: treeCtx,
+  validation: validationCtx,
+  custom: customCtx,
+  keyboard: keyboardCtx,
+  // 编辑 / 拖拽 / 单元格样式 / 行键
+  editingCell,
+  editingRow,
+  modifiedCells,
   handleEditSave,
-  getModifiedCells: () => modifiedCells.value,
-  getEditingRow: () => editingRow.value,
-  // Drag
   handleRowDragEnd,
-  // Cell style
   getVirtualCellStyle,
   getNormalCellStyle,
-  // Row key
   getRowKey,
 });
-
-const { headerProps, bodyProps } = subPropsCtx;
 
 /**
  * 编辑状态快照。
