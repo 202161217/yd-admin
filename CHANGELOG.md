@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.7] - 2026-10-15
 
-> 本轮主题：**`YdTable` 两条「静默缺陷」修复 —— 列自定义隐藏列只作用于表体（D-1）、
-> 编辑 `rowKey` 所在列后 modified 标记失效（D-2）**。
+> 本轮主题：**`YdTable` 三条「静默缺陷」修复 —— 列自定义隐藏列只作用于表体（D-1）、
+> 编辑 `rowKey` 所在列后 modified 标记失效（D-2）、交互侧仍按全量列工作（D-3）**。
 >
-> 两条都来自 `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md` 的 §11.4（该节记录的是
-> B4-5② 假绿治理过程中**顺带查明**的缺陷，当时只记录未修）。执行记录见同文档 §11.6。
+> 三条都来自 `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md` 的 §11.4 / §12.4
+> （记录的都是治理过程中**顺带查明**的缺陷，当时只记录未修）。
+> 执行记录见同文档 §12（D-1 / D-2）与 §13（D-3）。
 >
-> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.1`（CHANGELOG 标题按规范一律写
+> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.2`（CHANGELOG 标题按规范一律写
 > 三段目标号）。正式发版时剥掉 `-dev.N` → `chore(release): v0.4.7`。
 
 ### 修复（D-1 · 列自定义隐藏列只作用于表体）
@@ -44,6 +45,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ⇒ 旧对象在新数组里找不到、回落 `__row_unknown`）：**任何**列的编辑标记都不显示。
   本次一并修好，并补了对应回归用例。
 
+### 修复（D-3 · 交互侧仍按全量列工作）
+
+D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafColumns`。按「这条路径的失败模式」
+逐条量过（**按 key 精确匹配的路径，全量/可见结果相同，不动**）：
+
+- 🐛 **键盘导航**（`useTableKeyboard`）：方向键按全量列走 ⇒ 隐藏列也在导航序列里，
+  而隐藏列**没有 `<td>`** ⇒ 焦点落到不存在的单元格（焦点环消失、再按方向键无反应）。
+  改为传 `visibleLeafColumns`（形参随之改名 `getVisibleColumns`，名字即契约）。
+- 🐛 **剪贴板粘贴**（`useTableClipboard`）：从当前单元格向右展开时按全量列走 ⇒ 值被写进
+  **看不见的列**（贴 3 个值只看到前 2 个生效，第 3 个静默落进隐藏列的数据）。
+  改为传 `visibleLeafColumns`（选项随之改名）。
+- 🐛 **整行编辑的代表列**（`useTableCellEditing`）：`edit-start` / `edit-end` 的 `column`
+  形参取全量首列 ⇒ 首列被隐藏时业务回调收到一个看不见的列；**全部列被隐藏时更糟 ——
+  emit 出 `undefined`**，回调读 `column.key` 直接 TypeError。改为取首个可见列，
+  且没有可见列时**不 emit**。
+- ♻️ `filterOptions` 改为只给**可见**列计算：筛选入口只在表头，隐藏列的选项 map 不可达，
+  原先还要为它跑一遍逐行 `getUniqueValues`。
+- 🛡️ **三处故意保留全量**（都补了注释说明「为什么」，防止下次被顺手改掉）：
+  `resolveFilterMethod` / `useTableFilter.columns`（隐藏列的筛选条件仍须生效）、
+  `useTableRowHandlers`（编辑中被隐藏时仍能落库收尾，否则丢用户输入）、
+  `bodyProps.columns`（表体靠 `visibleIndexMap` 给 `spanMethod` 传**全量列下标**）。
+
 ### 测试
 
 - ✅ 新增 `tests/table-column-visibility.test.ts`（8 例）：表头 / 表体 / 表尾 / 汇总行 /
@@ -56,12 +79,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   的双向断言（原先只钉状态位，注释里写明「修好后应补」）。
 - ✅ `tests/use-table-sub-component-props.test.ts` 同步新增源字段
   （`visibleColumns` / `visibleLeafColumns` / `getFixedStyle`）与三路列源断言。
+- ✅ 新增 `tests/table-column-visibility-interaction.test.ts`（9 例，D-3）：键盘导航跳过隐藏列
+  （ArrowRight / ArrowLeft 各一）、粘贴跳过隐藏列与裁剪到可见列数、整行编辑代表列取首个可见列
+  （含全隐藏时不 emit）；**每条负例都配「不隐藏时」的正对照**（改前实测 6 红 3 绿）。
+- ♻️ `tests/use-table-clipboard.test.ts` / `tests/use-table-cell-editing.test.ts` 的夹具随选项
+  改名同步（`leafColumns` → `visibleLeafColumns`；`getLeafColumns` → `getVisibleLeafColumns`）。
 
 ### 验证
 
 - `pnpm check`（格式 + lint 544 文件 + 15 项守卫）全过；5 项 `validate`
   （exports / types / types:demo / types:docs / size）全 `EXIT=0`；
   `vp pack --clean` 产物 81 文件。
+- 全量 `vp test` **437 文件 / 8805 用例全绿**（D-1/D-2 批为 436/8796 ⇒ +1 文件 / +9 例，
+  正是 D-3 新增测试文件）；表格域回归 81 文件 / 1345 用例全绿。
 
 ## [0.4.6] - 2026-10-15
 
