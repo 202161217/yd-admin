@@ -6,46 +6,27 @@
  *   4. table-header.vue (via YdTable)
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from "vite-plus/test";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick, h } from "vue";
 import YdTable from "../src/components/data-display/table/table.vue";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
 import YdTree from "../src/components/data-display/tree/tree.vue";
 import type { TreeNodeType } from "../src/components/data-display/tree/tree-node";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({ sanitizeHtml: (s: string) => s }));
-
-vi.mock("marked", () => ({
-  Marked: class {
-    use() {
-      return this;
-    }
-    Renderer = class {
-      code = ({ text }: { text: string; lang?: string }) =>
-        `<div class="hljs-pre"><pre><code class="hljs">${text}</code></pre></div>`;
-      listitem = ({ text, task, checked }: { text: string; task?: boolean; checked?: boolean }) =>
-        task
-          ? `<li class="task-list-item"><input type="checkbox" ${checked ? "checked" : ""} disabled /> ${text}</li>`
-          : `<li>${text}</li>`;
-      heading = ({ text, depth }: { text: string; depth: number }) => {
-        const id = text.toLowerCase().replace(/[^\w]+/g, "-");
-        return `<h${depth} id="${id}">${text}</h${depth}>`;
-      };
-      link = ({ href, text }: { href: string; text: string }) => `<a href="${href}">${text}</a>`;
-      image = ({ href, text }: { href?: string; text?: string }) =>
-        `<img src="${href ?? ""}" alt="${text ?? ""}">`;
-    };
-    parse(val: string) {
-      return val
-        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-        .replace(/\*(.+?)\*/g, "<em>$1</em>")
-        .replace(/^### (.+)$/gm, '<h3 id="$1">$1</h3>')
-        .replace(/^## (.+)$/gm, '<h2 id="$1">$1</h2>')
-        .replace(/^# (.+)$/gm, '<h1 id="$1">$1</h1>')
-        .replace(/\n/g, "<br>");
-    }
-  },
-}));
+/**
+ * sanitize-html mock 成恒等 —— 聚焦「解析 + 水合」链路，不被清洗层干扰。
+ *
+ * ⚠️⚠️ 路径必须相对**测试文件**（tests/）解析：`../src/...`，不是 `../../src/...`。
+ *   写成两层 `../` 会解析到仓库外 ⇒ mock **静默失效**（不报错，用例照跑）⇒
+ *   真实 DOMPurify（jsdom 下）会把 v-html 输入串的**首个节点**吃掉
+ *   （实测 `"AAA<br>BBB<br>CCC"` → `"<br>BBB<br>CCC"`；`"<h1 …>First</h1>…"` →
+ *   裸文本 `First`）⇒ 表现为「第一行内容莫名消失 / h1 标签没了」。
+ * ⚠️ marked 在此文件中**故意不 mock**（对齐 tests/markdown-codeblock.test.ts）：
+ *   mock 版 parse() 用正则拼 HTML，**从不调用 renderer.code/heading** ⇒
+ *   代码块（.hljs-pre/.hljs-copy）与 TOC 用例恒为假绿。要可控只 mock hljs：
+ *   getLanguage 返 undefined ⇒ 代码走 escapeHtml 原样输出，文本可稳定断言。
+ */
+vi.mock("../src/utils/sanitize-html.js", () => ({ sanitizeHtml: (s: string) => s }));
 
 vi.mock("highlight.js", () => ({
   default: {
@@ -512,6 +493,30 @@ describe("markdown.vue — branch coverage", () => {
     vi.useRealTimers();
   });
 
+  /**
+   * 轮询等待条件成立。
+   *
+   * ⚠️⚠️ 为什么需要它：`marked` 是**动态 import**，而本 describe 默认开着 fake timers
+   *    （vite-node 的模块加载要走真实定时器/macrotask）⇒ **fake timers 下 renderMarkdown
+   *    永远不产出内容**。凡要断言「渲染结果」的用例必须先 `vi.useRealTimers()` 再轮询。
+   *    超时抛错而不是静默 return —— 否则失败现场只剩「DOM 断言不符」，看不出是没渲染。
+   *
+   * ⚠️ 工具条的 `aria-label` / `title` 走 i18n（默认 zh-CN）⇒ 是「查找替换」「导出 Markdown」
+   *    这类**中文**，不是 `findReplace` / `export`。用英文选择器会**静默匹配不到**
+   *    （`trigger` 直接抛错 ⇒ 至少是响的；但包在 `if (exists())` 里就变 vacuous 通过）。
+   */
+  async function waitFor(pred: () => boolean, label: string, timeout = 15000): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      if (pred()) return;
+      if (Date.now() - start > timeout) {
+        throw new Error(`等待超时（${timeout}ms）：${label} 未达成`);
+      }
+      await new Promise<void>((r) => setTimeout(r, 50));
+      await flushPromises();
+    }
+  }
+
   test("mount in edit mode with toolbar", async () => {
     wrapper = mount(YdMarkdown, {
       props: { editable: true, showToolbar: true },
@@ -539,26 +544,33 @@ describe("markdown.vue — branch coverage", () => {
       props: { editable: true, showToolbar: true, modelValue: "aaa bbb aaa" },
     });
     await nextTick();
-    const findBtn = wrapper.find('[aria-label="findReplace"]');
-    if (findBtn.exists()) {
-      await findBtn.trigger("click");
-      await nextTick();
-      const findInput = wrapper.find(".yd-markdown__find-replace-input");
-      if (findInput.exists()) {
-        await findInput.setValue("aaa");
-        await nextTick();
-        const nextBtn = wrapper.find('[title="markdown.findNext"]');
-        if (nextBtn.exists()) {
-          await nextBtn.trigger("click");
-          await nextTick();
-        }
-        const prevBtn = wrapper.find('[title="markdown.findPrev"]');
-        if (prevBtn.exists()) {
-          await prevBtn.trigger("click");
-          await nextTick();
-        }
-      }
-    }
+    // 中文 label（i18n 默认 zh-CN）；按钮不存在会直接抛，不会静默跳过
+    await wrapper.find('[aria-label="查找替换"]').trigger("click");
+    await nextTick();
+    await wrapper.find(".yd-markdown__find-replace-input").setValue("aaa");
+    await nextTick();
+
+    // 计数条是查找状态唯一的外部可观测面："当前序号/总数"
+    const counter = wrapper.find(".yd-markdown__find-replace-count");
+    expect(counter.text()).toBe("1/2");
+
+    // next 1：selectionEnd 仍是 0 ⇒ 取到第 1 处（停在原处）
+    await wrapper.find('[title="下一个"]').trigger("click");
+    await nextTick();
+    expect(counter.text()).toBe("1/2");
+    // next 2：光标已被上一跳设到第 1 处末尾 ⇒ 前进到第 2 处
+    await wrapper.find('[title="下一个"]').trigger("click");
+    await nextTick();
+    expect(counter.text()).toBe("2/2");
+    // next 3：越过末位 ⇒ 绕回首条
+    await wrapper.find('[title="下一个"]').trigger("click");
+    await nextTick();
+    expect(counter.text()).toBe("1/2");
+
+    // prev：从首条回退 ⇒ 绕回末条
+    await wrapper.find('[title="上一个"]').trigger("click");
+    await nextTick();
+    expect(counter.text()).toBe("2/2");
   });
 
   test("replaceOne and replaceAll", async () => {
@@ -566,22 +578,27 @@ describe("markdown.vue — branch coverage", () => {
       props: { editable: true, showToolbar: true, modelValue: "foo foo foo" },
     });
     await nextTick();
-    const findBtn = wrapper.find('[aria-label="findReplace"]');
-    if (findBtn.exists()) {
-      await findBtn.trigger("click");
-      await nextTick();
-      const inputs = wrapper.findAll(".yd-markdown__find-replace-input");
-      if (inputs.length >= 2) {
-        await inputs[0].setValue("foo");
-        await inputs[1].setValue("bar");
-        await nextTick();
-        const replaceBtn = wrapper.find('[title="markdown.replaceAll"]');
-        if (replaceBtn.exists()) {
-          await replaceBtn.trigger("click");
-          await nextTick();
-        }
-      }
-    }
+    await wrapper.find('[aria-label="查找替换"]').trigger("click");
+    await nextTick();
+    await wrapper.find(".yd-markdown__find-replace-input").setValue("foo");
+    await nextTick();
+    await wrapper.findAll(".yd-markdown__find-replace-input")[1]!.setValue("bar");
+    await nextTick();
+
+    // replaceOne：替换**当前选中的那一处**（findNext 刚把光标落到第 1 处）
+    await wrapper.find('[title="下一个"]').trigger("click");
+    await nextTick();
+    await wrapper.find('[title="替换"]').trigger("click");
+    await nextTick();
+    // 只换一处 ⇒ 换掉的是第一处
+    expect(wrapper.emitted("update:modelValue")?.at(-1)?.[0]).toBe("bar foo foo");
+
+    // replaceAll：剩下的两处一起换
+    await wrapper.find('[title="全部替换"]').trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("update:modelValue")?.at(-1)?.[0]).toBe("bar bar bar");
+    // 全部替换后查找状态被重置 ⇒ 计数条回落「无匹配结果」（不是残留 "1/2"）
+    expect(wrapper.find(".yd-markdown__find-replace-count").text()).toBe("无匹配结果");
   });
 
   test("theme cycle", async () => {
@@ -634,38 +651,53 @@ describe("markdown.vue — branch coverage", () => {
 
   test("export triggers download", async () => {
     const clickSpy = vi.fn();
-    const appendChildSpy = vi.spyOn(document.body, "appendChild").mockImplementation(() => {
-      const a = document.createElement("a");
-      a.click = clickSpy;
-      return a as unknown as Node;
-    });
+    let capturedLink: HTMLAnchorElement | null = null;
+    // 真插入 + 只截 click：只拦 click 会让随后的 removeChild 抛 NotFoundError
+    const realAppend = document.body.appendChild.bind(document.body);
+    const appendChildSpy = vi
+      .spyOn(document.body, "appendChild")
+      .mockImplementation((node: Node) => {
+        const link = node as HTMLAnchorElement;
+        link.click = clickSpy;
+        capturedLink = link;
+        return realAppend(node);
+      });
+
     wrapper = mount(YdMarkdown, {
       props: { editable: true, showToolbar: true, modelValue: "# Test" },
     });
     await nextTick();
-    const exportBtn = wrapper.find('[aria-label="export"]');
-    if (exportBtn.exists()) {
-      await exportBtn.trigger("click");
-      await nextTick();
-    }
+    await wrapper.find('[aria-label="导出 Markdown"]').trigger("click");
+    await nextTick();
+
+    // 下载确实被触发，且文件名固定 document.md（不是空/随机名）
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(capturedLink?.download).toBe("document.md");
     appendChildSpy.mockRestore();
   });
 
   test("handleContentClick on code copy button", async () => {
+    // 需要真实渲染 ⇒ 离开 fake timers（marked 是动态 import，见 waitFor 注释）
+    vi.useRealTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
     wrapper = mount(YdMarkdown, {
       props: { modelValue: '```js\nconsole.log("hi")\n```' },
     });
     await nextTick();
-    vi.advanceTimersByTime(200);
-    await nextTick();
+    await waitFor(() => wrapper.find(".hljs-copy").exists(), "代码块水合出复制按钮");
+
+    // 复制的是**代码文本**（不含围栏/语言标记），成功后按钮变「已复制」
     const copyBtn = wrapper.find(".hljs-copy");
-    if (copyBtn.exists()) {
-      await copyBtn.trigger("click");
-      await nextTick();
-    }
+    await copyBtn.trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('console.log("hi")');
+    expect(copyBtn.text()).toContain("已复制");
+    vi.unstubAllGlobals();
   });
 
   test("TOC rendering with headings", async () => {
+    vi.useRealTimers();
     wrapper = mount(YdMarkdown, {
       props: {
         modelValue: "# First\n## Second\n### Third",
@@ -673,29 +705,44 @@ describe("markdown.vue — branch coverage", () => {
       },
     });
     await nextTick();
-    vi.advanceTimersByTime(200);
-    await nextTick();
-    expect(wrapper.find(".yd-markdown").exists()).toBe(true);
+    await waitFor(() => wrapper.findAll(".yd-markdown__toc-item").length === 3, "目录渲染出 3 条");
+
+    // 三级标题各一条目录项（顺序 = 文档顺序）
+    const items = wrapper.findAll(".yd-markdown__toc-item");
+    expect(items.map((i) => i.text())).toEqual(["First", "Second", "Third"]);
   });
 
   test("code block rendering with language", async () => {
+    vi.useRealTimers();
     wrapper = mount(YdMarkdown, {
       props: { modelValue: "```typescript\nconst x: number = 1;\n```" },
     });
     await nextTick();
-    vi.advanceTimersByTime(200);
-    await nextTick();
-    expect(wrapper.find(".yd-markdown").exists()).toBe(true);
+    await waitFor(() => wrapper.find(".hljs-pre code.hljs").exists(), "代码块渲染");
+
+    // 代码进了 `.hljs-pre code.hljs`（mock 的 Renderer.code 产物），文本原样
+    const code = wrapper.find(".hljs-pre code.hljs");
+    expect(code.text()).toContain("const x: number = 1;");
   });
 
-  test("table rendering in markdown", async () => {
+  test("markdown source with a pipe table renders a real GFM table", async () => {
+    // 真 marked（本文件不 mock 它）+ 恒等 sanitize mock ⇒ 钉**真实表格 DOM**：
+    // 首行 "| A | B |" 必须在表头单元格里（不是被 DOMPurify 吃掉的裸文本）
+    vi.useRealTimers();
     wrapper = mount(YdMarkdown, {
       props: { modelValue: "| A | B |\n|---|---|\n| 1 | 2 |" },
     });
     await nextTick();
-    vi.advanceTimersByTime(200);
-    await nextTick();
-    expect(wrapper.find(".yd-markdown").exists()).toBe(true);
+    await waitFor(() => wrapper.find("table").exists(), "GFM 管道表格渲染出 <table>");
+
+    const headers = wrapper.findAll("th").map((th) => th.text());
+    expect(headers).toEqual(["A", "B"]);
+    const firstRow = wrapper
+      .findAll("tbody tr")[0]!
+      .findAll("td")
+      .map((td) => td.text());
+    expect(firstRow).toEqual(["1", "2"]);
+    expect(wrapper.find(".yd-markdown__error").exists()).toBe(false);
   });
 
   test("showStats renders stats bar", async () => {
