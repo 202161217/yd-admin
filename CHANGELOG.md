@@ -5,6 +5,64 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.7] - 2026-10-15
+
+> 本轮主题：**`YdTable` 两条「静默缺陷」修复 —— 列自定义隐藏列只作用于表体（D-1）、
+> 编辑 `rowKey` 所在列后 modified 标记失效（D-2）**。
+>
+> 两条都来自 `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md` 的 §11.4（该节记录的是
+> B4-5② 假绿治理过程中**顺带查明**的缺陷，当时只记录未修）。执行记录见同文档 §11.6。
+>
+> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.1`（CHANGELOG 标题按规范一律写
+> 三段目标号）。正式发版时剥掉 `-dev.N` → `chore(release): v0.4.7`。
+
+### 修复（D-1 · 列自定义隐藏列只作用于表体）
+
+- 🐛 **表头 / 表尾 / 汇总行 / 骨架屏渲染的是全量列，只有表体按可见性过滤** ⇒ 隐藏任意一列后
+  表头 `th` 与表体 `td` 的**数量与顺序都对不上**（实测 3 个 `th` vs 2 个 `td`）。
+  修法 = 把「可见性」提前到**列树**这一层：`useTableCustom.getVisibleColumns` 深剪枝，
+  表头 / 表尾 / 汇总行 / 骨架屏共用同一份列源（`visibleColumns` / `visibleLeafColumns`）。
+- 🐛 **分组表头的组头 `colspan` 不随隐藏列变化**：原先 `getVisibleColumns` 只丢「整组全隐藏」
+  的分支、**不重建 `children`** ⇒ 隐藏组内某叶子后组头仍按原叶子数算 `colspan`
+  （实测组头跨 3 列、表体只有 3 列却少了被隐藏的那格）。现在按可见子列重建，
+  组内无可见叶子时整枝丢弃。
+- 🐛 **固定列偏移按全量列累加** ⇒ 隐藏一个左侧固定列后，其后的固定列 `left` 多算一段
+  （表头与表体都错）。顺带删掉「表头自己算 `computeFixedOffsets`」这条**第二实现**：
+  表头与表体改为**共用** `useTableFixed.getFixedStyle`（列源 = 可见叶子列）
+  ⇒ 两者的 `left` / `right` 结构上不可能再漂移（该漂移历史上已发生过一次，见下）。
+- ♻️ `headerProps.allColumns`（全量列树）的语义收窄为**只供列拖拽索引** —— 拖拽状态来自
+  `mergedColumns`（全量坐标），不能被剪枝；渲染与固定列偏移一律走可见列源。
+
+### 修复（D-2 · 编辑 `rowKey` 列后 modified 标记静默失效）
+
+- 🐛 `modifiedCells` 的**标记键**用「**编辑前**的行」算行键，而表体 `isCellModified` 用
+  「**当前**行」算 ⇒ 当被编辑的列**就是 `rowKey` 列**时行键在编辑后变化，两边永久失配，
+  `--modified` 高亮不显示（**数据写回是正确的**，只是不显示「已修改」）。
+  改为用**写回后的行**（`emittedRow`）算标记键 —— 与表体同源。
+- 🐛 **同一根因还覆盖了「默认 `rowKey`」这一路**（`__key` 通常不存在于业务数据 ⇒ 行键回落
+  到「行在数据数组中的下标」，而写回会把行对象**整体替换** `{...row, [col]: v}`
+  ⇒ 旧对象在新数组里找不到、回落 `__row_unknown`）：**任何**列的编辑标记都不显示。
+  本次一并修好，并补了对应回归用例。
+
+### 测试
+
+- ✅ 新增 `tests/table-column-visibility.test.ts`（8 例）：表头 / 表体 / 表尾 / 汇总行 /
+  骨架屏 / 分组表头 `colspan` / 整组隐藏 / 固定列偏移（含「不隐藏时 `left` = 100px」的反向
+  对照，证明偏移确实按列宽累加而非恒 0）+ 虚拟滚动模式；另有一条「未隐藏任何列时行为不变」
+  的对照用例。
+- ✅ 新增 `tests/table-edit-modified-rowkey.test.ts`（3 例）：显式 `rowKey` 编辑 `rowKey` 列、
+  默认 `rowKey` 编辑任意列、显式 `rowKey` 编辑非 `rowKey` 列（对照）。
+- ✅ `tests/table-max.test.ts` 的 `toggleColumn` 用例补上「表头同步少一列 / 切回来同步恢复」
+  的双向断言（原先只钉状态位，注释里写明「修好后应补」）。
+- ✅ `tests/use-table-sub-component-props.test.ts` 同步新增源字段
+  （`visibleColumns` / `visibleLeafColumns` / `getFixedStyle`）与三路列源断言。
+
+### 验证
+
+- `pnpm check`（格式 + lint 544 文件 + 15 项守卫）全过；5 项 `validate`
+  （exports / types / types:demo / types:docs / size）全 `EXIT=0`；
+  `vp pack --clean` 产物 81 文件。
+
 ## [0.4.6] - 2026-10-15
 
 > 本轮主题：**`YdTable` 装配层收口 —— 把「子组件 props 形状」收敛为单一事实来源，
