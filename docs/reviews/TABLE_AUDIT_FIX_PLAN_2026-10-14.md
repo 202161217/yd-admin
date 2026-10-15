@@ -126,15 +126,32 @@
 
 ## 五、B4 计划：P3 与测试治理
 
-| #    | 事项                                                                                                                                                                                                            | 说明                                                       |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| B4-1 | `table.vue:43` `skeletonRows \|\| 5` → `?? 5`                                                                                                                                                                   | 显式 0 回落是 optional-value 反模式                        |
-| B4-2 | `aria-rowindex="summary"` → 合法整数（或去掉）                                                                                                                                                                  | ARIA 合规                                                  |
-| B4-3 | 虚拟分支 div 上的 `:colspan` 移除                                                                                                                                                                               | 无效属性，改 `data-*` 或删除                               |
-| B4-4 | `table-filter-dropdown.vue:135` `filterType` 收窄为联合类型                                                                                                                                                     | 类型收紧                                                   |
-| B4-5 | **测试假绿治理**：清理向 `YdTable` 传未声明 props 的用例（`expandedRows` / `visibleRows` / `totalHeight` / `startIndex`），把「图标存在」弱断言升级为「内容/结构」强断言（参考 `table-audit-repro` 的断言写法） | B1 发现的次生问题：不治理则未来同类缺陷继续漏网            |
-| B4-6 | table.vue 拆分（`useTableSubComponentProps` 装配段 ~150 行外移）                                                                                                                                                | 大工程，**单独一批 + 单独评审**，不进 B2/B3                |
-| B4-7 | 文档补「expandable 默认禁用虚拟滚动」与展开行用法                                                                                                                                                               | README + `shouldUseVirtualScroll` 注释已存在，补用户向说明 |
+> **状态列于 2026-10-15 回填**（此前 7 项全部无标记，与事实不符：6 项其实已在 `043a000` 完成）。
+> 逐条判据见「十一、B4 执行记录」。
+
+| #    | 事项                                                                                                                                                                                                                | 说明                                                       | 状态                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------- |
+| B4-1 | `table.vue:43` `skeletonRows &#124;&#124; 5` → `?? 5`                                                                                                                                                               | 显式 0 回落是 optional-value 反模式                        | ✅ 已实施（`043a000`）                                    |
+| B4-2 | `aria-rowindex="summary"` → 合法整数（或去掉）                                                                                                                                                                      | ARIA 合规                                                  | ✅ 已实施（`043a000`，改为**不写**）                      |
+| B4-3 | 虚拟分支 div 上的 `:colspan` 移除                                                                                                                                                                                   | 无效属性，改 `data-*` 或删除                               | ✅ 已实施（`043a000`）                                    |
+| B4-4 | `table-filter-dropdown.vue:135` `filterType` 收窄为联合类型                                                                                                                                                         | 类型收紧                                                   | ✅ 已实施（`043a000`，抽出 `ColumnFilterType`）           |
+| B4-5 | **测试假绿治理**：① 清理向 `YdTable` 传未声明 props 的用例（`expandedRows` / `visibleRows` / `totalHeight` / `startIndex`）；② 把「图标存在」弱断言升级为「内容/结构」强断言（参考 `table-audit-repro` 的断言写法） | B1 发现的次生问题：不治理则未来同类缺陷继续漏网            | ① ✅ 已实施（`043a000`）② 🚧 **进行中**（本批做第一片）   |
+| B4-6 | table.vue 拆分（`useTableSubComponentProps` 装配段 ~150 行外移）                                                                                                                                                    | 大工程，**单独一批 + 单独评审**，不进 B2/B3                | ✅ 已实施（`f47410d`，含「方案一」props 单一事实来源）    |
+| B4-7 | 文档补「expandable 默认禁用虚拟滚动」与展开行用法                                                                                                                                                                   | README + `shouldUseVirtualScroll` 注释已存在，补用户向说明 | ✅ 已实施（`043a000`，`docs/components/table.md` +39 行） |
+
+### 5.1 B4-5 ② 的真实规模（2026-10-15 实测，**远超原表表述**）
+
+原表述把 B4-5 ② 写成「表格域的一项」。实测口径 =「**test 体内不含任何读值断言**
+（`toContain` / `toEqual` / `toHaveLength` / `.text()` / `.html()` / `toHaveLength` /
+`toHaveBeenCalled*` …），只有 `exists()).toBe(true)` / `toBeTruthy` 这类存在性断言」：
+
+| 范围                                       | 空洞用例 | 该范围用例总数 | 占比  |
+| ------------------------------------------ | -------- | -------------- | ----- |
+| 全库                                       | **2724** | 8497           | 32.1% |
+| 表格域（文件名 `table*` / `branch-push*`） | 763      | 1558           | 49.0% |
+| 表格域且**确实挂载 `YdTable`**             | **229**  | —              | —     |
+
+⇒ B4-5 ② **不是一批能收口的活**，是覆盖 171 个文件的治理计划。落地策略见 11.3。
 
 ---
 
@@ -240,3 +257,89 @@
 | 先红后绿                                       | B3-6 ×3、B3-7 ×3、B3-8 ×4、B3-11 ×1、B3-12 ×10、B3-13 ①×3 ②×1 ③×1 均**确认红后转绿**；B3-13 ④ 为契约钉死（改前改后均绿，已注明）                            |
 | 真机几何探针                                   | `node scripts/browser-verify-auto-width.mjs` → **19/19 通过**（B3-2）                                                                                       |
 | 全量 `vp test`                                 | **433 文件 / 8765 用例全绿**（12m41s）                                                                                                                      |
+
+---
+
+## 十一、B4 执行记录（2026-10-15）
+
+> 执行方式同前：**先写复现/契约测试（确认红）→ 改码 → 转绿**；批末跑 `pnpm check` + 5 项 `validate` + 全量 `vp test`。
+
+### 11.1 已实施项（B4-1 / 2 / 3 / 4 / 7 —— `043a000`，逐条判据）
+
+| #    | 实施内容                                                                                             | 判据（可复跑）                                                                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| B4-1 | `v-for="rowIndex in skeletonRows ?? 5"`，并就地注释为什么是 `??`                                     | `grep -n "skeletonRows" src/components/data-display/table/table.vue` → 第 45 行为 `??`；`withDefaults` 已给 `5` |
+| B4-2 | 删掉 `aria-rowindex="summary"`，改为**不写**（注释说明 WAI-ARIA 要求 ≥1 整数且只对 row role 有意义） | `grep -rn "aria-rowindex" src/components/data-display/table/` → 只剩注释                                        |
+| B4-3 | 虚拟分支展开行 div 去掉 `:colspan`（只对 `<td>/<th>` 有效）                                          | `grep -n "colspan" table-body.vue` → 剩余命中全在 `<td>` 上                                                     |
+| B4-4 | 抽出 `ColumnFilterType`，`Column.filterType` 与 `FilterState.type` 同源引用                          | `grep -n "ColumnFilterType" src/components/data-display/table/types.ts` → 定义 + 2 处引用                       |
+| B4-7 | `docs/components/table.md` 补「展开行用法」+「⚠️ `expandable` 会默认关掉虚拟滚动」                   | `git show 043a000 -- docs/components/table.md` → +39 行                                                         |
+
+### 11.2 B4-6 + 「方案一」（`f47410d`，v0.4.6）
+
+装配段外移 + 子组件 props 类型**上移** `table/types.ts`、子组件 `defineProps<导入类型>()`、装配器输出由它**派生**
+⇒ 字段名「一处手写、另一处自动跟随」。完整记录见 `docs/reviews/B4-6_INDEPENDENT_REVIEW_2026-10-15.md` 第七节。
+
+### 11.3 B4-5 ② 第一片（本批）：`tests/table-max.test.ts` 假绿治理
+
+**选片理由**：该文件 40 例全部是**表格专属**、且**空洞最集中**——治理前 **11 条用例体内一条 `expect` 都没有**，
+另有 `expect(true).toBe(true)` / `expect(typeof x).toBe("boolean")` 这类恒真断言，以及一条名实不符的用例
+（名为 `showHeader=false`，实际传 `stickyHeader:false` 并断言 thead **存在**——组件**根本没有** `showHeader` prop）。
+
+**改造口径**：
+
+- 每条用例断言「因该行为而改变、且不因其它机制而改变」的量；
+- 类名断言一律**先基线后效应**（先证不开时没有，再证开启时有）；
+- 事件断言断言**次数 / 载荷**；style 断言按**属性名**取值（`el.style.maxHeight`），不用 `toContain("max-height: 200px")`；
+- 「先造出状态再断言清空」（否则 `clear*` 是空对空）。
+
+**顺带查明的真实契约（原用例写错的）**：
+
+| 原用例写法                                | 真实契约                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `editable: true` + click 打开编辑器       | 闸门是 **`column.editor`**（`editable` 不够）→ 原用例**从未打开过编辑器**              |
+| `startRowEdit` 后查 `editingCell`         | `startRowEdit` 设的是 **`editingRow`**（整行编辑），`editingCell` 仍为 `null`          |
+| `treeConfig: { childrenKey: "children" }` | 字段名是 **`childrenField` / `rowField`**                                              |
+| 断言未拖拽列的 `draggable` 为 `"false"`   | `draggable: false` 时 Vue **不写**该属性 → `undefined`                                 |
+| 多列用例不隔离 `localStorage`             | `useTableCustom` 的 `storageKey` **默认 `"default"`** ⇒ 状态真的落盘并被下一条用例读回 |
+
+**验证证据**：
+
+| 验证                   | 结果                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本文件                 | **39 例全绿**（原 40 例中 2 条空洞用例合并重写为「hover 基线+效应」1 条，故为 39）                                                                                              |
+| 表格域回归子集         | `vp test tests/table-*.test.ts` → **53 文件 / 884 例全绿**                                                                                                                      |
+| **变异验证（判别力）** | ① stripe 奇偶反转 → **仅** `stripe renders striped` 红；② 序号 `+1`→`+0` → **仅** `seqColumn with custom offset` 红；③ 容器 `maxHeight` 置空 → **仅** `maxHeight constrains` 红 |
+| 字节判据               | 三个被写文件 `tr -cd '\r' &#124; wc -c` 均为 0                                                                                                                                  |
+
+### 11.4 ⚠️ 本批**新发现的两个静默缺陷**（未修，待排期）
+
+**D-1（P1 · 列自定义隐藏列只作用于表体）**
+
+- 现象：`customConfig: { defaultHidden: ["name"] }` 时 **表头仍渲染 3 列（含 Name），表体首行只有 2 个单元格** ⇒ **表头/表体错列**。
+- 根因：表体在 `table-body.vue` 内部自行按 `props.isColumnVisible` 过滤（装配器只给 **body** 传了该函数）；
+  表头用 `props.allColumns ?? props.columns` 作**渲染列源**，而 `allColumns` 的 JSDoc 明说它是「**全量**列树（供下标计算）」，
+  且 `headerProps` **没有** `isColumnVisible`。表尾同理（走 `leafColumns`）。
+- 影响：`toggleColumn` / `hideColumn` / `showAllColumns` / `resetColumns` / `defaultHidden` 的**渲染侧**全部失效（只有状态位在动）。
+- 修法方向：给表头/表尾一份**可见性过滤后的列树**作 `columns`（保持 `allColumns` = 全量供下标），
+  需要「按可见叶子剪枝的列树」而不是简单 `filter` —— 触及固定列偏移 / 横向虚拟滚动下标 / 分组表头，**须单独一批 + 单独评审**。
+
+**D-2（P2 · 编辑 `rowKey` 所在列时 modified 标记静默失效）**
+
+- 现象：编辑**非** `rowKey` 列 → `.yd-table__td--modified` 正常出现；编辑的列**恰好是 `rowKey` 列**时，
+  `getModifiedRecords()` 里有记录，但 `.yd-table__td--modified` **不出现**。
+- 根因：标记键用**编辑前的行**算（`use-table-cell-editing.ts` 的 `markerRowKey = getRowKeyStr(row)`，注释明确如此），
+  而表体的 `isCellModified` 用**当前行**算（`${getRowKeyStr(row)}:${col.key}`）⇒ 编辑 `rowKey` 列后行键变了，两边失配。
+- 影响：行键列可编辑时高亮丢失（状态还在，只是看不见）；属「静默」类。
+- 备注：本批 `tests/table-max.test.ts` 的相关用例**刻意避开**编辑 `rowKey` 列（并在注释里指向本条），
+  **不把缺陷写成期望行为**。
+
+### 11.5 B4-5 ② 后续切片建议（待拍板）
+
+| 方案                                 | 做法                                                                                                | 代价 / 风险                                                                   |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A. 逐文件升级（本批做法）            | 按「空洞数 × 是否表格专属」排序，一次一个文件，配变异验证                                           | 229 例 / 26 文件；每文件需读懂真实渲染契约，慢但零风险                        |
+| B. 抽断言助手 + 批量替换             | 先写 `expectTableStructure(wrapper, { cols, rows })` 之类助手，再把 `find("table").exists()` 换成它 | 快，但断言粗（只能证明「表渲染了列/行」，**证明不了**该用例名所指的那个分支） |
+| C. 新增「空洞断言」守卫 + 基线       | 仿 `check-event-listeners` 的 baseline 模式：禁止**新增**空洞用例，存量进基线文件                   | 一次性成本低；但基线会很大（全库 2724 条），且**不减少**存量                  |
+| D. 删除纯垫数文件 + 以强断言文件替代 | `branch-push-12` 这类「跨 16 组件、91 例全恒真」的文件，价值 ≈ 0（覆盖率**不是**门禁，见 MEMORY）   | 用例数下降需用户点头；且要先有替代的强断言文件                                |
+
+> 倾向：**A + C 并行**（A 清存量、C 防新增），D 作为「A 做不动时的兜底」。**B 只用于过渡**，不能当终态。
