@@ -507,7 +507,7 @@ import type { Column, TableHeaderProps } from "./types.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTableFilterDropdown from "./table-filter-dropdown.vue";
 import { useNamespace } from "../../../composables/use-namespace";
-import { columnWidthStyle, computeFixedOffsets } from "../../../composables/table-column-width";
+import { columnWidthStyle } from "../../../composables/table-column-width";
 import { isVirtualXSpacer } from "../../../composables/use-table-virtual-x";
 import { t } from "../../../locales";
 
@@ -647,6 +647,13 @@ function thStyle(
 // Multi-level header computeds
 // ---------------------------------------------------------------------------
 
+/**
+ * **全量**叶子列 —— **只供列拖拽索引**（`getLeafIndex`）。
+ *
+ * ⚠️ 取 `allColumns`（全量）而不是 `columns`（可见性剪枝后 / 横向虚拟滚动切片后）：
+ *    `draggedColIndex` 来自 `mergedColumns`（全量坐标），拿剪枝 / 切片的列去 `findIndex`
+ *    会让拖拽下标错位。渲染与固定列偏移都不用这份列（见 `getHeaderFixedStyle`）。
+ */
 const leafColumns = computed(() => getLeafColumns(props.allColumns ?? props.columns));
 const maxHeaderDepth = computed(() => getMaxDepth(props.columns));
 const headerRows = computed(() => buildHeaderRows(props.columns, maxHeaderDepth.value));
@@ -674,24 +681,21 @@ function ariaSortFor(key: string): "ascending" | "descending" | "none" | undefin
  */
 const showAllCheckbox = computed(() => props.checkboxConfig?.showAll !== false);
 
-// Compute fixed column sticky offsets for <th> elements
+// Fixed column sticky offsets for <th> elements
 //
-// ⚠️ 必须与表体（`use-table-fixed.ts`）**共用** `computeFixedOffsets`，且传**叶子列**。
-// 历史缺陷：这里曾自带一套 `parseFloat(width.replace("px",""))` 的解析，
-// 而表体用 `parseColumnWidthToPx` —— 同一个 `"50%"` 固定列在表头按 50px、
-// 在表体按 100px 累加，表头与表体错位 50px（且只有表体打印了回落告警）。
-const headerFixedLeftOffsets = computed(() => computeFixedOffsets(leafColumns.value, "left"));
-
-const headerFixedRightOffsets = computed(() => computeFixedOffsets(leafColumns.value, "right"));
-
+// ⚠️⚠️ **不再自己算** `computeFixedOffsets`：偏移由装配器下发
+// `props.getFixedStyle`（= `useTableFixed.getFixedStyle`，列源 = 可见叶子列），
+// 与表体**共用同一个函数** ⇒ 表头 / 表体的 `left` / `right` 结构上不可能错位。
+//
+// 历史缺陷有两层：
+// ① 表头曾自带一套 `parseFloat(width.replace("px",""))` 解析，而表体用
+//    `parseColumnWidthToPx` —— 同一个 `"50%"` 固定列在表头按 50px、在表体按
+//    100px 累加，表头与表体错位 50px；
+// ② 算法统一后仍有**列源**漂移：表头用 `allColumns`（全量），表体用可见叶子列 ——
+//    列自定义隐藏列后，隐藏一个左侧固定列，表头仍把它算进累加、表体不算 ⇒ 错位。
+// 现在两处是同一个函数 + 同一个列源。
 function getHeaderFixedStyle(col: Column): Record<string, string> | undefined {
-  if (col.fixed === "left") {
-    return { left: `${headerFixedLeftOffsets.value[col.key] ?? 0}px` };
-  }
-  if (col.fixed === "right") {
-    return { right: `${headerFixedRightOffsets.value[col.key] ?? 0}px` };
-  }
-  return undefined;
+  return props.getFixedStyle?.(col);
 }
 
 /**

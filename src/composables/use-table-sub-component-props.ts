@@ -119,8 +119,22 @@ export interface TableSubPropsSources {
   /** 叶子列（表体渲染用） */
   leafColumns: Ref<Column[]>;
   /**
-   * **全量**有效列树 —— 表头用它算拖拽索引与固定列偏移。
-   * 横向虚拟滚动会把渲染列换成切片，索引必须回到全量列上取。
+   * **可见性剪枝后的有效列树**（D-1）—— 表头的**渲染列源**（普通模式）。
+   *
+   * 列自定义隐藏列必须同时作用于表头与表体；把剪枝提前到列树这一层，
+   * 分组表头的组头 `colspan` 才会跟着可见叶子数走。
+   */
+  visibleColumns: Ref<Column[]>;
+  /**
+   * **可见叶子列** —— 表头在虚拟模式下（单层表头 / 横向虚拟滚动降级回落）的渲染列源。
+   */
+  visibleLeafColumns: Ref<Column[]>;
+  /**
+   * **全量**有效列树 —— 表头用它算**列拖拽索引**。
+   *
+   * ⚠️ 只给「按**全量列坐标**工作」的消费者：`draggedColIndex` 来自 `mergedColumns`，
+   * 剪枝后的列树会让下标错位。**不要**拿它当渲染列源（那正是 D-1：表头渲染全量列、
+   * 表体渲染可见列 ⇒ 错列）。
    *
    * 未提供 = 回落 {@link effectiveColumns}（两者在 `table.vue` 里本是同一份）。
    */
@@ -214,6 +228,15 @@ export interface TableSubPropsSources {
   // -- 单元格样式 --
   getVirtualCellStyle: (col: Column) => Record<string, string> | undefined;
   getNormalCellStyle: (col: Column) => Record<string, string> | undefined;
+  /**
+   * **固定列偏移样式**（`useTableFixed.getFixedStyle`）—— 表头与表体**共用同一个函数**。
+   *
+   * ⚠️⚠️ 这是「表头 / 表体固定列偏移」的唯一列源。历史缺陷：表头自带一份
+   * `computeFixedOffsets(全量叶子列)`，算法同源但**列源**不同 —— 列自定义隐藏列后
+   * 表头按全量累加、表体按可见累加，隐藏一个固定列即错位（jsdom 测不出来）。
+   * 由装配器下发同一个函数后，两边**结构上不可能错位**。
+   */
+  getFixedStyle: (col: Column) => Record<string, string> | undefined;
 
   // -- 行键 --
   getRowKey: RowKeyGetter;
@@ -239,8 +262,8 @@ export function useTableSubComponentProps(
 ): UseTableSubComponentPropsReturn {
   /** 横向虚拟滚动**是否正在折叠**（未提供 = 未折叠 = 历史行为） */
   const virtualXOn = () => sources.virtualX?.active.value === true;
-  /** 折叠生效时的渲染列（与表体同源：叶子列 + 可见性过滤） */
-  const virtualXColumns = () => sources.virtualX?.columns.value ?? sources.leafColumns.value;
+  /** 折叠生效时的渲染列（与表体同源：可见叶子列） */
+  const virtualXColumns = () => sources.virtualX?.columns.value ?? sources.visibleLeafColumns.value;
 
   const headerProps = computed<TableHeaderOutput>(() => ({
     // ⚠️ 表头拿哪份列，取决于**渲染路径**，两条路径的要求不同：
@@ -249,13 +272,20 @@ export function useTableSubComponentProps(
     //      给列树会渲染成「每个组一个 `th`」（3 个组 vs 15 个叶子）→ 表头与表体错位。
     //    - 普通 `<table>` 模式走 `buildHeaderRows`，靠 `children` 生成多级表头 → 必须给**列树**。
     //    列虚拟化生效时用切片后的叶子列（与表体同源）。
+    // ⚠️⚠️ 三条路径给的都必须是**可见性剪枝后**的列（D-1）—— 曾经普通模式给
+    //    `effectiveColumns`（全量），于是「列自定义隐藏列」只作用于表体、表头仍渲染
+    //    全量列 ⇒ 表头 3 个 `th` vs 表体 2 个 `td`。剪枝在列树这一层做（`visibleColumns`），
+    //    分组表头的组头 `colspan` 才会跟着可见叶子数走。
     columns: virtualXOn()
       ? virtualXColumns()
       : sources.virtualScroll.value
-        ? sources.leafColumns.value
-        : sources.effectiveColumns.value,
-    // ⚠️ 拖拽索引 / 固定列偏移必须回到**全量**列上算 —— 切片会让下标错位
+        ? sources.visibleLeafColumns.value
+        : sources.visibleColumns.value,
+    // ⚠️ 列**拖拽索引**必须回到**全量**列上算 —— `draggedColIndex` 来自 `mergedColumns`
+    //    （全量坐标），剪枝 / 切片都会让下标错位。
     allColumns: sources.allColumns?.value ?? sources.effectiveColumns.value,
+    // ⚠️ 固定列偏移与表体**共用同一个函数**（列源 = 可见叶子列）—— 见 `getFixedStyle` 的注释
+    getFixedStyle: sources.getFixedStyle,
     virtualScroll: sources.virtualScroll.value,
     stickyHeader: sources.props.stickyHeader,
     expandable: sources.props.expandable,

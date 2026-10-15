@@ -135,18 +135,44 @@ export function useTableCustom(
     }
   }
 
-  /** Get visible columns */
+  /**
+   * 按可见性**剪枝列树** —— 「可见列树」的唯一实现。
+   *
+   * - 叶子列：`visibility[key] !== false`；
+   * - 分组列：先递归剪枝 `children`，**全隐藏则整枝丢弃**（组头一并消失）；
+   *   有可见子列时用**剪枝后的** `children` 替换 —— 否则组头 `colspan`
+   *   仍按原叶子数算，与表体列数不符（表头 / 表体错列）；
+   * - `type` 列（`seq` / `checkbox` / `radio` 这类特殊列）：**恒可见**，
+   *   它们由表级 props（`seqColumn` 等）单独控制，不参与列自定义。
+   *
+   * ⚠️ 返回值**尽量保持对象引用**：无可见性变化时，分组列返回**原对象**
+   * （`children` 长度未变 ⇒ 剪枝未删任何子列），避免下游 `computed` 全部打脏。
+   *
+   * ⚠️⚠️ 调用方必须是**渲染链路**（表头 / 表尾 / 汇总 / 骨架屏 / 固定列偏移）。
+   *    表体（`table-body.vue`）自己按 `isColumnVisible` 过滤扁平叶子列，两者等价；
+   *    而拖拽 / 键盘 / 剪贴板等**按列下标**工作的消费者必须继续用**全量**列。
+   */
   function getVisibleColumns(cols: Column[]): Column[] {
-    return cols.filter((col) => {
-      // Always show special columns (seq, checkbox, radio)
-      if (col.type) return true;
-      // If has children, filter children first
+    const out: Column[] = [];
+    for (const col of cols) {
+      // 特殊列恒可见
+      if (col.type) {
+        out.push(col);
+        continue;
+      }
       if (col.children?.length) {
         const visibleChildren = getVisibleColumns(col.children);
-        return visibleChildren.length > 0;
+        if (visibleChildren.length === 0) continue;
+        out.push(
+          visibleChildren.length === col.children.length
+            ? col
+            : { ...col, children: visibleChildren },
+        );
+        continue;
       }
-      return visibility.value[col.key] !== false;
-    });
+      if (visibility.value[col.key] !== false) out.push(col);
+    }
+    return out;
   }
 
   /** Check if a column is visible */

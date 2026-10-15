@@ -251,9 +251,19 @@ export function useTableCellEditing(
     const emittedRow: TableRow = committedRow ?? { ...toRaw(row), [column.key]: newValue };
 
     if (options.editConfig?.showUpdateStatus !== false) {
-      // ⚠️ 标记 key 用**编辑前的行** + **编辑前的 data** 计算：
-      // 编辑后行对象已被替换，用新对象算下标兜底会与 table-body 侧不一致。
-      const markerRowKey = getRowKeyStr(row);
+      // ⚠️⚠️ 标记 key 必须用**编辑后的行**（`emittedRow`）算 —— 与表体
+      //    （`table-body.vue` 的 `isCellModified(row, col)`）**同源**：那边拿到的是
+      //    **当前行**（= 写回后的行对象），所以这里也必须用写回后的行。
+      //
+      //    历史缺陷（D-2）：这里曾用**编辑前的行**算，而此刻 `internalData` 已被
+      //    `setInternalData(nextData)` 换成新数组 ⇒ 两种失配：
+      //    ① 显式 `rowKey`：取到的是**旧行键** —— 编辑 `rowKey` 所在列后行键变化，
+      //       标记键与查找键永久对不上；
+      //    ② 默认 `rowKey`（`__key` 通常不在数据里）：行键回落到「行在数据数组中的
+      //       下标」，而写回会把行对象**整体替换**（`{...row, [col]: v}`）⇒ 旧对象
+      //       在新数组里找不到 → 回落 `__row_unknown`，**任何**列的标记都失效。
+      //    两者都是「数据写回正确、只是 `--modified` 高亮不显示」的静默缺陷。
+      const markerRowKey = getRowKeyStr(emittedRow);
       const markerKey = `${markerRowKey}:${column.key}`;
       modifiedCells.value.add(markerKey);
       modifiedRecords.value.set(markerKey, {

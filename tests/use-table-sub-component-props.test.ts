@@ -36,9 +36,18 @@ const COLS_A: Column[] = [{ title: "name", key: "name" }];
 const COLS_B: Column[] = [{ title: "age", key: "age" }];
 const LEAF_A: Column[] = [{ title: "name", key: "name" }];
 const LEAF_B: Column[] = [{ title: "age", key: "age" }];
+/** 可见性剪枝后的列树 / 可见叶子列（D-1：与 `effectiveColumns` 刻意用不同数组） */
+const VIS_A: Column[] = [{ title: "vis-name", key: "vis-name" }];
+const VIS_B: Column[] = [{ title: "vis-age", key: "vis-age" }];
+const VIS_LEAF_A: Column[] = [{ title: "vis-leaf-name", key: "vis-leaf-name" }];
+const VIS_LEAF_B: Column[] = [{ title: "vis-leaf-age", key: "vis-leaf-age" }];
 const ROWS_A: TableRow[] = [{ id: 1, name: "A" }];
 const ROWS_B: TableRow[] = [{ id: 2, name: "B" }];
 const SORT_A: SortState[] = [{ key: "name", order: "asc" }];
+
+/** 固定列偏移样式取值器（普通函数 —— 换源必须传导，故 A / B 两组身份不同） */
+const FIXED_A = () => ({ left: "1px" });
+const FIXED_B = () => ({ left: "2px" });
 
 /** A / B 两组 props 取值：每一项都必须**互不相等**（`toBe` 判据） */
 const PROPS_A = {
@@ -134,6 +143,9 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     resolvedSize: ref<TableSize>("medium"),
     effectiveColumns: ref<Column[]>(COLS_A),
     leafColumns: ref<Column[]>(LEAF_A),
+    visibleColumns: ref<Column[]>(VIS_A),
+    visibleLeafColumns: ref<Column[]>(VIS_LEAF_A),
+    getFixedStyle: FIXED_A,
     virtualX: {
       active: computed(() => virtualXActive.value),
       columns: computed(() => virtualXColumns.value),
@@ -200,6 +212,9 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     s.resolvedSize.value = a ? "medium" : "small";
     s.effectiveColumns.value = a ? COLS_A : COLS_B;
     s.leafColumns.value = a ? LEAF_A : LEAF_B;
+    s.visibleColumns.value = a ? VIS_A : VIS_B;
+    s.visibleLeafColumns.value = a ? VIS_LEAF_A : VIS_LEAF_B;
+    s.getFixedStyle = a ? FIXED_A : FIXED_B;
     s.virtualScroll.value = a;
     autoRowHeight.value = a;
     s.displayData.value = a ? ROWS_A : ROWS_B;
@@ -283,9 +298,11 @@ describe("useTableSubComponentProps — 字段落位", () => {
     sources.virtualScroll.value = false;
     const p = api.headerProps.value;
 
-    // 列（普通模式 → 有效列树）
-    expect(p.columns).toBe(sources.effectiveColumns.value);
+    // 列（普通模式 → **可见性剪枝后的**列树；全量列树另走 `allColumns`）
+    expect(p.columns).toBe(sources.visibleColumns.value);
     expect(p.allColumns).toBe(sources.effectiveColumns.value);
+    // 固定列偏移与表体共用同一个函数（列源 = 可见叶子列）
+    expect(p.getFixedStyle).toBe(sources.getFixedStyle);
     expect(p.virtualScroll).toBe(false);
     // 直接来自 props 对象
     // ⚠️ 对象 / 数组取值的 props 走 `reactive` 会被**深层代理** → 只能与「源」比引用
@@ -429,17 +446,18 @@ describe("useTableSubComponentProps — 防快照（全源扫描）", () => {
 // ============================================================
 
 describe("useTableSubComponentProps — 列源选择", () => {
-  test("普通模式：表头拿**有效列树**，表体拿**叶子列**", () => {
+  test("普通模式：表头拿**可见性剪枝后的列树**，表体拿**叶子列**", () => {
     const { api, sources } = setup();
-    expect(api.headerProps.value.columns).toBe(sources.effectiveColumns.value);
+    expect(api.headerProps.value.columns).toBe(sources.visibleColumns.value);
     expect(api.bodyProps.value.columns).toBe(sources.leafColumns.value);
-    expect(api.headerProps.value.columns).not.toBe(sources.leafColumns.value);
+    // ⚠️ D-1：表头**不能**再拿全量列树 —— 否则列自定义隐藏列只作用于表体，表头表体错列
+    expect(api.headerProps.value.columns).not.toBe(sources.effectiveColumns.value);
   });
 
-  test("虚拟滚动模式：表头改为拿**叶子列**（单层表头）", () => {
+  test("虚拟滚动模式：表头改为拿**可见叶子列**（单层表头）", () => {
     const { api, sources } = setup();
     sources.virtualScroll.value = true;
-    expect(api.headerProps.value.columns).toBe(sources.leafColumns.value);
+    expect(api.headerProps.value.columns).toBe(sources.visibleLeafColumns.value);
     expect(api.bodyProps.value.columns).toBe(sources.leafColumns.value);
   });
 
@@ -455,13 +473,13 @@ describe("useTableSubComponentProps — 列源选择", () => {
     expect(api.bodyProps.value.columns).toBe(vx.columns.value);
   });
 
-  test("列虚拟化**未折叠**（配置层启用但降级）时回落到全量列树 —— 分组表头不能丢", () => {
+  test("列虚拟化**未折叠**（配置层启用但降级）时回落到可见列树 —— 分组表头不能丢", () => {
     const slice: Column[] = [{ title: "sliced", key: "sliced" }];
     const { api, sources, vx } = setup();
     vx.columns.value = slice;
     vx.active.value = false; // = renderOptimize 挡下 / 容器宽未知
 
-    expect(api.headerProps.value.columns).toBe(sources.effectiveColumns.value);
+    expect(api.headerProps.value.columns).toBe(sources.visibleColumns.value);
   });
 
   test("`allColumns` 未提供时回落 `effectiveColumns`；提供时优先", () => {
@@ -480,8 +498,9 @@ describe("useTableSubComponentProps — 列源选择", () => {
 
 describe("useTableSubComponentProps — 可选源回落", () => {
   test("未提供 `virtualX` 时视为未折叠（历史行为）", () => {
-    const { api } = setup({ virtualX: undefined });
-    expect(api.headerProps.value.columns).toBe(api.headerProps.value.allColumns);
+    const { api, sources } = setup({ virtualX: undefined });
+    // 未折叠 ⇒ 表头拿**可见列树**（而非切片列）
+    expect(api.headerProps.value.columns).toBe(sources.visibleColumns.value);
   });
 
   test("未提供 `autoRowHeight` 时 `adaptiveRowHeight` 为 false", () => {

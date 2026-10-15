@@ -126,18 +126,22 @@ describe("YdTable max coverage", () => {
     });
     await nextTick();
     expect(wrapper.vm.isColumnVisible("name")).toBe(true);
+    // 基线：未隐藏时表头三列
+    expect(wrapper.findAll("thead th").map((t) => t.text())).toEqual(["Name", "Age", "City"]);
 
     wrapper.vm.toggleColumn("name");
     await nextTick();
     expect(wrapper.vm.isColumnVisible("name")).toBe(false);
+    // ⚠️ 状态位必须**同时**作用于表头与表体（D-1：曾只作用于表体 ⇒ 表头 3 个 th vs 表体 2 个 td）
+    expect(wrapper.findAll("thead th").map((t) => t.text())).toEqual(["Age", "City"]);
+    expect(wrapper.findAll("tbody tr").at(0)!.findAll("td")).toHaveLength(2);
 
-    // 再切回来：证明是**翻转**而不是「只会变 false」。
+    // 再切回来：证明是**翻转**而不是「只会变 false」，且表头同步恢复。
     wrapper.vm.toggleColumn("name");
     await nextTick();
     expect(wrapper.vm.isColumnVisible("name")).toBe(true);
-    // ⚠️ 这里**只**钉状态位，不断言表头少一列 —— 实测「隐藏列只作用于表体，
-    //    表头仍渲染全量列」⇒ 表头/表体列数不一致（已作为独立缺陷记入修复计划）。
-    //    修好后本用例应补上「表头同步少一列」的双向断言。
+    expect(wrapper.findAll("thead th").map((t) => t.text())).toEqual(["Name", "Age", "City"]);
+    expect(wrapper.findAll("tbody tr").at(0)!.findAll("td")).toHaveLength(3);
   });
 
   test("scrollToRow scrolls", async () => {
@@ -236,8 +240,8 @@ describe("YdTable max coverage", () => {
       props: {
         // ⚠️ 打开编辑器的闸门是 `column.editor`（`editable` 不够）—— 见 `use-table-row-handlers`
         //    的 `editConfig.trigger === "click" && column.editor`。
-        // ⚠️ 编辑的列**不能**是 `rowKey` 列：标记键用「编辑前的行」算、查找用「当前行」算，
-        //    编辑 `rowKey` 列会让两者失配（已作为独立缺陷记入修复计划）。
+        // ⚠️ 本用例编辑**非** `rowKey` 列（`age`）：编辑 `rowKey` 列会让行键在编辑后变化，
+        //    那是独立缺陷 D-2，已由 `tests/table-edit-modified-rowkey.test.ts` 单独覆盖。
         columns: [
           { key: "name", title: "Name" },
           { key: "age", title: "Age", editor: "input" },

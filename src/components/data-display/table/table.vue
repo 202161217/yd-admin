@@ -29,7 +29,7 @@
         <thead v-if="stickyHeader || leafColumns.length > 0">
           <tr :class="e('skeleton-header-row')">
             <th
-              v-for="(col, index) in leafColumns"
+              v-for="(col, index) in visibleLeafColumns"
               :key="index"
               :class="[e('skeleton-cell'), col.fixed && e(`skeleton-cell--fixed-${col.fixed}`)]"
               :style="[columnWidthStyle(col), getFixedStyle(col)]"
@@ -50,7 +50,7 @@
             ]"
           >
             <td
-              v-for="(col, colIndex) in leafColumns"
+              v-for="(col, colIndex) in visibleLeafColumns"
               :key="colIndex"
               :class="[e('skeleton-cell'), col.fixed && e(`skeleton-cell--fixed-${col.fixed}`)]"
               :style="getFixedStyle(col)"
@@ -145,7 +145,7 @@
                虚拟数据行也没有用它做行编号，写任何值都只会给读屏播报垃圾。 -->
           <div v-if="showSummary && summaryCells.length" :class="e('summary-row')">
             <div
-              v-for="(col, idx) in leafColumns"
+              v-for="(col, idx) in visibleLeafColumns"
               :key="col.key"
               :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
               :style="[
@@ -186,7 +186,7 @@
                   同一元素上写 `v-if` + `v-for` 时 `v-if` 先求值、拿不到 `col` / `fIndex`。
                   （`<template>` 不产生真实元素，flex 行布局不受影响。）
                 -->
-                <template v-for="col in leafColumns" :key="col.key">
+                <template v-for="col in visibleLeafColumns" :key="col.key">
                   <div
                     v-if="!isFooterCellCovered(fIndex, col)"
                     :class="[
@@ -273,7 +273,7 @@
           <tfoot v-if="showSummary && summaryCells.length" :class="e('summary-row')">
             <tr>
               <td
-                v-for="(col, idx) in leafColumns"
+                v-for="(col, idx) in visibleLeafColumns"
                 :key="col.key"
                 :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
                 :style="[
@@ -311,7 +311,7 @@
                   style="width: 40px; text-align: center"
                 />
                 <!-- A30 表尾合并：`v-if` 与 `v-for` 分挂两层（同元素上 `v-if` 先求值、拿不到 `col`） -->
-                <template v-for="col in leafColumns" :key="col.key">
+                <template v-for="col in visibleLeafColumns" :key="col.key">
                   <td
                     v-if="!isFooterCellCovered(fIndex, col)"
                     :class="[
@@ -1160,18 +1160,44 @@ const effectiveColumns = computed<Column[]>(() =>
 
 const leafColumns = computed(() => getLeafColumns(effectiveColumns.value));
 
+/**
+ * **可见性剪枝后的有效列树**（D-1）—— 表头 / 骨架屏的**渲染列源**。
+ *
+ * 列自定义隐藏列曾经**只作用于表体**：表体在 `table-body.vue` 内部按 `isColumnVisible`
+ * 过滤自己的 `columns`，而表头拿的是**全量**列树（`headerProps.columns` = `effectiveColumns`）
+ * ⇒ 表头渲染 3 个 `th`、表体渲染 2 个 `td`，**表头与表体错列**（表尾 / 汇总行 / 骨架屏
+ * 同理：它们也 `v-for` 全量 `leafColumns`）。
+ *
+ * 修法 = 把「可见性」提前到**列树**上做（`getVisibleColumns` 深剪枝，分组列按可见子列
+ * 重建），于是所有渲染链路共用同一份列源；`allColumns`（全量）继续只供**下标类**计算
+ * （列拖拽索引）—— 那些消费者按全量列坐标工作，不能被剪枝。
+ */
+const visibleColumns = computed<Column[]>(() =>
+  customCtx.getVisibleColumns(effectiveColumns.value),
+);
+
+/**
+ * **可见叶子列** —— 表体 / 表尾 / 汇总行 / 骨架屏的渲染列，也是**固定列偏移**的列源，
+ * 以及横向虚拟滚动的输入列。
+ *
+ * ⚠️ 必须与 `table-header.vue` 的固定列偏移**同源**（表头改用装配器下发的
+ * `getFixedStyle`，其列源即本 computed）—— 否则隐藏一个固定列后，表头与表体的
+ * `left` 偏移会各自按不同列清单累加而错位。
+ */
+const visibleLeafColumns = computed(() => getLeafColumns(visibleColumns.value));
+
 // ── 表尾声明式合并（A30 · `mergeFooterItems`）────────────────────────────────
 //
 // 与表体 `mergeCells`（A29）**同一套算法**（`merge-layout.ts`），差别只在行下标口径：
 // `mergeCells.row` = 数据行下标（排序/筛选/分页后），`mergeFooterItems.row` = `footerData` 下标。
 //
-// ⚠️ 列源必须是 `leafColumns` —— 与下方两个表尾分支的 `v-for` **同源**。改用
-//    `virtualXSourceColumns`（表体/表头用的可见列）会让「覆盖集」与表尾实际渲染的列
-//    对不上：覆盖集按**列 key** 判定，列集合不一致时被覆盖的格子仍会渲染出来。
+// ⚠️ 列源必须是 `visibleLeafColumns` —— 与下方两个表尾分支的 `v-for` **同源**。改用
+//    全量 `leafColumns` 会让「覆盖集」与表尾实际渲染的列对不上：覆盖集按**列 key** 判定，
+//    列集合不一致时被覆盖的格子仍会渲染出来（表尾比表头多出一格）。
 const footerMergeSpanMap = computed(() => buildMergeSpanMap(props.mergeFooterItems));
 
 const footerMergedCovered = computed(() =>
-  buildMergedCovered(props.mergeFooterItems, leafColumns.value),
+  buildMergedCovered(props.mergeFooterItems, visibleLeafColumns.value),
 );
 
 /** 表尾单元格跨度；未命中 → {@link NO_MERGE}（不合并） */
@@ -1196,7 +1222,7 @@ function isFooterCellCovered(rowIndex: number, col: Column): boolean {
  */
 function footerCellStyle(col: Column, colspan: number): Record<string, string> | undefined {
   if (colspan <= 1) return columnWidthStyle(col);
-  const cols = leafColumns.value;
+  const cols = visibleLeafColumns.value;
   const start = cols.findIndex((c) => c.key === col.key);
   if (start < 0) return columnWidthStyle(col);
   let total = 0;
@@ -1211,7 +1237,8 @@ function footerCellStyle(col: Column, colspan: number): Record<string, string> |
 // 汇总行装配外移 use-table-summary.ts（P3.6）
 const { summaryCells } = useTableSummary({
   showSummary: () => props.showSummary,
-  columns: leafColumns,
+  // ⚠️ 可见叶子列：汇总行与表头 / 表体 / 表尾**同列**（隐藏列不参与，索引才能对齐）
+  columns: visibleLeafColumns,
   data: () => props.data ?? [],
   summaryMethod: () => props.summaryMethod,
 });
@@ -1338,18 +1365,20 @@ const { exportToCSV, exportToExcel, exportToJSON } = useTableExport({
 });
 
 const { getFixedStyle, getVirtualCellStyle, getNormalCellStyle } = useTableFixed(
-  // ⚠️⚠️ 固定列偏移有**两个各自独立**的列源，必须同时对齐 `effectiveColumns`：
-  //    - 表头 ← `use-table-sub-component-props.ts:197` 的 `allColumns`
-  //      （实参 = 本文件的 `getAllColumns()` → `effectiveColumns`），
-  //      再由 `table-header.vue:669` 取叶子列；
-  //    - 表体 ← 这里传的 `getLeafColumns()`（实参 = `leafColumns`，
-  //      即 `getLeafColumns(effectiveColumns)`；**必须是叶子列** —— 偏移要按列序累加）。
-  //    二者最终都落在「`effectiveColumns` 的叶子列」上才同源 —— `computeFixedOffsets`
-  //    只是共用的**算法**，它管不了**列源**。实测只改其中一个（表体退回原始声明）：
-  //    表头 `left` 仍是 500px、表体变成 180px，**错位 320px**；且 jsdom 测不出来
-  //    （`auto` 的实测宽在没有布局引擎的环境里恒为 `undefined`，两边一起退回同一个值
-  //    → 看着还是「一致」）。→ **改这两个 getter 中的任何一个，必须同时改另一个。**
-  () => leafColumns.value,
+  // ⚠️⚠️ 固定列偏移的列源**只有一处**：本文件的 `visibleLeafColumns`
+  //    （`getLeafColumns(visibleColumns)` = 可见性剪枝后的叶子列）。
+  //    - 表体 ← 这里；
+  //    - 表头 ← 装配器下发的 `headerProps.getFixedStyle`（**就是本函数的 `getFixedStyle`**），
+  //      见 `use-table-sub-component-props.ts`。
+  //    两边共用同一个函数 ⇒ 表头 / 表体的 `left` / `right` **结构上不可能错位**。
+  //    历史缺陷：表头曾自带一份 `computeFixedOffsets(全量叶子列)` —— 算法同源但**列源**不同，
+  //    列自定义隐藏列后表头按全量累加、表体按可见累加 ⇒ 隐藏一个固定列即错位。
+  //    实测只改其中一个（表体退回原始声明）：表头 `left` 仍是 500px、表体变成 180px，
+  //    **错位 320px**；且 jsdom 测不出来（`auto` 的实测宽在没有布局引擎的环境里恒为
+  //    `undefined`，两边一起退回同一个值 → 看着还是「一致」）。
+  //    ⇒ **现在表头 / 表体共用本函数，不再有「两处列源要一起改」的问题**；但列源本身
+  //       必须继续 = `visibleLeafColumns`（= 实际渲染的列），否则偏移与实际渲染宽度脱节。
+  () => visibleLeafColumns.value,
   // 有效宽度已经落在 `col.width` 上，故取值器就是恒等 —— 偏移与单元格样式同源。
   (col) => col.width,
 );
@@ -1558,14 +1587,6 @@ const specialColumnsWidth = computed(
 );
 
 /**
- * 横向虚拟滚动的输入列：**与表体渲染的列完全同源**
- * （叶子列 + 可见性过滤），否则切片后表头与表体会错列。
- */
-const virtualXSourceColumns = computed(() =>
-  leafColumns.value.filter((col) => customCtx.isColumnVisible(col.key)),
-);
-
-/**
  * **渲染优化（条件降级）安全判定**（B8）—— 折叠在这些场景下会产出错误布局，
  * 故自动降级为**全量渲染**（降级只损失性能，不损失正确性）。
  *
@@ -1599,14 +1620,14 @@ const renderOptimizeBlockedBy = computed<RenderOptimizeBlockReason | null>(() =>
     return "merged-cells";
   }
   // ② 只看**可见**列的**有效**宽度（拖拽覆盖优先）—— 不可见列不参与切片，不影响总宽
-  if (virtualXSourceColumns.value.some((col) => isNonPixelColumnWidth(getColumnWidth(col)))) {
+  if (visibleLeafColumns.value.some((col) => isNonPixelColumnWidth(getColumnWidth(col)))) {
     return "non-pixel-width";
   }
   return null;
 });
 
 const virtualXCtx = useTableVirtualX({
-  getColumns: () => virtualXSourceColumns.value,
+  getColumns: () => visibleLeafColumns.value,
   // 与固定列偏移同源的像素解析（拖拽覆盖优先）——`%` / `auto` 按默认列宽回落
   getWidth: (col) => parseColumnWidthToPx(getColumnWidth(col)),
   getScrollLeft: () => virtualCtx.scrollLeft.value,
@@ -1630,7 +1651,7 @@ const virtualXCtx = useTableVirtualX({
 
 /** 声明为 `auto` 且当前**可见**的叶子列（取**声明值**，即 `mergedColumns`） */
 const declaredAutoColumns = computed<Column[]>(() => {
-  const visibleKeys = new Set(virtualXSourceColumns.value.map((col) => col.key));
+  const visibleKeys = new Set(visibleLeafColumns.value.map((col) => col.key));
   return getLeafColumns(mergedColumns.value).filter(
     (col) => visibleKeys.has(col.key) && isAutoColumnWidth(col.width),
   );
@@ -1650,7 +1671,7 @@ const autoWidthAvailable = computed(() => {
   if (!(containerWidth > 0)) return 0;
   const autoKeys = new Set(autoWidthColumns.value.map((col) => col.key));
   let used = specialColumnsWidth.value;
-  for (const col of virtualXSourceColumns.value) {
+  for (const col of visibleLeafColumns.value) {
     if (autoKeys.has(col.key)) continue;
     used += parseColumnWidthToPx(getColumnWidth(col));
   }
@@ -2145,9 +2166,12 @@ const filterOptions = computed(() => {
 //    **运行期改 prop 子组件不更新**（`stripe` / `rowHeight` / `spanMethod` / `mergeCells`
 //    … 全部受影响，属静默缺陷）。该不变式现由 `TableSubPropsSources` 的类型结构性保证
 //    （裸值不可赋值给 `Ref<T>`），不再只靠注释与测试兜底。
-// ⚠️⚠️ 表头侧的固定列偏移只认 `effectiveColumns`（见 `use-table-sub-component-props.ts`
-//    的 `headerProps.allColumns`）；表体侧走 `useTableFixed` 的列源（= `leafColumns`）。
-//    **改这里必须同步改那里**，否则表头 / 表体偏移错位（实测 320px，jsdom 测不出来）。
+// ⚠️⚠️ 表头的固定列偏移**不再自己算**：由装配器下发 `getFixedStyle`（= 本文件
+//     `useTableFixed` 的 `getFixedStyle`，列源 = `visibleLeafColumns`）—— 与表体同源，
+//     隐藏列后不会各自按不同列清单累加而错位（表头曾自带一份 `computeFixedOffsets(全量列)`，
+//     与表体「算法同源但列源不同 ⇒ 错位」）。`allColumns` 仍传**全量**列树，但它
+//     只供**列拖拽索引**（`getLeafIndex`）使用：拖拽状态来自 `mergedColumns`（全量坐标），
+//     剪枝后的列树会让下标错位。
 const { headerProps, bodyProps } = useTableSubComponentProps({
   props,
   // 已解析值（考虑全局 config 与显式传入后的结果）
@@ -2158,6 +2182,8 @@ const { headerProps, bodyProps } = useTableSubComponentProps({
   // 列
   effectiveColumns,
   leafColumns,
+  visibleColumns,
+  visibleLeafColumns,
   allColumns: effectiveColumns,
   virtualX: virtualXCtx,
   virtualScroll: shouldUseVirtualScroll,
@@ -2193,6 +2219,7 @@ const { headerProps, bodyProps } = useTableSubComponentProps({
   handleRowDragEnd,
   getVirtualCellStyle,
   getNormalCellStyle,
+  getFixedStyle,
   getRowKey,
 });
 

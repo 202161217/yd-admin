@@ -918,13 +918,27 @@ export interface RowDragEndParams {
 export interface TableHeaderProps {
   columns: Column[];
   /**
-   * **全量**有效列树。
+   * **全量**有效列树 —— **只供列拖拽索引**。
    *
-   * 横向虚拟滚动会把 `columns` 换成「切片后的列」，而下标类信息（拖拽索引、
-   * 固定列偏移）必须回到全量列上算 —— 否则切片一滚动，下标就与表体 / 拖拽状态错位。
-   * 未提供时回落到 `columns`（= 未切片，行为不变）。
+   * 拖拽状态（`draggedColIndex` / `draggedOverColIndex`）来自 `mergedColumns`（全量坐标），
+   * 而 `columns` 是**可见性剪枝后**的列（列自定义隐藏列时更短）、横向虚拟滚动下还会被
+   * 换成切片 —— 下标必须回到全量列上取，否则一隐藏 / 一滚动就与表体、拖拽状态错位。
+   *
+   * ⚠️ **不要**拿它当渲染列源，也不要用它算固定列偏移（那正是 D-1：表头渲染全量列、
+   * 表体渲染可见列 ⇒ 错列）。固定列偏移走 {@link TableHeaderProps.getFixedStyle}。
+   *
+   * 未提供时回落到 `columns`（= 未剪枝 / 未切片，行为不变）。
    */
   allColumns?: Column[];
+  /**
+   * 固定列偏移样式 —— 与表体**共用同一个函数**（`useTableFixed.getFixedStyle`，
+   * 列源 = 可见叶子列）。
+   *
+   * ⚠️ 表头**不再自己算** `computeFixedOffsets`：两处各算一份时，算法同源但**列源**
+   * 容易漂移（列自定义隐藏列后表头按全量累加、表体按可见累加 ⇒ 隐藏一个固定列即错位，
+   * 且 jsdom 测不出来）。未提供 = 不设置偏移（历史行为）。
+   */
+  getFixedStyle?: (col: Column) => Record<string, string> | undefined;
   virtualScroll: boolean;
   stickyHeader: boolean;
   expandable: boolean;
