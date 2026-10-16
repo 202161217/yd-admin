@@ -53,24 +53,44 @@ describe("YdStreamingMarkdown", () => {
     expect(wrapper.classes()).toContain("yd-streaming-markdown--large");
   });
 
-  test("cursor shown when streaming and showCursor", async () => {
+  test("cursor renders with custom glyph/color and is aria-hidden", async () => {
     wrapper = mount(YdStreamingMarkdown, {
-      props: { streaming: true, showCursor: true, content: "hello" },
+      props: {
+        streaming: true,
+        showCursor: true,
+        content: "hello",
+        cursor: "|",
+        cursorColor: "#ff0000",
+      },
     });
     await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
-    await nextTick();
-    expect(wrapper.find(".yd-streaming-markdown__cursor").exists()).toBe(true);
+    const cursors = wrapper.findAll(".yd-streaming-markdown__cursor");
+    expect(cursors.length).toBe(1);
+    expect(cursors[0]!.text()).toBe("|");
+    // 光标是纯装饰，必须对读屏隐藏（否则每次块重渲染都念一遍）
+    expect(cursors[0]!.attributes("aria-hidden")).toBe("true");
+    // cursorColor 以 CSS 变量下发
+    expect(cursors[0]!.attributes("style")).toContain("--yd-streaming-cursor-color: #ff0000");
   });
 
-  test("cursor hidden when final=true", async () => {
+  test("cursor gate: !final && streaming && showCursor", async () => {
     wrapper = mount(YdStreamingMarkdown, {
       props: { streaming: true, showCursor: true, final: true, content: "hi" },
     });
     await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
-    await nextTick();
-    expect(wrapper.find(".yd-streaming-markdown__cursor").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-streaming-markdown__cursor").length).toBe(0);
+
+    // final=false 但 showCursor=false ⇒ 仍不渲染
+    await wrapper.setProps({ final: false, showCursor: false });
+    expect(wrapper.findAll(".yd-streaming-markdown__cursor").length).toBe(0);
+
+    // 非流式 ⇒ 不渲染
+    await wrapper.setProps({ showCursor: true, streaming: false });
+    expect(wrapper.findAll(".yd-streaming-markdown__cursor").length).toBe(0);
+
+    // 三个条件同时满足 ⇒ 渲染
+    await wrapper.setProps({ streaming: true });
+    expect(wrapper.findAll(".yd-streaming-markdown__cursor").length).toBe(1);
   });
 
   test("scrollToBottom exposed method", async () => {
@@ -144,10 +164,21 @@ describe("YdPromptInput", () => {
 
   test("stop button shown when streaming+showStop", async () => {
     wrapper = mount(YdPromptInput, {
-      props: { streaming: true, showStop: true },
+      props: { streaming: true, showStop: true, stopLabel: "停止生成" },
     });
     await nextTick();
-    expect(wrapper.find(".yd-prompt-input__stop").exists()).toBe(true);
+    const stop = wrapper.find(".yd-prompt-input__stop");
+    expect(stop.attributes("type")).toBe("button");
+    expect(stop.attributes("aria-label")).toBe("停止生成");
+    expect(stop.attributes("title")).toBe("停止生成");
+    // 停止符号方块确实渲染
+    expect(wrapper.findAll(".yd-prompt-input__stop-square").length).toBe(1);
+    // 成对：非流式时不出现停止按钮
+    await wrapper.setProps({ streaming: false });
+    expect(wrapper.findAll(".yd-prompt-input__stop").length).toBe(0);
+    // 成对：showStop=false 时也不出现（两个闸门都要覆盖）
+    await wrapper.setProps({ streaming: true, showStop: false });
+    expect(wrapper.findAll(".yd-prompt-input__stop").length).toBe(0);
   });
 
   test("stop button emits stop event", async () => {
@@ -225,11 +256,30 @@ describe("YdDropdown", () => {
     expect(wrapper.emitted("select")![0][0]).toEqual(expect.objectContaining({ key: "edit" }));
   });
 
-  test("placement prop is accepted", () => {
-    wrapper = mount(YdDropdown, {
-      props: { items, placement: "bottom-end" },
-    });
-    expect(wrapper.exists()).toBe(true);
+  test("placement drives menu geometry", async () => {
+    // happy-dom 无布局：必须手工喂 rect，否则 clamp 会把两个 placement 压成同一 left。
+    const rect = { top: 100, bottom: 140, left: 200, right: 300, width: 100, height: 40 };
+
+    async function openWith(placement: string): Promise<string> {
+      const w = mount(YdDropdown, {
+        props: { trigger: "click", placement, items: [{ label: "A", key: "a" }] },
+      });
+      const trigger = w.find(".yd-dropdown").element as HTMLElement;
+      trigger.getBoundingClientRect = () =>
+        ({ x: 200, y: 100, toJSON: () => ({}), ...rect }) as DOMRect;
+      await w.find(".yd-dropdown").trigger("click");
+      await nextTick();
+      const style = document.body.querySelector(".yd-dropdown__menu")!.getAttribute("style")!;
+      w.unmount();
+      document.body.innerHTML = "";
+      return style;
+    }
+
+    // bottom-end: left = rect.right - menuWidth(180) = 120
+    // right-start: left = rect.right + offset(4) = 304
+    // 两处 left 不同 ⇒ placement 真的参与了定位计算（而非仅「被接受」）。
+    expect(await openWith("bottom-end")).toContain("left: 120px");
+    expect(await openWith("right-start")).toContain("left: 304px");
   });
 
   test("exposed open/close methods", async () => {
@@ -266,11 +316,24 @@ describe("YdSplit", () => {
     },
   });
 
-  test("renders both panes and divider", () => {
+  test("renders both panes and divider", async () => {
     wrapper = mount(SplitTest);
-    expect(wrapper.find("#pane-a").exists()).toBe(true);
-    expect(wrapper.find("#pane-b").exists()).toBe(true);
-    expect(wrapper.find(".yd-split__divider").exists()).toBe(true);
+    // onMounted 才写入 defaultSplit，须等一拍再看 ARIA
+    await nextTick();
+    expect(wrapper.find("#pane-a").text()).toBe("Panel A");
+    expect(wrapper.find("#pane-b").text()).toBe("Panel B");
+    // 分隔条 = separator + 方向/取值范围/文案 ARIA（defaultSplit 默认 50）
+    const divider = wrapper.find(".yd-split__divider");
+    expect(divider.attributes("role")).toBe("separator");
+    expect(divider.attributes("aria-orientation")).toBe("horizontal");
+    expect(divider.attributes("aria-valuenow")).toBe("50");
+    expect(divider.attributes("aria-valuemin")).toBe("10");
+    expect(divider.attributes("aria-valuemax")).toBe("90");
+    expect(divider.attributes("aria-valuetext")).toBe("50%");
+    expect(divider.attributes("aria-label")).toBe("分割面板拖拽条");
+    // 把手：1 个 handle + 8 根纹路
+    expect(wrapper.findAll(".yd-split__divider-handle").length).toBe(1);
+    expect(wrapper.findAll(".yd-split__divider-bar").length).toBe(8);
   });
 
   test("modelValue controls split position", async () => {
@@ -316,7 +379,7 @@ describe("YdSplit", () => {
     expect(wrapper.emitted("update:modelValue")).toBeTruthy();
   });
 
-  test("collapsible shows collapse buttons", () => {
+  test("collapsible shows collapse buttons with aria labels", () => {
     wrapper = mount(YdSplit, {
       props: { collapsible: true },
       slots: {
@@ -324,8 +387,25 @@ describe("YdSplit", () => {
         second: () => h("div", "B"),
       },
     });
-    expect(wrapper.find(".yd-split__collapse-btn--first").exists()).toBe(true);
-    expect(wrapper.find(".yd-split__collapse-btn--second").exists()).toBe(true);
+    const btns = wrapper.findAll(".yd-split__collapse-btn");
+    expect(btns.length).toBe(2);
+    expect(wrapper.find(".yd-split__collapse-btn--first").attributes("aria-label")).toBe(
+      "收起左侧面板",
+    );
+    expect(wrapper.find(".yd-split__collapse-btn--second").attributes("aria-label")).toBe(
+      "收起右侧面板",
+    );
+
+    // 成对：collapsible=false 时按钮不渲染
+    wrapper.unmount();
+    wrapper = mount(YdSplit, {
+      props: { collapsible: false },
+      slots: {
+        first: () => h("div", "A"),
+        second: () => h("div", "B"),
+      },
+    });
+    expect(wrapper.findAll(".yd-split__collapse-btn").length).toBe(0);
   });
 
   test("collapseFirst toggles first pane", async () => {
@@ -468,11 +548,18 @@ describe("YdReasoning", () => {
     expect(wrapper.classes()).toContain("yd-reasoning--streaming");
   });
 
-  test("shows streaming indicator dots when streaming", () => {
+  test("streaming indicator shows exactly 3 dots and is aria-hidden", async () => {
     wrapper = mount(YdReasoning, {
       props: { streaming: true, collapsible: false },
     });
-    expect(wrapper.find(".yd-reasoning__streaming-indicator").exists()).toBe(true);
+    const indicator = wrapper.find(".yd-reasoning__streaming-indicator");
+    expect(indicator.attributes("aria-hidden")).toBe("true");
+    expect(wrapper.findAll(".yd-reasoning__streaming-dot").length).toBe(3);
+
+    // 成对：非流式不渲染指示器
+    await wrapper.setProps({ streaming: false });
+    expect(wrapper.findAll(".yd-reasoning__streaming-indicator").length).toBe(0);
+    expect(wrapper.findAll(".yd-reasoning__streaming-dot").length).toBe(0);
   });
 
   test("duration formatted as ms", () => {
@@ -586,12 +673,20 @@ describe("YdPopconfirm", () => {
     expect(popup!.querySelector(".yd-popconfirm__icon")).toBeNull();
   });
 
-  test("placement prop accepted", () => {
+  test("popover dialog carries role/aria-label and a matching arrow", async () => {
     wrapper = mount(YdPopconfirm, {
       props: { title: "OK?" },
       slots: { default: () => h("button", "T") },
     });
-    expect(wrapper.exists()).toBe(true);
+    await wrapper.find("[role='button']").trigger("click");
+    await nextTick();
+    const popup = document.body.querySelector(".yd-popconfirm__popover")!;
+    expect(popup.getAttribute("role")).toBe("dialog");
+    expect(popup.getAttribute("aria-label")).toBe("OK?");
+    // 箭头必须挂在气泡内，且方位类与气泡修饰类同源（都由 usePopperPosition 下发）
+    const arrow = popup.querySelector(".yd-popconfirm__arrow")!;
+    const suffix = popup.className.match(/yd-popconfirm--(\w+)/)![1];
+    expect(arrow.className).toContain(`yd-popconfirm__arrow--${suffix}`);
   });
 });
 
@@ -693,7 +788,9 @@ describe("YdStepper", () => {
 
   test("step line rendered between steps", () => {
     wrapper = mount(YdStepper, { props: { items: steps, current: 0 } });
-    expect(wrapper.find(".yd-stepper__line").exists()).toBe(true);
+    // 3 步 ⇒ 2 根连接线（末步不带线）
+    expect(wrapper.findAll(".yd-stepper__item").length).toBe(3);
+    expect(wrapper.findAll(".yd-stepper__line").length).toBe(2);
   });
 
   test("clickable emits click and change", async () => {
@@ -731,9 +828,16 @@ describe("YdTextarea", () => {
     expect(wrapper.find("textarea").attributes("rows")).toBeUndefined();
   });
 
-  test("variant prop accepted", () => {
+  test("variant prop maps to variant classes (default→outlined)", () => {
     wrapper = mount(YdTextarea, { props: { variant: "filled" } });
-    expect(wrapper.find(".yd-textarea").exists()).toBe(true);
+    expect(wrapper.classes()).toContain("yd-textarea-wrapper--filled");
+    expect(wrapper.find("textarea").classes()).toContain("yd-textarea--filled");
+
+    // 已废弃的 "default" 归一化为 "outlined"
+    wrapper.unmount();
+    wrapper = mount(YdTextarea, { props: { variant: "default" } });
+    expect(wrapper.classes()).toContain("yd-textarea-wrapper--outlined");
+    expect(wrapper.find("textarea").classes()).not.toContain("yd-textarea--default");
   });
 
   test("exposed focus method", () => {
@@ -889,7 +993,17 @@ describe("YdModelSelector", () => {
 
   test("renders with options", () => {
     wrapper = mount(YdModelSelector, { props: { options } });
-    expect(wrapper.find(".yd-model-selector").exists()).toBe(true);
+    expect(wrapper.classes()).toContain("yd-model-selector--medium");
+    // 选项按 provider 分组后透传给内部 YdSelect（分组标签首字母大写）
+    const select = wrapper.findComponent({ name: "YdSelect" });
+    expect(select.props("options")).toEqual([
+      { label: "Openai", options: [{ label: "GPT-4o", value: "gpt-4o" }] },
+      { label: "Anthropic", options: [{ label: "Claude 3", value: "claude-3" }] },
+    ]);
+    expect(select.props("placeholder")).toBe("选择模型...");
+    // 未选模型 ⇒ 无 provider 圆点、无 info 面板
+    expect(wrapper.findAll(".yd-model-selector__model-icon").length).toBe(0);
+    expect(wrapper.findAll(".yd-model-selector__info").length).toBe(0);
   });
 
   test("provider color for openai model", async () => {
@@ -901,11 +1015,18 @@ describe("YdModelSelector", () => {
     expect(wrapper.find(".yd-model-selector").classes().length).toBeGreaterThan(0);
   });
 
-  test("showInfo toggle hides info panel", () => {
+  test("showInfo toggle hides/shows info panel", async () => {
     wrapper = mount(YdModelSelector, {
       props: { options, modelValue: "gpt-4o", showInfo: false },
     });
-    expect(wrapper.find(".yd-model-selector__info").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-model-selector__info").length).toBe(0);
+
+    await wrapper.setProps({ showInfo: true });
+    expect(wrapper.findAll(".yd-model-selector__info").length).toBe(1);
+    expect(wrapper.find(".yd-model-selector__info-name").text()).toBe("GPT-4o");
+    expect(wrapper.find(".yd-model-selector__info-desc").text()).toBe("Flagship model");
+    // provider 圆点随选中模型出现
+    expect(wrapper.findAll(".yd-model-selector__model-icon").length).toBe(1);
   });
 
   test("showInfo=true shows info when model selected", () => {
