@@ -145,14 +145,16 @@ function fireKeydown(el: Element, key: string, overrides: Record<string, unknown
 describe("branch-push-4: readonly vs editable class", () => {
   test("readonly prop applies readonly class", () => {
     wrapper = mountChart({ readonly: true });
-    expect(wrapper.find(".yd-flow-chart--readonly").exists()).toBe(true);
-    expect(wrapper.find(".yd-flow-chart--editable").exists()).toBe(false);
+    const classes = wrapper.find(".yd-flow-chart").classes();
+    expect(classes).toContain("yd-flow-chart--readonly");
+    expect(classes).not.toContain("yd-flow-chart--editable");
   });
 
   test("editable=true applies editable class", () => {
     wrapper = mountChart({ editable: true });
-    expect(wrapper.find(".yd-flow-chart--editable").exists()).toBe(true);
-    expect(wrapper.find(".yd-flow-chart--readonly").exists()).toBe(false);
+    const classes = wrapper.find(".yd-flow-chart").classes();
+    expect(classes).toContain("yd-flow-chart--editable");
+    expect(classes).not.toContain("yd-flow-chart--readonly");
   });
 });
 
@@ -182,7 +184,9 @@ describe("branch-push-4: width/height string vs number", () => {
 describe("branch-push-4: showToolbar toggle", () => {
   test("showToolbar=true renders toolbar", () => {
     wrapper = mountChart({ showToolbar: true });
-    expect(wrapper.findComponent({ name: "FlowToolbar" }).exists()).toBe(true);
+    const tb = wrapper.findComponent({ name: "FlowToolbar" });
+    expect(tb.exists()).toBe(true);
+    expect(tb.props("showJsonExport")).toBe(false);
   });
 
   test("showToolbar=false hides toolbar", () => {
@@ -194,7 +198,9 @@ describe("branch-push-4: showToolbar toggle", () => {
 describe("branch-push-4: showStencil toggle", () => {
   test("showStencil=true renders stencil panel", () => {
     wrapper = mountChart({ showStencil: true, stencilGroups });
-    expect(wrapper.findComponent({ name: "StencilPanel" }).exists()).toBe(true);
+    const sp = wrapper.findComponent({ name: "StencilPanel" });
+    expect(sp.exists()).toBe(true);
+    expect((sp.props("groups") as { id: string }[]).length).toBe(1);
   });
 
   test("showStencil=false hides stencil panel", () => {
@@ -206,7 +212,9 @@ describe("branch-push-4: showStencil toggle", () => {
 describe("branch-push-4: FlowLayoutSwitcher (autoLayout && editable)", () => {
   test("autoLayout=true + editable=true shows layout switcher", () => {
     wrapper = mountChart({ autoLayout: true, editable: true });
-    expect(wrapper.findComponent({ name: "FlowLayoutSwitcher" }).exists()).toBe(true);
+    const sw = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    expect(sw.exists()).toBe(true);
+    expect(sw.props("modelValue")).toBe("tree");
   });
 
   test("autoLayout=false + editable=true hides layout switcher", () => {
@@ -221,9 +229,11 @@ describe("branch-push-4: FlowLayoutSwitcher (autoLayout && editable)", () => {
 });
 
 describe("branch-push-4: grid snap background (v-if isGridSnapEnabled)", () => {
-  test("gridSnap=true renders grid rect", () => {
+  test("gridSnap=true renders grid rect with url() fill", () => {
     wrapper = mountChart({ gridSnap: true });
-    expect(wrapper.find(".yd-flow-chart__canvas-grid").exists()).toBe(true);
+    const grid = wrapper.find(".yd-flow-chart__canvas-grid");
+    expect(grid.exists()).toBe(true);
+    expect(grid.attributes("fill") ?? "").toMatch(/^url\(/);
   });
 
   test("gridSnap=false hides grid rect", async () => {
@@ -234,9 +244,11 @@ describe("branch-push-4: grid snap background (v-if isGridSnapEnabled)", () => {
 });
 
 describe("branch-push-4: showMinimap toggle", () => {
-  test("minimap=true renders minimap", () => {
+  test("minimap=true renders minimap with nodes prop", () => {
     wrapper = mountChart({ minimap: true });
-    expect(wrapper.findComponent({ name: "FlowMinimap" }).exists()).toBe(true);
+    const mm = wrapper.findComponent({ name: "FlowMinimap" });
+    expect(mm.exists()).toBe(true);
+    expect(Array.isArray(mm.props("nodes"))).toBe(true);
   });
 
   test("minimap=false hides minimap", () => {
@@ -246,9 +258,11 @@ describe("branch-push-4: showMinimap toggle", () => {
 });
 
 describe("branch-push-4: showToolbar also renders status bar", () => {
-  test("showToolbar=true renders FlowStatusBar", () => {
+  test("showToolbar=true renders FlowStatusBar with node count", () => {
     wrapper = mountChart({ showToolbar: true });
-    expect(wrapper.findComponent({ name: "FlowStatusBar" }).exists()).toBe(true);
+    const sb = wrapper.findComponent({ name: "FlowStatusBar" });
+    expect(sb.exists()).toBe(true);
+    expect(sb.text()).toContain("4");
   });
 
   test("showToolbar=false hides FlowStatusBar", () => {
@@ -282,68 +296,82 @@ describe("branch-push-4: SVG viewBox computed branches", () => {
 });
 
 describe("branch-push-4: routing style variants", () => {
-  test("routingStyle=bezier defaults to bezier", () => {
+  test("routingStyle=bezier renders bezier (C) connection paths", () => {
     wrapper = mountChart({ routingStyle: "bezier" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const d = wrapper.find(".yd-flow-chart__connection path").attributes("d") ?? "";
+    expect(d).toContain("C");
   });
 
-  test("routingStyle=orthogonal renders without error", () => {
+  test("routingStyle=orthogonal renders orthogonal (L) paths", () => {
     wrapper = mountChart({ routingStyle: "orthogonal" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const d = wrapper.find(".yd-flow-chart__connection path").attributes("d") ?? "";
+    expect(d).toContain("L");
   });
 
-  test("routingStyle=straight renders without error", () => {
+  test("routingStyle=straight renders straight (L) paths", () => {
     wrapper = mountChart({ routingStyle: "straight" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const d = wrapper.find(".yd-flow-chart__connection path").attributes("d") ?? "";
+    expect(d).toContain("L");
   });
 
-  test("routingStyle=manhattan renders without error", () => {
+  test("routingStyle=manhattan renders manhattan (L) paths", () => {
     wrapper = mountChart({ routingStyle: "manhattan" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const d = wrapper.find(".yd-flow-chart__connection path").attributes("d") ?? "";
+    expect(d).toContain("L");
   });
 });
 
 describe("branch-push-4: layout direction variants", () => {
-  test("layoutDirection=TB renders", () => {
+  test("layoutDirection=TB positions n1 off origin via autoLayout", () => {
     wrapper = mountChart({ autoLayout: true, layoutDirection: "TB" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const t = wrapper.find("[data-node-id='n1']").attributes("transform") ?? "";
+    expect(t).toBe("translate(-110, 40)");
   });
 
-  test("layoutDirection=LR renders", () => {
+  test("layoutDirection=LR positions n1 off origin via autoLayout", () => {
     wrapper = mountChart({ autoLayout: true, layoutDirection: "LR" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const t = wrapper.find("[data-node-id='n1']").attributes("transform") ?? "";
+    expect(t).toBe("translate(40, -80)");
   });
 
-  test("layoutDirection=BT renders", () => {
+  test("layoutDirection=BT positions n1 off origin via autoLayout", () => {
     wrapper = mountChart({ autoLayout: true, layoutDirection: "BT" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const t = wrapper.find("[data-node-id='n1']").attributes("transform") ?? "";
+    expect(t).toBe("translate(-110, 280)");
   });
 
-  test("layoutDirection=RL renders", () => {
+  test("layoutDirection=RL positions n1 off origin via autoLayout", () => {
     wrapper = mountChart({ autoLayout: true, layoutDirection: "RL" });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const t = wrapper.find("[data-node-id='n1']").attributes("transform") ?? "";
+    expect(t).toBe("translate(400, -80)");
   });
 });
 
 describe("branch-push-4: SVG mouse pan (mousedown → mousemove → mouseup)", () => {
-  test("shift+mousedown starts panning, move updates, mouseup ends", async () => {
+  test("shift+mousedown starts panning, move updates pan offset", async () => {
     wrapper = mountChart({ pannable: true });
     await nextTick();
-    const svg = wrapper.find("svg");
+    const svg = wrapper.find(".yd-flow-chart__svg");
     fire(svg.element, "mousedown", { shiftKey: true, clientX: 100, clientY: 100 });
-    fire(document, "mousemove", { clientX: 200, clientY: 200 });
-    fire(document, "mouseup");
+    fire(svg.element, "mousemove", { clientX: 200, clientY: 200 });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const vm = wrapper.vm as any;
+    expect(vm.panX).toBe(100);
+    expect(vm.panY).toBe(100);
+    fire(svg.element, "mouseup");
+    await nextTick();
   });
 
-  test("middle-click starts panning", async () => {
+  test("middle-click starts panning (pan offset moves on drag)", async () => {
     wrapper = mountChart({ pannable: true });
     await nextTick();
-    const svg = wrapper.find("svg");
-    fire(svg.element, "mousedown", { button: 1 });
+    const svg = wrapper.find(".yd-flow-chart__svg");
+    fire(svg.element, "mousedown", { button: 1, clientX: 100, clientY: 100 });
+    fire(svg.element, "mousemove", { clientX: 160, clientY: 160 });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const vm = wrapper.vm as any;
+    expect(vm.panX).toBe(60);
+    expect(vm.panY).toBe(60);
   });
 });
 
@@ -387,14 +415,16 @@ describe("branch-push-4: SVG dblclick resets view", () => {
 });
 
 describe("branch-push-4: SVG mouseleave stops panning", () => {
-  test("mouseleave triggers mouseup handler to stop panning", async () => {
+  test("mouseleave stops panning before any move (pan stays 0)", async () => {
     wrapper = mountChart({ pannable: true });
     await nextTick();
-    const svg = wrapper.find("svg");
+    const svg = wrapper.find(".yd-flow-chart__svg");
     fire(svg.element, "mousedown", { shiftKey: true, clientX: 100, clientY: 100 });
     fire(svg.element, "mouseleave");
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const vm = wrapper.vm as any;
+    expect(vm.panX).toBe(0);
+    expect(vm.panY).toBe(0);
   });
 });
 
@@ -409,14 +439,16 @@ describe("branch-push-4: node interactions", () => {
     expect(wrapper.emitted("node-click")).toBeTruthy();
   });
 
-  test("node dblclick emits nothing but triggers inline edit path", async () => {
+  test("node dblclick opens inline editor input (no node-edit emit)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const nodeG = wrapper.find("[data-node-id='n1']");
     expect(nodeG.exists()).toBe(true);
     void nodeG.trigger("dblclick");
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const input = wrapper.find(".yd-flow-chart__inline-input");
+    expect(input.exists()).toBe(true);
+    expect((input.element as HTMLInputElement).value).toBe("Start");
   });
 
   test("node contextmenu emits nodecontextmenu event", async () => {
@@ -425,42 +457,44 @@ describe("branch-push-4: node interactions", () => {
     const nodeG = wrapper.find("[data-node-id='n1']");
     void nodeG.trigger("contextmenu");
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findComponent({ name: "YdContextMenu" }).props("visible")).toBe(true);
   });
 
-  test("node mouseenter/mouseleave triggers tooltip path", async () => {
+  test("node mouseenter toggles hover class, mouseleave clears it", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const nodeG = wrapper.find("[data-node-id='n1']");
     void nodeG.trigger("mouseenter");
     await nextTick();
+    expect(wrapper.findComponent({ name: "FlowNodeTooltip" }).props("visible")).toBe(true);
     void nodeG.trigger("mouseleave");
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findComponent({ name: "FlowNodeTooltip" }).props("visible")).toBe(false);
   });
 });
 
 describe("branch-push-4: connection interactions", () => {
-  test("connection click triggers selection path", async () => {
+  test("connection click selects the connection (emit connection-select)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const conn = wrapper.find(".yd-flow-chart__connection");
-    if (conn.exists()) {
-      void conn.trigger("click");
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(conn.exists()).toBe(true);
+    void conn.trigger("click");
+    await nextTick();
+    const ev = wrapper.emitted("connection-select");
+    expect(ev).toBeTruthy();
   });
 
-  test("connection dblclick triggers edit path", async () => {
+  test("connection dblclick triggers edit path (emit connection-edit)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const conn = wrapper.find(".yd-flow-chart__connection");
-    if (conn.exists()) {
-      void conn.trigger("dblclick");
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(conn.exists()).toBe(true);
+    void conn.trigger("dblclick");
+    await nextTick();
+    const input = wrapper.find(".yd-flow-chart__inline-input");
+    expect(input.exists()).toBe(true);
+    expect((input.element as HTMLInputElement).value).toBe("go");
   });
 
   test("connection contextmenu shows menu", async () => {
@@ -612,33 +646,25 @@ describe("branch-push-4: keyboard shortcuts", () => {
 });
 
 describe("branch-push-4: touch events", () => {
-  test("touchstart / touchmove / touchend for pan gesture", async () => {
+  test("touchstart / touchmove pans the canvas (pan offset moves)", async () => {
     wrapper = mountChart({ pannable: true });
     await nextTick();
-    const svg = wrapper.find("svg");
+    const svg = wrapper.find(".yd-flow-chart__svg");
 
-    const touchStart = new TouchEvent("touchstart", {
-      bubbles: true,
-      cancelable: true,
-      touches: [{ clientX: 100, clientY: 100, identifier: 0 } as Touch],
-    });
-    svg.element.dispatchEvent(touchStart);
-
-    const touchMove = new TouchEvent("touchmove", {
-      bubbles: true,
-      cancelable: true,
-      touches: [{ clientX: 150, clientY: 150, identifier: 0 } as Touch],
-    });
-    svg.element.dispatchEvent(touchMove);
-
-    const touchEnd = new TouchEvent("touchend", {
-      bubbles: true,
-      cancelable: true,
-      changedTouches: [{ clientX: 150, clientY: 150, identifier: 0 } as Touch],
-    });
-    svg.element.dispatchEvent(touchEnd);
+    const mkTouch = (type: string, points: Array<{ clientX: number; clientY: number }>) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "touches", { value: points });
+      Object.defineProperty(ev, "changedTouches", { value: points });
+      return ev;
+    };
+    svg.element.dispatchEvent(mkTouch("touchstart", [{ clientX: 100, clientY: 100 }]));
+    svg.element.dispatchEvent(mkTouch("touchmove", [{ clientX: 150, clientY: 150 }]));
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const vm = wrapper.vm as any;
+    expect(vm.panX).toBe(50);
+    expect(vm.panY).toBe(50);
+    svg.element.dispatchEvent(mkTouch("touchend", []));
+    await nextTick();
   });
 });
 
@@ -659,25 +685,26 @@ describe("branch-push-4: fitView / fitSelected exposed methods", () => {
     expect((wrapper.vm as any).zoom).toBe(1);
   });
 
-  test("fitSelected with no selection falls back to fitView", async () => {
+  test("fitSelected with no selection falls back to fitView (zoom reset to 1)", async () => {
     wrapper = mountChart({ editable: true });
+    await nextTick();
+    (wrapper.vm as any).zoomIn();
     await nextTick();
     (wrapper.vm as any).fitSelected();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect((wrapper.vm as any).zoom).toBe(1);
   });
 
-  test("fitSelected with selected nodes fits to selection", async () => {
+  test("fitSelected with selected nodes keeps selection and runs", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const nodeG = wrapper.find("[data-node-id='n1']");
-    if (nodeG.exists()) {
-      void nodeG.trigger("click");
-      await nextTick();
-      (wrapper.vm as any).fitSelected();
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(nodeG.exists()).toBe(true);
+    void nodeG.trigger("click");
+    await nextTick();
+    (wrapper.vm as any).fitSelected();
+    await nextTick();
+    expect((wrapper.vm as any).getSelectedNodes()).toEqual(["n1"]);
   });
 });
 
@@ -751,28 +778,28 @@ describe("branch-push-4: expose API surface", () => {
 });
 
 describe("branch-push-4: group/ungroup exposed methods", () => {
-  test("groupSelected with < 2 nodes does nothing", async () => {
+  test("groupSelected with < 2 nodes does nothing (no group created)", async () => {
     wrapper = mountChart({ editable: true, groupable: true });
     await nextTick();
     (wrapper.vm as any).groupSelected();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(((wrapper.vm as any).getGroups() as unknown[]).length).toBe(0);
   });
 
-  test("ungroupSelected when no groups does nothing", async () => {
+  test("ungroupSelected when no groups does nothing (groups stay empty)", async () => {
     wrapper = mountChart({ editable: true, groupable: true });
     await nextTick();
     (wrapper.vm as any).ungroupSelected();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(((wrapper.vm as any).getGroups() as unknown[]).length).toBe(0);
   });
 });
 
 describe("branch-push-4: enableGroups with group rendering", () => {
-  test("enableGroups=true renders groups container when groups exist", async () => {
+  test("enableGroups=true exposes getGroups as array", async () => {
     wrapper = mountChart({ editable: true, groupable: true });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(Array.isArray((wrapper.vm as any).getGroups())).toBe(true);
   });
 
   test("enableGroups=false does not render groups", async () => {
@@ -810,73 +837,75 @@ describe("branch-push-4: contentBBox fallback for empty nodes", () => {
 });
 
 describe("branch-push-4: node types rendering branches", () => {
-  test("diamond node type renders correctly", () => {
+  test("diamond node type renders a polygon shape", () => {
     wrapper = mountChart({
       nodes: [{ id: "d1", type: "diamond", x: 0, y: 0, width: 80, height: 80, label: "D" }],
       connections: [],
     });
-    expect(wrapper.find("[data-node-id='d1']").exists()).toBe(true);
+    expect(wrapper.find("[data-node-id='d1']").findAll("polygon").length).toBeGreaterThan(0);
   });
 
-  test("circle node type renders correctly", () => {
+  test("circle node type renders a circle shape", () => {
     wrapper = mountChart({
       nodes: [{ id: "c1", type: "circle", x: 0, y: 0, width: 60, height: 60, label: "C" }],
       connections: [],
     });
-    expect(wrapper.find("[data-node-id='c1']").exists()).toBe(true);
+    expect(wrapper.find("[data-node-id='c1']").findAll("circle").length).toBeGreaterThan(0);
   });
 
-  test("terminal node type renders correctly", () => {
+  test("terminal node type renders a rect shape", () => {
     wrapper = mountChart({
       nodes: [{ id: "t1", type: "terminal", x: 0, y: 0, width: 100, height: 40, label: "T" }],
       connections: [],
     });
-    expect(wrapper.find("[data-node-id='t1']").exists()).toBe(true);
+    expect(wrapper.find("[data-node-id='t1']").findAll("rect").length).toBeGreaterThan(0);
   });
 
-  test("gateway node type renders correctly", () => {
+  test("gateway node type renders polygon + path shape", () => {
     wrapper = mountChart({
       nodes: [{ id: "g1", type: "gateway", x: 0, y: 0, width: 60, height: 60, label: "G" }],
       connections: [],
     });
-    expect(wrapper.find("[data-node-id='g1']").exists()).toBe(true);
+    const g = wrapper.find("[data-node-id='g1']");
+    expect(g.findAll("polygon").length).toBeGreaterThan(0);
+    expect(g.findAll("path").length).toBeGreaterThan(0);
   });
 });
 
 describe("branch-push-4: deleteSelected and undo/redo flow", () => {
-  test("deleteSelected with no selection does nothing", async () => {
+  test("deleteSelected with no selection keeps all 4 nodes", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     (wrapper.vm as any).deleteSelected();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 
-  test("undo when history is empty does nothing", async () => {
+  test("undo when history is empty keeps all 4 nodes", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     (wrapper.vm as any).undo();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 
-  test("redo when history is empty does nothing", async () => {
+  test("redo when history is empty keeps all 4 nodes", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     (wrapper.vm as any).redo();
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 });
 
 describe("branch-push-4: addNodeFromStencil exposed method", () => {
-  test("addNodeFromStencil invokes stencil drop logic", async () => {
+  test("addNodeFromStencil adds one node (4 -> 5)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const template = stencilGroups[0]!.nodes[0]!;
     (wrapper.vm as any).addNodeFromStencil(template, 200, 100);
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(5);
   });
 });
 
@@ -891,45 +920,53 @@ describe("branch-push-4: serializeFlow and exportJSON", () => {
     expect(Array.isArray(data.nodes)).toBe(true);
   });
 
-  test("exportJSON is callable without error", async () => {
+  test("exportJSON emits json-export with flow data", async () => {
     wrapper = mountChart();
     await nextTick();
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
     (wrapper.vm as any).exportJSON();
     await nextTick();
-    spy.mockRestore();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const ev = wrapper.emitted("json-export");
+    expect(ev).toBeTruthy();
+    expect((ev![0] as unknown[])[0]).toHaveProperty("nodes");
   });
 });
 
 describe("branch-push-4: node count and selection count in status bar", () => {
-  test("status bar shows correct node/connection counts", async () => {
+  test("status bar shows correct node/connection counts (4 nodes, 2 connections)", async () => {
     wrapper = mountChart({ showToolbar: true, nodes, connections });
     await nextTick();
-    expect(wrapper.findComponent({ name: "FlowStatusBar" }).exists()).toBe(true);
+    const sb = wrapper.findComponent({ name: "FlowStatusBar" });
+    expect(sb.exists()).toBe(true);
+    const txt = sb.text();
+    expect(txt).toContain("4");
+    expect(txt).toContain("2");
   });
 });
 
 describe("branch-push-4: animationConfig prop", () => {
-  test("animationConfig with particle=true renders without error", () => {
+  test("animationConfig with particle=true renders particle circles", () => {
     wrapper = mountChart({
       animationConfig: { particle: true, particleSpeed: 3, particleSize: 5, particleColor: "red" },
     });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    // baseline has 1 circle node (n4); particles add more
+    expect(wrapper.findAll("circle").length).toBeGreaterThan(1);
   });
 
-  test("animationConfig with connectionDraw=true renders without error", () => {
+  test("animationConfig with connectionDraw=true keeps connections and wires config", () => {
     wrapper = mountChart({
       animationConfig: { connectionDraw: true, connectionDrawDuration: 300 },
     });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll(".yd-flow-chart__connection").length).toBeGreaterThan(0);
+    expect((wrapper.vm as any).animationConfig.connectionDraw).toBe(true);
   });
 });
 
 describe("branch-push-4: validation rules prop", () => {
-  test("custom validationRules override defaults", () => {
+  test("custom validationRules override defaults (warning severity class)", () => {
     wrapper = mountChart({
       editable: true,
+      nodes: [{ id: "bad", type: "rect", x: 0, y: 0, width: 100, height: 50 }],
+      connections: [],
       validationRules: [
         {
           id: "custom-rule",
@@ -941,25 +978,33 @@ describe("branch-push-4: validation rules prop", () => {
         },
       ],
     });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    const bad = wrapper.find("[data-node-id='bad']");
+    expect(bad.classes()).toContain("yd-flow-chart__node--validation-warning");
   });
 
-  test("default validation rules applied when validationRules is empty", () => {
-    wrapper = mountChart({ editable: true, validationRules: [] });
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+  test("default validation rules applied when validationRules is empty (error severity class)", () => {
+    wrapper = mountChart({
+      editable: true,
+      nodes: [{ id: "bad2", type: "rect", x: 0, y: 0, width: 100, height: 50 }],
+      connections: [],
+      validationRules: [],
+    });
+    const bad = wrapper.find("[data-node-id='bad2']");
+    expect(bad.classes()).toContain("yd-flow-chart__node--validation-error");
   });
 });
 
 describe("branch-push-4: showJsonExport prop", () => {
-  test("showJsonExport=true renders toolbar with json export option", async () => {
+  test("showJsonExport=true passes showJsonExport prop to toolbar", async () => {
     wrapper = mountChart({ showToolbar: true, showJsonExport: true });
     await nextTick();
-    expect(wrapper.findComponent({ name: "FlowToolbar" }).exists()).toBe(true);
+    const tb = wrapper.findComponent({ name: "FlowToolbar" });
+    expect(tb.props("showJsonExport")).toBe(true);
   });
 });
 
 describe("branch-push-4: enableClipboard prop", () => {
-  test("enableClipboard=false disables clipboard operations", async () => {
+  test("enableClipboard=false prevents paste from adding nodes", async () => {
     wrapper = mountChart({ editable: true, copyable: false });
     await nextTick();
     const container = wrapper.find(".yd-flow-chart");
@@ -967,15 +1012,16 @@ describe("branch-push-4: enableClipboard prop", () => {
     fireKeydown(container.element, "v", { ctrlKey: true });
     fireKeydown(container.element, "x", { ctrlKey: true });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 });
 
 describe("branch-push-4: enableConnectionCreation prop", () => {
-  test("enableConnectionCreation=false disables port connection creation", async () => {
+  test("enableConnectionCreation=false wires connectable=false and keeps nodes", async () => {
     wrapper = mountChart({ editable: true, connectable: false });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect((wrapper.vm as any).connectable).toBe(false);
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 });
 
@@ -1036,16 +1082,19 @@ describe("branch-push-4: handleZoomSet exposed API", () => {
 });
 
 describe("branch-push-4: mousemove rubber band selection", () => {
-  test("mousedown on canvas without shift and with editable starts rubber band", async () => {
-    wrapper = mountChart({ editable: true, pannable: false });
+  test("mousedown on canvas without shift starts rubber-band selection", async () => {
+    wrapper = mountChart({ editable: true });
     await nextTick();
-    const svg = wrapper.find("svg");
+    const svg = wrapper.find(".yd-flow-chart__svg");
     fire(svg.element, "mousedown", { shiftKey: false, button: 0, clientX: 100, clientY: 100 });
-    fire(document, "mousemove", { shiftKey: false, button: 0, clientX: 300, clientY: 300 });
+    fire(svg.element, "mousemove", { shiftKey: false, button: 0, clientX: 300, clientY: 300 });
     await nextTick();
-    fire(document, "mouseup");
+    const box = wrapper.find(".yd-flow-chart__selection-box");
+    expect(box.exists()).toBe(true);
+    expect(box.element.tagName.toLowerCase()).toBe("rect");
+    expect(box.attributes("stroke-dasharray")).toBe("4 2");
+    fire(svg.element, "mouseup");
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
   });
 });
 
@@ -1066,63 +1115,66 @@ describe("branch-push-4: property panel visibility branches", () => {
     expect(wrapper.findComponent({ name: "FlowPropertyPanel" }).exists()).toBe(false);
   });
 
-  test("selecting a single node may show property panel", async () => {
+  test("selecting a single node shows property panel (visible prop true)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const nodeG = wrapper.find("[data-node-id='n1']");
-    if (nodeG.exists()) {
-      void nodeG.trigger("click");
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(nodeG.exists()).toBe(true);
+    void nodeG.trigger("click");
+    await nextTick();
+    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    expect(panel.exists()).toBe(true);
+    expect((panel.props("selectedNode") as { id: string }).id).toBe("n1");
   });
 });
 
 describe("branch-push-4: Ctrl+Z / Ctrl+Y after state changes", () => {
-  test("undo after node deletion restores state", async () => {
+  test("undo after node deletion restores the deleted node (4 nodes back)", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const nodeG = wrapper.find("[data-node-id='n1']");
-    if (nodeG.exists()) {
-      void nodeG.trigger("click");
-      await nextTick();
-      const container = wrapper.find(".yd-flow-chart");
-      fireKeydown(container.element, "Delete");
-      await nextTick();
-      fireKeydown(container.element, "z", { ctrlKey: true });
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(nodeG.exists()).toBe(true);
+    void nodeG.trigger("click");
+    await nextTick();
+    const container = wrapper.find(".yd-flow-chart");
+    fireKeydown(container.element, "Delete");
+    await nextTick();
+    expect(wrapper.findAll("[data-node-id]").length).toBe(3);
+    fireKeydown(container.element, "z", { ctrlKey: true });
+    await nextTick();
+    expect(wrapper.findAll("[data-node-id]").length).toBe(4);
   });
 });
 
 describe("branch-push-4: Ctrl+Shift+G (ungroup) and Ctrl+G (group)", () => {
-  test("group and ungroup with keyboard shortcuts", async () => {
+  test("group then ungroup with keyboard shortcuts (groups 1 -> 0)", async () => {
     wrapper = mountChart({ editable: true, groupable: true });
     await nextTick();
     const container = wrapper.find(".yd-flow-chart");
+    const vm = wrapper.vm as any;
     fireKeydown(container.element, "a", { ctrlKey: true });
     await nextTick();
     fireKeydown(container.element, "g", { ctrlKey: true });
     await nextTick();
+    expect((vm.getGroups() as unknown[]).length).toBeGreaterThanOrEqual(1);
     fireKeydown(container.element, "g", { ctrlKey: true, shiftKey: true });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect((vm.getGroups() as unknown[]).length).toBe(0);
   });
 });
 
 describe("branch-push-4: selection connected nodeIds path", () => {
-  test("selecting a connection via click and deleting", async () => {
+  test("selecting a connection via click and deleting removes it", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
     const connEl = wrapper.find(".yd-flow-chart__connection");
-    if (connEl.exists()) {
-      void connEl.trigger("click");
-      await nextTick();
-      const container = wrapper.find(".yd-flow-chart");
-      fireKeydown(container.element, "Delete");
-      await nextTick();
-    }
-    expect(wrapper.find(".yd-flow-chart").exists()).toBe(true);
+    expect(connEl.exists()).toBe(true);
+    const before = wrapper.findAll(".yd-flow-chart__connection").length;
+    void connEl.trigger("click");
+    await nextTick();
+    const container = wrapper.find(".yd-flow-chart");
+    fireKeydown(container.element, "Delete");
+    await nextTick();
+    expect(wrapper.findAll(".yd-flow-chart__connection").length).toBe(before - 1);
   });
 });
