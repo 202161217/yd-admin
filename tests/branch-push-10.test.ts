@@ -63,6 +63,7 @@ describe("tree.vue branch coverage", () => {
     wrapper = mount(YdTree, { props: { data } });
     await nextTick();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBe(3);
   });
 
   test("mounts with 2-level tree", async () => {
@@ -70,6 +71,7 @@ describe("tree.vue branch coverage", () => {
     wrapper = mount(YdTree, { props: { data } });
     await nextTick();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBe(3);
   });
 
   test("mounts with 3-level tree", async () => {
@@ -77,6 +79,7 @@ describe("tree.vue branch coverage", () => {
     wrapper = mount(YdTree, { props: { data } });
     await nextTick();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBe(3);
   });
 
   test("checkStrictly with mixed check/indeterminate", async () => {
@@ -102,6 +105,9 @@ describe("tree.vue branch coverage", () => {
     });
     await nextTick();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    const boxes = wrapper.findAll('input[type="checkbox"]');
+    expect(boxes.length).toBe(1);
+    expect((boxes[0]!.element as HTMLInputElement).indeterminate).toBe(false);
   });
 
   test("showLine + showIcon + animate simultaneously", async () => {
@@ -115,6 +121,7 @@ describe("tree.vue branch coverage", () => {
     });
     await nextTick();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="line"]').length).toBeGreaterThan(0);
   });
 
   test("draggable tree with drag events", async () => {
@@ -158,7 +165,7 @@ describe("tree.vue branch coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBeGreaterThan(3);
   });
 
   test("contextMenuItems with different item types", async () => {
@@ -172,7 +179,7 @@ describe("tree.vue branch coverage", () => {
       props: { data, contextMenuItems: items },
     });
     await nextTick();
-    expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBe(1);
   });
 
   test("virtual scroll with large dataset", async () => {
@@ -184,7 +191,7 @@ describe("tree.vue branch coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll("[data-node-key]").length).toBeLessThan(120);
   });
 
   test("mixed disabled/enabled nodes in check", async () => {
@@ -199,7 +206,7 @@ describe("tree.vue branch coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="checkbox"][disabled]').length).toBe(1);
   });
 
   test("node icon/prefixIcon/suffixIcon rendering", async () => {
@@ -255,7 +262,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll(".custom-header").length).toBe(1);
   });
 
   test("multi-level column groups", async () => {
@@ -276,7 +283,8 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find("th").exists()).toBe(true);
+    expect(wrapper.findAll("th").length).toBe(3);
+    expect(wrapper.findAll("th").map((t) => t.text())).toContain("Info");
   });
 
   test("filterable columns with toggle filter", async () => {
@@ -288,7 +296,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="filter"]').length).toBeGreaterThan(0);
   });
 
   test("sortable columns with sort priority", async () => {
@@ -303,7 +311,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="sort"]').length).toBeGreaterThan(0);
   });
 
   test("resizable columns", async () => {
@@ -315,7 +323,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="resize"]').length).toBe(1);
   });
 
   test("fixed columns (left and right)", async () => {
@@ -331,7 +339,8 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="fixed-left"]').length).toBeGreaterThan(0);
+    expect(wrapper.findAll('[class*="fixed-right"]').length).toBeGreaterThan(0);
   });
 
   test("seq + checkbox + radio columns", async () => {
@@ -346,7 +355,8 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="checkbox"]').length).toBe(2);
+    expect(wrapper.findAll('input[type="radio"]').length).toBe(1);
   });
 
   test("column with type index", async () => {
@@ -361,7 +371,8 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll("th").length).toBe(2);
+    expect(wrapper.findAll("th")[0]!.text()).toBe("#");
   });
 
   test("headerStyle function", async () => {
@@ -374,7 +385,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.find("th").attributes("style") ?? "").toContain("color: red");
   });
 
   test("columns with deep nested children spanning widths", async () => {
@@ -401,7 +412,7 @@ describe("table-header.vue branch coverage via YdTable", () => {
       global: { stubs: { YdIcon: true, YdEmpty: true, YdSpin: true } },
     });
     await nextTick();
-    expect(wrapper.find("th").exists()).toBe(true);
+    expect(wrapper.findAll("th").length).toBe(4);
   });
 });
 
@@ -439,19 +450,21 @@ describe("table.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="pagination"]').length).toBeGreaterThan(0);
+    expect(wrapper.findAll("tbody tr").length).toBe(3);
   });
 
   test("loading state", async () => {
     wrapper = mount(YdTable, makeTableProps({ loading: true }));
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="loading"]').length).toBeGreaterThan(0);
   });
 
   test("empty data shows empty slot", async () => {
     wrapper = mount(YdTable, makeTableProps({ data: [], emptyText: "No data" }));
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.html()).toContain("No data");
+    expect(wrapper.findAll("tbody tr").length).toBe(0);
   });
 
   test("border + stripe + size props", async () => {
@@ -471,13 +484,13 @@ describe("table.vue branch coverage", () => {
   test("maxHeight prop", async () => {
     wrapper = mount(YdTable, makeTableProps({ maxHeight: 200 }));
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.html()).toContain("max-height");
   });
 
   test("height prop for fixed table", async () => {
     wrapper = mount(YdTable, makeTableProps({ height: 300 }));
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.html()).toContain("height: 300px");
   });
 
   test("seqColumn + checkboxColumn + radioColumn", async () => {
@@ -490,7 +503,8 @@ describe("table.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="checkbox"]').length).toBe(4);
+    expect(wrapper.findAll('input[type="radio"]').length).toBe(3);
   });
 
   test("rowKey prop", async () => {
@@ -502,7 +516,7 @@ describe("table.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find('[role="table"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="checkbox"]').length).toBe(4);
   });
 });
 
@@ -534,7 +548,7 @@ describe("chart-bar.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("rect").length).toBe(6);
   });
 
   test("stacked=true horizontal grouping", async () => {
@@ -549,19 +563,19 @@ describe("chart-bar.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("rect").length).toBeGreaterThan(0);
   });
 
   test("barWidth as number", async () => {
     wrapper = mount(YdChartBar, barProps({ barWidth: 30 }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("rect").length).toBeGreaterThan(0);
   });
 
   test("barBorderRadius", async () => {
     wrapper = mount(YdChartBar, barProps({ barRadius: 8 }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("rect").length).toBeGreaterThan(0);
   });
 
   test("showBarLabel with custom formatter", async () => {
@@ -573,7 +587,7 @@ describe("chart-bar.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.html()).toContain("10k");
   });
 
   test("markLines", async () => {
@@ -584,7 +598,7 @@ describe("chart-bar.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.html()).toContain("Target");
   });
 
   test("markPoints", async () => {
@@ -595,13 +609,13 @@ describe("chart-bar.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("rect").length).toBeGreaterThan(0);
   });
 
   test("showGrid=false", async () => {
     wrapper = mount(YdChartBar, barProps({ showGrid: false }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll('[class*="grid"]').length).toBe(0);
   });
 });
 
@@ -624,13 +638,13 @@ describe("chart-line.vue branch coverage", () => {
   test("smooth=true + area=true together", async () => {
     wrapper = mount(YdChartLine, lineProps({ smooth: true, area: true }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("path").length).toBeGreaterThanOrEqual(2);
   });
 
   test("step mode", async () => {
     wrapper = mount(YdChartLine, lineProps({ step: true }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("path").length).toBeGreaterThan(0);
   });
 
   test("multiple datasets with different colors", async () => {
@@ -645,13 +659,13 @@ describe("chart-line.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("path").length).toBeGreaterThanOrEqual(2);
   });
 
   test("showPoint=true", async () => {
     wrapper = mount(YdChartLine, lineProps({ showPoint: true }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("circle").length).toBe(4);
   });
 
   test("markLines and markPoints", async () => {
@@ -663,25 +677,30 @@ describe("chart-line.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.html()).toContain("Avg");
   });
 
   test("dashed line", async () => {
     wrapper = mount(YdChartLine, lineProps({ dashed: true }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(
+      wrapper
+        .findAll("path")
+        .map((p) => p.attributes("stroke-dasharray"))
+        .join(","),
+    ).toContain("5");
   });
 
   test("custom dashed pattern string", async () => {
     wrapper = mount(YdChartLine, lineProps({ dashed: "8,4,2,4" }));
     await nextTick();
-    expect(wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll("path").some((p) => !!p.attributes("stroke-dasharray"))).toBe(true);
   });
 
   test("empty data shows empty state", async () => {
     wrapper = mount(YdChartLine, lineProps({ categories: [], series: [] }));
     await nextTick();
-    expect(wrapper.find('[class*="empty"]').exists() || wrapper.find("svg").exists()).toBe(true);
+    expect(wrapper.findAll('[class*="empty"]').length).toBeGreaterThan(0);
   });
 });
 
@@ -704,7 +723,7 @@ describe("color-picker.vue branch coverage", () => {
     await nextTick();
     void wrapper.find('[role="combobox"]').trigger("click");
     await nextTick();
-    expect(wrapper.find('[role="combobox"]').exists()).toBe(true);
+    expect(wrapper.find('[role="combobox"]').classes()).toContain("yd-color-picker-wrapper");
   });
 
   test("select preset color", async () => {
@@ -717,7 +736,7 @@ describe("color-picker.vue branch coverage", () => {
       void presets[0].trigger("click");
       await nextTick();
     }
-    expect(wrapper.find('[role="combobox"]').exists()).toBe(true);
+    expect(wrapper.find('[role="combobox"]').classes()).toContain("yd-color-picker-wrapper");
   });
 
   test("editable input", async () => {
@@ -727,7 +746,7 @@ describe("color-picker.vue branch coverage", () => {
     if (input.exists()) {
       await input.setValue("#00ff00");
     }
-    expect(wrapper.find('[role="combobox"]').exists()).toBe(true);
+    expect((wrapper.find("input").element as HTMLInputElement).value).toBe("#ff0000");
   });
 
   test("clearable clears value", async () => {
@@ -738,7 +757,7 @@ describe("color-picker.vue branch coverage", () => {
       void clearBtn.trigger("click");
       await nextTick();
     }
-    expect(wrapper.find('[role="combobox"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="clear"]').length).toBe(1);
   });
 });
 
@@ -765,7 +784,7 @@ describe("login.vue branch coverage", () => {
   test("account login mode", async () => {
     wrapper = mount(YdLogin, loginProps());
     await nextTick();
-    expect(wrapper.find('[class*="login"]').exists()).toBe(true);
+    expect(wrapper.find("div").classes()).toContain("yd-login");
   });
 
   test("phone login mode tab switch", async () => {
@@ -776,7 +795,7 @@ describe("login.vue branch coverage", () => {
       void tabs[1].trigger("click");
       await nextTick();
     }
-    expect(wrapper.find('[class*="login"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="tab"]').length).toBe(3);
   });
 
   test("remember me checkbox", async () => {
@@ -786,7 +805,7 @@ describe("login.vue branch coverage", () => {
     if (checkbox.exists()) {
       await checkbox.setChecked(true);
     }
-    expect(wrapper.find('[class*="login"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="checkbox"]').length).toBe(1);
   });
 
   test("submit form", async () => {
@@ -797,7 +816,7 @@ describe("login.vue branch coverage", () => {
       void submitBtn.trigger("click");
       await nextTick();
     }
-    expect(wrapper.find('[class*="login"]').exists()).toBe(true);
+    expect(wrapper.findAll('button[type="submit"]').length).toBe(1);
   });
 });
 
@@ -816,19 +835,19 @@ describe("form-item.vue branch coverage", () => {
   test("label position left", async () => {
     wrapper = mount(YdFormItem, formItemProps({ labelAlign: "left", labelWidth: "100px" }));
     await nextTick();
-    expect(wrapper.find('[class*="form-item"]').exists()).toBe(true);
+    expect(wrapper.find('[class*="label"]').text()).toBe("Name");
   });
 
   test("label position top (vertical)", async () => {
     wrapper = mount(YdFormItem, formItemProps({ vertical: true }));
     await nextTick();
-    expect(wrapper.find('[class*="form-item"]').exists()).toBe(true);
+    expect(wrapper.find('[class*="form-item"]').classes()).toContain("yd-form-item--vertical");
   });
 
   test("required indicator", async () => {
     wrapper = mount(YdFormItem, formItemProps({ required: true }));
     await nextTick();
-    expect(wrapper.find('[class*="required"]').exists()).toBe(true);
+    expect(wrapper.findAll('[class*="required"]').length).toBe(1);
   });
 
   test("error message display via extra prop", async () => {
@@ -863,7 +882,7 @@ describe("form-item.vue branch coverage", () => {
       }),
     );
     await nextTick();
-    expect(wrapper.find('[class*="form-item"]').exists()).toBe(true);
+    expect(wrapper.html()).toContain("Name");
   });
 });
 
@@ -880,6 +899,8 @@ describe("date-picker branch coverage", () => {
     const input = wrapper.find("input");
     void input.trigger("click");
     await nextTick();
+    const dayCount = document.body.querySelectorAll('[class*="day"]').length;
+    expect(dayCount).toBeGreaterThan(0);
     const panel = document.body.querySelector('[class*="panel"]');
     if (panel) {
       const dayBtns = panel.querySelectorAll('button[class*="day"]');
@@ -898,7 +919,7 @@ describe("date-picker branch coverage", () => {
     await nextTick();
     void wrapper.find('[class*="date-range"]').trigger("click");
     await nextTick();
-    expect(wrapper.find("input").exists()).toBe(true);
+    expect(wrapper.find('[class*="date-range"]').classes().length).toBeGreaterThan(0);
   });
 
   test("date picker year view navigation", async () => {
@@ -915,7 +936,7 @@ describe("date-picker branch coverage", () => {
       (header as HTMLElement).click();
       await nextTick();
     }
-    expect(wrapper.find("input").exists()).toBe(true);
+    expect((wrapper.find("input").element as HTMLInputElement).value).toBe("2024-06-15");
   });
 
   test("date picker keyboard navigation", async () => {
@@ -928,7 +949,7 @@ describe("date-picker branch coverage", () => {
     await nextTick();
     void trigger.trigger("keydown", { key: "Escape" });
     await nextTick();
-    expect(wrapper.find('[class*="date-picker"]').exists()).toBe(true);
+    expect(wrapper.find('[class*="date-picker"]').classes()).toContain("yd-date-picker");
   });
 });
 
@@ -947,7 +968,7 @@ describe("upload.vue branch coverage", () => {
   test("upload trigger click", async () => {
     wrapper = mount(YdUpload, uploadProps());
     await nextTick();
-    expect(wrapper.find('[class*="upload"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="file"]').length).toBe(1);
   });
 
   test("drag and drop upload", async () => {
@@ -960,12 +981,12 @@ describe("upload.vue branch coverage", () => {
       await trigger.trigger("dragleave");
       await nextTick();
     }
-    expect(wrapper.find('[class*="upload"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[type="file"]').length).toBe(1);
   });
 
   test("multiple file upload", async () => {
     wrapper = mount(YdUpload, uploadProps({ multiple: true, accept: ".png,.jpg" }));
     await nextTick();
-    expect(wrapper.find('[class*="upload"]').exists()).toBe(true);
+    expect(wrapper.find('input[type="file"]').attributes("accept")).toBe(".png,.jpg");
   });
 });
