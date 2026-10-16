@@ -19,6 +19,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+/** 读内联 style 里的某个属性值（happy-dom 不做布局，只能读声明） */
+function styleProp(style: string | undefined, prop: string): string {
+  const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(style ?? "");
+  return m ? m[1]!.trim() : "";
+}
+
 // ---------------------------------------------------------------------------
 // 1. transfer.vue
 // ---------------------------------------------------------------------------
@@ -173,22 +179,41 @@ describe("list.vue branch coverage", () => {
     expect(wrapper.emitted("click")![0]).toEqual([dataSource[0], 0]);
   });
 
-  test("empty state shows when showEmpty is true and dataSource is empty", () => {
+  test("empty state shows when showEmpty is true and dataSource is empty", async () => {
     wrapper = mount(YdList, {
       props: { dataSource: [], showEmpty: true, emptyText: "Nothing here" },
     });
-    expect(wrapper.findComponent({ name: "YdEmpty" }).exists()).toBe(true);
+    // 断言真正下发到 YdEmpty 的文案，而不是「某个组件存在」。
+    const empty = wrapper.findComponent({ name: "YdEmpty" });
+    expect(empty.props("description")).toBe("Nothing here");
+    expect(wrapper.findAll('[role="listitem"]').length).toBe(0);
+
+    // showEmpty=false 时不应再渲染空态（负向断言用 count，避免 .exists() 链）。
+    await wrapper.setProps({ showEmpty: false });
+    expect(wrapper.findAllComponents({ name: "YdEmpty" }).length).toBe(0);
   });
 
-  test("scroll-end emits on virtual scroll bottom", async () => {
+  test("virtual scroll windows items and emits scroll-end once at bottom", async () => {
     const dataSource = Array.from({ length: 50 }, (_, i) => ({ id: i }));
     wrapper = mount(YdList, {
       props: { dataSource, virtual: true, rowHeight: 40, height: 200 },
     });
     await nextTick();
+
+    // 占位高度 = 50 行 × 40px；真正渲染的只有可视窗口
+    // （happy-dom 无布局 ⇒ clientHeight 兜底 400 ⇒ ceil(400/40) + overscan(5)×2 = 20 行），
+    // 而不是全部 50 行 —— 这才是「虚拟滚动」的判据。
+    const spacer = wrapper.find(".yd-list__virtual-spacer");
+    expect(styleProp(spacer.attributes("style"), "height")).toBe("2000px");
+    expect(wrapper.findAll('[role="listitem"]').length).toBe(20);
+
+    // happy-dom 无布局：scrollHeight/clientHeight 均为 0 ⇒ 首次 scroll 即判定触底。
     const body = wrapper.find(".yd-list__body");
-    expect(body.exists()).toBe(true);
-    expect(wrapper.find(".yd-list__virtual-spacer").exists()).toBe(true);
+    await body.trigger("scroll");
+    expect(wrapper.emitted("scroll-end")?.length).toBe(1);
+    // 触底去重：重复 scroll 不再重复派发。
+    await body.trigger("scroll");
+    expect(wrapper.emitted("scroll-end")?.length).toBe(1);
   });
 
   test("item-click event fires for each item", async () => {
@@ -208,7 +233,11 @@ describe("list.vue branch coverage", () => {
 
   test("loading overlay shows when loading prop is true", () => {
     wrapper = mount(YdList, { props: { loading: true, loadingText: "Please wait" } });
-    expect(wrapper.find(".yd-list__loading").exists()).toBe(true);
+    // 覆盖层语义 + 真正下发给 YdSpin 的 tip。
+    expect(wrapper.find(".yd-list__loading").attributes("role")).toBe("status");
+    expect(wrapper.findComponent({ name: "YdSpin" }).props("tip")).toBe("Please wait");
+    // loading 优先于空态：不应同时渲染 YdEmpty。
+    expect(wrapper.findAllComponents({ name: "YdEmpty" }).length).toBe(0);
   });
 });
 
@@ -244,7 +273,16 @@ describe("chart-heatmap.vue branch coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-chart-heatmap__cell").exists()).toBe(true);
+    // 唯一值 5 ⇒ min=0/max=5 ⇒ ratio=1 ⇒ 取到调色板末端色。同时钉死 3 位简写 hex
+    // 的展开：`#fee`/`#f00` 必须插值出 `#ff0000`，而非 `#f000NaN`。
+    const cell = wrapper.find(".yd-chart-heatmap__cell");
+    expect(cell.attributes("fill")).toBe("#ff0000");
+    // 单元格几何：viewBox 600×350、padding [20,20,40,60] ⇒ 520×290，各减 2 得 w/h。
+    expect(cell.attributes("x")).toBe("1");
+    expect(cell.attributes("y")).toBe("1");
+    expect(cell.attributes("width")).toBe("518");
+    expect(cell.attributes("height")).toBe("288");
+    expect(cell.attributes("rx")).toBe("2");
   });
 
   test("diverging color scale", async () => {
@@ -266,11 +304,14 @@ describe("chart-heatmap.vue branch coverage", () => {
         columns: ["X"],
         rows: [{ name: "Y", data: [42] }],
         colorScale: "custom",
+        colors: ["#ff0000", "#ff0000"],
         customColors: ["#000", "#fff"],
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-chart-heatmap__cell").exists()).toBe(true);
+    // 单值 42 ⇒ ratio=1 ⇒ 取 customColors 末端 `#fff`（同样覆盖 3 位简写展开）。
+    // 同时证明 customColors 优先于 colors：若误走 colors 会得到 `#ff0000`。
+    expect(wrapper.find(".yd-chart-heatmap__cell").attributes("fill")).toBe("#ffffff");
   });
 
   test("shorthand data array format", async () => {
@@ -288,9 +329,12 @@ describe("chart-heatmap.vue branch coverage", () => {
   });
 
   test("empty data shows empty state", async () => {
-    wrapper = mount(YdChartHeatmap);
+    wrapper = mount(YdChartHeatmap, { props: { emptyText: "无数据" } });
     await nextTick();
-    expect(wrapper.find(".yd-chart-heatmap__empty").exists()).toBe(true);
+    // 断言真正下发到 YdEmpty 的文案，且无任何热力格。
+    expect(wrapper.findComponent({ name: "YdEmpty" }).props("description")).toBe("无数据");
+    expect(wrapper.findAll(".yd-chart-heatmap__cell").length).toBe(0);
+    expect(wrapper.findAll(".yd-chart-heatmap__empty").length).toBe(1);
   });
 });
 
@@ -338,15 +382,30 @@ describe("flow-node.vue branch coverage", () => {
     const node = makeNode({ type: "diamond", width: 80, height: 80 });
     const dpm = { n1: "40,0 80,40 40,80 0,40" };
     wrapper = mount(FlowNode, { props: { ...defaultNodeProps, node, diamondPointsMap: dpm } });
-    expect(wrapper.find(".yd-flow-chart__node--diamond").exists()).toBe(true);
-    expect(wrapper.find("polygon").exists()).toBe(true);
+    // 菱形用 polygon，且 points 直接来自 diamondPointsMap（而非内置几何）。
+    const root = wrapper.find("g");
+    expect(root.classes()).toContain("yd-flow-chart__node--diamond");
+    expect(root.attributes("data-node-id")).toBe("n1");
+    expect(root.attributes("transform")).toBe("translate(0, 0)");
+    const polygon = wrapper.find("polygon");
+    expect(polygon.attributes("points")).toBe("40,0 80,40 40,80 0,40");
+    expect(polygon.classes()).toContain("yd-flow-chart__node-shape");
+    expect(wrapper.find(".yd-flow-chart__node-text").text()).toBe("Test");
   });
 
-  test("circle node type renders circle element", () => {
-    const node = makeNode({ type: "circle", radius: 30 });
+  test("circle node type renders circle element", async () => {
+    // 用非默认半径：证明 r 真的取自 node.radius，而非硬编码 30。
+    const node = makeNode({ type: "circle", radius: 25 });
     wrapper = mount(FlowNode, { props: { ...defaultNodeProps, node } });
-    expect(wrapper.find(".yd-flow-chart__node--circle").exists()).toBe(true);
-    expect(wrapper.find("circle").exists()).toBe(true);
+    expect(wrapper.find("g").classes()).toContain("yd-flow-chart__node--circle");
+    const circle = wrapper.find("circle");
+    expect(circle.attributes("r")).toBe("25");
+    expect(circle.classes()).toContain("yd-flow-chart__node-shape");
+    expect(wrapper.find(".yd-flow-chart__node-text").text()).toBe("Test");
+
+    // 缺省半径 ⇒ 回落 30（成对断言，避免只钉一侧）。
+    await wrapper.setProps({ node: makeNode({ type: "circle" }) });
+    expect(wrapper.find("circle").attributes("r")).toBe("30");
   });
 
   test("gateway node type renders gateway symbol", () => {
@@ -355,14 +414,22 @@ describe("flow-node.vue branch coverage", () => {
     wrapper = mount(FlowNode, {
       props: { ...defaultNodeProps, node, diamondPointsMap: dpm },
     });
-    expect(wrapper.find(".yd-flow-chart__node--gateway").exists()).toBe(true);
-    expect(wrapper.find(".yd-flow-chart__gateway-symbol").exists()).toBe(true);
+    expect(wrapper.find("g").classes()).toContain("yd-flow-chart__node--gateway");
+    // 默认 xor 符号 = 两条对角交叉线：cx=cy=30、r=min(60,60)/4=15、0.7r=10.5。
+    const symbol = wrapper.find(".yd-flow-chart__gateway-symbol");
+    expect(symbol.attributes("d")).toBe("M 19.5 19.5 L 40.5 40.5 M 40.5 19.5 L 19.5 40.5");
+    expect(symbol.attributes("fill")).toBe("none");
+    expect(symbol.attributes("stroke-width")).toBe("2");
+    expect(wrapper.find("polygon").attributes("points")).toBe("30,0 60,30 30,60 0,30");
   });
 
-  test("selected state adds selected class", () => {
+  test("selected state adds selected class", async () => {
     const node = makeNode({ type: "rect" });
     wrapper = mount(FlowNode, { props: { ...defaultNodeProps, node, isSelected: true } });
-    expect(wrapper.find(".yd-flow-chart__node--selected").exists()).toBe(true);
+    expect(wrapper.find("g").classes()).toContain("yd-flow-chart__node--selected");
+    // 取消选中后必须移除，避免「恒真」的假绿。
+    await wrapper.setProps({ isSelected: false });
+    expect(wrapper.find("g").classes()).not.toContain("yd-flow-chart__node--selected");
   });
 
   test("ports render when editable and connection creation enabled", () => {
@@ -387,12 +454,34 @@ describe("flow-node.vue branch coverage", () => {
     expect(wrapper.findAll(".yd-flow-chart__port").length).toBeGreaterThanOrEqual(2);
   });
 
-  test("validation error indicator renders with error severity", () => {
+  test("validation indicator reflects severity", async () => {
     const node = makeNode({ type: "rect" });
     wrapper = mount(FlowNode, {
       props: { ...defaultNodeProps, node, validationSeverity: "error" },
     });
-    expect(wrapper.find(".yd-flow-chart__node-validation-indicator").exists()).toBe(true);
+    // 指示器挂在右上角：translate(width-8, -8) = (112, -8)。
+    const indicator = wrapper.find(".yd-flow-chart__node-validation-indicator");
+    expect(indicator.attributes("transform")).toBe("translate(112, -8)");
+    expect(indicator.find("circle").attributes("fill")).toBe("var(--yd-color-danger-500, #f53f3f)");
+    expect(indicator.find("text").text()).toBe("!");
+    expect(wrapper.find("g").classes()).toContain("yd-flow-chart__node--validation-error");
+
+    // warning 分支：换色换符号。
+    await wrapper.setProps({ validationSeverity: "warning" });
+    const warn = wrapper.find(".yd-flow-chart__node-validation-indicator");
+    expect(warn.find("circle").attributes("fill")).toBe("var(--yd-color-warning-500, #ff7d00)");
+    expect(warn.find("text").text()).toBe("?");
+    expect(wrapper.find("g").classes()).toContain("yd-flow-chart__node--validation-warning");
+
+    // info 分支：默认蓝 + "i"。
+    await wrapper.setProps({ validationSeverity: "info" });
+    const info = wrapper.find(".yd-flow-chart__node-validation-indicator");
+    expect(info.find("circle").attributes("fill")).toBe("var(--yd-color-info-500, #3b82f6)");
+    expect(info.find("text").text()).toBe("i");
+
+    // 清除 severity ⇒ 指示器整体移除。
+    await wrapper.setProps({ validationSeverity: null });
+    expect(wrapper.findAll(".yd-flow-chart__node-validation-indicator").length).toBe(0);
   });
 
   test("node with icon prepends icon text", () => {
@@ -453,7 +542,7 @@ function makeMinimapResult(nodes: FMNodeType[]): MinimapResult {
 }
 
 describe("flow-minimap.vue branch coverage", () => {
-  test("renders minimap with nodes and viewport indicator", () => {
+  test("renders minimap with nodes, connections and viewport", () => {
     const nodes = makeMinimapNodes();
     wrapper = mount(FlowMinimap, {
       props: {
@@ -462,8 +551,23 @@ describe("flow-minimap.vue branch coverage", () => {
         config: { width: 200, height: 150 },
       },
     });
-    expect(wrapper.find(".yd-flow-chart__minimap").exists()).toBe(true);
-    expect(wrapper.find(".yd-flow-chart__minimap-viewport").exists()).toBe(true);
+    // 尺寸来自 config。
+    const svg = wrapper.find("svg");
+    expect(svg.attributes("width")).toBe("200");
+    expect(svg.attributes("height")).toBe("150");
+    // 4 个节点 ⇒ 1 terminal(rect) + 1 rect + 1 polygon + 1 circle；
+    // 另加背景 rect 与 viewport rect ⇒ rect 共 4 个。
+    expect(wrapper.findAll("rect").length).toBe(4);
+    expect(wrapper.findAll("polygon").length).toBe(1);
+    expect(wrapper.findAll("circle").length).toBe(1);
+    // 连线 path 来自 result.connections。
+    const path = wrapper.find("path");
+    expect(path.attributes("d")).toBe("M20,20 L60,20");
+    expect(path.attributes("stroke")).toBe("#ccc");
+    // 视口框尺寸来自 result.viewport。
+    const viewport = wrapper.find(".yd-flow-chart__minimap-viewport");
+    expect(viewport.attributes("width")).toBe("160");
+    expect(viewport.attributes("height")).toBe("120");
   });
 
   test("renders diamond node type in minimap", () => {
@@ -475,8 +579,13 @@ describe("flow-minimap.vue branch coverage", () => {
         config: { width: 200, height: 150 },
       },
     });
-    const svg = wrapper.find("svg");
-    expect(svg.find("polygon").exists()).toBe(true);
+    // n3: x=500,y=100,w=80,h=80 × scale 0.2 ⇒ (100,20,16,16)
+    // 菱形 points = cx,y  x+w,cy  cx,y+h  x,cy = 108,20 116,28 108,36 100,28
+    const polygon = wrapper.find("polygon");
+    expect(polygon.attributes("points")).toBe("108,20 116,28 108,36 100,28");
+    expect(polygon.attributes("fill")).toBe("#e8f3ff");
+    // 该节点不产生 circle。
+    expect(wrapper.findAll("circle").length).toBe(0);
   });
 
   test("renders circle node type in minimap", () => {
@@ -488,8 +597,13 @@ describe("flow-minimap.vue branch coverage", () => {
         config: { width: 200, height: 150 },
       },
     });
-    const svg = wrapper.find("svg");
-    expect(svg.find("circle").exists()).toBe(true);
+    // n4: x=700,y=100,w=60,h=60,radius=30 × 0.2 ⇒ (140,20,12,12,r=6)
+    // cx = x + w/2 = 146，cy = y + h/2 = 26
+    const circle = wrapper.find("circle");
+    expect(circle.attributes("cx")).toBe("146");
+    expect(circle.attributes("cy")).toBe("26");
+    expect(circle.attributes("r")).toBe("6");
+    expect(circle.attributes("fill")).toBe("#e8f3ff");
   });
 
   test("renders terminal node type in minimap", () => {
@@ -501,8 +615,15 @@ describe("flow-minimap.vue branch coverage", () => {
         config: { width: 200, height: 150 },
       },
     });
-    const svg = wrapper.find("svg");
-    expect(svg.find("rect").exists()).toBe(true);
+    // n1: x=100,y=100,w=100,h=40 × 0.2 ⇒ (20,20,20,8)，rx = height/2 = 4
+    // terminal 走的是「rect + 大 rx」的胶囊形状（区别于默认 rect 的 rx=2）。
+    const shape = wrapper.findAll("rect")[1]!; // [0] 是背景
+    expect(shape.attributes("x")).toBe("20");
+    expect(shape.attributes("y")).toBe("20");
+    expect(shape.attributes("width")).toBe("20");
+    expect(shape.attributes("height")).toBe("8");
+    expect(shape.attributes("rx")).toBe("4");
+    expect(shape.attributes("fill")).toBe("#e8f3ff");
   });
 
   test("mousedown on minimap wrapper emits mousedown event", async () => {
@@ -520,16 +641,20 @@ describe("flow-minimap.vue branch coverage", () => {
     expect(wrapper.emitted("mousedown")).toBeTruthy();
   });
 
-  test("viewport indicator is rendered inside SVG", () => {
+  test("viewport indicator honours config.viewportColor and sits inside the SVG", () => {
     const nodes = makeMinimapNodes();
     wrapper = mount(FlowMinimap, {
       props: {
         nodes,
         result: makeMinimapResult(nodes),
-        config: { width: 200, height: 150 },
+        config: { width: 200, height: 150, viewportColor: "#abcdef" },
       },
     });
-    expect(wrapper.find(".yd-flow-chart__minimap-viewport").exists()).toBe(true);
+    // 必须真的是 svg 的后代（而非游离节点），且只有一个。
+    const inSvg = wrapper.find("svg").findAll(".yd-flow-chart__minimap-viewport");
+    expect(inSvg.length).toBe(1);
+    expect(inSvg[0]!.attributes("fill")).toBe("#abcdef");
+    expect(inSvg[0]!.attributes("stroke")).toBe("var(--yd-color-primary-500, #3b82f6)");
   });
 });
 
@@ -792,9 +917,13 @@ describe("tab-bar.vue branch coverage", () => {
       global: { stubs: { teleport: true } },
     });
     const tabEl = wrapper.find(".yd-tabs__tab");
-    expect(tabEl.exists()).toBe(true);
-    expect(tabEl.find(".yd-tabs__icon").exists()).toBe(true);
-    expect(tabEl.find(".yd-tabs__close").exists()).toBe(true);
+    expect(tabEl.find(".yd-tabs__icon").text()).toBe("★");
+    expect(tabEl.find(".yd-tabs__label").text()).toBe("With Icon");
+    // closable ⇒ 关闭按钮 + 可访问名。
+    expect(tabEl.find(".yd-tabs__close").attributes("aria-label")).toBe("Close With Icon");
+    // modelValue 命中 ⇒ 激活态 + aria-selected。
+    expect(tabEl.classes()).toContain("yd-tabs__tab--active");
+    expect(tabEl.attributes("aria-selected")).toBe("true");
   });
 
   test("tab click emits tab-click", async () => {
@@ -841,11 +970,12 @@ describe("tab-bar.vue branch coverage", () => {
       props: { tabs, modelValue: "tab-0", editable: true },
       global: { stubs: { teleport: true } },
     });
+    // 无右侧箭头时（happy-dom 无布局 ⇒ canScroll=false）新增按钮必渲染，故断言不再
+    // 包在 if 里 —— 否则「按钮没渲染」会让用例静默通过。
     const addBtn = wrapper.find(".yd-tabs__add");
-    if (addBtn.exists()) {
-      await addBtn.trigger("click");
-      expect(wrapper.emitted("add")).toBeTruthy();
-    }
+    expect((addBtn.attributes("aria-label") ?? "").length).toBeGreaterThan(0);
+    await addBtn.trigger("click");
+    expect(wrapper.emitted("add")?.length).toBe(1);
   });
 
   test("context menu emits context-menu event", async () => {
@@ -864,15 +994,30 @@ describe("tab-bar.vue branch coverage", () => {
       props: { tabs: [], modelValue: "" },
       global: { stubs: { teleport: true } },
     });
-    expect(wrapper.find(".yd-tabs__empty").exists()).toBe(true);
+    const empty = wrapper.findComponent({ name: "YdEmpty" });
+    expect(empty.props("size")).toBe("large");
+    expect((empty.props("description") ?? "").length).toBeGreaterThan(0);
+    // 空态时整个 tab 条不渲染。
+    expect(wrapper.findAll(".yd-tabs__bar").length).toBe(0);
   });
 
-  test("virtual scroll renders when virtualScroll is true with many tabs", () => {
-    const tabs = makeTabs(20);
+  test("virtual scroll windows tabs and pads spacers", () => {
+    const tabs = makeTabs(40);
     wrapper = mount(YdTabBar, {
       props: { tabs, modelValue: "tab-0", virtualScroll: true },
       global: { stubs: { teleport: true } },
     });
-    expect(wrapper.find(".yd-tabs__virtual-spacer").exists()).toBe(true);
+    // 容器宽取兜底 800、itemHeight 32 ⇒ 窗口 = ceil(800/32)+4 = 29 个 tab。
+    // 首尾 spacer 宽度 = start×32 / (len-end)×32 = 0px / (40-29)×32 = 352px。
+    const spacers = wrapper.findAll(".yd-tabs__virtual-spacer");
+    expect(spacers.length).toBe(2);
+    expect(styleProp(spacers[0]!.attributes("style"), "width")).toBe("0px");
+    expect(styleProp(spacers[1]!.attributes("style"), "width")).toBe("352px");
+
+    const tabEls = wrapper.findAll(".yd-tabs__tab");
+    expect(tabEls.length).toBe(29);
+    expect(tabEls.map((t) => t.attributes("data-index"))).toEqual(
+      Array.from({ length: 29 }, (_, i) => String(i)),
+    );
   });
 });
