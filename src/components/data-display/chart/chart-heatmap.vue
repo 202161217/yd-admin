@@ -178,9 +178,8 @@ const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
 });
 
 const { width: chartWidth, height: chartHeight, tooltipData } = chart;
-const { tooltipVisible, tooltipStyle, handleMouseMove, handleMouseLeave } = useTooltipPosition(
-  containerRef as Ref<HTMLElement | null>,
-);
+const { tooltipVisible, tooltipStyle, showAt, handleMouseMove, handleMouseLeave } =
+  useTooltipPosition(containerRef as Ref<HTMLElement | null>);
 
 const padding: [number, number, number, number] = [20, 20, 40, 60];
 const vmWidth = 12;
@@ -341,6 +340,9 @@ function handleCellHover(e: MouseEvent, cell: (typeof heatCells.value)[number]) 
     x: e.clientX,
     y: e.clientY,
   });
+  // ⚠️ 必须显式置位：`chart.showTooltip()` 只写 `tooltipData`，而模板的
+  //    `v-if="tooltipVisible"` 只由 `showAt()` 打开 —— 缺这一步则 tooltip 永不渲染。
+  showAt(e);
 }
 
 onMounted(() => {

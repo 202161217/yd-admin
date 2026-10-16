@@ -180,9 +180,8 @@ const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
 });
 
 const { width: chartWidth, height: chartHeight, tooltipData } = chart;
-const { tooltipVisible, tooltipStyle, handleMouseMove, handleMouseLeave } = useTooltipPosition(
-  containerRef as Ref<HTMLElement | null>,
-);
+const { tooltipVisible, tooltipStyle, showAt, handleMouseMove, handleMouseLeave } =
+  useTooltipPosition(containerRef as Ref<HTMLElement | null>);
 
 const hasData = computed(() => !!props.data);
 const drawW = computed(() => Math.max(chart.width.value - props.padding * 2, 0));
@@ -433,6 +432,9 @@ function handleNodeHover(e: MouseEvent, node: FlatNode) {
     x: e.clientX,
     y: e.clientY,
   });
+  // ⚠️ 必须显式置位：`chart.showTooltip()` 只写 `tooltipData`，而模板的
+  //    `v-if="tooltipVisible"` 只由 `showAt()` 打开 —— 缺这一步则 tooltip 永不渲染。
+  showAt(e);
 }
 
 onMounted(() => {

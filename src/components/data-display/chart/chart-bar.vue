@@ -46,7 +46,7 @@
               }"
               @mouseenter="handleBarEnter($event, series, bi, si)"
               @click="chartState.handleClick(getBarIndex(si, bi))"
-              @mouseleave="chartState.handleLeave()"
+              @mouseleave="handleBarLeave"
             />
             <!-- Bar value labels -->
             <text
@@ -478,7 +478,7 @@ const {
   tooltipData,
   colors: chartColors,
 } = chart;
-const { tooltipVisible, tooltipStyle, showAt } = useTooltipPosition(
+const { tooltipVisible, tooltipStyle, showAt, handleMouseLeave } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );
 
@@ -845,6 +845,18 @@ function handleBarEnter(e: MouseEvent, series: PositionedSeries, bi: number, si:
     y: e.clientY,
   });
   showAt(e);
+}
+
+/**
+ * 离开柱子：既复位 emphasis 状态，也要收起 tooltip。
+ *
+ * ⚠️ 原先只调 `chartState.handleLeave()`（只复位 hover 高亮），tooltip 的
+ * `tooltipVisible` 无人复位 ⇒ 一旦显示就永久停留。同级图表（line/pie/donut/
+ * funnel/heatmap/tree）的 mouseleave 都走 `useTooltipPosition().handleMouseLeave`。
+ */
+function handleBarLeave() {
+  chartState.handleLeave();
+  handleMouseLeave();
 }
 
 // ====== DataZoom event handlers ======
