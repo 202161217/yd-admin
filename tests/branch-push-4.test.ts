@@ -140,6 +140,11 @@ function fireKeydown(el: Element, key: string, overrides: Record<string, unknown
   el.dispatchEvent(e);
 }
 
+/** 保留 3 位小数，抹平浮点噪声（布局坐标断言用） */
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
 // ─── Tests ────────────────────────────────────────────────────────────────
 
 describe("branch-push-4: readonly vs editable class", () => {
@@ -189,9 +194,13 @@ describe("branch-push-4: showToolbar toggle", () => {
     expect(tb.props("showJsonExport")).toBe(false);
   });
 
-  test("showToolbar=false hides toolbar", () => {
+  test("showToolbar=false hides toolbar", async () => {
     wrapper = mountChart({ showToolbar: false });
-    expect(wrapper.findComponent({ name: "FlowToolbar" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowToolbar" }).length).toBe(0);
+    expect(wrapper.findAll(".yd-flow-chart__toolbar").length).toBe(0);
+    // 成对：打开后恰好 1 个
+    await wrapper.setProps({ showToolbar: true });
+    expect(wrapper.findAllComponents({ name: "FlowToolbar" }).length).toBe(1);
   });
 });
 
@@ -203,9 +212,14 @@ describe("branch-push-4: showStencil toggle", () => {
     expect((sp.props("groups") as { id: string }[]).length).toBe(1);
   });
 
-  test("showStencil=false hides stencil panel", () => {
-    wrapper = mountChart({ showStencil: false });
-    expect(wrapper.findComponent({ name: "StencilPanel" }).exists()).toBe(false);
+  test("showStencil=false hides stencil panel", async () => {
+    wrapper = mountChart({ showStencil: false, stencilGroups });
+    expect(wrapper.findAllComponents({ name: "StencilPanel" }).length).toBe(0);
+    // 成对：打开后恰好 1 个，且分组数据真的下发
+    await wrapper.setProps({ showStencil: true });
+    const panels = wrapper.findAllComponents({ name: "StencilPanel" });
+    expect(panels.length).toBe(1);
+    expect((panels[0]!.props("groups") as unknown[]).length).toBe(1);
   });
 });
 
@@ -217,14 +231,19 @@ describe("branch-push-4: FlowLayoutSwitcher (autoLayout && editable)", () => {
     expect(sw.props("modelValue")).toBe("tree");
   });
 
-  test("autoLayout=false + editable=true hides layout switcher", () => {
+  test("autoLayout=false + editable=true hides layout switcher", async () => {
     wrapper = mountChart({ autoLayout: false, editable: true });
-    expect(wrapper.findComponent({ name: "FlowLayoutSwitcher" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(0);
+    // 成对：两个条件都满足才渲染
+    await wrapper.setProps({ autoLayout: true });
+    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(1);
   });
 
-  test("autoLayout=true + editable=false hides layout switcher", () => {
+  test("autoLayout=true + editable=false hides layout switcher", async () => {
     wrapper = mountChart({ autoLayout: true, editable: false });
-    expect(wrapper.findComponent({ name: "FlowLayoutSwitcher" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(0);
+    await wrapper.setProps({ editable: true });
+    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(1);
   });
 });
 
@@ -239,7 +258,12 @@ describe("branch-push-4: grid snap background (v-if isGridSnapEnabled)", () => {
   test("gridSnap=false hides grid rect", async () => {
     wrapper = mountChart({ gridSnap: false });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart__canvas-grid").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-flow-chart__canvas-grid").length).toBe(0);
+    // 成对：打开后恰好 1 个，且 fill 指向 pattern
+    await wrapper.setProps({ gridSnap: true });
+    const grid = wrapper.findAll(".yd-flow-chart__canvas-grid");
+    expect(grid.length).toBe(1);
+    expect(grid[0]!.attributes("fill") ?? "").toMatch(/^url\(/);
   });
 });
 
@@ -251,9 +275,15 @@ describe("branch-push-4: showMinimap toggle", () => {
     expect(Array.isArray(mm.props("nodes"))).toBe(true);
   });
 
-  test("minimap=false hides minimap", () => {
+  test("minimap=false hides minimap", async () => {
     wrapper = mountChart({ minimap: false });
-    expect(wrapper.findComponent({ name: "FlowMinimap" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowMinimap" }).length).toBe(0);
+    expect(wrapper.findAll(".yd-flow-chart__minimap").length).toBe(0);
+    // 成对：打开后恰好 1 个，且 nodes 以数组下发
+    await wrapper.setProps({ minimap: true });
+    const mm = wrapper.findAllComponents({ name: "FlowMinimap" });
+    expect(mm.length).toBe(1);
+    expect(Array.isArray(mm[0]!.props("nodes"))).toBe(true);
   });
 });
 
@@ -265,9 +295,15 @@ describe("branch-push-4: showToolbar also renders status bar", () => {
     expect(sb.text()).toContain("4");
   });
 
-  test("showToolbar=false hides FlowStatusBar", () => {
+  test("showToolbar=false hides FlowStatusBar", async () => {
     wrapper = mountChart({ showToolbar: false });
-    expect(wrapper.findComponent({ name: "FlowStatusBar" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowStatusBar" }).length).toBe(0);
+    expect(wrapper.findAll(".yd-flow-chart__status-bar").length).toBe(0);
+    // 成对：打开后恰好 1 个，且状态栏真的带节点数
+    await wrapper.setProps({ showToolbar: true });
+    const sb = wrapper.findAllComponents({ name: "FlowStatusBar" });
+    expect(sb.length).toBe(1);
+    expect(sb[0]!.text()).toContain("4");
   });
 });
 
@@ -805,7 +841,18 @@ describe("branch-push-4: enableGroups with group rendering", () => {
   test("enableGroups=false does not render groups", async () => {
     wrapper = mountChart({ groupable: false });
     await nextTick();
-    expect(wrapper.find(".yd-flow-chart__groups").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-flow-chart__groups").length).toBe(0);
+
+    // 成对：groupable=true 时分组容器渲染，且 Ctrl+G 后真的产生 1 个分组
+    await wrapper.setProps({ groupable: true, editable: true });
+    await nextTick();
+    expect(wrapper.findAll(".yd-flow-chart__groups").length).toBe(1);
+    const container = wrapper.find(".yd-flow-chart");
+    fireKeydown(container.element, "a", { ctrlKey: true });
+    await nextTick();
+    fireKeydown(container.element, "g", { ctrlKey: true });
+    await nextTick();
+    expect((wrapper.vm as any).getGroups().length).toBe(1);
   });
 });
 
@@ -1026,26 +1073,44 @@ describe("branch-push-4: enableConnectionCreation prop", () => {
 });
 
 describe("branch-push-4: autoLayout with different layoutType switch", () => {
-  async function switchLayoutTo(value: "circular" | "dag") {
+  async function switchLayoutTo(value: "circular" | "dag" | "tree") {
+    // 每次调用换一个实例，先卸载上一个避免泄漏到后续用例
+    wrapper?.unmount();
     wrapper = mountChart({ autoLayout: true, editable: true });
     await nextTick();
     const switcher = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
     expect(switcher.exists()).toBe(true);
     switcher.vm.$emit("update:modelValue", value);
     await nextTick();
-    const written = (wrapper.emitted("update:nodes")!.at(-1)![0] as FlowNode[]).map(
-      (n) => `${n.id}:${n.x},${n.y}`,
-    );
-    const initial = nodes.map((n) => `${n.id}:${n.x},${n.y}`);
-    expect(written).not.toEqual(initial);
+    return (wrapper.emitted("update:nodes")!.at(-1)![0] as FlowNode[]).map((n) => ({
+      id: n.id,
+      x: round3(n.x),
+      y: round3(n.y),
+    }));
   }
 
   test("layoutType=circular runs circular layout", async () => {
-    await switchLayoutTo("circular");
+    // 圆环布局坐标 = 「输入节点 + mock getBBox」的纯函数，可精确钉死。
+    expect(await switchLayoutTo("circular")).toEqual([
+      { id: "n1", x: 340, y: 238.169 },
+      { id: "n2", x: 340, y: 110 },
+      { id: "n3", x: 360, y: -60 },
+      { id: "n4", x: 370, y: 301.831 },
+    ]);
   });
 
   test("layoutType=dag runs default layout", async () => {
-    await switchLayoutTo("dag");
+    const dag = await switchLayoutTo("dag");
+    // dag 无独立实现 ⇒ 回落默认分层布局（与 tree 逐值一致）
+    expect(dag).toEqual([
+      { id: "n1", x: -110, y: 40 },
+      { id: "n2", x: -60, y: 180 },
+      { id: "n3", x: -40, y: 320 },
+      { id: "n4", x: 50, y: 40 },
+    ]);
+    expect(await switchLayoutTo("tree")).toEqual(dag);
+    // 且与 circular 不同 ⇒ 证明确实走了两条不同分支
+    expect(dag).not.toEqual(await switchLayoutTo("circular"));
   });
 });
 
@@ -1112,7 +1177,8 @@ describe("branch-push-4: property panel visibility branches", () => {
   test("showPropertyPanel not shown when nothing selected", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
-    expect(wrapper.findComponent({ name: "FlowPropertyPanel" }).exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "FlowPropertyPanel" }).length).toBe(0);
+    expect(wrapper.findAll(".yd-flow-chart__property-panel").length).toBe(0);
   });
 
   test("selecting a single node shows property panel (visible prop true)", async () => {
