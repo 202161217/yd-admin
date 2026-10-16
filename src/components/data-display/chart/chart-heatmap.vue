@@ -222,11 +222,19 @@ const maxVal = computed(() => Math.max(...allValues.value, 1));
 const DIVERGING_COLORS = getDivergingColors();
 
 function interpolateColor(c1: string, c2: string, t: number): string {
-  const parse = (c: string): [number, number, number] => [
-    parseInt(c.slice(1, 3), 16),
-    parseInt(c.slice(3, 5), 16),
-    parseInt(c.slice(5, 7), 16),
-  ];
+  // 支持 `#abc` 3 位简写（展开为 `#aabbcc`）与 `#aabbcc` 6 位；非法输入回 0。
+  // ⚠️ 只按 6 位切分会把 `#fee` 解析成 [254, 14, NaN]，插值后产出 `#f000NaN` 这种
+  //    非法色值（同族：`#000`/`#fff` 会产出 `#ff0fNaN`）。3 位简写是合法 CSS，
+  //    必须与 6 位等价处理。
+  const parse = (c: string): [number, number, number] => {
+    let hex = c.trim().replace(/^#/, "");
+    if (hex.length === 3) hex = hex.replace(/./g, (ch) => ch + ch);
+    const channel = (start: number): number => {
+      const v = parseInt(hex.slice(start, start + 2), 16);
+      return Number.isNaN(v) ? 0 : v;
+    };
+    return [channel(0), channel(2), channel(4)];
+  };
   const [r1, g1, b1] = parse(c1);
   const [r2, g2, b2] = parse(c2);
   const lerp = (a: number, b: number) => Math.round(a + (b - a) * t);
