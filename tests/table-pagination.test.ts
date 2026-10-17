@@ -16,7 +16,11 @@ describe("YdTablePagination", () => {
     const wrapper = mount(YdTablePagination, {
       props: { pagination: false },
     });
-    expect(wrapper.find(".yd-table__pagination").exists()).toBe(false);
+    // 整块不渲染：根 v-if 为假 ⇒ 容器 / 页按钮 / 每页条数选择器 / 文案全无
+    expect(wrapper.findAll(".yd-table__pagination").length).toBe(0);
+    expect(wrapper.findAll("button").length).toBe(0);
+    expect(wrapper.findAll("select").length).toBe(0);
+    expect(wrapper.text()).toBe("");
   });
 
   test("renders pagination controls when pagination=true", () => {
