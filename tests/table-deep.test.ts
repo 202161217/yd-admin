@@ -576,9 +576,14 @@ describe("YdTable deep coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__skeleton-wrapper").exists()).toBe(true);
+    const sw = wrapper.findAll(".yd-table__skeleton-wrapper");
+    expect(sw.length).toBe(1);
+    // 骨架屏有真实结构：1 张骨架表 + 1 行表头骨架 + 5 行数据骨架
+    expect(sw[0]!.findAll(".yd-table__skeleton-table").length).toBe(1);
+    expect(sw[0]!.findAll(".yd-table__skeleton-header-row").length).toBe(1);
+    expect(sw[0]!.findAll(".yd-table__skeleton-row").length).toBe(5);
     // skeleton 顶替空态文案（两者不该同时出现）
-    expect(wrapper.find(".yd-table__empty").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-table__empty").length).toBe(0);
   });
 
   test("loading overlay renders when loading", async () => {
@@ -590,11 +595,16 @@ describe("YdTable deep coverage", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__loading").exists()).toBe(true);
+    const overlay = wrapper.findAll(".yd-table__loading");
+    expect(overlay.length).toBe(1);
+    expect(overlay[0]!.findAll(".yd-spin").length).toBe(1);
+    expect(overlay[0]!.text()).toBe("加载中...");
     // loading 关掉后遮罩消失（受控 prop 真的被读取）
     await wrapper.setProps({ loading: false });
     await nextTick();
-    expect(wrapper.find(".yd-table__loading").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-table__loading").length).toBe(0);
+    // 遮罩关掉后数据行仍在
+    expect(wrapper.findAll("tbody tr").length).toBe(1);
   });
 
   test("exposed startRowEdit and cancelRowEdit work", async () => {
