@@ -177,8 +177,12 @@ describe("YdTableColumn — 插槽 → render 函数", () => {
     );
     await w.findAll("tbody td")[0]!.trigger("dblclick");
     await nextTick();
-    expect(w.find(".custom-editor").exists()).toBe(true);
-    expect(w.find("input.yd-table__editor-input").exists()).toBe(false);
+    const custom = w.findAll(".custom-editor");
+    expect(custom.length).toBe(1);
+    // 自定义编辑器是真 input 元素，且**完全替换**内置编辑器
+    expect(custom[0]!.element.tagName).toBe("INPUT");
+    expect(w.findAll("input.yd-table__editor-input").length).toBe(0);
+    expect(w.findAll("input").length).toBe(1);
   });
 
   test("插槽优先于同名 render prop（renderCell / renderHeader 都不生效）", async () => {
@@ -194,10 +198,12 @@ describe("YdTableColumn — 插槽 → render 函数", () => {
         { default: () => h("span", { class: "from-slot" }, "slot") },
       ),
     ]);
-    expect(w.find(".from-slot").exists()).toBe(true);
-    expect(w.find(".from-prop").exists()).toBe(false);
+    expect(w.findAll(".from-slot").length).toBe(2); // 两行数据各渲染一次
+    expect(w.find(".from-slot").text()).toBe("slot");
+    expect(w.findAll(".from-prop").length).toBe(0);
     // header 只给了 renderHeader prop（没给插槽）→ prop 生效
-    expect(w.find(".head-from-prop").exists()).toBe(true);
+    expect(w.findAll(".head-from-prop").length).toBe(1);
+    expect(w.find(".head-from-prop").text()).toBe("prop头");
   });
 
   test("只给 renderCell prop（不给插槽）→ prop 生效", async () => {
