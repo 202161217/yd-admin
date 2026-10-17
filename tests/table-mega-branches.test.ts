@@ -440,13 +440,38 @@ describe("YdTable mega branch coverage", () => {
     });
     await nextTick();
     const filterBtn = wrapper.find(".yd-table__filter-btn");
-    expect(filterBtn.exists()).toBe(true);
+    const filterIcon = filterBtn.find(".yd-table__filter-icon");
+    // 初始：无生效筛选 ⇒ 按钮/图标均无 --active 态、aria-expanded=false
+    expect(filterBtn.classes()).not.toContain("yd-table__filter-btn--active");
+    expect(filterIcon.classes()).not.toContain("yd-table__filter-icon--active");
+    expect(filterBtn.attributes("aria-expanded")).toBe("false");
     expect(wrapper.find(".yd-table__filter-dropdown").exists()).toBe(false);
+    // 展开下拉本身不构成 active（只是 aria-expanded 翻 true）
     await filterBtn.trigger("click");
     await nextTick();
     expect(wrapper.find(".yd-table__filter-dropdown").exists()).toBe(true);
-    const icon = filterBtn.find(".yd-table__filter-icon");
-    expect(icon.exists()).toBe(true);
+    expect(filterBtn.attributes("aria-expanded")).toBe("true");
+    expect(filterBtn.classes()).not.toContain("yd-table__filter-btn--active");
+    // 输入条件 + 确定 ⇒ active 类同时落在按钮与图标上，且数据真的被过滤
+    await wrapper.find("input.yd-table__filter-input").setValue("Alice");
+    await wrapper.find(".yd-table__filter-apply-btn").trigger("click");
+    await nextTick();
+    expect(filterBtn.classes()).toContain("yd-table__filter-btn--active");
+    expect(filterIcon.classes()).toContain("yd-table__filter-icon--active");
+    expect(wrapper.findAll("tbody .yd-table__tr").length).toBe(1);
+    expect(wrapper.findAll("tbody .yd-table__tr")[0]!.text()).toContain("Alice");
+    // apply 后面板收起、aria-expanded 回落，但 active 态保持（不随面板关闭而丢）
+    expect(wrapper.find(".yd-table__filter-dropdown").exists()).toBe(false);
+    expect(filterBtn.attributes("aria-expanded")).toBe("false");
+    expect(filterBtn.classes()).toContain("yd-table__filter-btn--active");
+    // 清除 ⇒ active 态卸载、数据恢复
+    await filterBtn.trigger("click");
+    await nextTick();
+    await wrapper.find(".yd-table__filter-clear-btn").trigger("click");
+    await nextTick();
+    expect(filterBtn.classes()).not.toContain("yd-table__filter-btn--active");
+    expect(filterIcon.classes()).not.toContain("yd-table__filter-icon--active");
+    expect(wrapper.findAll("tbody .yd-table__tr").length).toBe(2);
   });
 
   test("23. sort icon click cycle asc→desc→none", async () => {
