@@ -243,8 +243,16 @@ describe("YdTable table-header deep branches", () => {
     await nextTick();
     const filterBtn = wrapper.find(".yd-table__filter-btn");
     expect(filterBtn.exists()).toBe(true);
-    const filterIcon = wrapper.find(".yd-table__filter-icon");
-    expect(filterIcon.exists()).toBe(true);
+    expect(filterBtn.attributes("aria-expanded")).toBe("false");
+    expect(filterBtn.find(".yd-table__filter-icon").exists()).toBe(true);
+    // 成对：非 filterable 列 ⇒ 按钮与图标都不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: { columns: [{ key: "name", title: "Name" }], data: baseData },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__filter-btn").length).toBe(0);
+    expect(wrapper.findAll(".yd-table__filter-icon").length).toBe(0);
   });
 
   test("filter button click opens filter dropdown", async () => {
@@ -255,11 +263,19 @@ describe("YdTable table-header deep branches", () => {
       },
     });
     await nextTick();
+    // 点击前无下拉
+    expect(wrapper.findAll(".yd-table__filter-dropdown").length).toBe(0);
     const filterBtn = wrapper.find(".yd-table__filter-btn");
     await filterBtn.trigger("click");
     await nextTick();
     const dropdown = wrapper.find(".yd-table__filter-dropdown");
     expect(dropdown.exists()).toBe(true);
+    // 下拉内含「清除 / 确定」两个按钮（选项列表由 filterMethod 决定，无 method 时不渲染）
+    expect(dropdown.findAll("button").length).toBe(2);
+    expect(dropdown.find(".yd-table__filter-clear-btn").exists()).toBe(true);
+    expect(dropdown.find(".yd-table__filter-apply-btn").exists()).toBe(true);
+    // aria-expanded 状态联动
+    expect(wrapper.find(".yd-table__filter-btn").attributes("aria-expanded")).toBe("true");
   });
 
   test("filter button renders and toggles filter dropdown", async () => {
@@ -273,9 +289,15 @@ describe("YdTable table-header deep branches", () => {
     const filterBtn = wrapper.find(".yd-table__filter-btn");
     expect(filterBtn.exists()).toBe(true);
     expect(filterBtn.find(".yd-table__filter-icon").exists()).toBe(true);
+    // 名字承诺 toggles：开 → 关（原用例只测了开，与上一条重复）
     await filterBtn.trigger("click");
     await nextTick();
     expect(wrapper.find(".yd-table__filter-dropdown").exists()).toBe(true);
+    expect(filterBtn.attributes("aria-expanded")).toBe("true");
+    await filterBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".yd-table__filter-dropdown").exists()).toBe(false);
+    expect(wrapper.find(".yd-table__filter-btn").attributes("aria-expanded")).toBe("false");
   });
 
   test("column resize handle exists for resizable column", async () => {
@@ -288,6 +310,26 @@ describe("YdTable table-header deep branches", () => {
     await nextTick();
     const resizeHandle = wrapper.find(".yd-table__resize-handle");
     expect(resizeHandle.exists()).toBe(true);
+    // 成对：非 resizable ⇒ 无 handle
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: { columns: [{ key: "name", title: "Name" }], data: baseData },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__resize-handle").length).toBe(0);
+    // 每列一个 handle
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [
+          { key: "name", title: "Name", resizable: true },
+          { key: "age", title: "Age", resizable: true },
+        ],
+        data: baseData,
+      },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__resize-handle").length).toBe(2);
   });
 
   test("defaultSort renders sort state on column", async () => {
