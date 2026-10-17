@@ -9,6 +9,12 @@ const baseData = [
   { name: "Charlie", age: 35, city: "CH" },
 ];
 
+/** 读内联 style 里的某个属性值（happy-dom 不做布局；按属性名全等，避免被同后缀属性假命中） */
+function styleProp(style: string | undefined, prop: string): string {
+  const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(style ?? "");
+  return m ? m[1]!.trim() : "";
+}
+
 describe("YdTable table-header branches", () => {
   let wrapper: ReturnType<typeof mount>;
   afterEach(() => {
@@ -132,10 +138,18 @@ describe("YdTable table-header branches", () => {
       },
     });
     await nextTick();
-    const filterBtn = wrapper.find(".yd-table__filter-btn");
-    expect(filterBtn.exists()).toBe(true);
-    const filterIcon = wrapper.find(".yd-table__filter-icon");
-    expect(filterIcon.exists()).toBe(true);
+    // 两列只有一个 filterable ⇒ 筛选按钮恰 1 个（不是「至少存在」）
+    expect(wrapper.findAll("th").length).toBe(2);
+    expect(wrapper.findAll(".yd-table__filter-btn").length).toBe(1);
+    expect(wrapper.findAll(".yd-table__filter-icon").length).toBe(1);
+    expect(wrapper.find(".yd-table__filter-btn").attributes("aria-expanded")).toBe("false");
+    // 成对：无 filterable 列 ⇒ 一个筛选按钮都不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: { columns: [{ key: "name", title: "Name" }], data: baseData },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__filter-btn").length).toBe(0);
   });
 
   test("sort header click emits sort event", async () => {
@@ -162,15 +176,19 @@ describe("YdTable table-header branches", () => {
       },
     });
     await nextTick();
+    const findTh = () => wrapper.findAll("th").find((t) => t.text().includes("Name"))!;
     const sortBtn = wrapper.find(".yd-table__sort-btn");
+    // 未排序 ⇒ 无 active 图标
+    expect(wrapper.findAll(".yd-table__sort-icon--active").length).toBe(0);
     await sortBtn.trigger("click");
     await nextTick();
-    let activeIcon = wrapper.find(".yd-table__sort-icon--active");
-    expect(activeIcon.exists()).toBe(true);
+    expect(wrapper.findAll(".yd-table__sort-icon--active").length).toBe(1);
+    expect(findTh().attributes("aria-sort")).toBe("ascending");
+    // 再点一次：仍 active，但方向翻到 descending（不是「还是 active」这种恒真断言）
     await sortBtn.trigger("click");
     await nextTick();
-    activeIcon = wrapper.find(".yd-table__sort-icon--active");
-    expect(activeIcon.exists()).toBe(true);
+    expect(wrapper.findAll(".yd-table__sort-icon--active").length).toBe(1);
+    expect(findTh().attributes("aria-sort")).toBe("descending");
   });
 
   test("multi-column sort shows priority badge", async () => {
@@ -203,11 +221,20 @@ describe("YdTable table-header branches", () => {
       },
     });
     await nextTick();
-    const expandBtn = wrapper.find(".yd-table__expand-all");
-    expect(expandBtn.exists()).toBe(true);
+    expect(wrapper.findAll(".yd-table__expand-all").length).toBe(1);
+    // 每行一个展开图标
+    expect(wrapper.findAll(".yd-table__expand-icon").length).toBe(3);
+    // 成对：非 expandable ⇒ 展开按钮与图标都不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: { columns: [{ key: "name", title: "Name" }], data: baseData },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__expand-all").length).toBe(0);
+    expect(wrapper.findAll(".yd-table__expand-icon").length).toBe(0);
   });
 
-  test("expand all via header emits toggle-expand-all", async () => {
+  test("expand all via header expands every row", async () => {
     wrapper = mount(YdTable, {
       props: {
         columns: [{ key: "name", title: "Name" }],
@@ -217,10 +244,15 @@ describe("YdTable table-header branches", () => {
       },
     });
     await nextTick();
-    const expandBtn = wrapper.find(".yd-table__expand-all");
-    expect(expandBtn.exists()).toBe(true);
-    await expandBtn.trigger("click");
+    expect(wrapper.findAll(".yd-table__expand-all").length).toBe(1);
+    // 点击前：0 个展开图标处于 expanded、0 个展开行
+    expect(wrapper.findAll(".yd-table__expand-icon--expanded").length).toBe(0);
+    expect(wrapper.findAll(".yd-table__expand-row").length).toBe(0);
+    await wrapper.find(".yd-table__expand-all").trigger("click");
     await nextTick();
+    // 点击后：全部 3 行展开（图标转 expanded + 展开行落地）
+    expect(wrapper.findAll(".yd-table__expand-icon--expanded").length).toBe(3);
+    expect(wrapper.findAll(".yd-table__expand-row").length).toBe(3);
   });
 
   test("fixed column class applied to header th", async () => {
@@ -239,7 +271,7 @@ describe("YdTable table-header branches", () => {
     expect(fixedTh.classes()).toContain("yd-table__th--fixed-left");
   });
 
-  test("column dragleave emits column-drag-leave", async () => {
+  test("column dragleave clears the drag-over highlight", async () => {
     wrapper = mount(YdTable, {
       props: {
         columns: [
@@ -251,12 +283,25 @@ describe("YdTable table-header branches", () => {
     });
     await nextTick();
     const ths = wrapper.findAll("th.yd-table__th--draggable");
-    const leaveEvent = new Event("dragleave", { bubbles: true, cancelable: true });
-    ths[0]!.element.dispatchEvent(leaveEvent);
+    // 先拖起第 0 列、再拖到第 1 列 ⇒ 第 1 列出现 drag-over 高亮
+    const startEvent = new Event("dragstart", { bubbles: true, cancelable: true });
+    Object.defineProperty(startEvent, "dataTransfer", {
+      value: { setData: vi.fn(), effectAllowed: "" },
+    });
+    ths[0]!.element.dispatchEvent(startEvent);
     await nextTick();
+    const overEvent = new Event("dragover", { bubbles: true, cancelable: true });
+    Object.defineProperty(overEvent, "preventDefault", { value: vi.fn() });
+    ths[1]!.element.dispatchEvent(overEvent);
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__th--drag-over").length).toBe(1);
+    // dragleave ⇒ 高亮撤销（`column-drag-leave` 只被 table.vue 内部消费，不再往外发）
+    ths[1]!.element.dispatchEvent(new Event("dragleave", { bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__th--drag-over").length).toBe(0);
   });
 
-  test("resize handle mousedown emits start-resize", async () => {
+  test("resize handle mousedown starts a resize drag (width + column-resize)", async () => {
     wrapper = mount(YdTable, {
       props: {
         columns: [
@@ -273,6 +318,17 @@ describe("YdTable table-header branches", () => {
     Object.defineProperty(mouseEvent, "stopPropagation", { value: vi.fn() });
     handle.element.dispatchEvent(mouseEvent);
     await nextTick();
+    // startResize 真的跑了：它调了 preventDefault
+    expect(mouseEvent.defaultPrevented).toBe(true);
+    // 未声明宽度的列（默认 100px）向右拖 60px ⇒ 160px
+    expect(styleProp(wrapper.findAll("th")[0]!.attributes("style"), "width")).toBe("");
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 60 }));
+    await nextTick();
+    expect(styleProp(wrapper.findAll("th")[0]!.attributes("style"), "width")).toBe("160px");
+    // mouseup ⇒ 上报 column-resize，父组件可据此持久化新宽度
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    await nextTick();
+    expect(wrapper.emitted("column-resize")).toEqual([["name", "160px"]]);
   });
 });
 
