@@ -44,6 +44,12 @@ function mountWithConfig(
 
 const wrapperEl = (w: ReturnType<typeof mount>) => w.find(".yd-table-wrapper");
 
+/** 按属性名全等读内联样式（避免 toContain 被同值不同名属性假命中） */
+function styleProp(style: string | undefined, prop: string): string {
+  const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(style ?? "");
+  return m ? m[1]!.trim() : "";
+}
+
 describe("YdConfigProvider — table 全局默认配置（P0-3）", () => {
   it("无 ConfigProvider 时行为不变：默认 medium、无斑马纹", () => {
     const wrapper = mount(YdTable, { props: { data: makeData(3), columns } });
@@ -103,10 +109,10 @@ describe("YdConfigProvider — table 全局默认配置（P0-3）", () => {
       { rowHeight: 30 },
       { data: makeData(10), columns, height: 300, virtualScroll: true },
     );
-    // 10 × 30 = 300
-    expect(wrapper.find(".yd-table__virtual-container").attributes("style")).toContain(
-      "height: 300px",
-    );
+    // 10 × 30 = 300；按属性名全等读 height（toContain 会被任意属性假命中）
+    const vc = wrapper.findAll(".yd-table__virtual-container");
+    expect(vc.length).toBe(2);
+    expect(styleProp(vc[0]!.attributes("style"), "height")).toBe("300px");
   });
 
   it("全局 virtualScrollThreshold 生效（降低阈值即启用虚拟滚动）", () => {
@@ -114,7 +120,12 @@ describe("YdConfigProvider — table 全局默认配置（P0-3）", () => {
       { virtualScrollThreshold: 2 },
       { data: makeData(3), columns, height: 200 },
     );
-    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(true);
+    // 3 行 > 全局阈值 2 ⇒ 启用虚拟滚动：容器恰 2 个 + 总高 3 × 48（默认行高）= 144px
+    const vc = wrapper.findAll(".yd-table__virtual-container");
+    expect(vc.length).toBe(2);
+    expect(styleProp(vc[0]!.attributes("style"), "height")).toBe("144px");
+    // 虚拟路径不渲染真实 tr
+    expect(wrapper.findAll("tbody tr").length).toBe(0);
   });
 
   it("全局 virtualScrollThreshold 不覆盖显式传入的阈值", () => {
@@ -122,7 +133,9 @@ describe("YdConfigProvider — table 全局默认配置（P0-3）", () => {
       { virtualScrollThreshold: 2 },
       { data: makeData(3), columns, height: 200, virtualScrollThreshold: 100 },
     );
-    expect(wrapper.find(".yd-table__virtual-container").exists()).toBe(false);
+    // 显式阈值 100 优先 ⇒ 3 行 ≤ 100 不启用 ⇒ 容器 0 + 回落真实 tr（3 行）
+    expect(wrapper.findAll(".yd-table__virtual-container").length).toBe(0);
+    expect(wrapper.findAll("tbody tr").length).toBe(3);
   });
 
   it("全局 showOverflowTooltip 生效（单元格带省略类）", () => {
