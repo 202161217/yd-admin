@@ -165,7 +165,7 @@ describe("B4-4 filterType 运行时回归", () => {
     document.body.innerHTML = "";
   });
 
-  test("未声明 filterType 走 text 分支（输入框 + 运算符下拉）", async () => {
+  test("未声明 filterType 走 text 分支（运算符下拉 4 项 + 文本输入 + 底部清除/确定）", async () => {
     const TableFilterDropdown = (
       await import("../src/components/data-display/table/table-filter-dropdown.vue")
     ).default;
@@ -173,11 +173,27 @@ describe("B4-4 filterType 运行时回归", () => {
       props: { column: { key: "name", title: "Name" } },
     });
     await nextTick();
-    expect(wrapper.find("select.yd-table__filter-select").exists()).toBe(true);
-    expect(wrapper.find("input.yd-table__filter-input").exists()).toBe(true);
+    const selects = wrapper.findAll("select.yd-table__filter-select");
+    expect(selects.length).toBe(1);
+    const options = selects[0]!.findAll("option");
+    expect(options.map((o) => o.attributes("value"))).toEqual([
+      "contains",
+      "equals",
+      "startsWith",
+      "endsWith",
+    ]);
+    expect(options.map((o) => o.text())).toEqual(["包含", "等于", "开头是", "结尾是"]);
+    const inputs = wrapper.findAll("input.yd-table__filter-input");
+    expect(inputs.length).toBe(1);
+    expect(inputs[0]!.attributes("type")).toBe("text");
+    expect(inputs[0]!.attributes("placeholder")).toBe("输入筛选条件...");
+    // 未声明 filterDefault ⇒ footer 只有「清除 / 确定」，不得出现「重置」
+    const footerButtons = wrapper.findAll(".yd-table__filter-dropdown-footer button");
+    expect(footerButtons.map((b) => b.text())).toEqual(["清除", "确定"]);
+    expect(wrapper.find(".yd-table__filter-reset-btn").exists()).toBe(false);
   });
 
-  test("未知 filterType 不得渲染出任何分支控件（回落 text 分支）", async () => {
+  test("未知 filterType 回落 text 分支（运算符下拉 + 输入框都在，不渲染其他分支结构）", async () => {
     const TableFilterDropdown = (
       await import("../src/components/data-display/table/table-filter-dropdown.vue")
     ).default;
@@ -187,8 +203,12 @@ describe("B4-4 filterType 运行时回归", () => {
       },
     });
     await nextTick();
-    // `v-if="filterType === 'text' || !filterType"` 之后没有任何 else 命中 →
-    // 只有footer；等价于 text 分支的输入结构（select + input）必须存在
-    expect(wrapper.find("select.yd-table__filter-select").exists()).toBe(true);
+    // `resolvedFilterType` 只放行 number/select/date，其余（含绕过 TS 类型的脏值）
+    // 一律归一成 text：直接 v-if/v-else-if 链会渲染出只有底部按钮的空面板
+    expect(wrapper.findAll("select.yd-table__filter-select").length).toBe(1);
+    expect(wrapper.findAll("input.yd-table__filter-input").length).toBe(1);
+    // 负向：不得落到 number（区间双输入）/ select（复选项）/ date 分支
+    expect(wrapper.findAll(".yd-table__filter-range").length).toBe(0);
+    expect(wrapper.findAll(".yd-table__filter-checkbox-item").length).toBe(0);
   });
 });
