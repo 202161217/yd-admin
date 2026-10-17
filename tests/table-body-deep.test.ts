@@ -97,7 +97,23 @@ describe("YdTable deep", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__loading").exists()).toBe(true);
+    const overlay = wrapper.findAll(".yd-table__loading");
+    expect(overlay.length).toBe(1);
+    expect(overlay[0]!.findAll(".yd-spin").length).toBe(1);
+    expect(overlay[0]!.text()).toBe("加载中...");
+    // 遮罩不吞数据行
+    expect(wrapper.findAll("tbody tr").length).toBe(1);
+    // 成对：loading=false ⇒ 不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name" }],
+        data: [{ name: "Alice" }],
+        loading: false,
+      },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__loading").length).toBe(0);
   });
 
   test("skeleton loading", async () => {
@@ -411,7 +427,21 @@ describe("YdTable deep", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table-wrapper--small").exists()).toBe(true);
+    const cls = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls).toContain("yd-table-wrapper--small");
+    expect(cls).not.toContain("yd-table-wrapper--medium");
+    // 成对：不传 size ⇒ 回落 medium
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name" }],
+        data: [{ name: "Alice" }],
+      },
+    });
+    await nextTick();
+    const cls2 = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls2).toContain("yd-table-wrapper--medium");
+    expect(cls2).not.toContain("yd-table-wrapper--small");
   });
 
   test("bordered prop applies bordered class", async () => {
@@ -423,7 +453,20 @@ describe("YdTable deep", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table-wrapper--bordered").exists()).toBe(true);
+    const cls = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls).toContain("yd-table-wrapper--bordered");
+    // 成对：不传 bordered ⇒ 无 bordered 类（size 类仍在）
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: {
+        columns: [{ key: "name", title: "Name" }],
+        data: [{ name: "Alice" }],
+      },
+    });
+    await nextTick();
+    const cls2 = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls2).not.toContain("yd-table-wrapper--bordered");
+    expect(cls2).toContain("yd-table-wrapper--medium");
   });
 
   test("rowClassName function applies classes", async () => {
