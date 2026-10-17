@@ -299,8 +299,12 @@ describe("YdTable — editingRow", () => {
     const td = wrapper.find("tbody tr td");
     await td.trigger("dblclick");
     await nextTick();
-    const input = wrapper.find("tbody td input");
-    expect(input.exists()).toBe(true);
+    const inputs = wrapper.findAll("tbody td input");
+    expect(inputs.length).toBe(1);
+    expect(inputs[0]!.classes()).toContain("yd-table__editor-input");
+    // 编辑器预填当前值，且单元格文本被编辑器替换
+    expect((inputs[0]!.element as HTMLInputElement).value).toBe("Alice");
+    expect(wrapper.find("tbody tr td").text()).toBe("");
   });
 });
 describe("YdTable — editor keydown", () => {
@@ -322,12 +326,15 @@ describe("YdTable — editor keydown", () => {
     await td.trigger("click");
     await nextTick();
     const input = wrapper.find("tbody td input");
-    if (input.exists()) {
-      await input.setValue("Alice2");
-      await input.trigger("keydown", { key: "Enter" });
-      await nextTick();
-    }
-    expect(true).toBe(true);
+    // ⚠️ 原用例把全部实际操作包在 `if (input.exists())` 里、断言是字面真
+    // `expect(true).toBe(true)` ⇒ 什么都没验证。这里无条件断言 + 钉保存行为。
+    expect(input.exists()).toBe(true);
+    await input.setValue("Alice2");
+    await input.trigger("keydown", { key: "Enter" });
+    await nextTick();
+    // Enter 保存：编辑器消失 + 单元格文本变为新值
+    expect(wrapper.find("tbody td input").exists()).toBe(false);
+    expect(wrapper.find("tbody tr td").text()).toBe("Alice2");
   });
   test("editor keydown Escape cancels", async () => {
     wrapper = mount(YdTable, {
@@ -343,9 +350,12 @@ describe("YdTable — editor keydown", () => {
     await nextTick();
     const input = wrapper.find("tbody td input");
     expect(input.exists()).toBe(true);
+    // 先改值再 Escape ⇒ 编辑器消失 + 单元格**回滚**到原值（「取消」的真正语义）
+    await input.setValue("AliceX");
     await input.trigger("keydown", { key: "Escape" });
     await nextTick();
     expect(wrapper.find("tbody td input").exists()).toBe(false);
+    expect(wrapper.find("tbody tr td").text()).toBe("Alice");
   });
 });
 vi.mock("marked", () => ({
@@ -424,24 +434,35 @@ describe("YdMarkdown — find with regex", () => {
     wrapper?.unmount();
     document.body.innerHTML = "";
   });
-  test("find with regex", async () => {
+  test("find bar opens from toolbar and counts matches (literal, case-insensitive)", async () => {
     wrapper = mount(YdMarkdown, {
       props: { editable: true, modelValue: "hello world hello test" },
     });
     await nextTick();
     const toolbar = wrapper.find("[role=toolbar]");
-    const findBtn = toolbar.findAll("button").find((b) => b.attributes("title")?.includes("Find"));
-    if (findBtn) {
-      await findBtn.trigger("click");
-      await nextTick();
-    }
+    expect(toolbar.exists()).toBe(true);
+    // ⚠️ 工具条按钮 title 是**中文**（「查找替换」）；原英文 "Find" 选择器恒不命中 ⇒
+    // 整段被 `if (findBtn)` 守卫静默跳过。另：查找是**字面量**匹配（无正则模式、
+    // 无正则开关按钮）⇒ 原名「find with regex」描述的是不存在的契约，一并订正。
+    const findBtn = toolbar.findAll("button").find((b) => b.attributes("title")?.includes("查找"));
+    expect(findBtn).toBeDefined();
+    await findBtn!.trigger("click");
+    await nextTick();
     const findBar = wrapper.find(".yd-markdown__find-replace");
-    if (findBar.exists()) {
-      const findInput = findBar.find("input");
-      await findInput.setValue("hello");
-      await nextTick();
-      expect(wrapper.find(".yd-markdown__find-replace-count").exists()).toBe(true);
-    }
+    expect(findBar.exists()).toBe(true);
+    await findBar.find("input").setValue("hello");
+    await nextTick();
+    const count = wrapper.find(".yd-markdown__find-replace-count");
+    expect(count.exists()).toBe(true);
+    expect(count.text()).toBe("1/2");
+    // 字面量匹配：模式串 ⇒ 无匹配结果（证无正则模式）
+    await findBar.find("input").setValue("w.rld");
+    await nextTick();
+    expect(wrapper.find(".yd-markdown__find-replace-count").text()).toBe("无匹配结果");
+    // 大小写不敏感
+    await findBar.find("input").setValue("HELLO");
+    await nextTick();
+    expect(wrapper.find(".yd-markdown__find-replace-count").text()).toBe("1/2");
   });
 });
 describe("YdMarkdown — find next/prev wraps", () => {
