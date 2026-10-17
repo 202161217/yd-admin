@@ -246,8 +246,17 @@ describe("TableFilterDropdown — 「重置」按钮", () => {
     await nextTick();
 
     expect(wrapper.find(".yd-table__filter-reset-btn").exists()).toBe(false);
-    // 既有的「清除」按钮不受影响
-    expect(wrapper.find(".yd-table__filter-clear-btn").exists()).toBe(true);
+    // footer 只剩「清除 / 确定」两个按钮，精确计数防住未来多渲染第三者
+    const footerBtns = wrapper.findAll(".yd-table__filter-dropdown-footer button");
+    expect(footerBtns.length).toBe(2);
+    expect(wrapper.findAll(".yd-table__filter-clear-btn").length).toBe(1);
+    expect(wrapper.findAll(".yd-table__filter-apply-btn").length).toBe(1);
+    // 既有的「清除」按钮不受影响，且点击真的接通 clear（不止存在）
+    await wrapper.find(".yd-table__filter-clear-btn").trigger("click");
+    expect(wrapper.emitted("clear")).toBeTruthy();
+    // 「确定」同样保持接通
+    await wrapper.find(".yd-table__filter-apply-btn").trigger("click");
+    expect(wrapper.emitted("apply")).toBeTruthy();
     wrapper.unmount();
   });
 });
