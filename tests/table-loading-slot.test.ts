@@ -26,9 +26,12 @@ describe("YdTable loading 插槽（B11）", () => {
   test("不传插槽：仍渲染内置 YdSpin（默认行为不变）", async () => {
     wrapper = mount(YdTable, { props: { columns: COLUMNS, data: DATA, loading: true } });
     await nextTick();
-    const overlay = wrapper.find(".yd-table__loading");
-    expect(overlay.exists()).toBe(true);
-    expect(overlay.find(".yd-spin").exists()).toBe(true);
+    const overlay = wrapper.findAll(".yd-table__loading");
+    expect(overlay.length).toBe(1);
+    expect(overlay[0]!.findAll(".yd-spin").length).toBe(1);
+    expect(overlay[0]!.text()).toBe("加载中...");
+    // 遮罩不吞数据行
+    expect(wrapper.findAll("tbody tr").length).toBe(1);
   });
 
   test("传插槽：自定义内容替换默认 Spin", async () => {
@@ -37,9 +40,14 @@ describe("YdTable loading 插槽（B11）", () => {
       slots: { loading: '<div class="my-loading">自定义加载</div>' },
     });
     await nextTick();
-    const overlay = wrapper.find(".yd-table__loading");
-    expect(overlay.find(".my-loading").exists()).toBe(true);
-    expect(overlay.find(".yd-spin").exists()).toBe(false);
+    const overlay = wrapper.findAll(".yd-table__loading");
+    expect(overlay.length).toBe(1);
+    const custom = overlay[0]!.findAll(".my-loading");
+    expect(custom.length).toBe(1);
+    expect(custom[0]!.text()).toBe("自定义加载");
+    // 插槽完全替换默认 Spin（overlay 文本只剩插槽内容）
+    expect(overlay[0]!.findAll(".yd-spin").length).toBe(0);
+    expect(overlay[0]!.text()).toBe("自定义加载");
   });
 
   test("正对照：loading=false 时遮罩与插槽都不渲染", async () => {
@@ -48,8 +56,10 @@ describe("YdTable loading 插槽（B11）", () => {
       slots: { loading: '<div class="my-loading">自定义加载</div>' },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__loading").exists()).toBe(false);
-    expect(wrapper.find(".my-loading").exists()).toBe(false);
+    expect(wrapper.findAll(".yd-table__loading").length).toBe(0);
+    expect(wrapper.findAll(".my-loading").length).toBe(0);
+    // 数据行正常渲染
+    expect(wrapper.findAll("tbody tr").length).toBe(1);
   });
 
   test("状态优先级未被破坏：skeleton 开启时 loading 遮罩（含插槽）不渲染", async () => {
@@ -58,8 +68,8 @@ describe("YdTable loading 插槽（B11）", () => {
       slots: { loading: '<div class="my-loading">自定义加载</div>' },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__loading").exists()).toBe(false);
-    expect(wrapper.find(".my-loading").exists()).toBe(false);
-    expect(wrapper.find(".yd-table__skeleton-wrapper").exists()).toBe(true);
+    expect(wrapper.findAll(".yd-table__skeleton-wrapper").length).toBe(1);
+    expect(wrapper.findAll(".yd-table__loading").length).toBe(0);
+    expect(wrapper.findAll(".my-loading").length).toBe(0);
   });
 });
