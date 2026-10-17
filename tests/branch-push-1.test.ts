@@ -1350,8 +1350,27 @@ describe("useTreeDrag — auto-scroll recursive raf branch", () => {
     expect(api.dragNode.value).toBeNull();
   });
 
-  test("handleDragEnd without a drag node does not call onDragEnd", () => {
-    const { api } = makeHarness();
+  test("handleDragEnd 仅在存在 dragNode 时触发 onDragEnd 一次，且触发后状态即清空", () => {
+    const onDragEnd = vi.fn();
+    const api = useTreeDrag({
+      virtualEnabled: () => true,
+      onDragStart: vi.fn(),
+      onDragOver: vi.fn(),
+      onDragEnd,
+      onDrop: vi.fn(),
+      scrollContainer: ref<HTMLElement>(),
+    });
+    // 负向：从未开始拖拽时调用不得触发 onDragEnd
     api.handleDragEnd();
+    expect(onDragEnd).not.toHaveBeenCalled();
+    // 正向：dragStart 之后触发一次，且回调收到正是该节点
+    api.handleDragStart(node("a"));
+    api.handleDragEnd();
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    expect(onDragEnd).toHaveBeenCalledWith(node("a"));
+    // 状态已被清空 ⇒ 再次调用不重复触发
+    expect(api.dragNode.value).toBeNull();
+    api.handleDragEnd();
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 });
