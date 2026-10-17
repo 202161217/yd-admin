@@ -12,6 +12,12 @@ const data = [
   { name: "Bob", age: 30 },
 ];
 
+// 按属性名全等读内联样式（避免 toContain 被同值不同名属性假命中）
+function styleProp(style: string | undefined, prop: string): string {
+  const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(style ?? "");
+  return m ? m[1]!.trim() : "";
+}
+
 describe("YdTable — table-body & table-header extended", () => {
   let wrapper: ReturnType<typeof mount>;
   afterEach(() => {
@@ -118,13 +124,28 @@ describe("YdTable — table-body & table-header extended", () => {
 
   test("size small renders", () => {
     wrapper = mount(YdTable, { props: { columns, data, size: "small" } });
-    expect(wrapper.find(".yd-table-wrapper--small").exists()).toBe(true);
+    const cls = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls).toContain("yd-table-wrapper--small");
+    expect(cls).not.toContain("yd-table-wrapper--medium");
+    // 成对：不传 size ⇒ 回落 medium
+    wrapper.unmount();
+    wrapper = mount(YdTable, { props: { columns, data } });
+    const cls2 = wrapper.find(".yd-table-wrapper").classes();
+    expect(cls2).toContain("yd-table-wrapper--medium");
+    expect(cls2).not.toContain("yd-table-wrapper--small");
   });
 
   test("height constrains table", () => {
     wrapper = mount(YdTable, { props: { columns, data, height: 200 } });
     const style = wrapper.find(".yd-table__wrapper").attributes("style");
-    expect(style).toContain("200px");
+    // 属性名全等（height 的落点是 max-height；toContain("200px") 会被任意属性假命中）
+    expect(styleProp(style, "max-height")).toBe("200px");
+    // 成对：不传 height ⇒ 无 max-height
+    wrapper.unmount();
+    wrapper = mount(YdTable, { props: { columns, data } });
+    expect(styleProp(wrapper.find(".yd-table__wrapper").attributes("style"), "max-height")).toBe(
+      "",
+    );
   });
 
   test("remote pagination", async () => {
@@ -132,13 +153,32 @@ describe("YdTable — table-body & table-header extended", () => {
       props: { columns, data, remote: true, pagination: true, total: 100 },
     });
     await nextTick();
-    expect(wrapper.find(".yd-table__pagination").exists()).toBe(true);
+    const pag = wrapper.findAll(".yd-table__pagination");
+    expect(pag.length).toBe(1);
+    expect(pag[0]!.text()).toContain("共 100 条");
+    // 100 条 / 默认每页 10 ⇒ 10 页；窗口 = 上一页 + 1 + 2 + … + 10 + 下一页 = 6 个 page-btn
+    expect(wrapper.findAll(".yd-table__page-btn").length).toBe(6);
+    // 成对：不传 pagination ⇒ 不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, { props: { columns, data, remote: true, total: 100 } });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__pagination").length).toBe(0);
   });
 
   test("exportable toolbar", async () => {
     wrapper = mount(YdTable, { props: { columns, data, exportable: true } });
     await nextTick();
-    expect(wrapper.find(".yd-table__export-toolbar").exists()).toBe(true);
+    const tb = wrapper.findAll(".yd-table__export-toolbar");
+    expect(tb.length).toBe(1);
+    // 三个导出按钮：CSV / Excel / JSON
+    const btns = tb[0]!.findAll("button");
+    expect(btns.length).toBe(3);
+    expect(btns.map((b) => b.text())).toEqual(["CSV", "Excel", "JSON"]);
+    // 成对：不传 exportable ⇒ 不渲染
+    wrapper.unmount();
+    wrapper = mount(YdTable, { props: { columns, data } });
+    await nextTick();
+    expect(wrapper.findAll(".yd-table__export-toolbar").length).toBe(0);
   });
 
   test("defaultSort", async () => {
@@ -150,8 +190,23 @@ describe("YdTable — table-body & table-header extended", () => {
       },
     });
     await nextTick();
-    const sortState = wrapper.find(".yd-table__sort-btn");
-    expect(sortState.exists()).toBe(true);
+    // 默认排序的可观察产物：th aria-sort + 排序图标激活类 + 挂载即发 sort-change
+    expect(wrapper.find("th").attributes("aria-sort")).toBe("ascending");
+    expect(wrapper.find(".yd-table__sort-icon").classes()).toContain("yd-table__sort-icon--active");
+    const events = wrapper.emitted("sort-change");
+    expect(events).toBeTruthy();
+    expect(events![0]![0]).toEqual([{ key: "name", order: "asc", priority: 1 }]);
+    // 成对：无 defaultSort ⇒ aria-sort=none + 图标无 active + 不发事件
+    wrapper.unmount();
+    wrapper = mount(YdTable, {
+      props: { columns: [{ key: "name", title: "Name", sortable: true }], data },
+    });
+    await nextTick();
+    expect(wrapper.find("th").attributes("aria-sort")).toBe("none");
+    expect(wrapper.find(".yd-table__sort-icon").classes()).not.toContain(
+      "yd-table__sort-icon--active",
+    );
+    expect(wrapper.emitted("sort-change")).toBeFalsy();
   });
 
   test("emptyText custom", () => {
