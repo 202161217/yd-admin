@@ -51,7 +51,7 @@
 
 **现象**：`login-centered.vue` 的 prop 叫 **`type`**（`login-centered.vue:259`
 `type?: "default" | "gradient" | "minimal" | "dark"`），根元素类名是
-`e(\`theme--${type}\`)`。demo 传的是 `theme`（不是 prop）⇒ 作为 fallthrough attr
+``e(`theme--${type}`)``。demo 传的是 `theme`（不是 prop）⇒ 作为 fallthrough attr
 落到根 `<div theme="gradient">` 上，**完全不起作用**；`type`保持默认`"default"`。
 
 后果：demo 里三张「default / Gradient / minimal 主题」卡片**长得一模一样**，

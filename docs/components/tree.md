@@ -2,30 +2,36 @@
 import { ref } from 'vue'
 import YdTree from '../../src/components/data-display/tree/tree.vue'
 const treeData = ref([
-  { label: '节点1', children: [{ label: '子节点' }] }
+  {
+    key: '1',
+    title: '节点 1',
+    children: [{ key: '1-1', title: '子节点' }],
+  },
+  { key: '2', title: '节点 2' },
 ])
 </script>
 
 # Tree 树形控件
 
-树形组件。
-
-## v0.1.46 修复说明
-
-::: tip v0.1.46 更新
-Tree 组件进行了全面审计，修复了 13 项问题：
-
-- 修复展开状态错乱问题
-- 修复勾选传播逻辑异常
-- 修复 DFS 遍历顺序错误
-- 修复缓存失效问题
-- 修复 RAF（requestAnimationFrame）泄漏
-:::
+树形组件。节点数据必须提供 `key` 与 `title`（`title` 才是显示文本，**不是** `label`）。
 
 ## 基本用法
 
 :::demo
 <YdTree :data="treeData" />
+:::
+
+## 勾选与选中
+
+勾选能力由 `checkConfig.showCheckbox` 打开（不是顶层 `checkable`），
+选中能力由 `selectConfig.selectable` 控制（默认 `true`）。
+
+:::demo
+<YdTree
+  :data="treeData"
+  :check-config="{ showCheckbox: true, defaultCheckedKeys: ['1-1'] }"
+  :expand-config="{ defaultExpandedKeys: ['1'] }"
+/>
 :::
 
 ## 懒加载
@@ -38,7 +44,7 @@ Tree 组件进行了全面审计，修复了 13 项问题：
 </template>
 
 <script setup>
-const treeData = ref([{ label: "父节点", isLeaf: false }]);
+const treeData = ref([{ key: "root", title: "父节点", isLeaf: false }]);
 
 async function loadNode(node) {
   // 模拟异步加载子节点
@@ -46,7 +52,7 @@ async function loadNode(node) {
   const children = await response.json();
   return children.map((item) => ({
     key: item.id,
-    label: item.name,
+    title: item.name,
     isLeaf: !item.hasChildren,
   }));
 }
@@ -117,22 +123,117 @@ function setChecked() {
 
 ## 属性
 
-| 属性名        | 类型      | 默认值  | 说明               |
-| ------------- | --------- | ------- | ------------------ |
-| data          | `array`   | -       | 树数据             |
-| rowKey        | `string`  | `'key'` | 节点唯一标识字段名 |
-| checkable     | `boolean` | `false` | 是否显示复选框     |
-| selectable    | `boolean` | `true`  | 是否可选中         |
-| virtualConfig | `object`  | -       | 虚拟滚动配置       |
-| loadConfig    | `object`  | -       | 懒加载配置         |
+| 属性名           | 类型                | 默认值      | 说明                                      |
+| ---------------- | ------------------- | ----------- | ----------------------------------------- |
+| data             | `TreeNodeType[]`    | `[]`        | 树数据                                    |
+| treeConfig       | `TreeConfig`        | `undefined` | 树级配置（展开 / 连线 / 图标 / 渲染模式） |
+| selectConfig     | `SelectConfig`      | `undefined` | 选中配置                                  |
+| checkConfig      | `CheckConfig`       | `undefined` | 勾选配置                                  |
+| dragConfig       | `DragConfig`        | `undefined` | 拖拽配置                                  |
+| expandConfig     | `ExpandConfig`      | `undefined` | 展开配置                                  |
+| loadConfig       | `LoadConfig`        | `undefined` | 懒加载配置                                |
+| virtualConfig    | `VirtualConfig`     | `undefined` | 虚拟滚动配置                              |
+| size             | `ComponentSize`     | `'medium'`  | 尺寸                                      |
+| striped          | `boolean`           | `false`     | 是否斑马纹                                |
+| bordered         | `boolean`           | `false`     | 是否显示边框                              |
+| indent           | `number`            | `20`        | 每层缩进（`px`）                          |
+| contextMenuItems | `ContextMenuItem[]` | `[]`        | 节点右键菜单项                            |
+| emptyText        | `string`            | `''`        | 空数据文案                                |
+| skeleton         | `boolean`           | `false`     | 是否显示骨架屏                            |
+| skeletonRows     | `number`            | `5`         | 骨架屏行数                                |
+| searchValue      | `string`            | `''`        | 搜索关键字，命中部分会高亮                |
+
+## 配置对象
+
+### `TreeConfig`
+
+| 字段             | 类型                        | 默认值         | 说明                                                         |
+| ---------------- | --------------------------- | -------------- | ------------------------------------------------------------ |
+| defaultExpandAll | `boolean`                   | `false`        | 初始展开全部节点                                             |
+| accordion        | `boolean`                   | `false`        | 手风琴模式（同级只保留一个展开）                             |
+| showLine         | `boolean`                   | `false`        | 是否显示层级连线                                             |
+| showIcon         | `boolean`                   | `false`        | 是否显示节点图标                                             |
+| renderMode       | `'flat' &#124; 'recursive'` | 按虚拟滚动决定 | 渲染模式；不传时 `virtualConfig.enabled` 为 `true` 则 `flat` |
+
+### `SelectConfig`
+
+| 字段                | 类型       | 默认值 | 说明         |
+| ------------------- | ---------- | ------ | ------------ |
+| selectable          | `boolean`  | `true` | 是否可选中   |
+| defaultSelectedKeys | `string[]` | `[]`   | 初始选中 key |
+
+### `CheckConfig`
+
+| 字段               | 类型       | 默认值  | 说明                                                        |
+| ------------------ | ---------- | ------- | ----------------------------------------------------------- |
+| showCheckbox       | `boolean`  | `false` | 是否显示复选框                                              |
+| checkStrictly      | `boolean`  | `false` | 是否父子不联动                                              |
+| defaultCheckedKeys | `string[]` | `[]`    | 初始勾选 key                                                |
+| showIndeterminate  | `boolean`  | `true`  | 是否渲染半选态；只影响渲染，不影响 `checkedKeys` 的级联计算 |
+
+### `DragConfig` / `ExpandConfig`
+
+| 所属           | 字段                | 类型       | 默认值  | 说明            |
+| -------------- | ------------------- | ---------- | ------- | --------------- |
+| `DragConfig`   | draggable           | `boolean`  | `false` | 是否可拖拽      |
+| `ExpandConfig` | defaultExpandedKeys | `string[]` | `[]`    | 初始展开 key    |
+| `ExpandConfig` | animate             | `boolean`  | `true`  | 展开 / 折叠动画 |
+
+### `LoadConfig`
+
+| 字段       | 类型                                              | 默认值 | 说明                 |
+| ---------- | ------------------------------------------------- | ------ | -------------------- |
+| loadMethod | `(node: TreeNodeType) => Promise<TreeNodeType[]>` | —      | 展开懒加载节点时调用 |
+
+### `VirtualConfig`
+
+| 字段      | 类型                   | 默认值  | 说明               |
+| --------- | ---------------------- | ------- | ------------------ |
+| enabled   | `boolean`              | `false` | 是否启用虚拟滚动   |
+| height    | `string &#124; number` | —       | 滚动容器高度       |
+| rowHeight | `number`               | `32`    | 单行高度（`px`）   |
+| overscan  | `number`               | `5`     | 上下额外渲染的行数 |
+
+> ⚠️ 以下字段在类型中声明但**当前没有任何实现**，传了不会有效果：
+> `TreeConfig.rowField` / `TreeConfig.childrenField`（字段名恒为 `key` / `children`）、
+> `SelectConfig.selectMode`、`LoadConfig.loadingText`、`VirtualConfig.chunkSize`。
 
 ## 事件
 
-| 事件名 | 参数                   | 说明                   |
-| ------ | ---------------------- | ---------------------- |
-| check  | `(node, checkedKeys)`  | 节点勾选状态变化时触发 |
-| select | `(node, selectedKeys)` | 节点选中状态变化时触发 |
-| expand | `(node, expandedKeys)` | 节点展开/折叠时触发    |
+| 事件名           | 参数                                 | 说明                        |
+| ---------------- | ------------------------------------ | --------------------------- |
+| select           | `(node, selectedKeys: string[])`     | 节点被选中                  |
+| select-change    | `(selectedKeys: string[])`           | 选中集合变化                |
+| check            | `(node, checkedKeys: string[])`      | 节点勾选状态变化            |
+| check-change     | `(checkedKeys: string[])`            | 勾选集合变化                |
+| expand           | `(node, expandedKeys: string[])`     | 节点展开 / 折叠             |
+| expand-change    | `(expandedKeys: string[])`           | 展开集合变化                |
+| node-drag-start  | `(node)`                             | 开始拖拽节点                |
+| node-drag-over   | `(node)`                             | 拖拽经过节点                |
+| node-drag-end    | `(node)`                             | 拖拽结束                    |
+| node-drop        | `(dragNode, dropNode, type: string)` | 放置节点，`type` 为放置位置 |
+| node-contextmenu | `(event: MouseEvent, node)`          | 节点上触发右键              |
+
+## 节点数据结构
+
+`TreeNodeType` 必填 `key` 与 `title`，其余为可选项：
+
+| 字段          | 类型             | 说明                                        |
+| ------------- | ---------------- | ------------------------------------------- |
+| key           | `string`         | **必填**，节点唯一标识                      |
+| title         | `string`         | **必填**，显示文本                          |
+| children      | `TreeNodeType[]` | 子节点                                      |
+| disabled      | `boolean`        | 是否禁用                                    |
+| isLeaf        | `boolean`        | 是否叶子节点（懒加载时置 `false` 触发加载） |
+| loading       | `boolean`        | 是否处于加载中                              |
+| icon          | `string`         | 节点图标名                                  |
+| expandedIcon  | `string`         | 展开态图标（覆盖 `icon`）                   |
+| collapsedIcon | `string`         | 折叠态图标（覆盖 `icon`）                   |
+| leafIcon      | `string`         | 叶子节点图标                                |
+| prefixIcon    | `string`         | 前缀图标                                    |
+| suffixIcon    | `string`         | 后缀图标                                    |
+| prefixText    | `string`         | 前缀文本                                    |
+| suffixText    | `string`         | 后缀文本                                    |
 
 ## Composables
 

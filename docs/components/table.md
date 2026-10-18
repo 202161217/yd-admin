@@ -130,7 +130,7 @@ table 是 `data-display` 里体积最大的单体。从 0.4.7 起它有了独立
 只用到 `YdCard` / `YdEmpty` / `YdTimeline` 等轻量组件时，**不要**从主 barrel 引 `YdTable`。
 :::
 
-## 声明式列 <YdTableColumn>
+## 声明式列 `<YdTableColumn>`
 
 除了 `columns` 数组，也可以用 `<YdTableColumn>` 子组件直接声明列。列、多级表头、自定义
 单元格都写在模板里，不需要再维护一份 JS 数组：

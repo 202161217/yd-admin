@@ -16,7 +16,18 @@ const visible = ref(false)
 
 ## 属性
 
-| 属性名  | 类型      | 默认值 | 说明 |
-| ------- | --------- | ------ | ---- |
-| v-model | `boolean` | -      | 显示 |
-| title   | `string`  | -      | 标题 |
+| 属性名         | 类型                                                 | 默认值       | 说明                               |
+| -------------- | ---------------------------------------------------- | ------------ | ---------------------------------- |
+| modelValue     | `boolean`                                            | `false`      | 是否显示（`v-model`）              |
+| title          | `string`                                             | `''`         | 抽屉标题                           |
+| placement      | `'left' &#124; 'right' &#124; 'top' &#124; 'bottom'` | `'right'`    | 出现方向                           |
+| width          | `string &#124; number`                               | `400`        | 宽度（左右方向）/ 高度（上下方向） |
+| showHeader     | `boolean`                                            | `true`       | 是否显示头部                       |
+| showFooter     | `boolean`                                            | `false`      | 是否显示底部按钮区                 |
+| closable       | `boolean`                                            | `true`       | 是否显示关闭按钮                   |
+| maskClosable   | `boolean`                                            | `true`       | 点击遮罩是否关闭                   |
+| teleport       | `boolean`                                            | `true`       | 是否 Teleport 到 body              |
+| loading        | `boolean`                                            | `false`      | 内容区加载态                       |
+| confirmLoading | `boolean`                                            | `false`      | 确认按钮加载态                     |
+| cancelText     | `string`                                             | i18n「取消」 | 取消按钮文案                       |
+| confirmText    | `string`                                             | i18n「确定」 | 确认按钮文案                       |

@@ -34,10 +34,16 @@ function handleSelect(key) {
 
 ## 属性
 
-| 属性名  | 类型                 | 默认值    | 说明       |
-| ------- | -------------------- | --------- | ---------- |
-| items   | `DropdownItem[]`     | `[]`      | 菜单项数据 |
-| trigger | `'click' \| 'hover'` | `'click'` | 触发方式   |
+| 属性名                 | 类型                                                                                                  | 默认值           | 说明                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------ |
+| items                  | `DropdownItem[]`                                                                                      | `[]`             | 菜单项数据                     |
+| trigger                | `'hover' &#124; 'click'`                                                                              | `'hover'`        | 触发方式                       |
+| placement              | `'bottom-start' &#124; 'bottom' &#124; 'bottom-end' &#124; 'top-start' &#124; 'top' &#124; 'top-end'` | `'bottom-start'` | 浮层位置                       |
+| triggerLabel           | `string`                                                                                              | `''`             | 触发器文案（默认插槽优先）     |
+| scrollBehavior         | `PopperScrollBehavior`                                                                                | `'reposition'`   | 滚动时的浮层行为               |
+| virtualThreshold       | `number`                                                                                              | `100`            | 菜单项超过该数量时启用虚拟滚动 |
+| virtualContainerHeight | `number`                                                                                              | `320`            | 虚拟滚动容器高度（px）         |
+| submenuDelay           | `number`                                                                                              | `200`            | 子菜单展开延迟（ms）           |
 
 ## 事件
 

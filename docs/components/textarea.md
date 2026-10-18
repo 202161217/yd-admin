@@ -14,7 +14,17 @@ const text = ref('')
 
 ## 属性
 
-| 属性名  | 类型     | 默认值 | 说明   |
-| ------- | -------- | ------ | ------ |
-| v-model | `string` | -      | 绑定值 |
-| rows    | `number` | `4`    | 行数   |
+| 属性名        | 类型                                                            | 默认值       | 说明                                    |
+| ------------- | --------------------------------------------------------------- | ------------ | --------------------------------------- |
+| modelValue    | `string`                                                        | `''`         | 绑定值（`v-model`）                     |
+| placeholder   | `string`                                                        | `''`         | 占位文案                                |
+| disabled      | `boolean`                                                       | `false`      | 是否禁用                                |
+| readonly      | `boolean`                                                       | `false`      | 是否只读                                |
+| rows          | `number`                                                        | `3`          | 行数                                    |
+| autosize      | `boolean &#124; { minRows?: number; maxRows?: number }`         | `false`      | 自适应高度；传对象可限制最小 / 最大行数 |
+| size          | `ComponentSize`                                                 | `'medium'`   | 尺寸                                    |
+| variant       | `'outlined' &#124; 'default' &#124; 'bordered' &#124; 'filled'` | `'outlined'` | 外观变体                                |
+| maxlength     | `number`                                                        | —            | 最大输入长度                            |
+| showWordLimit | `boolean`                                                       | `false`      | 是否显示字数统计（需配合 `maxlength`）  |
+| error         | `string`                                                        | `''`         | 错误提示文案                            |
+| hint          | `string`                                                        | `''`         | 辅助提示文案                            |

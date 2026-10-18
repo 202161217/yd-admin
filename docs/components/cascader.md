@@ -19,7 +19,14 @@ const options = ref([
 
 ## 属性
 
-| 属性名  | 类型    | 默认值 | 说明     |
-| ------- | ------- | ------ | -------- |
-| v-model | `array` | -      | 选中值   |
-| options | `array` | -      | 选项数据 |
+| 属性名      | 类型                                                            | 默认值       | 说明                                        |
+| ----------- | --------------------------------------------------------------- | ------------ | ------------------------------------------- |
+| modelValue  | `(string &#124; number)[] &#124; (string &#124; number)[][]`    | `[]`         | 选中值（`v-model`）；多选时为路径数组的数组 |
+| options     | `CascaderOption[]`                                              | `[]`         | 选项数据（树形）                            |
+| placeholder | `string`                                                        | `''`         | 占位文案                                    |
+| disabled    | `boolean`                                                       | `false`      | 是否禁用                                    |
+| filterable  | `boolean`                                                       | `false`      | 是否可搜索                                  |
+| multiple    | `boolean`                                                       | `false`      | 是否多选                                    |
+| size        | `ComponentSize`                                                 | `'medium'`   | 尺寸                                        |
+| variant     | `'outlined' &#124; 'default' &#124; 'bordered' &#124; 'filled'` | `'outlined'` | 外观变体                                    |
+| clearable   | `boolean`                                                       | `false`      | 是否可清空                                  |
