@@ -81,12 +81,31 @@ describe("YdTable 日期筛选端到端", () => {
     expect(wrapper.text()).not.toContain("row-C");
   });
 
-  test("筛选生效后出现「已启用 N 个筛选条件」徽标", async () => {
+  test("筛选生效后出现「已启用 1 个筛选条件」徽标，「清除所有筛选」一键复位", async () => {
     wrapper = await mountTable();
     const inputs = await openDateFilter(wrapper);
     await inputs[0]!.setValue("2026-01-01");
     await nextTick();
-    expect(wrapper.find(".yd-table__filter-toolbar").exists()).toBe(true);
+
+    // 徽标**文案**是契约的一部分（`table.filterActive` 的 count 插值），不能只验容器存在
+    expect(wrapper.findAll(".yd-table__filter-toolbar")).toHaveLength(1);
+    expect(wrapper.find(".yd-table__filter-toolbar-text").text()).toBe("已启用 1 个筛选条件");
+
+    // 区间两端都填，仍算**一个列**的筛选条件（count 按列、不按边界）
+    await inputs[1]!.setValue("2026-01-01");
+    await nextTick();
+    expect(rowCount(wrapper)).toBe(2);
+    expect(wrapper.find(".yd-table__filter-toolbar-text").text()).toBe("已启用 1 个筛选条件");
+
+    // 工具栏上的「清除所有筛选」必须真的接通（不是只渲染一个按钮）
+    const clearAll = wrapper.find(".yd-table__filter-clear-all-btn");
+    expect(clearAll.text()).toBe("清除所有筛选");
+    await clearAll.trigger("click");
+    await nextTick();
+    expect(rowCount(wrapper)).toBe(3);
+    expect(wrapper.findAll(".yd-table__filter-toolbar")).toHaveLength(0);
+    expect((inputs[0]!.element as HTMLInputElement).value).toBe("");
+    expect((inputs[1]!.element as HTMLInputElement).value).toBe("");
   });
 
   test("只填 start 只约束下界", async () => {
