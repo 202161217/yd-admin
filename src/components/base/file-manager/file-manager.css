@@ -1,12 +1,27 @@
 .yd-file-manager {
   display: grid;
   grid-template-columns: 240px 1fr;
-  gap: 12px;
+  grid-template-rows: auto 1fr;
+  column-gap: 12px;
+  row-gap: 0;
   min-height: 240px;
   border: 1px solid var(--yd-color-border, #e5e7eb);
   border-radius: var(--yd-radius-lg, 12px);
   overflow: hidden;
   background: var(--yd-color-bg-elevated, #fff);
+}
+
+.yd-file-manager__header {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  background: var(--yd-color-bg-elevated, #fff);
+}
+
+.yd-file-manager__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yd-color-text, #1f2937);
 }
 
 .yd-file-manager__tree {

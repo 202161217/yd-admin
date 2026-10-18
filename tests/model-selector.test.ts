@@ -181,3 +181,25 @@ describe("YdModelSelector — events", () => {
     expect(tag.text()).toContain("上下文");
   });
 });
+
+describe("YdModelSelector — prefix icon", () => {
+  test("showIcon 默认渲染模型图标，且不向 span 注入 SVG 专有属性", () => {
+    // 真实 YdIcon（不用 stub）：根是 <span>，focusable 属 SVG，落到 span 上无效
+    const wrapper = mount(YdModelSelector, { props: { options } });
+    const prefix = wrapper.find(".yd-model-selector__prefix");
+    expect(prefix.exists()).toBe(true);
+    const icon = prefix.find(".yd-icon");
+    expect(icon.exists()).toBe(true);
+    expect(icon.attributes("focusable")).toBeUndefined();
+    // aria-hidden 由外层 prefix 容器负责，图标本身不再叠加
+    expect(prefix.attributes("aria-hidden")).toBe("true");
+  });
+
+  test("showIcon=false 时不渲染图标（负例正对照）", () => {
+    const wrapper = mount(YdModelSelector, { props: { options, showIcon: false } });
+    // 只统计 prefix 区内的图标：YdSelect 自身也会渲染 .yd-icon（清空/箭头）
+    const prefix = wrapper.find(".yd-model-selector__prefix");
+    expect(prefix.exists()).toBe(true);
+    expect(prefix.findAll(".yd-icon")).toHaveLength(0);
+  });
+});

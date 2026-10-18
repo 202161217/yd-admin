@@ -4846,7 +4846,7 @@ const demo = 'streaming markdown';
               <div style="padding: 0; overflow: hidden">
                 <div style="padding: var(--yd-spacing-lg)">
                   <YdLoginCentered
-                    theme="default"
+                    type="default"
                     :show-social="true"
                     :show-tabs="true"
                     :loading="loginLoading2"
@@ -4865,7 +4865,7 @@ const demo = 'streaming markdown';
               <div style="padding: 0; overflow: hidden">
                 <div style="padding: var(--yd-spacing-lg)">
                   <YdLoginCentered
-                    theme="gradient"
+                    type="gradient"
                     :show-social="true"
                     :show-tabs="true"
                     :loading="loginLoading3"
@@ -4884,7 +4884,7 @@ const demo = 'streaming markdown';
               <div style="padding: 0; overflow: hidden">
                 <div style="padding: var(--yd-spacing-lg)">
                   <YdLoginCentered
-                    theme="minimal"
+                    type="minimal"
                     :show-social="false"
                     :show-tabs="false"
                     :loading="loginLoading4"

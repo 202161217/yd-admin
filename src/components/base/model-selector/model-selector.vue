@@ -12,7 +12,7 @@
     >
       <template #prefix>
         <div :class="ns.e('prefix')" aria-hidden="true">
-          <YdIcon v-if="showIcon" name="model" :size="16" focusable="false" />
+          <YdIcon v-if="showIcon" name="model" :size="16" />
           <span v-if="localModel" :class="ns.e('model-icon')">
             <svg
               viewBox="0 0 8 8"

@@ -1,5 +1,9 @@
 <template>
   <div :class="classes">
+    <div v-if="title" :class="ns.e('header')">
+      <span :class="ns.e('title')">{{ title }}</span>
+    </div>
+
     <div :class="ns.e('tree')">
       <YdFolder v-for="n in data" :key="n.id" :node="n" @select="onSelect" />
     </div>

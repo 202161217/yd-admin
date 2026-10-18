@@ -1,5 +1,5 @@
 <template>
-  <div :class="[cn('yd-login-centered'), e(`theme--${type}`)]">
+  <div :class="[cn('yd-login-centered'), e(`theme--${type}`)]" :style="{ minHeight }">
     <div :class="e('bg-pattern')">
       <div v-for="i in 6" :key="i" :class="e('bg-shape')" :style="bgShapeStyle(i)" />
     </div>

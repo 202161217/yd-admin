@@ -113,6 +113,40 @@ describe("YdLoginCentered", () => {
     );
   });
 
+  test("type prop drives every theme variant class (default/gradient/minimal)", async () => {
+    const expected = {
+      default: "yd-login-centered__theme--default",
+      gradient: "yd-login-centered__theme--gradient",
+      minimal: "yd-login-centered__theme--minimal",
+    } as const;
+    for (const [type, cls] of Object.entries(expected)) {
+      wrapper = mount(YdLoginCentered, { props: { type: type as keyof typeof expected } });
+      const classes = wrapper.classes();
+      expect(classes).toContain(cls);
+      // 只应存在一个 theme-- 变体类，避免多套样式同时命中
+      expect(classes.filter((c) => c.includes("__theme--"))).toEqual([cls]);
+      wrapper.unmount();
+    }
+  });
+
+  test("minHeight prop reaches the root element inline style", () => {
+    wrapper = mount(YdLoginCentered, { props: { minHeight: "60vh" } });
+    expect(wrapper.attributes("style")).toContain("min-height: 60vh");
+    // 默认值来自 getLoginBaseDefaults，未传时也必须是 100vh（与 CSS 默认一致）
+    wrapper.unmount();
+    wrapper = mount(YdLoginCentered);
+    expect(wrapper.attributes("style")).toContain("min-height: 100vh");
+  });
+
+  test("legacy `theme` attribute is NOT a prop (falls through, no theme class)", () => {
+    // demo 曾误写 theme="gradient"：它只会变成根元素上的裸属性，
+    // 不产生 theme--gradient 类（这正是 P1-1 的失败形态，钉住它）
+    wrapper = mount(YdLoginCentered, { attrs: { theme: "gradient" } });
+    expect(wrapper.attributes("theme")).toBe("gradient");
+    expect(wrapper.classes()).toContain("yd-login-centered__theme--default");
+    expect(wrapper.classes()).not.toContain("yd-login-centered__theme--gradient");
+  });
+
   test("title prop", () => {
     wrapper = mount(YdLoginCentered, { props: { title: "Welcome" } });
     expect(wrapper.find(".yd-login-centered__title").text()).toContain("Welcome");
