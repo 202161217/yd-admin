@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.7] - 2026-10-15
+## [0.4.7] - 2026-10-18
 
 > 本轮主题：**`YdTable` 三条「静默缺陷」修复 —— 列自定义隐藏列只作用于表体（D-1）、
 > 编辑 `rowKey` 所在列后 modified 标记失效（D-2）、交互侧仍按全量列工作（D-3）**。
@@ -14,8 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > （记录的都是治理过程中**顺带查明**的缺陷，当时只记录未修）。
 > 执行记录见同文档 §12（D-1 / D-2）与 §13（D-3）。
 >
-> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.4`（CHANGELOG 标题按规范一律写
-> 三段目标号）。正式发版时剥掉 `-dev.N` → `chore(release): v0.4.7`。
+> ✅ **已正式发版 `0.4.7`**（剥掉 `-dev.N`）。CHANGELOG 标题按规范一律写三段目标号。
 
 ### 修复（D-1 · 列自定义隐藏列只作用于表体）
 
