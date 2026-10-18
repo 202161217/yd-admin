@@ -67,6 +67,67 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   `useTableRowHandlers`（编辑中被隐藏时仍能落库收尾，否则丢用户输入）、
   `bodyProps.columns`（表体靠 `visibleIndexMap` 给 `spanMethod` 传**全量列下标**）。
 
+### 修复（组件审计 · 一批「声明了但不生效」的契约 · 2026-10-18）
+
+> 来源 `docs/reviews/COMPONENT_AUDIT_2026-10-18.md` 的 P1/P2/P3，外加本轮补文档时
+> **顺带探针查明**的 3 处（`time-picker` / `date-picker` / `schema-form`）。
+> 纪律不变：每条先写探针实测「改前是什么样」，再落断言，再做变异验证（逐条记红）。
+
+- 🐛 **P1-1 `YdLoginCentered` 的 `theme` 根本不是 prop**：真名是 `type`，`theme` 只作为
+  fallthrough attr 落到根 `div` ⇒ demo 里 `theme="gradient"` / `theme="minimal"` 两套 CSS
+  **永不生效**。改 demo 三处为 `type`，并补一条「`legacy theme` attribute is NOT a prop」
+  的负例，把失败形态钉住。
+- 🐛 **P2-1 `YdFileManager.title` 死 prop**：声明了、文档写了，模板却从未渲染 ⇒ 补标题栏实现
+  （`grid-template-rows: auto 1fr` + 跨两列的 header；`gap` 拆成 `column-gap` / `row-gap`，
+  否则标题栏下方会多出 12px 行间距）。
+- 🐛 **P3-1 `YdLoginCentered.minHeight` 死 prop**：它的样式写在外部 `login-centered.css` 里，
+  不经 SFC 编译 ⇒ `v-bind()` 不生效，改用内联 `:style="{ minHeight }"`。
+- 🐛 **P3-2 `YdModelSelector.showIcon` 死 prop**：补 `YdIcon name="model"` 前缀图标。
+- 🐛 **`YdTimePicker.format` 死 prop + `modelValue` 不回解析**：输出恒为硬编码 `HH:mm(:ss)`；
+  且面板打开时恒高亮 `00:00:00`（`modelValue="13:45:30"` 也一样，选完即写回错值）。
+  补令牌格式化（`HH` / `H` / `mm` / `m` / `ss` / `s`，单趟替换避免二次命中）+ 反解回填；
+  `showSeconds` 保持「是否显示秒」的总开关地位，关掉时即便 `format` 含 `ss` 也不输出秒。
+- 🐛 **`YdDatePicker` `type="year"` 不回填已选年份**：解析块要求「年 + 月」同时存在，
+  而 year 类型的 `modelValue` 只有年份 ⇒ 面板恒高亮**当前年**。改为年月**分开判空**。
+- 🐛 **`YdSchemaForm` 的 `GroupSchema.children` 整块不渲染**：模板只渲染了 `group-${title}`
+  插槽，而 `children` 在类型里是**必填**、`filterFields` 还会递归过滤它们 ⇒ 分组里的字段
+  全部消失（实测 2 个字段渲染出 0 个）。补齐 children 渲染，嵌套深度与 `row` 对齐。
+- 🐛 **`YdSchemaForm` 的 `reset` 事件从不 emit**（`Emits` 里声明、运行时永远收不到）：
+  接到公开的 `resetFields()` 上；`audit-emits` 基线随之**收缩一项**。
+
+### 文档（属性表覆盖 + 失真示例订正 · 审计 P2-2）
+
+- ♻️ 属性表覆盖率 <50% 的页面 **25 → 0**（`message` / `notification` 属函数式 API 白名单，
+  本就豁免）。补齐 20 页：`color-picker` / `layout-header` / `tabs` / `drawer` / `textarea` /
+  `divider` / `login` / `login-centered` / `captcha` / `cascader` / `dropdown` / `skeleton` /
+  `avatar` / `date-picker` / `time-picker` / `schema-form` / `slider` / `context-menu` /
+  `icon` / `tree`。
+- 🐛 **`schema-form` 示例三个键名全错**：文档写 `field` / `type` / `props`，真实是
+  `name` / `component` / `componentProps` ⇒ 探针实测整份示例渲染出**空 `<form>`（0 个字段）**。
+  另补 `component` 取值必须首字母大写（写成 `'input'` 会静默回落 `Input`）。
+- 🐛 **`icon` 示例用了不存在的图标名**：`home` / `setting` 都不在注册表（真名 `settings`，
+  也没有 `home`）⇒ 两个图标恒空白。补全 73 个内置图标名清单并标注「写错不报错、只渲染成空」。
+- 🐛 **`context-menu` 示例把它当包裹容器**：实际是**受控组件**（无默认插槽，`visible` / `x` / `y`
+  全由外部驱动），原示例的右键区域根本不生效；属性表把 `items` 写成 `menus`、`z-index` 写成
+  一个不存在的 prop。按真实用法重写，并补键盘操作表。
+- 🐛 **`tree` 示例用 `label`**：`TreeNodeType` 必填的是 `key` + `title` ⇒ 节点恒空白；
+  属性表 6 行里 `rowKey` / `checkable` / `selectable` 三个**都不是 prop**（在配置对象里），
+  17 个真实 props 与 11 个事件全部补齐。
+- 🐛 **8 页图表文档用的是不存在的 field-mapping API**（`xField` / `yField` / `angleField` /
+  `seriesField` / `colorField` / `stageField` …）⇒ 按真实 `data` / `categories` + `series` 重写；
+  `line` 的面积开关是 `area` 不是 `showArea`，`heatmap` 的 `columns` 必填，`tree` 的 `data`
+  是**单个层次根节点**，`image-preview-group` 的 prop 是 `images` 不是 `srcList`。
+- 📝 新增 `docs/components/tree-node.md`（P3-3）并登记侧边栏 —— 它是 `plugin.ts` 全局注册、
+  且有专属单测的对外组件，缺页属文档缺口而非多余导出。
+- 🐛 **`pnpm docs:build` 此前一直是坏的**（它不在验证链里，所以长期无人发现）：两处 md 让
+  Vue 模板解析报 `Element is missing end tag` —— ① `table.md` 的标题写了裸标签
+  `## 声明式列 <YdTableColumn>`；② 审计报告里 `` `e(\`theme--${type}\`)` `` 是**反引号嵌套**
+  （markdown 不支持单反引号内的 `\``，代码段被打断后 `<div theme="gradient">`变成裸 HTML）。
+  两处均已修，全站 177 个 md 用「markdown 渲染 +`compileTemplate`」逐页校验，0 失败。
+- ⚠️ 明确记录**仍未实现**的声明项（不写成可用）：`GroupSchema.collapsible`、
+  `TreeConfig.rowField` / `TreeConfig.childrenField`、`SelectConfig.selectMode`、
+  `LoadConfig.loadingText`、`VirtualConfig.chunkSize`。
+
 ### 测试
 
 - ✅ 新增 `tests/table-column-visibility.test.ts`（8 例）：表头 / 表体 / 表尾 / 汇总行 /
@@ -84,6 +145,16 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   （含全隐藏时不 emit）；**每条负例都配「不隐藏时」的正对照**（改前实测 6 红 3 绿）。
 - ♻️ `tests/use-table-clipboard.test.ts` / `tests/use-table-cell-editing.test.ts` 的夹具随选项
   改名同步（`leafColumns` → `visibleLeafColumns`；`getLeafColumns` → `getVisibleLeafColumns`）。
+- ✅ 组件审计批（本轮）：`tests/time-picker.test.ts` +6 例（`modelValue` 回填 / 外部改值同步 /
+  `format` 决定输出 / 单字母令牌不补零 / `showSeconds=false` 吞掉 `ss` / 默认格式不变）、
+  `tests/date-picker.test.ts` +4 例（year / month / date 三种 `type` 各自回填 + 跨十二年窗口的
+  区间重算）、`tests/schema-form.test.ts` +5 例（`group` 渲染 children / 渲染真实组件 / 标题描述
+  并存 / children 插槽优先 / `resetFields` emit `reset`）；另加 `login` +3、`file-manager` +3、
+  `model-selector` +2、`knowledge-graph` +3。
+- ✅ 变异验证逐条记红：`time-picker` 两处修复各回退 → 2 + 2 红；`date-picker` 回退合并判空 →
+  2 红（其中「区间重算」一例最初用了 2019 与当前年同窗口而**偶然绿**，已换成 2005 收紧）；
+  `schema-form` 回退 group 渲染 → 4 红、回退 `reset` 接线 → 1 红。源码还原一律用
+  `/tmp` 备份 + `md5sum -c` 核对（禁用 `git checkout`）。
 
 ### 验证
 
@@ -92,6 +163,9 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   `vp pack --clean` 产物 81 文件。
 - 全量 `vp test` **437 文件 / 8805 用例全绿**（D-1/D-2 批为 436/8796 ⇒ +1 文件 / +9 例，
   正是 D-3 新增测试文件）；表格域回归 81 文件 / 1345 用例全绿。
+- 本轮（审计修复 + 属性表覆盖）全量 `vp test` **436 文件 / 8740 用例全绿**
+  （本轮前 8725 ⇒ +15 例，与上面 time-picker 6 + date-picker 4 + schema-form 5 精确吻合）；
+  `audit-emits` 基线由 4 项收缩为 3 项（`schema-form.vue::reset` 已不再是死事件）。
 
 ## [0.4.6] - 2026-10-15
 
