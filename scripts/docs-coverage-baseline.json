@@ -1,0 +1,547 @@
+{
+  "agent-status-bar": {
+    "props": 11,
+    "covered": 11,
+    "ratio": 1
+  },
+  "agent-workflow": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "ai-loader": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "attachment-preview": {
+    "props": 8,
+    "covered": 7,
+    "ratio": 0.875
+  },
+  "audio-message": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "auto-complete": {
+    "props": 5,
+    "covered": 2,
+    "ratio": 0.4
+  },
+  "avatar": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "badge": {
+    "props": 8,
+    "covered": 3,
+    "ratio": 0.375
+  },
+  "button": {
+    "props": 15,
+    "covered": 12,
+    "ratio": 0.8
+  },
+  "button-group": {
+    "props": 2,
+    "covered": 2,
+    "ratio": 1
+  },
+  "calendar": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "captcha": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "cascader": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "chat-bubble": {
+    "props": 10,
+    "covered": 7,
+    "ratio": 0.7
+  },
+  "chat-message": {
+    "props": 17,
+    "covered": 17,
+    "ratio": 1
+  },
+  "chat-page": {
+    "props": 19,
+    "covered": 19,
+    "ratio": 1
+  },
+  "chat-welcome": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "checkbox": {
+    "props": 8,
+    "covered": 3,
+    "ratio": 0.375
+  },
+  "code-block": {
+    "props": 11,
+    "covered": 11,
+    "ratio": 1
+  },
+  "color-picker": {
+    "props": 15,
+    "covered": 15,
+    "ratio": 1
+  },
+  "conversation": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "conversation-sidebar": {
+    "props": 7,
+    "covered": 7,
+    "ratio": 1
+  },
+  "copilot": {
+    "props": 16,
+    "covered": 16,
+    "ratio": 1
+  },
+  "date-picker": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "feedback-buttons": {
+    "props": 12,
+    "covered": 12,
+    "ratio": 1
+  },
+  "file-manager": {
+    "props": 2,
+    "covered": 2,
+    "ratio": 1
+  },
+  "generative-ui": {
+    "props": 2,
+    "covered": 1,
+    "ratio": 0.5
+  },
+  "icon": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "inline-citation": {
+    "props": 7,
+    "covered": 7,
+    "ratio": 1
+  },
+  "input": {
+    "props": 16,
+    "covered": 7,
+    "ratio": 0.4375
+  },
+  "input-number": {
+    "props": 10,
+    "covered": 9,
+    "ratio": 0.9
+  },
+  "input-tag": {
+    "props": 9,
+    "covered": 8,
+    "ratio": 0.8888888888888888
+  },
+  "knowledge-chip": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "login": {
+    "props": 43,
+    "covered": 28,
+    "ratio": 0.6511627906976745
+  },
+  "markdown": {
+    "props": 16,
+    "covered": 16,
+    "ratio": 1
+  },
+  "mention": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "mermaid": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "message-actions": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "model-selector": {
+    "props": 10,
+    "covered": 10,
+    "ratio": 1
+  },
+  "pin-input": {
+    "props": 8,
+    "covered": 3,
+    "ratio": 0.375
+  },
+  "prompt-input": {
+    "props": 16,
+    "covered": 16,
+    "ratio": 1
+  },
+  "radio": {
+    "props": 7,
+    "covered": 6,
+    "ratio": 0.8571428571428571
+  },
+  "rate": {
+    "props": 7,
+    "covered": 1,
+    "ratio": 0.14285714285714285
+  },
+  "reasoning": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "segmented": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "select": {
+    "props": 21,
+    "covered": 19,
+    "ratio": 0.9047619047619048
+  },
+  "slider": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "source-panel": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "sources": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "stop-button": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "streaming-markdown": {
+    "props": 12,
+    "covered": 12,
+    "ratio": 1
+  },
+  "streaming-text": {
+    "props": 7,
+    "covered": 7,
+    "ratio": 1
+  },
+  "suggestion": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "switch": {
+    "props": 4,
+    "covered": 1,
+    "ratio": 0.25
+  },
+  "tag": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "textarea": {
+    "props": 12,
+    "covered": 12,
+    "ratio": 1
+  },
+  "thought-chain": {
+    "props": 2,
+    "covered": 2,
+    "ratio": 1
+  },
+  "time-picker": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "token-counter": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "tool-call": {
+    "props": 11,
+    "covered": 11,
+    "ratio": 1
+  },
+  "transfer": {
+    "props": 13,
+    "covered": 12,
+    "ratio": 0.9230769230769231
+  },
+  "tree-select": {
+    "props": 20,
+    "covered": 18,
+    "ratio": 0.9
+  },
+  "upload": {
+    "props": 13,
+    "covered": 9,
+    "ratio": 0.6923076923076923
+  },
+  "voice-input": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "artifact": {
+    "props": 4,
+    "covered": 3,
+    "ratio": 0.75
+  },
+  "card": {
+    "props": 4,
+    "covered": 2,
+    "ratio": 0.5
+  },
+  "collapse": {
+    "props": 5,
+    "covered": 1,
+    "ratio": 0.2
+  },
+  "descriptions": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "empty": {
+    "props": 7,
+    "covered": 7,
+    "ratio": 1
+  },
+  "flow-chart": {
+    "props": 37,
+    "covered": 37,
+    "ratio": 1
+  },
+  "image": {
+    "props": 8,
+    "covered": 4,
+    "ratio": 0.5
+  },
+  "knowledge-graph": {
+    "props": 19,
+    "covered": 18,
+    "ratio": 0.9473684210526315
+  },
+  "list": {
+    "props": 20,
+    "covered": 20,
+    "ratio": 1
+  },
+  "progress": {
+    "props": 7,
+    "covered": 3,
+    "ratio": 0.42857142857142855
+  },
+  "statistic": {
+    "props": 16,
+    "covered": 15,
+    "ratio": 0.9375
+  },
+  "table": {
+    "props": 73,
+    "covered": 65,
+    "ratio": 0.8904109589041096
+  },
+  "timeline": {
+    "props": 5,
+    "covered": 2,
+    "ratio": 0.4
+  },
+  "tree": {
+    "props": 17,
+    "covered": 17,
+    "ratio": 1
+  },
+  "watermark": {
+    "props": 19,
+    "covered": 19,
+    "ratio": 1
+  },
+  "context-menu": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "drawer": {
+    "props": 13,
+    "covered": 13,
+    "ratio": 1
+  },
+  "loading-bar": {
+    "props": 5,
+    "covered": 2,
+    "ratio": 0.4
+  },
+  "modal": {
+    "props": 14,
+    "covered": 13,
+    "ratio": 0.9285714285714286
+  },
+  "popconfirm": {
+    "props": 5,
+    "covered": 1,
+    "ratio": 0.2
+  },
+  "popover": {
+    "props": 9,
+    "covered": 8,
+    "ratio": 0.8888888888888888
+  },
+  "result": {
+    "props": 3,
+    "covered": 3,
+    "ratio": 1
+  },
+  "skeleton": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "spin": {
+    "props": 4,
+    "covered": 2,
+    "ratio": 0.5
+  },
+  "tooltip": {
+    "props": 4,
+    "covered": 2,
+    "ratio": 0.5
+  },
+  "tour": {
+    "props": 3,
+    "covered": 3,
+    "ratio": 1
+  },
+  "filter-criteria": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "form": {
+    "props": 11,
+    "covered": 9,
+    "ratio": 0.8181818181818182
+  },
+  "form-item": {
+    "props": 22,
+    "covered": 22,
+    "ratio": 1
+  },
+  "schema-form": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "crud-page": {
+    "props": 26,
+    "covered": 20,
+    "ratio": 0.7692307692307693
+  },
+  "divider": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "layout": {
+    "props": 64,
+    "covered": 27,
+    "ratio": 0.421875
+  },
+  "space": {
+    "props": 4,
+    "covered": 2,
+    "ratio": 0.5
+  },
+  "split": {
+    "props": 11,
+    "covered": 10,
+    "ratio": 0.9090909090909091
+  },
+  "affix": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "anchor": {
+    "props": 3,
+    "covered": 1,
+    "ratio": 0.3333333333333333
+  },
+  "back-top": {
+    "props": 5,
+    "covered": 5,
+    "ratio": 1
+  },
+  "breadcrumb": {
+    "props": 2,
+    "covered": 2,
+    "ratio": 1
+  },
+  "dropdown": {
+    "props": 8,
+    "covered": 8,
+    "ratio": 1
+  },
+  "menu": {
+    "props": 31,
+    "covered": 31,
+    "ratio": 1
+  },
+  "pagination": {
+    "props": 9,
+    "covered": 9,
+    "ratio": 1
+  },
+  "stepper": {
+    "props": 6,
+    "covered": 6,
+    "ratio": 1
+  },
+  "steps": {
+    "props": 4,
+    "covered": 4,
+    "ratio": 1
+  },
+  "tabs": {
+    "props": 20,
+    "covered": 19,
+    "ratio": 0.95
+  }
+}

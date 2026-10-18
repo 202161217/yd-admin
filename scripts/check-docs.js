@@ -13,9 +13,14 @@
  *    模板里，构建期直接报 `Single file component can contain only one <script setup> element`。
  *    注意：写在 `:::demo` 里的 `<script setup>` 在 remark AST 中同样是顶层 html 节点，
  *    一样会被计入 —— 内联 demo 共享页面级脚本，脚本块必须提到页面顶部只写一份。
+ * 4. 属性表行数软门禁（2026-10-19 新增）：主文档页的属性区实际覆盖的 prop 数
+ *    / 组件 props 总数 < 60% ⇒ 记入「文档债务」并打印，**不阻断**（存量 27 页
+ *    不达标，一次性补齐会淹没真正的新增回归）；但**相对基线退化即阻断**
+ *    （新增 prop 不补文档、删文档行、props 数变多导致覆盖率下跌都会红）。
  */
-import { readFileSync, readdirSync } from "fs";
+import { readFileSync, readdirSync, existsSync, writeFileSync } from "fs";
 import { resolve, join, relative, sep } from "path";
+import { createPropsAnalysis } from "./lib/props-analysis.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const COMP_ROOT = join(ROOT, "src", "components");
@@ -131,6 +136,149 @@ for (const file of walkFiles(join(ROOT, "docs"))) {
     console.error(
       `❌ [docs] ${rel} 含 ${lines.length} 个顶层 <script setup>（第 ${lines.join("、")} 行）：一页只能有一个，否则构建期报 “Single file component can contain only one <script setup> element”`,
     );
+    failed = true;
+  }
+}
+
+// 4. 属性表行数软门禁
+//
+//    动机：`## 属性` 标题存在 ≠ 属性表真的覆盖 props。上轮全量核实发现 20 页
+//    旧表是照抄的空壳（属性名与 defineProps 对不上）。本项把「属性表到底写了
+//    几行」变成可度量的数字。
+//
+//    口径：
+//      - 只统计**属性/Props 标题段内**的表格首列标识符（`| name | type | ...`），
+//        避开事件表 / 方法表 / 数据模型表；kebab 写法归一成 camel 再比对；
+//      - props 成员表解析复用 `lib/props-analysis.mjs`（与 check-unused-props 同源）；
+//      - 覆盖率 = 命中的 prop 数 / props 总数；
+//      - METHOD_ONLY（函数式 API 页）与「无主文档页 / props 解析不出」的组件跳过；
+//      - 多主页组件（PAGE_OVERRIDES）按页面并集计。
+//
+//    「软」的含义：低于 60% 只警告不阻断（存量债务）；**相对基线退化才阻断**。
+const DOC_COVERAGE_THRESHOLD = 0.6;
+const COVERAGE_BASELINE_FILE = join(import.meta.dirname, "docs-coverage-baseline.json");
+const { parseComponentProps } = createPropsAnalysis(ROOT);
+
+/** 从 md 提取「属性/Props 标题段」下表格首列的标识符集合 */
+function documentedPropNames(md) {
+  const names = new Set();
+  let inPropsSection = false;
+  let inFence = false;
+  for (const line of md.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (/^(`{3,}|~{3,})/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const h = trimmed.match(/^(#{2,4})\s+(.*)$/);
+    if (h) {
+      inPropsSection = /(?:属性|Props)/.test(h[2]);
+      continue;
+    }
+    if (!inPropsSection || !trimmed.startsWith("|")) continue;
+    if (/^\|[\s:|-]+$/.test(trimmed)) continue; // 表头分隔行
+    const firstCell = trimmed.split("|")[1]?.trim() ?? "";
+    const m = firstCell.match(/^`?([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)`?$/);
+    if (m) names.add(m[1].replace(/-(\w)/g, (_, c) => c.toUpperCase()));
+  }
+  return names;
+}
+
+const coverageRows = [];
+for (const { name } of components) {
+  if (METHOD_ONLY.has(name)) continue;
+  const primaryNames = PAGE_OVERRIDES[name] ?? [name];
+  if (!primaryNames.every((p) => pages.has(p))) continue; // 无主文档页 → 检查 1 已管
+  // 主 .vue 固定位于 src/components/<category>/<name>/<name>.vue
+  const cat = components.find((c) => c.name === name).category;
+  const mainVue = join(COMP_ROOT, cat, name, `${name}.vue`);
+  if (!existsSync(mainVue)) continue; // chart 一类无主 .vue 的目录型组件
+  const parsed = parseComponentProps(mainVue);
+  if (!parsed) continue; // props 解析不出 → 不假装覆盖
+
+  const documented = new Set();
+  for (const p of primaryNames)
+    for (const n of documentedPropNames(pages.get(p))) documented.add(n);
+  const covered = [...parsed.props].filter((p) => documented.has(p));
+  coverageRows.push({
+    name,
+    props: parsed.props.size,
+    covered: covered.length,
+    ratio: parsed.props.size ? covered.length / parsed.props.size : 1,
+    missing: [...parsed.props].filter((p) => !documented.has(p)).sort(),
+  });
+}
+
+/** 组件名 → 所在 category 目录（components 数组里已带 category） */
+function categoryOf(name) {
+  return components.find((c) => c.name === name).category;
+}
+
+if (process.argv.includes("--update-coverage-baseline")) {
+  const next = {};
+  for (const r of coverageRows)
+    next[r.name] = { props: r.props, covered: r.covered, ratio: r.ratio };
+  writeFileSync(COVERAGE_BASELINE_FILE, JSON.stringify(next, null, 2) + "\n", "utf8");
+  console.log(
+    `✅ 已写入文档覆盖率基线 ${relative(ROOT, COVERAGE_BASELINE_FILE)}（${coverageRows.length} 项）。`,
+  );
+  process.exit(0);
+}
+
+const coverageBaseline = existsSync(COVERAGE_BASELINE_FILE)
+  ? JSON.parse(readFileSync(COVERAGE_BASELINE_FILE, "utf-8"))
+  : null;
+
+// ── 软门禁：存量债务只警告，相对基线退化才阻断 ──
+const debtPages = coverageRows
+  .filter((r) => r.ratio < DOC_COVERAGE_THRESHOLD)
+  .sort((a, b) => a.ratio - b.ratio);
+if (debtPages.length) {
+  console.log(
+    `\n⚠️ [docs] ${debtPages.length} 个组件页的属性表覆盖率低于 ${DOC_COVERAGE_THRESHOLD * 100}%` +
+      `（软门禁：不阻断，逐页补齐后此清单会变短）：`,
+  );
+  for (const r of debtPages) {
+    console.log(
+      `   • ${r.name}  ${(r.ratio * 100).toFixed(0)}%（${r.covered}/${r.props}）` +
+        `  缺：${r.missing.slice(0, 12).join(", ")}${r.missing.length > 12 ? ` …等 ${r.missing.length} 项` : ""}`,
+    );
+  }
+}
+
+if (coverageBaseline) {
+  // 回归判定用**覆盖率**而不是覆盖数：删文档行（covered 降）与「新增 prop
+  // 不补文档」（props 涨、covered 不变 ⇒ 覆盖率降）两条路都要拦。
+  const regressed = coverageRows.filter((r) => {
+    const base = coverageBaseline[r.name];
+    return base && r.ratio < base.ratio - 1e-9;
+  });
+  if (regressed.length) {
+    console.error(
+      `\n❌ [docs] ${regressed.length} 个组件页的属性表覆盖率**低于基线**（删文档行 / 新增 prop 未补文档）：`,
+    );
+    for (const r of regressed) {
+      const base = coverageBaseline[r.name];
+      console.error(
+        `   • ${r.name}  ${(base.ratio * 100).toFixed(0)}% → ${(r.ratio * 100).toFixed(0)}%` +
+          `（props ${base.props} → ${r.props}，覆盖 ${base.covered} → ${r.covered}）`,
+      );
+    }
+    console.error(
+      `→ 若为有意调整（删 prop / 重构文档），跑 \`node scripts/check-docs.js --update-coverage-baseline\` 同步。`,
+    );
+    failed = true;
+  }
+  const newPages = coverageRows.filter((r) => !(r.name in coverageBaseline));
+  if (newPages.length) {
+    console.error(
+      `\n❌ [docs] ${newPages.length} 个组件页不在覆盖率基线里（新增组件页或其 props 首次可解析）：`,
+    );
+    for (const r of newPages) {
+      console.error(`   • ${r.name}（props ${r.props} / 覆盖 ${r.covered}）`);
+    }
+    console.error(`→ 跑 \`node scripts/check-docs.js --update-coverage-baseline\` 收录。`);
     failed = true;
   }
 }
