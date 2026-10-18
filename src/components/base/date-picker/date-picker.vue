@@ -224,12 +224,17 @@ function togglePicker() {
         const parts = props.modelValue.split("-").map(Number);
         const y = parts[0];
         const m = parts[1];
-        if (y !== undefined && m !== undefined) {
+        // ⚠️ 年份与月份要**分开判空**：`type="year"` 的 modelValue 只有年份（"2019"），
+        // 若和月份共用 `m !== undefined` 的闸门，已选年份永远回填不上，
+        // 面板会高亮「当前年」而不是「已选年」（用户可见错值）。
+        if (y !== undefined && !Number.isNaN(y)) {
           selectedYear.value = y;
-          selectedMonth.value = m - 1;
           currentYear.value = y;
-          currentMonth.value = m - 1;
           yearRangeStart.value = Math.floor(y / 12) * 12;
+        }
+        if (m !== undefined && !Number.isNaN(m)) {
+          selectedMonth.value = m - 1;
+          currentMonth.value = m - 1;
         }
       }
       // Set focus to current selected day

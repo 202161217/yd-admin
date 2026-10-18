@@ -152,3 +152,48 @@ describe("YdDatePicker", () => {
     expect(document.body.querySelector(".yd-date-picker__panel")).toBeNull();
   });
 });
+
+describe("YdDatePicker — modelValue 按 type 回填面板", () => {
+  let wrapper: ReturnType<typeof mount>;
+
+  afterEach(() => {
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  async function openWith(props: Record<string, unknown>) {
+    wrapper = mount(YdDatePicker, { props, attachTo: document.body });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+  }
+
+  test("type=year 高亮已选年份（而非当前年）", async () => {
+    await openWith({ modelValue: "2019", type: "year" });
+    const selected = document.body.querySelector(".yd-date-picker__year--selected");
+    expect(selected?.textContent?.trim()).toBe("2019");
+  });
+
+  test("type=year 的年份区间跟随已选年份（跨十二年窗口）", async () => {
+    // ⚠️ 不能用 2019：它与「当前年」同在 2016-2027 这个窗口里，
+    // 区间不断言也能偶然通过（假绿）。2005 属于 2004-2015，能真正验到重算。
+    await openWith({ modelValue: "2005", type: "year" });
+    const header = document.body.querySelector(".yd-date-picker__view-header");
+    expect(header?.textContent).toContain("2004");
+    expect(header?.textContent).toContain("2015");
+    expect(header?.textContent).not.toContain("2016");
+  });
+
+  test("type=month 高亮已选月份", async () => {
+    await openWith({ modelValue: "2024-06", type: "month" });
+    const selected = document.body.querySelector(".yd-date-picker__month--selected");
+    expect(selected?.textContent?.trim()).toBe("6月");
+  });
+
+  test("type=date 高亮已选日期并定位到对应月份", async () => {
+    await openWith({ modelValue: "2024-06-15", type: "date" });
+    const selected = document.body.querySelector(".yd-date-picker__day--selected");
+    expect(selected?.textContent?.trim()).toBe("15");
+    const header = document.body.querySelector(".yd-date-picker__header");
+    expect(header?.textContent).toContain("2024");
+  });
+});

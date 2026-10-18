@@ -99,6 +99,71 @@ const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
+/**
+ * 时间格式化 / 解析。
+ *
+ * ⚠️ 刻意不用 `new Date` / date-fns：TimePicker 处理的是「一天内的时刻」，
+ * 不是绝对时间点，套上日期与时区会引入跨日偏移。
+ */
+const TIME_TOKEN_RE = /HH|H|mm|m|ss|s/g;
+
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+function clamp(n: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, n));
+}
+
+/** 把 format 里的 `HH` / `H` / `mm` / `m` / `ss` / `s` 替换为实际值（单趟替换，避免二次命中） */
+function formatTime(hour: number, minute: number, second: number, format: string) {
+  return format.replace(TIME_TOKEN_RE, (token) => {
+    switch (token) {
+      case "HH":
+        return pad2(hour);
+      case "H":
+        return String(hour);
+      case "mm":
+        return pad2(minute);
+      case "m":
+        return String(minute);
+      case "ss":
+        return pad2(second);
+      case "s":
+        return String(second);
+      default:
+        return token;
+    }
+  });
+}
+
+/**
+ * 实际生效的格式串。
+ *
+ * `showSeconds` 是「是否显示秒」的总开关，优先级高于 `format`：
+ * 关掉秒时即便 `format` 里写了 `ss` 也不能输出秒，否则与面板少一列自相矛盾。
+ */
+const effectiveFormat = computed(() => {
+  if (props.showSeconds) return props.format;
+  // 去掉结尾的秒 token 及其前置分隔符；format 只写了秒（异常用法）时兜底成 HH:mm
+  return props.format.replace(/[:.\s-]?(ss|s)\s*$/, "") || "HH:mm";
+});
+
+/** 从 modelValue 反解时分秒，供面板高亮 */
+function parseTime(value: string) {
+  const parts = value
+    .split(/\D+/)
+    .filter((p) => p !== "")
+    .map(Number);
+  if (parts.length === 0) return;
+  selectedHour.value = clamp(parts[0] ?? 0, 0, 23);
+  selectedMinute.value = clamp(parts[1] ?? 0, 0, 59);
+  selectedSecond.value = clamp(parts[2] ?? 0, 0, 59);
+}
+
+// 外部传入的 modelValue 必须回填到面板，否则面板恒从 00:00:00 起选（静默错值）
+watch(() => props.modelValue, parseTime, { immediate: true });
+
 const panelStyle = ref<Record<string, string | number>>({});
 
 function updatePanelPosition() {
@@ -222,9 +287,12 @@ function selectSecond(s: number) {
   updateValue();
 }
 function updateValue() {
-  const val = props.showSeconds
-    ? `${String(selectedHour.value).padStart(2, "0")}:${String(selectedMinute.value).padStart(2, "0")}:${String(selectedSecond.value).padStart(2, "0")}`
-    : `${String(selectedHour.value).padStart(2, "0")}:${String(selectedMinute.value).padStart(2, "0")}`;
+  const val = formatTime(
+    selectedHour.value,
+    selectedMinute.value,
+    selectedSecond.value,
+    effectiveFormat.value,
+  );
   emit("update:modelValue", val);
   emit("change", val);
 }

@@ -140,3 +140,80 @@ describe("YdTimePicker", () => {
     expect(wrapper.classes()).toContain("yd-time-picker--large");
   });
 });
+
+describe("YdTimePicker — modelValue 回填与 format 生效", () => {
+  let wrapper: ReturnType<typeof mount>;
+
+  afterEach(() => {
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  /** 打开面板后，把三列的高亮项文本取出来 */
+  function activeItems() {
+    return Array.from(document.body.querySelectorAll(".yd-time-picker__item--active")).map((el) =>
+      (el.textContent ?? "").trim(),
+    );
+  }
+
+  /** 点第 index 个小时项（0 起） */
+  async function clickHour(index: number) {
+    const hours = document.body
+      .querySelectorAll(".yd-time-picker__column")[0]
+      .querySelectorAll(".yd-time-picker__item");
+    (hours[index] as HTMLElement).click();
+    await nextTick();
+  }
+
+  test("modelValue 会回填到面板高亮（而非恒从 00:00:00 起选）", async () => {
+    wrapper = mount(YdTimePicker, { props: { modelValue: "13:45:30" }, attachTo: document.body });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    expect(activeItems()).toEqual(["13", "45", "30"]);
+  });
+
+  test("外部更新 modelValue 后面板高亮同步", async () => {
+    wrapper = mount(YdTimePicker, { props: { modelValue: "01:02:03" }, attachTo: document.body });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    expect(activeItems()).toEqual(["01", "02", "03"]);
+
+    await wrapper.setProps({ modelValue: "22:11:44" });
+    await nextTick();
+    expect(activeItems()).toEqual(["22", "11", "44"]);
+  });
+
+  test("format 决定输出格式（默认 HH:mm:ss）", async () => {
+    wrapper = mount(YdTimePicker, { props: { modelValue: "", format: "HH:mm" } });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    await clickHour(9);
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["09:00"]);
+  });
+
+  test("format 的单字母令牌不补零", async () => {
+    wrapper = mount(YdTimePicker, { props: { modelValue: "", format: "H:m:s" } });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    await clickHour(9);
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["9:0:0"]);
+  });
+
+  test("showSeconds=false 时即便 format 含 ss 也不输出秒", async () => {
+    wrapper = mount(YdTimePicker, {
+      props: { modelValue: "", showSeconds: false, format: "HH:mm:ss" },
+    });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    await clickHour(9);
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["09:00"]);
+  });
+
+  test("format 的默认值仍是 HH:mm:ss（不回退到旧硬编码行为）", async () => {
+    wrapper = mount(YdTimePicker, { props: { modelValue: "" } });
+    await wrapper.find("input").trigger("click");
+    await nextTick();
+    await clickHour(9);
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["09:00:00"]);
+  });
+});

@@ -23,6 +23,54 @@
             {{ field.description }}
           </p>
           <slot :name="`group-${field.title}`" />
+          <!--
+            ⚠️ `children` 必须在这里渲染：GroupSchema 把 children 声明为**必填**，
+            且 filterFields 会递归过滤它们；此前只渲染了 `group-${title}` 插槽，
+            导致分组里的字段整块消失（声明了却没人渲染的静默缺陷）。
+            嵌套深度与 Row 一致：容器内只渲染字段节点。
+          -->
+          <template
+            v-for="child in field.children"
+            :key="isFieldSchema(child) ? child.name : (child as { type: string }).type"
+          >
+            <template v-if="isFieldSchema(child)">
+              <YdFormItem
+                :prop="child.name"
+                :label="child.label"
+                :required="hasRequiredRule(child)"
+                :label-width="child.labelWidth"
+                :label-align="child.labelAlign"
+                :label-colon="child.labelColon"
+                :label-background="child.labelBackground"
+                :label-bold="child.labelBold"
+                :label-overflow="child.labelOverflow"
+                :label-prefix="child.labelPrefix"
+                :label-suffix="child.labelSuffix"
+                :content-align="child.contentAlign"
+                :content-class-name="child.contentClassName"
+                :content-style="child.contentStyle"
+                :title-class-name="child.titleClassName"
+                :title-style="child.titleStyle"
+                :span="child.span"
+                :show-title="child.showTitle"
+                :vertical="child.vertical"
+                :padding="child.padding"
+                :data-field="child.name"
+              >
+                <slot :name="child.name">
+                  <component
+                    :is="getComponent(child)"
+                    v-model="localModel[child.name]"
+                    v-bind="child.componentProps"
+                    :placeholder="child.placeholder"
+                    :disabled="child.disabled"
+                    :options="child.options"
+                    @update:model-value="(v: unknown) => handleChange(child.name, v)"
+                  />
+                </slot>
+              </YdFormItem>
+            </template>
+          </template>
         </fieldset>
       </template>
 
@@ -392,7 +440,12 @@ async function handleSubmit() {
 
 defineExpose({
   validate: actions.validate,
-  resetFields: actions.resetFields,
+  // ⚠️ `reset` 事件此前只声明、从未 emit（Emits 里有、运行时永远收不到）。
+  //    这里把它接到公开的 resetFields 上，保证「声明了的事件确实会触发」。
+  resetFields: () => {
+    actions.resetFields();
+    emit("reset");
+  },
   scrollToField: (name: string) => {
     actions.scrollToField(name, formRef.value?.$el);
   },

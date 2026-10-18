@@ -183,3 +183,59 @@ describe("YdSchemaForm", () => {
     expect(wrapper.find(".yd-form-item").exists() || wrapper.html()).toBeTruthy();
   });
 });
+
+describe("YdSchemaForm — group 容器与 reset 事件", () => {
+  const groupWithChildren: FormSchema[] = [
+    {
+      type: "group",
+      title: "Section",
+      description: "A section",
+      children: [
+        { name: "a", label: "A", component: "Input" },
+        { name: "b", label: "B", component: "Input" },
+      ],
+    },
+  ];
+
+  test("group 会渲染 children 里的字段（此前整块被丢弃）", () => {
+    const wrapper = mountForm({ schema: groupWithChildren });
+    const items = wrapper.findAll(".yd-form-item");
+    expect(items.length).toBe(2);
+    expect(items.map((i) => i.attributes("data-field"))).toEqual(["a", "b"]);
+  });
+
+  test("group 内字段仍然渲染真实组件（不是空壳）", () => {
+    const wrapper = mountForm({ schema: groupWithChildren });
+    expect(wrapper.findAll("input").length).toBe(2);
+  });
+
+  test("group 的标题与描述与 children 并存", () => {
+    const wrapper = mountForm({ schema: groupWithChildren });
+    const fieldset = wrapper.find("fieldset");
+    expect(fieldset.text()).toContain("Section");
+    expect(fieldset.text()).toContain("A section");
+    expect(fieldset.findAll(".yd-form-item").length).toBe(2);
+  });
+
+  test("group 内字段的插槽优先于 component", () => {
+    const wrapper = mount(YdSchemaForm, {
+      props: { schema: groupWithChildren },
+      slots: {
+        a: '<input class="custom-a" />',
+      },
+      global: { stubs: { YdForm: false, YdFormItem: false } },
+    });
+    expect(wrapper.find(".custom-a").exists()).toBe(true);
+    // b 没给插槽，仍走 component
+    expect(wrapper.findAll("input").length).toBe(2);
+  });
+
+  test("resetFields 会 emit reset（此前只声明不触发）", async () => {
+    const wrapper = mountForm({
+      schema: [{ name: "a", label: "A", component: "Input", defaultValue: "init" }],
+    });
+    (wrapper.vm as any).resetFields();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("reset")).toHaveLength(1);
+  });
+});

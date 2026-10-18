@@ -1,6 +1,5 @@
 [
   "src/components/base/cascader/cascader.vue::clear",
   "src/components/base/login/login-centered.vue::captcha-click",
-  "src/components/base/login/login.vue::tab-change",
-  "src/components/form/schema-form/schema-form.vue::reset"
+  "src/components/base/login/login.vue::tab-change"
 ]
