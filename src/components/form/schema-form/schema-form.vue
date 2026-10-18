@@ -10,14 +10,26 @@
     @submit="handleSubmit"
   >
     <template
-      v-for="field in visibleFields"
-      :key="isFieldSchema(field) ? field.name : (field as { type: string }).type"
+      v-for="(field, fieldIndex) in visibleFields"
+      :key="`${isFieldSchema(field) ? field.name : (field as { type: string }).type}-${fieldIndex}`"
     >
       <!-- Group -->
       <template v-if="isGroupSchema(field)">
         <fieldset :class="e('group')">
-          <legend v-if="field.title" :class="e('group-title')">
-            {{ field.title }}
+          <legend v-if="field.title || field.collapsible" :class="e('group-title')">
+            <button
+              v-if="field.collapsible"
+              type="button"
+              :class="e('group-toggle')"
+              :aria-expanded="!isGroupCollapsed(field, fieldIndex)"
+              @click.stop="toggleGroup(field, fieldIndex)"
+            >
+              <YdIcon
+                :name="isGroupCollapsed(field, fieldIndex) ? 'chevronDown' : 'chevronUp'"
+                :size="14"
+              />
+            </button>
+            <span v-if="field.title">{{ field.title }}</span>
           </legend>
           <p v-if="field.description" :class="e('group-desc')">
             {{ field.description }}
@@ -28,49 +40,53 @@
             且 filterFields 会递归过滤它们；此前只渲染了 `group-${title}` 插槽，
             导致分组里的字段整块消失（声明了却没人渲染的静默缺陷）。
             嵌套深度与 Row 一致：容器内只渲染字段节点。
+
+            折叠用 `v-show` 而非 `v-if`：字段保持挂载，收起再展开不会丢校验态与输入焦点。
           -->
-          <template
-            v-for="child in field.children"
-            :key="isFieldSchema(child) ? child.name : (child as { type: string }).type"
-          >
-            <template v-if="isFieldSchema(child)">
-              <YdFormItem
-                :prop="child.name"
-                :label="child.label"
-                :required="hasRequiredRule(child)"
-                :label-width="child.labelWidth"
-                :label-align="child.labelAlign"
-                :label-colon="child.labelColon"
-                :label-background="child.labelBackground"
-                :label-bold="child.labelBold"
-                :label-overflow="child.labelOverflow"
-                :label-prefix="child.labelPrefix"
-                :label-suffix="child.labelSuffix"
-                :content-align="child.contentAlign"
-                :content-class-name="child.contentClassName"
-                :content-style="child.contentStyle"
-                :title-class-name="child.titleClassName"
-                :title-style="child.titleStyle"
-                :span="child.span"
-                :show-title="child.showTitle"
-                :vertical="child.vertical"
-                :padding="child.padding"
-                :data-field="child.name"
-              >
-                <slot :name="child.name">
-                  <component
-                    :is="getComponent(child)"
-                    v-model="localModel[child.name]"
-                    v-bind="child.componentProps"
-                    :placeholder="child.placeholder"
-                    :disabled="child.disabled"
-                    :options="child.options"
-                    @update:model-value="(v: unknown) => handleChange(child.name, v)"
-                  />
-                </slot>
-              </YdFormItem>
+          <div v-show="!isGroupCollapsed(field, fieldIndex)" :class="e('group-body')">
+            <template
+              v-for="child in field.children"
+              :key="isFieldSchema(child) ? child.name : (child as { type: string }).type"
+            >
+              <template v-if="isFieldSchema(child)">
+                <YdFormItem
+                  :prop="child.name"
+                  :label="child.label"
+                  :required="hasRequiredRule(child)"
+                  :label-width="child.labelWidth"
+                  :label-align="child.labelAlign"
+                  :label-colon="child.labelColon"
+                  :label-background="child.labelBackground"
+                  :label-bold="child.labelBold"
+                  :label-overflow="child.labelOverflow"
+                  :label-prefix="child.labelPrefix"
+                  :label-suffix="child.labelSuffix"
+                  :content-align="child.contentAlign"
+                  :content-class-name="child.contentClassName"
+                  :content-style="child.contentStyle"
+                  :title-class-name="child.titleClassName"
+                  :title-style="child.titleStyle"
+                  :span="child.span"
+                  :show-title="child.showTitle"
+                  :vertical="child.vertical"
+                  :padding="child.padding"
+                  :data-field="child.name"
+                >
+                  <slot :name="child.name">
+                    <component
+                      :is="getComponent(child)"
+                      v-model="localModel[child.name]"
+                      v-bind="child.componentProps"
+                      :placeholder="child.placeholder"
+                      :disabled="child.disabled"
+                      :options="child.options"
+                      @update:model-value="(v: unknown) => handleChange(child.name, v)"
+                    />
+                  </slot>
+                </YdFormItem>
+              </template>
             </template>
-          </template>
+          </div>
         </fieldset>
       </template>
 
@@ -195,6 +211,7 @@ import YdCascader from "../../base/cascader/cascader.vue";
 import YdAutoComplete from "../../base/auto-complete/auto-complete.vue";
 import YdRate from "../../base/rate/rate.vue";
 import YdSlider from "../../base/slider/slider.vue";
+import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-schema-form");
 
@@ -355,6 +372,28 @@ watch(
 
 // Visible fields
 const visibleFields = computed(() => computedSchema.value);
+
+/**
+ * 分组折叠状态（`GroupSchema.collapsible`）。
+ *
+ * ⚠️ 键不能用 schema 对象本身：`filterFields` 会为 group/row 生成 `{ ...item, children }`
+ * **新对象**，每次重算身份都变，按对象存状态会全部丢失。这里按 `title` 作键
+ * （无 title 时退化为该 group 在可见列表里的下标），与「同名字段本就无法区分」的现状一致。
+ */
+const collapsedGroups = ref<Record<string, boolean>>({});
+
+function groupStateKey(field: GroupSchema, index: number) {
+  return field.title ? `title:${field.title}` : `index:${index}`;
+}
+
+function isGroupCollapsed(field: GroupSchema, index: number) {
+  return collapsedGroups.value[groupStateKey(field, index)] === true;
+}
+
+function toggleGroup(field: GroupSchema, index: number) {
+  const key = groupStateKey(field, index);
+  collapsedGroups.value = { ...collapsedGroups.value, [key]: !isGroupCollapsed(field, index) };
+}
 
 // Rules
 const rules = computed<FormRules>(() => {

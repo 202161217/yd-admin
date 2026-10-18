@@ -161,14 +161,20 @@ const schema = [
 
 ### 容器节点
 
-| 类型    | 判别字段        | 关键属性                             | 说明                 |
-| ------- | --------------- | ------------------------------------ | -------------------- |
-| `group` | `type: 'group'` | `title` / `description` / `children` | 渲染为 `fieldset`    |
-| `row`   | `type: 'row'`   | `gutter` / `children`                | 同一行内并排字段     |
-| `slot`  | `type: 'slot'`  | `name`                               | 占位，由同名插槽填充 |
+| 类型    | 判别字段        | 关键属性                                             | 说明                 |
+| ------- | --------------- | ---------------------------------------------------- | -------------------- |
+| `group` | `type: 'group'` | `title` / `description` / `collapsible` / `children` | 渲染为 `fieldset`    |
+| `row`   | `type: 'row'`   | `gutter` / `children`                                | 同一行内并排字段     |
+| `slot`  | `type: 'slot'`  | `name`                                               | 占位，由同名插槽填充 |
 
 > ⚠️ 容器内**只渲染字段节点**（`FieldSchema`），不支持在 `group` / `row` 里再嵌套容器。
-> `GroupSchema.collapsible` 目前在类型里声明但**没有实现**，传了不会有折叠行为。
+
+`collapsible: true` 时分组标题前会多一个折叠开关（默认展开）。收起用 `v-show` 实现，
+字段保持挂载，**不会丢校验态与已输入的值**。
+
+```vue
+{ type: "group", title: "高级选项", collapsible: true, children: [...] }
+```
 
 ## `component` 可用值
 

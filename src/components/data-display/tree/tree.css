@@ -142,6 +142,16 @@
   color: var(--yd-color-muted-fg);
 }
 
+/* 懒加载文案（loadConfig.loadingText）：仅在加载中出现。
+   `title` 是 flex:1 吃掉剩余宽度，这里必须 flex:none，否则会被压成 0 宽。 */
+.yd-tree-node__loading-text {
+  flex: none;
+  margin-left: 8px;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  white-space: nowrap;
+}
+
 /* Children */
 .yd-tree-node__children {
   /* Indentation handled via padding-left on content */

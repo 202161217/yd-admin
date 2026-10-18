@@ -239,3 +239,102 @@ describe("YdSchemaForm — group 容器与 reset 事件", () => {
     expect(wrapper.emitted("reset")).toHaveLength(1);
   });
 });
+
+describe("YdSchemaForm — GroupSchema.collapsible", () => {
+  const collapsibleSchema = (extra: Record<string, unknown> = {}): FormSchema[] => [
+    {
+      type: "group",
+      title: "可折叠分组",
+      collapsible: true,
+      children: [{ name: "a", label: "A", component: "Input" }],
+      ...extra,
+    } as FormSchema,
+  ];
+
+  const bodyOf = (wrapper: ReturnType<typeof mount>) => wrapper.find(".yd-schema-form__group-body");
+
+  test("未开启 collapsible 时不渲染折叠开关", () => {
+    const wrapper = mountForm({
+      schema: [
+        {
+          type: "group",
+          title: "普通分组",
+          children: [{ name: "a", label: "A", component: "Input" }],
+        },
+      ],
+    });
+    expect(wrapper.find(".yd-schema-form__group-toggle").exists()).toBe(false);
+  });
+
+  test("开启 collapsible 后渲染开关，且默认展开", () => {
+    const wrapper = mountForm({ schema: collapsibleSchema() });
+    const toggle = wrapper.find(".yd-schema-form__group-toggle");
+    expect(toggle.exists()).toBe(true);
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect((bodyOf(wrapper).element as HTMLElement).style.display).not.toBe("none");
+  });
+
+  test("点击开关收起，再点击展开", async () => {
+    const wrapper = mountForm({ schema: collapsibleSchema() });
+    const toggle = wrapper.find(".yd-schema-form__group-toggle");
+
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect((bodyOf(wrapper).element as HTMLElement).style.display).toBe("none");
+
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect((bodyOf(wrapper).element as HTMLElement).style.display).not.toBe("none");
+  });
+
+  test("收起后字段仍然挂载（v-show 而非 v-if，不丢校验态）", async () => {
+    const wrapper = mountForm({ schema: collapsibleSchema() });
+    await wrapper.find(".yd-schema-form__group-toggle").trigger("click");
+
+    expect((bodyOf(wrapper).element as HTMLElement).style.display).toBe("none");
+    expect(wrapper.findAll(".yd-form-item").length).toBe(1);
+    expect(wrapper.find("input").exists()).toBe(true);
+  });
+
+  test("没有 title 时依然渲染开关（否则 collapsible 会静默失效）", () => {
+    const wrapper = mountForm({
+      schema: [
+        {
+          type: "group",
+          collapsible: true,
+          children: [{ name: "a", label: "A", component: "Input" }],
+        },
+      ],
+    });
+    expect(wrapper.find("legend").exists()).toBe(true);
+    expect(wrapper.find(".yd-schema-form__group-toggle").exists()).toBe(true);
+  });
+
+  test("两个分组各自独立折叠，互不影响", async () => {
+    const wrapper = mountForm({
+      schema: [
+        {
+          type: "group",
+          title: "分组一",
+          collapsible: true,
+          children: [{ name: "a", label: "A", component: "Input" }],
+        },
+        {
+          type: "group",
+          title: "分组二",
+          collapsible: true,
+          children: [{ name: "b", label: "B", component: "Input" }],
+        },
+      ],
+    });
+
+    const toggles = wrapper.findAll(".yd-schema-form__group-toggle");
+    expect(toggles.length).toBe(2);
+
+    await toggles[0].trigger("click");
+
+    const bodies = wrapper.findAll(".yd-schema-form__group-body");
+    expect((bodies[0].element as HTMLElement).style.display).toBe("none");
+    expect((bodies[1].element as HTMLElement).style.display).not.toBe("none");
+  });
+});

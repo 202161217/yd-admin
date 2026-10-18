@@ -131,12 +131,12 @@
       </template>
       <!-- Recursive mode: only render root nodes; YdTreeNode recursively renders children -->
       <template v-else>
-        <template v-for="(root, index) in data" :key="root.key">
+        <template v-for="(root, index) in normalizedData" :key="root.key">
           <yd-tree-node
             v-bind="commonNodeProps"
             :node="root"
             :level="0"
-            :is-last-child="index === (data?.length ?? 0) - 1"
+            :is-last-child="index === (normalizedData?.length ?? 0) - 1"
             @select="handleSelect"
             @toggle="handleToggle"
             @check="handleCheck"
@@ -173,7 +173,7 @@
       </template>
     </template>
 
-    <slot name="empty" v-if="!data || data.length === 0">
+    <slot name="empty" v-if="!normalizedData || normalizedData.length === 0">
       <YdEmpty :description="emptyText || t('empty.description')" size="small" />
     </slot>
 
@@ -334,8 +334,43 @@ const selectedKeys = shallowRef<string[]>(props.selectConfig?.defaultSelectedKey
 const expandedKeySet = computed(() => new Set(expandedKeys.value));
 const selectedKeySet = computed(() => new Set(selectedKeys.value));
 
-const nodeMap = computed(() => buildNodeMap(props.data ?? []));
-const parentMap = computed(() => buildParentMap(props.data));
+/**
+ * 自定义字段名归一化（`treeConfig.rowField` / `treeConfig.childrenField`）。
+ *
+ * `TreeNodeType` 的公开形状固定是 `key` / `title` / `children`，而内部所有实现
+ * （`nodeMap` / `parentMap` / 扁平化 / 拖拽 / 搜索）都直接读这几个字段名。
+ * 与其把两个配置贯穿到十几处读取点（每处都要再判一次、极易漏），不如在**数据入口**
+ * 归一化一次，下游完全不用改。
+ *
+ * ⚠️ 配置了自定义字段名时，事件回传的是归一化后的**浅拷贝**（原有字段全部保留，
+ * 但对象身份与原数据不同）；**不配置时直接返回原数组**，身份与历史行为完全一致。
+ */
+function normalizeTreeData(
+  list: TreeNodeType[],
+  rowField: string | undefined,
+  childrenField: string | undefined,
+): TreeNodeType[] {
+  if (!rowField && !childrenField) return list;
+  const keyField = rowField ?? "key";
+  const childKey = childrenField ?? "children";
+  return list.map((node) => {
+    const rawChildren = node[childKey] as TreeNodeType[] | undefined;
+    return {
+      ...node,
+      key: (node[keyField] as string | undefined) ?? node.key,
+      children: Array.isArray(rawChildren)
+        ? normalizeTreeData(rawChildren, rowField, childrenField)
+        : node.children,
+    };
+  });
+}
+
+const normalizedData = computed(() =>
+  normalizeTreeData(props.data ?? [], props.treeConfig?.rowField, props.treeConfig?.childrenField),
+);
+
+const nodeMap = computed(() => buildNodeMap(normalizedData.value));
+const parentMap = computed(() => buildParentMap(normalizedData.value));
 
 // --- Shared template ref ---
 const scrollContainer = ref<HTMLElement>();
@@ -343,7 +378,7 @@ const scrollContainer = ref<HTMLElement>();
 // --- Composables ---
 
 const virtual = useTreeVirtual({
-  data: () => props.data ?? [],
+  data: () => normalizedData.value,
   expandedKeySet: () => expandedKeySet.value,
   virtualConfig: () => props.virtualConfig,
   nodeMap: () => nodeMap.value,
@@ -399,7 +434,7 @@ const searchMatchKeys = computed(() => {
   const cached = _searchCache.get(query);
   if (cached) return cached;
   const matches = new Set<string>();
-  const stack = [...(props.data ?? [])];
+  const stack = [...normalizedData.value];
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (node.title?.toLowerCase().includes(query)) matches.add(node.key);
@@ -451,7 +486,7 @@ const _lastChildKeySet = computed(() => {
       if (lastChild) keys.add(lastChild.key);
     }
   }
-  const data = props.data;
+  const data = normalizedData.value;
   if (data && data.length > 0) keys.add(data[data.length - 1]!.key);
   return keys;
 });
@@ -473,6 +508,7 @@ const _treeContext = computed(() =>
     showLine: props.treeConfig?.showLine ?? false,
     animate: props.expandConfig?.animate ?? true,
     loadFunction: props.loadConfig?.loadMethod,
+    loadingText: props.loadConfig?.loadingText ?? "",
     draggable: props.dragConfig?.draggable ?? false,
     contextMenuItems: props.contextMenuItems,
     searchValue: props.searchValue,
@@ -499,11 +535,21 @@ const commonNodeProps = computed(() => ({
 
 function handleSelect(node: TreeNodeType) {
   const selectable = props.selectConfig?.selectable ?? true;
-  if (selectable && !node.disabled) {
+  if (!selectable || node.disabled) return;
+
+  // `selectMode` 此前只声明、从未读取（恒按单选覆盖）⇒ 多选配置静默无效。
+  const mode = props.selectConfig?.selectMode ?? "single";
+  if (mode === "multiple") {
+    const next = new Set(selectedKeys.value);
+    if (next.has(node.key)) next.delete(node.key);
+    else next.add(node.key);
+    selectedKeys.value = Array.from(next);
+  } else {
     selectedKeys.value = [node.key];
-    emit("select", node, selectedKeys.value);
-    emit("select-change", selectedKeys.value);
   }
+
+  emit("select", node, selectedKeys.value);
+  emit("select-change", selectedKeys.value);
 }
 
 function handleLoadComplete(key: string, children: TreeNodeType[]) {
@@ -525,8 +571,8 @@ function handleToggle(node: TreeNodeType) {
           if (child.key !== node.key) s.delete(child.key);
         }
       }
-    } else if (props.data && props.data.length > 0) {
-      for (const root of props.data) {
+    } else if (normalizedData.value.length > 0) {
+      for (const root of normalizedData.value) {
         if (root.key !== node.key) s.delete(root.key);
       }
     }

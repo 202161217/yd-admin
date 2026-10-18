@@ -53,6 +53,8 @@ export interface TreeContext {
   showLine: boolean;
   animate: boolean;
   loadFunction: ((node: TreeNodeType) => Promise<TreeNodeType[]>) | undefined;
+  /** 懒加载进行中显示的文案；为空则不渲染（节点左侧的 spinner 不受它影响） */
+  loadingText: string;
   draggable: boolean;
   contextMenuItems: ContextMenuItem[];
   searchValue: string;
@@ -421,6 +423,17 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
       return h("span", { class: "yd-tree-node__title" }, node.title);
     }
 
+    /**
+     * 懒加载进行中的文案。
+     *
+     * 只在「确实在加载」且配置了 `loadingText` 时渲染；spinner 由 `renderExpandIcon`
+     * 独立负责，所以不配文案时行为与历史完全一致。
+     */
+    function renderLoadingText(): VNode | null {
+      if (!isLoading.value || !ctx.loadingText) return null;
+      return h("span", { class: "yd-tree-node__loading-text" }, ctx.loadingText);
+    }
+
     function renderSuffix(): VNode | null {
       const node = props.node;
       if (slots.suffix) {
@@ -520,7 +533,14 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
               style: { paddingLeft: `${indentPadding}px` },
               onClick: _handleContentClick,
             },
-            [renderExpandIcon(), renderCheckbox(), renderPrefix(), renderTitle(), renderSuffix()],
+            [
+              renderExpandIcon(),
+              renderCheckbox(),
+              renderPrefix(),
+              renderTitle(),
+              renderLoadingText(),
+              renderSuffix(),
+            ],
           ),
           // In flat mode, the parent tree.vue iterates displayNodes — do NOT recursively render children here.
           // In recursive mode, each YdTreeNode renders its own expanded children.

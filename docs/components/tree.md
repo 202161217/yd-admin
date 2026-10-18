@@ -154,13 +154,20 @@ function setChecked() {
 | showLine         | `boolean`                   | `false`        | 是否显示层级连线                                             |
 | showIcon         | `boolean`                   | `false`        | 是否显示节点图标                                             |
 | renderMode       | `'flat' &#124; 'recursive'` | 按虚拟滚动决定 | 渲染模式；不传时 `virtualConfig.enabled` 为 `true` 则 `flat` |
+| rowField         | `string`                    | `'key'`        | 节点**主键**取自哪个字段（数据里没有 `key` 时用）            |
+| childrenField    | `string`                    | `'children'`   | **子节点**取自哪个字段                                       |
+
+> ⚠️ 配了 `rowField` / `childrenField` 时，组件会先把数据**归一化**成标准的
+> `key` / `title` / `children` 形状再渲染：原有字段全部保留，但事件（`select` 等）
+> 回传的是归一化后的对象，与原数据**不是同一个引用**。不配置时直接用原数组，无任何拷贝。
 
 ### `SelectConfig`
 
-| 字段                | 类型       | 默认值 | 说明         |
-| ------------------- | ---------- | ------ | ------------ |
-| selectable          | `boolean`  | `true` | 是否可选中   |
-| defaultSelectedKeys | `string[]` | `[]`   | 初始选中 key |
+| 字段                | 类型                         | 默认值     | 说明                                         |
+| ------------------- | ---------------------------- | ---------- | -------------------------------------------- |
+| selectable          | `boolean`                    | `true`     | 是否可选中                                   |
+| selectMode          | `'single' &#124; 'multiple'` | `'single'` | 单选覆盖；多选时点击切换该节点（再点即取消） |
+| defaultSelectedKeys | `string[]`                   | `[]`       | 初始选中 key                                 |
 
 ### `CheckConfig`
 
@@ -181,22 +188,20 @@ function setChecked() {
 
 ### `LoadConfig`
 
-| 字段       | 类型                                              | 默认值 | 说明                 |
-| ---------- | ------------------------------------------------- | ------ | -------------------- |
-| loadMethod | `(node: TreeNodeType) => Promise<TreeNodeType[]>` | —      | 展开懒加载节点时调用 |
+| 字段        | 类型                                              | 默认值 | 说明                                   |
+| ----------- | ------------------------------------------------- | ------ | -------------------------------------- |
+| loadMethod  | `(node: TreeNodeType) => Promise<TreeNodeType[]>` | —      | 展开懒加载节点时调用                   |
+| loadingText | `string`                                          | `''`   | 加载中显示的文案；为空则只显示 spinner |
 
 ### `VirtualConfig`
 
-| 字段      | 类型                   | 默认值  | 说明               |
-| --------- | ---------------------- | ------- | ------------------ |
-| enabled   | `boolean`              | `false` | 是否启用虚拟滚动   |
-| height    | `string &#124; number` | —       | 滚动容器高度       |
-| rowHeight | `number`               | `32`    | 单行高度（`px`）   |
-| overscan  | `number`               | `5`     | 上下额外渲染的行数 |
-
-> ⚠️ 以下字段在类型中声明但**当前没有任何实现**，传了不会有效果：
-> `TreeConfig.rowField` / `TreeConfig.childrenField`（字段名恒为 `key` / `children`）、
-> `SelectConfig.selectMode`、`LoadConfig.loadingText`、`VirtualConfig.chunkSize`。
+| 字段      | 类型                   | 默认值  | 说明                                           |
+| --------- | ---------------------- | ------- | ---------------------------------------------- |
+| enabled   | `boolean`              | `false` | 是否启用虚拟滚动                               |
+| height    | `string &#124; number` | —       | 滚动容器高度                                   |
+| rowHeight | `number`               | `32`    | 单行高度（`px`）                               |
+| overscan  | `number`               | `5`     | 上下额外渲染的行数                             |
+| chunkSize | `number`               | `80`    | 分块渲染的每批节点数（首屏分批补齐，减少卡顿） |
 
 ## 事件
 

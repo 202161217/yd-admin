@@ -21,3 +21,27 @@
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-muted-fg);
 }
+
+/* 折叠开关：只在 `collapsible: true` 时渲染，放在 legend 内与标题同行 */
+.yd-schema-form__group-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-right: var(--yd-spacing-xs);
+  border: none;
+  background: transparent;
+  color: var(--yd-color-muted-fg);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.yd-schema-form__group-toggle:hover {
+  color: var(--yd-color-fg);
+}
+
+.yd-schema-form__group-toggle:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--yd-radius-sm);
+}
