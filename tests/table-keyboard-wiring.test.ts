@@ -77,12 +77,26 @@ describe("YdTable keyboardConfig — 接线与焦点进入", () => {
     expect(document.activeElement).toBe(wrapper.find(ROOT).element);
   });
 
-  test("未启用时点击单元格不产生焦点环（负例正对照）", async () => {
+  test("未启用时点击单元格不产生焦点环、不抢焦点、不拦截按键（负例正对照）", async () => {
     wrapper = mountTable();
     await nextTick();
     await wrapper.findAll(TD)[0]!.trigger("click");
     await nextTick();
-    expect(wrapper.find(FOCUSED).exists()).toBe(false);
+
+    // 焦点环：整张表 0 个，且被点的格也没挂上修饰类
+    expect(wrapper.findAll(FOCUSED)).toHaveLength(0);
+    expect(wrapper.findAll(TD)[0]!.classes()).not.toContain("yd-table__td--focused");
+    // 根元素不可聚焦（opt-in 的 tabindex 负例）
+    expect(wrapper.find(ROOT).attributes("tabindex")).toBeUndefined();
+    // ⚠️ 比「没有焦点环」更强的一条：焦点**没有**被抢到表格上。
+    //    只钉焦点环的话，「先 focus() 再判断 enabled」这类错序实现会漏网。
+    expect(document.activeElement).toBe(document.body);
+
+    // 键位监听无条件挂在根元素上，但未启用时一个键都不该拦截
+    const e = pressKey(wrapper.find(ROOT).element, "Enter");
+    await nextTick();
+    expect(e.defaultPrevented).toBe(false);
+    expect(wrapper.findAll(FOCUSED)).toHaveLength(0);
   });
 
   test("焦点格存在时 ArrowRight 右移一格", async () => {
