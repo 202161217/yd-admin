@@ -4,22 +4,50 @@
 
 ## 基本用法
 
+`data` 是 `{ label, value }[]`：`label` 作环节名、`value` 决定该层宽度。
+
 :::demo
 
 ```vue
 <template>
   <div style="border: 1px solid var(--yd-border-color, #d9d9d9); border-radius: 8px; padding: 24px">
-    <YdChartFunnel :data="data" stageField="stage" valueField="value" height="400" />
+    <YdChartFunnel :data="data" :height="400" />
   </div>
 </template>
 
 <script setup>
 const data = [
-  { stage: "访问", value: 10000 },
-  { stage: "注册", value: 6000 },
-  { stage: "下单", value: 3000 },
-  { stage: "支付", value: 2000 },
-  { stage: "复购", value: 800 },
+  { label: "访问", value: 10000 },
+  { label: "注册", value: 6000 },
+  { label: "下单", value: 3000 },
+  { label: "支付", value: 2000 },
+  { label: "复购", value: 800 },
+];
+</script>
+```
+
+:::
+
+## 排序与对齐
+
+`sort` 控制环节顺序（`none` 保持数据顺序），`align` 控制整体水平对齐。
+
+:::demo
+
+```vue
+<template>
+  <div style="border: 1px solid var(--yd-border-color, #d9d9d9); border-radius: 8px; padding: 24px">
+    <YdChartFunnel :data="data" sort="desc" align="left" :height="400" />
+  </div>
+</template>
+
+<script setup>
+const data = [
+  { label: "访问", value: 10000 },
+  { label: "注册", value: 6000 },
+  { label: "下单", value: 3000 },
+  { label: "支付", value: 2000 },
+  { label: "复购", value: 800 },
 ];
 </script>
 ```
@@ -28,10 +56,23 @@ const data = [
 
 ## 属性
 
-| 属性名     | 类型               | 默认值    | 说明           |
-| ---------- | ------------------ | --------- | -------------- |
-| data       | `array`            | `[]`      | 图表数据源     |
-| stageField | `string`           | `'stage'` | 阶段字段名     |
-| valueField | `string`           | `'value'` | 数值字段名     |
-| height     | `number \| string` | `'auto'`  | SVG 高度       |
-| colors     | `string[]`         | `—`       | 自定义颜色数组 |
+| 属性名           | 类型                                      | 默认值           | 说明               |
+| ---------------- | ----------------------------------------- | ---------------- | ------------------ |
+| data             | `Array<{ label: string; value: number }>` | `[]`             | 数据源             |
+| height           | `number`                                  | `300`            | 图表高度（px）     |
+| colors           | `string[]`                                | 内置 5 色        | 自定义颜色数组     |
+| showPercent      | `boolean`                                 | `true`           | 是否显示占比       |
+| labelFontSize    | `number`                                  | `12`             | 标签字号           |
+| stageOpacity     | `number`                                  | `0.85`           | 层块不透明度       |
+| sort             | `'desc' &#124; 'asc' &#124; 'none'`       | `'none'`         | 环节排序           |
+| align            | `'center' &#124; 'left' &#124; 'right'`   | `'center'`       | 整体水平对齐       |
+| showTooltip      | `boolean`                                 | `true`           | 是否显示 tooltip   |
+| valueFormatter   | `(v: number) => string`                   | —                | 数值格式化         |
+| emptyText        | `string`                                  | i18n「暂无数据」 | 空数据文案         |
+| highlightedIndex | `number`                                  | —                | 外部高亮某一层下标 |
+
+## 插槽
+
+| 插槽名 | 作用域参数 | 说明             |
+| ------ | ---------- | ---------------- |
+| empty  | —          | 空数据自定义内容 |

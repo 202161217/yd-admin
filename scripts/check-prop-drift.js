@@ -223,6 +223,170 @@ const kebabToPascal = (name) =>
  */
 const componentProps = new Map();
 const skipped = [];
+// ⚠️ 必须在 registerComponent 之前初始化：登记阶段（组件名冲突）就可能置位，
+// 而 `let` 存在 TDZ —— 放到后面会在函数调用时抛 ReferenceError。
+let failed = false;
+
+/**
+ * 从 inline 字面量 `defineProps<{ ... }>()` 里取出类型体。
+ *
+ * ⚠️ 必须**按花括号配对扫描**，不能写 `defineProps<\{([\s\S]*?)\}>`：
+ *    后者在嵌套对象类型（`config?: { a: string }`）与联合/泛型里会提前收尾。
+ * 取不到（不是 inline 形态 / 括号不配对）就返回 null，交给调用方计入 skipped
+ * —— 宁可漏报，不可用半截成员表制造假阳性。
+ */
+function inlinePropsBody(src) {
+  const at = src.indexOf("defineProps<");
+  if (at === -1) return null;
+  let i = at + "defineProps<".length;
+  while (i < src.length && /\s/.test(src[i])) i++;
+  if (src[i] !== "{") return null;
+  const start = i;
+  let depth = 0;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) return src.slice(start + 1, i);
+    }
+  }
+  return null;
+}
+
+/** 去掉块注释与行注释（类型体里的 JSDoc 含 `}`，不剥会让配对扫描提前收尾） */
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+}
+
+/**
+ * 按 `成员名?: 类型` 抽取成员。
+ *
+ * 缩进不写死 2 空格：inline 字面量常因 `withDefaults(\n  defineProps<{` 而整体缩进 4 空格
+ * （`YdChatPage` / `YdArtifactsPanel` 实证），写死 2 会让它们退化成「0 个成员 → 跳过」。
+ * 放宽缩进的副作用只是**多收**嵌套对象里的字段名（→ 少报，不会误报），可接受。
+ *
+ * 单行字面量（`defineProps<{ node: FileItem }>()`，见 `folder.vue` / `thought-item.vue`）
+ * 没有行首结构，改按 `;` / `,` 切分。
+ */
+function extractMembers(body) {
+  const props = new Set();
+  if (!body.includes("\n")) {
+    for (const part of body.split(/[;,]/)) {
+      const m = part.match(/^\s*([A-Za-z_$][\w$]*)\??\s*:/);
+      if (m) props.add(m[1]);
+    }
+    return props;
+  }
+  const re = /^\s+([A-Za-z_$][\w$]*)\??\s*:/gm;
+  let x;
+  while ((x = re.exec(body))) props.add(x[1]);
+  return props;
+}
+
+/** 登记结果（含重名冲突检查） */
+function commit(pascal, vue, props) {
+  const relFile = relative(ROOT, vue).split(sep).join("/");
+  const prev = componentProps.get(pascal);
+  if (prev && prev.file !== relFile) {
+    // 两个不同文件映射到同一个 Pascal 名 ⇒ 后登记的会覆盖前者，静默漏掉一个组件。
+    // 这种冲突必须显式报出（否则又变成「看起来覆盖了」）。
+    console.error(
+      `❌ [prop-drift] 组件名冲突：${pascal} 同时来自 ${prev.file} 与 ${relFile}` +
+        `（请在脚本里显式处理，勿让后者静默覆盖前者）`,
+    );
+    failed = true;
+    return;
+  }
+  componentProps.set(pascal, { file: relFile, props });
+}
+
+/**
+ * 登记单个 `.vue` 文件的 Props 成员表（解析不出就计入 skipped）。
+ *
+ * ⚠️⚠️ **一个组件目录可能含多个组件文件**：`login/login-centered.vue`、
+ *    `layout/layout-header.vue`、`table/table-column.vue`、`tabs/tab-bar.vue`、
+ *    `chart/chart-*.vue` … 旧实现只取 `<dir>/<dir>.vue`（或「目录内唯一的 .vue」），
+ *    于是 15 个目录里的约 30 个变体组件**从未进入索引** —— 对它们的绑定 prop 与
+ *    裸属性漂移检查**全部静默跳过**，而且不报错、不计入 skipped。
+ *    实证：P1-1 的 `<YdLoginCentered theme="gradient">`（真名 `type`）就是因此漏掉的
+ *    —— `theme` 既不是 prop 也不在任何白名单，只因组件没被收录而无人比对。
+ *    现按文件名逐个登记：Pascal 名 = 文件名 kebab→Pascal（与模板写法一致）。
+ *
+ * 解析形态（三种，按顺序尝试）：
+ *   ① `interface Props { ... }`（多数组件）
+ *   ② `defineProps<XxxProps>()` + 接口在**同目录 types.ts**（AI 族约定）
+ *   ③ inline 字面量 `defineProps<{ ... }>()`（`YdChatPage` / `YdTableColumn` 等）
+ */
+function registerComponent(dir, vue, pascal) {
+  const src = readFileSync(vue, "utf8");
+
+  // Props 接口可能定义在**同目录的 `types.ts`**（项目约定：<name>.vue + types.ts + index.ts）。
+  // 把它一并纳入搜索源，否则 chat-message / chat-welcome / copilot 等高流量 AI 组件
+  // 会因"接口不在 .vue 里"被整体跳过 —— 那正是最需要守卫的地方。
+  const typesFile = join(dir, "types.ts");
+  const srcAll = existsSync(typesFile) ? src + "\n" + readFileSync(typesFile, "utf8") : src;
+
+  // 解析 Props 接口。支持两种约定：
+  //   ① `interface Props { ... }`（多数组件）
+  //   ② `interface <ComponentName>Props { ... }`（如 `ChatMessageProps`）
+  // 约定 ② 靠 `defineProps<X>()` 的实参名反查，避免误抓无关接口。
+  const propsIfaceName = (() => {
+    const gp = src.match(/defineProps<\s*([A-Za-z_$][\w$]*)\s*>/);
+    const declared = gp ? gp[1] : "Props";
+    // 优先用 defineProps 实参名；没写实参时退回 "Props"
+    if (new RegExp(`interface\\s+${declared}\\b`).test(srcAll)) return declared;
+    if (/interface\s+Props\b/.test(srcAll)) return "Props";
+    return null;
+  })();
+
+  if (propsIfaceName === null) {
+    // ③ inline 字面量形态
+    const inline = inlinePropsBody(src);
+    if (inline !== null) {
+      const props = extractMembers(stripComments(inline));
+      if (props.size > 0) {
+        commit(pascal, vue, props);
+        return;
+      }
+    }
+    skipped.push(pascal);
+    return;
+  }
+
+  const m = srcAll.match(
+    new RegExp(
+      `interface\\s+${propsIfaceName}(?:\\s+extends\\s+([\\w,\\s]+?))?\\s*\\{([\\s\\S]*?)\\n\\}`,
+    ),
+  );
+  if (!m) {
+    skipped.push(pascal);
+    return;
+  }
+
+  const props = extractMembers(m[2]);
+
+  // 继承形式（`interface Props extends BaseComponentProps`）：把基接口的成员并进来。
+  // 仅在基接口**定义在同一搜索源内**时才展开（跨文件继承的成员无法廉价求得，
+  // 宁可漏报：漏了只会少查几个 prop，不会误报）。
+  if (m[1]) {
+    for (const base of m[1].split(",").map((s) => s.trim())) {
+      if (!base) continue;
+      const baseMatch = srcAll.match(
+        new RegExp(`interface\\s+${base}\\s*(?:extends[^{]+)?\\{([\\s\\S]*?)\\n\\}`),
+      );
+      if (!baseMatch) continue;
+      for (const name of extractMembers(baseMatch[1])) props.add(name);
+    }
+  }
+
+  if (props.size === 0) {
+    skipped.push(pascal);
+    return;
+  }
+
+  commit(pascal, vue, props);
+}
 
 for (const category of readdirSync(COMP_ROOT, { withFileTypes: true })) {
   if (!category.isDirectory()) continue;
@@ -230,76 +394,9 @@ for (const category of readdirSync(COMP_ROOT, { withFileTypes: true })) {
   for (const entry of readdirSync(catDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const dir = join(catDir, entry.name);
-    // 主文件优先 <name>.vue，其次目录内唯一的 .vue
-    let vue = join(dir, `${entry.name}.vue`);
-    if (!existsSync(vue)) {
-      const vues = readdirSync(dir).filter((f) => f.endsWith(".vue"));
-      if (vues.length !== 1) continue;
-      vue = join(dir, vues[0]);
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".vue"))) {
+      registerComponent(dir, join(dir, file), `Yd${kebabToPascal(file.replace(/\.vue$/, ""))}`);
     }
-    const src = readFileSync(vue, "utf8");
-    const pascal = `Yd${kebabToPascal(entry.name)}`;
-
-    // Props 接口可能定义在**同目录的 `types.ts`**（项目约定：<name>.vue + types.ts + index.ts）。
-    // 把它一并纳入搜索源，否则 chat-message / chat-welcome / copilot 等高流量 AI 组件
-    // 会因"接口不在 .vue 里"被整体跳过 —— 那正是最需要守卫的地方。
-    const typesFile = join(dir, "types.ts");
-    const srcAll = existsSync(typesFile) ? src + "\n" + readFileSync(typesFile, "utf8") : src;
-
-    // 解析 Props 接口。支持两种约定：
-    //   ① `interface Props { ... }`（多数组件）
-    //   ② `interface <ComponentName>Props { ... }`（如 `ChatMessageProps`）
-    // 约定 ② 靠 `defineProps<X>()` 的实参名反查，避免误抓无关接口。
-    const propsIfaceName = (() => {
-      const gp = src.match(/defineProps<\s*([A-Za-z_$][\w$]*)\s*>/);
-      const declared = gp ? gp[1] : "Props";
-      // 优先用 defineProps 实参名；没写实参时退回 "Props"
-      if (new RegExp(`interface\\s+${declared}\\b`).test(srcAll)) return declared;
-      if (/interface\s+Props\b/.test(srcAll)) return "Props";
-      return null;
-    })();
-
-    if (propsIfaceName === null) {
-      skipped.push(pascal);
-      continue;
-    }
-
-    const m = srcAll.match(
-      new RegExp(
-        `interface\\s+${propsIfaceName}(?:\\s+extends\\s+([\\w,\\s]+?))?\\s*\\{([\\s\\S]*?)\\n\\}`,
-      ),
-    );
-    if (!m) {
-      skipped.push(pascal);
-      continue;
-    }
-
-    const props = new Set();
-    const re = /^\s{2}([A-Za-z_$][\w$]*)\??\s*:/gm;
-    let x;
-    while ((x = re.exec(m[2]))) props.add(x[1]);
-
-    // 继承形式（`interface Props extends BaseComponentProps`）：把基接口的成员并进来。
-    // 仅在基接口**定义在同一搜索源内**时才展开（跨文件继承的成员无法廉价求得，
-    // 宁可漏报：漏了只会少查几个 prop，不会误报）。
-    if (m[1]) {
-      for (const base of m[1].split(",").map((s) => s.trim())) {
-        if (!base) continue;
-        const baseMatch = srcAll.match(
-          new RegExp(`interface\\s+${base}\\s*(?:extends[^{]+)?\\{([\\s\\S]*?)\\n\\}`),
-        );
-        if (!baseMatch) continue;
-        const baseRe = /^\s{2}([A-Za-z_$][\w$]*)\??\s*:/gm;
-        let y;
-        while ((y = baseRe.exec(baseMatch[1]))) props.add(y[1]);
-      }
-    }
-
-    if (props.size === 0) {
-      skipped.push(pascal);
-      continue;
-    }
-    componentProps.set(pascal, { file: relative(ROOT, vue).split(sep).join("/"), props });
   }
 }
 
@@ -419,7 +516,6 @@ const BARE_TARGETS = [
   ...walkFiles(join(ROOT, "src")).filter((f) => f.endsWith(".vue")),
 ];
 
-let failed = false;
 let checkedUsages = 0;
 let checkedBareAttrs = 0;
 
@@ -488,6 +584,12 @@ console.log(
     `${checkedUsages} bound props checked, ${checkedBareAttrs} bare attrs checked, ` +
     `${skipped.length} components skipped (no parsable Props)`,
 );
+// ⚠️ 跳过名单必须打出来：只报数量等于留下一个不可见的盲区 —— 没人知道
+//    「少查的到底是哪几个组件」，也就无从判断该不该补解析器。
+//    （实测 `YdLoginCentered` 曾因索引漏登记而整类漂移失守，见 registerComponent 注释）
+if (skipped.length > 0) {
+  console.log(`   skipped: ${[...skipped].sort().join(", ")}`);
+}
 if (failed) {
   console.error(`\n❌ 存在 prop 漂移：传入的 prop 组件不认，会静默渲染成空壳。`);
   process.exit(1);
