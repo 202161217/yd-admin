@@ -63,7 +63,15 @@ describe("YdTable checkboxConfig（表级 prop）", () => {
       props: { columns: COLS, data: DATA, rowKey: "id", checkboxColumn: true },
     });
     await nextTick();
-    expect(wrapper.find(SELECT_ALL).exists()).toBe(true);
+    // 正对照：表头恰好一个全选框（checkbox 列专属，不落到 tbody），默认未选中、可用
+    const boxes = wrapper.findAll(SELECT_ALL);
+    expect(boxes).toHaveLength(1);
+    expect(wrapper.findAll("thead " + SELECT_ALL)).toHaveLength(1);
+    expect(wrapper.findAll("tbody " + SELECT_ALL)).toHaveLength(0);
+    expect(boxes[0]!.element.tagName).toBe("INPUT");
+    expect(boxes[0]!.attributes("type")).toBe("checkbox");
+    expect(boxes[0]!.element.checked).toBe(false);
+    expect(boxes[0]!.attributes("disabled")).toBeUndefined();
   });
 
   test("showAll: false 只关掉表头全选，行复选框不受影响", async () => {
