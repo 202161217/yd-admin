@@ -16,7 +16,8 @@ Schema）、布局调度、图算法三个维度与流程图独立。
 | -------------------- | --------------------------------------------------------------- | ----------- | ---------------------------------------------- |
 | `data`               | `KnowledgeGraphData`                                            | —           | 图数据（实体 + 关系 + 可选本体 schema），必填  |
 | `type`               | `'force' \| 'circular' \| 'radial' \| 'concentric' \| 'preset'` | `'force'`   | 布局算法预设（场景预设语义，见 §9.11 第 6 条） |
-| `size`               | `'small' \| 'default' \| 'large'`                               | `'default'` | 组件尺寸                                       |
+| `size`               | `'small' \| 'default' \| 'large'`                               | `'default'` | 组件尺寸（决定预设高度 320 / 480 / 640）       |
+| `height`             | `number \| string`                                              | —           | 画布高度，数字按 px；不传时由 `size` 决定      |
 | `rootId`             | `string`                                                        | —           | 深链路起始实体（径向布局的根）                 |
 | `expandDepth`        | `number`                                                        | `0`         | 自动展开深度，`0` 表示不自动展开               |
 | `mode`               | `'single' \| 'multiple' \| 'none'`                              | `'single'`  | 选择模式（布局选择语义，见 §9.3 判定第 2 条）  |

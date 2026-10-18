@@ -224,3 +224,40 @@ describe("YdKnowledgeGraph", () => {
     expect(agg.find((x) => x.sourceType === "org")).toBeUndefined();
   });
 });
+
+describe("YdKnowledgeGraph — 画布高度", () => {
+  test("size 预设决定默认高度（small/default/large）", async () => {
+    const cases = [
+      ["small", "320px"],
+      ["default", "480px"],
+      ["large", "640px"],
+    ] as const;
+    for (const [size, px] of cases) {
+      const w = mount(YdKnowledgeGraph, { props: { data: makeData(), size } });
+      await nextTick();
+      expect(w.find(".yd-knowledge-graph").attributes("style")).toContain(`height: ${px}`);
+      w.unmount();
+    }
+  });
+
+  test("height 覆盖 size 预设：数字按 px，字符串原样", async () => {
+    const w = mount(YdKnowledgeGraph, { props: { data: makeData(), height: 560 } });
+    await nextTick();
+    expect(w.find(".yd-knowledge-graph").attributes("style")).toContain("height: 560px");
+    w.unmount();
+
+    const w2 = mount(YdKnowledgeGraph, { props: { data: makeData(), height: "60vh" } });
+    await nextTick();
+    expect(w2.find(".yd-knowledge-graph").attributes("style")).toContain("height: 60vh");
+    w2.unmount();
+  });
+
+  test("height=0 是合法值，不能回落成 size 预设（假值陷阱）", async () => {
+    const w = mount(YdKnowledgeGraph, { props: { data: makeData(), height: 0 } });
+    await nextTick();
+    const style = w.find(".yd-knowledge-graph").attributes("style") ?? "";
+    expect(style).toContain("height: 0px");
+    expect(style).not.toContain("480px");
+    w.unmount();
+  });
+});

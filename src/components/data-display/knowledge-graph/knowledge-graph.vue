@@ -240,6 +240,11 @@ const props = withDefaults(
     data: KnowledgeGraphData;
     type?: KgLayoutType;
     size?: "small" | "default" | "large";
+    /**
+     * 画布高度：数字按 px 处理，也可传任意 CSS 长度（`"60vh"`）。
+     * 不传时由 `size` 预设决定（small 320 / default 480 / large 640）。
+     */
+    height?: number | string;
     rootId?: string;
     expandDepth?: number;
     mode?: "single" | "multiple" | "none";
@@ -332,10 +337,15 @@ const emptyTextLocal = computed(() => props.emptyText || t("knowledgeGraph.empty
 
 const containerStyle = computed(() => {
   const heightMap = { small: "320px", default: "480px", large: "640px" } as const;
-  return { width: "100%", height: heightMap[props.size], position: "relative" } as Record<
-    string,
-    string
-  >;
+  // ⚠️ 判空用 `=== undefined`：`height: 0` 是合法输入（折叠态），
+  //    写成 `props.height || ...` 会把它当成「没传」而回落预设高度。
+  const resolvedHeight =
+    props.height === undefined
+      ? heightMap[props.size]
+      : typeof props.height === "number"
+        ? `${props.height}px`
+        : props.height;
+  return { width: "100%", height: resolvedHeight, position: "relative" } as Record<string, string>;
 });
 
 const panTransform = computed(
