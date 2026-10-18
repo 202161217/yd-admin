@@ -112,6 +112,7 @@ export default defineConfig({
             { text: "Statistic 统计数字", link: "/components/statistic" },
             { text: "Timeline 时间线", link: "/components/timeline" },
             { text: "Tree 树", link: "/components/tree" },
+            { text: "TreeNode 树节点", link: "/components/tree-node" },
             { text: "Collapse 折叠面板", link: "/components/collapse" },
             { text: "Empty 空状态", link: "/components/empty" },
             { text: "Progress 进度条", link: "/components/progress" },
