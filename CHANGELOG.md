@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > （记录的都是治理过程中**顺带查明**的缺陷，当时只记录未修）。
 > 执行记录见同文档 §12（D-1 / D-2）与 §13（D-3）。
 >
-> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.2`（CHANGELOG 标题按规范一律写
+> ⚠️ **当前为内部迭代阶段**：`package.json` 版本 = `0.4.7-dev.4`（CHANGELOG 标题按规范一律写
 > 三段目标号）。正式发版时剥掉 `-dev.N` → `chore(release): v0.4.7`。
 
 ### 修复（D-1 · 列自定义隐藏列只作用于表体）
@@ -124,9 +124,66 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   `## 声明式列 <YdTableColumn>`；② 审计报告里 `` `e(\`theme--${type}\`)` `` 是**反引号嵌套**
   （markdown 不支持单反引号内的 `\``，代码段被打断后 `<div theme="gradient">`变成裸 HTML）。
   两处均已修，全站 177 个 md 用「markdown 渲染 +`compileTemplate`」逐页校验，0 失败。
-- ⚠️ 明确记录**仍未实现**的声明项（不写成可用）：`GroupSchema.collapsible`、
-  `TreeConfig.rowField` / `TreeConfig.childrenField`、`SelectConfig.selectMode`、
-  `LoadConfig.loadingText`、`VirtualConfig.chunkSize`。
+
+### 修复（「声明了但不生效」配置项 · 第二批 · 2026-10-19）
+
+上一轮修掉 time-picker `format` / date-picker `type="year"` / schema-form `GroupSchema.children`
+
+- `reset` 之后，逐项核实其余配置字段的读取点，又补 5 处（全部先补实现、再补行为用例与变异验证）：
+
+* 🐛 **`GroupSchema.collapsible` 整块不生效**：接口声明了折叠开关，`schema-form.vue` 从未读取
+  ⇒ 用户配了 `collapsible: true` 渲染不出任何开关。补 `<legend>` 内的折叠按钮
+  （`aria-expanded` + chevronDown/chevronUp 图标）与折叠状态表（按 `title` 作键，无 `title`
+  时退化下标——`filterFields` 会为容器生成新对象，不能按 schema 对象寻址）；
+  内容区用 **`v-show` 而非 `v-if`**：字段保持挂载，收起再展开不丢校验态与已输入值。
+* 🐛 **`TreeConfig.rowField` / `childrenField` 整块不生效**：自定义主键 / 子节点字段名的
+  数据入口归一化从未实现。补 `normalizeTreeData`（不配置时零拷贝、节点身份不变；
+  配置时输出 `key` / `children` 归一侧，同时保留自定义字段），模板 / `:is-last-child` /
+  空状态等 7 处消费点全部改读归一化结果（`<script setup>` 模板里的 `data` 解析到
+  `props.data`，只加 computed 不进渲染链，必须显式改模板引用）。
+* 🐛 **`SelectConfig.selectMode` 整块不生效**：只有 `single` 一条路径。补 `multiple`
+  累积选择（`Set` 切换，已选中再点取消），`selectable: false` 与 disabled 节点不派发。
+* 🐛 **`LoadConfig.loadingText` 整块不生效**：懒加载中只有 spinner 没有文案。
+  补 `renderLoadingText`（`isLoading` 且有文案时渲染 `__loading-text`，完成后移除）。
+* ⚠️ **更正上轮记录**：`VirtualConfig.chunkSize` 经核实**早已实现**
+  （`use-tree-virtual.ts` 里的分块渲染上限），上轮误记为「未实现」——
+  教训：判定死字段必须 grep 全库，不能只 grep 组件主文件。
+
+### 门禁（E2「声明未用 prop」守卫 + 属性表行数软门禁 · 2026-10-19）
+
+上一轮审计报告第 6 条「加固门禁」的落地。两处新增都把「声明了但不生效」从**靠人 review**
+变成 **CI 可判定**：
+
+- 🛡️ **`scripts/check-unused-props.js`（新守卫，纳入 `pnpm guard`）**：`check-prop-drift` 查的是
+  「使用者传了组件不认的 prop」（反方向），同源的「**组件认了但自己从不读**」此前没有任何门禁
+  看得见。对 164 个组件解析 props 成员表（解析逻辑下沉 `scripts/lib/props-analysis.mjs`，
+  与 `check-docs` 共用），判定每个 prop 在同一 `.vue` 的 script / style / 模板区是否有读取点
+  （`props.x` / `toRef(props, "x")` / 模板裸引用；**先剥注释再统计**——`YdSpin.duration` 的
+  JSDoc 就写着「动画周期时长」而组件从未读过它，那句注释本身就是谎言）。
+  首扫暴露 **31 处零读取 / 15 组件**，其中 **10 处是文档里承诺了、组件里没实现**的用户面缺陷
+  （`YdCascader.clearable`、`YdTransfer.searchable`、`YdChartBar.showLabel` / `labelPosition`、
+  `YdKnowledgeGraph.expandDepth`、`YdTabs` 的 `maxHeight` / `ariaLabel`、`YdMenu` 的
+  `reserveIconSpace`、`YdLayout` 的 `popupFixedTop` / `popupHeightOffset`），
+  `YdMenu` 另有 **10 个下拉弹层几何配置**（`dropdownPadding` / `dropdownMaxWidth` /
+  `popupOffsetX/Y` …）在 `menu.vue` 与 `use-menu-interactive.ts` 双边声明、双边零读取，
+  `TableBodyProps` 6 个字段（`footerData` / `editRules` / `keyboardConfig` / `customConfig` /
+  `validationErrors` / `onRowDragEnd`）是父级装配段一直在传、子组件一个都不读的**冗余声明**。
+  全部进基线（只允许收缩），**新增即阻断**。
+- ⚠️ 实现中实测踩掉的三类偏差：① 全局接口索引串台（几十个组件都叫 `interface Props`，
+  命中遍历顺序第一个 ⇒ 一次产出 1206 个假阳性）⇒ props 接口改走「本文件 → 同目录 types.ts」
+  定向查找，全局索引只解析基接口；② 接口成员必须按**花括号深度**取顶层
+  （`Array<{ ruleId: string }>` 里的 `ruleId` 不是 prop）；③ **props 整包转发的读取点要跟进到
+  composable**——`YdTable` 经 `useTableSubComponentProps({ props, … })` 把 9 个 prop
+  （`formatter` / `rowStyle` / `hover` / `cellHeight` …）下发到子组件，首版漏认这种
+  **对象成员形态**的转发，一次误报 9 个（占首版债务 30%）；补课后又险些被
+  `defineComponent({ props: {...} })` 这种**声明**形态带偏（白跳 2 个组件），
+  最终只认简写属性 `props`。端到端链条已实测：
+  `table.vue → 装配器 sources.props.x → v-bind="bodyProps" → table-body 读 props.rowStyle`。
+- 🛡️ **`check-docs.js` 属性表行数软门禁**：`## 属性` 标题存在 ≠ 属性表真的覆盖 props
+  （上轮 20 页旧表是照抄空壳）。新增按「属性/Props 标题段内表格首列标识符 / props 总数」
+  算覆盖率（kebab 写法归一成 camel 后比对——`menu.md` 整页用 kebab，不归一会把 100% 误算成 29%）。
+  **软** = 存量 20 页低于 60% 只警告不阻断；**相对基线退化才阻断**（删文档行、新增 prop 不补文档
+  两条路都拦，判定用覆盖率而非覆盖数）。基线 `scripts/docs-coverage-baseline.json`（109 项）。
 
 ### 测试
 
@@ -145,6 +202,20 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   （含全隐藏时不 emit）；**每条负例都配「不隐藏时」的正对照**（改前实测 6 红 3 绿）。
 - ♻️ `tests/use-table-clipboard.test.ts` / `tests/use-table-cell-editing.test.ts` 的夹具随选项
   改名同步（`leafColumns` → `visibleLeafColumns`；`getLeafColumns` → `getVisibleLeafColumns`）。
+- ✅ 「声明了但不生效」第二批（2026-10-19）：新增 `tests/tree-config-consumers.test.ts`
+  （14 例：`loadingText` 不配置不渲染 / 加载中渲染且完成后移除 / 与 spinner 并存；
+  `selectMode` 默认单选覆盖 / 显式 single / multiple 累积 / multiple 再点取消 /
+  `selectable=false` 不派发 / disabled 不可选；`rowField` / `childrenField` 各路径 + 不配置时
+  行为不变 + 配置时保留自定义字段）；`tests/schema-form.test.ts` +6 例（`collapsible`：
+  未开启不渲染开关 / 默认展开 / 点击收起再展开 / 收起后字段仍挂载 / 无 title 仍渲染开关 /
+  两分组独立折叠），共 24 → 30 例。变异验证：`loadingText` 回退 → 4 红、`collapsible` 回退 → 3 红
+  / 1 红、`normalizeTreeData` 回退 → 4 红。
+  ⚠️ 两个夹具陷阱已在用例层规避：共享 `data` 对象会被 `handleLoadComplete` 写回 `children`
+  （后续用例误判「已有子节点」），故每次新建数据；Vue 响应式代理使「对象身份」断言不可靠
+  （`vm.data !== data`），改为断言 key / title / 自定义字段。
+- ✅ 新守卫自带变异验证（4 条全红才算数）：新增死 prop → 红；删死 prop 声明触发
+  「基线只允许收缩」→ 红；回退活 prop 的读取点（`time-picker.format`）→ 红；
+  在**转发组件**（`menu.vue`）里新增死 prop → 红（证明跟进 composable 不会削弱判定）。
 - ✅ 组件审计批（本轮）：`tests/time-picker.test.ts` +6 例（`modelValue` 回填 / 外部改值同步 /
   `format` 决定输出 / 单字母令牌不补零 / `showSeconds=false` 吞掉 `ss` / 默认格式不变）、
   `tests/date-picker.test.ts` +4 例（year / month / date 三种 `type` 各自回填 + 跨十二年窗口的
