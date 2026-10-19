@@ -20,7 +20,9 @@ import YdButton from '../../src/components/base/button/button.vue'
 
 ## 属性
 
-| 属性名    | 类型                                     | 默认值  | 说明     |
-| --------- | ---------------------------------------- | ------- | -------- |
-| content   | `string`                                 | -       | 提示内容 |
-| placement | `'top' \| 'bottom' \| 'left' \| 'right'` | `'top'` | 位置     |
+| 属性名    | 类型                                     | 默认值    | 说明                                         |
+| --------- | ---------------------------------------- | --------- | -------------------------------------------- |
+| content   | `string`                                 | `''`      | 提示内容（`content` 插槽优先）               |
+| placement | `'top' \| 'bottom' \| 'left' \| 'right'` | `'top'`   | 期望方位（视口溢出时会翻转，箭头沿用该方位） |
+| trigger   | `'hover' \| 'click'`                     | `'hover'` | 触发方式                                     |
+| delay     | `number`                                 | `200`     | 显隐延时（ms）                               |

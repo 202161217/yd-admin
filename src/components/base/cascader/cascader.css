@@ -83,6 +83,38 @@
   font-size: var(--yd-font-size-sm);
 }
 
+/* ---- Clearable ---- */
+.yd-cascader--clearable .yd-cascader__input {
+  padding-right: var(--yd-spacing-2xl);
+}
+.yd-cascader__clear {
+  position: absolute;
+  right: var(--yd-spacing-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  color: var(--yd-color-muted-fg);
+  font-size: var(--yd-font-size-base);
+  line-height: 1;
+  border-radius: var(--yd-radius-full);
+  user-select: none;
+}
+.yd-cascader__clear:hover,
+.yd-cascader__clear:focus-visible {
+  color: var(--yd-color-fg);
+  background: var(--yd-color-muted);
+  outline: none;
+}
+.yd-cascader--disabled .yd-cascader__clear {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* ---- Size variants ---- */
 .yd-cascader--mini .yd-cascader__input {
   padding: var(--yd-spacing-2xs) var(--yd-spacing-xs);

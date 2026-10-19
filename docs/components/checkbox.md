@@ -49,12 +49,16 @@ const groupValue2 = ref(['option1'])
 
 ## Checkbox 属性
 
-| 属性名   | 类型      | 默认值  | 说明     |
-| -------- | --------- | ------- | -------- |
-| v-model  | `boolean` | -       | 绑定值   |
-| label    | `string`  | -       | 显示文本 |
-| value    | `string`  | -       | 值       |
-| disabled | `boolean` | `false` | 是否禁用 |
+| 属性名        | 类型                          | 默认值   | 说明                                          |
+| ------------- | ----------------------------- | -------- | --------------------------------------------- |
+| modelValue    | `boolean`                     | `false`  | 绑定值（`v-model`）                           |
+| label         | `string`                      | -        | 显示文本（默认插槽优先）                      |
+| value         | `string \| number \| boolean` | -        | 原生 checkbox 的 `value`                      |
+| disabled      | `boolean`                     | `false`  | 是否禁用                                      |
+| indeterminate | `boolean`                     | `false`  | 半选态（`aria-checked="mixed"`）              |
+| size          | `ComponentSize`               | `medium` | 尺寸；未传时回落 Form 上下文 / ConfigProvider |
+| hideIcon      | `boolean`                     | `false`  | 隐藏方框内的对勾图标                          |
+| hideBox       | `boolean`                     | `false`  | 连方框一起隐藏，只保留原生控件                |
 
 ## Checkbox 事件
 

@@ -20,28 +20,39 @@ const inputValue = ref('')
 
 ## 属性
 
-| 属性名        | 类型                                 | 默认值   | 说明             |
-| ------------- | ------------------------------------ | -------- | ---------------- |
-| v-model       | `string`                             | -        | 绑定值           |
-| type          | `'text' \| 'password' \| 'textarea'` | `'text'` | 输入框类型       |
-| placeholder   | `string`                             | -        | 占位符           |
-| disabled      | `boolean`                            | `false`  | 是否禁用         |
-| clearable     | `boolean`                            | `false`  | 是否可清空       |
-| showPassword  | `boolean`                            | `false`  | 是否显示密码切换 |
-| readonly      | `boolean`                            | `false`  | 是否只读         |
-| maxlength     | `number`                             | -        | 最大长度         |
-| minlength     | `number`                             | -        | 最小长度         |
-| showWordLimit | `boolean`                            | `false`  | 是否显示字数限制 |
+| 属性名             | 类型                                                                | 默认值       | 说明                                            |
+| ------------------ | ------------------------------------------------------------------- | ------------ | ----------------------------------------------- |
+| modelValue         | `string \| number`                                                  | `''`         | 绑定值（`v-model`）                             |
+| type               | `'text' \| 'password' \| 'number' \| 'email' \| 'tel' \| 'url'`     | `'text'`     | 输入类型                                        |
+| placeholder        | `string`                                                            | `''`         | 占位符                                          |
+| disabled           | `boolean`                                                           | `false`      | 是否禁用                                        |
+| readonly           | `boolean`                                                           | `false`      | 是否只读                                        |
+| clearable          | `boolean`                                                           | `false`      | 是否可清空（有值且未禁用时出现清除按钮）        |
+| showPasswordToggle | `boolean`                                                           | `false`      | 是否显示密码切换按钮（仅 `type="password"`）    |
+| maxlength          | `number \| string`                                                  | -            | 最大长度                                        |
+| showWordLimit      | `boolean`                                                           | `false`      | 是否显示 `已输入/上限` 计数（需配合 maxlength） |
+| autocomplete       | `string`                                                            | -            | 原生 `autocomplete`，透传给 `<input>`           |
+| prefixIcon         | `object`                                                            | -            | 前置图标组件（`prefix` 插槽优先）               |
+| suffixIcon         | `object`                                                            | -            | 后置图标组件（`suffix` 插槽优先）               |
+| error              | `string`                                                            | `''`         | 错误提示（显示时描红）                          |
+| hint               | `string`                                                            | `''`         | 辅助提示；`error` 存在时被覆盖                  |
+| variant            | `'outlined' \| 'default' \| 'bordered' \| 'filled' \| 'underlined'` | `'outlined'` | 视觉变体                                        |
+| size               | `ComponentSize`                                                     | `medium`     | 尺寸；未传时回落 Form 上下文 / ConfigProvider   |
+
+> ⚠️ 名称是 **`showPasswordToggle`**（不是 `showPassword`）；本组件**没有** `textarea` 类型
+> （多行请用 `YdTextarea`），也**没有** `minlength` 属性 —— 历史版本文档在这几处都写错了。
 
 ## 事件
 
-| 事件名 | 参数                | 说明           |
-| ------ | ------------------- | -------------- |
-| input  | (value: string)     | 输入时触发     |
-| change | (value: string)     | 值变化时触发   |
-| focus  | (event: FocusEvent) | 获得焦点时触发 |
-| blur   | (event: FocusEvent) | 失去焦点时触发 |
-| clear  | -                   | 清空时触发     |
+| 事件名            | 参数                        | 说明                |
+| ----------------- | --------------------------- | ------------------- |
+| input             | (value: string)             | 输入时触发          |
+| change            | (value: string)             | 值变化时触发        |
+| focus             | (event: FocusEvent)         | 获得焦点时触发      |
+| blur              | (event: FocusEvent)         | 失去焦点时触发      |
+| clear             | -                           | 清空时触发          |
+| update:modelValue | `(value: string \| number)` | 值更新（`v-model`） |
+| keydown           | `(event: KeyboardEvent)`    | 键盘按下时触发      |
 
 ## 方法
 
@@ -53,9 +64,7 @@ const inputValue = ref('')
 
 ## 插槽
 
-| 插槽名  | 说明               |
-| ------- | ------------------ |
-| prefix  | 输入框前置内容     |
-| suffix  | 输入框后置内容     |
-| prepend | 输入框前置额外内容 |
-| append  | 输入框后置额外内容 |
+| 插槽名 | 说明           |
+| ------ | -------------- |
+| prefix | 输入框前置内容 |
+| suffix | 输入框后置内容 |

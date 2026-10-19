@@ -7,11 +7,9 @@
       :item-height="itemHeight"
       :max-height="maxHeight"
       :editable="editable"
-      :type="type"
       :effective-theme="effectiveTheme"
       :sanitize-label="sanitizeLabel"
       :empty-state="emptyState"
-      :aria-label="ariaLabel"
       :tooltip-refresh="tooltipRefresh"
       :tooltip-close="tooltipClose"
       :suppress-tooltip="contextMenuVisible"
@@ -84,6 +82,7 @@ interface Props {
   storageKey?: string;
   virtualScroll?: boolean;
   itemHeight?: number;
+  /** 标签栏最大高度（px）；不传则不限高 */
   maxHeight?: number;
   keyboardNavigation?: boolean;
   emptyState?: "default" | "none" | "slot";
@@ -112,7 +111,7 @@ const props = withDefaults(defineProps<Props>(), {
   storageKey: "",
   virtualScroll: false,
   itemHeight: 32,
-  maxHeight: 40,
+  maxHeight: undefined,
   keyboardNavigation: false,
   emptyState: "default",
   warnOnDuplicateKey: true,

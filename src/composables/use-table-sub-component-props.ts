@@ -28,15 +28,10 @@ import type {
   SpanMethodFunction,
   MergeCell,
   TableSize,
-  FooterData,
   EditConfig,
-  EditRules,
   TreeConfig,
-  CustomConfig,
-  KeyboardConfig,
   RowDragConfig,
   CheckboxConfig,
-  RowDragEndParams,
   RowKeyGetter,
   TableBodyOutput,
   TableHeaderOutput,
@@ -81,14 +76,10 @@ export interface TableSubPropsSourceProps {
   headerHeight?: number | string;
   cellHeight?: number | string;
   checkboxConfig?: CheckboxConfig;
-  footerData?: FooterData;
   spanMethod?: SpanMethodFunction;
   mergeCells?: MergeCell[];
   editConfig?: EditConfig;
-  editRules?: EditRules;
   treeConfig?: TreeConfig;
-  customConfig?: CustomConfig;
-  keyboardConfig?: KeyboardConfig;
   rowDrag?: RowDragConfig;
 }
 
@@ -185,7 +176,6 @@ export interface TableSubPropsSources {
     UseTableSelectionReturn,
     | "isAllChecked"
     | "isIndeterminate"
-    | "radioValue"
     | "isRowSelected"
     | "isRowRadioSelected"
     | "isRowDisabled"
@@ -205,10 +195,7 @@ export interface TableSubPropsSources {
   tree: Pick<UseTableTreeReturn, "toggleExpand">;
 
   // -- 校验 --
-  validation: Pick<
-    UseTableValidationReturn,
-    "getCellErrors" | "hasCellError" | "getCellErrorMessage"
-  >;
+  validation: Pick<UseTableValidationReturn, "hasCellError" | "getCellErrorMessage">;
 
   // -- 列自定义 --
   custom: Pick<UseTableCustomReturn, "isColumnVisible">;
@@ -221,9 +208,6 @@ export interface TableSubPropsSources {
   editingRow: Ref<{ rowIndex: number } | null>;
   modifiedCells: Ref<Set<string>>;
   handleEditSave: (row: TableRow, column: Column, newValue: unknown) => void;
-
-  // -- 行拖拽 --
-  handleRowDragEnd: (params: RowDragEndParams) => void;
 
   // -- 单元格样式 --
   getVirtualCellStyle: (col: Column) => Record<string, string> | undefined;
@@ -310,7 +294,6 @@ export function useTableSubComponentProps(
     checkboxConfig: sources.props.checkboxConfig,
     isAllChecked: sources.selection.isAllChecked.value,
     isIndeterminate: sources.selection.isIndeterminate.value,
-    radioValue: sources.selection.radioValue.value,
   }));
 
   function getCellStyle(col: Column): Record<string, string> | undefined {
@@ -349,18 +332,13 @@ export function useTableSubComponentProps(
     isRowRadioSelected: sources.selection.isRowRadioSelected,
     isRowDisabled: sources.selection.isRowDisabled,
     isRowRadioDisabled: sources.selection.isRowRadioDisabled,
-    footerData: sources.props.footerData,
     spanMethod: sources.props.spanMethod,
     mergeCells: sources.props.mergeCells,
     treeConfig: sources.props.treeConfig,
     treeToggleExpand: sources.tree.toggleExpand,
-    editRules: sources.props.editRules,
-    validationErrors: sources.validation.getCellErrors,
     validationHasError: sources.validation.hasCellError,
     validationErrorMessage: sources.validation.getCellErrorMessage,
-    customConfig: sources.props.customConfig,
     isColumnVisible: sources.custom.isColumnVisible,
-    keyboardConfig: sources.props.keyboardConfig,
     focusedCell: sources.keyboard.focusedCell.value,
     editingCellState: sources.editingCell.value,
     editConfig: sources.props.editConfig,
@@ -368,7 +346,6 @@ export function useTableSubComponentProps(
     modifiedCells: sources.modifiedCells.value,
     editingRow: sources.editingRow.value,
     rowDrag: sources.props.rowDrag,
-    onRowDragEnd: sources.handleRowDragEnd,
     size: sources.resolvedSize.value,
   }));
 

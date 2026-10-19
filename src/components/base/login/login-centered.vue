@@ -150,6 +150,7 @@
                 :bgColor="captchaBgColor"
                 :key="captchaKey"
                 @change="handleCaptchaChange"
+                @click="handleCaptchaClick"
               />
             </template>
           </YdInput>
@@ -420,6 +421,17 @@ watch(
 
 function handleCaptchaChange(code: string) {
   localCaptchaCode.value = code;
+}
+
+/**
+ * 点击图形验证码：仅 `server` 模式有意义（图片由服务端下发，需宿主刷新）。
+ * 与 `YdLogin` 的行为保持一致 —— 共享的 `LoginEmits` 里声明了 `captcha-click`，
+ * 此前本变体从未 emit，属于「同一个共享契约只在一半实现里生效」。
+ */
+function handleCaptchaClick() {
+  if (props.captchaMode === "server") {
+    emit("captcha-click");
+  }
 }
 
 const availableTabs = computed(() => {

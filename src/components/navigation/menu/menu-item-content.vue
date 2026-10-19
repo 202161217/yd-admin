@@ -1,7 +1,7 @@
 <template>
   <template v-if="collapsed">
     <!-- Collapsed mode: fixed-width icon container (or empty placeholder) -->
-    <span v-if="showIcon" :class="ns.e('icon')">
+    <span v-if="iconVisible" :class="ns.e('icon')">
       <template v-if="item.icon && !item._iconError">
         <component :is="renderIcon(item.icon, item)" />
       </template>
@@ -16,7 +16,7 @@
   </template>
   <template v-else>
     <!-- Normal mode: fixed-width icon + label + extras -->
-    <span v-if="showIcon" :class="ns.e('icon')">
+    <span v-if="iconVisible" :class="ns.e('icon')">
       <template v-if="item.icon && !item._iconError">
         <component :is="renderIcon(item.icon, item)" />
       </template>
@@ -69,4 +69,15 @@ void safeIconFallback.value;
 const showIcon = computed(() => {
   return props.showSubmenuIcon || !props.depth || props.depth < 2;
 });
+
+/**
+ * 图标是否真的占位：
+ * 有图标时必然占位；无图标时看 `reserveIconSpace` —— 关掉它可让文案左移、
+ * 不再为图标留空槽（默认 true，保持历史对齐行为）。
+ */
+const hasIcon = computed(() => Boolean(props.item.icon));
+
+const iconVisible = computed(
+  () => showIcon.value && (hasIcon.value || props.reserveIconSpace !== false),
+);
 </script>

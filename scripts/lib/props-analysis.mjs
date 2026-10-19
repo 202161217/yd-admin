@@ -18,9 +18,10 @@
  *     （check-unused-props 首次实现时踩过：一次产出 1206 个假阳性。）
  *     全局索引只用于解析**基接口**（名字全局唯一、有区分度）。
  *
- * ⚠️ 接口成员只取**顶层**（花括号深度 0）：`validationIssues?: Array<{ ruleId:
- *    string; … }>` 内联对象里的 `ruleId` 不是 prop。按缩进模糊匹配会把它们
- *    收进来，制造「ruleId 是死 prop」这类假阳性（实测踩过）。
+ * ⚠️ 接口成员只取**顶层**（花括号深度 0 且圆括号深度 0）：`validationIssues?: Array<{ ruleId:
+ *    string; … }>` 内联对象里的 `ruleId` 不是 prop，跨行函数签名里的形参名（`afterUpload?: (
+ *    response: unknown, …`）同样不是 prop。按缩进模糊匹配会把它们
+ *    收进来，制造「ruleId / response 是死 prop」这类假阳性（两者都实测踩过）。
  */
 import { readFileSync, readdirSync, existsSync } from "fs";
 import { resolve, join, relative, sep } from "path";
@@ -75,18 +76,27 @@ export function stripComments(src) {
   return out;
 }
 
-/** 只取接口体的**顶层成员**（花括号深度 0 的行首 `name?:` / `name:`） */
+/**
+ * 只取接口体的**顶层成员**（花括号深度 0 **且**圆括号深度 0 的行首 `name?:` / `name:`）。
+ *
+ * ⚠️ 2026-10-20 补 PID 深度：`upload.vue` 的 `afterUpload?: (response: unknown, file: File) => …`
+ *    跨行书写时，`    response: unknown,` 所在行的花括号深度仍是 0 —— 只看花括号会把
+ *    **函数形参名**当成 prop，产出「`YdUpload.response` 是死 prop」这种假阳性。
+ */
 function extractTopLevelMembers(body) {
   const members = new Set();
-  let depth = 0;
+  let brace = 0;
+  let paren = 0;
   for (const line of body.split("\n")) {
-    if (depth === 0) {
+    if (brace === 0 && paren === 0) {
       const m = line.match(/^\s*([A-Za-z_$][\w$]*)\??\s*:/);
       if (m) members.add(m[1]);
     }
     for (const ch of line) {
-      if (ch === "{") depth++;
-      else if (ch === "}") depth = Math.max(0, depth - 1);
+      if (ch === "{") brace++;
+      else if (ch === "}") brace = Math.max(0, brace - 1);
+      else if (ch === "(") paren++;
+      else if (ch === ")") paren = Math.max(0, paren - 1);
     }
   }
   return members;

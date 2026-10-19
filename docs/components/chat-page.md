@@ -63,6 +63,8 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
 | settings            | `()`                                                   | 点击设置时触发                 |
 | toggle-sidebar      | `()`                                                   | 切换侧边栏显示时触发           |
 | regenerate          | `(messageId: string)`                                  | 回溯重新生成消息时触发         |
+| permissions         | `()`                                                   | 点击权限入口时触发             |
+| usage               | `()`                                                   | 点击用量入口时触发             |
 | switch-version      | `(messageId: string, index: number)`                   | 切换消息显示版本时触发（R15）  |
 | retry               | `(messageId: string)`                                  | 失败消息上点击「重试」时触发   |
 | approve             | `(messageId: string, toolCallId: string)`              | 批准挂起的工具调用时触发       |

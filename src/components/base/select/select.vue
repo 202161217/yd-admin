@@ -94,6 +94,8 @@
             >
               {{ t("select.createPrefix") }}「{{ searchText.trim() }}」
             </button>
+            <!-- `empty` 插槽：文档承诺的「选项为空时」自定义内容；不传时回落 YdEmpty -->
+            <slot v-else-if="$slots.empty" name="empty" />
             <YdEmpty
               v-else
               :description="remote && searchText ? t('select.noMatch') : t('select.noData')"
@@ -139,7 +141,10 @@
                 @mousedown.prevent
                 @click="handleSelect(item)"
               >
-                <span>{{ item.label }}</span>
+                <!-- 默认插槽：自定义选项内容；不传时回落 `item.label`（历史渲染完全一致） -->
+                <span>
+                  <slot :option="item" :selected="isSelected(item.value)">{{ item.label }}</slot>
+                </span>
                 <span v-if="isSelected(item.value)" :class="e('check')">✓</span>
               </div>
             </template>

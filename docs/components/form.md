@@ -97,7 +97,7 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 
 | 属性名                | 类型      | 默认值     | 说明                                     |
 | --------------------- | --------- | ---------- | ---------------------------------------- |
-| model                 | `object`  | -          | 表单数据                                 |
+| modelValue            | `object`  | -          | 表单数据（`v-model`）                    |
 | rules                 | `object`  | -          | 校验规则                                 |
 | layout                | `string`  | `vertical` | 布局方式：horizontal / vertical / inline |
 | label-width           | `string`  | `100px`    | 标签宽度                                 |

@@ -131,15 +131,16 @@
 
 ## 事件
 
-| 事件名     | 参数                                                              | 说明                                             |
-| ---------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| drag-start | `—`                                                               | 开始拖拽分割条                                   |
-| move-start | `—`                                                               | 开始拖拽（同 drag-start，View UI Plus 兼容别名） |
-| moving     | `{ value: number, atMin: boolean, atMax: boolean, event: Event }` | 拖拽中，包含当前值、边界状态和原始事件           |
-| drag-end   | `—`                                                               | 结束拖拽分割条                                   |
-| move-end   | `—`                                                               | 结束拖拽（同 drag-end，View UI Plus 兼容别名）   |
-| collapse   | `pane: 'first' \| 'second'`                                       | 面板折叠                                         |
-| expand     | `pane: 'first' \| 'second'`                                       | 面板展开                                         |
+| 事件名            | 参数                                                              | 说明                                             |
+| ----------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
+| drag-start        | `—`                                                               | 开始拖拽分割条                                   |
+| move-start        | `—`                                                               | 开始拖拽（同 drag-start，View UI Plus 兼容别名） |
+| moving            | `{ value: number, atMin: boolean, atMax: boolean, event: Event }` | 拖拽中，包含当前值、边界状态和原始事件           |
+| drag-end          | `—`                                                               | 结束拖拽分割条                                   |
+| move-end          | `—`                                                               | 结束拖拽（同 drag-end，View UI Plus 兼容别名）   |
+| collapse          | `pane: 'first' \| 'second'`                                       | 面板折叠                                         |
+| expand            | `pane: 'first' \| 'second'`                                       | 面板展开                                         |
+| update:modelValue | `(value: number)`                                                 | 分割位置变化（`v-model`）                        |
 
 ## 插槽
 

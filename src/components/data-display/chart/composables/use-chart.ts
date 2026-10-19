@@ -48,6 +48,10 @@ export interface ChartOptions {
   showGrid?: boolean;
   /** 是否显示坐标轴 */
   showAxis?: boolean;
+  /** 是否显示类目轴（X 轴）标签 */
+  showLabel?: boolean;
+  /** 类目轴标签位置：`top` 轴外侧（默认，兼容历史渲染）、`inside` 绘图区内侧 */
+  labelPosition?: "top" | "inside";
   /** 是否显示 tooltip */
   showTooltip?: boolean;
   /** 是否显示图例 */
@@ -292,6 +296,8 @@ export function useChart(
     padding: [20, 20, 40, 50] as [number, number, number, number],
     showGrid: true,
     showAxis: true,
+    showLabel: true,
+    labelPosition: "top",
     showTooltip: true,
     showLegend: false,
     smooth: false,
@@ -419,49 +425,43 @@ export function useChart(
   ) {
     const borderColor = getChartBorderColor();
     const textColor = getChartTextColor();
-    const gridColor = getChartGridColor();
+    const showAxis = opts.showAxis !== false;
 
     // X axis line
-    const xLine = createSvgElement("line", {
-      x1: 0,
-      y1: viewHeight.value,
-      x2: viewWidth.value,
-      y2: viewHeight.value,
-      stroke: borderColor,
-      "stroke-width": 1,
-    });
-    svg.appendChild(xLine);
-
-    // Y axis line
-    const yLine = createSvgElement("line", {
-      x1: 0,
-      y1: 0,
-      x2: 0,
-      y2: viewHeight.value,
-      stroke: borderColor,
-      "stroke-width": 1,
-    });
-    svg.appendChild(yLine);
-
-    // Grid lines
-    if (opts.showGrid) {
-      const ticks = yScale.ticks(5);
-      ticks.forEach((t) => {
-        const y = yScale.map(t);
-        const line = createSvgElement("line", {
-          x1: 0,
-          y1: y,
-          x2: viewWidth.value,
-          y2: y,
-          stroke: gridColor,
-          "stroke-width": 1,
-        });
-        svg.appendChild(line);
+    if (showAxis) {
+      const xLine = createSvgElement("line", {
+        x1: 0,
+        y1: viewHeight.value,
+        x2: viewWidth.value,
+        y2: viewHeight.value,
+        stroke: borderColor,
+        "stroke-width": 1,
       });
+      svg.appendChild(xLine);
     }
 
+    // Y axis line
+    if (showAxis) {
+      const yLine = createSvgElement("line", {
+        x1: 0,
+        y1: 0,
+        x2: 0,
+        y2: viewHeight.value,
+        stroke: borderColor,
+        "stroke-width": 1,
+      });
+      svg.appendChild(yLine);
+    }
+
+    // ⚠️ 网格线不在 drawAxis 里画：chart-bar 自带 `renderGrid`，两者同线同色会
+    //    画出第二遍完全重合的线；chart-line 则由自己调用 `drawGrid`。
+    //    （`showGrid` 只归调用方，坐标轴与网格从此互不牵连。）
+
     // X ticks & labels
-    if ("bandwidth" in xScale) {
+    // showLabel 只管类目文案，刻度线属于坐标轴本体（随 showAxis 显隐）
+    if (showAxis && "bandwidth" in xScale) {
+      const showLabel = opts.showLabel !== false;
+      const insideLabel = opts.labelPosition === "inside";
       xData.forEach((d) => {
         const x = xScale.map(String(d)) + xScale.bandwidth / 2;
         const tick = createSvgElement("line", {
@@ -473,43 +473,59 @@ export function useChart(
           "stroke-width": 1,
         });
         svg.appendChild(tick);
-        const text = createSvgElement("text", {
-          x: x,
-          y: viewHeight.value + 16,
-          "text-anchor": "end",
-          transform: `rotate(-30, ${x}, ${viewHeight.value + 16})`,
-          "font-size": 10,
-          fill: textColor,
-        });
+        if (!showLabel) return;
+        const text = createSvgElement(
+          "text",
+          insideLabel
+            ? {
+                x: x,
+                y: viewHeight.value - 6,
+                "text-anchor": "middle",
+                "font-size": 10,
+                fill: textColor,
+                class: "yd-chart-axis-x-label",
+              }
+            : {
+                x: x,
+                y: viewHeight.value + 16,
+                "text-anchor": "end",
+                transform: `rotate(-30, ${x}, ${viewHeight.value + 16})`,
+                "font-size": 10,
+                fill: textColor,
+                class: "yd-chart-axis-x-label",
+              },
+        );
         text.textContent = String(d);
         svg.appendChild(text);
       });
     }
 
     // Y ticks & labels
-    const yTicks = yScale.ticks(5);
-    yTicks.forEach((t) => {
-      const y = yScale.map(t);
-      const tick = createSvgElement("line", {
-        x1: -5,
-        y1: y,
-        x2: 0,
-        y2: y,
-        stroke: borderColor,
-        "stroke-width": 1,
+    if (showAxis) {
+      const yTicks = yScale.ticks(5);
+      yTicks.forEach((t) => {
+        const y = yScale.map(t);
+        const tick = createSvgElement("line", {
+          x1: -5,
+          y1: y,
+          x2: 0,
+          y2: y,
+          stroke: borderColor,
+          "stroke-width": 1,
+        });
+        svg.appendChild(tick);
+        const text = createSvgElement("text", {
+          x: -8,
+          y: y,
+          "text-anchor": "end",
+          "dominant-baseline": "central",
+          "font-size": 10,
+          fill: textColor,
+        });
+        text.textContent = yScale.format(t);
+        svg.appendChild(text);
       });
-      svg.appendChild(tick);
-      const text = createSvgElement("text", {
-        x: -8,
-        y: y,
-        "text-anchor": "end",
-        "dominant-baseline": "central",
-        "font-size": 10,
-        fill: textColor,
-      });
-      text.textContent = yScale.format(t);
-      svg.appendChild(text);
-    });
+    }
   }
 
   // ====== Legend ======

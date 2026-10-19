@@ -27,6 +27,7 @@ export interface MenuPopoverOptions {
     mode?: string;
     layout?: string;
     popupAlign?: string;
+    popupOffsetX?: number;
     popupFixedTop?: number;
     popupOffsetY?: number;
     popupHeightOffset?: number;
@@ -190,7 +191,7 @@ export function useMenuPopover(options: MenuPopoverOptions) {
         top = sidebarTop + (props.popupFixedTop ?? 0) + HEADER_POPUP_GAP;
       }
     } else {
-      left = pos.left;
+      left = pos.left + (props.popupOffsetX ?? 0);
       top = props.popupFixedTop ?? pos.top + (props.popupOffsetY ?? 4);
 
       // 非瀑布流模式（水平菜单 + 垂直非瀑布流）：基于可用空间计算宽度

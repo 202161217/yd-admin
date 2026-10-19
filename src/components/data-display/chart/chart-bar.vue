@@ -19,10 +19,10 @@
     >
       <g :transform="`translate(${chartLeft}, ${chartTop})`">
         <!-- Grid lines -->
-        <g v-if="showGrid && !racingData" ref="gridGroupRef" />
+        <g v-if="showGrid && !racingData" ref="gridGroupRef" :class="e('grid')" />
 
         <!-- Axes -->
-        <g v-if="!racingData" ref="axisGroupRef" />
+        <g v-if="!racingData" ref="axisGroupRef" :class="e('axis')" />
 
         <!-- Bar series (hidden in racing mode) -->
         <template v-if="!racingData" v-for="(series, si) in positionedData" :key="si">
@@ -353,7 +353,9 @@ interface Props {
   showGrid?: boolean;
   colors?: string[];
   showAxis?: boolean;
+  /** 是否显示类目轴标签 */
   showLabel?: boolean;
+  /** 类目轴标签位置 */
   labelPosition?: "top" | "inside";
   showTooltip?: boolean;
   emptyText?: string;
@@ -434,6 +436,8 @@ const chart = useChart(
     height: props.height,
     showGrid: props.showGrid,
     showAxis: props.showAxis,
+    showLabel: props.showLabel,
+    labelPosition: props.labelPosition,
     showTooltip: props.showTooltip,
     emptyText: props.emptyText,
     colors: props.colors,

@@ -24,7 +24,7 @@ features:
 
 # YD Admin
 
-YD Admin 是一个基于 Vue 3 的后台管理框架通用组件库，旨在提供轻量、高效、主题可定制的 UI 解决方案。
+YD Admin 是一个基于 Vue 3 的后台管理框架通用组件库，旨在提供轻量、高效、主题可定制的 UI 解决方案。除通用后台管理组件外，还内置 **30+ AI / 智能对话组件**（Chat、Copilot、流式渲染、工具调用、推理链路、知识图谱、语音输入等），可快速搭建 AI 助手类应用。
 
 ## 特性
 
@@ -32,9 +32,72 @@ YD Admin 是一个基于 Vue 3 的后台管理框架通用组件库，旨在提�
 - 🎨 强大的主题定制能力
 - 📦 按需加载
 - 🛡️ 完整的 TypeScript 类型
-- 🌐 国际化支持
+- 🌐 国际化支持（zh-CN / en-US / zh-Hant）
+- 🤖 内置 AI 对话组件：Chat / Copilot / 流式渲染 / 工具调用 / 知识图谱等
 
 ## 更新日志
+
+> 完整版本历史（含每次发版的详细修复与测试记录）见仓库根目录 `CHANGELOG.md`。以下为 **v0.2.2 → v0.4.7** 的重点变更摘要，按版本倒序排列。
+
+### v0.4.7（2026-10-18）
+
+- 🐛 **`YdTable` 三条「静默缺陷」修复**：列自定义隐藏只作用于表体（表头/表尾/汇总行/th-td 对不上）、编辑 `rowKey` 列后 `modified` 标记失效、交互侧（键盘导航/剪贴板/整行编辑）仍按全量列工作。
+- 🐛 **组件审计「声明了但不生效」契约修复**：`YdLoginCentered` 的 `theme`→`type`、`YdFileManager.title`、`YdTimePicker.format`、`YdDatePicker type="year"`、`YdSchemaForm` 的 `GroupSchema.children` / `reset` 事件等。
+- 📝 **属性表覆盖率 25 → 0 页补齐**；修正 20 处幻影 prop、8 页图表文档的 field-mapping API、`schema-form` / `icon` / `context-menu` / `tree` 等失真示例；新增 `tree-node.md`。
+- 🛡️ 新增 `check-unused-props` 守卫（组件认了但从不读即阻断）+ `check-docs` 属性表行数软门禁。
+
+### v0.4.6（2026-10-15）
+
+- ♻️ **`YdTable` 装配层收口**：子组件 `TableHeaderProps` / `TableBodyProps` 上移到 `table/types.ts` 成为单一事实来源，修掉「可选 prop 名字漂移」完全静默失效的路径。
+
+### v0.4.5（2026-10-09）
+
+- 🐛 修掉两条「声明了但不生效」静默缺陷；`emits` 声明纳入门禁（`audit-emits`）。
+- ✨ **`YdTable` 六轮能力补齐（对标 vxe-table）**：虚拟滚动、排序/筛选/选择、固定列、树形、日期筛选，以及声明式列 `<YdTableColumn>`（对标 `<vxe-column>`）。
+
+### v0.4.4（2026-09-29）
+
+- 🛡️ 新增 `validate:types:docs`、`guard:docs-sidebar` 门禁；修复一批 prop 名/值错误（`chat-page`、`result`、`tag`、`crud-page` 等）。
+- ✨ 新增 `YdPinInput` 的 `autoFocus` prop。
+
+### v0.4.3（2026-09-29）
+
+- 🛡️ 新增 `validate:types:demo` + `guard:demo-tags`，修复 demo 长期「渲染成空壳」类缺陷（当场暴露 41 个类型错误）。
+
+### v0.4.2（2026-09-28）· AI 族收敛版
+
+- 🔒 **`YdMermaid` SVG 消毒修复**（XSS：`img-onerror` / `animate-onbegin` 可被当成脚本执行）。
+- 🧹 AI 族 i18n / 幻影 prop / 键盘可达性 / 类型收紧 / 令牌迁移 / emit 收敛；修复一批文档与 demo 的 prop 漂移（含 3 处破坏性变更）。
+
+### v0.4.1（2026-09-27）
+
+- ✨ **AI 交互实验场 `/ai/playground`** + 真机核验脚本 `browser-verify`（流式选区 / 审批续跑 / 版本切换 / 引用 hover / 语音转写逐项浏览器实测）。
+- 🐛 **`YdMarkdown` 动态依赖缓存修复**：此前每个实例都重新加载 `highlight.js`（~8s），抽离 `markdown-deps.ts` 后单跑降 55%。
+
+### v0.4.0（2026-09-25）· 破坏性版本
+
+- 🧨 `Upload.action` 移除、假上传默认废止、`AiChatMessage.content` 类型扩展为 `string | AiMessagePart[]`。
+- ✨ 体积门禁（总天花板 + 重依赖隔离）、AI 指南文档与 Showcase、流式 `live` region、token 启发式估算、`YdModelSelector` 参数编辑、`useVoiceChat` / `useChatStore` 会话持久化、多版本回答 `AiChatVersion`。
+
+### v0.3.2（2026-09-09）
+
+- ✨ **Tab 全屏功能**（Ctrl+Shift+F 切换、ESC 退出、单 Tab 互斥）；右键菜单自定义（`contextMenuItems`）。
+
+### v0.3.1（2026-09-02）
+
+- 🐛 `YdSpin` 旋转修复、`YdSelect` loading i18n 修正；✨ 主题定制实战指南、体积快照机制、动画时长 token。
+
+### v0.3.0（2026-08-30）
+
+- 🐛 **`YdFlowChart` 三大族整改**：坐标空间混用（`clientToWorld` / `worldToClient` 三空间换算）、响应式快照（`MaybeRefOrGetter` + `toValue()`）、图数据所有权（组件自有状态 + `v-model:nodes`），修复大量「改了没反应」静默缺陷。
+
+### v0.2.2（2026-08-28）
+
+- 🐛 **`YdButton` 变体归一化**：新增 `toButtonVariant()`，legacy `type`（含 `danger`）归一到标准 `variant`，消除样式静默丢失。
+- 🐛 `YdDropdown` `onScroll` → `scrollBehavior`；`YdRadioGroup` `option.border` → `bordered`。
+- ✨ `YdFlowChart` 虚拟渲染默认启用（对标 AntV X6）。
+
+---
 
 ### v0.2.1
 

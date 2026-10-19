@@ -856,7 +856,10 @@
     "pending": "Pending",
     "running": "Running",
     "success": "Completed",
-    "error": "Failed"
+    "error": "Failed",
+    "approval": "Awaiting approval",
+    "copyInput": "Copy input parameters",
+    "copyOutput": "Copy execution result"
   },
   "feedback": {
     "like": "Like",
@@ -1031,6 +1034,15 @@
   },
   "thoughtChain": {
     "expand": "Expand description",
-    "collapse": "Collapse description"
+    "collapse": "Collapse description",
+    "status": {
+      "pending": "Pending",
+      "running": "Running",
+      "success": "Completed",
+      "error": "Failed"
+    }
+  },
+  "generativeUi": {
+    "regionLabel": "AI-generated interactive content"
   }
 }

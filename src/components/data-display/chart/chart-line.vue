@@ -598,7 +598,10 @@ function renderAxes() {
     ...zoomFilteredData.value.flatMap((s) => s.points.map((p) => p.value)),
   ]);
   const xScale = chart.createXScale(localCats);
-  chart.drawAxis(axisGroupRef.value as unknown as SVGSVGElement, xScale, yScale, localCats);
+  const svgEl = axisGroupRef.value as unknown as SVGSVGElement;
+  // 网格线单独绘制（drawAxis 不再代画，避免与调用方自己的 renderGrid 重合一遍）
+  if (props.showGrid) chart.drawGrid(svgEl, yScale);
+  chart.drawAxis(svgEl, xScale, yScale, localCats);
 }
 
 // ====== Tooltip handling ======

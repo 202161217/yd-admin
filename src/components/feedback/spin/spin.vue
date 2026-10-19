@@ -51,5 +51,7 @@ const spinClasses = computed(() => cn("yd-spin", props.loading && "yd-spin--load
 const spinStyle = computed(() => ({
   width: `${props.size}px`,
   height: `${props.size}px`,
+  // CSS 动画挂在 svg 子节点上（`.yd-spin__icon > svg`），父级只能通过变量下发周期
+  "--yd-spin-duration": `${props.duration}s`,
 }));
 </script>

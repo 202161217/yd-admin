@@ -1901,10 +1901,14 @@ if (import.meta.env.DEV) {
       });
       if (missing) {
         warnedRowKeyFields.add(field);
+        const isDefaultKey = field === "__key";
         console.warn(
-          `[YdTable] 启用了单元格编辑，但 rowKey 字段 "${field}" 在数据中不存在。` +
-            `请显式传入指向唯一字段的 rowKey（例如 :row-key="'id'"），` +
-            `否则标记去重、拖拽排序与插入高亮将不可靠。`,
+          isDefaultKey
+            ? `[YdTable] 启用了单元格编辑，但未配置 rowKey（默认字段 "${field}" 在数据中不存在）。` +
+                `请显式传入指向唯一字段的 rowKey（例如 :row-key="'id'"），` +
+                `否则标记去重、拖拽排序与插入高亮将不可靠。`
+            : `[YdTable] 启用了单元格编辑，但传入的 rowKey 字段 "${field}" 在部分数据中为空。` +
+                `标记去重、拖拽排序与插入高亮将不可靠，请确认该字段在每一行都存在且唯一。`,
         );
       }
     },
@@ -2229,7 +2233,6 @@ const { headerProps, bodyProps } = useTableSubComponentProps({
   editingRow,
   modifiedCells,
   handleEditSave,
-  handleRowDragEnd,
   getVirtualCellStyle,
   getNormalCellStyle,
   getFixedStyle,

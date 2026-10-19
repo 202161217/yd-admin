@@ -1,7 +1,8 @@
 <template>
   <li :class="ns.e('item')">
     <div :class="ns.e('row')">
-      <span :class="cn(ns.e('dot'), ns.is(status))" />
+      <!-- 状态点此前只有 CSS class ⇒ 读屏完全拿不到状态；补 `role="img"` + 本地化文案 -->
+      <span :class="cn(ns.e('dot'), ns.is(status))" role="img" :aria-label="statusLabel" />
       <YdIcon
         v-if="node.icon"
         :class="ns.e('icon')"
@@ -43,4 +44,5 @@ const ns = useNamespace("yd-thought-chain");
 const { t } = useI18nSafe();
 const open = ref(true);
 const status = computed<ThoughtStatus>(() => props.node.status ?? "pending");
+const statusLabel = computed(() => t(`thoughtChain.status.${status.value}` as never));
 </script>

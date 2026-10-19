@@ -179,4 +179,45 @@ describe("YdCascader", () => {
     const arrow = document.body.querySelector(".yd-cascader__arrow");
     expect(arrow).not.toBeNull();
   });
+
+  test("clearable button appears when clearable and has value", () => {
+    wrapper = mount(YdCascader, { props: { options, clearable: true, modelValue: ["zj", "hz"] } });
+    expect(wrapper.find(".yd-cascader__clear").exists()).toBe(true);
+  });
+
+  test("clearable button hidden when no value", () => {
+    wrapper = mount(YdCascader, { props: { options, clearable: true } });
+    expect(wrapper.find(".yd-cascader__clear").exists()).toBe(false);
+  });
+
+  test("clearable button hidden when clearable not set", () => {
+    wrapper = mount(YdCascader, { props: { options, modelValue: ["zj"] } });
+    expect(wrapper.find(".yd-cascader__clear").exists()).toBe(false);
+  });
+
+  test("clicking clear emits empty value and clear event", async () => {
+    wrapper = mount(YdCascader, { props: { options, clearable: true, modelValue: ["zj", "hz"] } });
+    const clearBtn = wrapper.find(".yd-cascader__clear");
+    expect(clearBtn.exists()).toBe(true);
+    await clearBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("update:modelValue")![0][0]).toEqual([]);
+    expect(wrapper.emitted("change")![0][0]).toEqual([]);
+    expect(wrapper.emitted("clear")).toBeTruthy();
+    // 受控组件：父级回写 emit 出的值后按钮才消失
+    await wrapper.setProps({ modelValue: [] });
+    await nextTick();
+    expect(wrapper.find(".yd-cascader__clear").exists()).toBe(false);
+  });
+
+  test("clear works in multiple mode", async () => {
+    wrapper = mount(YdCascader, {
+      props: { options, clearable: true, multiple: true, modelValue: [["zj", "hz"]] },
+    });
+    const clearBtn = wrapper.find(".yd-cascader__clear");
+    expect(clearBtn.exists()).toBe(true);
+    await clearBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("update:modelValue")![0][0]).toEqual([]);
+  });
 });

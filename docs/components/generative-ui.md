@@ -23,6 +23,13 @@ registerToolRenderer("weather", (call) => h("div", `天气：${call.arguments.ci
 | `getToolRenderer(name)`          | 获取           |
 | `hasToolRenderer(name)`          | 是否存在       |
 
+## YdGenerativeUi Props
+
+| 属性            | 类型           | 默认值 | 说明                                    |
+| --------------- | -------------- | ------ | --------------------------------------- |
+| calls           | `AiToolCall[]` | `[]`   | 工具调用列表，逐条渲染                  |
+| defaultExpanded | `boolean`      | `true` | 子 UI 是否默认展开（透传给 `YdToolUi`） |
+
 ## YdToolUi Props
 
 | 属性            | 类型         | 说明            |

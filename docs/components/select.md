@@ -97,20 +97,22 @@ const sizeValue = ref('')
 
 ## 事件
 
-| 事件名            | 参数                                                             | 说明     |
-| ----------------- | ---------------------------------------------------------------- | -------- |
-| update:modelValue | `(value: string \| number \| (string \| number)[] \| undefined)` | 值更新   |
-| change            | `(value: string \| number \| (string \| number)[] \| undefined)` | 变化事件 |
-| focus             | `(event: FocusEvent)`                                            | 获得焦点 |
-| blur              | `(event: FocusEvent)`                                            | 失去焦点 |
-| search            | `(query: string)`                                                | 搜索输入 |
+| 事件名            | 参数                                                             | 说明                 |
+| ----------------- | ---------------------------------------------------------------- | -------------------- |
+| update:modelValue | `(value: string \| number \| (string \| number)[] \| undefined)` | 值更新               |
+| change            | `(value: string \| number \| (string \| number)[] \| undefined)` | 变化事件             |
+| focus             | `(event: FocusEvent)`                                            | 获得焦点             |
+| blur              | `(event: FocusEvent)`                                            | 失去焦点             |
+| search            | `(query: string)`                                                | 搜索输入             |
+| create            | `(query: string)`                                                | 允许创建时提交新选项 |
 
 ## 插槽
 
-| 插槽名  | 说明           |
-| ------- | -------------- |
-| default | 自定义选项内容 |
-| empty   | 选项为空时     |
+| 插槽名  | 作用域参数             | 说明                                       |
+| ------- | ---------------------- | ------------------------------------------ |
+| default | `{ option, selected }` | 自定义选项内容；不传时回落 `option.label`  |
+| empty   | —                      | 选项为空时的内容；不传时回落内置 `YdEmpty` |
+| prefix  | —                      | 触发器前缀内容                             |
 
 ## 无障碍
 

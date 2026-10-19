@@ -54,18 +54,20 @@ const NotificationManager = {
             gap: "12px",
           },
         } as Record<string, unknown>,
-        instances.value.map((item) =>
-          h(YdNotification, {
-            key: item.id,
-            variant: item.variant ?? item.type,
-            title: item.props.title,
-            message: item.props.message,
-            duration: item.props.duration ?? globalConfig.duration,
-            closable: item.props.closable,
-            offset: item.props.offset,
-            onDestroy: () => removeNotification(item.id),
-          } as Record<string, unknown>),
-        ),
+        // 函数插槽：TransitionGroup 默认插槽传非函数值会触发 Vue 性能告警
+        () =>
+          instances.value.map((item) =>
+            h(YdNotification, {
+              key: item.id,
+              variant: item.variant ?? item.type,
+              title: item.props.title,
+              message: item.props.message,
+              duration: item.props.duration ?? globalConfig.duration,
+              closable: item.props.closable,
+              offset: item.props.offset,
+              onDestroy: () => removeNotification(item.id),
+            } as Record<string, unknown>),
+          ),
       );
   },
 };

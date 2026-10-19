@@ -23,6 +23,9 @@ import YdAttachmentPreview from "../src/components/base/attachment-preview/attac
 import YdArtifactsPanel from "../src/components/data-display/artifact/artifacts-panel.vue";
 import YdInputNumber from "../src/components/base/input-number/input-number.vue";
 import YdSelect from "../src/components/base/select/select.vue";
+import YdGenerativeUi from "../src/components/base/generative-ui/generative-ui.vue";
+import YdToolCall from "../src/components/base/tool-call/tool-call.vue";
+import YdThoughtChain from "../src/components/base/thought-chain/thought-chain.vue";
 import { useFocusTrap } from "../src/composables/use-focus-trap";
 import type { ArtifactItem } from "../src/components/data-display/artifact/types";
 
@@ -474,5 +477,71 @@ describe("useFocusTrap", () => {
     containerRef.value = panel;
     expect(api.handleTabKey(new KeyboardEvent("keydown", { key: "Tab" }))).toBe(false);
     expect(() => api.focusFirst()).not.toThrow();
+  });
+});
+
+// ── R21：多维审计遗留的 P0 a11y 缺陷（容器零 aria / 状态只靠图标表达）──────
+describe("AI a11y — P0 遗留项：语义缺失", () => {
+  test("YdGenerativeUi 不再是 0 aria：容器带 role 与可访问名", () => {
+    const wrapper = mount(YdGenerativeUi, {
+      props: { calls: [{ id: "c1", name: "weather", arguments: {} }] },
+    });
+    mountedWrappers.push(wrapper);
+    const root = wrapper.find(".yd-generative-ui");
+    expect(root.attributes("role")).toBe("group");
+    // 可访问名必须非空（此前 aria 属性数为 0，读屏完全不知道这块是什么）
+    expect(root.attributes("aria-label") ?? "").not.toBe("");
+  });
+
+  test("YdToolCall 状态不再只靠图标表达", () => {
+    const wrapper = mount(YdToolCall, {
+      props: {
+        toolName: "rm",
+        status: "approval",
+        input: { a: 1 },
+        output: { b: 2 },
+        defaultExpanded: true,
+      },
+    });
+    mountedWrappers.push(wrapper);
+    const icon = wrapper.find('[class*="status-icon"]');
+    expect(icon.attributes("role")).toBe("img");
+    expect(icon.attributes("aria-label") ?? "").not.toBe("");
+
+    // 两个复制按钮必须可区分（否则读屏只听到两个「复制」）
+    const copyBtns = wrapper.findAll('[class*="copy-btn"]');
+    expect(copyBtns.length).toBe(2);
+    const labels = copyBtns.map((b) => b.attributes("aria-label") ?? "");
+    expect(labels[0]).not.toBe("");
+    expect(labels[1]).not.toBe("");
+    expect(labels[0]).not.toBe(labels[1]);
+  });
+
+  test("YdToolCall 错误区用 role=alert 播报", () => {
+    const wrapper = mount(YdToolCall, {
+      props: { toolName: "rm", status: "error", error: "boom", defaultExpanded: true },
+    });
+    mountedWrappers.push(wrapper);
+    const err = wrapper.find('[class*="__error"]');
+    expect(err.exists()).toBe(true);
+    expect(err.attributes("role")).toBe("alert");
+  });
+
+  test("YdThoughtChain 每个节点的状态点带可访问名（且随状态变化）", () => {
+    const wrapper = mount(YdThoughtChain, {
+      props: {
+        items: [
+          { id: "n1", title: "思考中", status: "running" },
+          { id: "n2", title: "已完成", status: "success" },
+        ],
+      },
+    });
+    mountedWrappers.push(wrapper);
+    const dots = wrapper.findAll('[class*="__dot"]');
+    expect(dots.length).toBe(2);
+    const labels = dots.map((d) => d.attributes("aria-label") ?? "");
+    expect(labels[0]).not.toBe("");
+    expect(labels[1]).not.toBe("");
+    expect(labels[0]).not.toBe(labels[1]);
   });
 });

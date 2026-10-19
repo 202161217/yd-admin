@@ -382,9 +382,10 @@ const props = withDefaults(defineProps<Props>(), {
   csrfToken: "",
 });
 
-interface Emits extends LoginEmits {
-  (e: "tab-change", tab: string): void;
-}
+// ⚠️ 曾经多声明过一个 `tab-change` 事件：**从未 emit、文档没有、全域零消费者**
+//    （`YdLayout` 另有一个同名但载荷不同的 `tab-change`，保留只会造成歧义）——
+//    已删除。标签切换若确需对外暴露，应连同文档一起新增，而不是留一个死声明。
+interface Emits extends LoginEmits {}
 
 const emit = defineEmits<Emits>();
 

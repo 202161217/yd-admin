@@ -17,7 +17,13 @@ export type FormValue =
 /** 表单模型 */
 export type FormModel = Record<string, FormValue>;
 
-/** 表单规则扩展 */
+/**
+ * 表单规则扩展（历史遗留类型）
+ *
+ * @remarks **库内没有任何组件 / composable 使用它** —— 表单实际使用的规则类型是
+ *   `FormRule`（`components/form/types.ts`）。本接口仅因公开导出而保留，避免破坏外部引用；
+ *   其中 `whitespace` 已迁到 `FormRule`（那里才真正被路由到 `async-validator`）。
+ */
 export interface FormRuleExtra {
   /** 必填验证 */
   required?: boolean;
@@ -49,21 +55,19 @@ export interface FormRuleExtra {
   len?: number;
   /** 正则 */
   pattern?: RegExp;
-  /** 自定义验证器 */
-  validator?: (rule: FormRuleExtra, value: unknown) => Promise<void | string> | void | string;
-  /** 异步自定义验证器 */
+  /**
+   * 自定义验证器：必须通过第三个 `callback` 报错
+   *
+   * @remarks 2026-10-20 实测修正：此处原声明为「返回 `string` / `Promise<string>`」，
+   * 与 `async-validator` 的真实契约不符 —— 同步返回字符串会让校验**永久挂起**
+   * （async-validator 一直等 `callback`），返回 resolve 的 Promise 则**静默通过**。
+   * 只有 `callback(msg)` 生效，故签名按真实契约修正。
+   */
+  validator?: (rule: FormRuleExtra, value: unknown, callback: (error?: string) => void) => void;
+  /** 值转换：校验前应用，返回值参与后续校验 */
   transform?: (value: unknown) => unknown;
   /** 枚举值 */
   enum?: unknown[];
-  /**
-   * 是否把纯空白字符串视为「空」（`async-validator` 的 `whitespace` 选项）
-   *
-   * @remarks **本字段是生效的，但静态守卫 `check-config-consumers` 看不到读取点** ——
-   * 整个规则对象被原样交给 `new AsyncValidator({ [prop]: rules })`，没有任何属性读取。
-   * 这类「透传字段」是守卫的结构性盲区，故留在基线里（`FormRuleExtra.whitespace`）。
-   * 同理：`pattern` / `validator` / `transform` / `enum` 也是透传给 `async-validator` 的。
-   */
-  whitespace?: boolean;
 }
 
 /** 表单错误 */

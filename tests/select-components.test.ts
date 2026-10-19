@@ -57,6 +57,43 @@ describe("YdSelect component deep branches", () => {
     expect(empty).not.toBeNull();
   });
 
+  test("empty 插槽：选项为空时渲染自定义内容（文档承诺）", async () => {
+    wrapper = mount(YdSelect, {
+      props: { options: [], remote: true },
+      slots: { empty: '<span class="custom-empty">没有数据</span>' },
+    });
+    wrapper.vm.open();
+    await nextTick();
+    const custom = document.body.querySelector(".yd-select__empty .custom-empty");
+    expect(custom).not.toBeNull();
+    expect(custom!.textContent).toBe("没有数据");
+  });
+
+  test("默认插槽：自定义选项内容；不传时回落 item.label（正对照）", async () => {
+    wrapper = mount(YdSelect, {
+      props: { options: flatOptions },
+      slots: {
+        default: '<span class="opt-slot">#{{ params.option.value }}</span>',
+      },
+    });
+    wrapper.vm.open();
+    await nextTick();
+    const rendered = document.body.querySelectorAll(".yd-select__option .opt-slot");
+    expect(rendered.length).toBe(flatOptions.length);
+    expect(rendered[0]!.textContent).toBe("#apple");
+
+    // 正对照：不带插槽时选项文案仍是 label（历史行为不变）
+    wrapper.unmount();
+    document.body.innerHTML = "";
+    wrapper = mount(YdSelect, { props: { options: flatOptions } });
+    wrapper.vm.open();
+    await nextTick();
+    const plain = document.body.querySelectorAll(".yd-select__option");
+    expect(plain.length).toBe(flatOptions.length);
+    expect(plain[0]!.textContent).toContain("Apple");
+    expect(document.body.querySelector(".opt-slot")).toBeNull();
+  });
+
   test("remote search debounce calls remoteMethod once", async () => {
     vi.useFakeTimers();
     const remoteMethod = vi.fn();

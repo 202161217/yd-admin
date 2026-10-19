@@ -8,7 +8,7 @@
   color: var(--yd-color-primary-500);
 }
 .yd-spin__icon > svg {
-  animation: yd-spin-rotate var(--yd-duration-pulse) linear infinite;
+  animation: yd-spin-rotate var(--yd-spin-duration, var(--yd-duration-pulse)) linear infinite;
   transform-origin: center;
 }
 @keyframes yd-spin-rotate {

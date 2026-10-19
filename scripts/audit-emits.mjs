@@ -74,6 +74,97 @@ for (const file of allFiles) {
   });
 }
 
+// ---------------- 文档事件表解析（供阻断门禁复用） ----------------
+/**
+ * 取某页「## 事件」标题下**第一张连续表格**的事件名。
+ *
+ * 两条降噪规则都是实测逼出来的（2026-10-20）：
+ *   1. **标题必须就是事件表**：`/^#{2,4}\s*(?:[\w一-龥]+\s+)?事件$/`。
+ *      `calendar.md` 的 `## 事件类型样式`（todo / event / deadline / reminder）
+ *      会被宽松匹配整页收进来，制造 5 个假幻影。
+ *   2. **只取第一张连续表格**：`voice-input.md` 在事件表之后还有一张
+ *      `stop` 的 payload 字段表（text / blob / duration …），不限制就会整张误读。
+ */
+const EVENT_HEADING_RE = /^#{2,4}\s*(?:[\w一-龥]+\s+)?事件$/;
+function docEventNames(text) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => EVENT_HEADING_RE.test(l.trim()));
+  if (start === -1) return [];
+  const names = [];
+  let sawTable = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed.startsWith("|")) {
+      // 空行允许出现在表内（部分表格会空行分隔），但一旦出现**非表格文本**就结束
+      if (trimmed === "") continue;
+      if (sawTable) break;
+      continue;
+    }
+    const cells = trimmed.split("|").map((s) => s.trim());
+    const name = (cells[1] ?? "").replace(/`/g, "");
+    if (!name || name === "事件名" || /^-+$/.test(name)) continue;
+    // 事件名必须是合法标识符（可含 `:` 的 v-model 形式）；含空格/中文的一律不是事件名
+    if (!/^[A-Za-z_$][\w$-]*$/.test(name)) continue;
+    names.push(name);
+    sawTable = true;
+  }
+  return names;
+}
+
+// ---------------- 幻影事件基线（供 pnpm guard 阻断） ----------------
+/**
+ * 「文档有、组件没声明」的事件 —— 与 `check-docs.js` 的幻影 prop 同构的反方向：
+ * 用户在文档里看到 `<Comp @foo="…">`，实际 `foo` 永远不会触发。
+ * 存量记基线，**新增即阻断**（`--update-phantom-baseline` 同步）。
+ */
+const docsFiles2 = readdirSync(DOCS).filter((f) => f.endsWith(".md"));
+// ⚠️ 这里必须自建索引：`byCompPath` 在文件后半段才声明（`--check` 分支会提前 exit）
+const compByPath = new Map(comp.map((c) => [c.file, c]));
+const phantomEvents = [];
+for (const df of docsFiles2) {
+  const full = join(DOCS, df);
+  const text = read(full);
+  const evNames = docEventNames(text);
+  if (!evNames.length) continue;
+  const refs = [...text.matchAll(/(?:\.\.\/)+src\/components\/[^\s'"`)]+\.vue/g)].map((x) => x[0]);
+  const targets = [];
+  for (const r of refs) {
+    const abs = relative(ROOT, resolve(dirname(full), r)).replace(/\\/g, "/");
+    if (compByPath.has(abs)) targets.push(abs);
+  }
+  if (!targets.length) {
+    const base = basename(df, ".md");
+    for (const c of comp)
+      if (basename(c.file).replace(/\.(vue|ts)$/, "") === base) targets.push(c.file);
+  }
+  if (!targets.length) continue; // 解析不出组件 → 只读报告里已提示，不阻断
+  const declaredUnion = new Set();
+  for (const t of targets) for (const n of compByPath.get(t).declared) declaredUnion.add(n);
+  for (const n of evNames)
+    if (!declaredUnion.has(n)) phantomEvents.push(`${df.replace(/\.md$/, "")}::${n}`);
+}
+
+const PHANTOM_BASELINE_FILE = join(import.meta.dirname, "emits-phantom-baseline.json");
+const phantomFound = new Set(phantomEvents);
+
+if (process.argv.includes("--update-phantom-baseline")) {
+  const next = [...phantomFound].sort((a, b) => a.localeCompare(b));
+  writeFileSync(PHANTOM_BASELINE_FILE, JSON.stringify(next, null, 2) + "\n", "utf8");
+  console.log(
+    `✅ 已写入幻影事件基线 ${relative(ROOT, PHANTOM_BASELINE_FILE)}（${next.length} 项）。` +
+      `⚠️ 基线只允许收缩：修掉一处文档就要重跑本命令删掉对应行。`,
+  );
+  process.exit(0);
+}
+
+const PHANTOM_BASELINE = existsSync(PHANTOM_BASELINE_FILE)
+  ? new Set(JSON.parse(readFileSync(PHANTOM_BASELINE_FILE, "utf-8")))
+  : new Set();
+
+const newPhantomEvents = [...phantomFound].filter((k) => !PHANTOM_BASELINE.has(k)).sort();
+const stalePhantomEvents = [...PHANTOM_BASELINE].filter((k) => !phantomFound.has(k)).sort();
+const phantomBlocking = newPhantomEvents.length > 0 || stalePhantomEvents.length > 0;
+
 // ---------------- 死事件基线（供 pnpm guard 阻断） ----------------
 /**
  * 基线机制与 `check-naming` / `check-config-consumers` 同构：
@@ -81,7 +172,8 @@ for (const file of allFiles) {
  *   - **基线里有、但已被修掉** → 也报错，要求同步删掉该行（防止基线变成免死金牌）。
  *
  * 只对「① 死事件」建基线。「③ 文档漂移」噪声较大（多行单元格/二级表头会被误读），
- * 暂只输出报告、不阻断。
+ * 暂只输出报告、不阻断；但「文档有、组件没声明」已按上面两条降噪规则升级为阻断
+ * （`emits-phantom-baseline.json`）。
  */
 const deadList = [];
 for (const c of comp) for (const n of c.missing) deadList.push({ file: c.file, event: n });
@@ -128,8 +220,28 @@ if (process.argv.includes("--check")) {
     );
     process.exit(1);
   }
+  if (phantomBlocking) {
+    if (newPhantomEvents.length) {
+      console.error(
+        `\n❌ [emits] ${newPhantomEvents.length} 处**文档写了但组件不 emit**的事件（幻影事件）：\n` +
+          newPhantomEvents.map((k) => `   • ${k}`).join("\n") +
+          `\n→ 用户在文档里看到 \`@foo\` 却永远等不到它。三选一：① 改文档名 / 删行 ② 给组件补 emit ③` +
+          ` 记入基线 \`node scripts/audit-emits.mjs --update-phantom-baseline\`。`,
+      );
+    }
+    if (stalePhantomEvents.length) {
+      console.error(
+        `\n❌ [emits] 幻影事件基线里有 ${stalePhantomEvents.length} 处已经不存在（文档已修或组件已补）：\n` +
+          stalePhantomEvents.map((k) => `   • ${k}`).join("\n") +
+          `\n→ 基线只允许收缩。请运行 \`node scripts/audit-emits.mjs --update-phantom-baseline\` 同步。`,
+      );
+    }
+    process.exit(1);
+  }
+
   console.log(
-    `✅ Emits guard passed（${comp.length} 个组件，${found.size} 个死事件 = 基线，0 个新增）`,
+    `✅ Emits guard passed（${comp.length} 个组件，${found.size} 个死事件 = 基线，0 个新增；` +
+      `幻影事件 ${phantomFound.size} 项 = 基线，0 个新增）`,
   );
   process.exit(0);
 }

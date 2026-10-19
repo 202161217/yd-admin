@@ -39,6 +39,7 @@
  *     ① 直接实参 `useCrudPagePagination(props, emit)`；② 对象成员
  *     `useTableSubComponentProps({ props, … })`。转发目标按 import 相对路径
  *     解析到库内文件，其中的 `props.<name>`（含 `sources.props.<name>`）计为读取点。
+ *     跟进是**迭代的**：跳数不限于一跳（`collectForwardTargets`），避免链路中间层被误判。
  *     ⚠️ 这条 2026-10-19 补上——首版漏认形态 ②，把 `YdTable` 经
  *     `use-table-sub-component-props.ts` 的 `sources.props.x` 下发的 9 个 prop
  *     （`formatter` / `rowStyle` / `hover` / `cellHeight` …）误报成死 prop
@@ -67,6 +68,14 @@
  *   5. **子组件侧的冗余声明**：父级装配器填了、子组件从不读（`TableBodyProps` 的
  *      `footerData` / `editRules` 等 6 项实证）—— 对子组件而言确实是死 prop，
  *      但「用户传值不生效」的根因可能在父侧，修复时顺着装配链往上查。
+ *
+ * 📌 2026-10-20 复核（盲区现状，不是「修好了」而是「当前不构成漏报」）：
+ *   - 第 3 条：本轮实跑 **skipped = 0**（没有任何组件的转发目标是第三方包）；
+ *   - 第 4 条：对 `src/composables/**` 扫形参解构 `function f({ … })`，
+ *     **命中 0 处** —— 目前确实无此形态，故不构成漏报；
+ *   - 第 1 条的实例（`YdChartBar.showAxis` 曾「有读取点但终点不消费」）已在
+ *     2026-10-20 修掉并配了行为用例；**但只要这个形态存在，静态守卫就看不见**，
+ *     仍靠 `tests/dead-prop-wiring-2026-10-20.test.ts` 这类探针兜底。
  */
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync } from "fs";
 import { resolve, join, relative, sep } from "path";
@@ -165,6 +174,46 @@ function resolveCalleeFile(vueFile, callee) {
   return null; // 本文件内定义的函数（读取点本就在同文件，交由同文件扫描兜住）
 }
 
+/**
+ * 转发链闭包：一跳接一跳往下追，直到没有新的库内目标或到达深度上限。
+ *
+ * ⚠️ 为什么必须迭代（2026-10-20 实测）：`menu.vue` 里只有一个转发调用
+ *    `useMenuInteractive(props, …)`，而 `dropdownPadding` / `dropdownMaxWidth` /
+ *    `popupOffsetY` … 这 10 个 prop 是在**第二跳** `useMenuPopover` 里才被读的。
+ *    只跟进一跳会把一个feature族的整包几何配置全部误报成死 prop（首版 C 类 10 项）。
+ *
+ * @param {string} entryFile 起始 .vue 文件
+ * @returns {{files: string[], external: string[]}}
+ */
+function collectForwardTargets(entryFile) {
+  const MAX_DEPTH = 4;
+  const files = [];
+  const external = [];
+  const seen = new Set([entryFile]);
+  let frontier = [entryFile];
+
+  for (let depth = 0; depth < MAX_DEPTH && frontier.length > 0; depth++) {
+    const next = [];
+    for (const cur of frontier) {
+      const text = stripComments(readFileSync(cur, "utf8"));
+      for (const callee of propsForwardingCalls(text)) {
+        const resolved = resolveCalleeFile(cur, callee);
+        if (resolved && resolved.file) {
+          // 环保护：A → B → A 不会把已经登记过的文件重复入队
+          if (seen.has(resolved.file)) continue;
+          seen.add(resolved.file);
+          files.push(resolved.file);
+          next.push(resolved.file);
+        } else if (resolved && resolved.external) {
+          external.push(callee);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return { files, external };
+}
+
 // ── 主扫描 ────────────────────────────────────────────────────────────
 const componentFiles = [];
 (function walk(dir) {
@@ -198,13 +247,7 @@ for (const file of componentFiles) {
   // 转发目标可解析 ⇒ 把 composable 里的 `props.x` 计为读取点（同文件之外的第二来源）；
   // 目标全是第三方导入 ⇒ 无从判定，整体跳过（不假装覆盖）；本文件内的 helper 不处理
   // （其读取点本就在同文件，由同文件扫描兜住）。
-  const fwdFiles = [];
-  const fwdExternal = [];
-  for (const callee of fwdCallees) {
-    const resolved = resolveCalleeFile(file, callee);
-    if (resolved && resolved.file) fwdFiles.push(resolved.file);
-    else if (resolved && resolved.external) fwdExternal.push(callee);
-  }
+  const { files: fwdFiles, external: fwdExternal } = collectForwardTargets(file);
   if (fwdCallees.length && fwdExternal.length && fwdFiles.length === 0) {
     skipped.push({
       rel,

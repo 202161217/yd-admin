@@ -6,6 +6,7 @@
         `yd-cascader--${resolvedSize}`,
         `yd-cascader--${variant === 'default' ? 'outlined' : variant}`,
         disabled && 'yd-cascader--disabled',
+        props.clearable && hasValue && 'yd-cascader--clearable',
       )
     "
     ref="triggerRef"
@@ -26,6 +27,17 @@
       @blur="handleBlur"
       @keydown="handleKeydown"
     />
+    <span
+      v-if="props.clearable && hasValue && !props.disabled"
+      :class="e('clear')"
+      role="button"
+      tabindex="0"
+      :aria-label="t('select.clear')"
+      @click.stop="handleClear"
+      @mousedown.prevent
+      @keydown.stop="onClearKeydown"
+      >×</span
+    >
     <Teleport to="body">
       <div
         v-if="visible"
@@ -320,6 +332,11 @@ const displayValue = computed(() => {
   );
 });
 
+const hasValue = computed(() => {
+  if (props.multiple) return (props.modelValue as string[][]).length > 0;
+  return (props.modelValue as string[]).length > 0;
+});
+
 // dropdownStyle provided by useDropdownPosition
 
 // Flatten all paths for search
@@ -474,4 +491,22 @@ onUnmounted(() => {
     blurTimer = null;
   }
 });
+
+function handleClear() {
+  if (props.disabled) return;
+  emit("update:modelValue", []);
+  emit("change", []);
+  emit("clear");
+  searchQuery.value = "";
+  searchResults.value = [];
+  activePath.value = [];
+  dropdown.close();
+}
+
+function onClearKeydown(event: KeyboardEvent) {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    handleClear();
+  }
+}
 </script>

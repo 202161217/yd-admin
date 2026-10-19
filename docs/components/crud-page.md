@@ -34,31 +34,32 @@
 
 ## 属性
 
-| 属性名               | 类型                              | 默认值                          | 说明                                                                  |
-| -------------------- | --------------------------------- | ------------------------------- | --------------------------------------------------------------------- |
-| columns              | `CrudColumn[]`                    | `[]`                            | 表格列配置                                                            |
-| data                 | `Record[]`                        | `[]`                            | 表格数据                                                              |
-| total                | `number`                          | `0`                             | 数据总量（分页用）                                                    |
-| loading              | `boolean`                         | `false`                         | 加载中状态                                                            |
-| page                 | `number`                          | `1`                             | 当前页码（v-model 双向绑定）                                          |
-| pageSize             | `number`                          | `20`                            | 每页条数（v-model 双向绑定）                                          |
-| size                 | `'small' \| 'default' \| 'large'` | —                               | 组件尺寸                                                              |
-| rowKey               | `string`                          | `'id'`                          | 行唯一标识字段                                                        |
-| stripe               | `boolean`                         | `true`                          | 是否斑马纹                                                            |
-| border               | `boolean`                         | `true`                          | 是否显示边框                                                          |
-| filters              | `CrudPageFilter[]`                | `[]`                            | 筛选条件配置                                                          |
-| actions              | `CrudPageAction[]`                | `[]`                            | 自定义操作按钮组（右对齐）                                            |
-| modelValue           | `Record<string, any>`             | `{}`                            | 筛选表单值（v-model）                                                 |
-| queryButton          | `CrudPageButtonConfig`            | —                               | 查询按钮配置                                                          |
-| resetButton          | `CrudPageButtonConfig`            | —                               | 重置按钮配置                                                          |
-| showQueryButton      | `boolean`                         | `true`                          | 是否显示查询按钮                                                      |
-| showResetButton      | `boolean`                         | `true`                          | 是否显示重置按钮                                                      |
-| showPagination       | `boolean`                         | `true`                          | 是否显示分页（设为 false 可隐藏分页）                                 |
-| paginationLayout     | `string`                          | `'total, pager, jumper, sizes'` | 分页布局                                                              |
-| pageSizes            | `number[]`                        | `[10, 20, 50, 100]`             | 每页条数选项                                                          |
-| paginationBackground | `boolean`                         | `true`                          | 分页组件是否带背景                                                    |
-| filtersCollapsed     | `boolean`                         | —                               | 筛选区受控折叠状态（v-model:filters-collapsed），不传则组件内部自管理 |
-| tableProps           | `Record<string, any>`             | `{}`                            | 透传给 YdTable 的额外属性                                             |
+| 属性名                    | 类型                              | 默认值              | 说明                                                                  |
+| ------------------------- | --------------------------------- | ------------------- | --------------------------------------------------------------------- |
+| columns                   | `CrudColumn[]`                    | `[]`                | 表格列配置                                                            |
+| data                      | `Record[]`                        | `[]`                | 表格数据                                                              |
+| total                     | `number`                          | `0`                 | 数据总量（分页用）                                                    |
+| loading                   | `boolean`                         | `false`             | 加载中状态                                                            |
+| page                      | `number`                          | `1`                 | 当前页码（v-model 双向绑定）                                          |
+| pageSize                  | `number`                          | `20`                | 每页条数（v-model 双向绑定）                                          |
+| size                      | `'small' \| 'default' \| 'large'` | —                   | 组件尺寸                                                              |
+| rowKey                    | `string`                          | `'id'`              | 行唯一标识字段                                                        |
+| stripe                    | `boolean`                         | `true`              | 是否斑马纹                                                            |
+| bordered                  | `boolean`                         | `false`             | 是否显示边框                                                          |
+| filters                   | `CrudPageFilter[]`                | `[]`                | 筛选条件配置                                                          |
+| actions                   | `CrudPageAction[]`                | `[]`                | 自定义操作按钮组（右对齐）                                            |
+| modelValue                | `Record<string, any>`             | `{}`                | 筛选表单值（v-model）                                                 |
+| queryButton               | `CrudPageButtonConfig`            | —                   | 查询按钮配置                                                          |
+| resetButton               | `CrudPageButtonConfig`            | —                   | 重置按钮配置                                                          |
+| showQueryButton           | `boolean`                         | `true`              | 是否显示查询按钮                                                      |
+| showResetButton           | `boolean`                         | `true`              | 是否显示重置按钮                                                      |
+| showPagination            | `boolean`                         | `true`              | 是否显示分页（设为 false 可隐藏分页）                                 |
+| pageSizes                 | `number[]`                        | `[10, 20, 50, 100]` | 每页条数选项                                                          |
+| paginationShowTotal       | `boolean`                         | —                   | 分页是否显示总数                                                      |
+| paginationShowSizeChanger | `boolean`                         | —                   | 分页是否显示每页条数切换                                              |
+| paginationShowQuickJumper | `boolean`                         | —                   | 分页是否显示快速跳转                                                  |
+| filtersCollapsed          | `boolean`                         | —                   | 筛选区受控折叠状态（v-model:filters-collapsed），不传则组件内部自管理 |
+| tableProps                | `Record<string, any>`             | `{}`                | 透传给 YdTable 的额外属性                                             |
 
 ### CrudPageFilter
 
@@ -99,14 +100,17 @@
 
 ## 事件
 
-| 事件名            | 参数                            | 说明                                       |
-| ----------------- | ------------------------------- | ------------------------------------------ |
-| query             | `(params: Record<string, any>)` | 点击查询或执行查询时触发，参数包含过滤条件 |
-| reset             | `()`                            | 点击重置按钮时触发                         |
-| change            | `({ page, pageSize })`          | 分页变更时触发                             |
-| update:modelValue | `(value: Record<string, any>)`  | 筛选值变化时触发                           |
-| update:page       | `(page: number)`                | 页码变化时触发                             |
-| update:pageSize   | `(pageSize: number)`            | 每页条数变化时触发                         |
+| 事件名                  | 参数                            | 说明                                       |
+| ----------------------- | ------------------------------- | ------------------------------------------ |
+| query                   | `(params: Record<string, any>)` | 点击查询或执行查询时触发，参数包含过滤条件 |
+| reset                   | `()`                            | 点击重置按钮时触发                         |
+| change                  | `({ page, pageSize })`          | 分页变更时触发                             |
+| update:modelValue       | `(value: Record<string, any>)`  | 筛选值变化时触发                           |
+| update:page             | `(page: number)`                | 页码变化时触发                             |
+| update:pageSize         | `(pageSize: number)`            | 每页条数变化时触发                         |
+| update:filtersCollapsed | `(collapsed: boolean)`          | 筛选区折叠状态变化时触发                   |
+| filter-change           | `(field: string, value: any)`   | 单个筛选条件变化时触发                     |
+| filter-toggle           | -                               | 点击筛选展开 / 收起按钮时触发              |
 
 ## 插槽
 

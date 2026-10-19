@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdLogin from "../src/components/base/login/login.vue";
+import YdLoginCentered from "../src/components/base/login/login-centered.vue";
+import YdCaptcha from "../src/components/base/captcha/captcha.vue";
 
 let wrapper: ReturnType<typeof mount>;
 
@@ -277,5 +279,25 @@ describe("YdLogin - title & text props", () => {
       props: { socialText: "Or continue with", showSocial: true },
     });
     expect(wrapper.find(".yd-login__divider").text()).toContain("Or continue with");
+  });
+});
+
+describe("YdLoginCentered - captcha-click（共享 LoginEmits 的另一半实现）", () => {
+  test("server 模式点击图形验证码时发出 captcha-click", async () => {
+    wrapper = mount(YdLoginCentered, {
+      props: { showCaptcha: true, captchaType: "image", captchaMode: "server" },
+    });
+    const captcha = wrapper.findComponent(YdCaptcha);
+    expect(captcha.exists()).toBe(true);
+    await captcha.trigger("click");
+    expect(wrapper.emitted("captcha-click")).toHaveLength(1);
+  });
+
+  test("client 模式（图片本地生成）不发 captcha-click（负例）", async () => {
+    wrapper = mount(YdLoginCentered, {
+      props: { showCaptcha: true, captchaType: "image", captchaMode: "client" },
+    });
+    await wrapper.findComponent(YdCaptcha).trigger("click");
+    expect(wrapper.emitted("captcha-click")).toBeUndefined();
   });
 });

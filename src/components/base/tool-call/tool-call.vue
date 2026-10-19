@@ -8,7 +8,8 @@
       :aria-controls="contentId"
       @click="toggleExpanded"
     >
-      <span :class="ns.e('status-icon')">
+      <!-- 状态此前只由图标表达 ⇒ 读屏用户完全拿不到；补 `role="img"` + 本地化文案 -->
+      <span :class="ns.e('status-icon')" role="img" :aria-label="statusLabel">
         <YdIcon v-if="status === 'pending'" name="clock" :size="14" />
         <YdIcon
           v-else-if="status === 'running'"
@@ -36,10 +37,12 @@
           <div v-if="formattedInput" :class="ns.e('section')">
             <div :class="ns.e('section-header')">
               <span :class="ns.e('section-label')">{{ t("toolCall.input") }}</span>
+              <!-- ⚠️ `title` 不是可靠的可访问名：图标按钮必须同时给 `aria-label` -->
               <button
                 type="button"
                 :class="ns.e('copy-btn')"
                 :title="copied ? t('toolCall.copied') : t('toolCall.copy')"
+                :aria-label="formattedInputLabel"
                 @click="copyToClipboard(formattedInput)"
               >
                 <YdIcon :name="copied ? 'check' : 'copy'" :size="12" />
@@ -62,6 +65,7 @@
                 type="button"
                 :class="ns.e('copy-btn')"
                 :title="copied ? t('toolCall.copied') : t('toolCall.copy')"
+                :aria-label="formattedOutputLabel"
                 @click="copyToClipboard(formattedOutput)"
               >
                 <YdIcon name="copy" :size="12" />
@@ -77,7 +81,7 @@
           </div>
 
           <!-- Error -->
-          <div v-if="error" :class="ns.e('error')">
+          <div v-if="error" :class="ns.e('error')" role="alert">
             <YdIcon name="alert-circle" :size="14" />
             <span>{{ error }}</span>
           </div>
@@ -183,6 +187,17 @@ const formattedOutput = computed(() => {
     return String(props.output);
   }
 });
+
+/** 状态文案：图标之外唯一能被读屏拿到的状态载体 */
+const statusLabel = computed(() => t(`toolCall.${props.status}` as never) || String(props.status));
+
+/** 两个复制按钮必须可区分，否则读屏只听到两个「复制」 */
+const formattedInputLabel = computed(() =>
+  copied.value ? t("toolCall.copied") : t("toolCall.copyInput"),
+);
+const formattedOutputLabel = computed(() =>
+  copied.value ? t("toolCall.copied") : t("toolCall.copyOutput"),
+);
 
 function toggleExpanded() {
   if (props.collapsible) {

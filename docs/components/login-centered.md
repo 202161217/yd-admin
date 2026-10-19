@@ -101,10 +101,11 @@ function handleLogin(credentials) {
 
 ## 事件
 
-| 事件名            | 回调参数                | 说明                         |
-| ----------------- | ----------------------- | ---------------------------- |
-| submit            | `(data: LoginFormData)` | 点击登录且表单校验通过时触发 |
-| send-code         | `(phone: string)`       | 请求发送短信验证码           |
-| send-captcha-code | -                       | 请求刷新图形验证码           |
-| forgot-password   | -                       | 点击「忘记密码」             |
-| social-login      | `(provider: string)`    | 点击第三方登录               |
+| 事件名            | 回调参数                | 说明                                                       |
+| ----------------- | ----------------------- | ---------------------------------------------------------- |
+| submit            | `(data: LoginFormData)` | 点击登录且表单校验通过时触发                               |
+| send-code         | `(phone: string)`       | 请求发送短信验证码                                         |
+| send-captcha-code | -                       | 请求刷新图形验证码                                         |
+| forgot-password   | -                       | 点击「忘记密码」                                           |
+| social-login      | `(provider: string)`    | 点击第三方登录                                             |
+| captcha-click     | -                       | 点击图形验证码（`captcha-mode="server"` 时由宿主刷新图片） |

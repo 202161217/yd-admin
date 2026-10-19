@@ -190,19 +190,53 @@ describe("useChart — SVG helpers & drawing", () => {
     expect(svg.children.length).toBe(6);
   });
 
-  test("drawAxis draws axes, ticks and optional grid", () => {
+  test("drawAxis draws axes, ticks and labels（网格不再由它代画）", () => {
     const api = useChart(ref(null), ref(null));
     const svg = makeSvg();
     const band = api.createXScale(["a", "b"]);
     const y = api.createScale([0, 10], [0, 100]);
     api.drawAxis(svg, band, y, ["a", "b"]);
-    // xline + yline + 6 grid + 2 band ticks + 2 labels + 6 y ticks + 6 labels
-    expect(svg.children.length).toBe(2 + 6 + 4 + 12);
+    // xline + yline + 2 band ticks + 2 labels + 6 y ticks + 6 labels
+    // ⚠️ 网格线不在 drawAxis 里：chart-bar 自带 renderGrid，会画出第二遍完全重合的线
+    expect(svg.children.length).toBe(2 + 4 + 12);
 
+    // showGrid 对 drawAxis 的产物不再有任何影响（网格归调用方）
     const svg2 = makeSvg();
     const apiNoGrid = useChart(ref(null), ref(null), { showGrid: false });
     apiNoGrid.drawAxis(svg2, band, y, ["a", "b"]);
     expect(svg2.children.length).toBe(2 + 4 + 12);
+
+    // showAxis=false ⇒ 只画网格的空壳也不该有：drawAxis 整体不产出任何元素
+    const svg3 = makeSvg();
+    const apiNoAxis = useChart(ref(null), ref(null), { showAxis: false });
+    apiNoAxis.drawAxis(svg3, band, y, ["a", "b"]);
+    expect(svg3.children.length).toBe(0);
+  });
+
+  test("drawAxis 的 showLabel / labelPosition 生效（类目文案可关、位置可配）", () => {
+    const api = useChart(ref(null), ref(null));
+    const band = api.createXScale(["a", "b"]);
+    const y = api.createScale([0, 10], [0, 100]);
+
+    const svgDefault = makeSvg();
+    api.drawAxis(svgDefault, band, y, ["a", "b"]);
+    const xLabelsDefault = svgDefault.querySelectorAll("text.yd-chart-axis-x-label");
+    expect(xLabelsDefault.length).toBe(2);
+    // 默认形态：轴外侧、旋转 -30°
+    expect(xLabelsDefault[0]!.getAttribute("transform")).toContain("rotate(-30");
+
+    const svgNoLabel = makeSvg();
+    const apiNoLabel = useChart(ref(null), ref(null), { showLabel: false });
+    apiNoLabel.drawAxis(svgNoLabel, band, y, ["a", "b"]);
+    expect(svgNoLabel.querySelectorAll("text.yd-chart-axis-x-label").length).toBe(0);
+
+    const svgInside = makeSvg();
+    const apiInside = useChart(ref(null), ref(null), { labelPosition: "inside" });
+    apiInside.drawAxis(svgInside, band, y, ["a", "b"]);
+    const inside = svgInside.querySelectorAll("text.yd-chart-axis-x-label");
+    expect(inside.length).toBe(2);
+    expect(inside[0]!.getAttribute("transform")).toBeNull();
+    expect(inside[0]!.getAttribute("text-anchor")).toBe("middle");
   });
 
   test("drawEmpty renders the empty text", () => {

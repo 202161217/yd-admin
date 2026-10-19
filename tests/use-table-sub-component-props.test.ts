@@ -66,14 +66,10 @@ const PROPS_A = {
   headerHeight: 30,
   cellHeight: 40,
   checkboxConfig: { showAll: true },
-  footerData: [{ a: 1 }],
   spanMethod: () => ({ rowspan: 1, colspan: 1 }),
   mergeCells: [{ row: 0, col: "name" }],
   editConfig: { trigger: "click" },
-  editRules: { name: [{ required: true }] },
   treeConfig: { treeKey: "children" },
-  customConfig: { persistKey: "a" },
-  keyboardConfig: { enabled: true },
   rowDrag: { enabled: true },
 };
 
@@ -93,14 +89,10 @@ const PROPS_B = {
   headerHeight: 60,
   cellHeight: 70,
   checkboxConfig: { showAll: false },
-  footerData: [{ b: 2 }],
   spanMethod: () => ({ rowspan: 2, colspan: 2 }),
   mergeCells: [{ row: 1, col: "age" }],
   editConfig: { trigger: "dblclick" },
-  editRules: { age: [{ required: true }] },
   treeConfig: { treeKey: "nodes" },
-  customConfig: { persistKey: "b" },
-  keyboardConfig: { enabled: false },
   rowDrag: { enabled: false },
 };
 
@@ -129,7 +121,6 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
   const virtualXActive = ref(false);
   const virtualXColumns = ref<Column[]>([]);
   const autoRowHeight = ref(false);
-  const radioValue = ref<string | number | null>(null);
   const focusedCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
   const sortedKeysRef = ref<string[]>([]);
   const sortOrdersRef = ref<Record<string, string>>({});
@@ -172,7 +163,6 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     selection: {
       isAllChecked: computed(() => isAllCheckedRef.value),
       isIndeterminate: computed(() => isIndeterminateRef.value),
-      radioValue,
       isRowSelected: () => false,
       isRowRadioSelected: () => false,
       isRowDisabled: () => false,
@@ -185,7 +175,6 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     },
     tree: { toggleExpand: () => {} },
     validation: {
-      getCellErrors: () => [],
       hasCellError: () => false,
       getCellErrorMessage: () => "",
     },
@@ -195,7 +184,6 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     editingRow: ref<{ rowIndex: number } | null>(null),
     modifiedCells: ref(new Set<string>()),
     handleEditSave: () => {},
-    handleRowDragEnd: () => {},
     getVirtualCellStyle: () => ({ width: "10px" }),
     getNormalCellStyle: () => ({ padding: "0px" }),
     getRowKey: (row: TableRow) => row.id as string | number,
@@ -233,7 +221,6 @@ function makeSources(overrides: Partial<TableSubPropsSources> = {}): Fixture {
     s.draggedOverColumnIndex.value = a ? 2 : 3;
     isAllCheckedRef.value = a;
     isIndeterminateRef.value = !a;
-    radioValue.value = a ? 1 : 2;
     startIndexRef.value = a ? 0 : 3;
     totalHeightRef.value = a ? 100 : 200;
     visibleRowsRef.value = a ? ROWS_A : ROWS_B;
@@ -277,12 +264,10 @@ const FUNCTION_FIELDS = new Set([
   "isRowRadioSelected",
   "isRowDisabled",
   "isRowRadioDisabled",
-  "validationErrors",
   "validationHasError",
   "validationErrorMessage",
   "treeToggleExpand",
   "onEditSave",
-  "onRowDragEnd",
 ]);
 
 // ============================================================
@@ -316,7 +301,6 @@ describe("useTableSubComponentProps — 字段落位", () => {
     expect(p.seqColumn).toBe(true);
     expect(p.checkboxColumn).toBe(true);
     expect(p.radioColumn).toBe(true);
-    expect(p.checkboxConfig).toBe(sources.props.checkboxConfig);
     // 来自 composable 状态
     expect(p.allExpanded).toBe(true);
     expect(p.sortedKeys).toEqual(["name"]);
@@ -332,7 +316,7 @@ describe("useTableSubComponentProps — 字段落位", () => {
     expect(p.draggedOverColIndex).toBe(2);
     expect(p.isAllChecked).toBe(true);
     expect(p.isIndeterminate).toBe(false);
-    expect(p.radioValue).toBe(1);
+    expect(p.checkboxConfig).toBe(sources.props.checkboxConfig);
   });
 
   test("bodyProps 的每个字段取自预期源（含改名）", () => {
@@ -365,18 +349,13 @@ describe("useTableSubComponentProps — 字段落位", () => {
     expect(p.cellClassName).toBe(PROPS_A.cellClassName);
     expect(p.rowStyle).toBe(PROPS_A.rowStyle);
     expect(p.insertedRows).toBe(sources.insertedRows.value);
-    expect(p.footerData).toBe(sources.props.footerData);
     expect(p.spanMethod).toBe(PROPS_A.spanMethod);
     expect(p.mergeCells).toBe(sources.props.mergeCells);
     expect(p.treeConfig).toBe(sources.props.treeConfig);
     expect(p.treeToggleExpand).toBe(sources.tree.toggleExpand);
-    expect(p.editRules).toBe(sources.props.editRules);
-    expect(p.validationErrors).toBe(sources.validation.getCellErrors);
     expect(p.validationHasError).toBe(sources.validation.hasCellError);
     expect(p.validationErrorMessage).toBe(sources.validation.getCellErrorMessage);
-    expect(p.customConfig).toBe(sources.props.customConfig);
     expect(p.isColumnVisible).toBe(sources.custom.isColumnVisible);
-    expect(p.keyboardConfig).toBe(sources.props.keyboardConfig);
     expect(p.focusedCell).toBe(sources.keyboard.focusedCell.value);
     expect(p.editingCellState).toBe(sources.editingCell.value);
     expect(p.editConfig).toBe(sources.props.editConfig);
@@ -384,7 +363,6 @@ describe("useTableSubComponentProps — 字段落位", () => {
     expect(p.modifiedCells).toBe(sources.modifiedCells.value);
     expect(p.editingRow).toBe(sources.editingRow.value);
     expect(p.rowDrag).toBe(sources.props.rowDrag);
-    expect(p.onRowDragEnd).toBe(sources.handleRowDragEnd);
     expect(p.size).toBe(sources.resolvedSize.value);
   });
 });

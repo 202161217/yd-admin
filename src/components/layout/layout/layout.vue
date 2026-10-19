@@ -29,7 +29,8 @@
         :image-style="props.imageStyle"
         :popup-offset-x="popupOffsetX"
         :popup-offset-y="popupOffsetY"
-        :popup-fixed-top="internalHeaderHeight"
+        :popup-fixed-top="effectivePopupFixedTop"
+        :popup-height-offset="popupHeightOffset"
         :dropdown-padding="dropdownPadding"
         :dropdown-gap="dropdownGap"
         :dropdown-min-col-width="dropdownMinColWidth"
@@ -495,6 +496,11 @@ const internalHeaderHeight = useSyncedProp(
   () => props.headerHeight,
   (v) => v !== undefined,
 );
+/**
+ * 弹出层固定顶部：用户显式传 `popupFixedTop` 时以它为准，
+ * 否则沿用「从 Header 底部对齐」的默认行为（internalHeaderHeight）。
+ */
+const effectivePopupFixedTop = computed(() => props.popupFixedTop ?? internalHeaderHeight.value);
 const internalWaterfall = useSyncedProp(
   () => props.waterfall,
   (v) => v !== undefined,

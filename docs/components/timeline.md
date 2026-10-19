@@ -12,23 +12,31 @@
 import YdTimeline from '../../src/components/data-display/timeline/timeline.vue'
 
 const timelineItems = [
-  { time: '2024-01-01', title: '事件 1', description: '这是事件 1 的描述' },
-  { time: '2024-01-02', title: '事件 2', description: '这是事件 2 的描述' },
-  { time: '2024-01-03', title: '事件 3', description: '这是事件 3 的描述' },
+  { label: '2024-01-01', description: '这是事件 1 的描述' },
+  { label: '2024-01-02', description: '这是事件 2 的描述' },
+  { label: '2024-01-03', description: '这是事件 3 的描述' },
 ]
 </script>
 
 ## 属性
 
-| 属性名 | 类型                    | 默认值   | 说明                                                                         |
-| ------ | ----------------------- | -------- | ---------------------------------------------------------------------------- |
-| items  | `TimelineItem[]`        | `[]`     | 时间线数据                                                                   |
-| mode   | `'left' \| 'alternate'` | `'left'` | 排列模式；旧 `type` 属性已废弃（`type="alternate"` 等价 `mode="alternate"`） |
+| 属性名    | 类型                    | 默认值      | 说明                                          |
+| --------- | ----------------------- | ----------- | --------------------------------------------- |
+| items     | `TimelineItem[]`        | `[]`        | 时间线数据（见下方 `TimelineItem`）           |
+| mode      | `'left' \| 'alternate'` | `'left'`    | 排列模式（`alternate` = 左右交替）            |
+| color     | `string`                | `'primary'` | 节点默认颜色；`item.color` 优先               |
+| showEmpty | `boolean`               | `true`      | 无 `items` 时是否显示空状态                   |
+| emptyText | `string`                | -           | 空状态文案；不传时用 i18n `empty.description` |
 
-## TimelineItem 属性
+## TimelineItem
 
-| 属性名      | 类型     | 默认值 | 说明 |
-| ----------- | -------- | ------ | ---- |
-| time        | `string` | -      | 时间 |
-| title       | `string` | -      | 标题 |
-| description | `string` | -      | 描述 |
+| 字段        | 类型     | 说明                                   |
+| ----------- | -------- | -------------------------------------- |
+| label       | `string` | 主文案（时间/标题）                    |
+| description | `string` | 次要说明                               |
+| content     | `string` | 自定义内容；`content-{index}` 插槽优先 |
+| dot         | `string` | 节点内文字；`dot-{index}` 插槽优先     |
+| color       | `string` | 该节点颜色，覆盖 `color` prop          |
+
+> ⚠️ TimelineItem 的字段是 **`label` / `description`**，不是 `time` / `title`（历史版本文档误记，
+> 按旧写法传会让标题与描述都渲染为空）。

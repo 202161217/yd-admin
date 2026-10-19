@@ -30,12 +30,18 @@ const pinValue2 = ref('')
 
 ## 属性
 
-| 属性名    | 类型      | 默认值  | 说明         |
-| --------- | --------- | ------- | ------------ |
-| v-model   | `string`  | -       | 绑定值       |
-| length    | `number`  | `4`     | PIN 码长度   |
-| disabled  | `boolean` | `false` | 是否禁用     |
-| autoFocus | `boolean` | `false` | 是否自动聚焦 |
+| 属性名       | 类型            | 默认值  | 说明                                                 |
+| ------------ | --------------- | ------- | ---------------------------------------------------- |
+| modelValue   | `string`        | `''`    | 绑定值（`v-model`）                                  |
+| length       | `number`        | `6`     | 输入格数量                                           |
+| disabled     | `boolean`       | `false` | 是否禁用                                             |
+| error        | `boolean`       | `false` | 错误态（输入框描红 + 显示 `errorMessage`）           |
+| errorMessage | `string`        | `''`    | 错误文案                                             |
+| mask         | `boolean`       | `false` | 是否以 `•` 遮蔽已输入内容                            |
+| autoFocus    | `boolean`       | `false` | 挂载后自动聚焦**第一个**格子（回填场景不会跳到空格） |
+| size         | `ComponentSize` | -       | 尺寸；未传时回落 Form 上下文 / ConfigProvider        |
+
+> ⚠️ `length` 的默认值是 **`6`**（历史版本文档误记为 `4`）。
 
 ## 事件
 

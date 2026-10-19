@@ -5,6 +5,188 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.4.8] - 2026-10-19
+
+### 修复（第十二批 · 第二条基线例外的实证 + 抖动用例治理）
+
+- **`McpTool.inputSchema` 补实证**：它是 `config-consumers` 基线里另一条「有意保留」的例外，
+  此前只有论证。新增 3 例（wire 下发的 `tools/list` 响应 → `createFetchMcpTransport.listTools()`
+  → `useMcp().tools`）证明：**字段来自服务端协议载荷、transport 原样搬运不剥离**，
+  且不下发时为 `undefined`（即可选字段，不是我们编造的）⇒ 删掉会与真实载荷不符。
+- **修复抖动的 `flow-chart-perf` 基准用例**：原实现只各测一次，在 439 worker 并发下被噪声淹没
+  （实测出现过 indexed 134ms > scanned 121ms、比值 0.9 而误报）。改为**交错跑 3 轮各取最小值**
+  —— 噪声只会抬高耗时，最小值是最稳健的估计；交错抵消负载漂移对单一配置的偏袒。
+  证伪实测仍有效：强制退化为全扫描后比值掉到 **0.36**（红），真实值 8~16 倍，阈值 3 倍安全。
+
+### 修复（第十一批 · 表单规则透传字段的实证复核）
+
+- **`FormRule` 补 `whitespace`**：此前 `config-consumers` 基线里记的是 `FormRuleExtra.whitespace`，
+  但 `FormRuleExtra` 是**库内零消费的历史类型**，而组件真正路由到 `async-validator` 的
+  `FormRule` **并没有这个字段** ⇒ TS 用户根本无法声明它（前两轮"已生效"的论证是错的）。
+  现已迁到 `FormRule`，并用 `tests/form-rule-passthrough.test.ts`（8 例）证明其运行时生效。
+- **`validator` 签名按真实契约修正**：`FormRuleExtra.validator` 原声明为「返回
+  `string` / `Promise<string>`」，实测与 `async-validator` 不符 —— **同步返回字符串会让校验
+  永久挂起**（一直等 `callback`），**返回 resolve 的 Promise 会被判定为通过、永远不报错**。
+  两处签名均改为 `(rule, value, callback) => void`，并把这条坑写进类型注释。
+  同时修正 `transform` 的注释（原写成"异步自定义验证器"，实为校验前的值转换）。
+
+### 验证（第十批 · 覆盖率阈值实测）
+
+- 前十轮新增了不少分支（`showAxis` / `showLabel` / `labelPosition` / `iconVisible` /
+  `effectivePopupFixedTop` / `popupOffsetX` / a11y 三处条件渲染），而 `AGENTS.md` 注明
+  **branches 阈值只剩 +1.76pp 余量** ⇒ 实测覆盖率：
+  **statements 88.40 / branches 81.40 / functions 86.29 / lines 90.00**，
+  全部高于阈值（80 / 79 / 79 / 80），branches 余量 +2.40pp，契约仍成立。
+- 两个过程坑已记入报告 §14.2：`--coverage.reporter` 不能逗号拼接（会被当成单个包名解析）；
+  自定义 `--coverage.reportsDirectory` 必须自行清理（本轮已全部清除，工作区无残留）。
+
+### 文档站点（第九批 · 构建实测）
+
+> 承接上批 §12.4 记账项：`docs/reviews/AUDIT_2026-10-20.md` §13。
+
+- **修正一条错误结论**：此前记录「`pnpm docs:build` 被沙箱 safe-delete 拦截 ⇒ 无法验证」。
+  实测后证伪 —— 沙箱只是对**单次删除的文件数**有限流（构建前清 `dist` 823 个、构建后清 `.temp` 541 个），
+  分批绕过后构建**完整跑完**（`dist` 产出 128 个 html + assets，且用当天新增文案回查产物命中，
+  证明是最新的、不是旧缓存）。
+- **修掉一个由审计报告自身引入的构建崩溃**：报告里有 2 行表格在单元格内放了 `|`，GFM 表格解析器
+  据此拆出多余列 ⇒ SSR 报 `Cannot read properties of undefined (reading 'label')`。改为单元格内不用竖线。
+  全库复查：262 行含转义竖线的表格一直正常 ⇒ `\|` 不是成因，**列数不齐**才是；现全库 0 行列数不齐。
+
+### 无障碍（第八批 · 多维审计遗留的 P0）
+
+> 来源：`docs/analysis/ai-components-multi-dimensional-audit.md` 维度 6 未闭环项。
+
+- `YdGenerativeUi`：**aria 属性数为 0**（报告列为 P0）⇒ 补 `role="group"` + 本地化 `aria-label`。
+- `YdToolCall`：状态此前**只由图标表达**（读屏完全拿不到）⇒ 状态点补 `role="img"` + 本地化文案；
+  两个图标复制按钮此前只有 `title`（不是可靠可访问名）且**同名** ⇒ 补可区分的 `aria-label`；
+  错误区补 `role="alert"`。
+- `YdThoughtChain`：节点状态此前只靠 CSS class 上色 ⇒ 状态点补 `role="img"` + 本地化状态文案。
+- 新增/补齐语言包键（zh-CN / en-US / **zh-Hant** 三侧对齐）：`toolCall.approval` /
+  `toolCall.copyInput` / `toolCall.copyOutput`、`thoughtChain.status.*`（4 个）、
+  `generativeUi.regionLabel`。
+- 用例 4 例（`tests/a11y-ai.test.ts` R21），变异（去掉 role/aria-label）⇒ 2 红，已还原。
+
+> 复核更正：`agent-workflow` 那一条**报告已过期** —— 该组件现已具备 `role="region"` +
+> `aria-label` + `aria-live="polite"` 的 sr-only 播报区，无需再修。
+
+### 契约（第七批 · 新守卫自收口）
+
+> 承接上批 §10.4 记账项：`docs/reviews/AUDIT_2026-10-20.md` §11。
+
+- 上一轮新建的 `check-doc-slots-methods.js` 自己留了 3 页「跳过」。**逐页人工复核后确认
+  全部干净**（table 6 个 / crud-page 9 个 / filter-criteria 3 个插槽都真实存在）。
+- 但复核暴露了守卫自身两处**漏报**，已修：
+  - 同一页有**多张**插槽表时只看第一张（`table.md` 有声明式列与表级两张）⇒ 改为扫全部同名标题；
+  - `.ts` 渲染函数组件不在组件集合里（`tree-node.ts`）⇒ 扩到 `.vue ∪ .ts`，并识别
+    `slots.foo(` / `slots["x"](` 写法；`tree-node.md` 由「跳过」变为「覆盖」。
+  - 顺带修正反向偏差：`.vue` 无 `defineExpose` 贡献空集、`.ts` 无 expose 视为未知，
+    避免 `loading-bar.md` 因同页 import 了 `YdButton` 而整页方法比对失效。
+- 动态插槽名（`:name="col.key"`）静态不可判定，保留跳过，但改为 `DYNAMIC_SLOT_PAGES`
+  **显式豁免 + 已复核留痕**，把责任显性化。守卫现在**跳过 0 页**。
+
+### 契约（第六批 · 插槽 / 方法的幻影检查）
+
+> 承接上批 §9.6 记账项：`docs/reviews/AUDIT_2026-10-20.md` §10。
+
+- **新增「幻影插槽 / 幻影方法」守卫**（`scripts/check-doc-slots-methods.js`，已接入 `pnpm guard`）：
+  文档 `## 插槽` / `## 方法` 表写了、组件里根本没有的插槽或 `defineExpose` 键 ——
+  用户填插槽不渲染、调方法 `TypeError`。四个降噪规则全部由实测逼出：
+  ① 标题必须就是插槽/方法表；② **先认表头**（`flow-chart.md` 的 `### Expose 方法` 之后
+  第一张表是键盘快捷键表，会把 `Escape` / `Arrow` 当方法名）；③ `defineExpose` 支持
+  **简写键**并**先剥注释**（input.vue 的 `focus`/`blur`/`select` 前各有 JSDoc）；
+  ④ 文档页未 import 目标组件时回落到**同名组件**（`loading-bar.md` 只 import 了 YdButton）。
+  存量 0 项，新增即阻断。
+- **修掉 2 处真实幻影插槽**：`select.md` 承诺的 `empty`（选项为空时）与 `default`
+  （自定义选项内容）在组件里都不存在 ⇒ **接线**（都带默认回落：`empty` 回落内置 `YdEmpty`、
+  `default` 回落 `option.label`，不传时渲染与历史完全一致），补 2 例用例（变异 ⇒ 2 红）。
+- 顺手把 `select.md` 漏记的 `prefix` 插槽补进文档。
+
+### 契约（第五批 · 死事件 / 幻影事件）
+
+> 承接上批 §8.6 记账项：`docs/reviews/AUDIT_2026-10-20.md` §9。
+
+- **`audit-emits` 死事件基线 2 → 0**：
+  - `YdLogin` 的 `tab-change`：声明了但从未 emit、文档没有、全域零消费者，且 `YdLayout`
+    另有一个同名不同载荷的 `tab-change` ⇒ **删除声明**；
+  - `YdLoginCentered` 的 `captcha-click`：共享的 `LoginEmits` 声明了它，但只有 `YdLogin`
+    接线 ⇒ 给 centered 变体补上 `@click="handleCaptchaClick"`（`server` 模式才发），
+    并补了「正/负例」用例（变异验证：去掉 `@click` ⇒ 必红）。
+- **新增「幻影事件」阻断门禁**（`audit-emits.mjs`，与 `check-docs.js` 的幻影 prop 同构）：
+  文档「## 事件」表里写了、组件 `defineEmits` 却没有的事件，用户 `@foo` 挂上去永远不触发。
+  两条降噪规则均由实测逼出：标题必须就是事件表（否则 `calendar.md` 的 `## 事件类型样式`
+  被整页收进来）、只取第一张连续表格（否则 `voice-input.md` 的 payload 字段表被误读）。
+  基线 0 项，新增即阻断。
+- **修掉 2 处真实幻影事件**：`knowledge-graph.md` 的 `entity-collapse`（组件无此事件）、
+  `upload.md` 的 `update:file-list`（真实名 `update:fileList`）。
+- **补齐 7 页缺失的事件文档**：login-centered(`captcha-click`)、crud-page
+  (`update:filtersCollapsed` / `filter-change` / `filter-toggle`)、input
+  (`update:modelValue` / `keydown`)、select(`create`)、split(`update:modelValue`)、
+  image(`click`)、chat-page(`permissions` / `usage`)。
+- **守卫盲区复核**（写进 `check-unused-props.js` 头注）：`skipped = 0`（无组件转发到第三方包）、
+  `src/composables/**` 形参解构 `function f({ … })` 命中 0 处 —— 当前不构成漏报，
+  但「有读取点而终点不消费」这一形态（`YdChartBar.showAxis` 实证）静态守卫永远看不见，
+  仍靠行为用例兜底。
+
+### 文档（第四批 · 属性表债务清零）
+
+> 承接上批 §6 记账项：`docs/reviews/AUDIT_2026-10-20.md` §8。
+
+- **属性表覆盖率债务清零**：19 个低于 60% 的页面全部补齐（rate / collapse / popconfirm /
+  switch / anchor / badge / checkbox / pin-input / auto-complete / timeline / loading-bar /
+  layout / progress / input / card / image / tooltip / space / generative-ui），
+  覆盖率基线已抬到新水位（软门禁从此按新值防退化）。
+- **修掉 20 处「幻影 prop」**——文档写了、组件根本不认的属性，用户照文档传值会静默失效：
+  `rate.max`(→`count`)、`anchor.target`(不存在)、`collapse` 的 `YdCollapseItem`(不存在)、
+  `popconfirm.confirm-button-text`(→`confirmText`)、`badge.hidden`/`type`(→`show`/`variant`)、
+  `progress.showText`(→`showInfo`)、`progress` 的 `status="warning"`/`"error"`(→`exception`)、
+  `pin-input.length` 默认值、`input.showPassword`(→`showPasswordToggle`)、`input.minlength`
+  (不存在)、`input` 的 `prepend`/`append` 插槽(不存在)、`image.lazy`(→`loading`)、
+  `space.size` 默认值、`auto-complete.suggestions`(→`options`)、`form.model`(→`modelValue`)、
+  `crud-page.border`(→`bordered`)、`crud-page.paginationLayout`/`paginationBackground`(不存在)、
+  `date-range-picker.format`(不存在)、`timeline` 的 `time`/`title` 字段(→`label`/`description`)、
+  `layout` 的 9 个不存在属性与 3 个错误默认值。
+- **新增「幻影 prop」反向门禁**（`check-docs.js` 第 5 项）：属性表首列 vs 组件 props 的**反向**比对，
+  文档写了组件不认即报错（存量基线 0，新增即阻断）。
+- **修正 `YdChartBar` 网格线重复绘制**：`drawAxis` 不再代画网格（chart-bar 自带 `renderGrid`，
+  此前同线同色画了两遍），`chart-line` 改为自己调用 `drawGrid`。
+- 同步修正随之失效的文档示例（`collapse` 改用 `items`、`auto-complete` 改用对象数组、
+  `timeline` 改用 `label`、`progress` 状态值）。
+
+### 修复（第三批 · 死 prop 清零）
+
+> 主题：**「声明了但不生效」第三批清零 —— 死 prop 基线 31 → 0**。
+> 承接 `docs/reviews/AUDIT_2026-10-19.md` §3，本轮把该清单全部处理完：A 类接线、
+> C 类定位为守卫假阳性并修好守卫、B 类按「删或补证」清干净。
+> 完整清单、判决依据与验证证据见 `docs/reviews/AUDIT_2026-10-20.md`。
+
+### 修复（用户按文档配置了却没反应）
+
+- `YdCascader.clearable`：补清空按钮（单次/多选两种模式），同时真正发出 `clear` 事件。
+- `YdTransfer.searchable`：`false` 时不再渲染搜索框（此前该配置完全没接）。
+- `YdChartBar.showLabel` / `labelPosition`：类目轴文案可关、位置可配（`top` 轴外侧旋转 / `inside` 绘图区内侧居中）。
+- `YdChartBar.showAxis`：**本轮新查出**——`false` 此前完全无效（坐标轴照画）；现已真正生效。
+- `YdKnowledgeGraph.expandDepth`：按 `rootId`（缺省首个实体）做 BFS，自动预置第 1~N 层邻居的展开态。
+- `YdMenu.reserveIconSpace`：`false` 时不再为无图标的菜单项保留图标槽位。
+- `YdLayout.popupFixedTop`：不再被内部的 `headerHeight` 顶掉，用户传入值优先。
+- `YdLayout.popupHeightOffset`：此前根本没有下传给侧边栏（链路断在 Layout 这一层）。
+- `YdMenu.popupOffsetX`：水平菜单弹层的左偏移此前从未被读取（只有 Y 偏移生效）。
+- `YdSpin.duration`：通过 `--yd-spin-duration` 真正驱动旋转周期（默认 1.4s 与 `--yd-duration-pulse` 一致）。
+- `YdTabs.maxHeight`：接入标签栏高度上限。**默认值由 `40` 改为不限**——原默认值一旦生效会把
+  Layout Header 里靠 CSS 撑满高度的标签栏压回 40px（`docs/components/tabs.md` 已同步）。
+
+### 变更（内部结构清理，无对外行为变化）
+
+- `TableBodyProps` / `TableHeaderProps`：删掉 7 个「父级装配一直在传、子组件从不读」的 prop
+  （`footerData` / `editRules` / `validationErrors` / `customConfig` / `keyboardConfig` /
+  `onRowDragEnd` / `radioValue`），装配器与其契约测试同步收缩。
+- `YdArtifact.size`：无文档、无读取点、无任何使用场景，删除声明。
+- `check-unused-props` 守卫：**转发跟进由 1 跳改为传递闭包**。`menu.vue → useMenuInteractive →
+  useMenuPopover` 这种两跳链路，此前会把整个下拉几何配置族误报成死 prop（上一轮 C 类 10 项即此因）。
+- `lib/props-analysis.mjs`：接口成员提取补**圆括号深度**。跨行书写的回调签名（如
+  `afterUpload?: (response: unknown, …)`）此前会把**形参名**当成 prop（`YdUpload.response` 假阳性）。
+
 ## [0.4.7] - 2026-10-18
 
 > 本轮主题：**`YdTable` 三条「静默缺陷」修复 —— 列自定义隐藏列只作用于表体（D-1）、

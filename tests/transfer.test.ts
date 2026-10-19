@@ -205,4 +205,14 @@ describe("YdTransfer", () => {
     const panels = wrapper.findAll(".yd-transfer__panel");
     expect(panels[0].attributes("style")).toContain("300px");
   });
+
+  test("search input shown by default (searchable true)", () => {
+    wrapper = mount(YdTransfer, { props: { data } });
+    expect(wrapper.find(".yd-transfer__search-input").exists()).toBe(true);
+  });
+
+  test("search input hidden when searchable is false", () => {
+    wrapper = mount(YdTransfer, { props: { data, searchable: false } });
+    expect(wrapper.find(".yd-transfer__search-input").exists()).toBe(false);
+  });
 });

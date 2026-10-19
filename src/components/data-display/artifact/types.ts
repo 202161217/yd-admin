@@ -1,5 +1,3 @@
-import type { ComponentSize } from "../../../types";
-
 export type ArtifactType = "code" | "markdown" | "chart" | "html";
 
 export interface ArtifactSeriesItem {
@@ -34,5 +32,4 @@ export interface ArtifactProps {
   editable?: boolean;
   /** 编辑/预览分屏 */
   split?: boolean;
-  size?: ComponentSize;
 }

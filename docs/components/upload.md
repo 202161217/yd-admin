@@ -45,10 +45,10 @@ async function mockCustomRequest() {
 
 ## 事件
 
-| 事件名           | 回调参数                   | 说明                                 |
-| ---------------- | -------------------------- | ------------------------------------ |
-| update:file-list | `(fileList: UploadFile[])` | 列表变化                             |
-| change           | `(file, fileList)`         | 单文件状态变化                       |
-| remove           | `(file, fileList)`         | 移除文件                             |
-| exceed           | `(file: File)`             | 超出限制                             |
-| validate-error   | `(file, message)`          | `after-upload` 返回 `success: false` |
+| 事件名          | 回调参数                   | 说明                                 |
+| --------------- | -------------------------- | ------------------------------------ |
+| update:fileList | `(fileList: UploadFile[])` | 列表变化                             |
+| change          | `(file, fileList)`         | 单文件状态变化                       |
+| remove          | `(file, fileList)`         | 移除文件                             |
+| exceed          | `(file: File)`             | 超出限制                             |
+| validate-error  | `(file, message)`          | `after-upload` 返回 `success: false` |

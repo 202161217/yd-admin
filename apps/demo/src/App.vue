@@ -2250,6 +2250,16 @@
                 <TableEventsDemo />
               </div>
             </div>
+
+            <div id="tableresize" class="showcase-card">
+              <div class="card-header">
+                <h4>列宽拖拽调整</h4>
+                <span class="tag">resizable / minWidth / maxWidth / column-resize</span>
+              </div>
+              <div class="card-content">
+                <TableResizeDemo />
+              </div>
+            </div>
           </section>
 
           <!-- Table Enhanced -->
@@ -4793,7 +4803,9 @@ const demo = 'streaming markdown';
               <h3 class="section-title">AI 组件合集</h3>
               <p class="section-desc">
                 ArtifactsPanel 生成式画布 · ThoughtChain 思维链 · Mermaid 图表 · FileManager
-                文件管理器 · GenerativeUI 工具可交互 UI
+                文件管理器 · GenerativeUI 工具可交互 UI · InlineCitation 行内引用 · KnowledgeChip
+                知识库占用 · AgentStatusBar 智能体状态 · ConversationSidebar 会话侧边栏 · Mention @
+                提及 · VoiceInput 语音输入
               </p>
             </div>
 
@@ -5061,6 +5073,7 @@ import ChatDemo from "./ChatDemo.vue";
 import KnowledgeGraphDemo from "./KnowledgeGraphDemo.vue";
 import AIComponentsDemo from "./AIComponentsDemo.vue";
 import TableEventsDemo from "./TableEventsDemo.vue";
+import TableResizeDemo from "./TableResizeDemo.vue";
 
 const showChatDemo = ref(false);
 

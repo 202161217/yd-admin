@@ -7,7 +7,10 @@
   </div>
 
   <template v-else>
-    <div :class="e('bar')">
+    <div
+      :class="e('bar')"
+      :style="maxHeight === undefined ? undefined : { maxHeight: `${maxHeight}px` }"
+    >
       <!-- 左侧滚动箭头 -->
       <div
         v-if="showLeftArrow"
@@ -232,13 +235,12 @@ interface Props {
   modelValue: string;
   virtualScroll?: boolean;
   itemHeight?: number;
+  /** 标签栏最大高度（px）；不传则不限高（Layout Header 依赖标签栏撑满） */
   maxHeight?: number;
   editable?: boolean;
-  type?: string;
   effectiveTheme?: string;
   sanitizeLabel?: boolean;
   emptyState?: "default" | "none" | "slot";
-  ariaLabel?: string;
   /** 是否在 tooltip 中显示刷新按钮 */
   tooltipRefresh?: boolean;
   /** 是否在 tooltip 中显示关闭按钮（需配合 tab.closable） */
@@ -251,13 +253,11 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   virtualScroll: false,
   itemHeight: 32,
-  maxHeight: 40,
+  maxHeight: undefined,
   editable: false,
-  type: "line",
   effectiveTheme: "light",
   sanitizeLabel: true,
   emptyState: "default",
-  ariaLabel: "",
   tooltipRefresh: true,
   tooltipClose: true,
   suppressTooltip: false,

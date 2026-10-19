@@ -134,15 +134,25 @@ describe("Performance Benchmarks", () => {
 
       timePans(true); // warmup（丢弃）
 
-      const indexed = timePans(true);
-      const scanned = timePans(false);
+      // ⚠️ 原实现只各测一次。在 439 worker 并发的全量套件里被噪声淹没过：
+      // 实测出现过 indexed 134ms > scanned 121ms（比值 0.9）而**误报**。
+      // 改为「交错跑 3 轮、各取最小值」：
+      //   - 噪声只会把耗时**抬高**，最小值是最稳健的估计（基准测试的通行做法）；
+      //   - **交错**（A,B,A,B,A,B）抵消机器负载漂移对某一种配置的系统性偏袒。
+      const ROUNDS = 3;
+      let indexed = Number.POSITIVE_INFINITY;
+      let scanned = Number.POSITIVE_INFINITY;
+      for (let r = 0; r < ROUNDS; r++) {
+        indexed = Math.min(indexed, timePans(true));
+        scanned = Math.min(scanned, timePans(false));
+      }
 
       // ⚠️ 这是**同一次运行内两种配置**的比值 —— 机速自动约掉，因此抗负载波动，
       // 且两个量都是「几十毫秒」量级（不像「平移 vs 首次构建」那样一边接近 0、被噪声淹没）。
       // 实测：indexed ≈ 7ms、scanned ≈ 80~110ms、比值 8.8 ~ 16.7。
       // 若索引不再被平移查询使用（退化为全扫描），indexed 会涨到与 scanned 相当 → 比值掉到 ~1。
       // **证伪实测**：把 `const grid = spatialGrid.value` 改成 `const grid = null`（强制全扫描），
-      // 比值立刻变成 0.77 / 1.15 / 0.89 / 1.03 —— 阈值 3 两侧各有 3 倍余量。
+      // 最小值口径下比值仍会掉到 ~1 以下 —— 阈值 3 的检测能力不受影响。
       expect(scanned).toBeGreaterThan(indexed * 3);
     });
 

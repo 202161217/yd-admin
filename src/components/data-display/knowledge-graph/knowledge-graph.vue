@@ -826,6 +826,58 @@ function findPath(sourceId: string, targetId: string): KgEntity[] | null {
   return path.map((id) => entityById.value.get(id)).filter((e): e is KgEntity => Boolean(e));
 }
 
+/**
+ * `expandDepth` 自动展开：从 `rootId`（缺省取首个实体）出发做 BFS，
+ * 收集距离 0 ~ depth-1 层的实体 id —— 这些节点的「已展开」状态由本计算驱动。
+ * 用 computed 而非一次性初始化：`adjacency` 是 computed，异步挂载 / 数据替换后能跟着重算。
+ */
+const autoExpandedIds = computed(() => {
+  const depth = props.expandDepth ?? 0;
+  if (depth <= 0) return [] as string[];
+  const startId = props.rootId ?? props.data.entities[0]?.id;
+  if (!startId || !entityById.value.has(startId)) return [] as string[];
+
+  const adj = adjacency.value;
+  const collected: string[] = [];
+  const visited = new Set<string>([startId]);
+  let frontier = [startId];
+
+  for (let level = 0; level < depth && frontier.length > 0; level++) {
+    const nextFrontier: string[] = [];
+    for (const id of frontier) {
+      collected.push(id);
+      for (const nb of adj.get(id) ?? []) {
+        if (visited.has(nb)) continue;
+        visited.add(nb);
+        nextFrontier.push(nb);
+      }
+    }
+    frontier = nextFrontier;
+  }
+  return collected;
+});
+
+/**
+ * 自动展开只 preset 展开态，不发 `entity-expand`（那是用户动作的事件语义，
+ * 首屏静默发车会让使用方误以为发生了交互）。
+ */
+watch(
+  autoExpandedIds,
+  (ids) => {
+    if (ids.length === 0) return;
+    const next = new Set(expandedIds.value);
+    let changed = false;
+    for (const id of ids) {
+      if (!next.has(id)) {
+        next.add(id);
+        changed = true;
+      }
+    }
+    if (changed) expandedIds.value = next;
+  },
+  { immediate: true },
+);
+
 // ── 暴露在模板上的事件别名（useCanvasEvents 返回函数，已绑定） ──
 function fitView(): void {
   const box = computeBoundingBox(props.data.entities, positions.value);

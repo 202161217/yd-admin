@@ -21,7 +21,7 @@
           >{{ sourceSelected.length }}/{{ sourceOptions.length }}</span
         >
       </div>
-      <div :class="e('panel-search')">
+      <div v-if="props.searchable" :class="e('panel-search')">
         <input
           :value="sourceSearch"
           :class="e('search-input')"
@@ -117,7 +117,7 @@
           >{{ targetSelected.length }}/{{ targetOptions.length }}</span
         >
       </div>
-      <div :class="e('panel-search')">
+      <div v-if="props.searchable" :class="e('panel-search')">
         <input
           :value="targetSearch"
           :class="e('search-input')"

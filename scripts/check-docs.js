@@ -185,6 +185,39 @@ function documentedPropNames(md) {
   return names;
 }
 
+/**
+ * 组件目录内**所有** `.vue` 的 props 并集。
+ *
+ * 为什么取并集：一个文档页常常同时描述同目录的多个组件
+ * （`checkbox.md` 既有 `## Checkbox 属性` 也有 `## CheckboxGroup 属性`），
+ * 只拿主 `.vue` 的 props 比对会把兄弟组件的属性误判成幻影 prop。
+ */
+const dirPropsCache = new Map();
+function propsOfDirectory(name) {
+  if (dirPropsCache.has(name)) return dirPropsCache.get(name);
+  const cat = categoryOf(name);
+  const dir = join(COMP_ROOT, cat, name);
+  const all = new Set();
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith(".vue")) continue;
+      const parsed = parseComponentProps(join(dir, f));
+      if (parsed) for (const p of parsed.props) all.add(p);
+    }
+  }
+  dirPropsCache.set(name, all);
+  return all;
+}
+
+/**
+ * 文档里的等价写法 → 真实 prop 名。
+ * ⚠️ 键是**归一后**的 camel 形态（首列标识符会先做 kebab→camel），所以是 `vModel`。
+ */
+const DOC_ALIASES = new Map([
+  ["vModel", "modelValue"],
+  ["v-model", "modelValue"],
+]);
+
 const coverageRows = [];
 for (const { name } of components) {
   if (METHOD_ONLY.has(name)) continue;
@@ -201,12 +234,26 @@ for (const { name } of components) {
   for (const p of primaryNames)
     for (const n of documentedPropNames(pages.get(p))) documented.add(n);
   const covered = [...parsed.props].filter((p) => documented.has(p));
+
+  // ── 反向：文档写了、但组件根本不认的属性（幻影 prop）──
+  //    「属性表缺行」是覆盖率门禁（第 4 项）管的方向；这一项管**反方向**：
+  //    照抄出来的旧表里常常留着不存在的属性名（`rate.md` 的 `max`、`badge.md` 的
+  //    `hidden` / `type`、`layout.md` 的 `header` / `sidebar` …）。用户照文档传值
+  //    会静默 fallthrough 到根元素 —— 与「声明了但不生效」是同一族缺陷，
+  //    而 `check-prop-drift` 只扫 src / apps，看不见文档。
+  const known = propsOfDirectory(name);
+  const phantom = [...documented]
+    .map((n) => DOC_ALIASES.get(n) ?? n)
+    .filter((n) => !known.has(n))
+    .sort();
+
   coverageRows.push({
     name,
     props: parsed.props.size,
     covered: covered.length,
     ratio: parsed.props.size ? covered.length / parsed.props.size : 1,
     missing: [...parsed.props].filter((p) => !documented.has(p)).sort(),
+    phantom,
   });
 }
 
@@ -281,6 +328,54 @@ if (coverageBaseline) {
     console.error(`→ 跑 \`node scripts/check-docs.js --update-coverage-baseline\` 收录。`);
     failed = true;
   }
+}
+
+// ── 5. 幻影 prop：文档写了、组件不认 ──
+//
+//    与第 4 项方向相反，同样是软门禁：存量记基线（`--update-phantom-baseline`），
+//    **新增即阻断**。每一条都必须人工复核过——基线不是垃圾场。
+const PHANTOM_BASELINE_FILE = join(import.meta.dirname, "docs-phantom-baseline.json");
+const currentPhantom = new Map();
+for (const r of coverageRows) {
+  for (const p of r.phantom) {
+    const key = `${r.name}::${p}`;
+    if (!currentPhantom.has(key)) currentPhantom.set(key, r.name);
+  }
+}
+
+if (process.argv.includes("--update-phantom-baseline")) {
+  const next = [...currentPhantom.keys()].sort();
+  writeFileSync(PHANTOM_BASELINE_FILE, JSON.stringify(next, null, 2) + "\n", "utf8");
+  console.log(
+    `✅ 已写入幻影 prop 基线 ${relative(ROOT, PHANTOM_BASELINE_FILE)}（${next.length} 项）。` +
+      `⚠️ 基线只允许收缩：修掉一处文档就要重跑本命令删掉对应行。`,
+  );
+  process.exit(0);
+}
+
+const phantomBaseline = existsSync(PHANTOM_BASELINE_FILE)
+  ? new Set(JSON.parse(readFileSync(PHANTOM_BASELINE_FILE, "utf-8")))
+  : new Set();
+
+const newPhantoms = [...currentPhantom.keys()].filter((k) => !phantomBaseline.has(k)).sort();
+const stalePhantoms = [...phantomBaseline].filter((k) => !currentPhantom.has(k)).sort();
+
+if (newPhantoms.length) {
+  console.error(
+    `\n❌ [docs] ${newPhantoms.length} 处**文档写了但组件不认**的属性（幻影 prop）：\n` +
+      newPhantoms.map((k) => `   • ${k}`).join("\n") +
+      `\n→ 三选一：① 改文档（本就是这个组件的别名/笔误）② 给组件补上该 prop ③ 确为留档则` +
+      ` \`node scripts/check-docs.js --update-phantom-baseline\`。`,
+  );
+  failed = true;
+}
+if (stalePhantoms.length) {
+  console.error(
+    `\n❌ [docs] 幻影 prop 基线里有 ${stalePhantoms.length} 处已经不再存在（文档已修或 prop 已补）：\n` +
+      stalePhantoms.map((k) => `   • ${k}`).join("\n") +
+      `\n→ 基线只允许收缩。请运行 \`node scripts/check-docs.js --update-phantom-baseline\` 同步。`,
+  );
+  failed = true;
 }
 
 console.log(`Docs guard: ${components.length} components, ${pageNames.length} pages`);

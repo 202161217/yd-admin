@@ -254,6 +254,15 @@ describe("useMenuInteractive — positioning & outside click", () => {
     expect(api.getDropdownStyle("missing")).toEqual({});
   });
 
+  test("getDropdownStyle 应用 popupOffsetX（水平菜单弹层左偏移）", () => {
+    const { api } = setup({ props: { mode: "horizontal", popupOffsetX: 12 } });
+    api.submenuPositions.value["docs"] = { top: 40, left: 30 };
+    const style = api.getDropdownStyle("docs");
+    expect(style.left).toBe("42px");
+    // popupOffsetX 不该影响纵向定位
+    expect(style.top).toBe("44px");
+  });
+
   test("handleClickOutside closes the submenu for horizontal menus", () => {
     const { api } = setup({ props: { mode: "horizontal" } });
     api.toggleSubmenu("docs");

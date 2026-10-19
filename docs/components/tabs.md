@@ -35,7 +35,7 @@ const tabs = [
 | storageKey         | `string`                                                                                                         | `''`            | 传入后把标签顺序 / 激活项持久化到 localStorage        |
 | virtualScroll      | `boolean`                                                                                                        | `false`         | 标签过多时启用横向虚拟滚动                            |
 | itemHeight         | `number`                                                                                                         | `32`            | 单个标签高度（虚拟滚动用）                            |
-| maxHeight          | `number`                                                                                                         | `40`            | 标签栏最大高度（px）                                  |
+| maxHeight          | `number`                                                                                                         | 不限            | 标签栏最大高度（px）；不传则不限高                    |
 | keyboardNavigation | `boolean`                                                                                                        | `false`         | 是否启用键盘方向键切换                                |
 | emptyState         | `'default' &#124; 'none' &#124; 'slot'`                                                                          | `'default'`     | 无标签时的表现：内置空态 / 不渲染 / 使用 `empty` 插槽 |
 | warnOnDuplicateKey | `boolean`                                                                                                        | `true`          | key 重复时是否在控制台告警                            |

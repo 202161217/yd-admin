@@ -960,7 +960,6 @@ export interface TableHeaderProps {
   checkboxConfig?: CheckboxConfig;
   isAllChecked?: boolean;
   isIndeterminate?: boolean;
-  radioValue?: string | number | null;
   headerClassName?: HeaderClassNameFunction;
   headerStyle?: HeaderStyleFunction;
   headerHeight?: number | string;
@@ -1012,8 +1011,6 @@ export interface TableBodyProps {
   isRowRadioSelected?: (row: TableRow) => boolean;
   isRowDisabled?: (row: TableRow) => boolean;
   isRowRadioDisabled?: (row: TableRow) => boolean;
-  /** Footer data */
-  footerData?: FooterData;
   /** Cell merge method */
   spanMethod?: SpanMethodFunction;
   /** 声明式单元格合并（`spanMethod` 存在时以 `spanMethod` 为准） */
@@ -1022,20 +1019,12 @@ export interface TableBodyProps {
   treeConfig?: TreeConfig;
   /** Toggle tree node expand */
   treeToggleExpand?: (row: TableRow) => void;
-  /** Edit validation rules */
-  editRules?: EditRules;
-  /** Get cell validation errors */
-  validationErrors?: (rowIndex: number, columnKey: string) => ValidationError[];
   /** Check if cell has validation error */
   validationHasError?: (rowIndex: number, columnKey: string) => boolean;
   /** Get cell validation error message */
   validationErrorMessage?: (rowIndex: number, columnKey: string) => string;
-  /** Column custom config */
-  customConfig?: CustomConfig;
   /** Check if column is visible */
   isColumnVisible?: (columnKey: string) => boolean;
-  /** Keyboard navigation config */
-  keyboardConfig?: KeyboardConfig;
   /** Currently focused cell */
   focusedCell?: { rowIndex: number; columnKey: string } | null;
   /** Currently editing cell */
@@ -1054,8 +1043,6 @@ export interface TableBodyProps {
   cellHeight?: number | string;
   /** Row drag config */
   rowDrag?: RowDragConfig;
-  /** Row drag end handler */
-  onRowDragEnd?: (params: RowDragEndParams) => void;
 }
 
 /**

@@ -60,8 +60,12 @@
  *
  *   3. **「数据形状字段 / 透传字段」被误判**：本守卫假定「声明了就该有人读」，但有两类
  *      字段**本来就不需要读取点**，属于**有意留在基线里**的例外（0.4.10 复核后仅剩 2 项）：
- *        - **透传字段**：整个对象被原样交给第三方（`FormRuleExtra.whitespace` 交给
- *          `async-validator`），没有任何属性读取 —— 它是**生效的**，守卫看不到而已；
+ *        - **透传字段**：整个对象被原样交给第三方（`FormRule.whitespace` 交给
+ *          `async-validator`），没有任何属性读取 —— 它是**生效的**，守卫看不到而已。
+ *          ⚠️ 2026-10-20 实测修正：此前记的是 `FormRuleExtra.whitespace`，但
+ *          `FormRuleExtra` 是**库内零消费的历史类型**，真正被路由到 `async-validator`
+ *          的是 `FormRule`，而它当时**并没有** `whitespace` 字段 ⇒ TS 用户根本用不了。
+ *          现已迁到 `FormRule`，行为由 `tests/form-rule-passthrough.test.ts` 兜底；
  *        - **外部协议载荷**：`McpTool.inputSchema` 由 MCP 服务端下发，内置 UI 不消费，
  *          但删掉会让类型与真实载荷不符。
  *      **判据**：这个字段是「我们承诺的行为」还是「我们搬运的数据」？行为 → 不生效就删；

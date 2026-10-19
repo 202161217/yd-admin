@@ -11,10 +11,35 @@ export interface FormRule {
   pattern?: RegExp;
   message?: string;
   trigger?: "blur" | "change" | ("blur" | "change")[];
+  /**
+   * 是否把纯空白字符串视为「空」（`async-validator` 的 `whitespace` 选项）
+   *
+   * @remarks 规则对象整体交给 `new AsyncValidator(...)`，没有任何属性读取，
+   *   所以它**运行时生效、但静态守卫 `check-config-consumers` 看不到**（已留在基线：
+   *   `FormRule.whitespace`）。行为由 `tests/form-rule-passthrough.test.ts` 兜底验证。
+   *
+   *   本字段此前只存在于 `FormRuleExtra`（一个库内零消费的历史类型），
+   *   **TS 用户实际无法在 `FormRule` 上声明它** —— 现在迁到真正被路由的类型上。
+   */
+  whitespace?: boolean;
+  /**
+   * 自定义验证器：必须通过第三个 `callback` 报错
+   *
+   * @remarks 不要用「返回字符串」的写法 —— 实测（2026-10-20）：同步返回字符串会让
+   *   async-validator 一直等 `callback`，**校验永久挂起**；返回 resolve 的 Promise
+   *   则被判定为通过、**永远不报错**。只有 `callback(msg)` 才真正生效。
+   */
   validator?: (rule: FormRule, value: unknown, callback: (error?: string) => void) => void;
 }
 
 export type FormRules = Record<string, FormRule | FormRule[]>;
+
+/**
+ * ⚠️ 这里**故意不写**编译期自检（如 `type X = FormRule["whitespace"]`）。
+ * 实测：那样写会被 `check-config-consumers` 当成一个「读取点」，于是基线项自动消失、
+ * 守卫转绿 —— 但那是我们自己造出来的假绿，不是真的有人消费它。
+ * `whitespace` 的生效性由 `tests/form-rule-passthrough.test.ts` 的行为用例兜底。
+ */
 
 /**
  * 校验错误信息

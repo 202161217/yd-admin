@@ -17,7 +17,12 @@ import YdSpin from '../../src/components/feedback/spin/spin.vue'
 
 ## 属性
 
-| 属性名  | 类型      | 默认值 | 说明     |
-| ------- | --------- | ------ | -------- |
-| loading | `boolean` | `true` | 加载状态 |
-| tip     | `string`  | -      | 提示文字 |
+| 属性名   | 类型      | 默认值 | 说明                               |
+| -------- | --------- | ------ | ---------------------------------- |
+| loading  | `boolean` | `true` | 加载状态                           |
+| tip      | `string`  | -      | 提示文字                           |
+| size     | `number`  | `24`   | 图标尺寸（px）                     |
+| duration | `number`  | `1.4`  | 动画周期时长（秒），值越大旋转越慢 |
+
+> `duration` 通过 CSS 变量 `--yd-spin-duration` 下发到图标的 `animation-duration`，
+> 因此只影响旋转周期；`--yd-spin-duration` 未提供时回落到 token `--yd-duration-pulse`。
