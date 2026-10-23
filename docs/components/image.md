@@ -21,10 +21,10 @@ import YdImage from '../../src/components/data-display/image/image.vue'
 
 <div style="display: flex; gap: 16px;">
   <div style="width: 100px; height: 100px; border: 1px solid #ddd;">
-    <YdImage src="https://picsum.photos/200" fit="cover" style="width: 100%; height: 100%;" />
+    <YdImage src="https://picsum.photos/200" fit="cover" :width="100" :height="100" />
   </div>
   <div style="width: 100px; height: 100px; border: 1px solid #ddd;">
-    <YdImage src="https://picsum.photos/200" fit="contain" style="width: 100%; height: 100%;" />
+    <YdImage src="https://picsum.photos/200" fit="contain" :width="100" :height="100" />
   </div>
 </div>
 :::

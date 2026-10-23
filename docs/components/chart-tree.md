@@ -2,6 +2,9 @@
 
 用于展示层次结构数据的占比关系（矩形树图 / treemap）。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是**层次结构**的单个根节点：`{ name, value?, children? }`。叶子节点用 `value` 决定面积，非叶节点的值由子节点累加。

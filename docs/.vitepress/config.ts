@@ -1,13 +1,40 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
-import { demoPreviewPlugin } from "@vitepress-code-preview/plugin";
+import type { Plugin } from "vite";
+import { demoPreviewPlugin, viteDemoPreviewPlugin } from "@vitepress-code-preview/plugin";
 import { demoContainerHydrationFix } from "./plugins/demo-container-hydration-fix";
+
+/**
+ * 插件的两半：markdown 侧负责渲染 `:::demo` 容器，vite 侧负责把 demo 改写成
+ * 虚拟模块（`virtual:xxx.md.<hash>.vue`）并注入 import。少了 vite 侧，容器里那个
+ * `<VirtualXxx />` 永远没有实现，预览区就是空白。
+ *
+ * ⚠️ 但 vite 侧的 transform 会对**每个** `.md` 跑一遍 remark 重新序列化。内联写法
+ * （`:::demo` 后直接写裸 HTML）在重新序列化时会被转义成 `\<YdButton ...>`，
+ * Vue 模板编译随即报 `Invalid end tag`。虚拟模块只被围栏 / `src=` 两种写法需要，
+ * 所以这里把 transform 收窄到真正需要它的页面，其余页面原样交给 VitePress。
+ */
+function docsDemoPlugin(): Plugin {
+  const inner = viteDemoPreviewPlugin() as unknown as Plugin & {
+    transform: (code: string, id: string) => unknown;
+  };
+  const transform = inner.transform.bind(inner);
+  return {
+    ...inner,
+    transform(code: string, id: string) {
+      if (!/^:::demo\s*\r?\n\s*```/m.test(code) && !/^:::demo\s+src=/m.test(code)) return;
+      return transform(code, id);
+    },
+  } as unknown as Plugin;
+}
 
 export default defineConfig({
   title: "YD Admin",
   description: "基于 Vue 3 的后台管理框架通用组件库",
   lang: "zh-CN",
   lastUpdated: true,
+
+  head: [["link", { rel: "icon", href: "/logo.svg", type: "image/svg+xml" }]],
 
   markdown: {
     config(md) {
@@ -19,9 +46,17 @@ export default defineConfig({
   },
 
   vite: {
+    // 插件的另一半：把 md 里的 :::demo 改写成虚拟模块 import，并 serve
+    // `virtual:xxx.md.<hash>.vue`。少了这一半，容器渲染出的 <Virtual-xxx />
+    // 永远拿不到实现（demo 预览区空白）。
+    plugins: [docsDemoPlugin()],
     resolve: {
       alias: {
         "@": "/src",
+        // demo 文件的虚拟模块 id 是 `virtual:xxx.md.<hash>.vue`，没有真实路径，
+        // 里面的 `../../../src/...` 会被按项目根解析而找不到文件。映射成绝对路径后
+        // 与「按 demo 文件真实位置解析」得到的结果完全一致。
+        "../../../src": fileURLToPath(new URL("../../src", import.meta.url)),
       },
     },
     envDir: fileURLToPath(new URL("../../../", import.meta.url)),

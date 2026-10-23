@@ -2,6 +2,9 @@
 
 布局容器组件。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法（三层菜单结构）
 
 下面的示例展示了 YdLayout 组件配合三层菜单结构的使用方式。
@@ -48,7 +51,6 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import YdLayout from "../../src/components/layout/layout/layout.vue";
 
 const activeKey = ref("dashboard");
 

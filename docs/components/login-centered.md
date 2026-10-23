@@ -2,6 +2,9 @@
 
 用于在页面居中显示的登录框组件。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 :::demo

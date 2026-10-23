@@ -239,6 +239,7 @@
   },
   "login": {
     "title": "系统登录",
+    "formTitle": "登录",
     "subtitle": "高效、简洁、易用的后台管理系统",
     "username": "用户名",
     "password": "密码",

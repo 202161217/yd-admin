@@ -63,7 +63,7 @@ function handleLogin2(credentials) {
 | minHeight           | `string`               | `'100vh'` | 根容器最小高度                   |
 | loading             | `boolean`              | `false`   | 提交中的加载态（受控）           |
 | error               | `string`               | `''`      | 错误提示文案（受控），置空可清除 |
-| showTabs            | `boolean`              | `false`   | 是否显示「账号 / 手机」切换标签  |
+| showTabs            | `boolean`              | `true`    | 是否显示「账号 / 手机」切换标签  |
 | showSocial          | `boolean`              | `true`    | 是否显示第三方登录区             |
 | showCaptcha         | `boolean`              | `true`    | 是否显示验证码                   |
 | captchaType         | `'image' &#124; 'sms'` | `'image'` | 验证码类型                       |

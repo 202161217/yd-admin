@@ -6,6 +6,9 @@
 
 `YdImagePreviewGroup` 本身只是一个**上下文容器**（渲染一个包裹 `div` 并通过 `provide` 下发图片列表），必须把 `YdImage` 放在它的默认插槽里；`images` 传整组的图片地址。
 
+<script setup lang="ts">
+</script>
+
 :::demo
 
 ```vue

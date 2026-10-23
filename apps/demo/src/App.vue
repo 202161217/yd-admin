@@ -4830,7 +4830,7 @@ const demo = 'streaming markdown';
             <div class="showcase-card">
               <div class="card-header">
                 <h4>双栏登录</h4>
-                <span class="tag">brand / form / captcha</span>
+                <span class="tag">brand / form / tabs / captcha</span>
               </div>
               <div style="padding: 0; overflow: hidden">
                 <YdLogin

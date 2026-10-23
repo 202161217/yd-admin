@@ -70,14 +70,14 @@ Table 虚拟滚动修复：虚拟模式使用固定 `height` 替代 `maxHeight`�
 | 非虚拟滚动 | -         | -         | ✅            | `height: 100%` 填满容器              |
 | :::        |
 
-:::demo src=./demos/TableDemo.vue
+:::demo src=./components/demos/TableDemo.vue
 :::
 
 ## 自动列居中
 
 序号列、复选框列、单选按钮列、展开列等自动生成的列默认居中对齐，支持普通模式和虚拟滚动模式。
 
-:::demo src=./demos/TableAutoColumnsDemo.vue
+:::demo src=./components/demos/TableAutoColumnsDemo.vue
 :::
 
 <script setup>
@@ -1477,7 +1477,7 @@ rows = [...rows];        // ✅ 替换引用才会同步
 
 下面这个示例把 4 个事件实时打印到日志区；也可以用键盘（方向键移动 / Enter 进入导航）或直接点击单元格来触发 `cell-focus`：
 
-:::demo src=./demos/TableEventsDemo.vue
+:::demo src=./components/demos/TableEventsDemo.vue
 :::
 
 ## 暴露方法

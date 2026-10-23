@@ -1,5 +1,9 @@
 <template>
-  <div :class="[cn('yd-login-centered'), e(`theme--${type}`)]" :style="{ minHeight }">
+  <div
+    :class="[cn('yd-login-centered'), e(`theme--${type}`)]"
+    :data-theme="type === 'dark' ? 'dark' : undefined"
+    :style="{ minHeight }"
+  >
     <div :class="e('bg-pattern')">
       <div v-for="i in 6" :key="i" :class="e('bg-shape')" :style="bgShapeStyle(i)" />
     </div>
@@ -36,6 +40,7 @@
           v-for="tab in availableTabs"
           :key="tab.key"
           :class="[e('tab'), { [e('tab--active')]: activeTab === tab.key }]"
+          :aria-pressed="activeTab === tab.key"
           @click="activeTab = tab.key"
         >
           {{ tab.label }}
@@ -53,7 +58,7 @@
               autocomplete="username"
             >
               <template #prefix>
-                <YdIcon name="user" :size="18" />
+                <YdIcon name="user" :size="16" />
               </template>
             </YdInput>
           </div>
@@ -67,15 +72,17 @@
               autocomplete="current-password"
             >
               <template #prefix>
-                <YdIcon name="lock" :size="18" />
+                <YdIcon name="lock" :size="16" />
               </template>
               <template #suffix>
                 <button
                   type="button"
                   :class="e('input-suffix')"
+                  :aria-label="showPassword ? t('input.hidePassword') : t('input.showPassword')"
+                  :aria-pressed="showPassword"
                   @click="showPassword = !showPassword"
                 >
-                  <YdIcon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
+                  <YdIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
                 </button>
               </template>
             </YdInput>
@@ -94,7 +101,7 @@
               autocomplete="tel"
             >
               <template #prefix>
-                <YdIcon name="phone" :size="18" />
+                <YdIcon name="phone" :size="16" />
               </template>
             </YdInput>
           </div>
@@ -109,7 +116,7 @@
               autocomplete="one-time-code"
             >
               <template #prefix>
-                <YdIcon name="lock" :size="18" />
+                <YdIcon name="lock" :size="16" />
               </template>
               <template #suffix>
                 <button
@@ -136,7 +143,7 @@
             autocomplete="off"
           >
             <template #prefix>
-              <YdIcon name="shield" :size="18" />
+              <YdIcon name="shield" :size="16" />
             </template>
             <template #suffix>
               <YdCaptcha
@@ -167,7 +174,7 @@
             autocomplete="one-time-code"
           >
             <template #prefix>
-              <YdIcon name="lock" :size="18" />
+              <YdIcon name="lock" :size="16" />
             </template>
             <template #suffix>
               <button
@@ -197,7 +204,7 @@
           </a>
         </div>
 
-        <div v-if="errorMsg" :class="e('error-msg')">
+        <div v-if="errorMsg" :class="e('error-msg')" role="alert">
           <YdIcon name="alert-circle" :size="16" />
           <span>{{ errorMsg }}</span>
         </div>
@@ -206,8 +213,9 @@
           type="submit"
           :class="[e('submit-btn'), { [e('submit-btn--loading')]: loading }]"
           :disabled="loading"
+          :aria-busy="loading"
         >
-          <span v-if="loading" :class="e('spinner')" />
+          <span v-if="loading" :class="e('spinner')" aria-hidden="true" />
           {{ loading ? displayLoadingText : displaySubmitText }}
         </button>
       </form>
@@ -222,9 +230,10 @@
             :key="social.key"
             :class="e('social-icon')"
             :title="social.label"
+            :aria-label="social.label"
             @click="$emit('social-login', social.key)"
           >
-            <span>{{ social.icon }}</span>
+            <span aria-hidden="true">{{ social.icon }}</span>
           </button>
         </div>
       </div>

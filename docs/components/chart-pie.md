@@ -2,6 +2,9 @@
 
 用于展示各项数据的占比关系。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是 `{ label, value }[]`：`label` 作分类名、`value` 决定扇区角度。

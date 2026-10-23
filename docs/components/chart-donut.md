@@ -2,6 +2,9 @@
 
 饼图的变体，中心区域可展示文字信息。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是 `{ label, value }[]`：`label` 作分类名、`value` 决定扇区角度。中心区可用 `center-text` 或 `#center` 插槽。

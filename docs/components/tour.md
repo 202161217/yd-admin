@@ -7,7 +7,7 @@
 :::demo
 
 <YdTour
-  :model-value="open"
+  v-model="open"
   :steps="[
     { target: '#tour-step-1', title: '第一步', description: '这里展示目标元素' },
     { title: '第二步', description: '无目标的步骤居中显示' },
@@ -39,3 +39,9 @@
 - 有 `target` 的步骤：高亮框罩住目标元素（视口尺寸变化/滚动自动跟随），面板贴目标下方，空间不足贴上方
 - 无 `target` 的步骤：面板居中显示
 - 点击遮罩关闭；最后一步按钮显示「完成」
+
+<script setup>
+import { ref } from "vue";
+
+const open = ref(false);
+</script>

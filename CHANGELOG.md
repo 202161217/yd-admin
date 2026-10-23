@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-10-22
+
+### 优化（登录组件设计 · 按钮尺寸协调性 / 暗色预设 / 无障碍）
+
+- **主操作按钮对齐输入框**：提交按钮此前实际高度 25px，与 40px 的输入框明显不协调 ⇒
+  `min-height: 40px` + `line-height: 1`；`.yd-login__form` 节奏统一到 `--yd-spacing-lg`。
+- **`type="dark"` 预设此前零样式**（无背景、无卡片）：改为在根节点嵌套 `data-theme="dark"`，
+  走语义 token（`--yd-color-bg` / `bg-elevated` / `border`）。同时修掉暗色下 `theme--default`
+  引用反转 neutral 色阶导致的近白底。
+- **输入框边框上移到 wrapper**：`YdInput` 的 prefix/suffix 是 wrapper 的兄弟节点，图标与
+  验证码按钮此前落在边框外；登录页作用域内把边框 / 焦点环 / 最小高度收到 `.yd-input-wrapper`，
+  输入本体去边框，视觉连成整体。
+- **无障碍**：tabs 与密码切换补 `aria-pressed`，密码切换 / 社交按钮补 `aria-label`，
+  错误区 `role="alert"`，提交按钮 `aria-busy`，装饰性图标 `aria-hidden`，复选框 `accent-color`，
+  六个交互元素补 `focus-visible` 焦点环。
+- **动效回退**：补 `prefers-reduced-motion`（背景形状动画与 hover 位移），拆解 `transition: all`。
+- **行为变更 · `YdLogin.showTabs` 默认值 `false` → `true`**：与 `getLoginBaseDefaults()` 统一；
+  tabs 可见时标题改用新增的 `login.formTitle`（登录 / 登錄 / Sign In，三语言对齐），
+  避免与「账号登录」tab 重复；`.yd-login` 改用 `align-items: safe center` + `overflow-y: auto`，
+  小屏不再裁切。
+
+### 修复（`YdChartDonut` 的 `center` 插槽 SSR hydration mismatch）
+
+- 插槽内容此前被渲染进 SVG `<text>`，块级 HTML 会被浏览器解析器移出 `<text>`，
+  水合时 DOM 对不上 ⇒ 报 `Hydration completed but contains mismatches`。
+  现改为容器内绝对定位的 HTML 浮层（`.yd-chart-donut__center`），`centerText` 仍走 `<text>`；
+  新增单测锁住「插槽内容不得进入 SVG `<text>`」。
+
+### 修复（文档站 demo 预览区空白 + demo 自身失效示例）
+
+- **补齐 demo 预览插件的 vite 侧**：此前只注册了 markdown 侧，容器渲染出的 `<VirtualXxx />`
+  永远没有实现 ⇒ 预览区空白。同时把 transform 收窄到含围栏式 demo 或 `src=` demo 的页面
+  —— 否则内联 demo 在重新序列化时会被转义成 `\<YdButton>`，Vue 编译报 `Invalid end tag`。
+- 虚拟模块 id（`virtual:xxx.md.<hash>.vue`）没有真实路径，`../../../src` 按项目根解析会找不到文件
+  ⇒ 补绝对路径别名；`:::demo` 代码围栏编译成独立虚拟模块，页面级 import 无效 ⇒ 主题层全局注册组件库。
+- **修正失效示例**：`crud-page` / `table` 的 `src=` 路径改为相对 docs 根目录；`layout` 移除 demo 内的
+  相对导入；`chat-bubble` 的 `new Date()` 示例加 `ClientOnly`；`popover` 的 `delay="500"` 改为 `:delay="500"`；
+  `image` 改用 `:width` / `:height`；`audio-message` 引用了不存在的 `demo-audio.mp3`（404）⇒
+  新增 3.2s 示例音频 `docs/public/demo-audio.wav`，demo 改为实测读取元数据。
+- 新增站点图标 `docs/public/logo.svg`；`docs/vite.config.ts` 清空并注明配置统一在 `.vitepress/config.ts`。
+
 ## [0.4.8] - 2026-10-19
 
 ### 修复（第十二批 · 第二条基线例外的实证 + 抖动用例治理）

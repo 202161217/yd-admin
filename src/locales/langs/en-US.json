@@ -239,6 +239,7 @@
   },
   "login": {
     "title": "System Login",
+    "formTitle": "Sign In",
     "subtitle": "Efficient, Simple and Easy-to-use Admin System",
     "username": "Username",
     "password": "Password",

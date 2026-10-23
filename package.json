@@ -1,6 +1,6 @@
 {
   "name": "yd-admin",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
   "keywords": [
     "admin",

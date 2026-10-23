@@ -2,6 +2,9 @@
 
 用于展示分类数据的对比。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是 `{ label, value }[]`：`label` 作类目轴、`value` 作数值。

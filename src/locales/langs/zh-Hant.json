@@ -239,6 +239,7 @@
   },
   "login": {
     "title": "系統登錄",
+    "formTitle": "登錄",
     "subtitle": "高效、簡潔、易用的後臺管理系統",
     "username": "用戶名",
     "password": "密碼",

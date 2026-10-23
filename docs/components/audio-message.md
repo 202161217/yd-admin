@@ -6,7 +6,7 @@
 
 ::::demo
 
-<YdAudioMessage src="/demo-audio.mp3" title="AI 语音回复" :duration="24" />
+<YdAudioMessage src="/demo-audio.wav" title="AI 语音回复" />
 ::::
 
 ## 进度与 seek

@@ -72,6 +72,17 @@
 .yd-login-centered__theme--minimal .yd-login-centered__subtitle {
   text-align: center;
 }
+/* 固定暗色预设：根节点带 data-theme="dark"（见模板），语义 token 自动切换 */
+.yd-login-centered__theme--dark {
+  background: var(--yd-color-bg);
+}
+.yd-login-centered__theme--dark .yd-login-centered__bg-shape {
+  background: var(--yd-color-primary-500);
+}
+.yd-login-centered__theme--dark .yd-login-centered__card {
+  background: var(--yd-color-bg-elevated);
+  border: 1px solid var(--yd-color-border);
+}
 .yd-login-centered__card {
   position: relative;
   z-index: 1;
@@ -79,7 +90,7 @@
   max-width: 420px;
   padding: var(--yd-spacing-2xl);
   border-radius: var(--yd-radius-lg);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--yd-shadow-lg);
 }
 .yd-login-centered__header {
   text-align: center;
@@ -138,23 +149,54 @@
 .yd-login-centered__form {
   display: flex;
   flex-direction: column;
-  gap: var(--yd-spacing-md);
+  gap: var(--yd-spacing-lg);
 }
 .yd-login-centered__field {
   display: flex;
   flex-direction: column;
-  gap: var(--yd-spacing-xs);
+  gap: var(--yd-spacing-md);
 }
 .yd-login-centered__label {
   font-size: var(--yd-font-size-sm);
   font-weight: var(--yd-font-weight-medium);
   color: var(--yd-color-fg);
 }
+/* YdInput 的 outlined 边框默认在 input 本体上，前后缀会落到边框外；
+   登录页把边框/焦点环上移到 wrapper，使图标与验证码都收进输入框内 */
+.yd-login-centered .yd-input-wrapper {
+  min-height: 40px;
+  padding: 0 var(--yd-spacing-base);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-base);
+  background: var(--yd-color-bg);
+  transition:
+    border-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast);
+}
+.yd-login-centered .yd-input-wrapper:focus-within {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+}
+.yd-login-centered .yd-input {
+  padding: 0;
+  border: none;
+  align-self: stretch;
+  box-shadow: none;
+}
+.yd-login-centered .yd-input-wrapper .yd-input:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
 .yd-login-centered__input-suffix {
   background: none;
   border: none;
   cursor: pointer;
-  padding: 4px;
+  padding: 0;
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .yd-login-centered__input-suffix:hover {
   color: var(--yd-color-fg);
@@ -165,7 +207,8 @@
   cursor: pointer;
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-primary-500);
-  padding: 4px var(--yd-spacing-xs);
+  padding: 0 var(--yd-spacing-sm);
+  min-height: 24px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -216,19 +259,33 @@
 }
 .yd-login-centered__submit-btn {
   width: 100%;
-  padding: var(--yd-spacing-sm);
+  min-height: 40px;
+  padding: 0 var(--yd-spacing-lg);
   border: none;
+  line-height: 1;
   border-radius: var(--yd-radius-base);
   background: var(--yd-color-primary-500);
   color: var(--yd-text-inverse);
   font-size: var(--yd-font-size-base);
   font-weight: var(--yd-font-weight-medium);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast),
+    transform var(--yd-transition-fast);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--yd-spacing-xs);
+}
+.yd-login-centered__submit-btn:focus-visible,
+.yd-login-centered__tab:focus-visible,
+.yd-login-centered__social-icon:focus-visible,
+.yd-login-centered__input-suffix:focus-visible,
+.yd-login-centered__send-code:focus-visible,
+.yd-login-centered__forgot-link:focus-visible {
+  outline: 2px solid var(--yd-color-primary-500);
+  outline-offset: 2px;
 }
 .yd-login-centered__submit-btn:hover:not(:disabled) {
   background: var(--yd-color-primary-600);
@@ -277,14 +334,17 @@
   width: 40px;
   height: 40px;
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+  border-radius: var(--yd-radius-full);
   background: var(--yd-color-bg);
   cursor: pointer;
-  font-size: var(--yd-font-size-lg);
+  font-size: var(--yd-font-size-xl);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    transform var(--yd-transition-fast);
 }
 .yd-login-centered__social-icon:hover {
   border-color: var(--yd-color-primary-300);
@@ -297,10 +357,21 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
 }
+/* 暗色主题下用语义 token：neutral 色阶在暗色模式是反转的，直接用会变成浅底 */
 [data-theme="dark"] .yd-login-centered__theme--default {
-  background: var(--yd-color-neutral-900);
+  background: var(--yd-color-bg);
 }
 [data-theme="dark"] .yd-login-centered__theme--default .yd-login-centered__card {
-  background: var(--yd-color-neutral-800);
-  border-color: var(--yd-color-neutral-700);
+  background: var(--yd-color-bg-elevated);
+  border-color: var(--yd-color-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-login-centered__bg-shape {
+    animation: none;
+  }
+  .yd-login-centered__submit-btn:hover:not(:disabled),
+  .yd-login-centered__social-icon:hover {
+    transform: none;
+  }
 }

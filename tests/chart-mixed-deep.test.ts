@@ -127,6 +127,17 @@ describe("YdChartDonut deep", () => {
     expect(texts).toContain("Total");
   });
 
+  test("center slot renders as HTML overlay instead of inside SVG <text>", async () => {
+    w = mount(YdChartDonut, {
+      props: { centerText: "Total", data: [{ label: "A", value: 10 }] },
+      slots: { center: '<div class="custom-center">3,526</div>' },
+    });
+    await nextTick();
+    // SVG <text> 里不能嵌块级 HTML：SSR 直出会被浏览器重排，导致 hydration mismatch。
+    expect(w.find(".yd-chart-donut__center .custom-center").exists()).toBe(true);
+    expect(w.findAll("text").some((el) => el.text().includes("3,526"))).toBe(false);
+  });
+
   test("centerFontSize prop", async () => {
     w = mount(YdChartDonut, {
       props: {

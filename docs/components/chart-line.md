@@ -2,6 +2,9 @@
 
 用于展示数据随时间或类别变化的趋势。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是 `{ label, value }[]`：`label` 作类目轴、`value` 作数值。

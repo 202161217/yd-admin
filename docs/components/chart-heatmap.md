@@ -2,6 +2,9 @@
 
 用于展示二维数据的密度分布。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 用 `data`（`{ x, y, value }[]`）+ `columns` 声明列：`x` 必须命中 `columns` 里的某一项，`y` 决定行。

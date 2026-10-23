@@ -21,15 +21,17 @@
 :::demo
 
 <div style="max-width: 400px;">
-  <YdChatBubble
-    role="user"
-    name="我"
-    :show-name="true"
-    :show-timestamp="true"
-    :timestamp="new Date()"
-  >
-    这是带发送者名称与时间戳的消息。
-  </YdChatBubble>
+  <ClientOnly>
+    <YdChatBubble
+      role="user"
+      name="我"
+      :show-name="true"
+      :show-timestamp="true"
+      :timestamp="new Date()"
+    >
+      这是带发送者名称与时间戳的消息。
+    </YdChatBubble>
+  </ClientOnly>
 </div>
 :::
 

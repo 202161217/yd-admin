@@ -33,6 +33,7 @@
               v-for="tab in availableTabs"
               :key="tab.key"
               :class="[e('tab'), { [e('tab--active')]: activeTab === tab.key }]"
+              :aria-pressed="activeTab === tab.key"
               @click="activeTab = tab.key"
             >
               {{ tab.label }}
@@ -72,6 +73,8 @@
                   <button
                     type="button"
                     :class="e('toggle-pwd')"
+                    :aria-label="showPassword ? t('input.hidePassword') : t('input.showPassword')"
+                    :aria-pressed="showPassword"
                     @click="showPassword = !showPassword"
                   >
                     <YdIcon :name="showPassword ? 'eye' : 'eye-off'" :size="16" />
@@ -257,8 +260,8 @@
               </div>
             </template>
 
-            <div v-if="errorMsg" :class="e('error')">
-              <YdIcon name="warning-circle" :size="16" />
+            <div v-if="errorMsg" :class="e('error')" role="alert">
+              <YdIcon name="alert-circle" :size="16" />
               {{ errorMsg }}
             </div>
 
@@ -266,8 +269,9 @@
               type="submit"
               :class="[e('submit'), { [e('submit--loading')]: loading }]"
               :disabled="loading"
+              :aria-busy="loading"
             >
-              <span v-if="loading" :class="e('spinner')" />
+              <span v-if="loading" :class="e('spinner')" aria-hidden="true" />
               {{ loading ? displayLoadingText : displaySubmitText }}
             </button>
           </form>
@@ -282,9 +286,10 @@
               :key="social.key"
               :class="e('social-btn')"
               :title="social.label"
+              :aria-label="social.label"
               @click="$emit('social-login', social.key)"
             >
-              {{ social.icon }}
+              <span aria-hidden="true">{{ social.icon }}</span>
             </button>
           </div>
 
@@ -366,7 +371,7 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   error: "",
   features: () => [],
-  showTabs: false,
+  showTabs: true,
   showOptions: true,
   showRemember: true,
   showForgot: true,
@@ -392,7 +397,6 @@ const emit = defineEmits<Emits>();
 // ── i18n computed fallbacks for all text props ──
 const displayTitle = computed(() => props.title || t("login.title"));
 const displaySubtitle = computed(() => props.subtitle || t("login.subtitle"));
-const displayFormTitle = computed(() => props.formTitle || t("login.accountLogin"));
 const displayUsernameLabel = computed(() => props.usernameLabel || t("login.username"));
 const displayPasswordLabel = computed(() => props.passwordLabel || t("login.password"));
 const displayPhoneLabel = computed(() => props.phoneLabel || t("login.phone"));
@@ -451,6 +455,14 @@ const availableTabs = computed(() => {
     if (tab.key === "phone") return props.showPhoneLogin;
     return true;
   });
+});
+
+// tab 可见时用通用标题，避免「账号登录」标题与同名 tab 重复
+const displayFormTitle = computed(() => {
+  if (props.formTitle) return props.formTitle;
+  return props.showTabs && availableTabs.value.length > 1
+    ? t("login.formTitle")
+    : t("login.accountLogin");
 });
 
 // 如果当前活动标签不可用，切换到第一个可用的标签
@@ -559,9 +571,12 @@ defineExpose({
   min-height: v-bind("props.minHeight");
   display: flex;
   align-items: center;
+  /* safe center：内容高于视口时回退到起始对齐，保证顶部可达可滚动 */
+  align-items: safe center;
   justify-content: center;
   background: var(--yd-color-muted);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .yd-login__bg {
   position: absolute;
@@ -590,7 +605,7 @@ defineExpose({
   min-height: 600px;
   background: var(--yd-color-bg);
   border-radius: var(--yd-radius-lg);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--yd-shadow-lg);
   overflow: hidden;
 }
 .yd-login__brand {
@@ -688,7 +703,7 @@ defineExpose({
 .yd-login__form {
   display: flex;
   flex-direction: column;
-  gap: var(--yd-spacing-md);
+  gap: var(--yd-spacing-lg);
 }
 .yd-login__field {
   display: flex;
@@ -698,7 +713,7 @@ defineExpose({
   font-size: var(--yd-font-size-sm);
   font-weight: var(--yd-font-weight-medium);
   color: var(--yd-color-fg);
-  margin-bottom: var(--yd-spacing-xs);
+  margin-bottom: var(--yd-spacing-md);
 }
 .yd-login__input-wrapper {
   display: flex;
@@ -706,23 +721,27 @@ defineExpose({
   min-height: 40px;
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-base);
-  padding: 0 var(--yd-spacing-sm);
-  transition: border-color var(--yd-transition-fast);
+  padding: 0 var(--yd-spacing-base);
+  transition:
+    border-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast);
   background: var(--yd-color-bg);
 }
 .yd-login__input-wrapper:focus-within {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 3px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
 }
 .yd-login__input-icon {
   font-size: var(--yd-font-size-base);
+  color: var(--yd-color-muted-fg);
   flex-shrink: 0;
 }
 .yd-login__input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
-  padding: var(--yd-spacing-sm) var(--yd-spacing-xs);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-base);
   background: transparent;
   color: var(--yd-color-fg);
@@ -743,7 +762,8 @@ defineExpose({
   cursor: pointer;
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-primary-500);
-  padding: 4px var(--yd-spacing-xs);
+  padding: 0 var(--yd-spacing-sm);
+  min-height: 24px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -778,6 +798,9 @@ defineExpose({
   color: var(--yd-color-muted-fg);
   cursor: pointer;
 }
+.yd-login__remember input[type="checkbox"] {
+  accent-color: var(--yd-color-primary-500);
+}
 .yd-login__forgot {
   color: var(--yd-color-primary-500);
   text-decoration: none;
@@ -799,19 +822,32 @@ defineExpose({
 }
 .yd-login__submit {
   width: 100%;
-  padding: var(--yd-spacing-sm);
+  min-height: 40px;
+  padding: 0 var(--yd-spacing-lg);
   border: none;
+  line-height: 1;
   border-radius: var(--yd-radius-base);
   background: var(--yd-color-primary-500);
   color: var(--yd-text-inverse);
   font-size: var(--yd-font-size-base);
   font-weight: var(--yd-font-weight-medium);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--yd-spacing-xs);
+}
+.yd-login__submit:focus-visible,
+.yd-login__tab:focus-visible,
+.yd-login__social-btn:focus-visible,
+.yd-login__toggle-pwd:focus-visible,
+.yd-login__send-code:focus-visible,
+.yd-login__forgot:focus-visible {
+  outline: 2px solid var(--yd-color-primary-500);
+  outline-offset: 2px;
 }
 .yd-login__submit:hover:not(:disabled) {
   background: var(--yd-color-primary-600);
@@ -855,11 +891,13 @@ defineExpose({
   border-radius: 50%;
   background: var(--yd-color-bg);
   cursor: pointer;
-  font-size: var(--yd-font-size-lg);
+  font-size: var(--yd-font-size-xl);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
 }
 .yd-login__social-btn:hover {
   border-color: var(--yd-color-primary-300);

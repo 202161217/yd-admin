@@ -106,7 +106,7 @@ Popover 使用 `trigger` 插槽触发，通过 `content` 插槽展示内容。
 
 :::demo
 
-<YdPopover delay="500" placement="bottom">
+<YdPopover :delay="500" placement="bottom">
   <template #trigger>
     <YdButton>延迟 500ms 显示</YdButton>
   </template>

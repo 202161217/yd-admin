@@ -7,14 +7,14 @@
 
 通过 `columns` 和 `data` 属性快速构建一个带表格的 CRUD 页面。
 
-:::demo src=./demos/CrudPageBasic.vue
+:::demo src=./components/demos/CrudPageBasic.vue
 :::
 
 ## 带筛选条件
 
 通过 `filters` 属性配置筛选条件，支持输入框、下拉框、日期范围选择等多种类型。
 
-:::demo src=./demos/CrudPageFilters.vue
+:::demo src=./components/demos/CrudPageFilters.vue
 :::
 
 ## 筛选条件带开关
@@ -22,14 +22,14 @@
 每个筛选条件可通过 `showCheckbox` 启用开关切换，勾选时启用、取消时禁用（查询时排除该字段）。
 通过 `enabled: false` 可设置默认禁用状态。
 
-:::demo src=./demos/CrudPageCheckboxFilters.vue
+:::demo src=./components/demos/CrudPageCheckboxFilters.vue
 :::
 
 ## 自定义操作按钮
 
 通过 `actions` 属性在最上层配置右对齐的动态按钮组，支持自定义文本、类型、图标和点击事件。
 
-:::demo src=./demos/CrudPageActions.vue
+:::demo src=./components/demos/CrudPageActions.vue
 :::
 
 ## 属性

@@ -2,6 +2,9 @@
 
 用于展示转化率或流程中各环节的数值递变。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 `data` 是 `{ label, value }[]`：`label` 作环节名、`value` 决定该层宽度。

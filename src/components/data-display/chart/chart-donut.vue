@@ -65,7 +65,7 @@
         </g>
       </g>
       <text
-        v-if="$slots.center || centerText"
+        v-if="centerText && !$slots.center"
         :x="cx"
         :y="cy"
         text-anchor="middle"
@@ -73,9 +73,29 @@
         :font-size="centerFontSize"
         :fill="centerColor"
       >
-        <slot name="center">{{ centerText }}</slot>
+        {{ centerText }}
       </text>
     </svg>
+    <!-- center 插槽走 HTML 浮层：SVG <text> 内不能放块级 HTML。
+         SSR 直出 `<text><div>…</div></text>` 时浏览器解析器会把 div 移出 text，
+         水合时 DOM 对不上 → "Hydration completed but contains mismatches"。 -->
+    <div
+      v-if="$slots.center"
+      :class="e('center')"
+      :style="{
+        position: 'absolute',
+        inset: '0',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+        textAlign: 'center',
+        fontSize: `${centerFontSize}px`,
+        color: centerColor,
+      }"
+    >
+      <slot name="center" />
+    </div>
     <div v-if="tooltipVisible" :class="e('tooltip')" :style="tooltipStyle">
       <div :class="e('tooltip-title')">{{ tooltipData?.title }}</div>
       <div :class="e('tooltip-value')">

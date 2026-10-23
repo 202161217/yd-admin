@@ -2,6 +2,9 @@
 
 用于将页面划分为可拖拽调整大小的区域。
 
+<script setup lang="ts">
+</script>
+
 ## 基本用法
 
 :::demo
