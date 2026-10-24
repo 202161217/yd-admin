@@ -23,8 +23,8 @@ const BASELINE = join(ROOT, "scripts", "size-baseline.json");
 const save = process.argv.includes("--save");
 const check = process.argv.includes("--check");
 
-/** 总量天花板：相对基线的增长倍率上限（宽松，正常迭代不会触顶；失控增长才会） */
-const GROWTH_LIMIT = 1.5;
+/** 总量天花板：相对基线的增长倍率上限（P3-3 收紧：1.5 → 1.1，正常迭代不触顶，失控增长即拦） */
+const GROWTH_LIMIT = 1.1;
 
 /**
  * 重依赖清单：这些应**只**以动态 import("x") 形式出现，不允许静态 import（那会把它
