@@ -7,16 +7,24 @@
  */
 
 import type { App } from "vue";
+import { ref, watch } from "vue";
 import { logger } from "../utils/logger.js";
 
 export type Locale = string;
 
-// ── Eagerly load all locale messages at module init ──────────────────
-const langModules = import.meta.glob("./langs/*.json", { eager: true });
+// ── Locale messages：仅默认语言急切装载（T2.5）─────────────────────────
+// 入场成本探查（scripts/_probe-locale.mjs）：全量三语言占根入口入场成本 60%
+// （87.1KB / 146.2KB）。zh-CN（默认/兜底语言）保持 eager 以同步可用；
+// 其余语言走动态 import，在 ensureLocalePack 里按需装载并 merge 进实例。
+const DEFAULT_LOCALE = "zh-CN";
+const eagerLangModules = import.meta.glob("./langs/zh-CN.json", { eager: true });
+const lazyLangModules = import.meta.glob("./langs/*.json");
 
-function resolveMessages(): Record<string, Record<string, unknown>> {
+function resolveMessages(
+  modules: Record<string, unknown>,
+): Record<string, Record<string, unknown>> {
   const result: Record<string, Record<string, unknown>> = {};
-  for (const [path, mod] of Object.entries(langModules)) {
+  for (const [path, mod] of Object.entries(modules)) {
     const match = path.match(/\.\/langs\/(\w+-\w+)\.json$/);
     if (match) {
       result[match[1]!] = (mod as { default: Record<string, unknown> }).default;
@@ -25,7 +33,49 @@ function resolveMessages(): Record<string, Record<string, unknown>> {
   return result;
 }
 
-export const eagerMessages = resolveMessages();
+export const eagerMessages = resolveMessages(eagerLangModules);
+
+/**
+ * fallback 翻译的重渲染信号：懒装载的语言包落地后递增。
+ * `fallbackT` / `tArray` 读取它以建立渲染依赖——直接使用 fallback 的组件
+ *（无 vue-i18n 场景）在语言包异步就绪后自动重渲染。
+ */
+export const localeVersion = ref(0);
+
+const loadedLocales = new Set<Locale>(Object.keys(eagerMessages));
+const pendingLocaleLoads = new Map<Locale, Promise<boolean>>();
+
+/** 该语言包是否已装载（默认语言恒为 true） */
+export function isLocaleLoaded(locale: Locale): boolean {
+  return loadedLocales.has(locale);
+}
+
+/**
+ * 确保目标语言包已装载（幂等、并发去重）。
+ * 装载完成后：写入 eagerMessages + merge 进当前实例（宿主优先）+ 递增版本信号。
+ */
+async function ensureLocalePack(locale: Locale): Promise<boolean> {
+  if (loadedLocales.has(locale)) return true;
+  let pending = pendingLocaleLoads.get(locale);
+  if (!pending) {
+    pending = (async () => {
+      const loader = lazyLangModules[`./langs/${locale}.json`] as
+        | (() => Promise<{ default: Record<string, unknown> }>)
+        | undefined;
+      if (!loader) return false;
+      const mod = await loader();
+      if (loadedLocales.has(locale)) return true;
+      eagerMessages[locale] = mod.default;
+      loadedLocales.add(locale);
+      const inst = hostInstance ?? i18nInstance;
+      if (inst) inst.global.mergeLocaleMessage(locale, mod.default);
+      localeVersion.value++;
+      return true;
+    })();
+    pendingLocaleLoads.set(locale, pending);
+  }
+  return pending;
+}
 
 // ── Lazy-loaded vue-i18n module ──────────────────────────────────────
 type VueI18nModule = {
@@ -102,8 +152,9 @@ export function resolveNestedKey(obj: Record<string, unknown>, key: string): unk
 }
 
 const fallbackT = (key: string, params?: Record<string, unknown>): string => {
+  localeVersion.value; // 建立渲染依赖：懒装载落地后触发使用方重渲染
   const locale = getCurrentLocale();
-  const messages = eagerMessages[locale] ?? eagerMessages["zh-CN"];
+  const messages = eagerMessages[locale] ?? eagerMessages[DEFAULT_LOCALE];
   if (messages) {
     const val = resolveNestedKey(messages, key);
     if (typeof val === "string") {
@@ -165,9 +216,10 @@ function ensureI18nInstance(): I18nLike | null {
 /**
  * 支持的语言
  *
- * ⚠️ **新语言包落进 `langs/` 目录即被 `import.meta.glob` 自动加载**（见 `resolveMessages`），
- * 这里只需补一条 `label` / `value`；`scripts/check-locales.js` 也会自动把它纳入
- * key 一致性校验（**不再硬编码语言列表** —— 硬编码过就会漏掉新包）。
+ * ⚠️ **新语言包落进 `langs/` 目录即被 `import.meta.glob` 自动纳入**（默认语言 eager、
+ * 其余经 `lazyLangModules` 按需装载，见 T2.5），这里只需补一条 `label` / `value`；
+ * `scripts/check-locales.js` 也会自动把它纳入 key 一致性校验（**不再硬编码语言列表**
+ * —— 硬编码过就会漏掉新包）。
  *
  * `zh-Hant` 用**文字**子标签而不是地区子标签（`zh-TW` / `zh-HK`）：语言包由
  * 简体包按**字符级**转换（OpenCC `s2t`）生成，不含地区特定用词 —— 用文字标签
@@ -192,16 +244,19 @@ export function registerLazyLocale(locale: Locale, loader: () => Promise<Record<
 }
 
 /**
- * 设置语言
+ * 设置语言：先确保目标语言包已装载再切换（避免切换后短暂显示兜底语言文案）。
+ * 返回 Promise 供需要等待切换完成的调用方使用；既有同步调用方不受影响。
  */
-function setLocale(locale: Locale) {
+function setLocale(locale: Locale): Promise<void> {
   const inst = ensureI18nInstance();
-  if (!inst) return;
-  inst.global.locale.value = locale;
-  // SSR / 无 DOM 环境：document 未声明，直接访问会抛 ReferenceError
-  if (typeof document !== "undefined") {
-    document.querySelector("html")?.setAttribute("lang", locale);
-  }
+  if (!inst) return Promise.resolve();
+  return ensureLocalePack(locale).then(() => {
+    inst.global.locale.value = locale;
+    // SSR / 无 DOM 环境：document 未声明，直接访问会抛 ReferenceError
+    if (typeof document !== "undefined") {
+      document.querySelector("html")?.setAttribute("lang", locale);
+    }
+  });
 }
 
 /**
@@ -221,10 +276,9 @@ export function getCurrentLocale(): Locale {
  * 对宿主实例会把宿主同语言的既有文案整体清掉。
  * ⚠️ 只 merge 本库**确实有**的包：查不到就什么都不做，让 `t()` 走 `fallbackT`，
  * 而不是写一个空对象进去（写空对象等于「这个语言有文案，只是全空」）。
- * ⚠️ **合并全部语言包，不再写死「当前语言 + 兜底语言」两个**（2026-10-13）：包都是
- * eager 加载的，逐包写进各自的 locale store 是幂等的、互不覆盖；写死列表的代价是
- * **新增第三种语言时它的包根本不会进宿主实例** —— 宿主切到该语言后文案全变 key 原文，
- * 而本库这边毫无信号。目标语言排在最前，只是让「合并了哪些语言」在测试里可复现。
+ * ⚠️ T2.5 起 eagerMessages 只预装默认语言，其余语言在 ensureLocalePack 装载后
+ * 才进入这里——所以本函数 merge 的是「默认 + 已装载」的并集；
+ * 未装载语言的按时装载由 setupI18n 里的 locale watch 兜底。
  */
 function mergePacksFor(inst: I18nLike, locale: Locale): void {
   const available = Object.keys(eagerMessages);
@@ -232,6 +286,19 @@ function mergePacksFor(inst: I18nLike, locale: Locale): void {
     const pack = eagerMessages[target];
     if (pack) inst.global.mergeLocaleMessage(target, pack);
   }
+}
+
+/**
+ * 监听当前语言变化（含宿主实例的 locale ref 被业务方直接改动的情况），
+ * 按需装载新语言包。T2.5 前全量包已预 merge，无需此监听；懒装载后必须有。
+ */
+function watchLocaleLoads(): void {
+  watch(
+    () => getCurrentLocale(),
+    (loc) => {
+      void ensureLocalePack(loc);
+    },
+  );
 }
 
 /**
@@ -255,8 +322,12 @@ async function setupI18n(
     hostInstance = adapted;
     // ⚠️ 宿主已有自己的语言 ⇒ 只有业务**显式**传了 `locale` 才覆盖它。
     //    不加这个判据的话，「宿主用 fr-FR + 本库没传 locale」会被悄悄改回 zh-CN。
-    if (defaultLocale !== undefined) setLocale(target);
+    if (defaultLocale !== undefined) await setLocale(target);
     mergePacksFor(adapted, getCurrentLocale());
+    // 宿主当前语言若非默认（如 zh-Hant / en-US），其包此刻尚未装载——补装并 merge
+    //（ensureLocalePack 内部已 merge 进宿主实例）；此后宿主侧语言切换由 watch 兜底。
+    await ensureLocalePack(getCurrentLocale());
+    watchLocaleLoads();
     // ⚠️ 不 `app.use`（宿主实例已由业务方安装）；也**不**接管缺失 key 告警（策略归宿主）
     return;
   }
@@ -270,7 +341,8 @@ async function setupI18n(
 
   mergePacksFor(inst, target);
   app.use(inst as unknown as { install: (app: unknown) => void });
-  setLocale(target);
+  await setLocale(target);
+  watchLocaleLoads();
 
   // 设置缺失 key 警告（仅开发环境）
   inst.global.setMissingHandler((locale: string, key: string) => {
@@ -290,22 +362,25 @@ async function changeLocale(locale: Locale) {
   const currentLocale = inst.global.locale.value;
   if (currentLocale === locale) return;
 
-  // Check lazy locales first
+  // Check lazy locales first（registerLazyLocale 的手工注册通道，优先于内置懒包）
   const lazyLoader = lazyLocales.get(locale);
   if (lazyLoader) {
     const messages = await lazyLoader();
     inst.global.setLocaleMessage(locale, messages);
-    setLocale(locale);
+    loadedLocales.add(locale);
+    await setLocale(locale);
     return;
   }
 
-  if (!eagerMessages[locale]) {
+  const loaded = await ensureLocalePack(locale);
+  const pack = eagerMessages[locale];
+  if (!loaded || !pack) {
     logger.locale.warn(`Locale '${locale}' not found`);
     return;
   }
 
-  inst.global.setLocaleMessage(locale, eagerMessages[locale]);
-  setLocale(locale);
+  inst.global.setLocaleMessage(locale, pack);
+  await setLocale(locale);
 }
 
 /**
@@ -330,7 +405,8 @@ export function t(key: string, params?: Record<string, unknown>): string {
  * **key 字符串的第 2 个字符**（实测渲染出字母 `a`）。需要数组请用本函数。
  */
 export function tArray(key: string): string[] {
-  const messages = eagerMessages[getCurrentLocale()] ?? eagerMessages["zh-CN"];
+  localeVersion.value; // 建立渲染依赖（同 fallbackT）
+  const messages = eagerMessages[getCurrentLocale()] ?? eagerMessages[DEFAULT_LOCALE];
   const val = messages ? resolveNestedKey(messages, key) : undefined;
   return Array.isArray(val) ? (val as string[]) : [];
 }

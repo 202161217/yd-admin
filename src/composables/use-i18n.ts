@@ -6,13 +6,14 @@
  * is not installed (falling back to eagerly-loaded locale messages).
  */
 
-import { eagerMessages, getCurrentLocale, resolveNestedKey } from "../locales/index.js";
+import { eagerMessages, getCurrentLocale, localeVersion, resolveNestedKey } from "../locales/index.js";
 
 // ── Types ────────────────────────────────────────────────────────────
 export type TranslationT = (key: string, params?: Record<string, unknown>) => string;
 
 // ── Fallback translator ──────────────────────────────────────────────
 const fallbackT: TranslationT = (key, params) => {
+  localeVersion.value; // 建立渲染依赖：懒装载的语言包落地后触发重渲染（T2.5）
   const locale = getCurrentLocale();
   const messages = eagerMessages[locale] ?? eagerMessages["zh-CN"];
   if (messages) {

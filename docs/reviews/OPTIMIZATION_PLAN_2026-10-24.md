@@ -135,22 +135,32 @@ zh-Hant 各 883 key）与共享工具链（dompurify 外部导入为证）被打
 
 ## 3. 阶段 2 · 中风险治理（第 4~6 周，按需约 3~5 个工作日）
 
-### T2.5 locale 按需装载（T3.3 探查提级，约 1 天）｜状态：待执行
+### T2.5 locale 按需装载（T3.3 探查提级，约 1 天）｜状态：✅ 已完成（2026-10-24）
 
 探针结论（`scripts/_probe-locale.mjs`，差分构建法）：locales chunk 占根入口入场成本
 **60%**（87.1KB / 146.2KB，stub 后入场 59.1KB）。根因是 `src/locales/index.ts` 的
 `import.meta.glob("./langs/*.json", { eager: true })` 在模块初始化全量装载三语言
 （compact 合计 62.8KB，另含 chunk 内共置代码）。
 
-实施方案（执行时按此开展）：
+**实施结果**（与方案一致）：
 
-1. eager glob 改为**仅默认语言（zh-CN）急切** + 其余语言动态 import；语言切换时
-   `mergeLocaleMessage` 懒注册（use-i18n / config-provider 的装载链路已支持该 API）；
-2. 无 vue-i18n 的降级路径行为不变（eagerMessages 兜底键名回显，仅覆盖范围缩小到
-   默认语言——需要在文档标注）；
-3. 行为用例先行：钉住「默认语言文案可用」「切换到懒语言后文案可用」「无 vue-i18n
-   降级」三条；变异验证后合并；
-4. 验证：全量测试 + `_probe-locale.mjs` 复测差值 + `size-report` 前后对比。
+1. eager glob 收窄为 `./langs/zh-CN.json`（默认/兜底语言），其余语言 `import.meta.glob`
+   懒加载；`ensureLocalePack`（幂等 + 并发去重）装载后写回 eagerMessages 并
+   `mergeLocaleMessage` 进实例；
+2. `setLocale` 改为「先装载后切换」（返回 Promise，同步调用方兼容）；宿主路径
+   `await ensureLocalePack(当前语言)`；新增 `watchLocaleLoads` 监听语言变化
+   （覆盖宿主 locale ref 被业务方直接改动）；
+3. fallback 路径（无 vue-i18n）新增 `localeVersion` 渲染信号——懒包落地后
+   fallback 消费组件自动重渲染；
+4. 新增 `tests/locales-lazy.test.ts` 6 例（初始仅默认语言 / 懒切换解析英文 /
+   幂等 / 不支持语言不污染 / tArray / 版本信号）；`locales-index.test.ts` 按
+   新契约更新（eager 仅默认、D8 校验改读源文件、setLocale/setupI18n 补 await）；
+5. **实测收益**：根入口 146.2KB → **88.9KB（-39%）**，locales chunk 净贡献
+   87.1KB → 29.7KB（仅默认语言）；dist 总量 3.9MB → 3.74MB（gz 878.7KB）。
+   已知良性构建警告：zh-CN.json 同时被 eager 与 lazy glob 引用
+   （运行时经 loadedLocales 短路，动态分支对 zh-CN 永不执行）。
+   行为标注：无 vue-i18n 降级场景下，非默认语言在装载完成前显示键名/兜底语言文案，
+   装载后自动重渲染（localeVersion 驱动）。
 
 ### T2.1 测试盲区补齐（每组件 1~2 小时，按交互风险排序）｜状态：首批与第二批已完成
 
@@ -281,3 +291,4 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 | 2026-10-24 | T2.4 docs 事件/插槽节软门禁 | 存量缺事件节 14 页、缺插槽节 37 页入基线（豁免无 emits/无主 .vue/METHOD_ONLY）；删除 button.md 事件节变异 → 红 |
 | 2026-10-24 | T2.1 盲区第二批 | YdResult 4 例 / YdStepper 7 + YdSteps 1 例 / YdBreadcrumb 5 例 / YdAnchor 5 例（含 IO stub 滚动联动与「全离开视口激活态粘滞」语义钉）；4 文件 22 用例全绿 |
 | 2026-10-24 | T3.3 locale 探查完成（探针 `_probe-locale.mjs`） | **决定性发现**：locales chunk 占入场成本 60%（87.1KB / 146.2KB；stub 后入场 59.1KB）。根因 = `locales/index.ts` 的 `import.meta.glob(eager: true)` 全量急切装载三语言。**提级为可执行项 T2.5**（预计入场可降 ~58KB） |
+| 2026-10-24 | T2.5 locale 懒装载完成 | 根入口 146.2KB → **88.9KB（-39%）**；eager 仅 zh-CN + `ensureLocalePack` 懒装载 + `watchLocaleLoads` 兜底 + `localeVersion` 渲染信号；新增 locales-lazy 6 例、locales-index 按新契约更新；**最终全量 449 文件全绿**（exit 0），19 项 guard 全绿，validate:exports 通过 |
