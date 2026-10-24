@@ -202,7 +202,7 @@ const toolCalls: AiToolCall[] = [
 const citations = [
   { index: 1, title: "Vue 官方文档", summary: "组合式 API 与响应式系统", url: "https://vuejs.org" },
   { index: 2, title: "Vite 文档", summary: "下一代前端构建工具", url: "https://vitejs.dev" },
-];
+] as const;
 
 const chips: Array<{
   label: string;

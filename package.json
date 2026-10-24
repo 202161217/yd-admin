@@ -92,9 +92,9 @@
     "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit"
   },
   "devDependencies": {
-    "@oxfmt/binding-win32-x64-msvc": "0.72.0",
-    "@oxlint-tsgolint/win32-x64": "7.0.2003",
-    "@oxlint/binding-win32-x64-msvc": "1.87.0",
+    "@oxfmt/binding-win32-x64-msvc": "0.73.0",
+    "@oxlint-tsgolint/win32-x64": "7.0.2004",
+    "@oxlint/binding-win32-x64-msvc": "1.88.0",
     "@types/node": "^26.6.5",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vitepress-code-preview/container": "^1.0.8",
@@ -104,7 +104,7 @@
     "@vue/test-utils": "^2.5.1",
     "async-validator": "^4.2.5",
     "dompurify": "^3.4.17",
-    "happy-dom": "^21.0.3",
+    "happy-dom": "^21.0.4",
     "highlight.js": "^11.12.0",
     "katex": "^0.19.0",
     "marked": "^18.1.1",

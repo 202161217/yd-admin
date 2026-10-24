@@ -6,7 +6,6 @@
     </p>
 
     <YdTable
-      ref="tableRef"
       :data="data"
       :columns="columns"
       :bordered="true"
@@ -51,8 +50,6 @@ interface LogEntry {
   width: string;
   time: string;
 }
-
-const tableRef = ref<InstanceType<typeof YdTable> | null>(null);
 
 const data = ref<TableRow[]>([
   { id: 1, name: "张三", age: 28, dept: "技术部", remark: "负责前端架构设计" },

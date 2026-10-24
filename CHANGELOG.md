@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 依赖与工具链升级
+
+- oxlint / oxfmt / oxlint-tsgolint 的 win32 绑定 `1.87.0` / `0.72.0` / `7.0.2003` →
+  `1.88.0` / `0.73.0` / `7.0.2004`，与 vite-plus 1.3.0 内置的 oxlint 1.88.0 / oxfmt 0.73.0 /
+  tsgolint 7.0.2004 对齐。取值是「内置那一档」而非 registry 最新（1.89.0 / 0.74.0），
+  原生二进制与 JS 侧版本必须同版。
+- `happy-dom` `21.0.3` → `21.0.4`（测试环境补丁）。
+- `apps/demo`：锁文件 specifier 对齐 `^32.1.0`；`packageManager` 由 `pnpm@10.33.0`
+  统一到 `pnpm@11.16.0`，与根工程一致。
+
+### 修复（`pnpm validate:types:demo` 两处报错）
+
+- `AIComponentsDemo.vue` 的 `citations` 补 `as const`：根 tsconfig 开着
+  `noUncheckedIndexedAccess`，数组下标访问被判 `possibly undefined`（8 处 TS2532）。
+- `TableResizeDemo.vue` 删掉从未被读取的 `tableRef`（含模板上的 `ref="tableRef"`），
+  消掉 `noUnusedLocals` 的 TS6133 —— 该 demo 只用 `column-resize` 回调，不需要组件实例。
+
 ## [0.4.9] - 2026-10-22
 
 ### 优化（登录组件设计 · 按钮尺寸协调性 / 暗色预设 / 无障碍）
