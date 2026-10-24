@@ -169,7 +169,7 @@ import { useDropdownPosition } from "../../../composables/use-dropdown-position"
 import { cn, debounce } from "../../../utils";
 import YdEmpty from "../../data-display/empty/empty.vue";
 import YdIcon from "../../base/icon/icon.vue";
-import type { BaseComponentProps } from "../../../types";
+import type { BaseComponentProps, SelectGroup, SelectOption } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useDropdown } from "../../../composables/use-dropdown";
@@ -178,16 +178,6 @@ import { YD_FORM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-select");
 
 defineOptions({ name: "YdSelect", inheritAttrs: false });
-
-interface SelectOption {
-  label: string;
-  value: string | number;
-  disabled?: boolean;
-}
-interface SelectGroup {
-  label: string;
-  options: SelectOption[];
-}
 
 interface Props extends BaseComponentProps {
   modelValue?: string | number | (string | number)[] | undefined;

@@ -39,6 +39,7 @@ import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
+import type { RadioOption } from "./types";
 import type { FormContext } from "../../form/types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdRadio from "../radio/radio.vue";
@@ -46,13 +47,6 @@ import YdRadio from "../radio/radio.vue";
 defineOptions({ name: "YdRadioGroup" });
 
 const { e } = useNamespace("yd-radio-group");
-
-interface RadioOption {
-  label: string;
-  value: string | number | boolean;
-  disabled?: boolean;
-  bordered?: boolean;
-}
 
 interface Props {
   modelValue?: string | number | boolean;

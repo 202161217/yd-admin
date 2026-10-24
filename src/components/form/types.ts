@@ -1,7 +1,7 @@
 /**
  * 表单校验规则类型
  */
-import type { ComponentSize } from "../../types";
+import type { ComponentSize, SelectOption } from "../../types";
 
 export interface FormRule {
   required?: boolean;
@@ -193,16 +193,10 @@ export interface BaseFieldSchema {
 }
 
 /**
- * 选择类组件选项
- */
-export interface SelectOption {
-  label: string;
-  value: string | number;
-  disabled?: boolean;
-}
-
-/**
  * RadioGroup选项
+ *
+ * @remarks 刻意比 base/radio 的 RadioOption 窄（value 不含 boolean、无 bordered）：
+ * form 字段 schema 的选项是纯数据，不承载单选组件的展示装饰字段。
  */
 export interface RadioOption {
   label: string;
