@@ -1,4 +1,5 @@
 import { ref, watch, nextTick, type Ref, onUnmounted } from "vue";
+import { useResizeObserver } from "./use-resize-observer";
 
 /**
  * Masonry layout options
@@ -72,7 +73,9 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   // State
   const positions = ref<MasonryPosition[]>([]);
   const containerHeight = ref(0);
-  let resizeObserver: ResizeObserver | null = null;
+  const resizeObserver = useResizeObserver(() => {
+    calculatePositions();
+  });
 
   /**
    * Calculate masonry positions based on item heights
@@ -149,11 +152,6 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   function setupObserver(): void {
     const container = containerRef.value;
     if (!container) return;
-
-    // Observe container resize
-    resizeObserver = new ResizeObserver(() => {
-      calculatePositions();
-    });
     resizeObserver.observe(container);
   }
 
@@ -161,10 +159,7 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
    * Cleanup
    */
   function cleanup(): void {
-    if (resizeObserver) {
-      resizeObserver.disconnect();
-      resizeObserver = null;
-    }
+    resizeObserver.disconnect();
   }
 
   // Watch for item count changes

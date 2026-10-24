@@ -134,6 +134,9 @@ export default defineConfig({
     // 趋势 ⇒ 再往上（5/6）预期更差，未继续测。
     maxWorkers: 3,
     environment: "happy-dom",
+    // 全局环境桩（ResizeObserver 等 happy-dom 缺失的 API）——T1.3-B 收口，
+    // 替代各测试文件手抄的空桩；需要定制行为的用例可在文件内 vi.stubGlobal 覆盖。
+    setupFiles: ["tests/setup.ts"],
     include: ["tests/**/*.test.ts"],
     // 全局超时 30s（vitest 默认 5s 对本库偏紧）。
     //

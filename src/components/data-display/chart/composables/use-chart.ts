@@ -4,6 +4,7 @@
  */
 import { ref, computed, type Ref } from "vue";
 import { t } from "../../../../locales";
+import { useResizeObserver } from "../../../../composables/use-resize-observer";
 
 // ====== Types ======
 export interface Point {
@@ -318,7 +319,13 @@ export function useChart(
   const legendItems = ref<LegendItem[]>([]);
   const hiddenSeries = ref<Set<string>>(new Set());
 
-  let resizeObserver: ResizeObserver | null = null;
+  const resizeObserver = useResizeObserver((entries) => {
+    const entry = entries[0];
+    if (entry) {
+      width.value = entry.contentRect.width;
+      height.value = entry.contentRect.height;
+    }
+  });
   let animationFrameId: number | null = null;
 
   // ====== Computed Viewport ======
@@ -631,20 +638,12 @@ export function useChart(
   // ====== Lifecycle ======
   function initResize(container: HTMLElement) {
     if (!container) return;
-    resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) {
-        width.value = entry.contentRect.width;
-        height.value = entry.contentRect.height;
-      }
-    });
     resizeObserver.observe(container);
   }
 
   function destroy() {
-    if (resizeObserver) resizeObserver.disconnect();
+    resizeObserver.disconnect();
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
-    resizeObserver = null;
     animationFrameId = null;
   }
 

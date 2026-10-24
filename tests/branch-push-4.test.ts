@@ -77,13 +77,7 @@ beforeEach(() => {
     matrixTransform: vi.fn(() => ({ x: 0, y: 0 })),
   }));
 
-  class MockResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-    constructor() {}
-  }
-  globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+  // ResizeObserver 桩由 tests/setup.ts 全局提供
 
   class MockIntersectionObserver {
     observe() {}

@@ -59,11 +59,7 @@ afterEach(() => {
 
 describe("use-menu-interactive — branch coverage", () => {
   beforeEach(() => {
-    globalThis.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as never;
+    // ResizeObserver 桩由 tests/setup.ts 全局提供
   });
 
   afterEach(() => {

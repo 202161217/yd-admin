@@ -155,6 +155,10 @@ export type { FontSize } from "./use-font-size.js";
 export { usePopperPosition } from "./use-popper-position.js";
 export type { UsePopperPositionOptions, UsePopperPositionReturn } from "./use-popper-position.js";
 
+// ResizeObserver lifecycle composable（单目标替换语义；SSR/无 RO 环境静默降级）
+export { useResizeObserver } from "./use-resize-observer.js";
+export type { UseResizeObserverReturn } from "./use-resize-observer.js";
+
 // i18n composable (safe wrapper for optional vue-i18n)
 export { useI18nSafe } from "./use-i18n.js";
 export type { TranslationT } from "./use-i18n.js";

@@ -208,6 +208,7 @@ import {
   watch,
 } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useResizeObserver } from "../../../composables/use-resize-observer";
 import { t } from "../../../locales";
 import { useViewport } from "./use-viewport";
 import { useGraphLayout } from "./use-graph-layout";
@@ -1018,31 +1019,27 @@ defineExpose({
 });
 
 // ── 视图尺寸观测 ─────────────────────────────────────────────
-let resizeObserver: ResizeObserver | null = null;
+const resizeObserver = useResizeObserver((entries) => {
+  const entry = entries[0];
+  if (entry) {
+    const cr = entry.contentRect;
+    viewport.setViewSize(cr.width || 800, cr.height || 480);
+  }
+});
 
 onMounted(() => {
   const el = containerRef.value;
   if (el) {
     const rect = el.getBoundingClientRect();
     viewport.setViewSize(rect.width || 800, rect.height || 480);
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (entry) {
-          const cr = entry.contentRect;
-          viewport.setViewSize(cr.width || 800, cr.height || 480);
-        }
-      });
-      resizeObserver.observe(el);
-    }
+    resizeObserver.observe(el);
   }
   nextTick(() => relayout());
   if (typeof window !== "undefined") window.addEventListener("keydown", onGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
-  resizeObserver?.disconnect();
-  resizeObserver = null;
+  resizeObserver.disconnect();
   if (typeof window !== "undefined") window.removeEventListener("keydown", onGlobalKeydown);
   if (toastTimer) clearTimeout(toastTimer);
 });

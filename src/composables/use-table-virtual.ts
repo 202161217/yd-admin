@@ -2,6 +2,7 @@ import { computed, ref, watch, onUnmounted } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import type { TableRow } from "../types";
 import { buildRowOffsets, findRowAtOffset } from "./table-row-height";
+import { useResizeObserver } from "./use-resize-observer";
 
 export interface TableVirtualEmit {
   (e: "scroll-end"): void;
@@ -90,7 +91,10 @@ export function useTableVirtual(
   /** 容器宽度的响应式镜像（与高度同源；横向虚拟滚动要用它算可视列区间） */
   const containerWidth = ref(0);
 
-  let resizeObserver: ResizeObserver | null = null;
+  /** 容器尺寸观测：回调只做尺寸镜像同步；observe 时机由下方 watch 决定 */
+  const resizeObserver = useResizeObserver(() => {
+    syncContainerSize();
+  });
 
   /** 把容器当前尺寸读进响应式镜像（无容器时记 0，由 visibleCount 回落 400） */
   function syncContainerSize(): void {
@@ -99,23 +103,13 @@ export function useTableVirtual(
     containerWidth.value = el ? el.clientWidth : 0;
   }
 
-  function disconnectObserver(): void {
-    if (resizeObserver) {
-      resizeObserver.disconnect();
-      resizeObserver = null;
-    }
-  }
-
   // 容器 ref 由消费方（table.vue 的 `ref="scrollContainer"`）在挂载时赋值，
   // 故用 watch 而非 onMounted：既覆盖「挂载后才就绪」，也覆盖「容器被替换」。
   watch(
     scrollContainer,
     (el) => {
-      disconnectObserver();
-      if (el && typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(() => {
-          syncContainerSize();
-        });
+      resizeObserver.disconnect();
+      if (el) {
         resizeObserver.observe(el);
       }
       // 无论有没有 ResizeObserver，都先同步一次当前尺寸
@@ -392,7 +386,7 @@ export function useTableVirtual(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    disconnectObserver();
+    resizeObserver.disconnect();
   });
 
   return {

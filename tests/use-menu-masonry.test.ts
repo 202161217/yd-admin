@@ -61,14 +61,7 @@ function mountMasonry(options: {
 }
 
 async function setupObserverSafe(wrapper: ReturnType<typeof mount>): Promise<void> {
-  // ResizeObserver 可能不存在于 happy-dom，提供桩
-  if (typeof (globalThis as Record<string, unknown>).ResizeObserver !== "function") {
-    (globalThis as Record<string, unknown>).ResizeObserver = class {
-      observe(): void {}
-      disconnect(): void {}
-      unobserve(): void {}
-    };
-  }
+  // ResizeObserver 兜底桩由 tests/setup.ts 全局提供
   await wrapper.vm.$nextTick();
   await nextTick();
 }

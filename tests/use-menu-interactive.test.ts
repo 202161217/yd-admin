@@ -9,22 +9,14 @@ import { routerKey } from "vue-router";
 import { useMenuInteractive } from "../src/composables/use-menu-interactive";
 import type { MenuItem } from "../src/composables/use-menu-interactive";
 
-let originalResizeObserver: typeof ResizeObserver | undefined;
-
 beforeEach(() => {
-  originalResizeObserver = globalThis.ResizeObserver;
-  globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as never;
+  // ResizeObserver 桩由 tests/setup.ts 全局提供
   for (const key of Object.keys(focusCalls)) delete focusCalls[key];
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  if (originalResizeObserver) globalThis.ResizeObserver = originalResizeObserver;
 });
 
 const ITEMS: MenuItem[] = [

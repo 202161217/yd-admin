@@ -164,12 +164,7 @@ describe("flow-chart.vue branch-line tests", () => {
       matrixTransform: vi.fn(() => ({ x: 0, y: 0 })),
     }));
 
-    class MockResizeObserver {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    // ResizeObserver 桩由 tests/setup.ts 全局提供
     globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => setTimeout(cb, 0);
     globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
   });

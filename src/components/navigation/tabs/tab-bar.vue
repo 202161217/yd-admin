@@ -220,6 +220,7 @@ import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import type { TabItem } from "../../../types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useTabBarDrag } from "../../../composables/use-tab-bar-drag";
+import { useResizeObserver } from "../../../composables/use-resize-observer";
 import { Z_INDEX } from "../../../styles/tokens";
 import YdIcon from "../../base/icon/icon.vue";
 import YdEmpty from "../../data-display/empty/empty.vue";
@@ -632,7 +633,18 @@ function displayLabel(label: string): string {
 }
 
 // ===== Lifecycle =====
-let resizeObserver: ResizeObserver | null = null;
+// RAF 防抖（防止 observer 回调与布局互相触发的自激循环）
+let rafPending = false;
+const resizeObserver = useResizeObserver(() => {
+  if (rafPending) return;
+  rafPending = true;
+  cancelTransition();
+  requestAnimationFrame(() => {
+    rafPending = false;
+    checkScroll();
+    nextTick(scrollToActive);
+  });
+});
 let resizeHandler: (() => void) | null = null;
 
 function handleWindowBlur() {
@@ -653,19 +665,8 @@ onMounted(() => {
   setTimeout(checkScroll, 500);
   // 6. 首次滚动到激活 tab（无过渡动画）
   setTimeout(scrollToActive, 100);
-  // 7. ResizeObserver 监听 header 尺寸变化（带 RAF 防抖，防止自激循环）
-  let rafPending = false;
-  if (headerRef.value && window.ResizeObserver) {
-    resizeObserver = new ResizeObserver(() => {
-      if (rafPending) return;
-      rafPending = true;
-      cancelTransition();
-      requestAnimationFrame(() => {
-        rafPending = false;
-        checkScroll();
-        nextTick(scrollToActive);
-      });
-    });
+  // 7. ResizeObserver 监听 header 尺寸变化（RAF 防抖回调见上方 Lifecycle 声明处）
+  if (headerRef.value) {
     resizeObserver.observe(headerRef.value);
   }
   // 8. 全局 resize 兜底（也带 RAF 防抖）
@@ -685,8 +686,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("resize", resizeHandler as unknown as EventListener);
   window.removeEventListener("blur", handleWindowBlur);
-  if (resizeObserver) resizeObserver.disconnect();
-  if (tooltipTimer.value) clearTimeout(tooltipTimer.value);
+  resizeObserver.disconnect();  if (tooltipTimer.value) clearTimeout(tooltipTimer.value);
   if (hideTooltipTimer.value) clearTimeout(hideTooltipTimer.value);
   if (transitionTimer) clearTimeout(transitionTimer);
 });
