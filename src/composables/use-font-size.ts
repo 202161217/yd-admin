@@ -9,9 +9,10 @@
  */
 
 import { ref, type Ref } from "vue";
+import type { ComponentSize } from "../types";
 
-/** 字体大小预设 */
-export type FontSize = "mini" | "small" | "medium" | "large";
+/** 字体大小预设（与 ComponentSize 同形，别名化消除重复联合） */
+export type FontSize = ComponentSize;
 
 /** 字体大小 → px 映射（基准值 = medium） */
 export const FONT_SIZE_MAP: Record<FontSize, string> = {
