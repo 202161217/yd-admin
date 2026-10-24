@@ -137,7 +137,10 @@ export type {
   FormValidateResult,
   FormStatus,
   SizeKeys,
+  AsyncValidatorCtor,
 } from "./form";
+
+export type { UserPermissions } from "./user";
 
 export type {
   TreeNode,

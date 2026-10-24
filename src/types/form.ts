@@ -98,3 +98,14 @@ export type SizeKeys<T extends ComponentSize> = {
   medium: "medium";
   large: "large";
 }[T];
+
+/**
+ * AsyncValidator 构造函数类型（ES Module default 与 CommonJS 两种导出形态的统一视图）
+ *
+ * @remarks 历史上 `components/form/useDynamicForm.ts` 与 `composables/use-form-validate.ts`
+ * 各持一份私有的 `ValidatorInstance` 别名，收口于此；两处经
+ * `import type { AsyncValidatorCtor as ValidatorInstance }` 引用，调用点零改动。
+ */
+export type AsyncValidatorCtor = new (descriptor: Record<string, unknown>) => {
+  validate: (data: Record<string, unknown>, options?: Record<string, unknown>) => Promise<void>;
+};

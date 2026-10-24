@@ -38,6 +38,7 @@ import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import type { Props } from "./types";
+import type { ImportedModules } from "../markdown/markdown-deps";
 
 // 独立 URI 白名单校验（safe-href）：拦截 javascript:/vbscript:/data: 等可编程载体
 import { safeHref } from "../../../utils/safe-href.js";
@@ -111,10 +112,6 @@ const DOMPURIFY_CONFIG = {
   ],
 };
 
-interface ImportedModules {
-  MarkedClass: typeof import("marked").Marked;
-  hljs: typeof import("highlight.js").default;
-}
 let importCache: ImportedModules | null = null;
 
 async function getImportedModules(): Promise<ImportedModules> {

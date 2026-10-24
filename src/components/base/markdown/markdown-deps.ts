@@ -17,7 +17,7 @@
  * `props.highlighter` 定制），缓存它会让不同 props 的实例互相污染，故**特意保持实例级**。
  */
 
-interface ImportedModules {
+export interface ImportedModules {
   MarkedClass: typeof import("marked").Marked;
   hljs: typeof import("highlight.js").default;
 }

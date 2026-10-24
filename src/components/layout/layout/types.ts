@@ -145,13 +145,8 @@ export interface MenuItem {
   raw?: Record<string, unknown>;
 }
 
-/** 用户权限 */
-export interface UserPermissions {
-  /** 权限标识列表 */
-  permissions?: string[];
-  /** 角色标识列表 */
-  roles?: string[];
-}
+/** 用户权限（规范定义收口于 src/types/user.ts，此处转发保持既有导入路径不变） */
+export type { UserPermissions } from "../../../types";
 
 /** 用户信息 */
 export interface UserInfo {

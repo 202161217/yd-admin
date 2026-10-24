@@ -15,6 +15,7 @@
 
 import { reactive, computed, type ComputedRef } from "vue";
 import AsyncValidator from "async-validator";
+import type { AsyncValidatorCtor as ValidatorInstance } from "../../types";
 
 /** 动态表单字段配置 */
 export interface DynamicFormField {
@@ -92,10 +93,6 @@ export interface UseDynamicFormReturn {
  * 获取 AsyncValidator 构造函数
  * 处理 ES Module default export 和 CommonJS 两种导出方式
  */
-type ValidatorInstance = new (descriptor: Record<string, unknown>) => {
-  validate: (data: Record<string, unknown>, options?: Record<string, unknown>) => Promise<void>;
-};
-
 function getAsyncValidatorSchema(): ValidatorInstance {
   if (
     typeof AsyncValidator === "object" &&

@@ -6,13 +6,7 @@ import type {
   ValidateResult,
   FormItemInstance,
 } from "../components/form/types.js";
-
-/**
- * AsyncValidator 实例类型
- */
-type ValidatorInstance = new (descriptor: Record<string, unknown>) => {
-  validate: (data: Record<string, unknown>, options?: Record<string, unknown>) => Promise<void>;
-};
+import type { AsyncValidatorCtor as ValidatorInstance } from "../types";
 
 /**
  * 获取 AsyncValidator 构造函数

@@ -153,21 +153,13 @@
 <script setup lang="ts">
 import "./flow-minimap.css";
 import { ref, onUnmounted } from "vue";
-import type { FlowNode } from "../types";
+import type { FlowNode, MinimapConfig } from "../types";
 import type { MinimapResult } from "../use-minimap";
 import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 
 const ns = useNamespace("yd-flow-chart");
 const { t } = useI18nSafe();
-
-interface MinimapConfig {
-  width?: number;
-  height?: number;
-  viewportColor?: string;
-  nodeColor?: string;
-  draggable?: boolean;
-}
 
 interface Props {
   nodes: FlowNode[];

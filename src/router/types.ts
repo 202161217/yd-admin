@@ -35,14 +35,9 @@ export interface AppMenuItem {
 }
 
 /**
- * 用户权限
+ * 用户权限（规范定义收口于 src/types/user.ts，此处转发保持既有导入路径不变）
  */
-export interface UserPermissions {
-  /** 角色列表 */
-  roles?: string[];
-  /** 权限列表 */
-  permissions?: string[];
-}
+export type { UserPermissions } from "../types";
 
 /**
  * 路由元信息扩展 - 扩展标准 Route Meta
