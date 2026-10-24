@@ -257,3 +257,8 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 | 2026-10-24 | T1.2 四批类型收口 | 收口 9 组（Size ×2、SelectOption 族 ×4、RadioOption、ValidatorInstance、ImportedModules、UserPermissions、MinimapConfig）；豁免 9 组并附判据（TreeNode/FlatNode 四处为审计同名误报）；新建 `src/types/user.ts` |
 | 2026-10-24 | T1.3-A utils 收口 | 新增 clamp/formatDate/parseDate/isSameDay；markdown 防抖换 utils.debounce；formatTime ×3 与 use-history deepClone 为审计同名误报/刻意选择，豁免 |
 | 2026-10-24 | T1.3-B useResizeObserver | 5 处迁移（顺带修 2 处旧实例泄漏）；use-chat-scroll-virtual 多目标模式豁免；tests/setup.ts 全局 RO 桩 + 删 6 处空桩 |
+| 2026-10-24 | 阶段 1 审计通过 | 全量 **441 文件 / 8825 用例全绿**（949s，较 1018s 基线提速 ~7%）；三套 vue-tsc 无错；19 项 guard 全绿 |
+| 2026-10-24 | T2.2 useCalendarGrid 合并 | 删除 222 行重复实现（净 -111 行）；统一补零 key（唯一契约变更）；修复 min/max 逐日 parse 性能分叉；CalendarDay 收口 src/types/date.ts，解除 base/index.ts 记录的根 barrel 同名冲突；日历全相关 7 文件 163 用例全绿 |
+| 2026-10-24 | T2.1 测试盲区首批 | YdFolder（零覆盖→6 例）/ YdPopconfirm（6 例）/ YdPopover（5 例）；两处测试契约错误当场修正（手动 hide 不回写 update:visible；Transition leave 在 happy-dom 不可判定） |
+| 2026-10-24 | T2.3 z-index 守卫（第 19 项 guard） | 存量 76 处入基线只许收缩；变异验证 ×2；AGENTS.md Styles 约定补层序令牌规则 |
+| 2026-10-24 | T2.4 docs 事件/插槽节软门禁 | 存量缺事件节 14 页、缺插槽节 37 页入基线（豁免无 emits/无主 .vue/METHOD_ONLY）；删除 button.md 事件节变异 → 红 |
