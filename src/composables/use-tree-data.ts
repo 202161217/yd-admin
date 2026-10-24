@@ -1,6 +1,14 @@
 import { computed, type Ref } from "vue";
 import { flattenTree } from "../utils/tree-utils";
 
+/**
+ * useTreeData 的内部树节点模型。
+ *
+ * @remarks 与 `src/types/data.ts` 的 `TreeNode<T>` 同名不同义、**刻意不收口**：
+ * 这里把 key 锁定为 string 并携带 `level`，是拍平/过滤算法的内部约束；
+ * 若别名到通用版（key: string | number）会放宽 useTreeData 的公开签名，
+ * 迫使内部 Set<string> 全部放宽。
+ */
 export interface TreeNode {
   key: string;
   title: string;

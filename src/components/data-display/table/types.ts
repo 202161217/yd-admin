@@ -664,7 +664,12 @@ export interface TreeExpandChangeParams {
   expandedKeys: (string | number)[];
 }
 
-/** 树形节点内部扩展字段 */
+/**
+ * 树形节点内部扩展字段
+ *
+ * @remarks 与 `src/types/data.ts` 的 `TreeNode` 是**同名不同义**：这里描述的是
+ * 表格行在树形展示下被注入的内部元字段（`_tree*` 前缀），不是通用树数据模型。
+ */
 export interface TreeNode {
   /** 树层级深度 */
   _treeLevel?: number;
