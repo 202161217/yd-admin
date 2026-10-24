@@ -252,3 +252,8 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 | --- | --- | --- |
 | 2026-10-24 | D1 树摇实测（绿灯，探针 `_probe-treeshake.mjs`） | T3.1/T3.2 失去性能理由；新列 locale 按需探查滚动项 |
 | 2026-10-24 | D2 useCalendarGrid 评估（判定合并，方向已定） | T2.2 进入执行就绪状态 |
+| 2026-10-24 | 阶段 0 全部完成（T0.1 口径五处修正 + 单源原则；T0.2 `pnpm test:related` 两种模式实测） | commit 8c3eda4；guard 数随 T1.1 升至 18 |
+| 2026-10-24 | T1.1 test-inventory 守卫（第 18 项 guard） | 实测遗留系列 17 文件 / 24,164 行；变异验证通过 |
+| 2026-10-24 | T1.2 四批类型收口 | 收口 9 组（Size ×2、SelectOption 族 ×4、RadioOption、ValidatorInstance、ImportedModules、UserPermissions、MinimapConfig）；豁免 9 组并附判据（TreeNode/FlatNode 四处为审计同名误报）；新建 `src/types/user.ts` |
+| 2026-10-24 | T1.3-A utils 收口 | 新增 clamp/formatDate/parseDate/isSameDay；markdown 防抖换 utils.debounce；formatTime ×3 与 use-history deepClone 为审计同名误报/刻意选择，豁免 |
+| 2026-10-24 | T1.3-B useResizeObserver | 5 处迁移（顺带修 2 处旧实例泄漏）；use-chat-scroll-virtual 多目标模式豁免；tests/setup.ts 全局 RO 桩 + 删 6 处空桩 |
