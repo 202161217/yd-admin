@@ -218,7 +218,7 @@ import {
 import YdCodeBlock from "../code-block/code-block.vue";
 import { getImportedModules } from "./markdown-deps";
 import { logger } from "../../../utils/logger";
-import { cn, copyText } from "../../../utils";
+import { cn, copyText, debounce } from "../../../utils";
 import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import { safeHref } from "../../../utils/safe-href.js";
@@ -871,7 +871,6 @@ const {
 
 // Debounced markdown rendering
 const renderedHtml = ref("");
-let renderTimer: ReturnType<typeof setTimeout> | null = null;
 const RENDER_DEBOUNCE = 150;
 
 // 事件委托处理代码块复制按钮（inline onclick 会被 DOMPurify 剥离）
@@ -1000,13 +999,9 @@ function hydrateCodeBlocks() {
   }
 }
 
-function debouncedRender(val: string) {
-  if (renderTimer) clearTimeout(renderTimer);
-  renderTimer = setTimeout(() => {
-    void renderMarkdown(val);
-    renderTimer = null;
-  }, RENDER_DEBOUNCE);
-}
+const debouncedRender = debounce((val: string) => {
+  void renderMarkdown(val);
+}, RENDER_DEBOUNCE);
 
 watch(localValue, debouncedRender, { immediate: true });
 
@@ -1356,7 +1351,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener("keydown", handleEscapeKey);
-  if (renderTimer) clearTimeout(renderTimer);
+  debouncedRender.cancel();
   if (syncScrollRaf !== null) cancelAnimationFrame(syncScrollRaf);
   unmountCodeBlocks();
 });

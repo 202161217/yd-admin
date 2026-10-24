@@ -75,7 +75,7 @@
 <script setup lang="ts">
 import "./split.css";
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { cn } from "../../../utils";
+import { cn, clamp } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 
@@ -310,7 +310,7 @@ function handleResize() {
 }
 
 function clampSplit(pct: number): number {
-  return Math.max(minPercent.value, Math.min(maxPercent.value, pct));
+  return clamp(pct, minPercent.value, maxPercent.value);
 }
 
 function computePercentage(clientPos: number): number {

@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import "./time-picker.css";
 import { onUnmounted, ref, nextTick, watch, computed, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn, clamp } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";
@@ -109,10 +109,6 @@ const TIME_TOKEN_RE = /HH|H|mm|m|ss|s/g;
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
-}
-
-function clamp(n: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, n));
 }
 
 /** 把 format 里的 `HH` / `H` / `mm` / `m` / `ss` / `s` 替换为实际值（单趟替换，避免二次命中） */

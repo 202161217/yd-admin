@@ -101,7 +101,7 @@
 <script setup lang="ts">
 import "./date-range-picker.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn, formatDate } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";
@@ -190,9 +190,6 @@ const panelStyle = computed(() => {
   };
 });
 
-function formatDate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 function parseDate(s: string) {
   if (!s) return null;
   const parts = s.split("-").map(Number);

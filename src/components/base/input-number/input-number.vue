@@ -45,7 +45,7 @@
 <script setup lang="ts">
 import "./input-number.css";
 import { computed, inject, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn, clamp } from "../../../utils";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -119,7 +119,7 @@ const wrapperClasses = computed(() =>
 );
 
 function clampValue(value: number): number {
-  return Number(Math.min(props.max, Math.max(props.min, value)).toFixed(props.precision));
+  return Number(clamp(value, props.min, props.max).toFixed(props.precision));
 }
 
 function handleIncrease() {

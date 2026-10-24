@@ -105,7 +105,7 @@
 <script setup lang="ts">
 import "./date-picker.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce, formatDate } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { Z_INDEX } from "../../../styles/tokens";
@@ -192,10 +192,6 @@ const panelStyle = computed(() => {
     zIndex: Z_INDEX.OVERLAY,
   };
 });
-
-function formatDate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 const selectedDate = computed(() => {
   if (!props.modelValue) return null;
