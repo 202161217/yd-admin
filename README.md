@@ -333,7 +333,7 @@ vp build --watch
 ### 代码检查
 
 ```bash
-# 类型检查和格式化检查
+# 代码检查（lint + 格式化，不含类型检查）
 vp check
 
 # 格式化修复
@@ -356,18 +356,20 @@ vp test
 
 项目已通过以下检查：
 
-- ✅ TypeScript 类型检查（src / demo / docs 三项门禁）
+- ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
 - ✅ Oxlint 代码检查（源码 `src/**`，0 error）
-- ✅ 格式化检查（Prettier / Biome）
-- ✅ 单元 + 组件测试 8194 项全部通过（含 emits 双守卫门禁）
+- ✅ 格式化检查（oxlint / oxfmt）
+- ✅ 单元 + 组件测试 8795 项全部通过（438 个测试文件；17 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
 
 ## 📊 Bundle 信息
 
-| 文件           | 大小        | Gzip        |
-| -------------- | ----------- | ----------- |
-| dist/index.js  | ~1030 KB    | ~273 KB     |
-| dist/style.css | ~379 KB     | ~46 KB      |
-| **总计**       | **~1.4 MB** | **~319 KB** |
+（2026-10-24 实测；按分类子路径拆分后产物共 49 个 JS/CSS 文件，主入口只含装配代码）
+
+| 文件                        | 大小     | Gzip     |
+| --------------------------- | -------- | -------- |
+| dist/index.js（主入口）     | ~38 KB   | ~12 KB   |
+| dist/style.css              | ~514 KB  | ~63 KB   |
+| **总计（49 个 JS/CSS 产物）** | **~2.9 MB** | **~660 KB** |
 
 ## 📋 更新日志
 

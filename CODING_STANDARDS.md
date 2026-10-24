@@ -558,7 +558,7 @@ vp install
 # 开发预览 (demo 开发服务器, 基于根 index.html)
 vp dev
 
-# 代码检查 (lint + type check + format check)
+# 代码检查 (lint + format check，不含类型检查)
 vp check
 
 # 运行测试 (Vitest + happy-dom)
@@ -611,7 +611,10 @@ pnpm check && pnpm test && pnpm build \
 
 ### 7.1 测试文件位置与命名
 
-`tests/` 为**扁平目录**，不按组件分类建子目录；文件命名 `tests/<target>.test.ts`（**不是** `.spec.ts`）。
+`tests/` 以**扁平目录为主**：绝大多数测试文件直接位于 `tests/` 根；现存少量子目录
+（`base/`、`composables/`、`data-display/`、`helpers/`）为既成事实。**新测试默认放扁平根**，
+文件命名 `tests/<target>.test.ts`（**不是** `.spec.ts`）；确需子目录时仅限与既有四类
+同性质的内容。
 一个组件/组合式函数/工具可对应多个测试文件，用后缀区分职责（`-extended` / `-extra` / `-branches`）。
 
 ```
@@ -630,7 +633,7 @@ tests/
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
   `import { describe, it, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
-- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。2026-10-13 实测基线 87.84 / 80.76 / 85.67 / 89.40 —— 四项均过线，但**分支余量仅 +1.76pp**。
+- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**（2026-10-20 复测四项均过线，branches 余量 +2.40pp）。
 - 新增行为必须补测试（`tests/**/*.test.ts`，从 `vite-plus/test` 导入）—— 虽无自动门禁，但这是评审要求，不得因为「没有门禁」而省略。
 
 ```typescript

@@ -152,9 +152,10 @@ export default defineConfig({
     //    环节强制它（仓库已无任何 CI 流水线 —— `ci.yml` 于 2026-10-13 删除，见 agents.md）。
     //    2026-10-13 定案：**明确降级为「本地按需工具」**，不做 CI 门禁。别再把它当护栏。
     //    命令 = `pnpm test:coverage`。
-    //    首次实测基线（2026-10-13，427 文件 / 8618 用例全绿，18m37s）：
-    //      statements 87.84% · branches 80.76% · functions 85.67% · lines 89.40%
-    //      ⇒ 四项均过线，但 **branches 余量仅 +1.76pp** —— 加了分支密集的代码后要复测。
+    //    实测基线（2026-10-20 复测，438 文件 / 8795 用例全绿；首次 2026-10-13 为
+    //    87.84 / 80.76 / 85.67 / 89.40）：
+    //      statements 88.40% · branches 81.40% · functions 86.29% · lines 90.00%
+    //      ⇒ 四项均过线，branches 余量 +2.40pp —— 加了分支密集的代码后要复测。
     //    ⚠️ 本机（Windows 沙箱）跑要绕 safe-delete：启动清 `coverage/`、收尾清 `.tmp`
     //      都会被拦。用
     //        ./node_modules/.bin/vp test --coverage --coverage.reportsDirectory=<新目录>
