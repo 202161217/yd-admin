@@ -1,0 +1,93 @@
+/**
+ * YdDrawer 测试（T2.1 盲区第三批：此前仅 2 处顺带引用）
+ * 开合与事件、遮罩/Esc 关闭、placement 几何、footer 按钮区、loading。
+ * 关闭后的 DOM 移除依赖 Transition leave（happy-dom 不可判定），关闭断言只看事件。
+ */
+import { describe, expect, test } from "vite-plus/test";
+import { mount } from "@vue/test-utils";
+import YdDrawer from "../src/components/feedback/drawer/drawer.vue";
+
+describe("YdDrawer", () => {
+  test("modelValue=false 隐藏；true 渲染 role=dialog、标题与 aria-modal", async () => {
+    const w = mount(YdDrawer, { props: { modelValue: false, title: "详情", teleport: false } });
+    expect(w.find(".yd-drawer__overlay").exists()).toBe(false);
+    await w.setProps({ modelValue: true });
+    const overlay = w.find(".yd-drawer__overlay");
+    expect(overlay.exists()).toBe(true);
+    expect(overlay.attributes("role")).toBe("dialog");
+    expect(overlay.attributes("aria-modal")).toBe("true");
+    expect(overlay.attributes("aria-label")).toBe("详情");
+    expect(w.find(".yd-drawer__title").text()).toBe("详情");
+  });
+
+  test("placement 决定类名；width 决定宽度（垂直 placement 时为高度）", async () => {
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, placement: "left", width: 320, teleport: false },
+    });
+    expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--left");
+    expect(w.find(".yd-drawer").attributes("style")).toContain("width: 320px");
+    await w.setProps({ placement: "top" });
+    expect(w.find(".yd-drawer").attributes("style")).toContain("height: 320px");
+  });
+
+  test("closable 关闭按钮：emit update:modelValue(false) 与 close", async () => {
+    const w = mount(YdDrawer, { props: { modelValue: true, title: "T", teleport: false } });
+    await w.find(".yd-drawer__close").trigger("click");
+    expect(w.emitted("update:modelValue")!.at(-1)).toEqual([false]);
+    expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  test("maskClosable：点击遮罩自身可关；false 时点击不关", async () => {
+    const w1 = mount(YdDrawer, { props: { modelValue: true, teleport: false } });
+    await w1.find(".yd-drawer__overlay").trigger("click");
+    expect(w1.emitted("update:modelValue")!.at(-1)).toEqual([false]);
+    w1.unmount();
+
+    const w2 = mount(YdDrawer, {
+      props: { modelValue: true, maskClosable: false, teleport: false },
+    });
+    await w2.find(".yd-drawer__overlay").trigger("click");
+    expect(w2.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  test("Escape 键关闭", async () => {
+    const w = mount(YdDrawer, { props: { modelValue: true, teleport: false } });
+    await w.find(".yd-drawer__overlay").trigger("keydown", { key: "Escape" });
+    expect(w.emitted("update:modelValue")!.at(-1)).toEqual([false]);
+    expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  test("showFooter 默认按钮：取消发 cancel 并关闭，确认只发 confirm 不关闭", async () => {
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, showFooter: true, teleport: false },
+    });
+    const buttons = w.findAll("button").filter((b) => b.text() !== "");
+    // footer 两个按钮：cancel 在前，confirm 在后（closable 的关闭按钮是图标按钮）
+    const cancelBtn = buttons.find((b) => b.classes().some((c) => c.includes("button")));
+    void cancelBtn;
+    const all = w.findAll(".yd-drawer__footer button");
+    expect(all).toHaveLength(2);
+    await all[1]!.trigger("click");
+    expect(w.emitted("confirm")).toHaveLength(1);
+    expect(w.emitted("update:modelValue")).toBeUndefined(); // 确认不自动关闭
+
+    await all[0]!.trigger("click");
+    expect(w.emitted("cancel")).toHaveLength(1);
+    expect(w.emitted("update:modelValue")!.at(-1)).toEqual([false]);
+  });
+
+  test("loading 时 body 出现加载遮罩", async () => {
+    const w = mount(YdDrawer, { props: { modelValue: true, loading: true, teleport: false } });
+    expect(w.find(".yd-drawer__body--loading").exists()).toBe(true);
+    expect(w.find(".yd-drawer__loading").exists()).toBe(true);
+  });
+
+  test("footer 插槽覆盖默认按钮区", () => {
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, showFooter: true, teleport: false },
+      slots: { footer: "<button class='my-footer-btn'>自定义</button>" },
+    });
+    expect(w.find(".my-footer-btn").exists()).toBe(true);
+    expect(w.findAll(".yd-drawer__footer button")).toHaveLength(1); // 只有插槽那一个
+  });
+});

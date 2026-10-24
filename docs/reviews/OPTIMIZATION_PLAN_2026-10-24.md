@@ -292,3 +292,5 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 | 2026-10-24 | T2.1 盲区第二批 | YdResult 4 例 / YdStepper 7 + YdSteps 1 例 / YdBreadcrumb 5 例 / YdAnchor 5 例（含 IO stub 滚动联动与「全离开视口激活态粘滞」语义钉）；4 文件 22 用例全绿 |
 | 2026-10-24 | T3.3 locale 探查完成（探针 `_probe-locale.mjs`） | **决定性发现**：locales chunk 占入场成本 60%（87.1KB / 146.2KB；stub 后入场 59.1KB）。根因 = `locales/index.ts` 的 `import.meta.glob(eager: true)` 全量急切装载三语言。**提级为可执行项 T2.5**（预计入场可降 ~58KB） |
 | 2026-10-24 | T2.5 locale 懒装载完成 | 根入口 146.2KB → **88.9KB（-39%）**；eager 仅 zh-CN + `ensureLocalePack` 懒装载 + `watchLocaleLoads` 兜底 + `localeVersion` 渲染信号；新增 locales-lazy 6 例、locales-index 按新契约更新；**最终全量 449 文件全绿**（exit 0），19 项 guard 全绿，validate:exports 通过 |
+| 2026-10-25 | T3.3 滚动项：CHANGELOG 补记 + table.md 迁出 + 标注 | [Unreleased] 补 0.4.9 后全部变更（含 Table keyboardConfig 待发布项归档）；table.md 头部 v0.1.46 节迁出（模式表并入高度控制节）；getting-started 新增「语言包按需装载」节；v-click-outside 源码标注 @deprecated |
+| 2026-10-25 | T2.1 盲区第三批 | YdDrawer 8 例（遮罩/Esc 关闭、placement 几何、footer 按钮、loading）/ YdCard 2 / YdDivider 3 / YdSkeleton 3 / YdTimeline 3。**盲区指标达成：无专属测试组件 24 → 11（≤12 目标完成）**；新增 2 文件 19 用例全绿 |
