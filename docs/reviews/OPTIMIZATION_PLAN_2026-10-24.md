@@ -135,7 +135,24 @@ zh-Hant 各 883 key）与共享工具链（dompurify 外部导入为证）被打
 
 ## 3. 阶段 2 · 中风险治理（第 4~6 周，按需约 3~5 个工作日）
 
-### T2.1 测试盲区补齐（每组件 1~2 小时，按交互风险排序）｜状态：未开始
+### T2.5 locale 按需装载（T3.3 探查提级，约 1 天）｜状态：待执行
+
+探针结论（`scripts/_probe-locale.mjs`，差分构建法）：locales chunk 占根入口入场成本
+**60%**（87.1KB / 146.2KB，stub 后入场 59.1KB）。根因是 `src/locales/index.ts` 的
+`import.meta.glob("./langs/*.json", { eager: true })` 在模块初始化全量装载三语言
+（compact 合计 62.8KB，另含 chunk 内共置代码）。
+
+实施方案（执行时按此开展）：
+
+1. eager glob 改为**仅默认语言（zh-CN）急切** + 其余语言动态 import；语言切换时
+   `mergeLocaleMessage` 懒注册（use-i18n / config-provider 的装载链路已支持该 API）；
+2. 无 vue-i18n 的降级路径行为不变（eagerMessages 兜底键名回显，仅覆盖范围缩小到
+   默认语言——需要在文档标注）；
+3. 行为用例先行：钉住「默认语言文案可用」「切换到懒语言后文案可用」「无 vue-i18n
+   降级」三条；变异验证后合并；
+4. 验证：全量测试 + `_probe-locale.mjs` 复测差值 + `size-report` 前后对比。
+
+### T2.1 测试盲区补齐（每组件 1~2 小时，按交互风险排序）｜状态：首批与第二批已完成
 
 顺序：`YdFolder`（零覆盖）→ `YdPopconfirm` → `YdPopover` → `YdResult` → `YdSteps`
 → `YdStepper` → `YdAnchor` → `YdBreadcrumb`。弹层系重点覆盖开合、Esc、焦点圈闭
@@ -262,3 +279,5 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 | 2026-10-24 | T2.1 测试盲区首批 | YdFolder（零覆盖→6 例）/ YdPopconfirm（6 例）/ YdPopover（5 例）；两处测试契约错误当场修正（手动 hide 不回写 update:visible；Transition leave 在 happy-dom 不可判定） |
 | 2026-10-24 | T2.3 z-index 守卫（第 19 项 guard） | 存量 76 处入基线只许收缩；变异验证 ×2；AGENTS.md Styles 约定补层序令牌规则 |
 | 2026-10-24 | T2.4 docs 事件/插槽节软门禁 | 存量缺事件节 14 页、缺插槽节 37 页入基线（豁免无 emits/无主 .vue/METHOD_ONLY）；删除 button.md 事件节变异 → 红 |
+| 2026-10-24 | T2.1 盲区第二批 | YdResult 4 例 / YdStepper 7 + YdSteps 1 例 / YdBreadcrumb 5 例 / YdAnchor 5 例（含 IO stub 滚动联动与「全离开视口激活态粘滞」语义钉）；4 文件 22 用例全绿 |
+| 2026-10-24 | T3.3 locale 探查完成（探针 `_probe-locale.mjs`） | **决定性发现**：locales chunk 占入场成本 60%（87.1KB / 146.2KB；stub 后入场 59.1KB）。根因 = `locales/index.ts` 的 `import.meta.glob(eager: true)` 全量急切装载三语言。**提级为可执行项 T2.5**（预计入场可降 ~58KB） |
