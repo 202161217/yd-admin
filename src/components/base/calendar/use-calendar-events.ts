@@ -1,6 +1,6 @@
 import { computed, type ComputedRef, type Ref } from "vue";
 import type { CalendarEvent } from "./types";
-import { formatDate } from "./use-calendar-grid";
+import { formatDate } from "../../../utils";
 
 // ============================================================
 // useCalendarEvents composable

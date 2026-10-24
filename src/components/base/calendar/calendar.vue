@@ -319,7 +319,8 @@ import { ref, computed, toRef, watch } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import type { CalendarEvent, CalendarDay } from "./types";
-import { getWeekNumber, isWeekend, parseDate, useCalendarGrid } from "./use-calendar-grid";
+import { getWeekNumber, isWeekend, parseDate } from "../../../utils/date";
+import { useCalendarGrid } from "../../../composables/use-calendar-grid";
 import { useCalendarEvents } from "./use-calendar-events";
 import { useCalendarNav } from "./use-calendar-nav";
 

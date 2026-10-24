@@ -1,6 +1,6 @@
 import { type Ref } from "vue";
 import type { CalendarDay } from "./types";
-import { formatDate } from "./use-calendar-grid";
+import { formatDate } from "../../../utils";
 
 const DAYS_PER_WEEK = 7;
 

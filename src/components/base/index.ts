@@ -31,10 +31,9 @@ export { default as YdPinInput } from "./pin-input/pin-input.vue";
 export { default as YdTreeSelect } from "./tree-select/tree-select.vue";
 export { default as YdColorPicker } from "./color-picker/color-picker.vue";
 export { default as YdCalendar } from "./calendar/calendar.vue";
-// ⚠️ 只透出 `CalendarEvent`，**不透出 `CalendarDay`**：后者在
-// `composables/use-calendar-grid.ts` 另有一份同形声明，且该文件也经 composables barrel
-// 到达根 barrel → 两条 `export *` 链同名冲突 → TS **静默丢符号**（不报错）。
-// 需要 `CalendarDay` 请从 `yd-admin` 之外的单一声明源取，或先收敛那两份重复实现。
+// `CalendarDay` 的规范定义已收口到 `src/types/date.ts`（T2.2 合并两份 useCalendarGrid 后
+// 两条 `export *` 链指向同一声明，此前的同名静默冲突风险解除）；calendar/types.ts 与
+// composables/use-calendar-grid.ts 均为转发。仍只从 composables barrel 透出，不在此重复。
 export type { CalendarEvent } from "./calendar/types";
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -199,8 +199,8 @@ export { fixBrokenMarkdown } from "./streaming-markdown.js";
 // 数值约束（time-picker / input-number / split 共享）
 export { clamp } from "./number.js";
 
-// 日期纯函数（date-picker / calendar 家族共享；周数等业务语义留在 calendar 内）
-export { formatDate, parseDate, isSameDay } from "./date.js";
+// 日期纯函数（date-picker / calendar 家族共享）
+export { formatDate, parseDate, isSameDay, isWeekend, getWeekNumber } from "./date.js";
 
 // 上下文窗口换算 / 夹紧 / 分档 / token 数量格式化（R18）
 // token-counter、knowledge-chip、model-selector 共用同一份阈值与单位

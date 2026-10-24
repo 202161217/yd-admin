@@ -25,12 +25,5 @@ export interface CalendarEvent {
   data?: Record<string, unknown>;
 }
 
-/** 日历日期项 */
-export interface CalendarDay {
-  date: Date;
-  key: string;
-  currentMonth: boolean;
-  isSelected: boolean;
-  isToday: boolean;
-  isDisabled: boolean;
-}
+/** 日历日期项（规范定义收口于 src/types/date.ts，此处转发保持既有导入路径不变） */
+export type { CalendarDay } from "../../../types/date";

@@ -159,7 +159,7 @@ export type { SelectOption, SelectGroup, SelectValue, SelectedValue } from "./se
 
 export type { ModalConfig, DrawerConfig, MessageConfig, NotificationConfig } from "./overlay";
 
-export type { DateFormat, DateRange, DateShortcut } from "./date";
+export type { DateFormat, DateRange, DateShortcut, CalendarDay } from "./date";
 
 export type { TabItem } from "./tab";
 

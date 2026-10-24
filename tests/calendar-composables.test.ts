@@ -5,14 +5,8 @@ import { expect, test, describe, vi } from "vite-plus/test";
 import { defineComponent, h, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import type { CalendarEvent, CalendarDay } from "../src/components/base/calendar/types";
-import {
-  useCalendarGrid,
-  formatDate,
-  parseDate,
-  isSameDay,
-  isWeekend,
-  getWeekNumber,
-} from "../src/components/base/calendar/use-calendar-grid";
+import { useCalendarGrid } from "../src/composables/use-calendar-grid";
+import { formatDate, parseDate, isSameDay, isWeekend, getWeekNumber } from "../src/utils/date";
 import { useCalendarEvents } from "../src/components/base/calendar/use-calendar-events";
 import { useCalendarNav } from "../src/components/base/calendar/use-calendar-nav";
 

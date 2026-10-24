@@ -12,6 +12,7 @@ function setup(
     selected?: Date | null;
     minDate?: string;
     maxDate?: string;
+    fullPage?: boolean;
   } = {},
 ) {
   const currentYear = ref(overrides.year ?? 2024);
@@ -19,8 +20,16 @@ function setup(
   const selectedDate = ref<Date | null>(overrides.selected ?? null);
   const minDate = ref(overrides.minDate ?? "");
   const maxDate = ref(overrides.maxDate ?? "");
-  const api = useCalendarGrid({ currentYear, currentMonth, selectedDate, minDate, maxDate });
-  return { api, currentYear, currentMonth, selectedDate, minDate, maxDate };
+  const fullPage = ref(overrides.fullPage ?? false);
+  const api = useCalendarGrid({
+    currentYear,
+    currentMonth,
+    selectedDate,
+    minDate,
+    maxDate,
+    fullPage,
+  });
+  return { api, currentYear, currentMonth, selectedDate, minDate, maxDate, fullPage };
 }
 
 describe("useCalendarGrid — yearList", () => {
@@ -51,11 +60,11 @@ describe("useCalendarGrid — calendarDays", () => {
     expect(days[32]!.currentMonth).toBe(false); // 2024-02-01
   });
 
-  test("keys are date-based and unique", () => {
+  test("keys are date-based and unique (padded YYYY-MM-DD, T2.2 统一补零)", () => {
     const { api } = setup({ year: 2024, month: 0 });
     const keys = api.calendarDays.value.map((d) => d.key);
     expect(new Set(keys).size).toBe(42);
-    expect(keys).toContain("2024-0-1");
+    expect(keys).toContain("2024-01-01");
   });
 
   test("marks the selected date", () => {
@@ -100,5 +109,31 @@ describe("useCalendarGrid — calendarDays", () => {
     expect(days[0]!.currentMonth).toBe(false);
     const firstFeb = days.find((d) => d.date.getMonth() === 1 && d.date.getDate() === 1);
     expect(firstFeb?.currentMonth).toBe(true);
+  });
+});
+
+describe("useCalendarGrid — calendarWeeks / allVisibleDays（T2.2 合并自 calendar 版）", () => {
+  test("calendarWeeks is 6×7 and carries the same days as the 42-cell grid", () => {
+    const { api } = setup({ year: 2024, month: 0 });
+    const weeks = api.calendarWeeks.value;
+    expect(weeks).toHaveLength(6);
+    for (const week of weeks) expect(week).toHaveLength(7);
+    const flat = weeks.flat();
+    expect(flat).toHaveLength(42);
+    expect(flat[0]!.date.getMonth()).toBe(11); // 2023-12-31
+    expect(flat[1]!.date.getMonth()).toBe(0); // 2024-01-01
+    expect(flat[1]!.currentMonth).toBe(true);
+  });
+
+  test("mini mode: allVisibleDays mirrors calendarDays", () => {
+    const { api } = setup({ year: 2024, month: 0 });
+    expect(api.allVisibleDays.value).toEqual(api.calendarDays.value);
+  });
+
+  test("fullPage mode: calendarDays empty, allVisibleDays = flattened weeks", () => {
+    const { api } = setup({ year: 2024, month: 0, fullPage: true });
+    expect(api.calendarDays.value).toEqual([]);
+    expect(api.allVisibleDays.value).toHaveLength(42);
+    expect(api.allVisibleDays.value).toEqual(api.calendarWeeks.value.flat());
   });
 });
