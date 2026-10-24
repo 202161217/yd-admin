@@ -378,6 +378,83 @@ if (stalePhantoms.length) {
   failed = true;
 }
 
+// 5. 事件 / 插槽节软门禁（T2.4，见 docs/reviews/OPTIMIZATION_PLAN_2026-10-24.md）
+//
+//    动机：130 页中事件节仅 74 页、插槽节仅 36 页——多是模板不统一而非语义上没有。
+//    「错误文档」的危害方向已由幻影事件（audit-emits）与幻影插槽/方法（check-doc-slots-methods）
+//    堵死；本项管「该写没写」的方向，与第 4 项同构：存量入基线只许收缩
+//    （基线列表项 = 债务），**新增缺陷即阻断**（新页面必须带事件节 / 插槽节）。
+//
+//    口径：
+//      - 组件目录内任一 .vue 声明了 defineEmits ⇒ 该页应有事件节；目录内有 <slot> ⇒ 应有插槽节；
+//      - 标题判定沿用 audit-emits 的降噪规则（标题必须以「事件/插槽」结尾，
+//        避免把「事件类型样式」这类小节整页误收）；
+//      - METHOD_ONLY 与无主文档页 / 无主 .vue 的目录型组件跳过。
+const SECTIONS_BASELINE_FILE = join(import.meta.dirname, "docs-sections-baseline.json");
+const EVENTS_HEADING_RE = /^#{2,4}\s*(?:[\w一-龥]+\s+)?事件\s*$/m;
+const SLOTS_HEADING_RE = /^#{2,4}\s*(?:[\w一-龥]+\s+)?插槽\s*$/m;
+
+function dirHasMarker(name, matcher) {
+  const dir = join(COMP_ROOT, categoryOf(name), name);
+  if (!existsSync(dir)) return false;
+  for (const f of readdirSync(dir)) {
+    if (f.endsWith(".vue") && matcher(readFileSync(join(dir, f), "utf-8"))) return true;
+  }
+  return false;
+}
+
+const missingSections = { noEvents: [], noSlots: [] };
+for (const { name } of components) {
+  if (METHOD_ONLY.has(name)) continue;
+  const primaryNames = PAGE_OVERRIDES[name] ?? [name];
+  if (!primaryNames.every((p) => pages.has(p))) continue;
+  const cat = categoryOf(name);
+  if (!existsSync(join(COMP_ROOT, cat, name, `${name}.vue`))) continue; // 目录型组件
+
+  const hasEmits = dirHasMarker(name, (s) => /defineEmits/.test(s));
+  const hasSlots = dirHasMarker(name, (s) => /<slot\b/.test(s));
+
+  const content = primaryNames.map((p) => pages.get(p)).join("\n");
+  if (hasEmits && !EVENTS_HEADING_RE.test(content)) missingSections.noEvents.push(name);
+  if (hasSlots && !SLOTS_HEADING_RE.test(content)) missingSections.noSlots.push(name);
+}
+
+if (process.argv.includes("--update-sections-baseline")) {
+  writeFileSync(SECTIONS_BASELINE_FILE, `${JSON.stringify(missingSections, null, 2)}\n`, "utf8");
+  console.log(
+    `✅ 已写入事件/插槽节基线（缺事件节 ${missingSections.noEvents.length} 页、缺插槽节 ${missingSections.noSlots.length} 页）。`,
+  );
+} else {
+  const sectionsBaseline = JSON.parse(readFileSync(SECTIONS_BASELINE_FILE, "utf-8"));
+  const newDebts = [];
+  for (const kind of ["noEvents", "noSlots"]) {
+    for (const name of missingSections[kind]) {
+      if (!sectionsBaseline[kind].includes(name)) {
+        newDebts.push(`${kind === "noEvents" ? "事件" : "插槽"}节：${name}`);
+      }
+    }
+  }
+  if (newDebts.length > 0) {
+    console.error(
+      `\n❌ [docs] ${newDebts.length} 个组件页新增「该写没写」的文档节（组件有对应能力但页面缺节）：\n` +
+        newDebts.map((k) => `   • ${k}`).join("\n") +
+        `\n→ 补一节「## 事件」/「## 插槽」表格后即可通过。`,
+    );
+    failed = true;
+  } else {
+    const gainedE = Math.max(0, sectionsBaseline.noEvents.length - missingSections.noEvents.length);
+    const gainedS = Math.max(0, sectionsBaseline.noSlots.length - missingSections.noSlots.length);
+    console.log(
+      `✅ 事件/插槽节软门禁通过（缺事件节 ${missingSections.noEvents.length}/${sectionsBaseline.noEvents.length}` +
+        `、缺插槽节 ${missingSections.noSlots.length}/${sectionsBaseline.noSlots.length}` +
+        (gainedE + gainedS > 0
+          ? `；较基线已补 ${gainedE} + ${gainedS} 页，可 --update-sections-baseline 收缩基线`
+          : "") +
+        `）`,
+    );
+  }
+}
+
 console.log(`Docs guard: ${components.length} components, ${pageNames.length} pages`);
 if (failed) {
   console.error(`\n❌ 文档覆盖或结构不完整。`);
