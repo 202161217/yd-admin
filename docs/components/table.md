@@ -47,29 +47,6 @@
 常量 `undefined`，三项全部失效，连带「禁用行选择」这个功能根本不存在）。
 :::
 
-## v0.1.46 修复说明
-
-::: tip v0.1.46 更新
-Table 虚拟滚动修复：虚拟模式使用固定 `height` 替代 `maxHeight`，修复虚拟滚动高度异常问题。
-
-新增 `maxHeight` 属性，用于非虚拟滚动模式下的最大高度控制。优先级：`height` > `maxHeight`。
-:::
-
-::: tip v0.1.47 增强
-虚拟滚动支持 `maxHeight` 作为 fallback：当未设置 `height` 时，虚拟滚动会自动使用 `maxHeight` 作为固定高度容器。
-
-新增 `fillContainer` 属性：非虚拟滚动模式下，强制表格填满父容器高度（使用 `height: 100%`）。
-
-| 模式       | height    | maxHeight | fillContainer | 实际行为                             |
-| ---------- | --------- | --------- | ------------- | ------------------------------------ |
-| 虚拟滚动   | ✅ 设置   | -         | -             | `height` 作为固定高度                |
-| 虚拟滚动   | ❌ 未设置 | ✅ 设置   | -             | `maxHeight` 作为固定高度（fallback） |
-| 虚拟滚动   | ✅ 设置   | ✅ 设置   | -             | `height` 优先                        |
-| 非虚拟滚动 | ✅ 设置   | -         | ❌            | 转为 `max-height` CSS                |
-| 非虚拟滚动 | ❌ 未设置 | ✅ 设置   | ❌            | `max-height` CSS                     |
-| 非虚拟滚动 | -         | -         | ✅            | `height: 100%` 填满容器              |
-| :::        |
-
 :::demo src=./components/demos/TableDemo.vue
 :::
 
@@ -759,8 +736,16 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 ### 高度优先级
 
-- **虚拟滚动模式**：`height` 优先，`maxHeight` 被忽略
-- **非虚拟滚动模式**：`height` 优先于 `maxHeight`；如果只设置 `maxHeight`，则使用最大高度
+（原 v0.1.46/47 版本说明中的模式表，已归档至 `CHANGELOG.md` 对应版本条目）
+
+| 模式       | height    | maxHeight | fillContainer | 实际行为                             |
+| ---------- | --------- | --------- | ------------- | ------------------------------------ |
+| 虚拟滚动   | ✅ 设置   | -         | -             | `height` 作为固定高度                |
+| 虚拟滚动   | ❌ 未设置 | ✅ 设置   | -             | `maxHeight` 作为固定高度（fallback） |
+| 虚拟滚动   | ✅ 设置   | ✅ 设置   | -             | `height` 优先                        |
+| 非虚拟滚动 | ✅ 设置   | -         | ❌            | 转为 `max-height` CSS                |
+| 非虚拟滚动 | ❌ 未设置 | ✅ 设置   | ❌            | `max-height` CSS                     |
+| 非虚拟滚动 | -         | -         | ✅            | `height: 100%` 填满容器              |
 
 ## 汇总行
 

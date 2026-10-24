@@ -3,6 +3,10 @@
  *
  * Vue 自定义指令：检测点击元素外部并执行回调
  *
+ * @deprecated **库内已无使用方**（浮层组件统一走 `useDropdown` / `usePopper` 的
+ * 点击外部判定）。作为公开导出保留以避免破坏性变更；新代码建议直接用
+ * `useDropdown` / `usePopper` 组合式函数。
+ *
  * 支持两种绑定方式：
  * 1. 函数：`v-click-outside="handler"`
  * 2. 对象：`v-click-outside="{ handler, excludeRefs }"`

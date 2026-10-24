@@ -24,6 +24,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TableResizeDemo.vue` 删掉从未被读取的 `tableRef`（含模板上的 `ref="tableRef"`），
   消掉 `noUnusedLocals` 的 TS6133 —— 该 demo 只用 `column-resize` 回调，不需要组件实例。
 
+### 性能（结构可持续性优化战役 · 2026-10-24/25）
+
+- 🚀 **locale 按需装载**：语言包不再全量打入入口——仅默认语言 `zh-CN` 急切装载，
+  其余语言切换时经动态 import 懒注册（`ensureLocalePack` 幂等去重 +
+  `watchLocaleLoads` 兜底宿主侧切换）。根入口入场成本 **146.2KB → 88.9KB（-39%）**，
+  dist 总量 3.9MB → 3.74MB（gz 878.7KB）。无 vue-i18n 的降级场景下，切到非默认
+  语言的瞬间组件可能先显示键名/兜底语言文案，装载完成后自动重渲染
+  （详见 getting-started「语言包按需装载」）。
+- 🚀 **根入口树摇实测**（`scripts/_probe-treeshake.mjs`）：仅引 `YdButton` 产物
+  146.3KB，与 `yd-admin/base` 子路径完全一致、无 AI 组件链混入——树摇健康，
+  base 分类拆分失去性能理由（探针留档可复跑）。
+
+### 新增守卫（`pnpm guard` 17 → 19 项）
+
+- **test-inventory**：冻结 17 个无领域语义的覆盖率冲刺期测试文件（`branch-push-*`
+  系列，24,164 行），只允许收缩；新测试必须用领域语义命名。
+- **z-index**：CSS 侧 76 处硬编码 z-index 入基线只许收缩，新增必须走
+  `var(--yd-z-index-*)` 令牌。
+- **docs 事件/插槽节软门禁**：组件有 `defineEmits` / `<slot>` 的文档页必须有对应
+  文档节，存量缺口（缺事件节 14 页、缺插槽节 37 页）入基线只许收缩。
+- `pnpm test:related` 增量测试入口（`vp test related`，实测 avatar.vue 命中
+  35/439 文件 / ~2.5 分钟；提交前全量 `pnpm test` 仍是唯一门禁）。
+
+### 重构
+
+- **useCalendarGrid 双实现合并**：删除 `calendar/` 下 222 行重复实现，统一补零
+  `day.key`（唯一契约变更，date-picker 无程序化依赖已核）；修复 min/max 逐日
+  重新 parse 的性能分叉；`CalendarDay` 收口 `src/types/date.ts`，解除根 barrel
+  同名静默冲突隐患。
+- **类型重复收口 9 组**：`RadioSize` / `FontSize` 别名化到 `ComponentSize`；
+  `SelectOption` / `SelectGroup` / `RadioOption` / `ValidatorInstance` /
+  `ImportedModules` / `UserPermissions` / `MinimapConfig` 等改用规范定义；
+  新建 `src/types/user.ts`。同名不同义的 9 组（TreeNode ×4 等）豁免并加防混淆注。
+- **`useResizeObserver` 收口 5 处手写 ResizeObserver 三件套**（顺带修 2 处旧实例
+  泄漏）；`tests/setup.ts` 全局 ResizeObserver 桩替代散落的空桩。
+- **utils 补 `clamp` / `formatDate` / `parseDate` / `isSameDay` / `isWeekend` /
+  `getWeekNumber`**，替换组件内同构私有实现；markdown 手写防抖换 `utils.debounce`。
+
+### 测试与文档
+
+- 测试盲区补齐 3 文件 22 用例（`YdFolder` 此前零覆盖；`YdPopconfirm` / `YdPopover`）
+  + 第二批 4 文件 22 用例（`YdResult` / `YdStepper` / `YdSteps` / `YdBreadcrumb` /
+  `YdAnchor`，含滚动联动语义钉）。
+- 文档口径对齐：guard 数量 / 组件结构描述 / 覆盖率基线 / tests 目录约定四处漂移
+  修正，确立「命令与度量数据只在 AGENTS.md 维护」的单源原则；README 的
+  Prettier/Biome 错名与陈旧 Bundle 表按实测重写。
+- `v-click-outside` 指令标注 `@deprecated`（库内零使用方，公开导出保留避免破坏）。
+
+### 修复（Table · 待随下一版本发布）
+
+- 🐛 **`keyboardConfig` 已真正接线**（组件页警示同步归档）：0.4.9 时
+  `useTableKeyboard` 的 `handleKeydown` 未绑定任何 DOM 事件，`enabled` / `loop` /
+  `enterAction` 全部观察不到效果。修复后根元素带 `tabindex="0"` 并监听 `keydown`，
+  点击单元格设焦点格并交焦；`enabled` 默认值改为 **`false`（opt-in）**；`loop`
+  语义改为方向键边界循环（Tab 不再被拦截，避免键盘陷阱）。隐藏列不参与键盘导航
+  与剪贴板粘贴（筛选仍按全量列工作，有意为之）。
+
 ## [0.4.9] - 2026-10-22
 
 ### 优化（登录组件设计 · 按钮尺寸协调性 / 暗色预设 / 无障碍）
