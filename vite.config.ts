@@ -214,10 +214,8 @@ export default defineConfig({
     ignorePatterns: [
       "node_modules/**",
       "dist/**",
-      "demo-dist/**",
       "**/*.min.js",
       ".vitepress/**",
-      ".sisyphus/**",
       "tests/**",
       "apps/**",
       "docs/**",

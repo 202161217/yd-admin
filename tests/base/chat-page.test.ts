@@ -5,9 +5,9 @@ import { describe, test, expect } from "vite-plus/test";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { YdChatPage } from "../../src/components/base/chat-page/index";
-import type { ChatMessage } from "../../src/components/base/chat-page/types";
+import type { AiChatMessage } from "../../src/composables/use-chat";
 
-const messages: ChatMessage[] = [
+const messages: AiChatMessage[] = [
   { id: "m1", role: "user", content: "帮我写一首关于大海的诗" },
   { id: "m2", role: "assistant", content: "海浪轻拍着岸边的礁石，潮声里藏着古老的故事。" },
 ];
