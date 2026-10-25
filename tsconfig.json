@@ -19,8 +19,6 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "composite": true,
-    "incremental": true,
     "paths": {
       "yd-admin": ["./src/index.ts"],
       "yd-admin/*": ["./src/*"]
