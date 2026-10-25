@@ -348,6 +348,8 @@ import YdIcon from "../icon/icon.vue";
 import type { MarkdownToolbarProps } from "./types";
 export type { MarkdownToolbarProps } from "./types";
 
+defineOptions({ name: "YdMarkdownToolbar" });
+
 const props = withDefaults(defineProps<MarkdownToolbarProps>(), {
   toolbars: () => [
     "undo",

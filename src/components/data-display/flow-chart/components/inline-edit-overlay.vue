@@ -23,6 +23,8 @@
 import "./inline-edit-overlay.css";
 import { useNamespace } from "../../../../composables/use-namespace";
 
+defineOptions({ name: "YdInlineEditOverlay" });
+
 const ns = useNamespace("yd-flow-chart");
 
 interface EditState {

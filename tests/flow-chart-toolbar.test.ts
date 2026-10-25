@@ -193,15 +193,15 @@ describe("toggleSnapline toggles", () => {
 describe("toggleMinimap toggles", () => {
   test("minimap toggle shows/hides minimap component", async () => {
     mountChart({ minimap: false });
-    expect(wrapper!.findComponent({ name: "FlowMinimap" }).exists()).toBe(false);
+    expect(wrapper!.findComponent({ name: "YdFlowMinimap" }).exists()).toBe(false);
 
     wrapper!.findComponent(FlowToolbar).vm.$emit("toggle-minimap");
     await nextTick();
-    expect(wrapper!.findComponent({ name: "FlowMinimap" }).exists()).toBe(true);
+    expect(wrapper!.findComponent({ name: "YdFlowMinimap" }).exists()).toBe(true);
 
     wrapper!.findComponent(FlowToolbar).vm.$emit("toggle-minimap");
     await nextTick();
-    expect(wrapper!.findComponent({ name: "FlowMinimap" }).exists()).toBe(false);
+    expect(wrapper!.findComponent({ name: "YdFlowMinimap" }).exists()).toBe(false);
   });
 });
 

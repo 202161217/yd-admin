@@ -19,6 +19,8 @@ import "./flow-layout-switcher.css";
 import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 
+defineOptions({ name: "YdFlowLayoutSwitcher" });
+
 const ns = useNamespace("yd-flow-chart");
 const { t } = useI18nSafe();
 

@@ -183,35 +183,35 @@ describe("branch-push-4: width/height string vs number", () => {
 describe("branch-push-4: showToolbar toggle", () => {
   test("showToolbar=true renders toolbar", () => {
     wrapper = mountChart({ showToolbar: true });
-    const tb = wrapper.findComponent({ name: "FlowToolbar" });
+    const tb = wrapper.findComponent({ name: "YdFlowToolbar" });
     expect(tb.exists()).toBe(true);
     expect(tb.props("showJsonExport")).toBe(false);
   });
 
   test("showToolbar=false hides toolbar", async () => {
     wrapper = mountChart({ showToolbar: false });
-    expect(wrapper.findAllComponents({ name: "FlowToolbar" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowToolbar" }).length).toBe(0);
     expect(wrapper.findAll(".yd-flow-chart__toolbar").length).toBe(0);
     // 成对：打开后恰好 1 个
     await wrapper.setProps({ showToolbar: true });
-    expect(wrapper.findAllComponents({ name: "FlowToolbar" }).length).toBe(1);
+    expect(wrapper.findAllComponents({ name: "YdFlowToolbar" }).length).toBe(1);
   });
 });
 
 describe("branch-push-4: showStencil toggle", () => {
   test("showStencil=true renders stencil panel", () => {
     wrapper = mountChart({ showStencil: true, stencilGroups });
-    const sp = wrapper.findComponent({ name: "StencilPanel" });
+    const sp = wrapper.findComponent({ name: "YdStencilPanel" });
     expect(sp.exists()).toBe(true);
     expect((sp.props("groups") as { id: string }[]).length).toBe(1);
   });
 
   test("showStencil=false hides stencil panel", async () => {
     wrapper = mountChart({ showStencil: false, stencilGroups });
-    expect(wrapper.findAllComponents({ name: "StencilPanel" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdStencilPanel" }).length).toBe(0);
     // 成对：打开后恰好 1 个，且分组数据真的下发
     await wrapper.setProps({ showStencil: true });
-    const panels = wrapper.findAllComponents({ name: "StencilPanel" });
+    const panels = wrapper.findAllComponents({ name: "YdStencilPanel" });
     expect(panels.length).toBe(1);
     expect((panels[0]!.props("groups") as unknown[]).length).toBe(1);
   });
@@ -220,24 +220,24 @@ describe("branch-push-4: showStencil toggle", () => {
 describe("branch-push-4: FlowLayoutSwitcher (autoLayout && editable)", () => {
   test("autoLayout=true + editable=true shows layout switcher", () => {
     wrapper = mountChart({ autoLayout: true, editable: true });
-    const sw = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    const sw = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
     expect(sw.exists()).toBe(true);
     expect(sw.props("modelValue")).toBe("tree");
   });
 
   test("autoLayout=false + editable=true hides layout switcher", async () => {
     wrapper = mountChart({ autoLayout: false, editable: true });
-    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowLayoutSwitcher" }).length).toBe(0);
     // 成对：两个条件都满足才渲染
     await wrapper.setProps({ autoLayout: true });
-    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(1);
+    expect(wrapper.findAllComponents({ name: "YdFlowLayoutSwitcher" }).length).toBe(1);
   });
 
   test("autoLayout=true + editable=false hides layout switcher", async () => {
     wrapper = mountChart({ autoLayout: true, editable: false });
-    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowLayoutSwitcher" }).length).toBe(0);
     await wrapper.setProps({ editable: true });
-    expect(wrapper.findAllComponents({ name: "FlowLayoutSwitcher" }).length).toBe(1);
+    expect(wrapper.findAllComponents({ name: "YdFlowLayoutSwitcher" }).length).toBe(1);
   });
 });
 
@@ -264,18 +264,18 @@ describe("branch-push-4: grid snap background (v-if isGridSnapEnabled)", () => {
 describe("branch-push-4: showMinimap toggle", () => {
   test("minimap=true renders minimap with nodes prop", () => {
     wrapper = mountChart({ minimap: true });
-    const mm = wrapper.findComponent({ name: "FlowMinimap" });
+    const mm = wrapper.findComponent({ name: "YdFlowMinimap" });
     expect(mm.exists()).toBe(true);
     expect(Array.isArray(mm.props("nodes"))).toBe(true);
   });
 
   test("minimap=false hides minimap", async () => {
     wrapper = mountChart({ minimap: false });
-    expect(wrapper.findAllComponents({ name: "FlowMinimap" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowMinimap" }).length).toBe(0);
     expect(wrapper.findAll(".yd-flow-chart__minimap").length).toBe(0);
     // 成对：打开后恰好 1 个，且 nodes 以数组下发
     await wrapper.setProps({ minimap: true });
-    const mm = wrapper.findAllComponents({ name: "FlowMinimap" });
+    const mm = wrapper.findAllComponents({ name: "YdFlowMinimap" });
     expect(mm.length).toBe(1);
     expect(Array.isArray(mm[0]!.props("nodes"))).toBe(true);
   });
@@ -284,18 +284,18 @@ describe("branch-push-4: showMinimap toggle", () => {
 describe("branch-push-4: showToolbar also renders status bar", () => {
   test("showToolbar=true renders FlowStatusBar with node count", () => {
     wrapper = mountChart({ showToolbar: true });
-    const sb = wrapper.findComponent({ name: "FlowStatusBar" });
+    const sb = wrapper.findComponent({ name: "YdFlowStatusBar" });
     expect(sb.exists()).toBe(true);
     expect(sb.text()).toContain("4");
   });
 
   test("showToolbar=false hides FlowStatusBar", async () => {
     wrapper = mountChart({ showToolbar: false });
-    expect(wrapper.findAllComponents({ name: "FlowStatusBar" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowStatusBar" }).length).toBe(0);
     expect(wrapper.findAll(".yd-flow-chart__status-bar").length).toBe(0);
     // 成对：打开后恰好 1 个，且状态栏真的带节点数
     await wrapper.setProps({ showToolbar: true });
-    const sb = wrapper.findAllComponents({ name: "FlowStatusBar" });
+    const sb = wrapper.findAllComponents({ name: "YdFlowStatusBar" });
     expect(sb.length).toBe(1);
     expect(sb[0]!.text()).toContain("4");
   });
@@ -496,10 +496,10 @@ describe("branch-push-4: node interactions", () => {
     const nodeG = wrapper.find("[data-node-id='n1']");
     void nodeG.trigger("mouseenter");
     await nextTick();
-    expect(wrapper.findComponent({ name: "FlowNodeTooltip" }).props("visible")).toBe(true);
+    expect(wrapper.findComponent({ name: "YdFlowNodeTooltip" }).props("visible")).toBe(true);
     void nodeG.trigger("mouseleave");
     await nextTick();
-    expect(wrapper.findComponent({ name: "FlowNodeTooltip" }).props("visible")).toBe(false);
+    expect(wrapper.findComponent({ name: "YdFlowNodeTooltip" }).props("visible")).toBe(false);
   });
 });
 
@@ -580,10 +580,10 @@ describe("branch-push-4: keyboard shortcuts", () => {
     const container = wrapper.find(".yd-flow-chart");
     fireKeydown(container.element, "?");
     await nextTick();
-    expect(wrapper.findComponent({ name: "ShortcutHelpOverlay" }).props("visible")).toBe(true);
+    expect(wrapper.findComponent({ name: "YdShortcutHelpOverlay" }).props("visible")).toBe(true);
     fireKeydown(container.element, "Escape");
     await nextTick();
-    expect(wrapper.findComponent({ name: "ShortcutHelpOverlay" }).props("visible")).toBe(false);
+    expect(wrapper.findComponent({ name: "YdShortcutHelpOverlay" }).props("visible")).toBe(false);
   });
 
   test("Delete key with selection deletes nodes", async () => {
@@ -640,7 +640,7 @@ describe("branch-push-4: keyboard shortcuts", () => {
     const container = wrapper.find(".yd-flow-chart");
     fireKeydown(container.element, "/", { ctrlKey: true });
     await nextTick();
-    expect(wrapper.findComponent({ name: "ShortcutHelpOverlay" }).props("visible")).toBe(true);
+    expect(wrapper.findComponent({ name: "YdShortcutHelpOverlay" }).props("visible")).toBe(true);
   });
 
   test("readonly ignores keyboard commands", async () => {
@@ -976,7 +976,7 @@ describe("branch-push-4: node count and selection count in status bar", () => {
   test("status bar shows correct node/connection counts (4 nodes, 2 connections)", async () => {
     wrapper = mountChart({ showToolbar: true, nodes, connections });
     await nextTick();
-    const sb = wrapper.findComponent({ name: "FlowStatusBar" });
+    const sb = wrapper.findComponent({ name: "YdFlowStatusBar" });
     expect(sb.exists()).toBe(true);
     const txt = sb.text();
     expect(txt).toContain("4");
@@ -1039,7 +1039,7 @@ describe("branch-push-4: showJsonExport prop", () => {
   test("showJsonExport=true passes showJsonExport prop to toolbar", async () => {
     wrapper = mountChart({ showToolbar: true, showJsonExport: true });
     await nextTick();
-    const tb = wrapper.findComponent({ name: "FlowToolbar" });
+    const tb = wrapper.findComponent({ name: "YdFlowToolbar" });
     expect(tb.props("showJsonExport")).toBe(true);
   });
 });
@@ -1072,7 +1072,7 @@ describe("branch-push-4: autoLayout with different layoutType switch", () => {
     wrapper?.unmount();
     wrapper = mountChart({ autoLayout: true, editable: true });
     await nextTick();
-    const switcher = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    const switcher = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
     expect(switcher.exists()).toBe(true);
     switcher.vm.$emit("update:modelValue", value);
     await nextTick();
@@ -1171,7 +1171,7 @@ describe("branch-push-4: property panel visibility branches", () => {
   test("showPropertyPanel not shown when nothing selected", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
-    expect(wrapper.findAllComponents({ name: "FlowPropertyPanel" }).length).toBe(0);
+    expect(wrapper.findAllComponents({ name: "YdFlowPropertyPanel" }).length).toBe(0);
     expect(wrapper.findAll(".yd-flow-chart__property-panel").length).toBe(0);
   });
 
@@ -1182,7 +1182,7 @@ describe("branch-push-4: property panel visibility branches", () => {
     expect(nodeG.exists()).toBe(true);
     void nodeG.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
     expect((panel.props("selectedNode") as { id: string }).id).toBe("n1");
   });

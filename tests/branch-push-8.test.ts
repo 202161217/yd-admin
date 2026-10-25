@@ -277,7 +277,7 @@ describe("flow-chart.vue branch tests", () => {
 
   test("7. stencil panel with different categories", () => {
     wrapper = mountChart({ showStencil: true, stencilGroups });
-    const panel = wrapper.findComponent({ name: "StencilPanel" });
+    const panel = wrapper.findComponent({ name: "YdStencilPanel" });
     expect(panel.exists()).toBe(true);
   });
 
@@ -358,7 +358,7 @@ describe("flow-chart.vue branch tests", () => {
       nodes: rectNodes,
       connections,
     });
-    expect(wrapper.findComponent({ name: "FlowLayoutSwitcher" }).exists()).toBe(true);
+    expect(wrapper.findComponent({ name: "YdFlowLayoutSwitcher" }).exists()).toBe(true);
   });
 
   test("16. jsonImport data via toolbar import button", () => {
@@ -971,7 +971,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "content" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("update:theme", "dark");
       await nextTick();
@@ -1003,7 +1003,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("insert", "| Col1 | Col2 |\n|------|------|\n| A | B |");
       await nextTick();
@@ -1016,7 +1016,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("insert", "```js\nconsole.log('hello');\n```");
       await nextTick();
@@ -1029,7 +1029,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("insert", "![alt](https://img.example.com/a.png)");
       await toolbar.vm.$emit("insert", "[link](https://example.com)");
@@ -1048,7 +1048,7 @@ describe("markdown.vue branch tests", () => {
       (textarea.element as HTMLTextAreaElement).setSelectionRange(0, 13);
       await nextTick();
     }
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("wrap", "**", "**");
       await toolbar.vm.$emit("wrap", "*", "*");
@@ -1079,7 +1079,7 @@ describe("markdown.vue branch tests", () => {
     });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("print");
       await nextTick();
@@ -1108,7 +1108,7 @@ describe("markdown.vue branch tests", () => {
     });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("export");
       await nextTick();

@@ -342,7 +342,7 @@ describe("flow-chart.vue branch-line tests", () => {
   test("15. toolbar export as JSON (L1647)", async () => {
     wrapper = mountChart({ showToolbar: true, showJsonExport: true });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("export", "json");
       await nextTick();
@@ -354,7 +354,7 @@ describe("flow-chart.vue branch-line tests", () => {
   test("16. enableClipboard=false, toolbar copy returns early (L1654)", async () => {
     wrapper = mountChart({ copyable: false, editable: true, showToolbar: true });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("copy");
       await nextTick();
@@ -366,7 +366,7 @@ describe("flow-chart.vue branch-line tests", () => {
   test("17. readonly=true, toolbar copy returns early (L1654)", async () => {
     wrapper = mountChart({ readonly: true, copyable: true, showToolbar: true });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("copy");
       await nextTick();
@@ -378,7 +378,7 @@ describe("flow-chart.vue branch-line tests", () => {
   test("18. enableClipboard=false, toolbar paste returns early (L1662)", async () => {
     wrapper = mountChart({ copyable: false, editable: true, showToolbar: true });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("paste");
       await nextTick();
@@ -394,7 +394,7 @@ describe("flow-chart.vue branch-line tests", () => {
       layoutType: "circular",
     });
     await nextTick();
-    const switcher = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    const switcher = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
     if (switcher.exists()) {
       await switcher.vm.$emit("update:model-value", "circular");
       await nextTick();
@@ -410,7 +410,7 @@ describe("flow-chart.vue branch-line tests", () => {
       layoutType: "dag",
     });
     await nextTick();
-    const switcher = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    const switcher = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
     if (switcher.exists()) {
       await switcher.vm.$emit("update:model-value", "dag");
       await nextTick();
@@ -426,7 +426,7 @@ describe("flow-chart.vue branch-line tests", () => {
       layoutType: "tree",
     });
     await nextTick();
-    const switcher = wrapper.findComponent({ name: "FlowLayoutSwitcher" });
+    const switcher = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
     if (switcher.exists()) {
       await switcher.vm.$emit("update:model-value", "tree");
       await nextTick();
@@ -665,7 +665,7 @@ describe("markdown.vue branch tests", () => {
     });
     await nextTick();
     // Open find/replace
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("find-replace");
       await nextTick();
@@ -710,7 +710,7 @@ describe("markdown.vue branch tests", () => {
     });
     await nextTick();
     // Switch to split mode
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("update:mode", "split");
       await nextTick();
@@ -729,7 +729,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "## Preview content" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("update:mode", "split");
       await nextTick();
@@ -748,7 +748,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "theme test" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("update:theme", "dark");
       await nextTick();
@@ -766,7 +766,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "content" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("find-replace");
       await nextTick();
@@ -783,7 +783,7 @@ describe("markdown.vue branch tests", () => {
       props: { editable: true, modelValue: "content" },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("find-replace");
       await nextTick();
@@ -800,7 +800,7 @@ describe("markdown.vue branch tests", () => {
     });
     await nextTick();
     // Enter fullscreen
-    const toolbar = wrapper.findComponent({ name: "MarkdownToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdMarkdownToolbar" });
     if (toolbar.exists()) {
       await toolbar.vm.$emit("fullscreen");
       await nextTick();

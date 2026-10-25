@@ -57,7 +57,7 @@ describe("FlowPropertyPanel branches", () => {
     expect(nodeEl.exists()).toBe(true);
     await nodeEl.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
   });
 
@@ -146,7 +146,7 @@ describe("FlowPropertyPanel branches", () => {
     const nodeEl = wrapper.find("[data-node-id='n1']");
     await nodeEl.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     const labelInput = panel.find(".yd-flow-chart__property-input");
     await labelInput.setValue("Updated Label");
     await nextTick();
@@ -160,7 +160,7 @@ describe("FlowPropertyPanel branches", () => {
     expect(hitArea.exists()).toBe(true);
     await hitArea.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
     expect(panel.props("selectedConnection")).toBeTruthy();
   });
@@ -168,7 +168,7 @@ describe("FlowPropertyPanel branches", () => {
   test("empty state shows when nothing is selected", async () => {
     wrapper = mountChart({ editable: true });
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(false);
   });
 
@@ -278,7 +278,7 @@ describe("FlowPropertyPanel branches", () => {
     expect(addBtn.exists()).toBe(true);
     await addBtn.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.emitted("update:selectedNode")).toBeTruthy();
   });
 });

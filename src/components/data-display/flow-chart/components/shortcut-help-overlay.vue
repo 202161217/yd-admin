@@ -139,5 +139,7 @@ defineEmits<{
   close: [];
 }>();
 
+defineOptions({ name: "YdShortcutHelpOverlay" });
+
 const { t } = useI18nSafe();
 </script>

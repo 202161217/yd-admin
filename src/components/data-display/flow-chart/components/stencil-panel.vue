@@ -144,6 +144,8 @@ import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 import YdIcon from "../../../base/icon/icon.vue";
 
+defineOptions({ name: "YdStencilPanel" });
+
 const ns = useNamespace("yd-flow-chart");
 const { t } = useI18nSafe();
 

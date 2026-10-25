@@ -102,12 +102,12 @@ describe("N-6: useContextMenu 菜单项打开时求值", () => {
       expect(zhCopy).toBe("复制");
 
       hideMenu();
-      setLocale("en-US");
+      await setLocale("en-US");
       showNodeMenu("n1", 10, 10);
       expect(state.value.items.find((i) => i.key === "copy")?.label).toBe("Copy");
       expect(state.value.items.find((i) => i.key === "delete")?.label).toBe("Delete");
     } finally {
-      setLocale("zh-CN");
+      await setLocale("zh-CN");
     }
   });
 

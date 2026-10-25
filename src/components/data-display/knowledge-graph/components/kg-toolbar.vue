@@ -55,6 +55,8 @@
 import { useNamespace } from "../../../../composables/use-namespace";
 import { t } from "../../../../locales";
 
+defineOptions({ name: "YdKgToolbar" });
+
 const ns = useNamespace("yd-knowledge-graph");
 const props = withDefaults(
   defineProps<{

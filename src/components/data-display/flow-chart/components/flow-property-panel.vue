@@ -731,6 +731,8 @@ import YdIcon from "../../../base/icon/icon.vue";
 import ApprovalAssigneeRules from "./approval-assignee-rules.vue";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 
+defineOptions({ name: "YdFlowPropertyPanel" });
+
 const { t } = useI18nSafe();
 
 interface Props {

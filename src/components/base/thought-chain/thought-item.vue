@@ -38,6 +38,8 @@ import { useI18nSafe } from "../../../composables/use-i18n";
 import YdIcon from "../icon/icon.vue";
 import type { ThoughtNode, ThoughtStatus } from "./types";
 
+defineOptions({ name: "YdThoughtItem" });
+
 const props = defineProps<{ node: ThoughtNode }>();
 
 const ns = useNamespace("yd-thought-chain");

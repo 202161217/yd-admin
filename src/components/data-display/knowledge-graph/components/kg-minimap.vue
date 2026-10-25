@@ -34,6 +34,8 @@ import type { KgEntity, KgPositions, KgSchema } from "../types";
 import { resolveEntityType } from "../kg-schema";
 import type { WorldTransform } from "../utils";
 
+defineOptions({ name: "YdKgMinimap" });
+
 const ns = useNamespace("yd-knowledge-graph");
 const props = defineProps<{
   entities: KgEntity[];

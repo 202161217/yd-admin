@@ -80,6 +80,8 @@ import { computed } from "vue";
 import { useNamespace } from "../../../../composables/use-namespace";
 import type { KgEntityShape } from "../types";
 
+defineOptions({ name: "YdKgEntity" });
+
 const ns = useNamespace("yd-knowledge-graph");
 
 const props = withDefaults(

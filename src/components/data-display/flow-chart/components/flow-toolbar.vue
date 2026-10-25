@@ -406,6 +406,8 @@ import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 import YdButton from "../../../base/button/button.vue";
 
+defineOptions({ name: "YdFlowToolbar" });
+
 const ns = useNamespace("yd-flow-chart");
 const { t } = useI18nSafe();
 

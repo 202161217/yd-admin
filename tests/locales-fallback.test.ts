@@ -56,8 +56,8 @@ describe("locales — vue-i18n 不可用回退", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  test("setLocale is a safe no-op without an instance", () => {
-    locales.setLocale("en-US");
+  test("setLocale is a safe no-op without an instance", async () => {
+    await locales.setLocale("en-US");
     expect(locales.getCurrentLocale()).toBe("zh-CN");
   });
 

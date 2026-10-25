@@ -130,6 +130,8 @@ import type { Slot, VNode } from "vue";
 import type { FlowConnection } from "../types";
 import { useNamespace } from "../../../../composables/use-namespace";
 
+defineOptions({ name: "YdFlowConnection" });
+
 const ns = useNamespace("yd-flow-chart");
 
 const props = defineProps<{

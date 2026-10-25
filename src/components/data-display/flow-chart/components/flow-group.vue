@@ -55,5 +55,7 @@ defineEmits<{
   "toggle-collapse": [groupId: string];
 }>();
 
+defineOptions({ name: "YdFlowGroup" });
+
 const { e } = useNamespace("yd-flow-chart");
 </script>

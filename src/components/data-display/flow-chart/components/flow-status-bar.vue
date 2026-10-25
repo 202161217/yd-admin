@@ -52,5 +52,7 @@ defineProps<{
   isVirtualRendering: boolean;
 }>();
 
+defineOptions({ name: "YdFlowStatusBar" });
+
 const { t } = useI18nSafe();
 </script>

@@ -60,6 +60,8 @@ import { ref, watch } from "vue";
 import type { ApprovalAssigneeOption, ApprovalAssigneeOptions, ApproverAssignee } from "../types";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 
+defineOptions({ name: "YdApprovalAssigneeRules" });
+
 const { t } = useI18nSafe();
 
 interface Props {

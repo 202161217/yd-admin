@@ -49,6 +49,8 @@ defineProps<{
   markerId?: string;
 }>();
 
+defineOptions({ name: "YdKgRelation" });
+
 const emit = defineEmits<{ (e: "relation-click", id: string): void }>();
 
 const ns = useNamespace("yd-knowledge-graph");

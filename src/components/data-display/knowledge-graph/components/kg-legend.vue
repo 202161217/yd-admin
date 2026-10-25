@@ -44,6 +44,8 @@ import { t } from "../../../../locales";
 import type { KgSchema } from "../types";
 import { resolveEntityType, resolveRelationType } from "../kg-schema";
 
+defineOptions({ name: "YdKgLegend" });
+
 const ns = useNamespace("yd-knowledge-graph");
 
 const props = defineProps<{

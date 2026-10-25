@@ -566,14 +566,14 @@ describe("审批预设文案随语言切换（S-5）", () => {
       const wrapper = mount(Probe);
       expect(wrapper.text()).toBe("审批节点|审批节点未配置审批人");
 
-      setLocale("en-US");
+      await setLocale("en-US");
       await nextTick();
       expect(wrapper.text()).toBe("Approval Nodes|Approver node has no assignees configured");
       expect(logs).toEqual([]);
     } finally {
       console.warn = orig.warn;
       console.error = orig.error;
-      setLocale("zh-CN");
+      await setLocale("zh-CN");
     }
   });
 
@@ -582,12 +582,12 @@ describe("审批预设文案随语言切换（S-5）", () => {
     const { setLocale } = await import("../src/locales/index.js");
     const frozen = createApprovalStencilGroups();
     try {
-      setLocale("en-US");
+      await setLocale("en-US");
       await nextTick();
       expect(frozen[0]?.label).toBe("审批节点");
       expect(createApprovalStencilGroups()[0]?.label).toBe("Approval Nodes");
     } finally {
-      setLocale("zh-CN");
+      await setLocale("zh-CN");
     }
   });
 });
@@ -630,7 +630,7 @@ describe("approvalAssigneeOptions 组件级透传（S-6）", () => {
       users: [{ value: "u1", label: "张三" }],
       roles: [{ value: "r1", label: "财务" }],
     });
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
     expect(panel.props("approvalAssigneeOptions")?.users).toEqual([{ value: "u1", label: "张三" }]);
 

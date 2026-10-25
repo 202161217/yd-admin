@@ -18,6 +18,8 @@
 import "./flow-node-tooltip.css";
 import type { FlowNode } from "../types";
 
+defineOptions({ name: "YdFlowNodeTooltip" });
+
 defineProps<{
   visible: boolean;
   x: number;

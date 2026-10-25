@@ -38,7 +38,7 @@ describe("FlowChart subcomponents deep", () => {
       },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     expect(toolbar.exists()).toBe(true);
     const toolbarBtns = toolbar.findAll("button");
     expect(toolbarBtns.length).toBeGreaterThanOrEqual(2);
@@ -55,7 +55,7 @@ describe("FlowChart subcomponents deep", () => {
       },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     expect(toolbar.exists()).toBe(true);
     const toolbarBtns = toolbar.findAll("button");
     expect(toolbarBtns.length).toBeGreaterThanOrEqual(3);
@@ -72,7 +72,7 @@ describe("FlowChart subcomponents deep", () => {
       },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     const searchWrapper = toolbar.find("[class*='toolbar-search']");
     expect(searchWrapper.exists()).toBe(true);
     const searchBtn = searchWrapper.find("button");
@@ -93,7 +93,7 @@ describe("FlowChart subcomponents deep", () => {
       },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     const dropdownBtn = toolbar.find("button[class*='primary']");
     if (!dropdownBtn.exists()) {
       const allBtns = toolbar.findAll("button");
@@ -148,7 +148,7 @@ describe("FlowChart subcomponents deep", () => {
     expect(nodeEl.exists()).toBe(true);
     await nodeEl.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
     expect(panel.props("selectedNode")).toBeTruthy();
   });
@@ -234,7 +234,7 @@ describe("FlowChart subcomponents deep", () => {
     expect(connPath.exists()).toBe(true);
     await connPath.trigger("click");
     await nextTick();
-    const panel = wrapper.findComponent({ name: "FlowPropertyPanel" });
+    const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.exists()).toBe(true);
     expect(panel.props("selectedConnection")).toBeTruthy();
   });
@@ -249,7 +249,7 @@ describe("FlowChart subcomponents deep", () => {
       },
     });
     await nextTick();
-    const toolbar = wrapper.findComponent({ name: "FlowToolbar" });
+    const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     expect(toolbar.exists()).toBe(true);
     const toolbarBtns = toolbar.findAll("button");
     expect(toolbarBtns.length).toBeGreaterThanOrEqual(5);

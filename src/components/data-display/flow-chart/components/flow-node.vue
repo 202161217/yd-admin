@@ -362,6 +362,8 @@ import {
   computePortAbsolutePosition,
 } from "../utils";
 
+defineOptions({ name: "YdFlowNode" });
+
 const ns = useNamespace("yd-flow-chart");
 
 /** Sanitized HTML content for foreignObject nodes (prevents XSS) */

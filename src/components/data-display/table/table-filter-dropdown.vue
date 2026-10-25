@@ -123,6 +123,8 @@ import { t } from "../../../locales/index";
 import { useNamespace } from "../../../composables/use-namespace";
 import type { ColumnFilterType, FilterState } from "./types.js";
 
+defineOptions({ name: "YdTableFilterDropdown" });
+
 const { e } = useNamespace("yd-table");
 
 interface FilterOption {

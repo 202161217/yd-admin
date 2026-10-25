@@ -44,6 +44,8 @@ import { useRenderIcon } from "./use-menu-renderer";
 import { useNamespace } from "../../../composables/use-namespace";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 
+defineOptions({ name: "YdMenuItemContent" });
+
 const ns = useNamespace("yd-menu");
 const { renderIcon } = useRenderIcon();
 

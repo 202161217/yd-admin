@@ -29,6 +29,8 @@ import "./flow-toast.css";
 import YdIcon from "../../../base/icon/icon.vue";
 import type { Toast } from "../use-toast";
 
+defineOptions({ name: "YdFlowToast" });
+
 defineProps<{
   toasts: Toast[];
 }>();
