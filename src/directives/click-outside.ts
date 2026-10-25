@@ -5,7 +5,8 @@
  *
  * @deprecated **库内已无使用方**（浮层组件统一走 `useDropdown` / `usePopper` 的
  * 点击外部判定）。作为公开导出保留以避免破坏性变更；新代码建议直接用
- * `useDropdown` / `usePopper` 组合式函数。
+ * `useDropdown` / `usePopper` 组合式函数，自定义场景用公开导出的
+ * `isClickOutside` 原语（`import { isClickOutside } from "yd-admin"`）。
  *
  * 支持两种绑定方式：
  * 1. 函数：`v-click-outside="handler"`

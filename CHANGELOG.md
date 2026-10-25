@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 消毒链路不变：产物走独立 DOMPurify 白名单（`pre/code/span` +
   `class/style/tabindex`），组件主消毒配置未放宽。
 
+### 新增（公共 API）
+
+- **`isClickOutside` 原语转正为公开导出**（`import { isClickOutside } from "yd-admin"`）：
+  点击外部判定的底层函数，库内由 `useDropdown` / `usePopper` 共用。作为已废弃的
+  `v-click-outside` 指令（v0.5.0 移除）在自定义场景下的迁移入口——指令删除后，
+  页面级消费者可用它 + 自有 `document` 监听实现同等行为。纯增量导出，无行为变更。
+
 ### 依赖与工具链升级
 
 - vite-plus `1.3.0` → `1.4.0` 全家联动：catalog（`vite-plus` / `vite` core 别名）、

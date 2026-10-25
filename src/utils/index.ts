@@ -289,3 +289,6 @@ export {
   // Types
   type ChatExportDownloadOptions,
 } from "./chat-export.js";
+
+// 点击外部判定原语（v-click-outside 指令废弃后，自定义场景的公开迁移入口）
+export { isClickOutside } from "./click-outside.js";

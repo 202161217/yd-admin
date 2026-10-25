@@ -1,9 +1,9 @@
 /**
  * isClickOutside
  *
- * 共享的"点击外部"检测函数。
- * 供 useDropdown composable 和 v-click-outside 指令共用，
- * 避免两套重复的点击外部检测逻辑。
+ * 共享的"点击外部"检测函数（公开 API）。
+ * 库内供 useDropdown / usePopper 组合式函数共用；
+ * 对外是 `v-click-outside` 指令（已废弃，v0.5.0 移除）的迁移入口。
  *
  * @param event - MouseEvent 事件对象
  * @param target - 主元素（点击在此元素内部不计为"外部"）
@@ -12,7 +12,7 @@
  *
  * @example
  * ```ts
- * import { isClickOutside } from "../../utils/click-outside";
+ * import { isClickOutside } from "yd-admin";
  *
  * function handleClick(event: MouseEvent) {
  *   if (isClickOutside(event, containerRef.value, [triggerRef.value])) {
