@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⚠️ Breaking：代码高亮引擎统一切换为 Shiki，移除 highlight.js
+
+- **`YdMarkdown` / `YdStreamingMarkdown` / `YdCodeBlock` 的代码高亮统一由 Shiki 驱动**
+  （TextMate 语法级精度，与 VS Code 同源），`highlight.js` 从依赖与代码中完全移除。
+- **token 标记变化**：高亮产物从 `.hljs-*` 类名改为内联 `style` + `--shiki-light` /
+  `--shiki-dark` CSS 变量对（双主题，随 `data-theme` 即时切换、无需重渲）。
+  自定义 CSS 中覆写 `.hljs-keyword` 等 **token 类**的消费方需迁移；结构性类名
+  `.hljs-pre` / `.hljs-header` / `.hljs-lang` / `.hljs-copy` 保持不变。
+- **移除 `highlighter` prop**（`YdMarkdown` / `YdStreamingMarkdown`）：显式传值的
+  消费方会得到 vue-tsc 类型错误；行为统一为默认 shiki 路径。
+- **无语言标注的围栏块不再自动检测语言**（`highlightAuto` 随 hljs 一并移除），
+  保持转义纯文本；显式标注语言的围栏不受影响。
+- 默认路径高亮载荷：完整版 highlight.js（约 429KB gzip、190+ 语言全量注册）→
+  shiki 引擎约 35KB gzip + 每语言 9–17KB 按需懒加载（49 种内置语言，覆盖原
+  hljs `lib/common` 全集并补充 dart/scala/elixir/erlang/haskell/julia 等）。
+- `YdCodeBlock` 独立使用时从此拥有真正的 token 主题（此前无自有高亮 CSS，
+  token 颜色依赖页面恰好加载过 hljs 样式），并随主题双态切换。
+- shiki 仍为可选 peer（`pnpm add shiki`）：未安装、语言未收录或渲染失败时，
+  代码块保持转义纯文本回退（含复制按钮等 chrome），不抛错。
+- 消毒链路不变：产物走独立 DOMPurify 白名单（`pre/code/span` +
+  `class/style/tabindex`），组件主消毒配置未放宽。
+
 ### 依赖与工具链升级
 
 - vite-plus `1.3.0` → `1.4.0` 全家联动：catalog（`vite-plus` / `vite` core 别名）、

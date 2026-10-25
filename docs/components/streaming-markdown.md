@@ -58,7 +58,6 @@ function onDone() {
 | size             | `ComponentSize`     | config.size | 尺寸                               |
 | debounceInterval | `number`            | `50`        | 渲染防抖间隔（毫秒）               |
 | math             | `boolean`           | `false`     | 是否渲染数学公式（懒加载 KaTeX）   |
-| highlighter      | `'hljs' \| 'shiki'` | `'hljs'`    | 高亮引擎；`shiki` 为懒加载可选依赖 |
 | live             | `'polite' \| 'off'` | `'polite'`  | 读屏播报策略，`'off'` 不进读屏     |
 
 ## 事件
@@ -93,13 +92,13 @@ function onDone() {
 - 定界符未闭合（如流到一半的 `$$\alpha`）不参与解析，保持字面文本；闭合后随块提交自动水合，天然无半截公式闪烁。
 - 尾块逐 tick 重渲会重建占位，水合结果命中缓存即时回填，无重复渲染开销。
 
-## Shiki 高亮引擎（可选）
+## Shiki 代码高亮（可选依赖）
 
-`highlighter="shiki"` 用 Shiki 替换 highlight.js，详见 [YdMarkdown Shiki 高亮引擎](/components/markdown#shiki-高亮引擎-可选)。
+代码高亮统一由 Shiki 驱动（可选 peer，需 `pnpm add shiki`），详见 [YdMarkdown Shiki 代码高亮](/components/markdown#shiki-代码高亮-可选依赖)。
 
 流式专属语义：
 
-- 与语法高亮的 second-pass 闸门同义：**流式期代码块按纯文本渲染**（不出占位、不逐 token 重高亮），完成态（`final` 或非 streaming）才水合为 shiki 产物。
+- second-pass 高亮闸门：**流式期代码块按纯文本渲染**（不出占位、不逐 token 重高亮），完成态（`final` 或非 streaming）才水合为 shiki 产物。
 - `getRenderedHtml()` 返回占位 HTML（内含转义后的代码原文），导出/复制文本保持稳定，不含水合产物。
 - 块级缓存 key 已含高亮模式位，流式文本与完成态高亮两份结果互不污染。
 

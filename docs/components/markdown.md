@@ -32,8 +32,7 @@ import MarkdownReadonlyDemo from './demos/MarkdownReadonlyDemo.vue'
 | showToolbar   | `boolean`                              | `true`              | 是否显示工具栏                                                   |
 | size          | `"xs" \| "sm" \| "md" \| "lg" \| "xl"` | `-`                 | 尺寸                                                             |
 | placeholder   | `string`                               | `'输入Markdown...'` | 占位符                                                           |
-| highlight     | `boolean`                              | `true`              | 是否启用代码高亮                                                 |
-| highlighter   | `'hljs' \| 'shiki'`                    | `'hljs'`            | 高亮引擎；`shiki` 为懒加载可选依赖（见下文）                     |
+| highlight     | `boolean`                              | `true`              | 是否启用代码高亮（shiki 引擎，见下文）                           |
 | codeBlock     | `boolean`                              | `false`             | 是否将渲染出的代码块接管为 `YdCodeBlock`（行号、复制、语言标签） |
 | math          | `boolean`                              | `false`             | 是否渲染数学公式（懒加载 KaTeX，见下文）                         |
 | height        | `string`                               | `'300px'`           | 编辑器高度                                                       |
@@ -117,7 +116,7 @@ import MarkdownReadonlyDemo from './demos/MarkdownReadonlyDemo.vue'
 - **同步滚动**：分屏模式下编辑器与预览区域同步滚动
 - **全屏模式**：支持全屏编辑，按 ESC 退出
 - **任务列表**：支持 GFM 任务列表语法
-- **代码高亮**：基于 highlight.js 的代码语法高亮
+- **代码高亮**：基于 Shiki 的语法高亮（TextMate 语法级精度，与 VS Code 同源，双主题）
 - **实时预览**：编辑模式下实时渲染 Markdown 内容
 - **尺寸适配**：支持 xs/sm/md/lg/xl 五种尺寸
 - **图片拖拽**：支持拖拽图片到编辑器，自动插入
@@ -156,16 +155,15 @@ import MarkdownReadonlyDemo from './demos/MarkdownReadonlyDemo.vue'
 - 结果按 `tex + display 模式`缓存（上限 100 条）；未闭合定界符（流式半截）不解析，闭合后自动水合。
 - 定界符内侧留白不算公式（如货币文本 `$5 和 $6` 不误伤）；需要字面 `$` 用 `\$` 转义。
 
-## Shiki 高亮引擎（可选）
+## Shiki 代码高亮（可选依赖）
 
-`highlighter="shiki"` 把代码高亮引擎从 highlight.js 切换为 Shiki（TextMate 语法级精度，与 VS Code 同源）：
+代码高亮统一由 Shiki 驱动（TextMate 语法级精度，与 VS Code 同源），受 `highlight` 属性开关：
 
-- 默认 `'hljs'`，关闭时输出与既有版本完全一致；`highlight: false` 时 shiki 也不生效。
-- shiki 为可选 peer 依赖（需 `>=4`），仅在开启时按需加载 core、引擎、主题与所用语言的语法文件，默认路径零体积成本。
+- shiki 为可选 peer 依赖（需 `>=4`，`pnpm add shiki`），仅在开启时按需加载 core、引擎、主题与所用语言的语法文件；未安装、语言未收录或渲染失败时保留转义纯文本回退，不抛错。
 - 产物为双主题 CSS 变量（`--shiki-light` / `--shiki-dark`），随容器 `data-theme` 即时切换，无需重渲染。
-- 渲染前代码块保持转义纯文本回退；shiki 未安装、语言未收录或渲染失败时保留回退，不抛错。内置 28 种高频语言（`js`/`ts`/`py` 等常见别名自动归一），未收录语言名保持纯文本。
+- 渲染先出转义占位，水合后替换为高亮产物；内置 49 种高频语言（`js`/`ts`/`py` 等常见别名自动归一），未收录语言名保持纯文本。
 - 产物走独立 DOMPurify 白名单（仅 `pre/code/span` + `class/style/tabindex`），不放宽组件主消毒配置。
-- ` ```mermaid ` 围栏不走 shiki，仍走图表水合通道；与 `codeBlock` 同时开启时 shiki 优先。
+- ` ```mermaid ` 围栏不走 shiki，仍走图表水合通道；`codeBlock` 接管块由 YdCodeBlock 自行走同一 shiki 通道。
 
 ## 安全
 

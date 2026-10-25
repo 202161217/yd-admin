@@ -13,7 +13,7 @@ const slotCodeSample = `function greet(name) {
 }`
 </script>
 
-用于展示代码的组件，支持语法高亮。
+用于展示代码的组件，支持语法高亮（Shiki 引擎，可选 peer 依赖 `pnpm add shiki`；未安装或语言未收录时回退纯文本）。
 
 ## 基本用法
 
@@ -31,7 +31,7 @@ const slotCodeSample = `function greet(name) {
 | copyable        | `boolean`       | `true`  | 是否显示复制按钮                                 |
 | showLineNumbers | `boolean`       | `false` | 是否显示行号                                     |
 | showHeader      | `boolean`       | `true`  | 是否显示头部                                     |
-| highlight       | `boolean`       | `true`  | 是否启用语法高亮                                 |
+| highlight       | `boolean`       | `true`  | 是否启用语法高亮（shiki，双主题）                |
 | size            | `ComponentSize` | `-`     | 尺寸（继承 ConfigProvider 默认值）               |
 | collapsible     | `boolean`       | `false` | 超长代码可折叠（头部显示展开/收起）              |
 | applyable       | `boolean`       | `false` | 头部显示 Apply / Insert 操作按钮                 |
