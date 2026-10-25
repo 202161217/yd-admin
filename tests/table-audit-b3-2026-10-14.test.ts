@@ -157,7 +157,9 @@ describe("B3-1 覆盖判定的数量级保护", () => {
     expect(rows0[1]!.findAll("td")).toHaveLength(4);
     // 阈值定位为「拦数量级回归」而非精确计时：O(n²) 实现在 800 行规模下
     // 本机实测挂载就要 ~11s（首屏逐格回扫 ~n²/2 × 列数 次 Map 查找）。
-    expect(elapsed).toBeLessThan(5000);
+    // 8000 而非 5000：`pnpm test:coverage` 的 v8 插桩会让挂载慢 ~1.7×
+    // （实测 5.6~5.7s），5000 在插桩运行下必假红——两次全量 coverage 均栽在此。
+    expect(elapsed).toBeLessThan(8000);
     wrapper.unmount();
   });
 });
