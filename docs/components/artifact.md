@@ -50,3 +50,9 @@ const artifacts: ArtifactItem[] = [
   - `Tab` / `Shift+Tab` 圈闭在浮层内；
   - `Esc` 关闭，并把焦点归还给「全屏」按钮；
   - 打开期间锁定 `body` 滚动（与 `YdModal` / `YdDrawer` 共用同一个全局引用计数锁，见 `use-body-scroll-lock`）。
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:content | `(value: string)` | 编辑器内容变化（v-model:content 通道） |

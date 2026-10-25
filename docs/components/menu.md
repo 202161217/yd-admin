@@ -152,3 +152,11 @@ const threeLevelMenuItems = [
 ```
 
 :::
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: string)` | 激活菜单项变化（v-model 通道） |
+| select | `(item: MenuItem)` | 点击菜单项 |
+| icon-error | `(item: MenuItem, error: Event)` | 菜单图标加载失败 |

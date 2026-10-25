@@ -31,3 +31,10 @@ const rateValue = ref(3)
 | disabled   | `boolean`       | `false`   | 是否禁用                                                                   |
 
 > ⚠️ 星星数量是 **`count`**，不是 `max`。历史版本文档误写为 `max`，按它传值不会生效。
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: number)` | 评分变化（v-model 通道） |
+| change | `(value: number)` | 评分变化 |

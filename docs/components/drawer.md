@@ -31,3 +31,13 @@ const visible = ref(false)
 | confirmLoading | `boolean`                                            | `false`      | 确认按钮加载态                     |
 | cancelText     | `string`                                             | i18n「取消」 | 取消按钮文案                       |
 | confirmText    | `string`                                             | i18n「确定」 | 确认按钮文案                       |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: boolean)` | 显隐变化（v-model 通道） |
+| open | `()` | 抽屉打开 |
+| close | `()` | 抽屉关闭（关闭按钮 / Esc / 遮罩点击） |
+| confirm | `()` | 点击确认按钮（不自动关闭） |
+| cancel | `()` | 点击取消按钮（自动关闭） |

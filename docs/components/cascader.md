@@ -30,3 +30,11 @@ const options = ref([
 | size        | `ComponentSize`                                                 | `'medium'`   | 尺寸                                        |
 | variant     | `'outlined' &#124; 'default' &#124; 'bordered' &#124; 'filled'` | `'outlined'` | 外观变体                                    |
 | clearable   | `boolean`                                                       | `false`      | 是否可清空                                  |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: (string | number)[] | (string | number)[][])` | 选中值变化（v-model 通道；多选时为路径数组） |
+| change | `(value: 同上)` | 选中值变化 |
+| clear | `()` | 点击清空按钮（需 `clearable`） |

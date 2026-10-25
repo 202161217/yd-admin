@@ -107,3 +107,10 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 | disabled              | `boolean` | `false`    | 是否禁用                                 |
 | size                  | `string`  | `medium`   | 尺寸：mini / small / medium / large      |
 | scroll-to-first-error | `boolean` | `false`    | 是否滚动到第一个错误                     |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| submit | `(values: Record<string, unknown>)` | 表单提交且校验通过 |
+| validate | `(result: { valid: boolean; errors: unknown[] })` | 校验完成（无论通过与否） |

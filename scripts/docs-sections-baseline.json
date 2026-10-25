@@ -1,20 +1,5 @@
 {
-  "noEvents": [
-    "calendar",
-    "cascader",
-    "color-picker",
-    "file-manager",
-    "rate",
-    "switch",
-    "textarea",
-    "artifact",
-    "drawer",
-    "form",
-    "layout",
-    "breadcrumb",
-    "menu",
-    "tabs"
-  ],
+  "noEvents": [],
   "noSlots": [
     "button",
     "calendar",

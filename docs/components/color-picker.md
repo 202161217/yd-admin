@@ -33,3 +33,12 @@ const color = ref('#409EFF')
 | editable     | `boolean`                                                       | `true`       | 是否允许手动输入色值              |
 | clearable    | `boolean`                                                       | `true`       | 是否可清空                        |
 | presetColors | `string[]`                                                      | 内置色板     | 自定义预设色块                    |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: string)` | 颜色值变化（v-model 通道） |
+| change | `(value: string)` | 颜色值变化 |
+| focus | `(event: FocusEvent)` | 获得焦点 |
+| blur | `(event: FocusEvent)` | 失去焦点 |

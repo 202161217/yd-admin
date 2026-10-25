@@ -207,3 +207,35 @@ const menuItems = [
 > `collapsed-width` —— 请改用 `hasHeader` / `hasSider` / `hasFooter` / `userInfo` /
 > `logo` / `siderCollapsedWidth`；`direction` 的取值是 `'left' \| 'right'`（不是 `column` / `row`）；
 > 尺寸默认值是 **200 / 48 / 40**（不是 240 / 64 / 56）。
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: string)` | 当前菜单激活项（v-model 通道） |
+| update:collapsed | `(value: boolean)` | 侧边栏折叠态（v-model:collapsed 通道） |
+| collapse | `(collapsed: boolean)` | 侧边栏折叠/展开 |
+| menu-click | `(key: string, item: MenuItem)` | 点击菜单项 |
+| tab-change | `(key: string)` | 当前标签页切换 |
+| tab-close | `(key: string)` | 关闭标签页 |
+| tab-add | `()` | 新建标签页 |
+| tab-reorder | `(payload: { from, to, tabs, tab })` | 标签页拖拽排序 |
+| update:modelTabs | `(value: TabItem[])` | 标签页列表变化（v-model:modelTabs 通道） |
+| language-change | `(lang: string)` | 切换语言 |
+| user-command | `(command: string)` | 用户下拉菜单指令 |
+| notification-click | `()` | 点击通知铃铛 |
+| settings-click | `()` | 点击设置按钮 |
+| update:theme | `(value: LayoutTheme)` | 主题变化（v-model:theme 通道） |
+| update:siderWidth | `(value: number)` | 侧边栏宽度变化（拖拽调宽） |
+| update:headerHeight | `(value: number)` | 头部高度变化 |
+| update:waterfall | `(value: boolean)` | 瀑布流开关（v-model:waterfall 通道） |
+| update:popupAlign | `(value: "trigger" | "container")` | 弹层对齐方式（v-model:popupAlign 通道） |
+| breakpoint-change | `(broken: boolean)` | 响应式断点跨越 |
+| path-change | `(path: string[])` | 面包屑路径变化 |
+| route-change | `(payload: { path, menuKey, tabId })` | 路由变化 |
+| context-menu | `(action: string, item: TabItem)` | 标签页右键菜单指令 |
+| refresh | `(item: TabItem)` | 刷新标签页 |
+| drag-start | `(index: number, item: TabItem)` | 标签页开始拖拽 |
+| drag-end | `(payload: { from, to, success })` | 标签页拖拽结束 |
+| fullscreen-enter | `(tabKey: string)` | 进入标签页全屏 |
+| fullscreen-exit | `()` | 退出标签页全屏 |

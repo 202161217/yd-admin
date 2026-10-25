@@ -28,3 +28,13 @@ const text = ref('')
 | showWordLimit | `boolean`                                                       | `false`      | 是否显示字数统计（需配合 `maxlength`）  |
 | error         | `string`                                                        | `''`         | 错误提示文案                            |
 | hint          | `string`                                                        | `''`         | 辅助提示文案                            |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: string)` | 输入内容变化（v-model 通道） |
+| input | `(value: string)` | 输入时触发（每次击键） |
+| change | `(value: string)` | 失焦且内容变化时触发 |
+| focus | `(event: FocusEvent)` | 获得焦点 |
+| blur | `(event: FocusEvent)` | 失去焦点 |

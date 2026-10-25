@@ -36,3 +36,9 @@ const breadcrumbItems2 = [
 | --------- | ------------------ | ------ | ---------- |
 | items     | `BreadcrumbItem[]` | `[]`   | 面包屑数据 |
 | separator | `string`           | `/`    | 分隔符     |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| navigate | `(item: BreadcrumbItem)` | 点击带 `to` 的层级（末项与无 `to` 的层级不触发） |

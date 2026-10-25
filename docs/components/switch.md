@@ -22,3 +22,10 @@ const switchValue = ref(true)
 | disabled   | `boolean`       | `false`  | 是否禁用                                                |
 | size       | `ComponentSize` | `medium` | 尺寸；未传时依次回落 Form 上下文 / ConfigProvider       |
 | ariaLabel  | `string`        | —        | 无障碍标签；不传时不输出 `aria-label`（用可见文案代替） |
+
+## 事件
+
+| 事件 | 参数 | 说明 |
+| --- | --- | --- |
+| update:modelValue | `(value: boolean)` | 开关状态变化（v-model 通道） |
+| change | `(value: boolean)` | 开关状态变化 |
