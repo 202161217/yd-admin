@@ -23,20 +23,10 @@ import type { TreeNodeType } from "../src/components/data-display/tree/tree-node
  *   裸文本 `First`）⇒ 表现为「第一行内容莫名消失 / h1 标签没了」。
  * ⚠️ marked 在此文件中**故意不 mock**（对齐 tests/markdown-codeblock.test.ts）：
  *   mock 版 parse() 用正则拼 HTML，**从不调用 renderer.code/heading** ⇒
- *   代码块（.hljs-pre/.hljs-copy）与 TOC 用例恒为假绿。要可控只 mock hljs：
- *   getLanguage 返 undefined ⇒ 代码走 escapeHtml 原样输出，文本可稳定断言。
+ *   代码块（.hljs-pre/.hljs-copy）与 TOC 用例恒为假绿。引擎切换后围栏统一出
+ *   shiki 占位（escaped 保底），文本可稳定断言，无需再 mock 高亮引擎。
  */
 vi.mock("../src/utils/sanitize-html.js", () => ({ sanitizeHtml: (s: string) => s }));
-
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => undefined,
-    highlight: (text: string) => ({ value: text }),
-    highlightAuto: (text: string) => ({ value: text, relevance: 0 }),
-  },
-}));
-
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
 
 let wrapper: ReturnType<typeof mount> | null = null;
 
@@ -718,10 +708,10 @@ describe("markdown.vue — branch coverage", () => {
       props: { modelValue: "```typescript\nconst x: number = 1;\n```" },
     });
     await nextTick();
-    await waitFor(() => wrapper.find(".hljs-pre code.hljs").exists(), "代码块渲染");
+    // 引擎切换后：围栏出 shiki 占位（.hljs-pre 骨架 + .yd-shiki 容器），代码文本原样
+    await waitFor(() => wrapper.find(".hljs-pre").exists(), "代码块渲染");
 
-    // 代码进了 `.hljs-pre code.hljs`（mock 的 Renderer.code 产物），文本原样
-    const code = wrapper.find(".hljs-pre code.hljs");
+    const code = wrapper.find(".hljs-pre code");
     expect(code.text()).toContain("const x: number = 1;");
   });
 

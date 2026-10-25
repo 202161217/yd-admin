@@ -5,29 +5,13 @@
  * 注意 happy-dom DOMPurify 会脱掉片段首个元素壳（同 math-render.test.ts 头注），
  * 行内水合断言用稳定的内层 .katex-html 类名。
  */
-import { describe, test, expect, vi } from "vite-plus/test";
+import { describe, test, expect } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
 import YdStreamingMarkdown from "../src/components/base/streaming-markdown/streaming-markdown.vue";
 
 // hljs 与数学用例无关，挡掉保持全量并发下套件稳定（同 markdown-security 惯例）
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => null,
-    highlight: () => ({ value: "" }),
-    highlightAuto: () => ({ value: "", relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js/lib/common", () => ({
-  default: {
-    getLanguage: () => null,
-    highlight: () => ({ value: "" }),
-    highlightAuto: () => ({ value: "", relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
-
 async function settle(ms = 350): Promise<void> {
   await new Promise<void>((r) => setTimeout(r, ms));
   await flushPromises();

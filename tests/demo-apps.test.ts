@@ -15,10 +15,12 @@ import App from "../apps/demo/src/App.vue";
 
 // App 外壳只验顶栏状态机，不验真实高亮：shiki 动态加载 + JS regex 引擎在
 // happy-dom 下秒级开销，会拖爆本文件默认超时（与本套件 stub 重 Demo
-// 子组件同一策略）。占位保持可调，水合直接跳过。
+// 子组件同一策略）。占位保持可调，水合直接跳过；YdCodeBlock 的高亮请求
+// 返 null 让其走 escaped 纯文本回退（同样不触发真实引擎）。
 vi.mock("../src/utils/shiki-render.js", () => ({
   hydrateShikiBlocks: () => Promise.resolve(),
   shikiPlaceholder: (text: string) => `<pre><code>${text}</code></pre>`,
+  renderShikiHtml: () => Promise.resolve(null),
 }));
 
 const wrappers: Array<{ unmount: () => void }> = [];

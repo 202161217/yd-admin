@@ -14,19 +14,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
 
-// Mock the heavy highlight.js (~5 MB) and its CSS import. They are irrelevant
-// to the DOMPurify security assertions in this suite, and dynamically importing
-// them inside the component's async render watcher causes intermittent timeouts
-// under full-suite concurrency (the worker thread stalls loading/parsing the
-// large module). Mocking keeps marked + DOMPurify real and the render instant.
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => null,
-    highlight: () => ({ value: "" }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
-
+// shiki 水合走真实引擎（本套件消毒断言覆盖占位与产物两层）；安全断言不依赖
+// 高亮 token，冷启动开销由下方 warmup 吸收。
 // Warmup: mount once with real timers to populate the component's module-level
 // importCache and depsCache. After this, ensureDeps() returns instantly from
 // cache in all subsequent renders — no dynamic import() calls needed.

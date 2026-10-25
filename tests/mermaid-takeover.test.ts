@@ -7,24 +7,6 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { h, defineComponent } from "vue";
 import YdStreamingMarkdown from "../src/components/base/streaming-markdown/streaming-markdown.vue";
 
-// highlight.js 精简 mock：接管断言与高亮无关，避免全量并发下大包 import 超时
-// （streaming-markdown 用 lib/common，markdown 用完整包，两处都挡掉）
-vi.mock("highlight.js/lib/common", () => ({
-  default: {
-    getLanguage: () => null,
-    highlight: () => ({ value: "" }),
-    highlightAuto: () => ({ value: "", relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => null,
-    highlight: () => ({ value: "" }),
-    highlightAuto: () => ({ value: "", relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
-
 // 水合路径 mock：renderMermaidSvgCached 会动态 import 真实 mermaid（大包/超时风险），
 // 此处仅替换该函数，extractMermaidFence / sanitizeMermaidSvg 保持真实
 vi.mock("../src/utils/mermaid-render.js", async (importOriginal) => {

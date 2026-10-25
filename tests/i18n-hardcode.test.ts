@@ -84,7 +84,7 @@ async function waitForCondition(
 
 /**
  * 冷启动预热：`YdMarkdown` 首次渲染要 `await ensureDeps()` —— 动态 import
- * marked / DOMPurify / highlight.js 等重依赖。`depsCache` 是**模块级单例**，
+ * marked / DOMPurify / shiki 等重依赖。`depsCache` 是**模块级单例**，
  * 但本文件在此之前没有任何用例渲染过 markdown，于是这条用例吃下了完整的冷启动开销：
  * 实测**单跑（独占机器）就要 8.8s**，全量并发下所有文件首挂载争抢 CPU 时倍增，
  * 直接顶破这条用例的等待上限 → 表现为「错误条不出现」的假失败。

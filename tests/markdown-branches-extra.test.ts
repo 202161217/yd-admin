@@ -40,15 +40,6 @@ vi.mock("marked", () => ({
     }
   },
 }));
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => undefined,
-    highlight: (text: string) => ({ value: text }),
-    highlightAuto: (text: string) => ({ value: text, relevance: 5 }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
-
 describe("YdMarkdown – deep branch coverage", () => {
   let w: ReturnType<typeof mount>;
   beforeEach(() => {

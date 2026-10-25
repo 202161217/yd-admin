@@ -1,31 +1,21 @@
 /**
  * R7c — YdMarkdown 的 highlight prop 缺陷修复与 codeBlock 接管（YdCodeBlock 挂载）。
- * highlight.js mock 成可辨识输出，用于断言 highlight=false 时确实跳过引擎。
+ * 2026-10 引擎切换：高亮统一走 shiki 占位 → 水合，断言基于 `.yd-shiki` 占位结构
+ * 与 `--shiki-*` 变量产物（走真实 shiki，不 mock 引擎）。
  */
-import { describe, test, expect, vi } from "vite-plus/test";
+import { describe, test, expect } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
-
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: (lang: string) => lang === "ts",
-    highlight: (code: string, opts: { language: string }) => ({
-      value: `<span class="tok">${opts.language}</span>${code}`,
-    }),
-    highlightAuto: () => ({ value: "", relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
 
 /**
  * 轮询等待条件成立。
  *
- * 每轮都 `flushPromises` + `$nextTick`：marked 是**动态 import**，只推 nextTick
- * 动不了 import 的 promise 链。超时**抛带上下文的错误**，而不是静默 return ——
- * 否则失败现场只剩「DOM 断言不符」，看不出真实原因是等超时。
+ * 每轮都 `flushPromises` + `$nextTick`：marked / shiki 都是**动态 import**，只推
+ * nextTick 动不了 import 的 promise 链。超时**抛带上下文的错误**，而不是静默
+ * return —— 否则失败现场只剩「DOM 断言不符」，看不出真实原因是等超时。
  *
- * 默认 60s：本文件多条用例要触发 markdown 首次渲染 / mermaid 动态 import，
- * 单跑就要数秒，全量并发下（多个 markdown 文件同时 import mermaid）实测到十数秒，
+ * 默认 60s：本文件多条用例要触发 markdown 首次渲染 / shiki / mermaid 动态 import，
+ * 单跑就要数秒，全量并发下（多个 markdown 文件同时 import）实测到十数秒，
  * 与文件内既有 mermaid 用例的 60s 显式放宽保持一致。
  *
  * @param label 超时信息里的人读描述（例如「codeBlock 挂载为 2 个」）
@@ -65,16 +55,17 @@ async function renderMd(modelValue: string, extra: Record<string, unknown> = {})
 }
 
 describe("YdMarkdown — highlight prop（声明未读取缺陷修复）", () => {
-  test("默认 highlight=true：ts 围栏走 hljs 标记输出", async () => {
+  test("默认 highlight=true：ts 围栏产 shiki 占位", async () => {
     const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```");
-    expect(wrapper.find(".yd-markdown__content").html()).toContain('<span class="tok">');
+    expect(wrapper.find(".yd-shiki").exists()).toBe(true);
+    expect(wrapper.find(".hljs-pre").exists()).toBe(true);
     wrapper.unmount();
   });
 
-  test("highlight=false：跳过 hljs，输出转义纯文本", async () => {
+  test("highlight=false：跳过高亮，输出转义纯文本", async () => {
     const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", { highlight: false });
     const html = wrapper.find(".yd-markdown__content").html();
-    expect(html).not.toContain('<span class="tok">');
+    expect(wrapper.find(".yd-shiki").exists()).toBe(false);
     expect(html).toContain("const a = 1;");
     wrapper.unmount();
   });
@@ -87,43 +78,42 @@ describe("YdMarkdown — highlight prop（声明未读取缺陷修复）", () =>
    * `highlight: true` 改成 `false` 后，重渲染仍复用旧 renderer → 高亮不消失。
    * 这属于「prop 声明了、改了却不生效」的静默缺陷（与 R7c 修的
    * 「highlight prop 声明未读取」同源，只是那次修的是「首次渲染」，这条管「变更」）。
+   *
+   * `shikiPlaceholder` 是同步纯函数、产出 `.yd-shiki` 占位，因此断言
+   * 「占位出现 / 消失」不需要等真实水合完成，测试成本低。
    */
-  test("同一实例内 highlight 由 true 改 false：高亮必须消失（renderer 缓存需随 props 失效）", async () => {
+  test("同一实例内 highlight 由 true 改 false：占位必须消失（renderer 缓存需随 props 失效）", async () => {
     const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", { highlight: true });
-    expect(wrapper.find(".yd-markdown__content").html()).toContain('<span class="tok">');
+    expect(wrapper.find(".yd-shiki").exists()).toBe(true);
 
     await wrapper.setProps({ highlight: false });
     await waitForRender(
       wrapper,
-      () => !wrapper.find(".yd-markdown__content").html().includes('<span class="tok">'),
-      "切换 highlight=false 后高亮标记消失",
+      () => !wrapper.find(".yd-shiki").exists(),
+      "切换 highlight=false 后 shiki 占位消失",
     );
     const html = wrapper.find(".yd-markdown__content").html();
-    expect(html).not.toContain('<span class="tok">');
+    expect(wrapper.find(".yd-shiki").exists()).toBe(false);
     expect(html).toContain("const a = 1;");
     wrapper.unmount();
   });
 
   /**
-   * 同一实例内切换 highlighter 也必须生效（三条 watch 源里的第二条）。
-   *
-   * `shikiPlaceholder` 是**同步纯函数**、产出 `.yd-shiki` 占位，因此这里不需要等
-   * 真实 shiki 水合完成即可断言「占位出现 / 消失」，测试成本很低。
+   * 同一实例内切换 codeBlock 也必须生效（depsCache 失效 watch 的第二条源；
+   * 引擎切换前的第二条源 `highlighter` 已随 prop 移除，本用例顶上等价覆盖）。
    */
-  test("同一实例内 highlighter 由 shiki 改回 hljs：shiki 占位必须消失", async () => {
-    const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", {
-      highlighter: "shiki",
-    });
-    expect(wrapper.find(".yd-shiki").exists()).toBe(true);
+  test("同一实例内 codeBlock 由开改关：YdCodeBlock 卸载，回到占位 HTML 输出", async () => {
+    const wrapper = await renderMd("概述\n\n```ts\nconst a = 1;\n```", { codeBlock: true });
+    expect(wrapper.find(".yd-code-block").exists()).toBe(true);
 
-    await wrapper.setProps({ highlighter: "hljs" });
+    await wrapper.setProps({ codeBlock: false });
     await waitForRender(
       wrapper,
-      () => !wrapper.find(".yd-shiki").exists(),
-      "切换 highlighter=hljs 后 shiki 占位消失",
+      () => !wrapper.find(".yd-code-block").exists(),
+      "切换 codeBlock=false 后 YdCodeBlock 卸载",
     );
-    expect(wrapper.find(".yd-shiki").exists()).toBe(false);
-    expect(wrapper.find(".yd-markdown__content").html()).toContain('<span class="tok">');
+    expect(wrapper.find(".yd-code-block").exists()).toBe(false);
+    expect(wrapper.find(".hljs-pre").exists()).toBe(true);
     wrapper.unmount();
   });
 });
@@ -146,7 +136,13 @@ describe("YdMarkdown — codeBlock 接管为 YdCodeBlock", () => {
     expect(block.exists()).toBe(true);
     expect(block.find(".yd-code-block__language").text()).toBe("ts");
     expect(block.findAll(".yd-code-block__line-number")).toHaveLength(2);
-    expect(block.find(".yd-code-block__code").text()).toContain("const a = 1;");
+    // YdCodeBlock 自身高亮走 shiki（异步）：等 highlight 容器出现后断言代码文本
+    await waitForRender(
+      wrapper,
+      () => block.find(".yd-code-block__highlight").exists(),
+      "YdCodeBlock shiki 高亮容器出现",
+    );
+    expect(block.find(".yd-code-block__highlight").text()).toContain("const a = 1;");
     wrapper.unmount();
   });
 

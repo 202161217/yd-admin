@@ -398,14 +398,6 @@ vi.mock("marked", () => ({
     }
   },
 }));
-vi.mock("highlight.js", () => ({
-  default: {
-    getLanguage: () => undefined,
-    highlight: (t) => ({ value: t }),
-    highlightAuto: (t) => ({ value: t, relevance: 0 }),
-  },
-}));
-vi.mock("highlight.js/styles/github-dark.css", () => ({}));
 describe("YdMarkdown — image drop", () => {
   let wrapper;
   afterEach(() => {
