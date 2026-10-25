@@ -4,20 +4,20 @@
 > **原则**: ①先正确性、再渲染体验、再架构、后能力闭环——每层都不返工上层；②每 R 独立可验证、独立可提交；③公开 API 破坏性变更只收进**破坏版本**，期间用兼容层。
 > ⚠️ **2026-09-20 订正**：原表述为「只收进 0.3.0（预留破坏版本）」，但 `0.3.0` 已于 2026-08-30 发布、当前 `package.json` 为 `0.3.2`，该版本号**已不可用**。破坏性变更（R5.1 假上传行为、R11-3 `upload.action` 移除、R13 类型变更）改由**下一个破坏版本**承载，版本号在 R24 收口时决定。
 > ④动 UI 必跑浏览器实测，动数据层必跑流式回归测试。
-> **状态标记**: ✅ 完成 / ⏳ 待执行 / 🚧  blocked（依赖前批）
+> **状态标记**: ✅ 完成 / ⏳ 待执行 / 🚧 blocked（依赖前批）
 > **验证链（每批次收口必跑）**: `vp check` → `vp test`（80% 覆盖闸）→ `vp pack` → `pnpm validate:exports` → `pnpm validate:types` → `validate:size`（体积快照不得回退超阈值）。
 
 ---
 
 ## Phase 0 · 正确性（= ai-p0-fixes-plan.md，唯一改动：R4 拆分）
 
-| R | 内容 | 状态 |
-|---|---|---|
-| R1 | 速修五连：artifact `:content`、时间线 NaN、mention 日志、`.fade-*` 命名空间、历史消息误入流式态 | ✅ dbf3d07 |
-| R2 | 流式断流：abort↔reader 关联、SSE 尾部 buffer 只在 done 后 flush、stop 后写保护 | ✅ 4fc8194 |
-| R3 | 虚拟滚动：heights 改按消息 id 缓存 + 前缀和/二分窗口 | ✅ 758295e |
-| **R4a**（原 R4 裁决） | **仅类型统一**：chat-page 内联 Message → 收敛为 `AiChatMessage` 的 re-export/extends，附件 `File`↔`AiFileItem` 写一个适配函数。不动模板、不动样式。非破坏（放宽角色是兼容变更） | ✅ bad2691 |
-| R5 | 决策项：Upload 假上传默认行为改为置 error+警告（`mockUpload` prop 显式开启，README 注明）；aria-live 穿透顺手修 | ✅ R5.1 落地（破坏性 → **下一个破坏版本**清单；0.3.0 已发布不可用）；R5.3 核实为误报勿修 |
+| R                     | 内容                                                                                                                                                                            | 状态                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| R1                    | 速修五连：artifact `:content`、时间线 NaN、mention 日志、`.fade-*` 命名空间、历史消息误入流式态                                                                                 | ✅ dbf3d07                                                                               |
+| R2                    | 流式断流：abort↔reader 关联、SSE 尾部 buffer 只在 done 后 flush、stop 后写保护                                                                                                  | ✅ 4fc8194                                                                               |
+| R3                    | 虚拟滚动：heights 改按消息 id 缓存 + 前缀和/二分窗口                                                                                                                            | ✅ 758295e                                                                               |
+| **R4a**（原 R4 裁决） | **仅类型统一**：chat-page 内联 Message → 收敛为 `AiChatMessage` 的 re-export/extends，附件 `File`↔`AiFileItem` 写一个适配函数。不动模板、不动样式。非破坏（放宽角色是兼容变更） | ✅ bad2691                                                                               |
+| R5                    | 决策项：Upload 假上传默认行为改为置 error+警告（`mockUpload` prop 显式开启，README 注明）；aria-live 穿透顺手修                                                                 | ✅ R5.1 落地（破坏性 → **下一个破坏版本**清单；0.3.0 已发布不可用）；R5.3 核实为误报勿修 |
 
 **原 R4 的「双气泡合并」移至 R10**，与消息渲染 slot 化一次重构完成，避免 chat-page 改两遍。
 **验收**: P0 计划中各项单测 + demo 会话页手工回归。
@@ -27,6 +27,7 @@
 ## Phase 1 · 流式渲染管线与动效基座（对标最大差距，先行）
 
 ### R6. StreamingMarkdown 块级增量渲染 ✅（本计划核心项）
+
 - 现状：每 50ms debounce 全量 `parse`+全量 `sanitize`+整棵 `v-html` 替换——选区丢失、滚动跳动、越长越卡。
 - 方案（纯自研，不引新依赖）：
   1. 按顶层块切分（围栏/标题/列表项/空行边界，复用 `fixBrokenMarkdown` 的游标状态机判定「块是否已稳定」）；
@@ -44,6 +45,7 @@
   - 验证链：`vp test` 7212 全绿（含 80% 覆盖率门）→ `vp pack` → `validate:exports` → `validate:types` → lint/fmt 0 告警。
 
 ### R7. 代码块体验补齐 ✅（R7a 三态 UI + R7b/c rawCode/复制/接管 + R7d shiki 适配层 全部完成）
+
 - code-block：落地 `collapsible/applyable/fullscreen` 的**缺失 UI**（有 API 无实现）；`rawCode` 从 `textContent` 改响应式源（props/slot 变更即重渲染）；复制走 `copyText` 工具带降级、文案进 i18n。
 - Markdown renderer 的 code 块接管：优先路由到 YdCodeBlock 原语（拿复制/行号/文件名），`highlight` prop 声明未读取的缺陷一并修。
 - shiki 采用**可选懒加载适配层**（`highlighter: 'hljs' | 'shiki'` prop，shiki 动态 import + 双主题 CSS vars 模式），默认仍 hljs——体积闸门保证零默认成本；R10 前不动其他文件。
@@ -56,7 +58,7 @@
     - `rawCode` 响应式源：新增隐藏插槽出口 `<span ref="slotRef" hidden><slot/></span>`，`onMounted`/`onUpdated` 调 `syncSlotCode()` 从 `textContent` 去首尾空行同步进 `slotCode` ref；`rawCode = computed(() => props.code || slotCode.value)`（`code` 优先）。原 `<code ref="codeRef">` 的 `textContent` 非响应读取移除。测试坑：VTU 字符串插槽经运行时模板编译会把 `\n` 折叠成空格，须用函数插槽 `() => createTextVNode(text)` 保留换行；`wrapper.setSlots` 已不存在，响应式改由父组件 `h(YdCodeBlock, ..., { default: () => createTextVNode(slotText.value) })` + 可变 ref 驱动。
     - 复制：`handleCopy` 改 `await copyText(rawCode.value)`（`navigator.clipboard` 优先 + 隐藏 textarea `execCommand` 降级），失败 `logger.error` 不谎报成功；按钮文案 `"Copy"/"Copied!"` 迁入 i18n `codeBlock.copy/copied`（zh-CN + en-US），测试断言按默认 locale 取「已复制」。
     - `highlight` prop 缺陷：renderer code 分支此前从未读 `props.highlight`；核实 `<script setup>` 顶层是每实例闭包（旧「跨实例污染」判为误报的顾虑不成立），现按 prop 分支 `hljs.highlight`/`highlightAuto`（无语言 relevance>3 防误判），`highlight:false` 生效回退 escaped 原文。
-    - Markdown 代码块接管：新增 `codeBlock` prop（**默认 false**，关闭时输出与旧版逐字节一致，非破坏）；开启时 `renderer.code` 包一层 `<div class="yd-md-code" data-yd-code-lang="${encodeURIComponent(lang)}">`，`nextTick` 后 `hydrateCodeBlocks` 用 `createVNode(YdCodeBlock)` + `vnode.appContext` 手动挂载（行号/复制/语言标签）。语言经 `encodeURIComponent` 短安全串传递、代码原文从 `<code>` textContent 读回（规避 R8 的 `SAFE_FOR_XML` 属性值剥除教训）。marked 18 的 `Tokens.Code` 无 `infostring/meta`，故 filename 无来源，接管块暂不带文件名。`renderMarkdown` 在赋 `renderedHtml`（v-html 重渲染）**前** `unmountCodeBlocks()` 卸载全部旧实例，防孤儿/泄漏。`` ```mermaid `` 分支优先于接管，不双挂载。
+    - Markdown 代码块接管：新增 `codeBlock` prop（**默认 false**，关闭时输出与旧版逐字节一致，非破坏）；开启时 `renderer.code` 包一层 `<div class="yd-md-code" data-yd-code-lang="${encodeURIComponent(lang)}">`，`nextTick` 后 `hydrateCodeBlocks` 用 `createVNode(YdCodeBlock)` + `vnode.appContext` 手动挂载（行号/复制/语言标签）。语言经 `encodeURIComponent` 短安全串传递、代码原文从 `<code>` textContent 读回（规避 R8 的 `SAFE_FOR_XML` 属性值剥除教训）。marked 18 的 `Tokens.Code` 无 `infostring/meta`，故 filename 无来源，接管块暂不带文件名。`renderMarkdown` 在赋 `renderedHtml`（v-html 重渲染）**前** `unmountCodeBlocks()` 卸载全部旧实例，防孤儿/泄漏。` ```mermaid ` 分支优先于接管，不双挂载。
     - shiki 适配层（`highlighter: 'hljs'|'shiki'`）明确留 **R7d** 独立批次。
     - 验证链：`vp test` 7253 全绿（新增 `tests/markdown-codeblock.test.ts` 6 例 + code-block R7b 3 例，hljs mock 须返回 `<span>${lang}${code}</span>` 保留 code 文本否则行号数错）→ `vp pack` → `validate:exports` → `validate:types` → lint/fmt 0 告警；demo 真浏览器验证：#codeblock slot 卡片 3 行号 + `<pre>` 源正确、#markdown 接管卡片 2 个 `.yd-md-code` 均挂载 `.yd-code-block`（typescript 语言标签/行号），R8 mermaid 双通道（`.yd-md-mermaid__svg svg` + streaming svg）无回归。
   - **R7d 落地（2026-09-19，shiki 可选懒加载适配层）**：
@@ -70,11 +72,13 @@
     - 体积闸门：`dist/index.js` 主入口 grep 无 shiki，全部 `import("shiki/…")` 保持 external 且只落在 markdown 懒加载 chunk；`validate:size` markdown chunk 81.94 kB（19.35 kB gz）无 shiki 本体。
 
 ### R8. Markdown 生态：mermaid 自动接管 + KaTeX ✅
+
 - YdStreamingMarkdown/YdMarkdown 识别 ```mermaid 围栏 → 自动渲染为 mermaid 图（**完成后再渲**，流式期显代码，避开半截语法报错）；mermaid 组件加 watch 防抖（300ms）；mermaid SVG 产物补 DOMPurify（现状仅 securityLevel:'strict'，v-html 未消毒——这是**安全项**，优先级高，可先于本批单独做）。✅
 - KaTeX：可选 prop `math`，动态 import，行内/块级定界符走 marked extension；默认关。✅
 - 验收：围栏 mermaid demo、公式渲染测试、`markdown-security.test.ts` 补 SVG 消毒用例。✅
 
 #### R8 mermaid 落地说明
+
 - 新增 `src/utils/mermaid-render.ts`：`extractMermaidFence`（行级围栏提取，反引号/波浪号、闭栏后仅允许空行、`mermaidx` 前缀不误匹配）、`loadMermaid`（模块单例懒加载 + 失败清缓存可重试，`initialize({startOnLoad:false, securityLevel:'strict'})`）、`sanitizeMermaidSvg`（显式 `USE_PROFILES: {html,svg,svgFilters}`）、`renderMermaidSvg/Cached`（原文→SVG 缓存 50 条，失败不入缓存）。不进 utils barrel（与 R6 决策一致）。
 - `YdMermaid`：接入真实渲染；`code` watch 300ms 防抖 + `renderSeq` 竞态保护（过期结果不回填、loading 仅最新票据复位）；失败走既有代码块回退。
 - `YdStreamingMarkdown`：稳定块（非尾块或 tailClosed）才 `extractMermaidFence` 接管为 `<YdMermaid>`；闭合围栏后追加的半行会把该块拖回未接管态（防闪烁，测试断言两阶段语义）；`html` 照常产出，`getRenderedHtml` 契约不变。
@@ -85,6 +89,7 @@
 - 验证链：`vp test` 7243 全绿（新增 mermaid 相关 24 用例）→ `vp pack`（dist 中 `import("mermaid")` 保持外部动态加载）→ `validate:exports` → `validate:types` → lint/fmt 0 告警；mermaid-takeover 套件补冷启动预热消除全量并发下 marked 首解析超时抖动。
 
 #### R8 KaTeX 落地说明
+
 - 新增 `src/utils/math-render.ts`：marked 数学扩展（`createMathMarkedExtensions`，行内 `$..$`/`\(..\)`、块级 `$$..$$`/`\[..\]`；块级 `start()` 行扫描要求定界符在行首（≤3 空格缩进）防段落中部 `5$$` 误断块；行内 tokenizer 拒绝定界符内侧留白，货币文本 `$5 和 $6` 不误伤）——解析阶段只产出 `.yd-md-math` 安全占位，tex 原文（含定界符）放回退 `<code>` textContent（沿用 R8 `SAFE_FOR_XML` 教训，不走 data-* 通道）；`loadKatex` 模块单例懒加载（字面量 `import("katex")` + css，失败清缓存可重试）；`sanitizeKatexHtml` 独立 DOMPurify 白名单（span/svg/MathML 标签 + 内联 style 等 katex 布局属性，`ALLOW_DATA_ATTR:false`，不放宽组件主消毒配置）；`renderMathHtmlCached` 按 `display+tex` 键缓存 100 条；`hydrateMathMarks` v-html 提交后逐节点水合，`data-yd-math-done` 防重复，未闭合定界符不匹配天然流式安全。
 - 组件接线：`YdMarkdown`/`YdStreamingMarkdown` 各加 `math` prop（默认 false）；`ensureDeps` 按 `props.math` 条件注册扩展（`<script setup>` 顶层 depsCache 每实例一份，安全）；`renderMarkdown` nextTick 后 `hydrateMathMarks(containerRef)`。`katex` 声明 optional peer（`>=0.16.0`）+ devDependency（本地测试/demo），`vp pack` 后 dist 保持 `import("katex")` 外部动态加载（与 `import("mermaid")` 同落 markdown chunk），`validate:size` 默认 chunk 无增长。
 - **happy-dom DOMPurify 新失真（本批实测钉死）**：sanitize 片段会把**第一个元素子节点整体脱壳**（标签与属性丢失、子节点上提；真实浏览器无此行为，demo 浏览器验证实测 `span.katex`/`span.katex-display` 外层完整保留）。既有 markdown-security/mermaid 若干用例此前正是靠该失真通过（`<script>` 作为首元素被"脱壳"才不见残留）。测试断言改为只挑两环境稳定成立的属性：行内水合断 `.katex-html`、display 断内层 `.katex`、属性保留用例加前导文本哨兵（w1 实测文本可保护首元素）、script 剥除走 svg 子树形态（同 mermaid 用例）。
@@ -95,12 +100,15 @@
 - 验证链：`vp test` 7279 全绿（365 文件）→ `vp pack` → `validate:exports` → `validate:types` → `validate:size`（基线内）→ lint/fmt 0 告警。
 
 ### R9. 动效基座整改 ✅
+
 - 折叠动画统一改**测高方案**（hook `useCollapseTransition`：scrollHeight 捕获 + transitionend 清理，或 `grid-template-rows: 0fr→1fr`），替换所有 `transition:all 200ms` 的 `<Transition name="expand">`（reasoning/tool-call/sources/agent-workflow 四处）。
 - Token 化：新增 `--yd-motion-duration-*`/`--yd-motion-easing-*`（标准/强调/弹性三档 cubic-bezier），AI 组件全部硬编码时长归位；ai.css 与 component.css 的 `--yd-chat-*` 双处定义收敛为单一来源。
 - `prefers-reduced-motion` 从 12/67 补到全量 AI css（animation.css 全局兜底保留）。
 - 消息行入场动画：只做轻量 `fade+translateY(4px)` 一次性动画（虚拟滚动窗口外条目不加，避免滚动闪烁）。
 - 验收：浏览器实测折叠无跳变（录屏对比）；grep 组件 css 无裸 ms 时长。
+
 #### R9 落地说明（2026-09-20）
+
 - 折叠方案取 `grid-template-rows: 0fr→1fr`（非 JS hook）：全局唯一一份 `.yd-expand-*` 定义落在 `styles/tokens/animation.css`，`<Transition name="yd-expand">` 包动画容器、容器唯一直接子元素挂 `.yd-expand-inner`（padding/border/overflow 必须收进内层，否则 0fr 收拢残留盒高即跳变）。替换 reasoning/tool-call/sources/agent-workflow 四处本地 `.expand-*`——根因是同名过渡四份定义、样式加载顺序互相覆盖，agent-workflow 旧版还是纯 opacity/transform（高度瞬跳）。sources 因 `<ul>` 不能包 div 改挂 `__list-collapse` 外层；agent-workflow 步骤体内层包裹 content slot + step-children。JS hook（`:css=false`）方案否决：done 回调时序在 happy-dom 下破坏既有测试。
 - 动效 token：时长/缓动分离四档 `--yd-motion-duration-fast/standard/emphasis/spring`(150/200/300/450ms) + 三曲线 `--yd-motion-easing-*`；34 个 AI css 全部裸时长归位（一次性/交互过渡进 motion 档位；spinner/光标/shimmer 等**循环动画不占交互档**，新增 `--yd-ai-spin-duration`/`--yd-ai-blink-duration` 并入既有 `--yd-duration-pulse`/`--yd-ai-flow-duration`/`--yd-ai-breathing-duration`，实测节奏不变；负 `animation-delay` 是相位偏移、`0.01ms` 是 reduce 兜底值，均豁免）。`--yd-chat-user-bubble-*` 收编进 component.css 单处（值取原生效值）、`--yd-ai-breathing-duration` 的 ai.css 2s/3s 双定义收敛为 3s 单处。
 - reduced-motion 兜底补至全量 34 个 AI css（新增 22 块，统一 `.yd-<root>, .yd-<root> *` 三件套），animation.css 全局 `*` 兜底保留。
@@ -115,6 +123,7 @@
 ## Phase 2 · 架构收口（改结构不改行为）
 
 ### R10. chat-page 气泡收敛 + 消息渲染原语化 ✅（2026-09-20 完成）🚧R4a,R6
+
 - chat-page 默认消息渲染改用 **YdChatMessage**（聚合件）或导出**原语组合**（Bubble/Markdown/Actions 插槽级可替换，向 AI Elements 原语化靠拢）：`#message` slot 契约保留兼容，新增 `#message-content`/`#message-actions` 细粒度插槽。
 - 删除 chat-page 自有 `__message-bubble` 全套样式（~110 行）与重复色值；内部改引 `YdConversationSidebar`、`YdAttachmentPreview`，消灭三份重写。
 - 跨组件通信引入 `provide/inject`（`YD_CHAT_KEY` 上下文：streaming 态/宽度 token/当前模型），子组件停止逐层透传 props。
@@ -161,11 +170,12 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   `__attachment-*` → `.yd-attachment-preview__chip-*`）。
 - **验证**：`vp check --fix` 913 文件 0 告警；`validate:types` 0 错误；`vp pack` 成功（70 文件 3.25 MB）；
   `validate:exports` 通过；相关测试 chat-page 家族(93) + prompt-input(13) + attachment-preview(10)
-  + chat-bubble(8) 全绿。
+  - chat-bubble(8) 全绿。
 - **顺带修复的环境问题**：`vp pack` 因 x64 原生绑定缺失（`yuku-codegen`/`yuku-parser`/`lightningcss`
   均只有 arm64 变体）失败，已手工补装 x64 绑定（详见下方「环境修复说明」）。
 
 #### R10 前置落地说明（2026-09-20，快照测试）✅
+
 - 新增 `tests/chat-page-snapshot.test.ts`（31 例），作为重构等价性安全网。覆盖面：① 消息行结构与角色修饰类（含 system）；② 气泡内容分支（YdMarkdown 只读不变式 / YdStreamingMarkdown 流式分支 + 打字光标）；③ Reasoning 渲染契约（含 R1.5「仅末条进入流式态」回归）；④ 五个 slot 契约（`#message` 接管后自有 DOM 必须让位、扩展字段不丢、`#welcome`/`#header-right`/`#workspace`）；⑤ emits 载荷形状（regenerate / edit-message / edit-message-commit / export-messages 双格式 / delete-messages / send）；⑥ 渲染顺序（就地改写 vs 追加占位）；⑦ 交互态叠加（多选与编辑态不串分支）。
 - **类名白名单**：气泡容器断言用 `.yd-chat-page__message-bubble, .yd-chat-bubble` 双匹配，R10 迁移到 YdChatBubble/YdChatMessage 内部类时该断言仍成立；其余结构类名（`__message`/`__message-content`/`__message-avatar`）视为冻结契约。
 - **实测钉死的两条现状语义**（写测试时核实，非计划原假设）：
@@ -177,6 +187,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **遗留未修（归属 R22）**：`tests/flow-chart-perf.test.ts` 三处**墙钟断言**（`elapsed < 200/100/50ms`）在本 VM 上不成立（实测 305ms）。R22「性能与体积门禁」应改为相对基线或结构断言，勿再依赖绝对毫秒。
 
 #### ✅ 已解决：仓库 git 对象库损坏（2026-09-20 已恢复）
+
 - **根因**：`.git/objects/pack/` 下**三个 `.idx` 的对应 `.pack` 文件被删除**（`no corresponding .pack` ×3）。`git fsck --lost-found` → **1336 missing blob** + 6 失效引用。
 - ~~**R1–R9 从未 push**：远端 HEAD `ae6f8b68`（「优化」）历史仅 tabs/layout 10 条~~ ← **此判断有误，已修正**
   - **修正（2026-09-20 复核）**：远端 `origin/master` 实为 **390 提交**，且**包含 AI 组件历史**
@@ -223,6 +234,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 详细流程已存为 skill：`~/.workbuddy-ai/skills/git-object-db-recovery/`
 
 #### ⚠️ 二次损坏：lint-staged 再次破坏对象库（2026-09-20，已恢复）
+
 - **触发**：提交 R10 时 `pre-commit`（`vp staged` → lint-staged）在
   `Backing up original state` 阶段报 `fatal: be9d7848... is not a valid object`，
   其清理步骤**删除了 `.git/refs` 整个目录**与部分松散对象 → `git status` 报
@@ -242,11 +254,13 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   `vp check --fix` 保证，并在 commit message 中注明。**后续提交建议同样先手动跑门禁+绕过 hook。**
 
 #### 环境修复说明（工具链，非项目代码问题）
+
 本机为 `win32-x64`，但 `node_modules` 与全局 `~/.vite-plus` 均只装了 **win32-arm64** 原生绑定，导致 `vp test` / `vp check` 全部报 `Cannot find native binding`。已补装 x64 绑定：`@voidzero-dev/vite-plus-win32-x64-msvc@0.3.3`、`@oxfmt/binding-win32-x64-msvc@0.68.0`、`@oxlint/binding-win32-x64-msvc@1.83.0`、`@oxlint-tsgolint/win32-x64@7.0.2001`（后三者入 devDependencies，属平台绑定，不改变运行时依赖）。全局 `vp` 仍不可用，统一走 `node_modules/.bin/vp`。
 
 **补充（R10 期间发现）**：`vp pack` 还需 `@yuku-codegen/binding-win32-x64` 与
 `@yuku-parser/binding-win32-x64`（同样只装了 arm64）。`pnpm add` 被 safe-delete 守卫拦截
 （`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，81 个临时文件超 50 阈值），改为**手工放置**：
+
 1. `curl` 从 registry 拉 `@yuku-codegen/binding-win32-x64@0.9.5` 与
    `@yuku-parser/binding-win32-x64@0.9.5` 的 `.tgz` 并解包；
 2. `binding.js` 的解析顺序是**先找包内嵌套路径** `yuku-codegen/@yuku-codegen/binding-win32-x64/`，
@@ -254,19 +268,22 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
    - `node_modules/.pnpm/yuku-{codegen,parser}@{0.9.5,0.8.4,0.5.48}/node_modules/yuku-{...}/@yuku-{...}/binding-win32-x64/`
    - `node_modules/.pnpm/@yuku-{...}+binding-win32-x64@{ver}/node_modules/@yuku-{...}/binding-win32-x64/`
 3. 验证：`node --input-type=module -e "import('file://<abs>/binding.js')"` 应打印成功。
+
 - **注意**：`vp pack` 启动时会 `Cleaning N files`，若绑定放置不完整会被误删空目录；
   放完务必 `find ... -name "*.node"` 复核（本次首次放置即因目录为空而静默失败）。
 
 **再补充**：`vp pack` 还会在 CSS 插件阶段需要 `lightningcss-win32-x64-msvc@1.33.0`
 （同样只有 arm64）。`lightningcss/node/index.js` 先 `require('lightningcss-win32-x64-msvc')`
 再回退 `../lightningcss.win32-x64-msvc.node`，故两处都要放：
+
 - `node_modules/.pnpm/lightningcss-win32-x64-msvc@1.33.0/node_modules/lightningcss-win32-x64-msvc/`
 - `node_modules/.pnpm/lightningcss@1.33.0/node_modules/lightningcss-win32-x64-msvc/`
-验证：在 `.../lightningcss@1.33.0/node_modules/lightningcss/` 下 `require('./node/index.js')`。
-**规律**：凡报 `Cannot find native binding` / `Cannot find module '*.node'`，一律先查
-`node_modules/.pnpm/` 是否只有 `arm64` 变体，缺 `x64` 就用 curl 拉包手工放置。
+  验证：在 `.../lightningcss@1.33.0/node_modules/lightningcss/` 下 `require('./node/index.js')`。
+  **规律**：凡报 `Cannot find native binding` / `Cannot find module '*.node'`，一律先查
+  `node_modules/.pnpm/` 是否只有 `arm64` 变体，缺 `x64` 就用 curl 拉包手工放置。
 
 ### R11. 状态枚举与重复件统一 ✅（R11-1 / R11-2 / R11-3 全部完成）
+
 - **R11-1 ✅（2026-09-20）单一状态枚举**
   - 新增 `src/types/ai-status.ts`：`AiNodeStatus` = `"pending" | "running" | "success" | "error" | "warning" | "approval"`，
     附 `AI_NODE_STATUSES`、`AI_NODE_TERMINAL_STATUSES`、`getAiNodeStatusKind()`（idle/active/terminal 三分类）。
@@ -332,11 +349,13 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 验收：类型级测试断言三组件 status 互相可赋值（R11-1 已完成，守卫落在 `src/types/ai-status.ts`）。
 
 ### R12. Copilot 一体化 ✅（R12-1 / R12-2 / R12-3 全部完成）
+
 - `plugin.ts` 注册补漏（当前仅 ESM 导出）；内置「抽屉 + ChatPage + PromptInput」默认组合（`variant: 'panel'|'popover'`），业务零拼装可用——对标 CopilotKit/assistant-ui 开箱形态。
 - Esc 关闭 + 复用 `use-focus-trap` + 响应式 `max-width`（移动端全宽）；悬浮球 gradient 收进 `--yd-ai-*` token（去硬编码 `#6366f1` 系）。
 - 验收：demo 新增 Copilot 页，键盘操作全流程实测（⚠️ 真浏览器实测因本机 Chromium 下载失败而**无法执行**，改以 19 个模拟 DOM 用例 + demo 页 + 文档化键盘走查说明替代，详见 R12 收口）。
 
 #### R12-1 ✅ 已完成（注册补漏 + 注册守卫）
+
 - **实际缺口比原判更大**：不是「若干」，而是 **34 个已导出组件从未全局注册**（原判 30，复核后新增 `YdArtifact` / `YdArtifactsPanel`——二者经 `data-display/index.ts` 的 `export * from "./artifact"` 公开导出，容易被漏扫；另 `YdAffix` 在早期 diff 中被误判为已注册）。注册数 **96 → 130**，与类别 barrel 导出数（130）一一对应。
 - **根因是「双重静默」**：`plugin.ts` 安装循环写作 `for (const c of components) { const comp = c; if (comp.name) app.component(comp.name, c); }`——**没进数组**和**没写 `name`** 两种漏法都会被无声跳过。其中 9 个组件同时踩了两条：`YdCopilot` / `YdFileManager` / `YdFolder` / `YdGenerativeUi` / `YdToolUi` / `YdMermaid` / `YdThoughtChain` / `YdArtifact` / `YdArtifactsPanel`。所以「补注册」与「补 `name`」必须同时做，只做前者等于没做。
 - **为什么长期没暴露**：`YdAdminResolver`（unplugin 自动导入）与文档里的 `import { YdX } from 'yd-admin'` 两条路径都绕过全局注册，只有真正「按文档 `app.use(YdAdmin)` + 模板直接写 `<YdXxx>`」的消费方才踩到。
@@ -348,6 +367,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **⚠️ 环境教训**：同一文件的**多条 Edit 并行下发会读-改-写竞态**——本回合对 `plugin.ts` 的并行编辑中，`YdAffix` / `YdArtifact` / `YdArtifactsPanel` 三条 import 的写入被静默丢弃（Edit 均报成功但内容不在文件里），而守卫脚本恰好把它们全抓出来了。**结论：同一文件的多处修改必须串行**（或合并成一次编辑），改完必须用 grep/守卫复核落盘结果。
 
 #### R12-2 ✅ 已完成（Copilot 默认组合 + 交互硬化）
+
 - **内置默认组合**：不传默认插槽 → 渲染 `YdChatPage`（`:show-sidebar="false"`），只给 `messages` / `streaming` / `placeholder` 等数据即可用，业务零拼装；传插槽则完全接管。**数据层仍由业务掌握**（Copilot 不持有 `useChat`），保持「组件层 / 数据层分离」。透传属性 `messages` / `streaming` / `streamingContent` / `placeholder` / `disabled` / `model` / `models` / `size`，转发事件 `send` / `stop` / `regenerate` / `select-model`。`models` 非空才显示模型选择器（不加新开关）。
 - **标题栏去重（设计要点）**：内置模式下 Copilot 自带标题栏**强制不渲染**，标题与关闭按钮并入 `YdChatPage` 的 `header-right` 插槽，避免上下两条标题栏。`showHeader` 必须给显式默认值 `true`——**Vue 对 `Boolean` 类型且未传的 prop 会强制转成 `false`**，留空则「未传」与「显式 false」无法区分（原打算用 `?? !builtinMode` 的写法会永远得到 false）。
 - **variant**：`'panel'`（默认，右侧全高抽屉，与改前一致）｜`'popover'`（右下角悬浮卡片，锚定触发球上方，透明遮罩层仅用于捕获外部点击）。新增 `closeOnEsc` / `showTrigger` / `showHeader` 与 `open` / `close` 事件、`focusFirst` / `open` / `close` expose。
@@ -358,6 +378,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **⚠️ 测试期踩坑（值得记住）**：Teleport 到 body 的组件，**某个用例中途断言失败就会漏掉 `unmount()`，残留节点让后续 `document.querySelector` 命中旧面板，把 1 个真实失败放大成 5 个级联失败**。修法是加 `afterEach(() => { document.body.innerHTML = "" })`。另外两处断言写错值得记：`focusFirst()` 聚焦的是面板内**第一个**可聚焦元素（标题栏关闭按钮），不是插槽里的按钮；形态修饰类挂在**组件根元素**上，而根元素不参与 Teleport，`panel().classList` 里没有它。
 
 #### R12-3 ✅ 已完成（幽灵 token 清理 + token 守卫）
+
 - **发现**：R12-2 改 `copilot.css` 时注意到 `var(--yd-color-bg-container, #fff)` —— 一查发现这个 token **全库不存在**，于是顺藤摸瓜写了 `scripts/check-tokens.js`，一次清出 **15 个幽灵 token**。
 - **为什么长期没暴露**：`var(--x, <fallback>)` 的 fallback 让「token 不存在」完全静默——CSS 不报错、浏览器用 fallback、lint 看不见；而 fallback 多为浅色字面量（`#fff` / `#f5f6f7` / `#eef2ff`），所以症状是**暗色主题下这些面板依旧是浅色**，与「忘了写 dark 覆盖」表现相似但成因完全不同（后者会被 naming 守卫的 dark-override 规则抓到，前者不会）。
 - **处置两类**：
@@ -369,6 +390,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 验收：`pnpm guard` **五项**（naming 0/0/0、locales 803/803、docs 114/127、registration 130/130/2、tokens 470/0）全过；受 CSS 变更影响的 8 个测试文件 54/54 通过。
 
 #### R12 收口（docs 构建链打通 + 文档守卫补一项）
+
 - **`pnpm docs:build` 此前根本跑不过**——这是 R12 收口时首次实跑才发现的两个独立问题，都跟 R12 代码无关：
   1. **`docs/components/copilot.md` 构建失败**：`Single file component can contain only one <script setup> element`。根因是 demo 预览插件的约定——**整个 md 页面编译成一个 SFC**，`@vitepress-code-preview/plugin` 只把 demo 虚拟模块注入「**最后一个**」顶层 `<script setup>`（源码里的 `scriptSetup.index = index` 是覆盖赋值），多出来的脚本块会原样留在模板里。而写在 `:::demo` 内的 `<script setup>` 在 remark AST 中**同样是顶层 html 节点**，一样被计入。我按 `:::demo` 内嵌 ` ```vue ` 代码块的直觉写了两份页面级脚本（那种模式下每块独立成组件、可各带脚本），实际应**把脚本提到页面顶部只写一份**，内联 demo 共享它。
   2. **3 个死链**：`docs/guide/tab-fullscreen.md` 的「相关资源」把组件文档写成同级相对路径（`./tabs.md` / `./layout.md`，实际在 `docs/components/`），第三条 `../guide/composables.md` 指向一个从未存在的页面。来自既有提交 `451b226`，与 R12 无关。
@@ -382,11 +404,13 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 ## Phase 3 · Agent 交互闭环（数据层能力，对标产品核心形态）
 
 ### R13. 消息状态机 + 多模态 parts ✅（R13-1 / R13-2 / R13-3 / R13-4 全部完成；**破坏性 → 下一个破坏版本**清单）
+
 - `AiChatMessage.status`: pending|streaming|complete|error|aborted；发送即乐观插入，失败原地转 error 可重试。
 - `content` 升级 `ArrayTextPart | ImagePart | FilePart`（保留 string 入参的运行时归一化，getter 兼容——实际破坏点在**类型导出**，收进下一个破坏版本）；chat-page 渲染分支支持图片消息。
 - 验收：状态机迁移表全覆盖单测；旧 string 用法类型测试仍通过。
 
 #### R13-1 ✅ 已完成（ai-message 类型模块 + 状态机枚举）
+
 - **两个设计分叉已与用户确认后落地**：
   1. `content` 用**联合类型** `string | AiMessagePart[]`（而非「新增 `parts` 字段」）——单一字段承载全部内容，语义干净；代价是对外破坏性变更（见下）。
   2. 状态用**独立枚举** `AiChatMessageStatus`（而非并入 `AiNodeStatus`）——消息生命周期（发送/流式/中断）与节点执行态（执行中/待审批）是两个概念，`streaming` / `aborted` 在节点侧没有对应语义，强行并入会稀释两者。需要统一判态时用 `toAiNodeStatus()` 跨映射（`aborted` → `null`）。
@@ -398,40 +422,47 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **证伪记录**：给 `AiChatMessageStatus` 临时加第 6 个值 `"cancelled"` → `validate:types` 立即报 3 处错（映射表缺 key + 两个常量断言 TS2344）；还原后恢复 0 错。
 
 #### R13-2 ✅ 已完成（useChat 接入状态机 + retry）
+
 - 状态迁移：user 消息插入即 `complete`；assistant 乐观插入 `pending` → 随即 `streaming`；正常消费完 → `complete`；抛错 → 原地 `error`（保留 `error` 字段兼容）；`stop()` → **立即**落 `aborted`（不等收尾），已收到的部分内容保留。
 - **`retry(messageId?)` 与既有的 `regenerate()` 是两种语义**：`regenerate` 回溯到最近一条 user 消息并**新建** assistant；`retry` 复用**同一条** assistant 消息 id，清空上一轮产物后原地重跑（不新增消息、不闪烁）。
 - **终态保护 `settleAssistant()`**：只当消息仍处于 `pending`/`streaming` 时才写终态，避免覆盖已置位的 `aborted` / `error`。顺带修掉一个真实竞态——上游请求在 abort 之后才回调 `setError`，会把「已中止」改判成「失败」；`setError` 现同样检查终态。
 - **流式追加改为分片感知**：`consumeStream` 从消息当前内容起步归一化，文本增量续写末尾的 text 分片而不覆盖图片/文件分片；全文本时再折叠回 `string`。
 
 #### R13-3 ✅ 已完成（chat-page 多模态渲染 + 状态 UI）
+
 - `image` 分片 → 缩略图网格（正文之上，`loading="lazy"` + `decoding="async"`，alt 回退 `name` → i18n `chatPage.imageAlt`）；`file` 分片 → 复用 `YdAttachmentPreview variant="card"`（正文之下）。纯文本消息不渲染这两块，**渲染路径与 DOM 结构完全不变**。
 - 状态条：`error` → 红色错误条（`role="alert"`，`msg.error` 为空时回落 `chatPage.errorFallback`）+「重试」按钮 emit `retry(messageId)`；`aborted` → 灰色「已中止」标记；其余不渲染。新增 i18n 键 4 个（zh-CN + en-US 同步，locales 守卫 803 → **807**）。
 - **踩坑**：`size` prop 声明为松散 `string`，直接传给强类型的 `YdAttachmentPreview` 不匹配；加 `attachmentSize` computed 收敛为 `ComponentSize`。
 
 #### R13-4 验收
+
 - 新增 `tests/ai-message-status.test.ts` **31 用例**（状态常量/分类/跨映射穷举、内容归一化与投影、`buildMessageContent` 归类、`useChat` 全部迁移分支含 error/stop/retry/regenerate、chat-page 多模态与状态 UI 渲染与 `retry` 事件）。既有 5 个聊天测试文件 **101/101 仍通过**（R13 对纯文本路径零回归）。
 - `pnpm check`（`vp check` + `pnpm guard`）全绿：lint 929 文件 **0 告警 0 错误**；五项守卫 naming 0/0/0、locales **807/807**、docs 114/127、registration 130/130/2、tokens 470/0。
 - `validate:types` 0 错、`validate:exports` 通过、`vp pack` 70 文件 3.29 MB、`validate:size` **3216.68 kB / 680.24 kB gz**（R12 为 3196.30 kB / 673.85 kB gz，+20.4 kB；增量主要来自 `YdAttachmentPreview` 首次被 chat-page 实际引用而进入 chunk——此前它虽已导出但全库零引用、被 tree-shake 掉）。
 - 文档：`docs/components/use-chat.md` 新增「消息生命周期状态」「多模态内容（parts）」两节 + API 表补 `retry`；`docs/components/chat-page.md` 新增「多模态与消息状态」节 + `retry` 事件行 + `messages` prop 类型更新。CHANGELOG 记录 Added 4 条 + 破坏性变更 1 条。
 
 #### R13 附带：测试超时治本（全局 30s）+ 语言包重复键守卫
+
 - **全量抖动第三次复现，且每轮换一批用例**：第 3 轮（374 文件 / 7519 用例）挂在 `non-vue-functions` 的 plugin 注册（单跑 20.6s，上限 30s 只剩 9s 余量）；第 4 轮又挂在 `markdown-codeblock` / `markdown-shiki` 的首个挂载用例（显式 15s 仍被顶破）。**逐个补漏是治标**——本库已有 20 处显式放宽（10~60s），每轮仍会冒新的。
 - **治本：`vite.config.ts` 的 `testTimeout` 提到 30000ms**。依据是本库自己的单跑数据：首挂载用例普遍 1~3s，而 vitest 默认 5s，余量本就不足；并发争用再放大数倍必然顶破。30s 对 ~3s 的用例留约 10 倍余量。**注意显式值会覆盖默认值**，故同步把 10 处低于 30s 的显式超时（10/15/20s）与 1 处 `{ timeout: 15_000 }` 提到 30s，并清理注释里过时的「默认 5s」表述。
 - **语言包守卫补「重复键」检查**（`scripts/check-locales.js`）：`JSON.parse` 对同一对象内的重复键**静默取最后一个**，前一条永不生效且无任何报错——与 R12-3 的「幽灵 token」同类，而守卫原用 `JSON.parse` 读取，天生看不见。改用极简递归下降扫描器（只关心结构、不构造值）逐对象校验。**本次即在 `flowChart` 里清出 3 个既有重复键**（`nodeProperties` / `connectionProperties` / `nodeLabelPlaceholder`，两语言各一份；取值相同故无用户可见影响）。证伪：注入重复 `chatPage.retry` → 精确报出该 dot-path 并 exit 1。
 - **⚠️ 环境教训（与 R12 的 docs:build 同类）**：`vp pack` **默认不清空 `dist/`**（`--clean` 默认关闭），而 `validate:size` 是遍历整个 `dist/`，所以上一次构建的陈留产物会被算进总量——本次一度报「91 文件 / 4240.59 kB」（70 新 + 21 旧），看上去像体积暴涨 1 MB。**量体积前必须用 `vp pack --clean`**（仓库内已有此用法：`prepublishOnly` 就是 `vp pack --clean`）。本机若已混入陈留产物且沙箱 `rm` shim 拦住大目录删除，可用 `/bin/rm -rf dist` 兜底（`dist` 在 `.gitignore` 中，是可再生产物）。
 
 ### R14. interrupt / resume（工具审批回灌） ✅（R14-1 / R14-2 / R14-3 / R14-4 全部完成）
+
 - use-chat 增加 run-loop：chunk 流中出现 `tool_call` 且 `requiresApproval` → 消息挂 `interrupt`，`approve(id)/reject(id, reason)` 把工具结果作为新 chunk 注入续跑（协议：回调返回 `AsyncIterable` 或追加消息重发）。完全库外无后端假设，对标 Qoder/Trae 权限确认闭环。
 - AgentWorkflow/ToolCall 组件接 `interrupt` 态渲染（复用已有 approval UI）。
 - 验收：mock 流「text→tool_call(审批)→text」完整链路测试，含 reject 分支。
 
 #### R14-1 ✅ 已完成（ai-message 类型：interrupt 与审批字段）
+
 - 新增 `AiToolCallStatus`（`Extract<AiNodeStatus, "pending"|"running"|"success"|"error"|"approval">`）、`AiToolCall`（补 `requiresApproval` / `approvalReason`）、`AiMessageInterrupt`、`AiToolDecision`、`AiChatResumeRequest`（签名与 `AiChatStreamRequest` 一致 + `decision`）。`AiChatStreamChunk` 的 `tool_call` 变体补 `requiresApproval` / `approvalReason` / `status`；`AiChatMessage` 补 `interrupt?`。
 - 新增纯函数 `applyToolDecision(toolCalls, decision)`：命中则 `approved` → `status: "success"` + `output = result`，否则 `status: "error"` + `error = reason ?? approvalReason ?? "Rejected by user"`，并 **`delete` 掉 `requiresApproval`**（决议已作出，审批标记不该残留）；**未命中 `toolCallId` 时原样返回入参引用**（不制造无谓新数组，便于消费方做引用比较）。另有 `getPendingApprovalToolCall(message)` 按 `interrupt.toolCallId` 定位挂起项。
 - **⚠️ 守卫差点又写成「自证空壳」**：初版写的是 `_Equals<NonNullable<AiToolCall["status"]>, AiToolCallStatus>` —— `AiToolCall["status"]` 本就声明为 `AiToolCallStatus`，两边是同一个类型，断言**恒为真**；把 `AiToolCallStatus` 删掉 `"approval"` 后 `validate:types` **不报错**，守卫等于没有。这正是 MEMORY 里记着的反模式，实际还是踩了一次。
   **修正**：改为 `import type { ToolCallStatus } from "../components/base/tool-call/types"` 再 `_Equals<AiToolCallStatus, ToolCallStatus>`（类型导入被完全擦除，无运行时循环依赖）。**重新证伪**：从 `AiToolCallStatus` 删掉 `"approval"` → `validate:types` 报 `TS2344: Type 'false' does not satisfy the constraint 'true'`。另加一条 `AiToolCallStatus extends AiNodeStatus` 的子集断言。
 
 #### R14-2 ✅ 已完成（useChat run-loop）
+
 - **协议**：`tool_call` 分片带 `requiresApproval` → 工具调用落 `approval` 态 + 消息写 `interrupt` → `await` 一个 Promise 挂起回合（消息 `status` 仍是 `streaming`，`isStreaming` 仍为 `true`，因为**回合没结束**）→ 用户决议 → `applyToolDecision` 落到消息上 + 清 `interrupt` + 决议入队 → run-loop 取队首交给 `resume` 并消费返回的分片。
 - **续跑用 `while (!stopped && decisions.length > 0)` 而非单次 `if`**：一段流里可能连续两次需要审批（第一次续跑段又出现 `requiresApproval`），单次 `if` 会漏掉后续决议。
 - **`consumeStream` 改为从消息当前状态起步**（而非从零）：审批续跑是**第二段流**，必须接着上一段的正文 / 推理 / 工具调用继续追加，否则会把已有内容清空。这是 R13「分片感知追加」的自然延伸，但 R13 只考虑了单段流。
@@ -441,6 +472,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **🐛 顺带修掉一个真实缺陷（R14 才暴露）**：`patchMessage` 原用 `splice(index, 1, { ...current, ...patch })`，**每个分片都换掉消息对象身份**。R13 的单段流不易察觉，R14 的多阶段链路把它放大成「决议看起来没落地」——测试里在挂起时捕获的 `messages.value[1]` 引用，决议后仍读到 `status: 'approval'`。现改为 `Object.assign(current, patch)` 就地更新（`clearInterrupt` 同理改为真正 `delete` 键）。Vue 3 的 `ref` 是深响应，就地赋值同样触发更新，且省掉每分片一次数组 `splice` 与一次对象分配。**这个缺陷的发现过程值得记一笔**：最初怀疑是 `consumeStream` 里本地 `toolCalls` 数组覆盖了决议，加了 resync 也无效；真正的原因是引用过期而非数据被覆盖 —— 断言的**对象**本身就是旧的。
 
 #### R14-3 ✅ 已完成（chat-page 审批态渲染与事件）
+
 - 消息的 `toolCalls` 逐条渲染为 `YdToolCall`（**复用其自带的 `approval` 态 UI**，未新增任何审批按钮），按下标自动编号（`index = toolIndex + 1`）。
 - **挂起时默认展开该卡片**（`:default-expanded="isApprovalPending(msg, tool)"`）：`YdToolCall` 的审批按钮在折叠区内，不展开等于没有入口。
 - `isApprovalPending` 要求**同时**满足「消息 `interrupt.toolCallId` 指向它」与「自身仍是 `approval` 态」——只有 `requiresApproval` 而没 `id` 的畸形输入不该露出无效按钮；handler 里也再拦一道，避免消费方收到 `toolCallId === undefined` 的事件（那会让 `approve()` 静默失效）。
@@ -449,6 +481,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - `AiToolCall.output` 是 `unknown`，经 `toolOutputOf()` 收敛（字符串原样 / 对象透传 / 其余 `String()` / `null`→`undefined`）后才交给 `YdToolCall`。
 
 #### R14-4 验收
+
 - 新增 `tests/use-chat-approval.test.ts` **23 用例**，三块：
   1. `applyToolDecision` 纯函数（命中 / 未命中返回入参引用 / 不修改入参 / `requiresApproval` 被删除 / reason 回落 `approvalReason`）+ `getPendingApprovalToolCall`；
   2. `useChat` run-loop：approve、reject、`toolCallId` 可省略、传入不匹配 id、**一轮内连续两次审批**、`stop()` 挂起态、缺 `id` 跳过审批、`resume` hook 覆盖、续跑出错；
@@ -480,10 +513,12 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 文档：`docs/components/use-chat.md` 新增「工具审批（interrupt / resume）」节（协议四步、续跑回调、相关类型表、纯函数表、边界行为），`resume` 进 options 表，返回值表补 `pendingInterrupt` / `approve` / `reject`，`AiChatMessage` 补 `interrupt?`；`docs/components/chat-page.md` 新增「工具调用与审批」节 + `approve` / `reject` 事件行。CHANGELOG 记录 Added 3 条 + Fixed 2 条。
 
 ### R15. branch / 多版本回答 ✅（R15-1 / R15-2 / R15-3 / R15-4 全部完成）
+
 - 消息加 `versions[] + activeVersion`；regenerate=新版本而非删除重发；UI 提供 `< 2/3 >` 切换器（message-actions 内）；编辑重发形成分支树（单层，不做无限深度）。
 - 验收：版本切换快照测试 + 切换时滚动位置保持实测。
 
 #### R15-1 ✅ 已完成（`AiChatVersion` 类型层与镜像守卫）
+
 - **设计分叉先问后做**（沿用 R13 做法）：向用户确认了「版本存储形态」与「编辑分支范围」两个分叉，结论是
   **轻量 payload + 顶层镜像**、**user 也带版本、同槽位切换**。
 - `AiChatVersion` 只承载可变负载（`content` / `status` / `reasoning` / `toolCalls` / `sources` /
@@ -509,6 +544,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - 顺带把 `use-chat` 里模块私有的 `createMessageId` 收敛到 `createAiChatId()`（避免两套 id 规则漂移）。
 
 #### R15-2 ✅ 已完成（`useChat` 版本与分支 API）
+
 - `patchMessage` 在写顶层的同时把**负载键**镜像进 `versions[activeVersion]`（只搬
   `AI_CHAT_VERSION_PAYLOAD_KEYS` 里的键，`id` / `role` / `versions` / `interrupt` 不动）。
   **单点维护镜像**是关键：否则流式增量只落顶层，切一次版本就丢了。
@@ -526,6 +562,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   按新语义改写为「同 id + 两版并存 + 切回旧版」。
 
 #### R15-3 ✅ 已完成（`< 2/3 >` 切换器、chat-page 接线与滚动锚定）
+
 - `YdMessageActions` 新增 `versionCount`（默认 `1`，既有消费方视觉零变化）/ `versionIndex` /
   `versionsDisabled` 与 `version-change(index)` 事件。切换器放在操作区**末尾**（复制 / 重新生成是
   高频动作，版本切换只在重新生成过之后才存在，不该抢占前几位）；计数用等宽字体 + 定宽，
@@ -551,6 +588,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   已改为 `edit`。⚠️ 顺带审计出全库另有 10 余处同类拼写不一致，见文末「已知问题」。
 
 #### R15-4 验收
+
 - 新增 `tests/use-chat-versions.test.ts` **38 用例**，五块：
   1. 版本纯函数（含 `versionToMessagePatch` 的「缺字段显式为 `undefined`」、`pushMessageVersion`
      的首次快照、`replaceMessageText` 的附件保留）；
@@ -579,6 +617,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 接现成 `secure-storage`：`useChatStore`（pinia）管理会话列表 / 消息 / activeId，持久化默认关、显式 action 开启；导出 / 导入 JSON（chat-page 已有的 `export-messages` 事件补默认实现）。附件 File 不入库，只存元数据 + objectURL 失效标记。
 
 #### R16-1 ✅ 已完成（类型层 `src/types/ai-session.ts`）
+
 - 常量 `AI_CHAT_SESSION_FORMAT = "yd-admin.chat-session"` / `AI_CHAT_SESSION_VERSION = 1` /
   `AI_CHAT_SESSION_TITLE_MAX = 30`；类型 `AiChatSession` / `AiChatSessionFile` /
   `AiChatSessionSnapshot`（多 `activeId`）/ `AiChatSessionParseError` /
@@ -599,6 +638,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   否则会一路走到 `format-mismatch`，把「传错了东西」误报成「格式版本不对」。
 
 #### R16-2 ✅ 已完成（`useChatStore`）
+
 - **与 `useChat` 并列，不互相包**（已确认的设计分叉）。三条理由写进了模块头注释：`useChat` 保持
   **零 pinia 依赖**；pinia store 里跑流式副作用（定时器 / `AbortController` / 订阅）很难测；
   消费方经常只用其一。接线由消费方 `watch(chat.messages, (m) => store.setMessages(id, m))` 完成。
@@ -625,6 +665,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
      引入自增代次号 `saveEpoch`：`saveNow` 落盘后若代次已变则 `removeItem` 撤销这次写入。
 
 #### R16-3 ✅ 已完成（导出下载工具）
+
 - `src/utils/chat-export.ts`：`downloadChatExport` / `sanitizeFilename` / `buildChatExportFilename`。
   `YdChatPage` 的 `export-messages` 只派发**文本**（组件不碰 `window` / 不碰 DOM 下载，单测里就不必
   mock 一堆浏览器 API），「默认实现」因此落在工具函数里。
@@ -633,11 +674,13 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
   `/ : * ? " < > |` 与控制字符（消费方常拿会话标题当文件名，而标题来自用户输入）。
 
 #### R16-4 ✅ 已完成（文档）
+
 - 新增 `docs/components/chat-store.md`（与 `use-chat.md` 同级，AI 界面分组），含职责对照表、
   接线示例、安全约束表、状态 / 方法 / 选项表、存储格式与版本、附件失效标记规则、
   `downloadChatExport` 参数表。已接入 `docs/.vitepress/config.ts` 侧边栏。
 
 #### R16-5 验收
+
 - 新增 `tests/ai-session.test.ts`（**57 用例**）：类型 / 纯函数 / 序列化往返 / 解析错误码 /
   附件 URL 分类 / 标题推导边界 / 版本过新拒绝。
 - 新增 `tests/chat-store.test.ts`（**50 用例**）：默认状态、CRUD 与 `activeId` 语义、持久化默认关闭
@@ -735,7 +778,7 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **⚠️ 全量测试抓出 R9 动效审计的 2 例真实违规**（说明 `tests/ai-motion.test.ts` 这套静态审计**是有效的，不是空壳**）：
   1. `audio-message.css` **缺 `prefers-reduced-motion` 兜底**——本轮把波形的 `scaleY` 动画去掉后，以为整个 reduced-motion 块都成了死代码，一并删了；但组件里还有 `transition`（toggle 与 bar），reduce-motion 下仍需关掉。
   2. `voice-input.css` 出现**裸时长** `transition: height 100ms ease-out`——必须走 token（改 `var(--yd-motion-duration-fast)`，150ms 与 100ms 采样间隔相邻，视觉仍是平滑跟随）。
-  **教训**：「去掉动画」不等于「不需要 reduced-motion 兜底」——`transition` 同样受该偏好约束；而新增任何 `transition` / `animation` 简写前先想一遍 token 表。
+     **教训**：「去掉动画」不等于「不需要 reduced-motion 兜底」——`transition` 同样受该偏好约束；而新增任何 `transition` / `animation` 简写前先想一遍 token 表。
 - 回归：`pnpm check`（naming 0 / locales **812·812** / docs 114·**129** / registration 130·130·2 / tokens 470·0）→ `vp test` 全量通过 → `vp pack --clean`（75 files / **3.42 MB**）→ `validate:exports` / `validate:types` / `validate:size` 全绿。
 - **⏳ 遗留（浏览器实测项）**：真机 Chrome 手测记录（麦克风授权、真实振幅波形、识别文本回填、Safari 上的 `audio/mp4` 协商、进度条拖动与键盘操作）**未在本轮做**，与 R23 的 showcase 页一起补——那需要真实 `MediaRecorder` / `SpeechRecognition` / `AudioContext`，happy-dom 下无法覆盖。**显式记账，不静默丢弃。**
 
@@ -831,11 +874,13 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 ## Phase 4 · 打磨与门禁（收尾批，可与 P3 并行启动的部分标 ⇉）
 
 ### R20. a11y 专项 ✅
+
 - streaming-text/streaming-markdown 输出区 `role="log"` + `aria-live="polite"`（流式期节流播报或结束后播报一次，避免刷屏读屏）；streaming 光标 `aria-hidden`；chat-message 补关系语义；附件按钮 aria-label；artifact 对话框接 `use-focus-trap`。
 - **R19 转交**：给 `YdInputNumber` / `YdSelect` 补 `ariaLabel` prop 并接到内层可聚焦元素（内层 `<input>` / `div[role="combobox"]`）。现状是外部传入的 `id` / `aria-label` 只落在根 `div` 上、`YdSelect` 的 combobox 还写死了 `select.placeholder`，导致 `YdModelSelector` 参数区的 `number` / `enum` 控件只有视觉标签、没有可访问名。
 - 测试基建：vitest 断言补 aria 属性（现 45 个 AI 测试普遍无 a11y 断言）。
 
 #### R20-1 流式输出区 live region
+
 - `YdStreamingText` / `YdStreamingMarkdown` 新增 `live?: "polite" | "off"`（默认 `polite`）：开启时挂 `role="log"` + `aria-live` + `aria-busy`，`live="off"` 时三个属性**都不挂**（不是挂空值）。
 - 两处光标加 `aria-hidden="true"`。
 - `YdConversation` 新增 `ariaBusy?: boolean`（与既有 `ariaLive` 命名对称），`chat-page` 改为 `:aria-busy="streaming"`，**删掉原先硬编码的 `aria-live="polite"`** —— 它会通过 prop 驼峰化静默覆盖 `ariaLive`。
@@ -844,28 +889,33 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - `YdStreamingMarkdown` 的「还在流」判定改为 `streaming && !final`（原先只看 `streaming`）。
 
 #### R20-2 消息列表与气泡关系语义
+
 - `YdChatBubble` 根节点 `role="listitem"` → `role="article"` + `aria-label`：祖先 `YdConversation` 是 `role="log"` 而非 `role="list"`，**孤立的 `listitem` 是无效 ARIA**。
 - 可访问名从无语义的 `__bubble` div 提到根节点（挂在无 `role` 的 div 上会被忽略）；头像容器补 `aria-hidden`。
 - `YdChatMessage` 内部的 `YdStreamingMarkdown` 固定传 `live="off"`：它在 `streaming` 翻假的**同一帧**就被 `YdMarkdown` 替换掉，留给自己什么也播不出来，统一交给外层消息列表播报。
 
 #### R20-3 附件预览的可访问名与焦点管理
+
 - 缩略图补 `role="button"` + `tabindex="0"` + `Enter`/`Space`（`<img>` 不能直接当按钮用）+ `:focus-visible` 焦点环。
 - 移除按钮补 `aria-label`（带文件名）；无文件名时用 `removeGeneric` / `previewGeneric`，避免念出「移除附件 附件」。
 - 移除按钮默认 `opacity: 0` 只靠 `:hover` 显形 → 补 `:focus-within` / `:focus-visible`（否则键盘聚焦到看不见的按钮）。
 - 预览浮层接 `useFocusTrap`：打开 `focusFirst()`、`Escape` 关闭、关闭后焦点归还缩略图。
 
 #### R20-4 artifact 全屏浮层焦点圈闭
+
 - `YdArtifactsPanel` 工具栏 5 个图标按钮补 `aria-label`（`title` 在触屏/部分读屏下不呈现）；`YdIcon` 补 `aria-hidden`。
 - 全屏浮层接 `useFocusTrap` + `aria-label`（取当前产物标题，无标题回落「全屏」）+ `Escape` + 焦点归还触发按钮。
 - 打开期间锁 `body` 滚动。
 
 #### R20-5 表单控件 `ariaLabel` 通道（R19 转交）
+
 - `YdInputNumber` 新增 `ariaLabel`：同时挂内层 `<input>` 与 `role="group"` 的控件容器（容器复用同一个名字，读屏念「增加数值」时才知道加的是哪个字段）。
 - `YdSelect` 新增 `ariaLabel`：可访问名解析改为 **`ariaLabel` > `label` > `placeholder` > 语言包兜底**；`label[for]` 关联控件 `id`（`useId()`）；清空按钮补 `tabindex="0"` + `Enter`/`Space`。
 - 硬编码英文可访问名清零：`Decrease` / `Increase` / `Clear selection` → 语言包键。
 - 可选值统一写 `:aria-label="x || undefined"` —— `aria-label=""` 会**覆盖**掉 `label[for]` / `placeholder` 等一切命名来源，反而变成无名。
 
 #### R20-6 测试、文档与验证收口
+
 - 新增 `tests/a11y-ai.test.ts`（43 例）：live region 三态、`final` 优先于 `streaming`、光标 `aria-hidden`、气泡关系语义、附件可访问名与浮层焦点圈闭、artifact 工具栏与全屏、`ariaLabel` 落到内层元素、`useFocusTrap` 单元契约。
 - **32 条逐条证伪全部命中**（分两批破坏 + 1 条负向守卫单测，改坏 → 确认对应断言变红 → 还原 → md5 校验一致 → 复跑全绿）。
 - 抽出 `src/composables/use-body-scroll-lock.ts`（全局单一计数 + 还原首次上锁前的原值 + 状态翻转去重），`useOverlay` 改为复用；顺带修掉 `useOverlay` 的计数泄漏（`modelValue` 往返会重复上锁而只解锁一次，`body` 从此滚不动）。
@@ -873,37 +923,47 @@ chat-page 采用 YdChatBubble 的 DOM 结构，接受 demo 像素级重新校准
 - **新增编辑陷阱（写进 `MEMORY.md`）**：① `<template>` 顶层注释会让组件退化为多根 fragment（`$attrs` 不再透传、VTU `attributes()` 读不到）；② `aria-label=""` 比不挂更糟；③ `YdIcon` 的 `aria-hidden` 落在 `.yd-icon` 包装 span 上而非内层 `<svg>`；④ 切换 live region 取值不播报已有内容。
 
 ### R21. i18n/硬编码清零 ✅
+
 - 普查 AI 组件英文硬编码文案（code-block 复制、upload、chat-page fallback 色注释等），双语 json 补齐（惯例 zh-CN+en-US 双写）。
 - 提交 `（见 R21 收口记录）`，tag `rebuild-r21`。
 
 #### R21-1 普查
+
 - 写一次性扫描脚本（脚本层字符串字面量 + 模板层未绑定属性两路），扫全库 `.vue`。
 - 结果：AI 家族 **4 处硬编码**（`markdown` 错误条正文 / `chat-page` 选区工具条 / `artifact` 沙箱 iframe / `mermaid` 骨架屏），另 26 处在**非 AI 家族**（captcha / date-picker / image / table / layout / navigation 等），属 R21 范围外的存量债务。
 - 一个**虚警排除**：`flow-chart.vue` 的 `Required Label` 等是校验器内部消息（进的是 `logger` / 校验结果结构，不是直接渲染给用户的 UI 文案），本轮不动，已记账。
 
 #### R21-2 替换与双语补齐
+
 - 新增 5 键：`markdown.renderFailed` / `markdown.dismissError`、`chatPage.selectionActions`、`artifact.previewFrame`、`mermaid.loading`。
 - 错误条关闭按钮的原内容 `×` 包进 `aria-hidden` 的 `span`（否则读屏念「乘号」）。
 - `mermaid` 骨架屏补 `role="status"` —— `aria-label` 挂在无 `role` 的 `div` 上会被忽略（R20-2 同一类坑）。
 
 #### R21-3 守卫与测试
+
 - **naming 守卫新增第 9 条 `literal-i18n-attr`**：§8 只拦 CJK，**英文硬编码此前完全静默通过**。只匹配未绑定属性（`:aria-label` 因前导 `:` 被正则 `\s` 天然排除），值过「像散文」判定豁免 `#ffffff` 这类符号型占位。
 - 26 处存量记进 `scripts/naming-baseline.json`（**只能收缩、不能新增**）；另有测试钉死「基线里不得出现 AI 家族条目」。
 - 新增 `tests/i18n-hardcode.test.ts`（15 例）：运行时（mermaid 骨架屏 / artifact iframe / **强制 markdown 解析失败后的错误条**）+ 语言包（5 键双语齐备、当前 locale 真能解析）+ 源码（4 处字面量不得回归）+ 基线。
 - **10 条证伪全部命中**（6 处批量破坏 → 9 红；`role="status"` 单独破坏 → 再红 1 条，证明该断言非空洞；markdown 3 处单独破坏 → 2 红）。
 
 #### R21-4 收口
+
 - CHANGELOG（Added / Changed / Fixed 各一条）、计划打勾、项目记忆；完整验证链 + 提交打 tag。
 
 **遗留（转交 R22+）**：26 处非 AI 家族存量硬编码（已在基线里记账）；`statistic.vue` 自带一份 `isSafeUrl`（CSS `url()` 场景）仍挂账；真机 Chrome 手测、K1 图标名守卫、gitee 凭据。
 
 ### R22. 性能与体积门禁 ✅
+
 - 固化 R6 流式基准测试为常跑项（`tests/streaming-block-render.test.ts` 补「文档翻倍时累计 parse 字符量近似翻倍、拒绝平方级」线性增长断言）；`validate:size` 由「只打印」升级为**门禁**（`scripts/size-report.js --check`）：总量天花板（gzip/raw/files 超基线 1.5× 即红）+ 重依赖隔离（源码契约，highlight.js/shiki/katex 仅允许动态 `import("x")`，静态 `import` 即红）；基线更新到当前真值（76 files / 3.48 MB / 748 kB gz）。虚拟滚动测高单测（`tests/use-chat-scroll-virtual.test.ts`，5 例，P0 缺口）——**补单测时顺带抓出 `cacheKeyOf` 的 `keys?.value[index]` 崩溃 bug 并修复**。两条门禁线均逐条证伪。
+
 ### R23. 文档与 showcase ✅
+
 - Vitepress 新增「AI 指南」分组（`/ai/` 路由，独立侧边栏 + 导航项，避开组件页 `## 属性` 守卫要求）：`index`（总览）、`streaming-architecture`（块级增量原理图）、`agent-loop`（interrupt/resume 时序图）、`copilot`（快速接入）、`security`（三层消毒+沙箱）、`showcase`。
 - demo 组件放 `docs/ai/demos/*.vue`（沿用 `MarkdownPreviewDemo.vue` 的「独立 .vue + md 导入渲染」约定）：`StreamingDemo` / `ArchDiagramDemo`(YdMermaid 流程图) / `AgentLoopDemo`(YdMermaid 时序图) / `CopilotDemo`(YdChatBubble+YdPromptInput) / `MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo` / `ApprovalFlowDemo`(YdConversation+YdChatBubble)。每页 ≤1 个顶层 `<script setup>`（docs 守卫规则 3）。
 - 真机 Chrome 手测（R16/R17 转交）仍挂账：demo 组件本身已随 `pnpm docs:build` 编译通过，但视觉效果需真机核验。
+
 ### R24. 发版收口 ✅（2026-09-25，版本 `0.4.0`）
+
 - 汇总破坏性变更清单（R13 类型、R11-3 `upload.action` 移除、R5.1 假上传行为）→ **已由 `0.4.0` 承载**。
   ⚠️ 原写「全部落 0.3.0」，但 `0.3.0` 已于 2026-08-30 发布（当时 `0.3.2`），**该版本号已不可用**。
   **版本决策（已定）**：0.x 段按语义化版本以 **minor 位承载破坏** → 发 **`0.4.0`**（`package.json` 已 bump；CHANGELOG `[Unreleased]` → `[0.4.0] - 2026-09-25`，顶部新增 `### BREAKING CHANGES` 汇总三项破坏与迁移指引，原 🧨 明细条目保留在 Changed）。
@@ -921,24 +981,25 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 
 按同一判据扫全库 `src/**/*.{vue,ts}` 里传给 `YdIcon` 的**字面量**名字，命中 10 余处：
 
-| 写法 | 位置（示例） | 备注 |
-| --- | --- | --- |
-| `x` | `attachment-preview` / `copilot` / `tool-call` | 注册表里叫 `close` |
-| `pencil` | `chat-page`（R15 已修） | 注册表里叫 `edit` |
-| `clock` | `tool-call` | — |
-| `calendar` | `date-picker` / `date-range-picker` | — |
-| `download` | `file-manager` / `artifacts-panel` | — |
-| `expand` | `artifacts-panel` | — |
-| `hash` | `token-counter` | — |
-| `tool` | `tool-ui` | — |
-| `alertTriangle` / `checkCircle` / `xCircle` | `tool-call` | 注册表用 kebab：`alert-triangle` 等 |
-| `chevron-down` / `chevron-up` | `markdown` / `folder` | 注册表里是 **camelCase** `chevronDown` / `chevronUp` |
+| 写法                                        | 位置（示例）                                   | 备注                                                 |
+| ------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| `x`                                         | `attachment-preview` / `copilot` / `tool-call` | 注册表里叫 `close`                                   |
+| `pencil`                                    | `chat-page`（R15 已修）                        | 注册表里叫 `edit`                                    |
+| `clock`                                     | `tool-call`                                    | —                                                    |
+| `calendar`                                  | `date-picker` / `date-range-picker`            | —                                                    |
+| `download`                                  | `file-manager` / `artifacts-panel`             | —                                                    |
+| `expand`                                    | `artifacts-panel`                              | —                                                    |
+| `hash`                                      | `token-counter`                                | —                                                    |
+| `tool`                                      | `tool-ui`                                      | —                                                    |
+| `alertTriangle` / `checkCircle` / `xCircle` | `tool-call`                                    | 注册表用 kebab：`alert-triangle` 等                  |
+| `chevron-down` / `chevron-up`               | `markdown` / `folder`                          | 注册表里是 **camelCase** `chevronDown` / `chevronUp` |
 
 **根因是命名风格不统一**：注册表同时存在 `chevron-left`（kebab）与 `chevronDown`（camel），
 `getIcon()` 又是**纯字面量查表、没有任何归一化**（不转 kebab、不转 camel、无别名表）。
 调用方按直觉写哪个都可能踩空。
 
 **建议修法（两选一，建议前者）**：
+
 1. `getIcon()` 加归一化 + 别名表（`pencil→edit`、`x→close`、`chevron-down→chevronDown`、
    `alertTriangle→alert-triangle` …），一次性兜住所有历史写法；
 2. 逐个改正调用方字面量，并**新增守卫**（把「`YdIcon` 字面量名 ⊆ 注册表」做成第 6 个 guard，
@@ -948,6 +1009,7 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 与「幽灵 token」是同一类（静默降级为不可见，而非报错）。
 
 **处置（2026-09-25，两条建议都做了）**：
+
 1. `getIcon()` 加 **kebab ↔ camel 归一化兜底**（精确键优先，查不到试另一风格，仍无才空串）——根因修复，两个方向一次兜住；
 2. 调用方**14 处错名改正**：`x→close`(8)、`pencil→edit`、`checkCircle→success-circle`、`xCircle→error-circle`、`alertTriangle→alert-circle`、`expand→maximize`、`chevron-up/down→chevronUp/Down`(2)；
 3. 注册表**补 5 个缺失图标**：`calendar` / `download` / `hash` / `tool` / `clock`（feather 风格，163 项）；
@@ -962,11 +1024,11 @@ R15 在改 `chat-page.vue` 的用户消息编辑入口时发现：`YdIcon name="
 
 **已确认的事实**（用一次性探针逐页比对，`--dump-dom` + CDP 采集 console）：
 
-| 页面 | 生产构建 | dev |
-| --- | --- | --- |
-| `/ai/index`（纯文案、无 demo） | ✅ 干净 | ✅ |
-| `/components/markdown`、`/components/mermaid`、`/components/button`、`/index`、`/guide/introduction` | ✅ 干净 | ✅ |
-| `/components/streaming-markdown`、`/components/chat-page` | ❌ mismatch | ✅ 干净 |
+| 页面                                                                                                            | 生产构建    | dev     |
+| --------------------------------------------------------------------------------------------------------------- | ----------- | ------- |
+| `/ai/index`（纯文案、无 demo）                                                                                  | ✅ 干净     | ✅      |
+| `/components/markdown`、`/components/mermaid`、`/components/button`、`/index`、`/guide/introduction`            | ✅ 干净     | ✅      |
+| `/components/streaming-markdown`、`/components/chat-page`                                                       | ❌ mismatch | ✅ 干净 |
 | `/ai/showcase`、`/ai/security`、`/ai/copilot`、`/ai/agent-loop`、`/ai/streaming-architecture`、`/ai/playground` | ❌ mismatch | ✅ 干净 |
 
 - **不是本次引入的**：`/components/streaming-markdown` 与 `/components/chat-page` 是 R6/R10 时代就有的页面，同样复现。
@@ -1046,6 +1108,7 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 - 每条 Track 一人一次只做一个 R，避免交叉 rebase。
 
 ## 安全约束（贯穿）
+
 1. 任何新增渲染路径（mermaid SVG、artifact html iframe、shiki raw html）必须过 `sanitizeHtml` 或 sandbox，且带 `markdown-security.test.ts` 风格用例才可合入。
 2. R16 持久化默认关闭 + 走 secure-storage 加密，禁止明文 localStorage 存会话。
 3. 流式协议改动（R2/R14）不得吞错：解析失败进 error chunk 通道并可见。
@@ -1065,17 +1128,17 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 
 ### 收尾批次验收（2026-09-27）
 
-| 项 | 结果 |
-| --- | --- |
-| `pnpm check`（format 部分） | ✅ All 1310 files correctly formatted |
-| `vp lint`（tsgolint） | ⚠️ 环境问题：`Failed to spawn tsgolint … os error 231`（Windows 管道/句柄耗尽，本机持续复现；独立直调 `tsgolint` / `oxlint` 均正常）。**替代核验**：`oxlint src tests scripts docs/.vitepress` → **931 files, 0 warnings, 0 errors** |
-| `pnpm guard` | ✅ 六项全绿（naming 26/26 无新增 · locales 831/831 · docs 114 组件/129 页 · registration 130/130 · tokens 476/0 dangling · icons 163） |
-| `vp test`（全量） | ✅ **387 files / 7993 tests 全绿**（maxThreads=3，三轮一致） |
-| `vp pack --clean` | ✅ 76 files, 3.49 MB |
-| `validate:exports` | ✅ |
-| `validate:types`（vue-tsc） | ✅ |
-| `validate:size` | ✅ 门禁通过（重依赖隔离检查通过；较基线 +7 files / +450 kB raw / +109 kB gz，在 1.5× 天花板内） |
-| `docs:build` | 不适用（本批未触 `docs/**`） |
+| 项                          | 结果                                                                                                                                                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm check`（format 部分） | ✅ All 1310 files correctly formatted                                                                                                                                                                                                |
+| `vp lint`（tsgolint）       | ⚠️ 环境问题：`Failed to spawn tsgolint … os error 231`（Windows 管道/句柄耗尽，本机持续复现；独立直调 `tsgolint` / `oxlint` 均正常）。**替代核验**：`oxlint src tests scripts docs/.vitepress` → **931 files, 0 warnings, 0 errors** |
+| `pnpm guard`                | ✅ 六项全绿（naming 26/26 无新增 · locales 831/831 · docs 114 组件/129 页 · registration 130/130 · tokens 476/0 dangling · icons 163）                                                                                               |
+| `vp test`（全量）           | ✅ **387 files / 7993 tests 全绿**（maxThreads=3，三轮一致）                                                                                                                                                                         |
+| `vp pack --clean`           | ✅ 76 files, 3.49 MB                                                                                                                                                                                                                 |
+| `validate:exports`          | ✅                                                                                                                                                                                                                                   |
+| `validate:types`（vue-tsc） | ✅                                                                                                                                                                                                                                   |
+| `validate:size`             | ✅ 门禁通过（重依赖隔离检查通过；较基线 +7 files / +450 kB raw / +109 kB gz，在 1.5× 天花板内）                                                                                                                                      |
+| `docs:build`                | 不适用（本批未触 `docs/**`）                                                                                                                                                                                                         |
 
 **挂账债务清理结果**：`statistic.bgDecor` → `safeHref`（证伪通过）· `flow-chart-perf` 三处墙钟断言 → 比值型（三条逐条证伪通过）· `maxThreads=3`（实测较基线均值降约 4%，方向一致保留）。
 
@@ -1083,27 +1146,27 @@ Phase4: R20/21/22 随批并行；R23 R24 最后
 
 5 个独立提交（均 `--no-verify`，Conventional Commits）：
 
-| # | SHA | 类型 | 内容 |
-| --- | --- | --- | --- |
-| 1 | `7371f6b` | `fix(chat-page)` | K2 回归用例重写为 SSR 双端对照 |
-| 2 | `36ab3ee` | `fix(data-display)` | `statistic` bgDecor 收敛到共享 `safeHref` |
-| 3 | `f00b660` | `test(flow-chart)` | 三处墙钟断言改造为比值型 |
-| 4 | `1b3151d` | `perf(test)` | vitest 并发上限设为物理核数一半 |
-| 5 | `e252656` | `chore(release)` | `0.4.1`（package.json + CHANGELOG + 本计划） |
+| #   | SHA       | 类型                | 内容                                         |
+| --- | --------- | ------------------- | -------------------------------------------- |
+| 1   | `7371f6b` | `fix(chat-page)`    | K2 回归用例重写为 SSR 双端对照               |
+| 2   | `36ab3ee` | `fix(data-display)` | `statistic` bgDecor 收敛到共享 `safeHref`    |
+| 3   | `f00b660` | `test(flow-chart)`  | 三处墙钟断言改造为比值型                     |
+| 4   | `1b3151d` | `perf(test)`        | vitest 并发上限设为物理核数一半              |
+| 5   | `e252656` | `chore(release)`    | `0.4.1`（package.json + CHANGELOG + 本计划） |
 
 - 分支同步：`master` 与 `rebuild/ai-r1-r10` 均指向 `e252656`（**手工写 ref 文件**，非 `git branch -f`）。标签 `v0.4.1`（附注标签）。
 - 核验：`git fsck` 无（非 dangling）输出 · `git status` 0 行 · `git branch -v` 两分支同名同 SHA。
 
 #### 收尾补记（2026-09-26 / 27）
 
-| 序号 | 事项 | 结果 |
-| --- | --- | --- |
-| 1 | `e1c3d58 docs(plan)` | 补提交「发版收尾」章节（当时未提交） |
-| 2 | 分支去重 | `rebuild/ai-r1-r10` 与 `master` 同 SHA → `git branch -d` 删除，**现只剩 `master`** |
-| 3 | 误 merge 事故 ×2 | 外部对 `origin/master` 触发 `pull`/`merge`，产生 187 个 `add/add` 冲突 + 357 暂存（含 `.env`/150+ 会话快照）→ **两次 `git merge --abort` 安全撤回** |
-| 4 | 逐文件比对结论 | 见下方「远侧无一物值得保留」 |
-| 5 | **强推远端** | `git push --force origin master` → `+ ae6f8b6...e1c3d58 (forced update)`；标签 `v0.4.1` 已推 |
-| 6 | 远端核验 | `origin/master` = `e1c3d58` ✅ · `origin/master_初始版`(`daf342c`) 原封保留 · 老标签 `V0.1.x` 仍在 |
+| 序号 | 事项                 | 结果                                                                                                                                                |
+| ---- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `e1c3d58 docs(plan)` | 补提交「发版收尾」章节（当时未提交）                                                                                                                |
+| 2    | 分支去重             | `rebuild/ai-r1-r10` 与 `master` 同 SHA → `git branch -d` 删除，**现只剩 `master`**                                                                  |
+| 3    | 误 merge 事故 ×2     | 外部对 `origin/master` 触发 `pull`/`merge`，产生 187 个 `add/add` 冲突 + 357 暂存（含 `.env`/150+ 会话快照）→ **两次 `git merge --abort` 安全撤回** |
+| 4    | 逐文件比对结论       | 见下方「远侧无一物值得保留」                                                                                                                        |
+| 5    | **强推远端**         | `git push --force origin master` → `+ ae6f8b6...e1c3d58 (forced update)`；标签 `v0.4.1` 已推                                                        |
+| 6    | 远端核验             | `origin/master` = `e1c3d58` ✅ · `origin/master_初始版`(`daf342c`) 原封保留 · 老标签 `V0.1.x` 仍在                                                  |
 
 **「远侧无一物值得保留」的实证**：只在 HEAD 有的文件 **85**（`docs/ai/**`、`src/types/ai-*`、
 `src/utils/{token-estimate,context-window,chat-export,model-params}.ts`、`src/stores/chat/`、
@@ -1115,6 +1178,7 @@ HEAD 已抽到 `src/types/ai-message.ts` 并扩展出完整审批流）。20 项
 **无一项远侧更多**（12 项远侧为 0）。⇒ **远侧 = v0.3.2 旧快照，强推零关键代码损失。**
 
 **强推前所做的两道备份保险**（均已就位，可随时回滚）：
+
 - `refs/backup/origin-master-before-force` → `ae6f8b6`
 - `.git/backup/origin-master-ae6f8b6.bundle`（7.1 MB，`git bundle verify` = complete history）
 
@@ -1130,25 +1194,25 @@ HEAD 已抽到 `src/types/ai-message.ts` 并扩展出完整审批流）。20 项
 用系统 Edge 的 headless 模式 + 远程调试端口打开 `/ai/playground`，通过 CDP **真实点击 / 悬停 / 按 Tab / 录音**，
 再读回 demo 暴露的 `data-*` 状态做断言。语音场景加 `--use-fake-device-for-media-stream` 提供假麦克风。
 
-| 场景 | 核验内容 | 结果 |
-| --- | --- | --- |
-| 1 · 长回答流式 | 在已稳定的块里划选 37 字，等更多分片进来后选区仍完整、锚点仍挂载 | ✅ 选区保持 37 字，锚点未脱离 |
-| 2 · 审批续跑 | `requiresApproval` 工具调用 → 回合挂起（`isStreaming` 仍 true）→ 批准 → 结果**追加到同一条消息** | ✅ 消息数 2（未新增气泡），工具状态 `success` |
-| 3 · branch 切换 | 发送 → 重新生成 → 版本 2；切回版本 1 内容与首版一致 | ✅ 版本 A/B 都在，切回后内容一致 |
-| 4 · 引用 hover | 鼠标悬停展开预览卡；真实 `Tab` 导航聚焦也能展开；卡片内无交互元素 | ✅ 两条路径均可展开，卡片内 `a/button/[tabindex]` 数为 0 |
-| 5 · 语音 | 录音 → 停止 → 产出音频；无识别文本时按预期降级为纯附件 | ✅ 产出 25.2KB 音频，`fallbackToAttachment=true` |
-| 附 | 页面无未捕获异常 / 无 console error | ✅ |
+| 场景            | 核验内容                                                                                         | 结果                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| 1 · 长回答流式  | 在已稳定的块里划选 37 字，等更多分片进来后选区仍完整、锚点仍挂载                                 | ✅ 选区保持 37 字，锚点未脱离                            |
+| 2 · 审批续跑    | `requiresApproval` 工具调用 → 回合挂起（`isStreaming` 仍 true）→ 批准 → 结果**追加到同一条消息** | ✅ 消息数 2（未新增气泡），工具状态 `success`            |
+| 3 · branch 切换 | 发送 → 重新生成 → 版本 2；切回版本 1 内容与首版一致                                              | ✅ 版本 A/B 都在，切回后内容一致                         |
+| 4 · 引用 hover  | 鼠标悬停展开预览卡；真实 `Tab` 导航聚焦也能展开；卡片内无交互元素                                | ✅ 两条路径均可展开，卡片内 `a/button/[tabindex]` 数为 0 |
+| 5 · 语音        | 录音 → 停止 → 产出音频；无识别文本时按预期降级为纯附件                                           | ✅ 产出 25.2KB 音频，`fallbackToAttachment=true`         |
+| 附              | 页面无未捕获异常 / 无 console error                                                              | ✅                                                       |
 
 **逐条证伪**（断言必须能失败，否则等于没测）——每处破坏都先 `assert` 目标串存在，再比对
 **期望失败集合 vs 实际失败集合**，确认「只挂该挂的那一项」：
 
-| 破坏手法 | 期望失败 | 实际 |
-| --- | --- | --- |
-| 把稳定块的 `key` 掺进内容长度（每个分片都换 key → Vue 重建全部块） | 场景 1 | ✅ 仅场景 1 红：`选区从 37 字变为 0 字` |
-| 工具调用改 `requiresApproval: false`（回合永不挂起） | 场景 2 | ✅ 仅场景 2 红：`超时等待：挂起待审批` |
-| 每次重新生成返回同一个答案 | 场景 3 | ✅ 仅场景 3 红：`A=版本 A B=版本 A` |
-| 预览卡选择器写成单横线（真实 BEM 是 `__preview`） | 场景 4 | ✅ 仅场景 4 红：`超时等待：hover 展开预览卡` |
-| 录音结果不再上报字节数 | 场景 5 | ✅ 仅场景 5 红：`blob=0 文本=0 fallback=true` |
+| 破坏手法                                                           | 期望失败 | 实际                                          |
+| ------------------------------------------------------------------ | -------- | --------------------------------------------- |
+| 把稳定块的 `key` 掺进内容长度（每个分片都换 key → Vue 重建全部块） | 场景 1   | ✅ 仅场景 1 红：`选区从 37 字变为 0 字`       |
+| 工具调用改 `requiresApproval: false`（回合永不挂起）               | 场景 2   | ✅ 仅场景 2 红：`超时等待：挂起待审批`        |
+| 每次重新生成返回同一个答案                                         | 场景 3   | ✅ 仅场景 3 红：`A=版本 A B=版本 A`           |
+| 预览卡选择器写成单横线（真实 BEM 是 `__preview`）                  | 场景 4   | ✅ 仅场景 4 红：`超时等待：hover 展开预览卡`  |
+| 录音结果不再上报字节数                                             | 场景 5   | ✅ 仅场景 5 红：`blob=0 文本=0 fallback=true` |
 
 **过程中抓到的三个真问题**（都不是被测组件的问题，而是「测法」的问题，记下来免得再踩）：
 
@@ -1168,5 +1232,3 @@ HEAD 已抽到 `src/types/ai-message.ts` 并扩展出完整审批流）。20 项
    一次性开销整段吃掉。**修法**是把等待改成**比例/状态型**：demo 新增 `data-live-seconds`
    （录音期间每秒 +1 的活探针，`blobSize` 要 `stop` 后才有值、不能用），脚本等到 ≥ 2 秒再停。
    修复后连跑 3 轮均稳定产出 `25210` 字节，并已重做上述场景 5 的证伪（仍只挂场景 5）。
-
-

@@ -12,9 +12,11 @@
 ## Context
 
 ### Source Document
+
 The optimization proposal was analyzed from yd-admin v0.1.45 production usage in mis3.0-yd project. All 25 issues have been verified against source code with specific root causes identified.
 
 ### Key Findings from Exploration
+
 1. **CSS Token System Exists**: `src/styles/tokens/` has complete :root definitions but they're NOT included in `dist/style.css` build output
 2. **Build Process Gap**: `vp pack` compiles TypeScript/Vue but doesn't bundle CSS tokens into output
 3. **Table currentPage Hardcoded**: `use-table-data-pipeline.ts:66` has `const currentPage = ref(1)` - no external control
@@ -22,6 +24,7 @@ The optimization proposal was analyzed from yd-admin v0.1.45 production usage in
 5. **generateInitialIcon Uses CSS Variables**: SVG presentation attributes with `var()` have inconsistent browser support
 
 ### Files to Modify
+
 - `src/styles/` - Token system integration
 - `src/components/data-display/table/` - Table pagination
 - `src/components/navigation/menu/` - Icon rendering
@@ -34,9 +37,11 @@ The optimization proposal was analyzed from yd-admin v0.1.45 production usage in
 ## Work Objectives
 
 ### Core Objective
+
 Eliminate all P0 blockers and P1 issues that require consumer workarounds, then address P2-P3 improvements.
 
 ### Concrete Deliverables
+
 1. `dist/style.css` includes `:root` CSS variable definitions
 2. YdTable `currentPage` prop accepted and externally controllable
 3. Dark theme menu text and icons visible
@@ -45,6 +50,7 @@ Eliminate all P0 blockers and P1 issues that require consumer workarounds, then 
 6. sideEffects cleaned up in package.json
 
 ### Definition of Done
+
 - [ ] `vp check` passes (type check + lint)
 - [ ] `vp test` passes (128+ tests)
 - [ ] `vp build` succeeds
@@ -52,6 +58,7 @@ Eliminate all P0 blockers and P1 issues that require consumer workarounds, then 
 - [ ] Manual verification: light/dark/corporate themes render correctly
 
 ### Must Have
+
 - P0-1: `:root` CSS variables in dist/style.css
 - P0-2: YdTable accepts `currentPage` prop
 - P0-3: Menu text visible in dark/corporate themes
@@ -61,6 +68,7 @@ Eliminate all P0 blockers and P1 issues that require consumer workarounds, then 
 - P3-2: sideEffects cleanup
 
 ### Must NOT Have
+
 - No breaking changes to existing API
 - No removal of existing props or events
 - No changes to component names or file structure
@@ -71,12 +79,14 @@ Eliminate all P0 blockers and P1 issues that require consumer workarounds, then 
 ## Verification Strategy
 
 ### Test Decision
+
 - **Infrastructure exists**: YES (vitest + happy-dom)
 - **Automated tests**: YES (TDD for P0-2 table fix)
 - **Agent-executed QA**: YES (visual verification for themes)
 - **Framework**: vitest
 
 ### QA Policy
+
 Every task includes agent-executed QA scenarios.
 Evidence saved to `.qa-artifacts/`.
 
@@ -136,18 +146,18 @@ Max Concurrent: 6 (Waves 1-2)
 
 ### Dependency Matrix
 
-| Task | Depends On | Blocks |
-|------|-----------|--------|
-| 1 (P0-1 CSS vars) | None | 5, 6, 7, 8, 9 |
-| 2 (P3-2 sideEffects) | None | None |
-| 3 (P2-7 console.log) | None | None |
-| 4 (P0-2 table) | None | None |
-| 5 (P0-3 dark theme) | 1 | None |
-| 6-9 (P1 CSS bugs) | 1 | None |
-| 10-14 (P1 API) | None | None |
-| 15-19 (P2 improvements) | None | None |
-| 20-23 (P3 package) | None | None |
-| F1-F4 (Review) | ALL | None |
+| Task                    | Depends On | Blocks        |
+| ----------------------- | ---------- | ------------- |
+| 1 (P0-1 CSS vars)       | None       | 5, 6, 7, 8, 9 |
+| 2 (P3-2 sideEffects)    | None       | None          |
+| 3 (P2-7 console.log)    | None       | None          |
+| 4 (P0-2 table)          | None       | None          |
+| 5 (P0-3 dark theme)     | 1          | None          |
+| 6-9 (P1 CSS bugs)       | 1          | None          |
+| 10-14 (P1 API)          | None       | None          |
+| 15-19 (P2 improvements) | None       | None          |
+| 20-23 (P3 package)      | None       | None          |
+| F1-F4 (Review)          | ALL        | None          |
 
 ### Agent Dispatch Summary
 
@@ -1114,20 +1124,20 @@ Max Concurrent: 6 (Waves 1-2)
 > 4 review agents run in PARALLEL. ALL must APPROVE. Rejection → fix → re-run.
 
 - [ ] F1. **Goal verification** — `oracle`
-  Read the original brief. For each "Must Have": verify implementation exists (read file, run command, check output). For each "Must NOT Have": search codebase for forbidden patterns — reject with file:line if found. Check delivered files match estimate.
-  Output: `Must Have [N/N] | Must NOT Have [N/N] | VERDICT: APPROVE/REJECT`
+      Read the original brief. For each "Must Have": verify implementation exists (read file, run command, check output). For each "Must NOT Have": search codebase for forbidden patterns — reject with file:line if found. Check delivered files match estimate.
+      Output: `Must Have [N/N] | Must NOT Have [N/N] | VERDICT: APPROVE/REJECT`
 
 - [ ] F2. **Code quality review** — `unspecified-high`
-  Run `vp check` + `vp test`. Review all changed files for: `as any`/`@ts-ignore`, empty `catch {}`, `console.log` in prod, commented-out code, unused imports. Check AI slop: excessive comments, over-abstraction, generic names.
-  Output: `Build [PASS/FAIL] | Tests [N pass/N fail] | Files [N clean/N issues] | VERDICT`
+      Run `vp check` + `vp test`. Review all changed files for: `as any`/`@ts-ignore`, empty `catch {}`, `console.log` in prod, commented-out code, unused imports. Check AI slop: excessive comments, over-abstraction, generic names.
+      Output: `Build [PASS/FAIL] | Tests [N pass/N fail] | Files [N clean/N issues] | VERDICT`
 
 - [ ] F3. **Real manual QA** — `unspecified-high` (+ `playwright` skill if UI)
-  Build app (`vp build`). Launch dev server. Execute EVERY agent-executed QA scenario from ALL tasks — follow exact steps, capture evidence. Test cross-cutting: run through app flows touching modified areas. Save to `.qa-artifacts/final-qa/`.
-  Output: `Scenarios [N/N pass] | Cross-cutting [N/N] | VERDICT`
+      Build app (`vp build`). Launch dev server. Execute EVERY agent-executed QA scenario from ALL tasks — follow exact steps, capture evidence. Test cross-cutting: run through app flows touching modified areas. Save to `.qa-artifacts/final-qa/`.
+      Output: `Scenarios [N/N pass] | Cross-cutting [N/N] | VERDICT`
 
 - [ ] F4. **Scope fidelity check** — `unspecified-high`
-  For each task: read "What to do", read actual diff (git log/diff). Verify 1:1 — everything in spec was built (no missing), nothing beyond spec was built (no creep). Check "Must NOT do" compliance. Detect cross-task contamination.
-  Output: `Tasks [N/N compliant] | Contamination [CLEAN/N issues] | VERDICT`
+      For each task: read "What to do", read actual diff (git log/diff). Verify 1:1 — everything in spec was built (no missing), nothing beyond spec was built (no creep). Check "Must NOT do" compliance. Detect cross-task contamination.
+      Output: `Tasks [N/N compliant] | Contamination [CLEAN/N issues] | VERDICT`
 
 ---
 
@@ -1144,6 +1154,7 @@ Max Concurrent: 6 (Waves 1-2)
 ## Success Criteria
 
 ### Verification Commands
+
 ```bash
 vp check        # Expected: PASS (0 errors)
 vp test         # Expected: 128+ tests pass
@@ -1152,6 +1163,7 @@ grep -n ":root" dist/style.css  # Expected: multiple :root blocks with --yd-* va
 ```
 
 ### Final Checklist
+
 - [ ] All P0 blockers resolved
 - [ ] All P1 issues resolved
 - [ ] No breaking changes to existing API

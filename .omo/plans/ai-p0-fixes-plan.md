@@ -12,7 +12,7 @@
 
 - **R1.1 Artifact markdown 预览恒空**
   - 现状：`src/components/data-display/artifact/artifact.vue:58` 向 YdMarkdown 传 `:content`，但 YdMarkdown 只认 `modelValue` → type=markdown 的预览永远空白。
-  - 方案：改 `:model-value="content"`；artifact 自身 `update:content`  emits 链保持。
+  - 方案：改 `:model-value="content"`；artifact 自身 `update:content` emits 链保持。
   - 验收：单测断言 markdown 类型 artifact 渲染出内容节点。
 - **R1.2 单步时间线 left:NaN%**
   - 现状：`agent-workflow.vue:483` `index/(steps.length-1)`，length=1 时 0/0=NaN，节点 dot 定位失效。

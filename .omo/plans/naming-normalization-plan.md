@@ -8,14 +8,14 @@
 
 ## 一、审计结论摘要
 
-| 类别 | 条款 | 确认违规 | 边界项 | 风险等级 |
-|---|---|---:|---:|---|
-| Props 语义别名 | §9.3 | 28 | +12 | 中 |
-| `enable*` 前缀 | §9.3 | 9 名 / 13 处 | +3 | 低 |
-| 事件命名 | §9.4 | 37 | +14 | **高（破坏性）** |
-| `defineExpose` 纯数据 | §9.5 | 16（9 文件） | 0 | 中 |
-| 插槽透传/命名 | §9.9 | 3 | +19 | 中 |
-| 文件命名 | §1.2 | 17 | 0 | 低 |
+| 类别                  | 条款 |     确认违规 | 边界项 | 风险等级         |
+| --------------------- | ---- | -----------: | -----: | ---------------- |
+| Props 语义别名        | §9.3 |           28 |    +12 | 中               |
+| `enable*` 前缀        | §9.3 | 9 名 / 13 处 |     +3 | 低               |
+| 事件命名              | §9.4 |           37 |    +14 | **高（破坏性）** |
+| `defineExpose` 纯数据 | §9.5 | 16（9 文件） |      0 | 中               |
+| 插槽透传/命名         | §9.9 |            3 |    +19 | 中               |
+| 文件命名              | §1.2 |           17 |      0 | 低               |
 
 **零违规项**（已核实，无需处理）：`orientation`→`direction`、`allowClear`→`clearable`、`spinning`→`loading`、`position`→`placement`、弹层 `show`→`visible`、`on*` 前缀事件、PascalCase 事件、静态 camelCase 插槽名。说明 §9.8 中 P1/P2 的多数条目此前已完成。
 
@@ -84,15 +84,15 @@ package.json exports              ✗ 缺 ./config-provider
 
 改任何名字之前先建门禁，否则后续改名无法防回归。
 
-| # | 任务 | 文件 |
-|---|---|---|
-| 0.1 | 修 `config-provider` 构建入口 | `vite.config.ts`、`package.json` |
-| 0.2 | `validate-exports.js` 加反向校验：`src/components/*/index.ts` 每个分类必须在 `exports` 与 `pack.entry` 中出现 | `scripts/validate-exports.js` |
-| 0.3 | 新建命名守卫脚本（CI 阻断），检查项见下表 | `scripts/check-naming.js` |
-| 0.4 | 修 `CODING_STANDARDS.md` §7.1：测试文件 `*.spec.ts` → `*.test.ts`（实测 331 个 `.test.ts`、0 个 `.spec.ts`，且 `vite.config.ts:97` include 为 `tests/**/*.test.ts`） | `CODING_STANDARDS.md` |
-| 0.5 | 补 §9.3 `variant` 取值：代码实际为 10 值，表格仅列 6 值，缺 `outline`/`dashed`/`text`/`link`（见 `src/types/base.ts:9-19`） | `CODING_STANDARDS.md` |
-| 0.6 | §9.3 表格新增「辅助/错误提示文案」维度行 —— 当前 `hint`/`tip` 被禁列为别名，但 5 个组件的 `hint` 与 `placeholder` **并存且语义不同**（渲染在 `e('message')` 的 helper 行），该维度在表中无归属 | `CODING_STANDARDS.md` |
-| 0.7 | 修缺陷 1、2（`radio`、`filter-criteria`）+ 同步 `radio.md` 文档 | 见上 |
+| #   | 任务                                                                                                                                                                                           | 文件                             |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| 0.1 | 修 `config-provider` 构建入口                                                                                                                                                                  | `vite.config.ts`、`package.json` |
+| 0.2 | `validate-exports.js` 加反向校验：`src/components/*/index.ts` 每个分类必须在 `exports` 与 `pack.entry` 中出现                                                                                  | `scripts/validate-exports.js`    |
+| 0.3 | 新建命名守卫脚本（CI 阻断），检查项见下表                                                                                                                                                      | `scripts/check-naming.js`        |
+| 0.4 | 修 `CODING_STANDARDS.md` §7.1：测试文件 `*.spec.ts` → `*.test.ts`（实测 331 个 `.test.ts`、0 个 `.spec.ts`，且 `vite.config.ts:97` include 为 `tests/**/*.test.ts`）                           | `CODING_STANDARDS.md`            |
+| 0.5 | 补 §9.3 `variant` 取值：代码实际为 10 值，表格仅列 6 值，缺 `outline`/`dashed`/`text`/`link`（见 `src/types/base.ts:9-19`）                                                                    | `CODING_STANDARDS.md`            |
+| 0.6 | §9.3 表格新增「辅助/错误提示文案」维度行 —— 当前 `hint`/`tip` 被禁列为别名，但 5 个组件的 `hint` 与 `placeholder` **并存且语义不同**（渲染在 `e('message')` 的 helper 行），该维度在表中无归属 | `CODING_STANDARDS.md`            |
+| 0.7 | 修缺陷 1、2（`radio`、`filter-criteria`）+ 同步 `radio.md` 文档                                                                                                                                | 见上                             |
 
 **命名守卫检查项**（`check-naming.js`，纯静态 AST/正则即可，不引入重依赖）：
 
@@ -113,12 +113,12 @@ package.json exports              ✗ 缺 ./config-provider
 
 `87761b7` 已确立「裸形容词」方向但未做完。补齐剩余 4 个：
 
-| 现名 | 建议新名 | 说明 |
-|---|---|---|
-| `enableConnectionCreation` | `connectable` | `flow-chart.vue:513`、`FlowNode.vue:383` |
-| `enableClipboard` | `copyable` | 或拆 `copyable`/`pasteable`；现单一开关控制复制+粘贴（`flow-chart.vue:707-1015` 8 处消费），拆分属行为变更，建议先合并为 `copyable` |
-| `enableVirtualRender` | `virtualized` | `flow-chart.vue:525` |
-| `enableGroups` | `groupable` | `flow-chart.vue:533` |
+| 现名                       | 建议新名      | 说明                                                                                                                                |
+| -------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `enableConnectionCreation` | `connectable` | `flow-chart.vue:513`、`FlowNode.vue:383`                                                                                            |
+| `enableClipboard`          | `copyable`    | 或拆 `copyable`/`pasteable`；现单一开关控制复制+粘贴（`flow-chart.vue:707-1015` 8 处消费），拆分属行为变更，建议先合并为 `copyable` |
+| `enableVirtualRender`      | `virtualized` | `flow-chart.vue:525`                                                                                                                |
+| `enableGroups`             | `groupable`   | `flow-chart.vue:533`                                                                                                                |
 
 同时处理相邻的 `*Enabled` 后缀（`flow-chart.vue:570`、`FlowToolbar.vue:877` 的 `snaplineEnabled`），并清理 `FlowNode.vue:383` 的 `enableConnectionCreation: boolean`（无 `?`、无默认，与其余 prop 风格不一致）。
 
@@ -143,16 +143,16 @@ package.json exports              ✗ 缺 ./config-provider
 
 16 成员 / 9 文件。28 个 `defineExpose` 站点已合规，只需处理这 9 个：
 
-| 文件 | 待移除/改造成员 | 处理 |
-|---|---|---|
-| `loading-bar.vue:147-158` | `size`、`color`（get/set） | §9.5 规则 3 点名的两个例子；改为 prop |
-| `tree.vue:739-742` | `selectedKeys`、`checkedKeys`、`expandedKeys`、`indeterminateKeys` | 前 3 个与已暴露的 `getSelectedKeys`/`getCheckedKeys`/`getExpandedKeys` 重复 → 删；`indeterminateKeys` 补 `getIndeterminateKeys()` |
-| `flow-chart.vue:1857-1908` | `canUndo`、`canRedo`、`clipboardHasContent`、`isVirtualRendering` | 改 `getCanUndo()` 等，或降为 prop（阶段 1 的 `copyable`/`virtualized` 相关） |
-| `split.vue:486-487` | `isCollapsedFirst`、`isCollapsedSecond` | 已有 `collapseFirst`/`collapseSecond` 方法；改 `getCollapsedFirst()` |
-| `dropdown.vue:636` | `isOpen` | 改 `getVisible()` 或移除（`visible` 已是 prop） |
-| `table.vue:1326` | `filterStates` | 改 `getFilterStates()` |
-| `back-top.vue:199` | `visible` | 移除 |
-| `conversation.vue:126` | `isAtBottom` | 改 `getIsAtBottom()` 或 emit 事件 |
+| 文件                       | 待移除/改造成员                                                    | 处理                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `loading-bar.vue:147-158`  | `size`、`color`（get/set）                                         | §9.5 规则 3 点名的两个例子；改为 prop                                                                                             |
+| `tree.vue:739-742`         | `selectedKeys`、`checkedKeys`、`expandedKeys`、`indeterminateKeys` | 前 3 个与已暴露的 `getSelectedKeys`/`getCheckedKeys`/`getExpandedKeys` 重复 → 删；`indeterminateKeys` 补 `getIndeterminateKeys()` |
+| `flow-chart.vue:1857-1908` | `canUndo`、`canRedo`、`clipboardHasContent`、`isVirtualRendering`  | 改 `getCanUndo()` 等，或降为 prop（阶段 1 的 `copyable`/`virtualized` 相关）                                                      |
+| `split.vue:486-487`        | `isCollapsedFirst`、`isCollapsedSecond`                            | 已有 `collapseFirst`/`collapseSecond` 方法；改 `getCollapsedFirst()`                                                              |
+| `dropdown.vue:636`         | `isOpen`                                                           | 改 `getVisible()` 或移除（`visible` 已是 prop）                                                                                   |
+| `table.vue:1326`           | `filterStates`                                                     | 改 `getFilterStates()`                                                                                                            |
+| `back-top.vue:199`         | `visible`                                                          | 移除                                                                                                                              |
+| `conversation.vue:126`     | `isAtBottom`                                                       | 改 `getIsAtBottom()` 或 emit 事件                                                                                                 |
 
 ### 阶段 4 — 插槽白名单（中风险，2 天）
 
@@ -198,15 +198,15 @@ package.json exports              ✗ 缺 ./config-provider
 
 ## 四、排期建议
 
-| 阶段 | 工期 | 破坏性 | 建议版本 |
-|---|---|---|---|
-| 0 护栏 | 1 天 | 无 | 0.2.2 |
-| 1 flow-chart 收尾 | 1 天 | 否（保留别名） | 0.2.2 |
-| 2 事件 kebab | 3 天 | **是** | 0.3.0 |
-| 3 expose 清理 | 2 天 | 是 | 0.3.0 |
-| 4 插槽白名单 | 2 天 | 部分 | 0.3.0 |
-| 5 主题收敛 | 2 天 | 是 | 0.3.0 |
-| 6 语义澄清 | 3 天 | 是 | 0.3.0 |
+| 阶段              | 工期 | 破坏性         | 建议版本 |
+| ----------------- | ---- | -------------- | -------- |
+| 0 护栏            | 1 天 | 无             | 0.2.2    |
+| 1 flow-chart 收尾 | 1 天 | 否（保留别名） | 0.2.2    |
+| 2 事件 kebab      | 3 天 | **是**         | 0.3.0    |
+| 3 expose 清理     | 2 天 | 是             | 0.3.0    |
+| 4 插槽白名单      | 2 天 | 部分           | 0.3.0    |
+| 5 主题收敛        | 2 天 | 是             | 0.3.0    |
+| 6 语义澄清        | 3 天 | 是             | 0.3.0    |
 
 **合计约 14 人天。**
 

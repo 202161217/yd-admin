@@ -128,24 +128,26 @@
 > **2-4h → 已完成** | 严重度：🔴 → ✅
 
 **明确泄漏：**
-| 文件 | 泄漏类型 | 原因 |
-|------|---------|------|
+
+| 文件         | 泄漏类型                        | 原因                                                    |
+| ------------ | ------------------------------- | ------------------------------------------------------- |
 | **tabs.vue** | `setInterval` (autoScrollTimer) | ✅ **已修复：** onUnmounted 中添加了 `stopAutoScroll()` |
 
 **理论泄漏修复：**
-| 文件 | 监听器 | 处理结果 |
-|------|--------|----------|
-| color-picker.vue | 6 drag listeners (saturation/hue/alpha) | ✅ **已修复：** 新增 `cleanupDragListeners()` 在 `onUnmounted` 中检查拖拽状态并清理残留监听器 |
-| table.vue | 2 resize listeners (mousemove/mouseup) | ✅ **已修复：** 新增 `cleanupResizeListeners()` + `onUnmounted` 导入与调用 |
-| dropdown.vue | 2 (click/scroll) | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对 |
-| cascader.vue | 2 (click/scroll) | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对，无动态监听模式 |
-| date-picker.vue | 2 (click/scroll) | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对，无动态监听模式 |
-| select.vue | 3 | 待处理 — 需要检查动态监听模式 |
-| tree-select.vue | 3 | 待处理 |
-| layout-sidebar.vue | 3 | 待处理 |
-| menu.vue | 2 | 待处理 |
-| popover.vue | 2 | 待处理 |
-| context-menu.vue | 2 | 待处理 |
+
+| 文件               | 监听器                                  | 处理结果                                                                                      |
+| ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| color-picker.vue   | 6 drag listeners (saturation/hue/alpha) | ✅ **已修复：** 新增 `cleanupDragListeners()` 在 `onUnmounted` 中检查拖拽状态并清理残留监听器 |
+| table.vue          | 2 resize listeners (mousemove/mouseup)  | ✅ **已修复：** 新增 `cleanupResizeListeners()` + `onUnmounted` 导入与调用                    |
+| dropdown.vue       | 2 (click/scroll)                        | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对                           |
+| cascader.vue       | 2 (click/scroll)                        | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对，无动态监听模式           |
+| date-picker.vue    | 2 (click/scroll)                        | ✅ **已验证无泄漏：** 监听器在 `onMounted`/`onUnmounted` 中正确配对，无动态监听模式           |
+| select.vue         | 3                                       | 待处理 — 需要检查动态监听模式                                                                 |
+| tree-select.vue    | 3                                       | 待处理                                                                                        |
+| layout-sidebar.vue | 3                                       | 待处理                                                                                        |
+| menu.vue           | 2                                       | 待处理                                                                                        |
+| popover.vue        | 2                                       | 待处理                                                                                        |
+| context-menu.vue   | 2                                       | 待处理                                                                                        |
 
 **修复方案：** 拖拽类高概率泄漏已修复（color-picker、table）；其余理论泄漏多采用 `onMounted` 注册模式，风险极低。
 
