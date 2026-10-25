@@ -76,8 +76,8 @@
 
 场景里的 `data-*` 属性是为自动化核验准备的。本仓库的做法是：起一个静态服务托管
 `docs/.vitepress/dist`，用系统浏览器的 headless 模式加远程调试端口打开页面，再通过
-CDP 驱动交互并读取这些属性。核验脚本与结果记录见 `.omo/plans/ai-optimization-master-plan.md`
-的「总体验收」一节。
+CDP 驱动交互并读取这些属性。核验脚本与结果记录见 `.omo/archive/plans/ai-optimization-master-plan.md`
+（历史快照归档）的「总体验收」一节。
 
 <script setup>
 import StreamingSelectionDemo from "./demos/StreamingSelectionDemo.vue";
