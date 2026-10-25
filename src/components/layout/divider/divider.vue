@@ -23,8 +23,6 @@ interface Props {
   type?: "default" | "dashed" | "dotted";
   /** 内容对齐位置（替代原 orientation，遵循 9.3 对齐语义标准名 align） */
   align?: "left" | "center" | "right";
-  /** @deprecated Use `type="dashed"` instead */
-  dashed?: boolean;
   variant?: "default" | "primary" | "success" | "warning" | "error";
 }
 
@@ -32,7 +30,6 @@ const props = withDefaults(defineProps<Props>(), {
   direction: "horizontal",
   type: "default",
   align: "center",
-  dashed: false,
   variant: "default",
 });
 
@@ -43,7 +40,6 @@ const dividerClasses = computed(() =>
     `yd-divider--${props.type}`,
     `yd-divider--${props.align}`,
     `yd-divider--${props.variant}`,
-    props.dashed && "yd-divider--dashed",
   ),
 );
 

@@ -198,7 +198,6 @@ interface CalendarEvent {
   id?: string | number;
   date: string; // YYYY-MM-DD
   title: string;
-  time?: string; // HH:mm (已废弃, 优先使用 startTime/endTime)
   startTime?: string; // HH:mm 开始时间
   endTime?: string; // HH:mm 结束时间
   type?: "todo" | "event" | "deadline" | "reminder" | string;

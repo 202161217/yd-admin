@@ -6,11 +6,6 @@ export interface CalendarEvent {
   date: string;
   /** 事件标题 */
   title: string;
-  /**
-   * 事件时间 (HH:mm)
-   * @deprecated 优先使用 startTime/endTime
-   */
-  time?: string;
   /** 开始时间 (HH:mm), 用于时间区间显示 */
   startTime?: string;
   /** 结束时间 (HH:mm), 用于时间区间显示 */

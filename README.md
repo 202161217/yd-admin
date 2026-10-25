@@ -46,18 +46,20 @@ import "yd-admin/style.css";
 ### 按模块引入
 
 ```typescript
-// 只引入组件
-import { YdButton, YdTable } from "yd-admin/components";
+// 按分类子路径引入组件（tree-shaking 友好，产物按分类分 chunk）
+import { YdButton, YdInput } from "yd-admin/base";
+import { YdTable } from "yd-admin/data-display/table";
+import { YdModal } from "yd-admin/feedback";
+import { YdLayout } from "yd-admin/layout";
 
-// 只引入组合式函数
-import { useTableVirtual } from "yd-admin/composables";
-
-// 只引入工具函数
-import { cn, debounce } from "yd-admin/utils";
-
-// 只引入类型
-import type { YdTableProps } from "yd-admin/types";
+// 组合式函数 / 工具函数 / 类型统一从根入口引入
+import { useConfig, useDropdown, cn, debounce, isClickOutside } from "yd-admin";
+import type { TableInstance } from "yd-admin";
 ```
+
+可用的分类子路径：`yd-admin/base` · `form` · `layout` · `data-display`（含
+`data-display/chart` / `flow-chart` / `knowledge-graph` / `table`）· `navigation` ·
+`feedback` · `config-provider` · `stores/chat` · `resolver` · `engines/kg-force`。
 
 ### Vite 配置（自动导入）
 

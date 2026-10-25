@@ -4,7 +4,7 @@
 import { describe, test, expect } from "vite-plus/test";
 import { defineComponent, h, provide, ref } from "vue";
 import { mount } from "@vue/test-utils";
-import { useConfig, useLocale } from "../src/composables/use-config";
+import { useConfig } from "../src/composables/use-config";
 import { YD_CONFIG_KEY } from "../src/constants/injection-keys";
 import type { ConfigContext } from "../src/composables/use-config";
 import type { ThemeTokens } from "../src/components/config-provider/types";
@@ -164,14 +164,5 @@ describe("useConfig — tokens & setters (single source of truth)", () => {
     });
     mount(Host);
     expect(captured.theme).toBe("corporate");
-  });
-});
-
-describe("useLocale", () => {
-  test("returns the path verbatim as a ref", () => {
-    const r = useLocale("common.save");
-    expect(r.value).toBe("common.save");
-    const direct = useLocale("直接文本");
-    expect(direct.value).toBe("直接文本");
   });
 });

@@ -21,9 +21,6 @@ export * from "./styles/index.ts";
 // Constants
 export * from "./constants/index.ts";
 
-// Directives
-export * from "./directives/index.ts";
-
 // Stores
 export * from "./stores/index.ts";
 

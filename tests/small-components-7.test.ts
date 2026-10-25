@@ -301,11 +301,6 @@ describe("YdDivider", () => {
     }
   });
 
-  test("dashed deprecated prop", () => {
-    const wrapper = mount(YdDivider, { props: { dashed: true } });
-    expect(wrapper.classes()).toContain("yd-divider--dashed");
-  });
-
   test("content slot", () => {
     const wrapper = mount(YdDivider, { slots: { default: "or" } });
     expect(wrapper.find(".yd-divider__content").text()).toBe("or");

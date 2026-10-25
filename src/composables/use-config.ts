@@ -1,7 +1,7 @@
 /**
  * Composable for consuming ConfigProvider context
  */
-import { inject, computed, ref, type Ref } from "vue";
+import { inject, computed, type Ref } from "vue";
 import { YD_CONFIG_KEY } from "../constants/injection-keys";
 import type { ComponentSize } from "../types";
 import type { ThemeTokens, TableConfig } from "../components/config-provider/types";
@@ -41,13 +41,4 @@ export function useConfig(): ConfigContext {
     setTheme: config?.setTheme,
     getTheme: config?.getTheme,
   };
-}
-
-/**
- * Get localized text from i18n module
- *
- * @deprecated 此函数仅返回 path 本身，不提供实际翻译。如需 i18n 支持，请扩展 ConfigContext 并实现 formatMessage。
- */
-export function useLocale(path: string): Ref<string> {
-  return ref(path);
 }

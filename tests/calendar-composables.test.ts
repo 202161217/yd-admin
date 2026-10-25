@@ -203,7 +203,7 @@ describe("useCalendarGrid", () => {
 describe("useCalendarEvents", () => {
   const sampleEvents: CalendarEvent[] = [
     { id: 1, date: "2025-06-15", title: "Meeting", startTime: "09:00", endTime: "10:30" },
-    { id: 2, date: "2025-06-15", title: "Lunch", time: "12:00" },
+    { id: 2, date: "2025-06-15", title: "Lunch", startTime: "12:00" },
     { id: 3, date: "2025-06-16", title: "Workshop", startTime: "14:00", endTime: "17:00" },
   ];
 

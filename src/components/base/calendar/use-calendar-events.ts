@@ -43,8 +43,8 @@ export function useCalendarEvents(
     // Sort each day's events by startTime, no-time events last
     for (const [, dayEvents] of map) {
       dayEvents.sort((a, b) => {
-        const timeA = a.startTime || a.time || "";
-        const timeB = b.startTime || b.time || "";
+        const timeA = a.startTime || "";
+        const timeB = b.startTime || "";
         if (!timeA && !timeB) return 0;
         if (!timeA) return 1;
         if (!timeB) return -1;
@@ -66,9 +66,6 @@ export function useCalendarEvents(
     }
     if (event.startTime) {
       return event.startTime;
-    }
-    if (event.time) {
-      return event.time;
     }
     return "";
   }

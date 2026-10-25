@@ -588,8 +588,6 @@ defineOptions({ name: "YdTable" });
 interface Props {
   /** Table data rows */
   data?: TableRow[];
-  /** @deprecated Use `data` instead */
-  dataSource?: TableRow[];
   columns?: Column[];
   loading?: boolean;
   loadingText?: string;
@@ -792,7 +790,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   data: undefined,
-  dataSource: undefined,
   columns: () => [],
   showSummary: false,
   loading: false,
@@ -934,11 +931,7 @@ const maxHeightValue = computed(() =>
     : undefined,
 );
 
-if (import.meta.env.DEV && props.dataSource !== undefined) {
-  console.warn("[YdTable] `dataSource` is deprecated, use `data` instead.");
-}
-
-const resolvedData = computed(() => props.data ?? props.dataSource ?? []);
+const resolvedData = computed(() => props.data ?? []);
 
 // Store data in shallowRef to avoid deep proxy overhead on large datasets
 const internalData = shallowRef<TableRow[]>([]);

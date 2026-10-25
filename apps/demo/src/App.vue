@@ -1613,8 +1613,8 @@
                       >
                         {{ event.title }}
                       </span>
-                      <span v-if="event.time" style="font-size: 11px; opacity: 0.7">
-                        {{ event.time }}
+                      <span v-if="event.startTime" style="font-size: 11px; opacity: 0.7">
+                        {{ event.startTime }}
                       </span>
                     </div>
                   </template>

@@ -29,11 +29,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 消毒链路不变：产物走独立 DOMPurify 白名单（`pre/code/span` +
   `class/style/tabindex`），组件主消毒配置未放宽。
 
+### ⚠️ Breaking：废弃 API 按期移除（`@deprecated` 批次收口）
+
+以下成员此前均以 `@deprecated` 标注并给了多个版本的迁移窗口，本版本移除。
+迁移后请以 `vue-tsc` 做闸门——五处在类型层 100% 可检出：
+
+- **`YdTable` 移除 `dataSource` prop**：改用 `data`（二者自废弃起即为纯别名）。
+- **`YdDivider` 移除 `dashed` prop**：改用 `type="dashed"`（渲染产物同一类名）。
+- **`CalendarEvent` 移除 `time` 字段**：单时间点改用 `startTime`
+  （`formatEventTime` 的兼容 fallback 一并移除）。
+- **移除 `vClickOutside` 指令**（`directives/` 分类随之撤销）：组件场景用
+  `useDropdown` / `usePopper`，自定义场景用公开原语
+  `isClickOutside`（见「新增（公共 API）」）+ 自有 `document` 监听。
+- **移除 `useLocale`**：该函数从未提供翻译（仅将 path 包成 ref 返回），
+  无功能损失；真 i18n 走库内 `use-i18n`（vue-i18n 集成）。
+
 ### 新增（公共 API）
 
 - **`isClickOutside` 原语转正为公开导出**（`import { isClickOutside } from "yd-admin"`）：
   点击外部判定的底层函数，库内由 `useDropdown` / `usePopper` 共用。作为已废弃的
-  `v-click-outside` 指令（v0.5.0 移除）在自定义场景下的迁移入口——指令删除后，
+  `v-click-outside` 指令在自定义场景下的迁移入口——指令删除后，
   页面级消费者可用它 + 自有 `document` 监听实现同等行为。纯增量导出，无行为变更。
 
 ### 依赖与工具链升级
