@@ -12,7 +12,12 @@ const tree: FileItem = {
   name: "项目根",
   type: "folder",
   children: [
-    { id: "src", name: "src", type: "folder", children: [{ id: "main", name: "main.ts", type: "file" }] },
+    {
+      id: "src",
+      name: "src",
+      type: "folder",
+      children: [{ id: "main", name: "main.ts", type: "file" }],
+    },
     { id: "readme", name: "README.md", type: "file" },
   ],
 };

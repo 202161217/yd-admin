@@ -6,7 +6,12 @@
  * is not installed (falling back to eagerly-loaded locale messages).
  */
 
-import { eagerMessages, getCurrentLocale, localeVersion, resolveNestedKey } from "../locales/index.js";
+import {
+  eagerMessages,
+  getCurrentLocale,
+  localeVersion,
+  resolveNestedKey,
+} from "../locales/index.js";
 
 // ── Types ────────────────────────────────────────────────────────────
 export type TranslationT = (key: string, params?: Record<string, unknown>) => string;

@@ -12,7 +12,15 @@
  *
  * 运行：node scripts/_probe-locale.mjs
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -41,8 +49,7 @@ await build({
     rolldownOptions: {
       // 与 _probe-treeshake.mjs 同口径：裸包名（vue 等）external，
       // 绝对路径（node_modules 里的 yd-admin dist）不算 external
-      external: (id) =>
-        !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("yd-admin"),
+      external: (id) => !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("yd-admin"),
     },
   },
 });
@@ -73,7 +80,11 @@ if (localesChunk) {
   const names = new Set();
   for (const m of chunkSrc.matchAll(/export\s*\{([^}]+)\}/g)) {
     for (const part of m[1].split(",")) {
-      const seg = part.trim().split(/\s+as\s+/).pop()?.trim();
+      const seg = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
       if (seg && /^[\w$]+$/.test(seg)) names.add(seg);
     }
   }
@@ -89,20 +100,21 @@ if (localesChunk) {
         target: "esnext",
         lib: { entry: join(tmp, "e1.js"), formats: ["es"] },
         rolldownOptions: {
-          external: (id) =>
-            !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("yd-admin"),
+          external: (id) => !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("yd-admin"),
         },
       },
     });
     const total2 = walk(outDir2).reduce((n, p) => n + statSync(p).size, 0);
     deltaKB = (total - total2) / 1024;
-    console.log(`stub 掉 locales chunk（导出符号 ${names.size} 个）后重建：${(total2 / 1024).toFixed(1)} KB`);
+    console.log(
+      `stub 掉 locales chunk（导出符号 ${names.size} 个）后重建：${(total2 / 1024).toFixed(1)} KB`,
+    );
     console.log(
       `\n结论：locales chunk 对入场成本的净贡献 = ${deltaKB.toFixed(1)} KB / ${(total / 1024).toFixed(1)} KB = ` +
         `${((deltaKB / (total / 1024)) * 100).toFixed(0)}%。`,
     );
     console.log(
-      `若仅装当前语言（另两语言动态 import 懒注册），入场成本预计可降约 ${(deltaKB * 2 / 3).toFixed(0)} KB` +
+      `若仅装当前语言（另两语言动态 import 懒注册），入场成本预计可降约 ${((deltaKB * 2) / 3).toFixed(0)} KB` +
         `（chunk 内含少量共置代码，此为上界估计）。`,
     );
   } else {

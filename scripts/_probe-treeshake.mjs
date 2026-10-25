@@ -17,7 +17,15 @@
  * 运行：node scripts/_probe-treeshake.mjs
  * 注意：dist 为既有构建产物（未重新 pack），用于相对比较足够；结论引用时注明构建日期。
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -78,8 +86,13 @@ for (const name of Object.keys(entries)) {
     total += statSync(p).size;
     code += readFileSync(p, "utf8");
   }
-  if (files.length === 0) console.log(`  [debug] outDir 内容: ${readdirSync(outDir).join(", ") || "(空)"}`);
-  const survivors = [...new Set([...code.matchAll(/name:\s*["']Yd[A-Za-z]+["']/g)].map((m) => m[0].match(/Yd[A-Za-z]+/)[0]))].sort();
+  if (files.length === 0)
+    console.log(`  [debug] outDir 内容: ${readdirSync(outDir).join(", ") || "(空)"}`);
+  const survivors = [
+    ...new Set(
+      [...code.matchAll(/name:\s*["']Yd[A-Za-z]+["']/g)].map((m) => m[0].match(/Yd[A-Za-z]+/)[0]),
+    ),
+  ].sort();
   const externals = [
     ...new Set(
       [...code.matchAll(/(?:from|import)\s*["']([^"'.][^"']*)["']/g)]
@@ -94,5 +107,7 @@ for (const name of Object.keys(entries)) {
   console.log(`  externals pulled in (${externals.length}): ${externals.join(", ") || "(none)"}`);
 }
 
-console.log("\n判读：e1 若只幸存 YdButton 及其直接依赖且外部依赖里无 marked/shiki/katex 等 AI 链标记 ⇒ 根入口树摇健康（D1 绿灯）。");
+console.log(
+  "\n判读：e1 若只幸存 YdButton 及其直接依赖且外部依赖里无 marked/shiki/katex 等 AI 链标记 ⇒ 根入口树摇健康（D1 绿灯）。",
+);
 console.log(`探针产物目录：${tmp}（临时目录，系统重启自动清理；如需手动清理：rm -rf）`);

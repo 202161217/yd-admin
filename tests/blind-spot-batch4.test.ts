@@ -9,7 +9,10 @@ import YdImagePreviewGroup from "../src/components/data-display/image/image-prev
 import { IMAGE_PREVIEW_GROUP_KEY } from "../src/constants/injection-keys";
 import YdLayoutContent from "../src/components/layout/layout/layout-content.vue";
 import YdToolUi from "../src/components/base/generative-ui/tool-ui.vue";
-import { registerToolRenderer, unregisterToolRenderer } from "../src/components/base/generative-ui/register-tool";
+import {
+  registerToolRenderer,
+  unregisterToolRenderer,
+} from "../src/components/base/generative-ui/register-tool";
 import YdButtonGroup from "../src/components/base/button-group/button-group.vue";
 import YdCheckboxGroup from "../src/components/base/checkbox/checkbox-group.vue";
 import YdLayoutFooter from "../src/components/layout/layout/layout-footer.vue";
@@ -82,9 +85,7 @@ describe("YdToolUi", () => {
   });
 
   test("注册的自定义渲染器优先生效", async () => {
-    registerToolRenderer("custom_tool", () =>
-      h("div", { class: "custom-render" }, "自定义渲染"),
-    );
+    registerToolRenderer("custom_tool", () => h("div", { class: "custom-render" }, "自定义渲染"));
     try {
       const w = mount(YdToolUi, {
         props: { call: { name: "custom_tool", arguments: {} }, defaultExpanded: true },

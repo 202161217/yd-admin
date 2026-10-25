@@ -22,7 +22,8 @@ import { resolve, join, relative } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const testsDir = join(root, "tests");
 const baselinePath = join(import.meta.dirname, "test-inventory-baseline.json");
-const LEGACY_RE = /^(?:ts-)?branch-(?:ts-)?push(?:-\d+)?\.test\.ts$|^ts-branch-exhaustive\.test\.ts$/;
+const LEGACY_RE =
+  /^(?:ts-)?branch-(?:ts-)?push(?:-\d+)?\.test\.ts$|^ts-branch-exhaustive\.test\.ts$/;
 
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -43,7 +44,9 @@ if (process.argv.includes("--update-baseline")) {
   writeFileSync(baselinePath, `${JSON.stringify({ files: existing }, null, 2)}\n`);
   console.log(`test-inventory 基线已更新：${prev.length} → ${existing.length}`);
   if (existing.length > prev.length) {
-    console.error(`⚠️ 基线从 ${prev.length} 增长到 ${existing.length}——确认这是有意的再登记，而不是新增遗留命名。`);
+    console.error(
+      `⚠️ 基线从 ${prev.length} 增长到 ${existing.length}——确认这是有意的再登记，而不是新增遗留命名。`,
+    );
     process.exit(1);
   }
   process.exit(0);
@@ -54,7 +57,9 @@ const baselineSet = new Set(baseline);
 
 const unregistered = existing.filter((rel) => !baselineSet.has(rel));
 if (unregistered.length > 0) {
-  console.error(`❌ test-inventory guard：发现 ${unregistered.length} 个新的遗留命名测试文件（该系列只允许收缩，不允许新增）：`);
+  console.error(
+    `❌ test-inventory guard：发现 ${unregistered.length} 个新的遗留命名测试文件（该系列只允许收缩，不允许新增）：`,
+  );
   for (const rel of unregistered) console.error(`   ${rel}`);
   console.error(`   请改用领域语义命名（如 use-table-keyboard.test.ts）。`);
   process.exit(1);

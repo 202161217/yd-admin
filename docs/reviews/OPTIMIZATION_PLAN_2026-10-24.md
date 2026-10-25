@@ -23,11 +23,11 @@
 
 **批次验证菜单**（按批次类型选用）：
 
-| 批次类型 | 验证链 |
-| --- | --- |
-| 纯文档 | `pnpm guard` |
-| 纯类型 | 三套 `vue-tsc` + `pnpm guard` + 全量 `pnpm test` |
-| 行为改动 | 上述全部 + 变异验证 |
+| 批次类型 | 验证链                                                                      |
+| -------- | --------------------------------------------------------------------------- |
+| 纯文档   | `pnpm guard`                                                                |
+| 纯类型   | 三套 `vue-tsc` + `pnpm guard` + 全量 `pnpm test`                            |
+| 行为改动 | 上述全部 + 变异验证                                                         |
 | 涉及产物 | 上述全部 + `pnpm build` + `pnpm validate:exports` + `pnpm size-report` 对比 |
 
 ---
@@ -38,13 +38,13 @@
 
 ### T0.1 文档口径修正（半天）｜状态：未开始
 
-| # | 位置 | 现状 | 改为 |
-| --- | --- | --- | --- |
-| 1 | AGENTS.md「pnpm guard is 15 checks」 | 实际 17 项 | 17 项并列出清单，注明与 `package.json:61` 为唯一同步源 |
-| 2 | AGENTS.md 三件套描述（`.vue + types.ts + index.ts`） | 80/114 目录无 types.ts | 现实约定：`.vue + 同名 .css + index.ts`；类型内联或集中 `components/types.ts`（Instance 枢纽）；点名两个合理例外（`layout/layout/` 无 index、`chart/` 多组件目录） |
-| 3 | AGENTS.md 与 vite.config.ts 注释的覆盖率余量 | +1.76pp（10-13 旧值） | +2.40pp（10-20 实测，branches 81.40），并注明数据出处 |
-| 4 | CODING_STANDARDS §7.1「tests 扁平不建子目录」 | 实存 4 个子目录 | 与 AGENTS.md 口径统一（承认子目录），测试文件命名以领域前缀为准 |
-| 5 | 单源原则 | 命令、guard 清单、度量数据三处重复 | 只在 AGENTS.md 维护；README 与 CODING_STANDARDS 改为链接 |
+| #   | 位置                                                 | 现状                               | 改为                                                                                                                                                               |
+| --- | ---------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | AGENTS.md「pnpm guard is 15 checks」                 | 实际 17 项                         | 17 项并列出清单，注明与 `package.json:61` 为唯一同步源                                                                                                             |
+| 2   | AGENTS.md 三件套描述（`.vue + types.ts + index.ts`） | 80/114 目录无 types.ts             | 现实约定：`.vue + 同名 .css + index.ts`；类型内联或集中 `components/types.ts`（Instance 枢纽）；点名两个合理例外（`layout/layout/` 无 index、`chart/` 多组件目录） |
+| 3   | AGENTS.md 与 vite.config.ts 注释的覆盖率余量         | +1.76pp（10-13 旧值）              | +2.40pp（10-20 实测，branches 81.40），并注明数据出处                                                                                                              |
+| 4   | CODING_STANDARDS §7.1「tests 扁平不建子目录」        | 实存 4 个子目录                    | 与 AGENTS.md 口径统一（承认子目录），测试文件命名以领域前缀为准                                                                                                    |
+| 5   | 单源原则                                             | 命令、guard 清单、度量数据三处重复 | 只在 AGENTS.md 维护；README 与 CODING_STANDARDS 改为链接                                                                                                           |
 
 完成标准：四处口径一致；`pnpm guard` 全绿（`docs/reviews/**` 不在 check-docs 范围，无风险）。
 
@@ -71,20 +71,20 @@
 用仓库内 rolldown 打包一个仅 `import { YdButton } from "yd-admin"`（指向 dist）的
 虚拟入口，尊重 `sideEffects` 配置，输出产物清单与体积。
 
-| 结果 | 判定 | 后续 |
-| --- | --- | --- |
-| 产物干净（仅 button 及其最小依赖，无 markdown、chat 系符号） | 树摇健康 | base 拆分整体降级：子入口可选，目录迁移取消（除非冲 1.0 时出于 API 塑形想做） |
-| 产物混入 AI 组件链 | barrel 交叉引用已伤树摇 | T3.1 提级执行，并评估 T3.2 |
+| 结果                                                         | 判定                    | 后续                                                                          |
+| ------------------------------------------------------------ | ----------------------- | ----------------------------------------------------------------------------- |
+| 产物干净（仅 button 及其最小依赖，无 markdown、chat 系符号） | 树摇健康                | base 拆分整体降级：子入口可选，目录迁移取消（除非冲 1.0 时出于 API 塑形想做） |
+| 产物混入 AI 组件链                                           | barrel 交叉引用已伤树摇 | T3.1 提级执行，并评估 T3.2                                                    |
 
 完成标准：数字记录进 `AUDIT_2026-10-24.md` 附记，决策结论写回本计划 §4。
 
 **实测结果（2026-10-24，dist 为 10-19 构建，minified、外部依赖不计入）**：
 
-| 入口 | 产物体积 | 幸存组件 | AI 链标记 |
-| --- | --- | --- | --- |
-| 根入口仅 `YdButton` | 146.3 KB | YdButton、YdIcon | 无 |
-| 子路径 `yd-admin/base` 仅 `YdButton` | 146.3 KB（与根入口完全一致） | 同上 | 无 |
-| 根入口 Button+Input+Tag | 160.6 KB | 上述 + YdInput、YdLoadingBar、YdTag | 无 |
+| 入口                                 | 产物体积                     | 幸存组件                            | AI 链标记 |
+| ------------------------------------ | ---------------------------- | ----------------------------------- | --------- |
+| 根入口仅 `YdButton`                  | 146.3 KB                     | YdButton、YdIcon                    | 无        |
+| 子路径 `yd-admin/base` 仅 `YdButton` | 146.3 KB（与根入口完全一致） | 同上                                | 无        |
+| 根入口 Button+Input+Tag              | 160.6 KB                     | 上述 + YdInput、YdLoadingBar、YdTag | 无        |
 
 判定：**树摇健康**——只保留被导入组件及其直接依赖，base 拆分的主要理由不成立。
 两个衍生发现：① 单组件入场成本 146 KB，其中三语言 locale 数据（zh-CN / en-US /
@@ -114,22 +114,22 @@ zh-Hant 各 883 key）与共享工具链（dompurify 外部导入为证）被打
 
 方向统一为「删重复定义、改 import」，**不新增同名导出**（规避 `export *` 静默碰撞）。
 
-| 批 | 内容 | 删除目标 |
-| --- | --- | --- |
-| A | Size 联合收口：`RadioSize`、`FontSize`、`SegmentedSize`、`DescriptionsSize`、`EmptySize` 改 import `ComponentSize` | 5 组同形声明 |
-| B | `SelectOption`、`SelectGroup`、`RadioOption` 收口到 `src/types/select.ts` 规范版（select.vue、model-selector.vue、form/types.ts 三处） | 3 组 |
-| C | `TreeNode`、`FlatNode` 收口到 `src/types/data.ts`（use-tree-data、use-tree-virtual、table/types、chart-tree 四处） | 2 组 × 4 处 |
-| D | 其余 ×2 组逐个评估：`ValidatorInstance`、`MarkdownDeps`、`UserPermissions`、`ContextMenuItem`、`ModalConfig` 等；**有刻意解耦注释的记录豁免理由后跳过**（如 form/types.ts 若有独立声明动机） | 视评估 5~8 组 |
+| 批  | 内容                                                                                                                                                                                         | 删除目标      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| A   | Size 联合收口：`RadioSize`、`FontSize`、`SegmentedSize`、`DescriptionsSize`、`EmptySize` 改 import `ComponentSize`                                                                           | 5 组同形声明  |
+| B   | `SelectOption`、`SelectGroup`、`RadioOption` 收口到 `src/types/select.ts` 规范版（select.vue、model-selector.vue、form/types.ts 三处）                                                       | 3 组          |
+| C   | `TreeNode`、`FlatNode` 收口到 `src/types/data.ts`（use-tree-data、use-tree-virtual、table/types、chart-tree 四处）                                                                           | 2 组 × 4 处   |
+| D   | 其余 ×2 组逐个评估：`ValidatorInstance`、`MarkdownDeps`、`UserPermissions`、`ContextMenuItem`、`ModalConfig` 等；**有刻意解耦注释的记录豁免理由后跳过**（如 form/types.ts 若有独立声明动机） | 视评估 5~8 组 |
 
 每批验证 = 纯类型菜单。注意 `MenuItem` 已知案例在本计划中**只做记录不动**——它有
 `as` 桥接在跑，合并属于行为级改动，收益不配风险，除非未来动到 layout 菜单。
 
 ### T1.3 纯函数与 composable 收口（2 批）｜状态：未开始
 
-| 批 | 内容 | 附加 |
-| --- | --- | --- |
-| A | `utils` 增 `clamp`、`formatDate`、`formatTime`；替换私有实现（clamp × 3、formatDate × 2、formatTime × 3）；`use-history.ts:44` 深拷贝改用 `deepClone`；`markdown.vue:1003`、`streaming-markdown.vue:415`、`use-table-proxy.ts:132` 改用 `debounce` | 纯替换，全量回归 |
-| B | 新增 `composables/use-resize-observer.ts`（统一 observe、断开、cleanup）+ `tests/setup.ts` 全局 ResizeObserver 桩（vite.config `test.setupFiles` 挂载）；迁移 9 个手写 `new ResizeObserver` 的源文件；删 11 处测试重复桩 | composable 配行为用例 + 变异验证（断开路径必红） |
+| 批  | 内容                                                                                                                                                                                                                                               | 附加                                             |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| A   | `utils` 增 `clamp`、`formatDate`、`formatTime`；替换私有实现（clamp × 3、formatDate × 2、formatTime × 3）；`use-history.ts:44` 深拷贝改用 `deepClone`；`markdown.vue:1003`、`streaming-markdown.vue:415`、`use-table-proxy.ts:132` 改用 `debounce` | 纯替换，全量回归                                 |
+| B   | 新增 `composables/use-resize-observer.ts`（统一 observe、断开、cleanup）+ `tests/setup.ts` 全局 ResizeObserver 桩（vite.config `test.setupFiles` 挂载）；迁移 9 个手写 `new ResizeObserver` 的源文件；删 11 处测试重复桩                           | composable 配行为用例 + 变异验证（断开路径必红） |
 
 ---
 
@@ -171,6 +171,7 @@ zh-Hant 各 883 key）与共享工具链（dompurify 外部导入为证）被打
 ### T2.2 useCalendarGrid 合并 —— 决策门 D2 ｜状态：✅ 评估完成（2026-10-24），判定：**合并**（半天评估已做，合并执行 1~2 天）
 
 评估结论（依据两份实现的逐行比对）：
+
 - 核心 42 天网格算法逐行等价，分叉全部是**加法型**：date-picker 版多 `yearList` 与
   min/max 解析提升（computed 外提）；calendar 版多 `calendarWeeks`、`allVisibleDays`、
   `fullPage` 门控与 5 个日期工具函数导出（`use-calendar-events.ts` / `use-calendar-nav.ts`
@@ -249,25 +250,25 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 
 ## 6. 风险与退路
 
-| 风险 | 缓解 | 退路 |
-| --- | --- | --- |
-| `vp test related` 不透传 | T0.2 先验证 | 路径过滤脚本，功能等价 |
-| 增量绿掩盖回归 | 约定每批收尾全量 | 全量是唯一门禁不变 |
-| 类型合并触发 `export *` 碰撞 | 方向限定为删定义改 import | 每批后根 barrel 冒烟 import |
-| 树摇探针受打包配置影响 | 用与消费者等价的默认配置并记录 | 结论存疑时重复一次取保守值 |
-| useCalendarGrid 合并回归 | 行为用例先行 | 分叉大则只统一类型 |
-| 优化挤占功能（最大隐性风险） | 30% 周预算 + 每批可独立停止 | 任意时点暂停不留半成品（批内不留中间态提交） |
+| 风险                         | 缓解                           | 退路                                         |
+| ---------------------------- | ------------------------------ | -------------------------------------------- |
+| `vp test related` 不透传     | T0.2 先验证                    | 路径过滤脚本，功能等价                       |
+| 增量绿掩盖回归               | 约定每批收尾全量               | 全量是唯一门禁不变                           |
+| 类型合并触发 `export *` 碰撞 | 方向限定为删定义改 import      | 每批后根 barrel 冒烟 import                  |
+| 树摇探针受打包配置影响       | 用与消费者等价的默认配置并记录 | 结论存疑时重复一次取保守值                   |
+| useCalendarGrid 合并回归     | 行为用例先行                   | 分叉大则只统一类型                           |
+| 优化挤占功能（最大隐性风险） | 30% 周预算 + 每批可独立停止    | 任意时点暂停不留半成品（批内不留中间态提交） |
 
 ---
 
 ## 7. 时间线与度量
 
-| 周 | 内容 | 确定性投入 |
-| --- | --- | --- |
-| 1 | T0.1 + T0.2 + T0.3 | 2 天 |
-| 2~3 | T1.1 + T1.2 + T1.3 | 3~4 天 |
-| 4~6 | T2.1~T2.4 按需 | 3~5 天（可拉长） |
-| 事件驱动 | T3.1 / T3.2（D1 或 1.0 触发） | 0.5 或 3~5 天 |
+| 周       | 内容                          | 确定性投入       |
+| -------- | ----------------------------- | ---------------- |
+| 1        | T0.1 + T0.2 + T0.3            | 2 天             |
+| 2~3      | T1.1 + T1.2 + T1.3            | 3~4 天           |
+| 4~6      | T2.1~T2.4 按需                | 3~5 天（可拉长） |
+| 事件驱动 | T3.1 / T3.2（D1 或 1.0 触发） | 0.5 或 3~5 天    |
 
 **进度度量**（每阶段末更新）：类型重复组数（30+ → 目标 ≤10）；branch-push 基线
 计数（23 → 只减）；零覆盖组件数（1 → 0）；无专属测试组件数（24 → ≤12）；
@@ -275,23 +276,25 @@ guard 基线（naming、registration）→ AGENTS.md 结构描述。过渡版本
 
 ## 8. 进度记录
 
-| 日期 | 完成批次 | 备注 |
-| --- | --- | --- |
-| 2026-10-24 | D1 树摇实测（绿灯，探针 `_probe-treeshake.mjs`） | T3.1/T3.2 失去性能理由；新列 locale 按需探查滚动项 |
-| 2026-10-24 | D2 useCalendarGrid 评估（判定合并，方向已定） | T2.2 进入执行就绪状态 |
-| 2026-10-24 | 阶段 0 全部完成（T0.1 口径五处修正 + 单源原则；T0.2 `pnpm test:related` 两种模式实测） | commit 8c3eda4；guard 数随 T1.1 升至 18 |
-| 2026-10-24 | T1.1 test-inventory 守卫（第 18 项 guard） | 实测遗留系列 17 文件 / 24,164 行；变异验证通过 |
-| 2026-10-24 | T1.2 四批类型收口 | 收口 9 组（Size ×2、SelectOption 族 ×4、RadioOption、ValidatorInstance、ImportedModules、UserPermissions、MinimapConfig）；豁免 9 组并附判据（TreeNode/FlatNode 四处为审计同名误报）；新建 `src/types/user.ts` |
-| 2026-10-24 | T1.3-A utils 收口 | 新增 clamp/formatDate/parseDate/isSameDay；markdown 防抖换 utils.debounce；formatTime ×3 与 use-history deepClone 为审计同名误报/刻意选择，豁免 |
-| 2026-10-24 | T1.3-B useResizeObserver | 5 处迁移（顺带修 2 处旧实例泄漏）；use-chat-scroll-virtual 多目标模式豁免；tests/setup.ts 全局 RO 桩 + 删 6 处空桩 |
-| 2026-10-24 | 阶段 1 审计通过 | 全量 **441 文件 / 8825 用例全绿**（949s，较 1018s 基线提速 ~7%）；三套 vue-tsc 无错；19 项 guard 全绿 |
-| 2026-10-24 | T2.2 useCalendarGrid 合并 | 删除 222 行重复实现（净 -111 行）；统一补零 key（唯一契约变更）；修复 min/max 逐日 parse 性能分叉；CalendarDay 收口 src/types/date.ts，解除 base/index.ts 记录的根 barrel 同名冲突；日历全相关 7 文件 163 用例全绿 |
-| 2026-10-24 | T2.1 测试盲区首批 | YdFolder（零覆盖→6 例）/ YdPopconfirm（6 例）/ YdPopover（5 例）；两处测试契约错误当场修正（手动 hide 不回写 update:visible；Transition leave 在 happy-dom 不可判定） |
-| 2026-10-24 | T2.3 z-index 守卫（第 19 项 guard） | 存量 76 处入基线只许收缩；变异验证 ×2；AGENTS.md Styles 约定补层序令牌规则 |
-| 2026-10-24 | T2.4 docs 事件/插槽节软门禁 | 存量缺事件节 14 页、缺插槽节 37 页入基线（豁免无 emits/无主 .vue/METHOD_ONLY）；删除 button.md 事件节变异 → 红 |
-| 2026-10-24 | T2.1 盲区第二批 | YdResult 4 例 / YdStepper 7 + YdSteps 1 例 / YdBreadcrumb 5 例 / YdAnchor 5 例（含 IO stub 滚动联动与「全离开视口激活态粘滞」语义钉）；4 文件 22 用例全绿 |
-| 2026-10-24 | T3.3 locale 探查完成（探针 `_probe-locale.mjs`） | **决定性发现**：locales chunk 占入场成本 60%（87.1KB / 146.2KB；stub 后入场 59.1KB）。根因 = `locales/index.ts` 的 `import.meta.glob(eager: true)` 全量急切装载三语言。**提级为可执行项 T2.5**（预计入场可降 ~58KB） |
-| 2026-10-24 | T2.5 locale 懒装载完成 | 根入口 146.2KB → **88.9KB（-39%）**；eager 仅 zh-CN + `ensureLocalePack` 懒装载 + `watchLocaleLoads` 兜底 + `localeVersion` 渲染信号；新增 locales-lazy 6 例、locales-index 按新契约更新；**最终全量 449 文件全绿**（exit 0），19 项 guard 全绿，validate:exports 通过 |
-| 2026-10-25 | T3.3 滚动项：CHANGELOG 补记 + table.md 迁出 + 标注 | [Unreleased] 补 0.4.9 后全部变更（含 Table keyboardConfig 待发布项归档）；table.md 头部 v0.1.46 节迁出（模式表并入高度控制节）；getting-started 新增「语言包按需装载」节；v-click-outside 源码标注 @deprecated |
-| 2026-10-25 | T2.1 盲区第三批 | YdDrawer 8 例（遮罩/Esc 关闭、placement 几何、footer 按钮、loading）/ YdCard 2 / YdDivider 3 / YdSkeleton 3 / YdTimeline 3。**盲区指标达成：无专属测试组件 24 → 11（≤12 目标完成）**；新增 2 文件 19 用例全绿 |
-| 2026-10-25 | T2.1 盲区第四批（收官）+ P3-3 | 第四批 7 组件 18 例一次全绿（ImagePreviewGroup/LayoutContent/ToolUi/ButtonGroup/CheckboxGroup/LayoutFooter/LoginCentered），**无专属测试组件 24 → 4**（余量为刻意共享容器类，随迭代滚动）；size-baseline 刷新至 3.83MB（84 文件），GROWTH_LIMIT 1.5 → **1.1** 收紧，validate:size 通过 |
+| 日期       | 完成批次                                                                               | 备注                                                                                                                                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-10-24 | D1 树摇实测（绿灯，探针 `_probe-treeshake.mjs`）                                       | T3.1/T3.2 失去性能理由；新列 locale 按需探查滚动项                                                                                                                                                                                                                                       |
+| 2026-10-24 | D2 useCalendarGrid 评估（判定合并，方向已定）                                          | T2.2 进入执行就绪状态                                                                                                                                                                                                                                                                    |
+| 2026-10-24 | 阶段 0 全部完成（T0.1 口径五处修正 + 单源原则；T0.2 `pnpm test:related` 两种模式实测） | commit 8c3eda4；guard 数随 T1.1 升至 18                                                                                                                                                                                                                                                  |
+| 2026-10-24 | T1.1 test-inventory 守卫（第 18 项 guard）                                             | 实测遗留系列 17 文件 / 24,164 行；变异验证通过                                                                                                                                                                                                                                           |
+| 2026-10-24 | T1.2 四批类型收口                                                                      | 收口 9 组（Size ×2、SelectOption 族 ×4、RadioOption、ValidatorInstance、ImportedModules、UserPermissions、MinimapConfig）；豁免 9 组并附判据（TreeNode/FlatNode 四处为审计同名误报）；新建 `src/types/user.ts`                                                                           |
+| 2026-10-24 | T1.3-A utils 收口                                                                      | 新增 clamp/formatDate/parseDate/isSameDay；markdown 防抖换 utils.debounce；formatTime ×3 与 use-history deepClone 为审计同名误报/刻意选择，豁免                                                                                                                                          |
+| 2026-10-24 | T1.3-B useResizeObserver                                                               | 5 处迁移（顺带修 2 处旧实例泄漏）；use-chat-scroll-virtual 多目标模式豁免；tests/setup.ts 全局 RO 桩 + 删 6 处空桩                                                                                                                                                                       |
+| 2026-10-24 | 阶段 1 审计通过                                                                        | 全量 **441 文件 / 8825 用例全绿**（949s，较 1018s 基线提速 ~7%）；三套 vue-tsc 无错；19 项 guard 全绿                                                                                                                                                                                    |
+| 2026-10-24 | T2.2 useCalendarGrid 合并                                                              | 删除 222 行重复实现（净 -111 行）；统一补零 key（唯一契约变更）；修复 min/max 逐日 parse 性能分叉；CalendarDay 收口 src/types/date.ts，解除 base/index.ts 记录的根 barrel 同名冲突；日历全相关 7 文件 163 用例全绿                                                                       |
+| 2026-10-24 | T2.1 测试盲区首批                                                                      | YdFolder（零覆盖→6 例）/ YdPopconfirm（6 例）/ YdPopover（5 例）；两处测试契约错误当场修正（手动 hide 不回写 update:visible；Transition leave 在 happy-dom 不可判定）                                                                                                                    |
+| 2026-10-24 | T2.3 z-index 守卫（第 19 项 guard）                                                    | 存量 76 处入基线只许收缩；变异验证 ×2；AGENTS.md Styles 约定补层序令牌规则                                                                                                                                                                                                               |
+| 2026-10-24 | T2.4 docs 事件/插槽节软门禁                                                            | 存量缺事件节 14 页、缺插槽节 37 页入基线（豁免无 emits/无主 .vue/METHOD_ONLY）；删除 button.md 事件节变异 → 红                                                                                                                                                                           |
+| 2026-10-24 | T2.1 盲区第二批                                                                        | YdResult 4 例 / YdStepper 7 + YdSteps 1 例 / YdBreadcrumb 5 例 / YdAnchor 5 例（含 IO stub 滚动联动与「全离开视口激活态粘滞」语义钉）；4 文件 22 用例全绿                                                                                                                                |
+| 2026-10-24 | T3.3 locale 探查完成（探针 `_probe-locale.mjs`）                                       | **决定性发现**：locales chunk 占入场成本 60%（87.1KB / 146.2KB；stub 后入场 59.1KB）。根因 = `locales/index.ts` 的 `import.meta.glob(eager: true)` 全量急切装载三语言。**提级为可执行项 T2.5**（预计入场可降 ~58KB）                                                                     |
+| 2026-10-24 | T2.5 locale 懒装载完成                                                                 | 根入口 146.2KB → **88.9KB（-39%）**；eager 仅 zh-CN + `ensureLocalePack` 懒装载 + `watchLocaleLoads` 兜底 + `localeVersion` 渲染信号；新增 locales-lazy 6 例、locales-index 按新契约更新；**最终全量 449 文件全绿**（exit 0），19 项 guard 全绿，validate:exports 通过                   |
+| 2026-10-25 | T3.3 滚动项：CHANGELOG 补记 + table.md 迁出 + 标注                                     | [Unreleased] 补 0.4.9 后全部变更（含 Table keyboardConfig 待发布项归档）；table.md 头部 v0.1.46 节迁出（模式表并入高度控制节）；getting-started 新增「语言包按需装载」节；v-click-outside 源码标注 @deprecated                                                                           |
+| 2026-10-25 | T2.1 盲区第三批                                                                        | YdDrawer 8 例（遮罩/Esc 关闭、placement 几何、footer 按钮、loading）/ YdCard 2 / YdDivider 3 / YdSkeleton 3 / YdTimeline 3。**盲区指标达成：无专属测试组件 24 → 11（≤12 目标完成）**；新增 2 文件 19 用例全绿                                                                            |
+| 2026-10-25 | T2.1 盲区第四批（收官）+ P3-3                                                          | 第四批 7 组件 18 例一次全绿（ImagePreviewGroup/LayoutContent/ToolUi/ButtonGroup/CheckboxGroup/LayoutFooter/LoginCentered），**无专属测试组件 24 → 4**（余量为刻意共享容器类，随迭代滚动）；size-baseline 刷新至 3.83MB（84 文件），GROWTH_LIMIT 1.5 → **1.1** 收紧，validate:size 通过   |
+| 2026-10-25 | P3-1 defineOptions 收口（23 处一次性落地，突破碰触式原计划——机械改动可全量验证）       | flow-chart/components 14 + kg/components 5 + markdown-toolbar / thought-item / menu-item-content / table-filter-dropdown 全部获得 Yd 显式名；配套更新 7 个测试文件 54 处按名查找（旧「文件名推导名」→ Yd 名）+ 7 处 setLocale 补 await（T2.5 时序窗口实证）；受影响 14 文件 504 用例全绿 |
+| 2026-10-25 | **战役关账**：完整本地验证链一口气跑通                                                 | `pnpm check`（含 19 项 guard）→ `pnpm test` 全量 → `pnpm build` → `validate:exports` → 三套 `vue-tsc` → `validate:size` → `ls dist/*.d.ts`，全链绿灯（结果见本行上方进度与 §8 记录）                                                                                                     |

@@ -64,7 +64,9 @@ describe("D8 语言包（源文件层校验——T2.5 后 eagerMessages 不再�
   const langsDir = join(process.cwd(), "src", "locales", "langs");
   const loadLangFile = (name: string): Record<string, unknown> =>
     JSON.parse(readFileSync(join(langsDir, name), "utf8"));
-  const langFiles = readdirSync(langsDir).filter((f) => f.endsWith(".json")).sort();
+  const langFiles = readdirSync(langsDir)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
 
   const base = flatKeys(loadLangFile("zh-CN.json"));
 

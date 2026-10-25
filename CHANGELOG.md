@@ -65,8 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 测试与文档
 
 - 测试盲区补齐 3 文件 22 用例（`YdFolder` 此前零覆盖；`YdPopconfirm` / `YdPopover`）
-  + 第二批 4 文件 22 用例（`YdResult` / `YdStepper` / `YdSteps` / `YdBreadcrumb` /
-  `YdAnchor`，含滚动联动语义钉）。
+  - 第二批 4 文件 22 用例（`YdResult` / `YdStepper` / `YdSteps` / `YdBreadcrumb` /
+    `YdAnchor`，含滚动联动语义钉）。
 - 文档口径对齐：guard 数量 / 组件结构描述 / 覆盖率基线 / tests 目录约定四处漂移
   修正，确立「命令与度量数据只在 AGENTS.md 维护」的单源原则；README 的
   Prettier/Biome 错名与陈旧 Bundle 表按实测重写。

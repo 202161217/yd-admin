@@ -69,9 +69,12 @@ describe("YdAnchor", () => {
     await child.trigger("click");
     expect(w.emitted("change")![0]).toEqual(["#install"]);
     expect(child.classes()).toContain("yd-anchor__child--active");
-    expect(w.findAll("a").find((a) => a.text() === "快速上手")!.classes()).not.toContain(
-      "yd-anchor__title--active",
-    );
+    expect(
+      w
+        .findAll("a")
+        .find((a) => a.text() === "快速上手")!
+        .classes(),
+    ).not.toContain("yd-anchor__title--active");
     w.unmount();
   });
 
@@ -127,7 +130,10 @@ describe("YdAnchor", () => {
     await nextTick();
     expect(w.emitted("change")!.at(-1)).toEqual(["#usage"]);
     expect(
-      w.findAll("a").find((a) => a.text() === "进阶")!.classes(),
+      w
+        .findAll("a")
+        .find((a) => a.text() === "进阶")!
+        .classes(),
     ).toContain("yd-anchor__title--active");
 
     // usage 离开且 intro 进入 → 激活切换到 #intro（
@@ -150,10 +156,16 @@ describe("YdAnchor", () => {
     await nextTick();
     expect(w.emitted("change")!.at(-1)).toEqual(["#intro"]);
     expect(
-      w.findAll("a").find((a) => a.text() === "进阶")!.classes(),
+      w
+        .findAll("a")
+        .find((a) => a.text() === "进阶")!
+        .classes(),
     ).not.toContain("yd-anchor__title--active");
     expect(
-      w.findAll("a").find((a) => a.text() === "快速上手")!.classes(),
+      w
+        .findAll("a")
+        .find((a) => a.text() === "快速上手")!
+        .classes(),
     ).toContain("yd-anchor__title--active");
     w.unmount();
   });

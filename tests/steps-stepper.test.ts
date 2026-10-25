@@ -74,11 +74,7 @@ describe("YdStepper", () => {
   });
 
   test("clickable：范围内 disabled 步骤不可点", async () => {
-    const itemsWithDisabled = [
-      { title: "A" },
-      { title: "B", disabled: true },
-      { title: "C" },
-    ];
+    const itemsWithDisabled = [{ title: "A" }, { title: "B", disabled: true }, { title: "C" }];
     const w = mount(YdStepper, {
       props: { items: itemsWithDisabled, current: 2, clickable: true },
     });

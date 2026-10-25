@@ -686,7 +686,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("resize", resizeHandler as unknown as EventListener);
   window.removeEventListener("blur", handleWindowBlur);
-  resizeObserver.disconnect();  if (tooltipTimer.value) clearTimeout(tooltipTimer.value);
+  resizeObserver.disconnect();
+  if (tooltipTimer.value) clearTimeout(tooltipTimer.value);
   if (hideTooltipTimer.value) clearTimeout(hideTooltipTimer.value);
   if (transitionTimer) clearTimeout(transitionTimer);
 });
