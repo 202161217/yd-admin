@@ -561,7 +561,7 @@ vp dev
 # 代码检查 (lint + format check，不含类型检查)
 vp check
 
-# 运行测试 (Vitest + happy-dom)
+# 运行测试 (vp test：Vitest 内核 + happy-dom)
 vp test
 
 # 构建库到 dist/ (npm build 脚本)
@@ -629,11 +629,11 @@ tests/
 
 ### 7.2 测试规范
 
-- 使用 Vitest + Happy DOM（通过 `vp test` 运行）
+- 使用 Vitest 内核 + Happy DOM（统一通过 `vp test` 运行）
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
   `import { describe, it, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
-- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**（2026-10-20 复测四项均过线，branches 余量 +2.40pp）。
+- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**。
 - 新增行为必须补测试（`tests/**/*.test.ts`，从 `vite-plus/test` 导入）—— 虽无自动门禁，但这是评审要求，不得因为「没有门禁」而省略。
 
 ```typescript

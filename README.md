@@ -112,6 +112,10 @@ export default {
 | `YdCalendar`        | 日历          |
 | `YdMarkdown`        | Markdown 渲染 |
 | `YdPopover`         | 弹出框        |
+| `YdIcon`            | 图标          |
+| `YdButtonGroup`     | 按钮组        |
+| `YdInputTag`        | 标签输入框    |
+| `YdSegmented`       | 分段控制器    |
 
 ### AI 组件 (AI Components)
 
@@ -145,6 +149,14 @@ export default {
 | `YdMessageActions`      | 消息操作（复制/重新生成/编辑）                 |
 | `YdAttachmentPreview`   | 附件预览                                       |
 | `YdTokenCounter`        | Token 计数                                     |
+| `YdCopilot`             | 浮动助手                                       |
+| `YdMention`             | 提及                                           |
+| `YdMermaid`             | Mermaid 图表渲染                               |
+| `YdThoughtChain`        | 思维链                                         |
+| `YdFileManager`         | 文件管理                                       |
+| `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）           |
+| `YdGenerativeUi`        | 生成式 UI                                      |
+| `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）        |
 
 ### 表单组件 (Form)
 
@@ -153,6 +165,7 @@ export default {
 | `YdForm`           | 表单容器     |
 | `YdFormItem`       | 表单项       |
 | `YdFilterCriteria` | 筛选条件组件 |
+| `YdSchemaForm`     | 动态表单     |
 
 ### 布局组件 (Layout)
 
@@ -167,6 +180,7 @@ export default {
 | `YdSpace`         | 间距         |
 | `YdDivider`       | 分割线       |
 | `YdStepper`       | 步骤条       |
+| `YdSplit`         | 分割面板     |
 
 ### 数据存储 (Stores)
 
@@ -190,21 +204,31 @@ await initSecureStorage();
 
 ### 数据展示 (Data Display)
 
-| 组件                  | 说明               |
-| --------------------- | ------------------ |
-| `YdCard`              | 卡片               |
-| `YdTable`             | 表格（含虚拟滚动） |
-| `YdProgress`          | 进度条             |
-| `YdStatistic`         | 统计数值           |
-| `YdCollapse`          | 折叠面板           |
-| `YdTimeline`          | 时间线             |
-| `YdTree`              | 树形控件           |
-| `YdList`              | 列表               |
-| `YdEmpty`             | 空状态             |
-| `YdImage`             | 图片               |
-| `YdImagePreviewGroup` | 图片预览组         |
-| `YdFlowChart`         | 流程图             |
-| `YdWatermark`         | 水印               |
+| 组件                  | 说明                           |
+| --------------------- | ------------------------------ |
+| `YdCard`              | 卡片                           |
+| `YdTable`             | 表格（含虚拟滚动）             |
+| `YdProgress`          | 进度条                         |
+| `YdStatistic`         | 统计数值                       |
+| `YdCollapse`          | 折叠面板                       |
+| `YdTimeline`          | 时间线                         |
+| `YdTree`              | 树形控件                       |
+| `YdList`              | 列表                           |
+| `YdEmpty`             | 空状态                         |
+| `YdImage`             | 图片                           |
+| `YdImagePreviewGroup` | 图片预览组                     |
+| `YdFlowChart`         | 流程图                         |
+| `YdWatermark`         | 水印                           |
+| `YdDescriptions`      | 描述列表                       |
+| `YdTableColumn`       | 表格列定义（`YdTable` 子组件） |
+| `YdTreeNode`          | 树节点（`YdTree` 子组件）      |
+| `YdChartLine`         | 折线图                         |
+| `YdChartBar`          | 柱状图                         |
+| `YdChartPie`          | 饼图                           |
+| `YdChartDonut`        | 环形图                         |
+| `YdChartHeatmap`      | 热力图                         |
+| `YdChartFunnel`       | 漏斗图                         |
+| `YdChartTree`         | 树图                           |
 
 ### 导航组件 (Navigation)
 
@@ -219,23 +243,25 @@ await initSecureStorage();
 | `YdStepper`    | 步骤器   |
 | `YdAnchor`     | 锚点     |
 | `YdBackTop`    | 返回顶部 |
+| `YdAffix`      | 固钉     |
 
 ### 反馈组件 (Feedback)
 
-| 组件            | 说明       |
-| --------------- | ---------- |
-| `YdModal`       | 对话框     |
-| `YdDrawer`      | 抽屉       |
-| `Message`       | 消息提示   |
-| `Notification`  | 通知提醒   |
-| `YdTooltip`     | 文字提示   |
-| `YdSpin`        | 加载中     |
-| `YdSkeleton`    | 骨架屏     |
-| `YdPopconfirm`  | 气泡确认框 |
-| `YdPopover`     | 弹出框     |
-| `YdResult`      | 结果页     |
-| `YdContextMenu` | 右键菜单   |
-| `YdLoadingBar`  | 加载进度条 |
+| 组件             | 说明       |
+| ---------------- | ---------- |
+| `YdModal`        | 对话框     |
+| `YdDrawer`       | 抽屉       |
+| `YdMessage`      | 消息提示   |
+| `YdNotification` | 通知提醒   |
+| `YdTooltip`      | 文字提示   |
+| `YdSpin`         | 加载中     |
+| `YdSkeleton`     | 骨架屏     |
+| `YdPopconfirm`   | 气泡确认框 |
+| `YdPopover`      | 弹出框     |
+| `YdResult`       | 结果页     |
+| `YdContextMenu`  | 右键菜单   |
+| `YdLoadingBar`   | 加载进度条 |
+| `YdTour`         | 引导漫游   |
 
 ### 配置组件 (Config)
 
@@ -359,17 +385,11 @@ vp test
 - ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
 - ✅ Oxlint 代码检查（源码 `src/**`，0 error）
 - ✅ 格式化检查（oxlint / oxfmt）
-- ✅ 单元 + 组件测试 8795 项全部通过（438 个测试文件；17 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
+- ✅ 单元 + 组件测试 8909 项全部通过（452 个测试文件；19 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
 
 ## 📊 Bundle 信息
 
-（2026-10-24 实测；按分类子路径拆分后产物共 49 个 JS/CSS 文件，主入口只含装配代码）
-
-| 文件                          | 大小        | Gzip        |
-| ----------------------------- | ----------- | ----------- |
-| dist/index.js（主入口）       | ~38 KB      | ~12 KB      |
-| dist/style.css                | ~514 KB     | ~63 KB      |
-| **总计（49 个 JS/CSS 产物）** | **~2.9 MB** | **~660 KB** |
+按分类子路径拆分打包，主入口只含装配代码。最新实测基线统一维护在 [AGENTS.md](./AGENTS.md)「Bundle size baseline」（2026-10-25 实测：85 个产物文件 / 3713 KB / gzip 875 KB）；可用 `pnpm size-report` 随时复测。
 
 ## 📋 更新日志
 
@@ -387,7 +407,7 @@ vp test
 - 🎨 **AI 组件视觉统一**: 主色收敛为蓝色（#3b82f6/#2563eb）、去除玻璃拟态与冗余动效、状态图标改用 outline 描边风格、`--yd-ai-*` 语义化 Token
 - 💬 **Chat UI 重构**: `YdChatPage` 三栏布局（侧边栏+会话+输入区）、大输入框+底部工具栏、`#welcome`/`#header-right`/`#message` 插槽
 - ♻️ **图标收敛**: 32+ 图标注册进 `YdIcon` 注册表，内联 SVG 统一替换为 `<YdIcon>`
-- 🔒 **安全加固**: DOMPurify XSS 防护、URL 协议校验；markdown 高亮按需加载（highlight.js/lib/common）、流式渲染 50ms 防抖
+- 🔒 **安全加固**: DOMPurify XSS 防护、URL 协议校验；markdown 高亮按需加载（highlight.js/lib/common，该引擎已于 v0.4.9 移除并切换为 shiki）、流式渲染 50ms 防抖
 - ♿ **无障碍增强**: aria-hidden/aria-pressed/role 语义、focus-visible、prefers-reduced-motion
 - 📖 **文档**: 上述 AI 组件文档与 VitePress 侧边栏同步
 
