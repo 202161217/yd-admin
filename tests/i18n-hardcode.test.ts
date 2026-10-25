@@ -12,7 +12,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { eagerMessages, resolveNestedKey, t } from "../src/locales";
+import { resolveNestedKey, t } from "../src/locales";
 import YdMermaid from "../src/components/base/mermaid/mermaid.vue";
 import YdArtifact from "../src/components/data-display/artifact/artifact.vue";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
@@ -180,8 +180,12 @@ describe("R21 运行时：新抽文案确实来自语言包", () => {
 });
 
 describe("R21 语言包：新增键双语齐备且不是占位", () => {
-  const zh = eagerMessages["zh-CN"] as Record<string, unknown>;
-  const en = eagerMessages["en-US"] as Record<string, unknown>;
+  // T2.5 后 eagerMessages 只预装 zh-CN；双语齐备是**源文件层**不变量（check-locales
+  // 守卫同口径），改读 langs/*.json 而非运行时状态。
+  const loadLang = (lang: string): Record<string, unknown> =>
+    JSON.parse(readFileSync(resolve("src/locales/langs", `${lang}.json`), "utf8"));
+  const zh = loadLang("zh-CN");
+  const en = loadLang("en-US");
 
   test.each(NEW_KEYS)("%s 在 zh-CN / en-US 都有非空值", (key) => {
     const zhVal = resolveNestedKey(zh, key);
