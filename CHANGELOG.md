@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 依赖与工具链升级
 
+- vite-plus `1.3.0` → `1.4.0` 全家联动：catalog（`vite-plus` / `vite` core 别名）、
+  `@voidzero-dev/vite-plus-win32-x64-msvc` 1.4.0；oxlint / oxfmt 的 win32 绑定
+  `1.88.0` / `0.73.0` → `1.89.0` / `0.74.0`（vite-plus 1.4.0 内置档）；
+  `@oxlint-tsgolint/win32-x64` 保持 `7.0.2004`（1.4.0 内部锁定值，不随 registry 单独升）。
+  vitest 仍为 `5.0.5`（1.4.0 内部锁定未变，catalog 三者同版约束继续成立）。
+  清理 `pnpm-workspace.yaml` 中 8 条失效的 1.3.0 release-age exclude。
+- oxfmt 0.74 的 markdown 表格对齐规则变化：15 个 `docs/**` 文档表格被重排（纯格式）。
+- `katex` `0.19.0` → `0.19.1`（补丁）。
+- `mermaid` 补进 devDependencies（此前仅 peer 声明、靠 auto-install-peers 兜底；
+  `mermaid-render.ts` 与 mermaid 测试组直接依赖它，显式声明消除环境脆弱性）。
+
 - oxlint / oxfmt / oxlint-tsgolint 的 win32 绑定 `1.87.0` / `0.72.0` / `7.0.2003` →
   `1.88.0` / `0.73.0` / `7.0.2004`，与 vite-plus 1.3.0 内置的 oxlint 1.88.0 / oxfmt 0.73.0 /
   tsgolint 7.0.2004 对齐。取值是「内置那一档」而非 registry 最新（1.89.0 / 0.74.0），

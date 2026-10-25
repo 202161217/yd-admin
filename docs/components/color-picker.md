@@ -36,9 +36,9 @@ const color = ref('#409EFF')
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| update:modelValue | `(value: string)` | 颜色值变化（v-model 通道） |
-| change | `(value: string)` | 颜色值变化 |
-| focus | `(event: FocusEvent)` | 获得焦点 |
-| blur | `(event: FocusEvent)` | 失去焦点 |
+| 事件              | 参数                  | 说明                       |
+| ----------------- | --------------------- | -------------------------- |
+| update:modelValue | `(value: string)`     | 颜色值变化（v-model 通道） |
+| change            | `(value: string)`     | 颜色值变化                 |
+| focus             | `(event: FocusEvent)` | 获得焦点                   |
+| blur              | `(event: FocusEvent)` | 失去焦点                   |

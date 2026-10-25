@@ -291,12 +291,12 @@ const { prevMonth, nextMonth, prevYear, nextYear, selectDay, handleKeydown, goTo
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| update:modelValue | `(value: string)` | 选中日期变化（v-model 通道，YYYY-MM-DD） |
-| change | `(date: Date)` | 选中日期变化 |
-| year-change | `(year: number)` | 切换年份 |
-| month-change | `(month: number)` | 切换月份 |
-| date-click | `(day: CalendarDay)` | 点击日期单元格 |
-| event-click | `(event: CalendarEvent, day: CalendarDay)` | 点击日期上的事件条 |
-| show-more | `(day: CalendarDay, events: CalendarEvent[])` | 点击「更多」展开当日被折叠的事件 |
+| 事件              | 参数                                          | 说明                                     |
+| ----------------- | --------------------------------------------- | ---------------------------------------- |
+| update:modelValue | `(value: string)`                             | 选中日期变化（v-model 通道，YYYY-MM-DD） |
+| change            | `(date: Date)`                                | 选中日期变化                             |
+| year-change       | `(year: number)`                              | 切换年份                                 |
+| month-change      | `(month: number)`                             | 切换月份                                 |
+| date-click        | `(day: CalendarDay)`                          | 点击日期单元格                           |
+| event-click       | `(event: CalendarEvent, day: CalendarDay)`    | 点击日期上的事件条                       |
+| show-more         | `(day: CalendarDay, events: CalendarEvent[])` | 点击「更多」展开当日被折叠的事件         |

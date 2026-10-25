@@ -33,8 +33,8 @@ const options = ref([
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| update:modelValue | `(value: (string | number)[] | (string | number)[][])` | 选中值变化（v-model 通道；多选时为路径数组） |
-| change | `(value: 同上)` | 选中值变化 |
-| clear | `()` | 点击清空按钮（需 `clearable`） |
+| 事件              | 参数             | 说明                           |
+| ----------------- | ---------------- | ------------------------------ |
+| update:modelValue | `(value: (string | number)[]                      | (string | number)[][])` | 选中值变化（v-model 通道；多选时为路径数组） |
+| change            | `(value: 同上)`  | 选中值变化                     |
+| clear             | `()`             | 点击清空按钮（需 `clearable`） |

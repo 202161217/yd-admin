@@ -31,10 +31,10 @@ const text = ref('')
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| update:modelValue | `(value: string)` | 输入内容变化（v-model 通道） |
-| input | `(value: string)` | 输入时触发（每次击键） |
-| change | `(value: string)` | 失焦且内容变化时触发 |
-| focus | `(event: FocusEvent)` | 获得焦点 |
-| blur | `(event: FocusEvent)` | 失去焦点 |
+| 事件              | 参数                  | 说明                         |
+| ----------------- | --------------------- | ---------------------------- |
+| update:modelValue | `(value: string)`     | 输入内容变化（v-model 通道） |
+| input             | `(value: string)`     | 输入时触发（每次击键）       |
+| change            | `(value: string)`     | 失焦且内容变化时触发         |
+| focus             | `(event: FocusEvent)` | 获得焦点                     |
+| blur              | `(event: FocusEvent)` | 失去焦点                     |

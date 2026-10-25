@@ -58,13 +58,13 @@ const tabs = [
 
 下表为 `YdTabs` 自身的事件（内部 tab-bar 子组件的事件不直接对外）。
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| update:modelValue | `(value: string)` | 激活标签变化（v-model 通道） |
-| update:modelTabs | `(value: TabItem[])` | 标签列表变化（v-model:modelTabs 通道） |
-| edit | `(action: "add" | "remove", item?: TabItem)` | 可编辑标签的新增/移除意图 |
-| context-menu | `(action: string, item: TabItem)` | 标签右键菜单指令 |
-| reorder | `(payload: { from, to, tabs, tab })` | 标签拖拽排序 |
-| drag-start | `(index: number, item: TabItem)` | 开始拖拽 |
-| drag-end | `(payload: { from, to, success })` | 拖拽结束 |
-| refresh | `(item: TabItem)` | 刷新标签 |
+| 事件              | 参数                                 | 说明                                   |
+| ----------------- | ------------------------------------ | -------------------------------------- |
+| update:modelValue | `(value: string)`                    | 激活标签变化（v-model 通道）           |
+| update:modelTabs  | `(value: TabItem[])`                 | 标签列表变化（v-model:modelTabs 通道） |
+| edit              | `(action: "add"                      | "remove", item?: TabItem)`             | 可编辑标签的新增/移除意图 |
+| context-menu      | `(action: string, item: TabItem)`    | 标签右键菜单指令                       |
+| reorder           | `(payload: { from, to, tabs, tab })` | 标签拖拽排序                           |
+| drag-start        | `(index: number, item: TabItem)`     | 开始拖拽                               |
+| drag-end          | `(payload: { from, to, success })`   | 拖拽结束                               |
+| refresh           | `(item: TabItem)`                    | 刷新标签                               |

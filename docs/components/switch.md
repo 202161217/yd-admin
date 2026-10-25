@@ -25,7 +25,7 @@ const switchValue = ref(true)
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
+| 事件              | 参数               | 说明                         |
+| ----------------- | ------------------ | ---------------------------- |
 | update:modelValue | `(value: boolean)` | 开关状态变化（v-model 通道） |
-| change | `(value: boolean)` | 开关状态变化 |
+| change            | `(value: boolean)` | 开关状态变化                 |

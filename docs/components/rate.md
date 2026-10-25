@@ -34,7 +34,7 @@ const rateValue = ref(3)
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
+| 事件              | 参数              | 说明                     |
+| ----------------- | ----------------- | ------------------------ |
 | update:modelValue | `(value: number)` | 评分变化（v-model 通道） |
-| change | `(value: number)` | 评分变化 |
+| change            | `(value: number)` | 评分变化                 |

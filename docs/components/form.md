@@ -110,7 +110,7 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 
 ## 事件
 
-| 事件 | 参数 | 说明 |
-| --- | --- | --- |
-| submit | `(values: Record<string, unknown>)` | 表单提交且校验通过 |
+| 事件     | 参数                                              | 说明                     |
+| -------- | ------------------------------------------------- | ------------------------ |
+| submit   | `(values: Record<string, unknown>)`               | 表单提交且校验通过       |
 | validate | `(result: { valid: boolean; errors: unknown[] })` | 校验完成（无论通过与否） |
