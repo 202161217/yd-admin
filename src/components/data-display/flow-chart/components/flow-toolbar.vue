@@ -401,9 +401,11 @@
 <script setup lang="ts">
 import "./flow-toolbar.css";
 import YdIcon from "../../../base/icon/icon.vue";
-import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, computed, onUnmounted, nextTick } from "vue";
 import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
+import { isClickOutside } from "../../../../utils/click-outside";
+import { onEvent } from "../../../../utils/event-registry";
 import YdButton from "../../../base/button/button.vue";
 
 defineOptions({ name: "YdFlowToolbar" });
@@ -510,7 +512,7 @@ function handleImport() {
 
 // Close dropdown on outside click
 function handleClickOutside(e: MouseEvent) {
-  if (dropdownRef.value && !dropdownRef.value.contains(e.target as Node)) {
+  if (isClickOutside(e, dropdownRef.value)) {
     showDropdown.value = false;
   }
 }
@@ -564,11 +566,9 @@ function handleSearchKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  document.addEventListener("click", handleClickOutside);
-});
+const unsubscribeClick = onEvent("click", handleClickOutside as (e: Event) => void);
 
 onUnmounted(() => {
-  document.removeEventListener("click", handleClickOutside);
+  unsubscribeClick();
 });
 </script>

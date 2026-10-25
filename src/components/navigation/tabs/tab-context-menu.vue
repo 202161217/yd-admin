@@ -32,9 +32,11 @@
 
 <script setup lang="ts">
 import "./tab-context-menu.css";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
+import { isClickOutside } from "../../../utils/click-outside";
+import { onEvent } from "../../../utils/event-registry";
 import type { TabItem } from "../../../types";
 
 defineOptions({ name: "YdTabContextMenu" });
@@ -97,18 +99,14 @@ const menuRef = ref<HTMLElement>();
 
 // Listen for clicks outside to close
 function handleClickOutside(event: MouseEvent) {
-  const menu = menuRef.value;
-  if (!menu) return;
-  if (!menu.contains(event.target as Node)) {
+  if (isClickOutside(event, menuRef.value)) {
     emit("close");
   }
 }
 
-onMounted(() => {
-  document.addEventListener("click", handleClickOutside);
-});
+const unsubscribeClick = onEvent("click", handleClickOutside as (e: Event) => void);
 
 onUnmounted(() => {
-  document.removeEventListener("click", handleClickOutside);
+  unsubscribeClick();
 });
 </script>
