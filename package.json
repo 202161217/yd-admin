@@ -109,7 +109,6 @@
     "async-validator": "^4.2.5",
     "dompurify": "^3.4.17",
     "happy-dom": "^21.0.4",
-    "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
     "marked": "^18.1.1",
     "mermaid": "^11.0.0",
@@ -128,7 +127,6 @@
   "peerDependencies": {
     "async-validator": "^4.2.5",
     "dompurify": "^3.4.12",
-    "highlight.js": "^11.0.0",
     "katex": ">=0.16.0",
     "marked": "^18.0.0",
     "mermaid": "^11.0.0",
@@ -143,9 +141,6 @@
       "optional": true
     },
     "vue-i18n": {
-      "optional": true
-    },
-    "highlight.js": {
       "optional": true
     },
     "katex": {

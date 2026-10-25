@@ -7,10 +7,10 @@
  *
  * 门禁两条线：
  *  1. 总量天花板：total gzip / raw / files 不得超基线 1.5×（防失控增长，
- *     例如有人把 highlight.js 静态打进入口 chunk，gzip 会瞬间 +500KB）。
- *  2. 重依赖隔离：highlight.js / shiki / katex 等**可选**重依赖必须只出现在
+ *     例如有人把 shiki 静态打进入口 chunk，gzip 会瞬间 +数百 KB）。
+ *  2. 重依赖隔离：shiki / katex 等**可选**重依赖必须只出现在
  *     「懒加载 chunk」里，不得出现在 index.js 静态引入的「默认 chunk」里。
- *     一旦有人把 `import("highlight.js")` 改回静态 `import`，这条就会红。
+ *     一旦有人把 `import("shiki/...")` 改回静态 `import`，这条就会红。
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "fs";
 import { gzipSync } from "zlib";
@@ -30,7 +30,7 @@ const GROWTH_LIMIT = 1.1;
  * 重依赖清单：这些应**只**以动态 import("x") 形式出现，不允许静态 import（那会把它
  * 打进默认 chunk，gzip 瞬间 +500KB 且首屏变重）。
  */
-const LAZY_DEPS = ["highlight.js", "shiki", "katex"];
+const LAZY_DEPS = ["shiki", "katex"];
 
 if (!existsSync(DIST)) {
   console.error("❌ dist/ 不存在，请先运行 vp pack");
@@ -132,7 +132,7 @@ if (check) {
   }
 
   // ── 线 2：重依赖隔离（源码契约）──
-  // 直接在源码层校验：highlight.js / shiki / katex 只允许动态 import("x")，
+  // 直接在源码层校验：shiki / katex 只允许动态 import("x")，
   // 不允许静态 `import x from "x"`（那会把库打进默认 chunk）。
   // 例外：`.d.ts` 里的类型 import 会被编译擦除，不影响产物体积，放行。
   {

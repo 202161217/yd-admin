@@ -112,6 +112,49 @@
   font-size: var(--yd-font-size-sm);
 }
 
+/* shiki 高亮产物（2026-10 引擎切换）：token 携带 --shiki-light/--shiki-dark
+   变量对，主题切换由祖先 [data-theme] 驱动（库约定），产物无需重渲。
+   ⚠️ 底色保持透明（同 markdown/streaming 的 R7d 教训）：用 --shiki-*-bg 会
+   盖掉外层容器底色，暗色下出现整块异色。Shiki 只贡献 token 字色。 */
+.yd-code-block__highlight {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.yd-code-block__highlight pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: visible;
+  background: transparent;
+  color: var(--shiki-light);
+}
+
+.yd-code-block__highlight pre code {
+  font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+  font-size: var(--yd-font-size-sm);
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.yd-code-block__highlight pre code span {
+  color: var(--shiki-light);
+}
+
+[data-theme="dark"] .yd-code-block__highlight pre {
+  color: var(--shiki-dark);
+}
+
+[data-theme="dark"] .yd-code-block__highlight pre code span {
+  color: var(--shiki-dark);
+}
+
+.yd-code-block--mini .yd-code-block__highlight pre code,
+.yd-code-block--small .yd-code-block__highlight pre code {
+  font-size: var(--yd-font-size-xs);
+}
+
 /* 新增：操作按钮 / 折叠 / 全屏（IDE 对标） */
 .yd-code-block__spacer {
   flex: 1;

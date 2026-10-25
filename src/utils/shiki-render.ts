@@ -3,11 +3,11 @@ import { logger } from "./logger.js";
 import { sanitizeHtml } from "./sanitize-html.js";
 
 /**
- * shiki 可选懒加载适配层（R7d）。
- * 组件默认走 highlight.js；`highlighter: "shiki"` 时 renderer 只产出占位
- * （`.yd-shiki`，内嵌 escaped `<code>` 保底），真正的高亮 HTML 在 v-html 提交后
- * 由 `hydrateShikiBlocks` 异步水合——与 mermaid / KaTeX 同一惯例：
- * shiki 不进默认 chunk、不放宽组件主消毒白名单。
+ * shiki 可选懒加载适配层（R7d；2026-10 起为代码高亮唯一引擎）。
+ * renderer 只产出占位（`.yd-shiki`，内嵌 escaped `<code>` 保底），真正的
+ * 高亮 HTML 在 v-html 提交后由 `hydrateShikiBlocks` 异步水合——与 mermaid /
+ * KaTeX 同一惯例：shiki 不进默认 chunk、不放宽组件主消毒白名单。
+ * YdCodeBlock 不走占位水合，直接以 `renderShikiHtml` 的返回值重渲（ref 驱动）。
  */
 
 // 与 shiki `bundledLanguages` 键一致的语言名；仅收录高频语言控制懒加载体积。
@@ -40,6 +40,30 @@ const languageLoaders: Record<string, () => Promise<unknown>> = {
   diff: () => import("shiki/langs/diff.mjs"),
   docker: () => import("shiki/langs/docker.mjs"),
   vue: () => import("shiki/langs/vue.mjs"),
+  // —— hljs lib/common 对齐（2026-10 引擎切换：覆盖其全部语言）——
+  less: () => import("shiki/langs/less.mjs"),
+  scss: () => import("shiki/langs/scss.mjs"),
+  xml: () => import("shiki/langs/xml.mjs"),
+  r: () => import("shiki/langs/r.mjs"),
+  perl: () => import("shiki/langs/perl.mjs"),
+  lua: () => import("shiki/langs/lua.mjs"),
+  makefile: () => import("shiki/langs/makefile.mjs"),
+  ini: () => import("shiki/langs/ini.mjs"),
+  "objective-c": () => import("shiki/langs/objective-c.mjs"),
+  graphql: () => import("shiki/langs/graphql.mjs"),
+  powershell: () => import("shiki/langs/powershell.mjs"),
+  // —— 高频补充（lib/common 之外）——
+  dart: () => import("shiki/langs/dart.mjs"),
+  scala: () => import("shiki/langs/scala.mjs"),
+  elixir: () => import("shiki/langs/elixir.mjs"),
+  erlang: () => import("shiki/langs/erlang.mjs"),
+  haskell: () => import("shiki/langs/haskell.mjs"),
+  julia: () => import("shiki/langs/julia.mjs"),
+  clojure: () => import("shiki/langs/clojure.mjs"),
+  fsharp: () => import("shiki/langs/fsharp.mjs"),
+  matlab: () => import("shiki/langs/matlab.mjs"),
+  http: () => import("shiki/langs/http.mjs"),
+  latex: () => import("shiki/langs/latex.mjs"),
 };
 
 // fenced block 常见别名 → shiki 语言键
@@ -66,6 +90,17 @@ const languageAliases: Record<string, string> = {
   vue3: "vue",
   dockerfile: "docker",
   jsonc: "json",
+  kt: "kotlin",
+  kts: "kotlin",
+  rb: "ruby",
+  objc: "objectivec",
+  gql: "graphql",
+  ps1: "powershell",
+  pwsh: "powershell",
+  ps: "powershell",
+  tex: "latex",
+  svg: "xml",
+  plist: "xml",
 };
 
 /** fenced 语言标记 → shiki 语言键（含别名归一）；未收录返回 null（保持 escaped 回退） */

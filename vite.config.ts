@@ -31,10 +31,7 @@ export default defineConfig({
           if (id.includes("node_modules/.pnpm/vue-router")) return "vendor/vue-router";
           if (id.includes("node_modules/.pnpm/pinia")) return "vendor/pinia";
           if (id.includes("node_modules/.pnpm/vue-i18n")) return "vendor/i18n";
-          if (
-            id.includes("node_modules/.pnpm/highlight.js") ||
-            id.includes("node_modules/.pnpm/marked")
-          )
+          if (id.includes("node_modules/.pnpm/marked") || id.includes("node_modules/.pnpm/shiki"))
             return "vendor/markdown";
         },
       },

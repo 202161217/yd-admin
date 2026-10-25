@@ -116,19 +116,14 @@ let importCache: ImportedModules | null = null;
 
 async function getImportedModules(): Promise<ImportedModules> {
   if (importCache) return importCache;
-  const [{ Marked }, { default: hljs }] = await Promise.all([
-    import("marked"),
-    // 使用精简包 `lib/common`（46 种常用语言）而非完整 highlight.js，
-    // 显著减小代码块的按需加载体积。
-    import("highlight.js/lib/common"),
-  ]);
-  importCache = { MarkedClass: Marked, hljs };
+  // 代码高亮统一走 shiki-render（懒加载 + 占位水合，不在此处加载）
+  const [{ Marked }] = await Promise.all([import("marked")]);
+  importCache = { MarkedClass: Marked };
   return importCache;
 }
 
 interface MarkdownDeps {
   markedInstance: import("marked").Marked;
-  hljs: typeof import("highlight.js").default;
 }
 let depsCache: MarkdownDeps | null = null;
 
@@ -138,7 +133,7 @@ let highlightCode = true;
 
 async function ensureDeps(t: (key: string) => string): Promise<MarkdownDeps> {
   if (depsCache) return depsCache;
-  const { MarkedClass, hljs } = await getImportedModules();
+  const { MarkedClass } = await getImportedModules();
   const markedInstance = new MarkedClass({ gfm: true, breaks: true });
 
   const renderer = new markedInstance.Renderer();
@@ -147,17 +142,12 @@ async function ensureDeps(t: (key: string) => string): Promise<MarkdownDeps> {
     const langLabel = safeLang ? `<span class="hljs-lang">${safeLang}</span>` : "";
     const copyBtn = `<button type="button" class="hljs-copy" data-yd-copy>${t("streamingMarkdown.copy")}</button>`;
 
-    // shiki 模式与 second-pass 高亮闸门同义：仅完成态出占位（流式期保持纯文本），
+    // second-pass 高亮闸门：仅完成态出 shiki 占位（流式期保持纯文本），
     // v-html 提交后由 hydrateShikiBlocks 换成消毒产物（独立白名单，不放宽主配置）
-    if (highlightCode && props.highlighter === "shiki") {
+    if (highlightCode) {
       return shikiPlaceholder(text, lang, copyBtn);
     }
-
-    if (highlightCode && lang && hljs.getLanguage(lang)) {
-      const highlighted = hljs.highlight(text, { language: lang }).value;
-      return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs language-${safeLang}">${highlighted}</code></pre></div>`;
-    }
-    // 未识别语言 / 流式中：text 未经 hljs 转义，需手动转义后再插入
+    // 流式中：text 未经高亮器转义，需手动转义后再插入
     return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
   };
 
@@ -228,7 +218,7 @@ async function ensureDeps(t: (key: string) => string): Promise<MarkdownDeps> {
     markedInstance.use({ extensions: createMathMarkedExtensions() });
   }
 
-  depsCache = { markedInstance, hljs };
+  depsCache = { markedInstance };
   return depsCache!;
 }
 
@@ -246,7 +236,6 @@ const props = withDefaults(defineProps<Props>(), {
   final: false,
   autoScroll: true,
   math: false,
-  highlighter: "hljs",
   live: "polite",
 });
 
@@ -366,8 +355,8 @@ async function renderMarkdown(content: string, isFinal = false) {
     await nextTick();
     scrollToBottomIfNeeded();
     if (props.math && containerRef.value) void hydrateMathMarks(containerRef.value);
-    if (props.highlighter === "shiki" && containerRef.value)
-      void hydrateShikiBlocks(containerRef.value);
+    // renderer 仅在完成态出 shiki 占位，流式期无占位节点即自然 no-op
+    if (containerRef.value) void hydrateShikiBlocks(containerRef.value);
   } catch {
     blocks.value = [{ key: 0, html: sanitizeHtml(content, DOMPURIFY_CONFIG) }];
   }

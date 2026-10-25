@@ -301,14 +301,13 @@ const DOMPURIFY_CONFIG = {
 
 interface MarkdownDeps {
   markedInstance: import("marked").Marked;
-  hljs: typeof import("highlight.js").default;
 }
 
 let depsCache: MarkdownDeps | null = null;
 
 async function ensureDeps(): Promise<MarkdownDeps> {
   if (depsCache) return depsCache;
-  const { MarkedClass, hljs } = await getImportedModules();
+  const { MarkedClass } = await getImportedModules();
 
   const markedInstance = new MarkedClass({ gfm: true, breaks: true });
   const renderer = new markedInstance.Renderer();
@@ -325,39 +324,21 @@ async function ensureDeps(): Promise<MarkdownDeps> {
       return `<div class="yd-md-mermaid">${codeHtml}</div>`;
     }
 
-    // shiki 模式：escaped 保底占位，v-html 提交后由 hydrateShikiBlocks 替换为
-    // 消毒产物（独立白名单，不放宽上面的共享 DOMPURIFY_CONFIG）；与 codeBlock
-    // 同时开启时 shiki 优先（接管块的高亮仍由 hljs 驱动，二者语义冲突）
-    if (props.highlight && props.highlighter === "shiki") {
-      return shikiPlaceholder(text, lang, copyBtn);
-    }
-
-    const inner = (() => {
-      if (props.highlight && lang && hljs.getLanguage(lang)) {
-        const highlighted = hljs.highlight(text, { language: lang }).value;
-        return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs language-${safeLang}">${highlighted}</code></pre></div>`;
-      }
-      // Try auto-detection for unspecified languages
-      if (props.highlight && !lang) {
-        try {
-          const result = hljs.highlightAuto(text);
-          if (result.relevance > 3) {
-            return `<div class="hljs-pre"><div class="hljs-header">${copyBtn}</div><pre><code class="hljs">${result.value}</code></pre></div>`;
-          }
-        } catch {
-          // Fall through to plain code
-        }
-      }
-      return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
-    })();
-
-    // codeBlock 接管模式：包一层占位，渲染后由 hydrateCodeBlocks 挂载 YdCodeBlock
-    // （拿行号与统一复制交互；lang 只存短安全值，代码文本走回退 <code> 读回）
+    // codeBlock 接管模式：内层只出纯 escaped（YdCodeBlock 挂载后自行走 shiki
+    // 高亮），不产 shiki 占位——避免「占位水合 + 组件接管」双重异步渲染
     if (props.codeBlock) {
       const langAttr = encodeURIComponent(lang || "");
-      return `<div class="yd-md-code" data-yd-code-lang="${langAttr}">${inner}</div>`;
+      const plain = `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
+      return `<div class="yd-md-code" data-yd-code-lang="${langAttr}">${plain}</div>`;
     }
-    return inner;
+
+    // 默认高亮：escaped 保底占位，v-html 提交后由 hydrateShikiBlocks 替换为
+    // 消毒产物（独立白名单，不放宽上面的共享 DOMPURIFY_CONFIG）；
+    // highlight 关闭或语言未收录时占位本身即最终形态（纯文本代码块）
+    if (props.highlight) {
+      return shikiPlaceholder(text, lang, copyBtn);
+    }
+    return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
   };
   // Support task lists
   renderer.listitem = ({
@@ -431,7 +412,7 @@ async function ensureDeps(): Promise<MarkdownDeps> {
     markedInstance.use({ extensions: createMathMarkedExtensions() });
   }
 
-  depsCache = { markedInstance, hljs };
+  depsCache = { markedInstance };
   return depsCache!;
 }
 
@@ -676,10 +657,8 @@ interface Props {
   size?: ComponentSize;
   /** 占位符 */
   placeholder?: string;
-  /** 是否启用代码高亮 */
+  /** 是否启用代码高亮（shiki 懒加载可选 peer，双主题 CSS 变量产物） */
   highlight?: boolean;
-  /** 代码高亮引擎：hljs（默认）或 shiki（懒加载可选 peer，双主题 CSS 变量产物） */
-  highlighter?: "hljs" | "shiki";
   /** 代码块交由 YdCodeBlock 渲染（行号 + 统一复制交互，默认关保持原 HTML 输出） */
   codeBlock?: boolean;
   /** 数学公式渲染（katex 懒加载；`$..$`/`\(..\)` 行内、`$$..$$`/`\[..\]` 块级，默认关） */
@@ -706,7 +685,6 @@ const props = withDefaults(defineProps<Props>(), {
   showToolbar: true,
   placeholder: t("markdown.placeholder"),
   highlight: true,
-  highlighter: "hljs",
   codeBlock: false,
   math: false,
   height: "300px",
@@ -926,7 +904,7 @@ async function renderMarkdown(val: string) {
     if (props.math && containerRef.value) void hydrateMathMarks(containerRef.value);
     // shiki 产物是双主题变量对（--shiki-light/--shiki-dark），主题切换由组件 CSS
     // 按容器 data-theme 驱动，水合结果与主题无关，无需随主题重跑
-    if (props.highlighter === "shiki" && containerRef.value) {
+    if (props.highlight && !props.codeBlock && containerRef.value) {
       void hydrateShikiBlocks(containerRef.value);
     }
   });
@@ -1009,12 +987,12 @@ watch(localValue, debouncedRender, { immediate: true });
  * 影响 `renderer.code` 的 props 变更时，重渲染（并让 `depsCache` 失效）。
  *
  * ⚠️ 2026-09-27 修正：重渲染此前只由 `watch(localValue)` 触发，于是同一实例上把
- * `highlight: true` 改成 `false`（或切换 `highlighter` / `codeBlock`）**完全不生效**
+ * `highlight: true` 改成 `false`（或切换 `codeBlock`）**完全不生效**
  * —— 表现为「prop 声明了、改了却没反应」的静默缺陷（与 R7c 修的
  * 「highlight prop 声明未读取」同源：那次修的是「首次渲染」这一半，这一半管「变更」）。
  *
- * 这里列出 renderer 真正读取的三个 props（见 `ensureDeps` 的 `renderer.code`）：
- * `highlight` / `highlighter` / `codeBlock`。
+ * 这里列出 renderer 真正读取的 props（见 `ensureDeps` 的 `renderer.code`）：
+ * `highlight` / `codeBlock`。
  *
  * **为什么还要清 `depsCache`**（诚实记录）：实测「只重渲染、不清缓存」在当前实现下
  * **也能通过** —— 因为 `renderer.code` 的回调里读的是 `props.xxx` 的**实时值**
@@ -1024,7 +1002,7 @@ watch(localValue, debouncedRender, { immediate: true });
  * `const hl = props.highlight` 提前取值，就会静默回退）。代价仅是 props 真正变化时
  * 重建一次 renderer（多源 watch 保证不会空触发）。
  */
-watch([() => props.highlight, () => props.highlighter, () => props.codeBlock], () => {
+watch([() => props.highlight, () => props.codeBlock], () => {
   depsCache = null;
   if (localValue.value) debouncedRender(localValue.value);
 });

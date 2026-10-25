@@ -24,8 +24,6 @@ export interface Props {
   autoScroll?: boolean;
   /** Render math with lazy-loaded KaTeX (`$..$`/`\(..\)` inline, `$$..$$`/`\[..\]` block). Off by default. */
   math?: boolean;
-  /** Highlight engine: "hljs" (default) or "shiki" (lazy-loaded optional peer, dual-theme CSS-var output). */
-  highlighter?: "hljs" | "shiki";
   /**
    * 读屏播报策略：`'polite'`（默认，输出区是 live region）/ `'off'`（不进读屏）。
    *

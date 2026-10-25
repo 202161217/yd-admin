@@ -4166,11 +4166,11 @@
             </div>
             <div class="showcase-card">
               <div class="card-header">
-                <h4>Shiki 高亮引擎</h4>
-                <span class="tag">highlighter=shiki · dual theme</span>
+                <h4>语法高亮（shiki）</h4>
+                <span class="tag">highlight · dual theme</span>
               </div>
               <div class="card-content">
-                <YdMarkdown :model-value="shikiDemoMd" highlighter="shiki" />
+                <YdMarkdown :model-value="shikiDemoMd" />
               </div>
             </div>
             <div class="showcase-card">
@@ -4604,16 +4604,11 @@ const demo = 'streaming markdown';
 
             <div class="showcase-card">
               <div class="card-header">
-                <h4>Shiki 高亮引擎</h4>
-                <span class="tag">highlighter=shiki · 完成态二阶段高亮</span>
+                <h4>语法高亮（shiki）</h4>
+                <span class="tag">highlight · 完成态二阶段高亮</span>
               </div>
               <div class="card-content">
-                <YdStreamingMarkdown
-                  :content="shikiStreamMd"
-                  final
-                  :debounce-interval="0"
-                  highlighter="shiki"
-                />
+                <YdStreamingMarkdown :content="shikiStreamMd" final :debounce-interval="0" />
               </div>
             </div>
           </section>

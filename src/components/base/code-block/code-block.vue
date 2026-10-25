@@ -59,16 +59,20 @@
       <div v-if="showLineNumbers" :class="ns.e('lines')">
         <span v-for="n in lineCount" :key="n" :class="ns.e('line-number')">{{ n }}</span>
       </div>
-      <pre :class="ns.e('pre')"><code :class="codeClasses" v-html="highlightedCode" /></pre>
+      <!-- shiki 产物自带 <pre><code> 结构（已消毒，双主题 CSS 变量）；
+           加载中 / 未识别语言 / 高亮关闭时回退原 pre/code 骨架（纯文本） -->
+      <div v-if="shikiHtml" :class="ns.e('highlight')" v-html="shikiHtml" />
+      <pre v-else :class="ns.e('pre')"><code :class="codeClasses" v-html="escapedCode" /></pre>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import "./code-block.css";
-import { ref, shallowRef, computed, onMounted, onUpdated, onUnmounted, useSlots } from "vue";
+import { ref, shallowRef, computed, watch, onMounted, onUpdated, onUnmounted, useSlots } from "vue";
 import { logger } from "../../../utils/logger";
 import { cn, copyText } from "../../../utils";
+import { renderShikiHtml } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -128,9 +132,8 @@ const copied = ref(false);
 const expanded = ref(true);
 const fullscreen = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
-/** highlight.js 实例（动态导入；未安装该可选依赖时为 null） */
-type HljsApi = typeof import("highlight.js").default;
-const hljs = shallowRef<HljsApi | null>(null);
+/** shiki 高亮产物（引擎与语言懒加载；null = 回退纯文本：未开启 / 无语言 / 未识别 / 未安装） */
+const shikiHtml = shallowRef<string | null>(null);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
@@ -166,22 +169,24 @@ const lineCount = computed(() => {
   return rawCode.value.split("\n").length;
 });
 
-const highlightedCode = computed(() => {
-  const engine = hljs.value;
-  if (!props.highlight || !engine || !props.language || !rawCode.value) {
-    return escapeHtml(rawCode.value);
-  }
+const escapedCode = computed(() => escapeHtml(rawCode.value));
 
-  try {
-    if (engine.getLanguage(props.language)) {
-      const result = engine.highlight(rawCode.value, { language: props.language });
-      return result.value;
+// 高亮渲染：watch 异步驱动（引擎 / 语言首载是异步的，与旧 hljs 懒加载同构，
+// 就绪前 escapedCode 先行渲染纯文本）。序号防乱序：快速变更时旧结果不得覆盖新内容。
+let highlightToken = 0;
+watch(
+  [rawCode, () => props.language, () => props.highlight],
+  async ([code, lang, on]) => {
+    const token = ++highlightToken;
+    if (!on || !lang || !code) {
+      shikiHtml.value = null;
+      return;
     }
-    return escapeHtml(rawCode.value);
-  } catch {
-    return escapeHtml(rawCode.value);
-  }
-});
+    const html = await renderShikiHtml(code, lang);
+    if (token === highlightToken) shikiHtml.value = html;
+  },
+  { immediate: true },
+);
 
 function escapeHtml(str: string): string {
   return str
@@ -233,14 +238,8 @@ function toggleFullscreen() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   if (hasDefaultSlot.value) syncSlotCode();
-  try {
-    const hljsModule = await import("highlight.js");
-    hljs.value = (hljsModule.default || hljsModule) as HljsApi;
-  } catch {
-    // highlight.js is optional
-  }
 });
 
 onUpdated(() => {
