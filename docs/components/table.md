@@ -303,7 +303,7 @@ const nameFilter = (value, row) => String(value).startsWith(String(row.__keyword
 也可以给**整表**一个兜底方法（列级没写时生效）：
 
 ```vue
-<YdTable :dataSource="data" :columns="columns" :filter-method="globalFilterMethod" />
+<YdTable :data="data" :columns="columns" :filter-method="globalFilterMethod" />
 ```
 
 解析顺序：**列级 `Column.filterMethod` → 表级 `filterMethod` → 内置匹配**。
@@ -317,7 +317,7 @@ const nameFilter = (value, row) => String(value).startsWith(String(row.__keyword
 
 ```vue
 <template>
-  <YdTable :dataSource="data" :columns="columns" remote @filter-change="handleFilterChange" />
+  <YdTable :data="data" :columns="columns" remote @filter-change="handleFilterChange" />
 </template>
 
 <script setup>
@@ -395,7 +395,7 @@ tableRef.value.recoverFilter(); // 撤销上一次重置，回到重置前的状
 
 ```vue
 <YdTable
-  :dataSource="data"
+  :data="data"
   :columns="columns"
   :sort-config="{ multiple: true, orders: ['asc', 'desc'], remote: false, chronological: true }"
 />
@@ -418,14 +418,10 @@ tableRef.value.recoverFilter(); // 撤销上一次重置，回到重置前的状
 
 ```vue
 <!-- 默认（chronological: true）→ 按点击先后 → 年龄优先级 1（先点的先比） -->
-<YdTable :dataSource="data" :columns="columns" :sort-config="{ multiple: true }" />
+<YdTable :data="data" :columns="columns" :sort-config="{ multiple: true }" />
 
 <!-- chronological: false → 按列左右顺序 → 姓名优先级 1（与点击先后无关） -->
-<YdTable
-  :dataSource="data"
-  :columns="columns"
-  :sort-config="{ multiple: true, chronological: false }"
-/>
+<YdTable :data="data" :columns="columns" :sort-config="{ multiple: true, chronological: false }" />
 ```
 
 ⚠️ 运行时切换 `chronological` 会**立即重排**已有排序（顺序与角标同步更新），不是等下一次点击才生效。
@@ -444,7 +440,7 @@ tableRef.value.recoverFilter(); // 撤销上一次重置，回到重置前的状
 也可以给**整表**一个兜底方法（列级没写时生效）：
 
 ```vue
-<YdTable :dataSource="data" :columns="columns" :sort-method="globalSortMethod" />
+<YdTable :data="data" :columns="columns" :sort-method="globalSortMethod" />
 ```
 
 解析顺序：**列级 `Column.sortMethod` → 表级 `sortMethod` → 内置比较**。
@@ -589,7 +585,7 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 ## 虚拟滚动
 
 ```vue
-<YdTable :dataSource="largeData" :columns="columns" virtualScroll :rowHeight="48" :height="500" />
+<YdTable :data="largeData" :columns="columns" virtualScroll :rowHeight="48" :height="500" />
 ```
 
 ### 横向虚拟滚动
@@ -599,7 +595,7 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 ```vue
 <YdTable
-  :dataSource="data"
+  :data="data"
   :columns="columns"
   virtualScroll
   :height="500"
@@ -651,7 +647,7 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 ```vue
 <YdTable
-  :dataSource="data"
+  :data="data"
   :columns="columns"
   virtualScroll
   autoRowHeight
@@ -687,7 +683,7 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 `expandable` 给每行加一个展开图标，点开后在该行下方渲染 `#expand` 插槽的内容。
 
 ```vue
-<YdTable :dataSource="data" :columns="columns" expandable row-key="id">
+<YdTable :data="data" :columns="columns" expandable row-key="id">
   <template #expand="{ row, index }">
     <div class="detail">
       <h4>{{ row.name }} 的明细</h4>
@@ -709,10 +705,10 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 ```vue
 <!-- 自动模式：expandable 在时，即使数据超过阈值、也配了 height，也不会走虚拟滚动 -->
-<YdTable :dataSource="rows" :columns="columns" expandable :height="500" />
+<YdTable :data="rows" :columns="columns" expandable :height="500" />
 
 <!-- 确实需要同时用：显式强制。此时展开行会与后续行重叠，需要自己控制展开内容高度 -->
-<YdTable :dataSource="rows" :columns="columns" expandable :height="500" :virtualScroll="true" />
+<YdTable :data="rows" :columns="columns" expandable :height="500" :virtualScroll="true" />
 ```
 
 - `virtualScroll` 传 `true` / `false` 是**显式强制**，不受上述前提约束；不传（`undefined`）
@@ -725,13 +721,13 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 ### 固定高度（虚拟滚动）
 
 ```vue
-<YdTable :dataSource="data" :columns="columns" virtualScroll :height="500" />
+<YdTable :data="data" :columns="columns" virtualScroll :height="500" />
 ```
 
 ### 最大高度（非虚拟滚动）
 
 ```vue
-<YdTable :dataSource="data" :columns="columns" :maxHeight="500" />
+<YdTable :data="data" :columns="columns" :maxHeight="500" />
 ```
 
 ### 高度优先级
@@ -847,7 +843,8 @@ const customSummary = ({ columns, data }) => {
 
 | 属性名                 | 类型                                                                                 | 默认值              | 说明                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------ |
-| dataSource             | `Record<string, unknown>[]`                                                          | `[]`                | 表格数据                                                                                         |
+| data                   | `Record<string, unknown>[]`                                                          | `[]`                | 表格数据                                                                                         |
+| dataSource             | `Record<string, unknown>[]`                                                          | `[]`                | 已废弃，等价于 `data`（`data` 未传时兜底生效，将在 v0.5.0 移除）                                 |
 | columns                | `Column[]`                                                                           | `[]`                | 列配置                                                                                           |
 | loading                | `boolean`                                                                            | `false`             | 加载状态                                                                                         |
 | loadingText            | `string`                                                                             | `'加载中...'`       | 加载提示文本                                                                                     |

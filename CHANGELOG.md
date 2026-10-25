@@ -104,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   修正，确立「命令与度量数据只在 AGENTS.md 维护」的单源原则；README 的
   Prettier/Biome 错名与陈旧 Bundle 表按实测重写。
 - `v-click-outside` 指令标注 `@deprecated`（库内零使用方，公开导出保留避免破坏）。
+- 文档停止教授废弃 API：`table.md` 14 处示例 `:dataSource` 改为 `:data`，属性表补上
+  此前缺失的 `data` 主属性行（`dataSource` 行改标已废弃，注明 v0.5.0 移除）；
+  `calendar.md` 示例与自定义渲染槽 `time` 改为 `startTime`；demo 日历示例数据同步。
+  运行时别名与 fallback 兼容不变（v0.5.0 才移除）。
 
 ### 修复（Table · 待随下一版本发布）
 

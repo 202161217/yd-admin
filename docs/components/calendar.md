@@ -48,7 +48,7 @@ const sampleEvents = [
     id: 5,
     date: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
     title: '发布 v2.0 版本',
-    time: '16:00',
+    startTime: '16:00',
     type: 'deadline',
     color: '#ef4444',
   },
@@ -138,7 +138,7 @@ function handleShowMore(day, events) {
       <div style="display: flex; align-items: center; gap: 4px; width: 100%;">
         <span v-if="event.completed" style="color: #10b981; font-size: 12px;">✓</span>
         <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ event.title }}</span>
-        <span v-if="event.time" style="font-size: 11px; opacity: 0.7;">{{ event.time }}</span>
+        <span v-if="event.startTime" style="font-size: 11px; opacity: 0.7;">{{ event.startTime }}</span>
       </div>
     </template>
   </YdCalendar>

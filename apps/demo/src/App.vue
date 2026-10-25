@@ -5326,7 +5326,7 @@ const calendarEvents = ref<CalendarEvent[]>([
     id: 6,
     date: toDateStr(2),
     title: "发布 v2.0 版本",
-    time: "16:00",
+    startTime: "16:00",
     type: "deadline",
     color: "#ef4444",
   },
