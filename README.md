@@ -388,7 +388,7 @@ vp test
 - ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
 - ✅ Oxlint 代码检查（源码 `src/**`，0 error）
 - ✅ 格式化检查（oxlint / oxfmt）
-- ✅ 单元 + 组件测试 8909 项全部通过（487 个测试文件；19 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
+- ✅ 单元 + 组件测试 8902 项全部通过（486 个测试文件；19 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
 
 ## 📊 Bundle 信息
 

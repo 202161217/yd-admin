@@ -24,7 +24,10 @@ describe("YdToolUi", () => {
   test("头部渲染工具名与状态，默认折叠（无 body）", () => {
     const w = mount(YdToolUi, { props: { call } });
     expect(w.find(".yd-tool-ui__name").text()).toBe("web_search");
-    expect(w.find(".yd-tool-ui__status").text()).toBe("success");
+    // 机器状态用类名断言（locale 无关）；文案随 locale 懒装载时序在
+    // 原始键（"success"）与译名（"完成"）之间摆动，两态皆合法
+    expect(w.find(".yd-tool-ui__status").classes()).toContain("is-success");
+    expect(["success", "完成"]).toContain(w.find(".yd-tool-ui__status").text());
     expect(w.find(".yd-tool-ui__body").exists()).toBe(false);
     expect(w.find(".yd-tool-ui__head").attributes("aria-expanded")).toBe("false");
   });
