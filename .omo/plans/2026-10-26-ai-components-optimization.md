@@ -325,9 +325,9 @@ file-manager 19 + prompt-library 14 测试 ✅ · 全量 **497 文件 / 9010 用
 
 ## 迭代 I9：任务队列组件（2026-10-29）
 
-| # | 任务 | 状态 |
-| --- | --- | --- |
-| B5 | `YdTaskQueue` Agent 任务队列（AI Elements Queue 对位） | ☑ |
+| #   | 任务                                                   | 状态 |
+| --- | ------------------------------------------------------ | ---- |
+| B5  | `YdTaskQueue` Agent 任务队列（AI Elements Queue 对位） | ☑    |
 
 **执行记录（2026-10-29）**
 
@@ -343,9 +343,42 @@ file-manager 19 + prompt-library 14 测试 ✅ · 全量 **497 文件 / 9010 用
 **审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
 task-queue 15 测试 ✅ · 全量 **498 文件 / 9025 用例全绿**。
 
+## 迭代 I10：markdown 二期（编辑态渲染门控，2026-10-29）
+
+原计划的「块级增量（复用 streaming splitter）」经量化后**改成了更小、收益更确定的一项**。
+
+**量化结论（先测再改）**
+
+- 模板里 `mode === "edit"` 走编辑器分支，预览区被 `v-else-if` **排除、根本不渲染**；
+- 但 `watch(localValue)` 无条件触发 `renderMarkdown`：全量 parse + DOMPurify 消毒 +
+  `nextTick` 后的 mermaid / codeBlock / katex / shiki 四路水合；
+- `mode` 的**默认值就是 `edit`** ⇒ 纯编辑场景下，每次输入（150ms debounce 后）都在为
+  看不见的 DOM 做完整渲染。这是可量化的纯浪费。
+- 而「块级增量」需要复用 streaming splitter 重写编辑管线，收益在**分屏**模式才体现，
+  且改动面覆盖 parse / 消毒 / 水合三层——风险与收益不匹配，**本轮不做**（仍留在暂缓区）。
+
+**实现**
+
+- 新增 `needsPreviewRender = !editable || mode !== "edit"` 门控：为 false 时不解析、不消毒、
+  不水合，只置 `previewDirty`；
+- `watch(needsPreviewRender)`：切回 preview/split 且 dirty 时，**等一次 `nextTick`** 再补渲染
+  （预览容器此刻刚创建，`containerRef` 尚未赋值，否则四路水合会静默跳过——这是实现时
+  踩到的真实坑，已写进代码注释）。
+
+**审计结果**：markdown 全系 31 测试（新增 3 条）✅ · 三套类型检查 ✅ · guard 19 项 ✅ ·
+`vp check` 0 error · 全量 **498 文件 / 9028 用例全绿**。
+
+**过程中确认的一个环境限制（非本次引入）**：happy-dom 下 DOMPurify 会把 `<h1>` 剥掉，
+即使显式列入 `ALLOWED_TAGS`（已用独立探针复现：`DOMPurify.sanitize("<h1>x</h1>", {ALLOWED_TAGS:["h1"]})`
+返回 `"x"`）。因此**测试无法断言标题标签结构**，这也是既有 markdown 测试只断言文本的原因。
+我的 TOC 断言因此失败，改为断言渲染内容；同时三条新测试改用**真实定时器**——
+`renderMarkdown` 内含 `await ensureDeps()`（dynamic import），fake timers 推不动其 microtask，
+会得到假阴性。
+
 ## 明确暂缓（立项前需再评估）
 
-- markdown 二期块级增量（复用 streaming splitter，大重构）
+- markdown 块级增量（复用 streaming splitter 重写编辑管线；I10 已先摘掉「edit 模式白渲染」
+  这颗低垂果实，剩下的收益只在分屏模式，属大重构）
 - chat-page 富消息下沉 chat-message（**A2 已补齐 `ChatMessageRole "tool"`，前置就绪**）
 - UIMessage parts 协议对齐、Agent 任务队列面板
 - 仍未立项的审计缺陷：`sources` 无虚拟滚动（已有 `maxCount` 截断，优先级低）；全库无 RTL 支持

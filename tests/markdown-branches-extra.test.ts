@@ -196,6 +196,10 @@ describe("YdMarkdown – deep branch coverage", () => {
     if (btns.length >= 3) {
       await btns[2].trigger("click");
       await nextTick();
+      // I10：edit 模式跳过渲染，切到 split 时补渲染（renderMarkdown 内含
+      // await ensureDeps()，需等异步落地）
+      await vi.advanceTimersByTimeAsync(200);
+      await nextTick();
       expect(w.find(".yd-markdown__toc").exists()).toBe(true);
       const tocItems = w.findAll(".yd-markdown__toc-item");
       if (tocItems.length > 0) {
@@ -347,4 +351,65 @@ describe("YdMarkdown – deep branch coverage", () => {
     await nextTick();
     expect(w.emitted("update:fullscreen")).toBeTruthy();
   });
+  test("edit 模式输入不产出预览 HTML（不解析/不消毒）", async () => {
+    // 本条与下两条用**真实定时器**：renderMarkdown 内含 await ensureDeps()
+    // （dynamic import），fake timers 推不动其 microtask，会得到假阴性。
+    vi.useRealTimers();
+    const w = mount(YdMarkdown, {
+      props: { editable: true, modelValue: "", showToolbar: true },
+    });
+    await nextTick();
+    expect(w.find(".yd-markdown__preview-wrap").exists()).toBe(false);
+
+    await w.setProps({ modelValue: "# 标题\n\n正文内容" });
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    // 跳过渲染：预览区仍不存在（edit 模式本就不渲染它）
+    expect(w.find(".yd-markdown__preview-wrap").exists()).toBe(false);
+    expect(w.find(".yd-md-mermaid").exists()).toBe(false);
+    w.unmount();
+  }, 30000);
+
+  test("切到 preview 后补渲染出内容", async () => {
+    vi.useRealTimers();
+    const w = mount(YdMarkdown, {
+      props: { editable: true, modelValue: "# 标题\n\n正文内容" },
+    });
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    const btns = w.findAll(".yd-md-toolbar__mode-btn");
+    expect(btns.length).toBeGreaterThanOrEqual(2);
+    await btns[1]!.trigger("click"); // preview
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    expect(w.find(".yd-markdown__preview-wrap").exists()).toBe(true);
+    expect(w.text()).toContain("标题");
+    expect(w.text()).toContain("正文内容");
+    w.unmount();
+  }, 30000);
+
+  test("edit 模式下切换内容后再切 preview，渲染的是最新内容", async () => {
+    vi.useRealTimers();
+    const w = mount(YdMarkdown, { props: { editable: true, modelValue: "# 第一版" } });
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    await w.setProps({ modelValue: "# 第二版" });
+    await new Promise((r) => setTimeout(r, 250));
+    await w.setProps({ modelValue: "# 最终版" });
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    const btns = w.findAll(".yd-md-toolbar__mode-btn");
+    await btns[1]!.trigger("click"); // preview
+    await new Promise((r) => setTimeout(r, 250));
+    await nextTick();
+
+    expect(w.text()).toContain("最终版");
+    expect(w.text()).not.toContain("第二版");
+    w.unmount();
+  }, 30000);
 });

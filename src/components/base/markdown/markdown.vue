@@ -622,11 +622,44 @@ function hydrateCodeBlocks() {
   }
 }
 
+/**
+ * 预览区是否需要渲染（I10 / markdown 二期）。
+ *
+ * `mode === "edit"` 时模板走编辑器分支，预览区被 `v-else-if` 排除、**不渲染**。
+ * 但此前 `watch(localValue)` 无条件触发全量 parse + sanitize + 水合，纯编辑场景
+ * （`mode` 的默认值就是 `edit`）每次输入都在为不可见的 DOM 做完整渲染。
+ *
+ * 这里把「是否需要产出 HTML」提为门控：不需要时跳过整条管线，只留一个 dirty 标记；
+ * 切回 preview / split 时补渲染一次（watch mode）。TOC 与预览同源，同样被跳过。
+ */
+const needsPreviewRender = computed(() => !props.editable || mode.value !== "edit");
+/** 跳过渲染期间内容已变化（切回预览时必须补渲染） */
+let previewDirty = false;
+
 const debouncedRender = debounce((val: string) => {
+  if (!needsPreviewRender.value) {
+    // 只为后续补渲染记脏；不解析、不消毒、不水合
+    previewDirty = true;
+    return;
+  }
+  previewDirty = false;
   void renderMarkdown(val);
 }, RENDER_DEBOUNCE);
 
 watch(localValue, debouncedRender, { immediate: true });
+
+// 切回需要预览的模式时补渲染（此前跳过期间累积的最新内容）
+watch(needsPreviewRender, (needed) => {
+  if (!needed) return;
+  if (!previewDirty) return;
+  debouncedRender.cancel();
+  previewDirty = false;
+  // 预览容器在 mode 切换后**刚创建**：等一次 DOM 更新再渲染，
+  // 否则 containerRef 仍为 null，mermaid / shiki / katex 的水合会静默跳过
+  void nextTick(() => {
+    void renderMarkdown(localValue.value);
+  });
+});
 
 /**
  * 影响 `renderer.code` 的 props 变更时，重渲染（并让 `depsCache` 失效）。
