@@ -47,7 +47,7 @@ describe("use-table-keyboard — uncovered branches", () => {
     { id: 1, name: "A", age: 10 },
     { id: 2, name: "B", age: 20 },
   ];
-  /** 0.4.10 起键盘导航是 opt-in —— 本组用例统一显式开启 */
+  /** 0.5.0 起键盘导航是 opt-in —— 本组用例统一显式开启 */
   const ENABLED: KeyboardConfig = { enabled: true };
 
   function setup(

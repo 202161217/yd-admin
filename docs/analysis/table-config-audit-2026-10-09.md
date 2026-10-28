@@ -249,7 +249,7 @@ function handleToggleRowSelection(row) {
 
 ## 九、库内其余同类遗留（29 项，已记账未修）
 
-> ### ✅ 本节结论已在 0.4.10 **全部清账**（基线 29 → 2）
+> ### ✅ 本节结论已在 0.5.0 **全部清账**（基线 29 → 2）
 >
 > - **A 真删除 22 项**（零读取 + 功能不存在）：`TableRow.__expanded`/`__level`/`__children`、
 >   `PaginationConfig.pageSizeRender`、`ModalConfig.okLoading`、`DrawerConfig.nested`、
@@ -269,7 +269,7 @@ function handleToggleRowSelection(row) {
 >   → 已写进 `check-config-consumers.js` 头部，两条各补 `@remarks`。
 >
 > 另：`DropdownInstance` / `SplitInstance` / `FlowChartInstance` 的**类型漂移**由新增的
-> `src/types/instance-contracts.ts` 编译期契约钉死（见 CHANGELOG 0.4.10）。
+> `src/types/instance-contracts.ts` 编译期契约钉死（见 CHANGELOG 0.5.0）。
 
 同一守卫在全库扫出 **34** 项，本轮修掉 5 项（A/B/D 类），余 **29** 项在基线里：
 

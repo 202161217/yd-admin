@@ -2,9 +2,9 @@
 
 数据表格组件，支持虚拟滚动、列排序、列筛选、列拖拽排序、列宽调整等功能。
 
-::: warning v0.4.10：`keyboardConfig` 已真正接线（0.4.9 时整组不可达）
+::: warning v0.5.0：`keyboardConfig` 已真正接线（0.4.9 时整组不可达）
 0.4.9 时 `useTableKeyboard` 的 `handleKeydown` 没有绑定到任何 DOM 事件上，
-`enabled` / `loop` / `enterAction` 全部观察不到效果。0.4.10 已修：
+`enabled` / `loop` / `enterAction` 全部观察不到效果。0.5.0 已修：
 
 - 根元素在 `keyboardConfig.enabled === true` 时带 `tabindex="0"`，`keydown` 绑在根元素上；
 - **点击单元格**会设置焦点格并把焦点交给表格 —— 单元格是普通 `div`，不这样做的话
@@ -34,13 +34,13 @@
 以下字段此前**在类型里存在、在文档里被写成可用功能，但整条链路没有任何读取点** ——
 写上去不报错、也不生效。本次一律删除，改用**确实生效**的等价项：
 
-| 已删除                                         | 替代                                                                         |
-| ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Column.defaultSortOrder`                      | 表级 `defaultSort: { key, order }`（本就在用，功能完整）                     |
-| `Column.checkboxConfig` / `Column.radioConfig` | 表级 `checkboxConfig` / `radioConfig`（见下，本次新增接线）                  |
-| `Column._rowSpan`                              | 无（内部字段，多级表头跨行由组件自行计算，从未写回列定义）                   |
-| `EditConfig.editLock`                          | 无（「不并发编辑」是组件的固定行为，不存在可关的开关）                       |
-| `KeyboardConfig.editOnNavigate`                | 无（键盘子系统 0.4.9 时整体未接线；0.4.10 已接线，但该字段仍不恢复 —— 见上） |
+| 已删除                                         | 替代                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `Column.defaultSortOrder`                      | 表级 `defaultSort: { key, order }`（本就在用，功能完整）                    |
+| `Column.checkboxConfig` / `Column.radioConfig` | 表级 `checkboxConfig` / `radioConfig`（见下，本次新增接线）                 |
+| `Column._rowSpan`                              | 无（内部字段，多级表头跨行由组件自行计算，从未写回列定义）                  |
+| `EditConfig.editLock`                          | 无（「不并发编辑」是组件的固定行为，不存在可关的开关）                      |
+| `KeyboardConfig.editOnNavigate`                | 无（键盘子系统 0.4.9 时整体未接线；0.5.0 已接线，但该字段仍不恢复 —— 见上） |
 
 同时**修复**了三个「文档说可用、实际是空壳」的配置：`checkboxConfig.disabled`、
 `checkboxConfig.beforeCheck`、`checkboxConfig.showAll`（此前 `table.vue` 给选择逻辑传的是
@@ -1167,7 +1167,7 @@ B
 
 ### KeyboardConfig
 
-**opt-in**：只有显式写 `enabled: true` 才会启用（0.4.10 起）。
+**opt-in**：只有显式写 `enabled: true` 才会启用（0.5.0 起）。
 
 | 属性名      | 类型                         | 默认值   | 说明                                                         |
 | ----------- | ---------------------------- | -------- | ------------------------------------------------------------ |

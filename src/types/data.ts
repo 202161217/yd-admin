@@ -74,12 +74,12 @@ export interface TableColumn<T = Record<string, unknown>> {
 /**
  * 表格行。
  *
- * ⚠️ 只保留**真的被读写**的内部标记。`__expanded` / `__level` / `__children` 已于 0.4.10
+ * ⚠️ 只保留**真的被读写**的内部标记。`__expanded` / `__level` / `__children` 已于 0.5.0
  * 删除 —— 它们从未被任何代码读取（声明处之外零出现）。树形展开实际用的是
  * `TreeConfig.childrenField`（默认 `"children"`）递归，展开态/层级由 `useTableTree`
  * 写成 `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded`（见 `TreeNode`）。
  *
- * ⚠️ 0.4.10 同时**去掉类型参数 `T`**：它此前只被 `__children?: TableRow<T>[]` 使用，
+ * ⚠️ 0.5.0 同时**去掉类型参数 `T`**：它此前只被 `__children?: TableRow<T>[]` 使用，
  * 该字段删除后 `T` 已无任何作用 —— 而 `TableRow<MyRow>` 会让人误以为「行字段被约束成
  * `MyRow`」，实际不产生任何约束（又一处「类型撒谎」）。需要行类型约束请用
  * `TableColumn<T>` 的 `render(value, row: T, index)`。

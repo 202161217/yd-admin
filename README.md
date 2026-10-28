@@ -398,7 +398,7 @@ vp test
 
 完整版本历史（含每次发版的详细修复与测试记录）见 [CHANGELOG.md](./CHANGELOG.md)。近期重点：
 
-- 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.4.9）
+- 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.5.0）
 - 表格综合审计结案（P0×2 / P1×9 / P2×13 全清）；事件审计补齐「文档承诺但未发射」的死事件
 - `pnpm guard` 门禁扩展至 19 项检查（属性漂移、死事件、z-index 分层、测试清单等）
 - 文档侧新增三套 `vue-tsc` 类型门禁（src / demo / docs）与组件属性表全量覆盖

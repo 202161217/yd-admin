@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-10-29
+
 ### ⚠️ Breaking：代码高亮引擎统一切换为 Shiki，移除 highlight.js
 
 - **`YdMarkdown` / `YdStreamingMarkdown` / `YdCodeBlock` 的代码高亮统一由 Shiki 驱动**
@@ -50,6 +52,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   点击外部判定的底层函数，库内由 `useDropdown` / `usePopper` 共用。作为已废弃的
   `v-click-outside` 指令在自定义场景下的迁移入口——指令删除后，
   页面级消费者可用它 + 自有 `document` 监听实现同等行为。纯增量导出，无行为变更。
+
+### 新增（AI 组件 · 公共 API）
+
+- **`YdMcpPanel` MCP 工具面板**：工具发现 / 启用开关（`v-model` 为已启用工具名数组），
+  配 `useMcp` 的 `tools` / `status` 直接可用；`tool` 插槽可替换默认开关，`refresh` 事件接
+  `tools/list` 重拉。
+- **`YdAiUsagePanel` 用量与费用面板**：`usage` 直给或 `messages` 自动累加（优先取显式
+  `total`），`pricePer1kTokens` + `currency` 出费用行；与 `YdTokenCounter` 共用同一套费用口径。
+- **`useChatTools`**：把「本地工具执行器 ↔ `useChat` 审批」收成协议层。`registerTool(name, executor)`
+  后，`approve()` 先执行工具、再经 `chat.approve(id, result)` 回灌；执行失败回灌 `{ error }`
+  （模型可见的工具错误，而非回合中断）；无执行器时原样透传。`useMcp` + `YdMcpPanel` +
+  本 composable 即构成「发现 → 调用 → 审批 → 回灌」完整链路。
+- **`useStream().streamWithResume`**：断线续流。读错误按指数退避重连续传，`abort` 不重试静默
+  结束，`reconnect` 失败与读失败共用同一套 attempt 计数。
+- **`useVoiceChat` 扩展 TTS**：`ttsSupported` / `speaking` / `speak(text, opts)` / `stopSpeaking`。
+  不支持 SpeechSynthesis 的环境静默 no-op（与识别降级同风格），scope 销毁兜底停读。
+- **`formatTokenCost` / `currencySymbol` / `CurrencyCode`** 公开导出；`YdTokenCounter` 新增
+  `currency` prop 并改走同一 util —— USD 输出与旧 `$` 硬编码逐字符一致，费用展示口径全库单源。
+- **`yd-admin/base/chat` 子入口**：AI 族导出面与 `base/index` 逐行镜像（一致性由
+  `tests/base-chat-barrel.test.ts` 双向守卫）。
+- `YdStopButton` 新增 `shape="circle"`（输入器并排 submit 的家族形态，尺寸经
+  `--yd-stop-button-size` 注入）；`YdAudioMessage` 新增 `waveform?: number[]`。
+
+### 行为变更（非破坏）
+
+- `YdSuggestion` 的 `size` 默认值由 `"medium"` 改为 `undefined`：此前默认值把
+  `ConfigProvider` 的全局尺寸**完全挡住**，`configSize` 对它从未生效。显式传 `size` 的调用方
+  行为不变。
+
+### 性能（AI 组件热路径 · 2026-10-27）
+
+- **flow-chart 拖拽 / 缩放 / 旋转 rAF 合帧**（latest-wins）：原每次 `mousemove` 全量 map +
+  `flush: "sync"` 逐帧 emit。键盘微调保持同步——相对位移合帧会吞掉同帧连续按键的分量。
+- **knowledge-graph 拖节点就地写 key**：`positions` 引用不变，网格不再逐帧重建。
+- **use-chat 文本分片 O(chunk) 追加**：折叠推迟到 rAF，终态 / 审批挂起前强制 flush；
+  `applyPendingContent` 绕过 stopped 守卫（stop 前已到达的内容不再丢）。
+- **chat-page followScroll rAF 合帧**：原每个 token 在 `nextTick` 读一次 `scrollHeight`（强制回流）。
+- **copilot 触发球呼吸辉光改 `::after` opacity 动画**：原为常驻 `box-shadow` 无限动画，持续重绘。
+- **artifact html 沙箱 `srcdoc` 200ms 防抖 + `previewKey` 重建**：原每个 token 重建整个 iframe 文档。
+- **shiki 渲染缓存与 streaming blockCache 改 LRU**：命中续期、满员逐出最久未用，替代「满 100 整体清空」。
+- **markdown emoji 数据提为模块级**：~250 项常量从 `<script setup>` 移出，每实例复制 → 全库单例。
+
+### 重构（AI 组件架构收敛 · 2026-10-28）
+
+- **markdown / streaming-markdown 渲染器单源**：新建 `create-marked-renderer.ts`，renderer 工厂 +
+  DOMPurify 白名单单源；code 围栏策略经 `renderCode` 参数注入（markdown 读 props 实时值、
+  streaming 走 second-pass 闸门），`data-yd-code-lang` 由 `markdown.vue` 参数化附加。
+  streaming 侧此前的本地 `getImportedModules` 副本删除。
+
+### 修复（AI 组件静默失效）
+
+- **source-panel 点击列表项后详情 / 高亮不跟随**：`selectedIndex` 曾是纯 `computed(props)`，
+  `handleSelect` 只 emit 不改内部状态。
+- **tool-call 输入 / 输出复制按钮共用一份 `copied`**：点一个两个一起翻文案与 `aria-label`。
+- **attachment-preview 更换 `file` 后不重建 objectURL**：旧 URL 泄漏且预览停留在上一份文件。
+- **mention 键盘导航高亮项不滚动进视野**（`scrollIntoView({ block: "nearest" })`）。
+- **agent-workflow 两处**：reduced-motion 曾用全局 `*` 选择器（影响全站动画）；`scrollToStep`
+  用 `document.querySelector`（多实例下滚动到别的实例）。
+- **file-manager 卡片纯 `div` 不可键盘达**：补焦点与操作钮 `focus-visible`。
+- **tool-ui 状态裸枚举未走 i18n**：改 `t()` 映射，三语言同步。
+
+### 一致性（AI 组件设计令牌与浮层 · 2026-10-27）
+
+- AI 相关 z-index 10 处转 `var(--yd-z-index-*)`，基线 76 → 66（组件内部 stacking 小值保留）。
+- 8 个 AI css 清除 85 处浅色 hex 兜底、语义 rgba 归 token；新增 `ai-dark-tokens` 静态守卫
+  （hex 全禁、颜色声明禁裸 rgba、阴影豁免需注明原因）。
+- 三点 loading 收敛 `ai-dots-loading.css`（keyframes 唯一名 `yd-ai-dots-pulse`，消除双定义）。
+- tool-call 卡片状态边框 ×4 + 图标 ×4 统一到 `--yd-ai-status-*`。
+- 5 处浮层（code-block 全屏 / markdown 全屏 / copilot / attachment 预览 / source-panel）接
+  `useBodyScrollLock`；source-panel 自写焦点圈闭收敛到 `use-focus-trap`。
+
+### 文档与门禁（AI 组件战役 · 2026-10-26 → 10-29）
+
+- 新增 `McpPanel` / `AiUsagePanel` 组件页 + sidebar 条目 + 三语言 locales；`docs/ai` 指南补录
+  两个新组件与 `useChatTools` 接法（含「执行器返回值即工具输出通道」的警示）。
+- `AIComponentsDemo` 由平铺组件清单改为 6 站 agent 对话旅程（会话入口 → 推理与流式 → 工具调用
+  与审批 → 产物画布 → 用量结算 → 执行进度）。
+- **门禁补盲区**：`check-prop-drift` 扫描面加入 `docs/**/*.vue`（此前 `docs/ai/demos/*.vue`
+  任何门禁都不检查，0.5.0 已删除的 `highlighter` 因此在两个 demo 里静默存活）；
+  `docs/tsconfig.demos.json` 纳入 `ai/demos/**/*.vue`。同时更正三处仍在教 `highlighter` 的文案。
 
 ### 依赖与工具链升级
 
@@ -131,7 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `calendar.md` 示例与自定义渲染槽 `time` 改为 `startTime`；demo 日历示例数据同步。
   运行时别名与 fallback 兼容不变（v0.5.0 才移除）。
 
-### 修复（Table · 待随下一版本发布）
+### 修复（Table）
 
 - 🐛 **`keyboardConfig` 已真正接线**（组件页警示同步归档）：0.4.9 时
   `useTableKeyboard` 的 `handleKeydown` 未绑定任何 DOM 事件，`enabled` / `loop` /

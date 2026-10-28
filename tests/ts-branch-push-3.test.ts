@@ -117,7 +117,7 @@ describe("useTableKeyboard branch coverage", () => {
     return { inst, keyboardConfig, data };
   }
 
-  // ⚠️ 0.4.10 变更：**刻意不处理 Tab**。吞掉 Tab 会让表格变成键盘陷阱
+  // ⚠️ 0.5.0 变更：**刻意不处理 Tab**。吞掉 Tab 会让表格变成键盘陷阱
   //    （WCAG 2.1.2），用户无法再用 Tab 离开表格；标准 grid 语义是
   //    「Tab 进出、方向键在内部移动」。原用例断言「Tab 横向移动焦点」——
   //    那是把**缺陷**写成了期望行为（且该行为从未在组件里可达：handler 没绑 DOM）。

@@ -234,7 +234,7 @@ interface CheckConfig {
   /**
    * 是否渲染半选态。
    *
-   * ⚠️ 默认 `true` —— 半选态历史上**恒开**，本开关是 0.4.10 补上的「关掉」入口。
+   * ⚠️ 默认 `true` —— 半选态历史上**恒开**，本开关是 0.5.0 补上的「关掉」入口。
    * 只影响渲染（DOM 的 `indeterminate` 与 checkbox 插槽的 `indeterminate` 字段），
    * 不影响 `checkedKeys` 的级联计算。
    */

@@ -4,7 +4,7 @@
 
 ## 代码高亮（shiki）
 
-`YdMarkdown` 的代码高亮默认走按需懒加载的 shiki 引擎（v0.4.9 起无 `highlighter` 开关），不进入默认打包 chunk。
+`YdMarkdown` 的代码高亮默认走按需懒加载的 shiki 引擎（v0.5.0 起无 `highlighter` 开关），不进入默认打包 chunk。
 
 :::demo
 

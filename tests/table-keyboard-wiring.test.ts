@@ -3,7 +3,7 @@
  *
  * 背景（2026-10-09 核实）：`keyboardConfig` 整组不可达 —— `useTableKeyboard` 的
  * `handleKeydown` 被当作 prop 传给 `YdTableBody`，但 `table-body.vue` 从未把它绑定到
- * 任何 DOM 事件上（零 `@keydown`）。0.4.10 改为绑定在 `table.vue` 根元素上，并补了
+ * 任何 DOM 事件上（零 `@keydown`）。0.5.0 改为绑定在 `table.vue` 根元素上，并补了
  * 「点击单元格 → 设焦点 + 把焦点交给表格」这一步。
  *
  * ⚠️ 为什么单元测试不够：`use-table-keyboard.test.ts` 直接调 `handleKeydown()`，

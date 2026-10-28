@@ -870,7 +870,7 @@ export interface FlowChartInstance {
    *
    * @remarks
    * 早期声明为 `(json: string) => void`，但实现 `handleJsonImport` 从未读取该参数 ——
-   * 传入的字符串会被静默忽略，实际行为始终是弹文件对话框。0.4.10 起对齐实现。
+   * 传入的字符串会被静默忽略，实际行为始终是弹文件对话框。0.5.0 起对齐实现。
    * 需要「从内存中的 JSON 字符串导入」请直接用 `useJsonSerializer().deserialize()`。
    */
   importJSON: () => void;

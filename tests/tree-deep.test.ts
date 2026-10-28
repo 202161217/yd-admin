@@ -130,7 +130,7 @@ describe("YdTree - deeper branches", () => {
     expect(checked).toContain("key1");
   });
 
-  test("checkConfig.showIndeterminate 默认开、可关（0.4.10 接线）", async () => {
+  test("checkConfig.showIndeterminate 默认开、可关（0.5.0 接线）", async () => {
     /** 父节点 checkbox 的半选态（DOM 顺序：父行在前，展开后才是子行） */
     const parentIndeterminate = () => {
       const el = wrapper.find('input[type="checkbox"]').element as HTMLInputElement;
@@ -171,7 +171,7 @@ describe("YdTree - deeper branches", () => {
 
   // ⚠️ 原用例名是「highlightCurrentRow highlights active node」，但断言的是
   //    `defaultSelectedKeys` 带来的选中高亮 —— 与 `highlightCurrentRow` 无关
-  //    （该字段已于 0.4.10 删除：声明了但整条链路零读取，树里也没有任何 current-row 样式）。
+  //    （该字段已于 0.5.0 删除：声明了但整条链路零读取，树里也没有任何 current-row 样式）。
   //    改名为真实语义，避免「用死配置当标题的假测试」。
   test("defaultSelectedKeys 让选中节点带 --selected 类", () => {
     wrapper = mount(YdTree, {

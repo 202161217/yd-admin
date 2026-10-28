@@ -201,8 +201,8 @@ async function loadData() {
 >    「禁用行选择」这个文档功能根本不存在。同类的还有 `Column.checkboxConfig` / `radioConfig`（错位声明）。
 > 2. **整条子系统不可达**：`keyboardHandleKeydown` 被传给 `YdTableBody` 却**从未绑定到任何
 >    DOM 事件** → `KeyboardConfig` 四项全部观察不到效果（不止 `editOnNavigate`）。
->    **→ 0.4.10 已接线**（绑到 `table.vue` 根元素 + 点击设焦点 + `enabled` 改 opt-in +
->    刻意不拦 `Tab`），`editOnNavigate` 仍不恢复 —— 详见 CHANGELOG 0.4.10。
+>    **→ 0.5.0 已接线**（绑到 `table.vue` 根元素 + 点击设焦点 + `enabled` 改 opt-in +
+>    刻意不拦 `Tab`），`editOnNavigate` 仍不恢复 —— 详见 CHANGELOG 0.5.0。
 >
 > 另外本节把 `defaultSortOrder` 判为「值得实现」是**错的** —— 组件里已有能用的**表级**
 > `defaultSort` prop（3 个测试覆盖），再实现一个逐列入口等于制造第二套入口。

@@ -21,7 +21,7 @@
  * ⚠️ 关于事件条数：0.4.9 之前 `selection-change` / `radio-change` / `select-all`
  *    存在**重复发射**（`use-table-selection.ts` 与 `use-table-selection-handlers.ts`
  *    各发一次），且被 `disabled` / `beforeCheck` 拦下的点击**仍会发射一条「未变化」的事件**。
- *    0.4.10 已修（发射点收敛到 `useTableSelection` 一处）→ 本文件现在**可以**断言
+ *    0.5.0 已修（发射点收敛到 `useTableSelection` 一处）→ 本文件现在**可以**断言
  *    「恰好 1 条」，这也正是该修复的回归防线。
  */
 import { describe, test, expect, afterEach, vi } from "vite-plus/test";

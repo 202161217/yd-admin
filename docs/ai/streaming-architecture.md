@@ -31,7 +31,7 @@ Markdown 按**空行**切成块（段落、代码块、列表各自成块）。�
 - 内容用 `content` 单向传入，组件内部负责分块与缓存；不要自己 `v-html` 拼接。
 - `streaming` 控制光标与「增量模式」，`final` 翻 `true` 时触发最终完整渲染——**两者语义不同**：只判 `streaming` 会让「已 final 但 streaming 未复位」那一帧仍被当成流式。
 - 播报时机交给无障碍层：`live="polite"`（默认）+ `aria-busy` 控制读屏，不要在组件里自己写节流定时器。
-- 代码高亮统一走 shiki 引擎（按需懒加载，不进默认 chunk；v0.4.9 起已移除 `highlighter` prop，不再支持 hljs）；数学公式开 `math`。
+- 代码高亮统一走 shiki 引擎（按需懒加载，不进默认 chunk；v0.5.0 起已移除 `highlighter` prop，不再支持 hljs）；数学公式开 `math`。
 
 <script setup>
 import ArchDiagramDemo from "./demos/ArchDiagramDemo.vue";
