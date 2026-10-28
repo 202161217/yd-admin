@@ -88,13 +88,25 @@ voice.stop(); // 收尾，两路到齐后触发 onResult
 
 `VoiceChatResult`：
 
-| 字段                 | 类型      | 说明                                         |
-| -------------------- | --------- | -------------------------------------------- |
-| text                 | `string`  | 识别文本；降级时为空串                       |
-| blob                 | `Blob`    | 录音数据                                     |
-| duration             | `number`  | 实际录制时长（秒，浮点）                     |
-| mimeType             | `string`  | 实际使用的 MIME 类型（浏览器未报告时为空串） |
-| fallbackToAttachment | `boolean` | `true` = 没有可用文本，应当作附件上传        |
+| 字段                 | 类型       | 说明                                         |
+| -------------------- | ---------- | -------------------------------------------- |
+| text                 | `string`   | 识别文本；降级时为空串                       |
+| blob                 | `Blob`     | 录音数据                                     |
+| duration             | `number`   | 实际录制时长（秒，浮点）                     |
+| mimeType             | `string`   | 实际使用的 MIME 类型（浏览器未报告时为空串） |
+| waveform             | `number[]` | 录音期真实振幅包络（0~1）；降级环境为空数组  |
+| fallbackToAttachment | `boolean`  | `true` = 没有可用文本，应当作附件上传        |
+
+### 从录音到回放的真实波形
+
+`waveform` 是录音期的振幅采样快照，可直接喂给回放组件，得到与录音一致的真实波形
+（而不是占位图案）：
+
+```vue
+<YdAudioMessage :src="url" :waveform="result.waveform" :duration="result.duration" />
+```
+
+无 `AnalyserNode` 的降级环境里 `waveform` 为空数组，`YdAudioMessage` 自动回落到确定性占位波形。
 
 ## `useAudioRecorder`
 

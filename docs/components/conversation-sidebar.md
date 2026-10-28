@@ -17,15 +17,16 @@
 
 ## 属性
 
-| 属性名                | 类型                        | 默认值      | 说明             |
-| --------------------- | --------------------------- | ----------- | ---------------- |
-| conversations         | `ConversationSidebarItem[]` | `[]`        | 会话列表         |
-| currentConversationId | `string`                    | `''`        | 当前选中会话 id  |
-| showNewChat           | `boolean`                   | `true`      | 是否显示新建按钮 |
-| newChatLabel          | `string`                    | `''`        | 新建按钮文案     |
-| deletable             | `boolean`                   | `true`      | 是否可删除       |
-| showTimestamp         | `boolean`                   | `false`     | 是否显示时间戳   |
-| size                  | `ComponentSize`             | config.size | 尺寸             |
+| 属性名                | 类型                        | 默认值      | 说明                                      |
+| --------------------- | --------------------------- | ----------- | ----------------------------------------- |
+| conversations         | `ConversationSidebarItem[]` | `[]`        | 会话列表                                  |
+| currentConversationId | `string`                    | `''`        | 当前选中会话 id                           |
+| showNewChat           | `boolean`                   | `true`      | 是否显示新建按钮                          |
+| newChatLabel          | `string`                    | `''`        | 新建按钮文案                              |
+| deletable             | `boolean`                   | `true`      | 是否可删除                                |
+| showTimestamp         | `boolean`                   | `false`     | 是否显示时间戳                            |
+| maxCount              | `number`                    | —           | 最多渲染条数（长列表截断；不传 = 不截断） |
+| size                  | `ComponentSize`             | config.size | 尺寸                                      |
 
 ## 事件
 

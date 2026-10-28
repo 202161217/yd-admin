@@ -340,3 +340,90 @@ describe("useVoiceChat — 取消", () => {
     chat.cancel();
   });
 });
+
+/* ── 波形包络（I7/C3） ─────────────────────────────────────────────────── */
+
+describe("useVoiceChat — 录音波形包络（I7/C3）", () => {
+  /**
+   * 降级环境下 recorder.levels 是**静态**待机波形（只在真实 AnalyserNode 存在时
+   * 按 levelInterval 推进），因此要验证累积逻辑必须装一个 AudioContext 桩。
+   * 桩输出逐帧变化的时域数据，让 computeAudioLevels 产出不同 RMS。
+   */
+  function installAnalyserStub() {
+    let tick = 0;
+    class AudioContextStub {
+      createAnalyser() {
+        return {
+          fftSize: 256,
+          smoothingTimeConstant: 0.7,
+          getByteTimeDomainData(buf: Uint8Array) {
+            tick += 1;
+            for (let i = 0; i < buf.length; i++) {
+              // 每帧改变振幅，保证相邻帧不同（累积器会跳过重复帧）
+              buf[i] = 128 + Math.round(Math.sin(i / 3 + tick) * (20 + (tick % 40)));
+            }
+          },
+        };
+      }
+      createMediaStreamSource() {
+        return { connect: () => {} };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("AudioContext", AudioContextStub);
+    return () => vi.unstubAllGlobals();
+  }
+
+  test("结果携带 waveform 包络（值域 0~1，非空）", async () => {
+    const restore = installAnalyserStub();
+    const env = setupEnv();
+    const results: { waveform: number[] }[] = [];
+    const chat = useVoiceChat({ onResult: (r) => results.push(r as { waveform: number[] }) });
+
+    await chat.start();
+    await new Promise((r) => setTimeout(r, 260));
+    chat.stop();
+    lastRecorder(env).emitStop();
+    lastSpeech(env).emitEnd();
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(results.length).toBe(1);
+    const waveform = results[0]!.waveform;
+    expect(waveform.length).toBeGreaterThan(0);
+    for (const v of waveform) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    restore();
+  }, 30000);
+
+  test("第二次录音不残留上一段的波形（累积器在 start 重置）", async () => {
+    const restore = installAnalyserStub();
+    const env = setupEnv();
+    const results: { waveform: number[] }[] = [];
+    const chat = useVoiceChat({ onResult: (r) => results.push(r as { waveform: number[] }) });
+
+    await chat.start();
+    await new Promise((r) => setTimeout(r, 200));
+    chat.stop();
+    lastRecorder(env).emitStop();
+    lastSpeech(env).emitEnd();
+    await new Promise((r) => setTimeout(r, 20));
+    const firstLen = results[0]!.waveform.length;
+    expect(firstLen).toBeGreaterThan(0);
+
+    await chat.start();
+    await new Promise((r) => setTimeout(r, 60));
+    chat.stop();
+    lastRecorder(env).emitStop();
+    lastSpeech(env).emitEnd();
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(results.length).toBe(2);
+    // 第二段更短 ⇒ 帧数更少；若累积器未重置会 >= firstLen
+    expect(results[1]!.waveform.length).toBeLessThan(firstLen);
+    restore();
+  }, 30000);
+});

@@ -11,7 +11,7 @@
     <!-- 会话列表 -->
     <div :class="ns.e('list')" role="list">
       <div
-        v-for="conv in conversations"
+        v-for="conv in visibleConversations"
         :key="conv.id"
         :class="[ns.e('row'), conv.id === currentConversationId && ns.e('row--active')]"
         role="listitem"
@@ -92,6 +92,11 @@ interface Props {
   deletable?: boolean;
   /** 是否显示时间戳 */
   showTimestamp?: boolean;
+  /**
+   * 最多渲染的会话条数（I7/C2）：超出的截断，避免数百条会话全量渲染。
+   * 不传 = 不截断（保持既有行为）；长会话列表建议配合搜索/分组使用。
+   */
+  maxCount?: number;
   /** 尺寸 */
   size?: ComponentSize;
 }
@@ -102,6 +107,7 @@ const props = withDefaults(defineProps<Props>(), {
   showNewChat: true,
   newChatLabel: "",
   deletable: true,
+  maxCount: undefined,
   showTimestamp: false,
   size: undefined,
 });
@@ -113,6 +119,15 @@ defineEmits<{
 }>();
 
 const ns = useNamespace("yd-conversation-sidebar");
+
+/** 截断后的可见会话（maxCount 未设置时原样返回，零行为变更） */
+const visibleConversations = computed(() => {
+  const max = props.maxCount;
+  if (max === undefined || max <= 0 || props.conversations.length <= max) {
+    return props.conversations;
+  }
+  return props.conversations.slice(0, max);
+});
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 

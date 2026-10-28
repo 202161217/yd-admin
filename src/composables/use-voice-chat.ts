@@ -40,6 +40,7 @@ import {
   onScopeDispose,
   ref,
   toValue,
+  watch,
   type MaybeRefOrGetter,
   type Ref,
 } from "vue";
@@ -82,6 +83,16 @@ export interface VoiceChatResult {
   duration: number;
   /** 实际使用的 MIME 类型（浏览器未报告时为空串） */
   mimeType: string;
+  /**
+   * 录音期的真实振幅包络（0~1 归一化，按时间顺序）。
+   *
+   * I7/C3 新增：此前录音只暴露**实时** `levels`（供录音中动画），录完即丢，
+   * 回放侧 `YdAudioMessage` 只能画占位波形。这里把整段录音的采样快照带出，
+   * 直接喂给 `<YdAudioMessage :waveform="result.waveform" />` 即得真实波形。
+   *
+   * 无 `AnalyserNode`（降级环境）时为空数组——调用方据此回落到占位波形。
+   */
+  waveform: number[];
   /**
    * 是否走了降级路径。
    * `true` = 没有可用文本，调用方应把 `blob` 当附件上传而不是当输入内容。
@@ -269,8 +280,47 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
       blob: audio.blob,
       duration: audio.duration,
       mimeType: audio.mimeType,
+      waveform: collectWaveform(),
       fallbackToAttachment: !speechSupported.value || !text,
     });
+  }
+
+  /**
+   * 录音期波形累积（I7/C3）。
+   *
+   * recorder.levels 是**实时**柱状快照（每 levelInterval 更新一次，barCount 根），
+   * 录完即被下一次录音覆盖。这里在 recording 阶段逐帧收集，去重相邻重复帧
+   * （静音段会连续给出同一组值），收尾时统一成 0~1 包络交给 VoiceChatResult。
+   * 上限 600 帧（≈1 分钟 @100ms）——足够描述包络，又不会让结果对象无限膨胀。
+   */
+  const WAVEFORM_MAX_FRAMES = 600;
+  let waveformFrames: number[][] = [];
+  let lastWaveformKey = "";
+
+  watch(
+    () => recorder.levels.value,
+    (levels) => {
+      if (phase.value !== VOICE_CHAT_PHASES.recording) return;
+      if (waveformFrames.length >= WAVEFORM_MAX_FRAMES) return;
+      const key = levels.join(",");
+      if (key === lastWaveformKey) return; // 静音段重复帧不入栈
+      lastWaveformKey = key;
+      waveformFrames.push([...levels]);
+    },
+    { deep: true },
+  );
+
+  /** 把累积的帧压平成一条包络（逐帧取均值，保留时间顺序） */
+  function collectWaveform(): number[] {
+    const out = waveformFrames.map((frame) => {
+      if (frame.length === 0) return 0;
+      let sum = 0;
+      for (const v of frame) sum += v;
+      return Math.min(1, Math.max(0, sum / frame.length));
+    });
+    waveformFrames = [];
+    lastWaveformKey = "";
+    return out;
   }
 
   async function start(): Promise<boolean> {
@@ -280,6 +330,8 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
     waitingForSpeech = false;
     speechFailed = false;
     pendingAudio = null;
+    waveformFrames = [];
+    lastWaveformKey = "";
     voice.reset();
 
     const started = await recorder.start();
