@@ -172,7 +172,8 @@ describe("YdPromptInput", () => {
     expect(stop.attributes("aria-label")).toBe("停止生成");
     expect(stop.attributes("title")).toBe("停止生成");
     // 停止符号方块确实渲染
-    expect(wrapper.findAll(".yd-prompt-input__stop-square").length).toBe(1);
+    // 停止方块已收敛到 YdStopButton（circle 形态），类名随组件走
+    expect(wrapper.findAll(".yd-stop-button__square").length).toBe(1);
     // 成对：非流式时不出现停止按钮
     await wrapper.setProps({ streaming: false });
     expect(wrapper.findAll(".yd-prompt-input__stop").length).toBe(0);
