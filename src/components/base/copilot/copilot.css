@@ -11,7 +11,7 @@
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 1000;
+  z-index: var(--yd-z-index-dropdown);
   width: 52px;
   height: 52px;
   display: inline-flex;
@@ -28,6 +28,19 @@
   background: var(--yd-ai-gradient);
   box-shadow: var(--yd-ai-float-glow);
   transition: transform var(--yd-motion-duration-standard) var(--yd-motion-easing-standard);
+}
+
+/* 呼吸辉光伪元素层：只动 opacity（transform/opacity 合成器动画），
+   取代此前在两个 box-shadow token 间插值的常驻重绘动画。
+   ::after 与按钮同形，强辉光经 opacity 0↔1 呼吸。 */
+.yd-copilot__trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--yd-ai-float-glow-strong);
+  opacity: 0;
+  pointer-events: none;
   animation: yd-copilot-breathe var(--yd-ai-breathing-duration) ease-in-out infinite;
 }
 
@@ -38,7 +51,7 @@
 .yd-copilot__overlay {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  z-index: var(--yd-z-index-modal-backdrop);
 }
 
 .yd-copilot__drawer {
@@ -88,9 +101,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  border-bottom: 1px solid var(--yd-color-border);
   font-weight: 600;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 .yd-copilot__close {
@@ -102,7 +115,7 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
 }
 
@@ -125,10 +138,10 @@
 @keyframes yd-copilot-breathe {
   0%,
   100% {
-    box-shadow: var(--yd-ai-float-glow);
+    opacity: 0;
   }
   50% {
-    box-shadow: var(--yd-ai-float-glow-strong);
+    opacity: 1;
   }
 }
 

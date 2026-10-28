@@ -193,7 +193,7 @@ export function sanitizeShikiHtml(html: string): string {
 }
 
 // 结果缓存：key = 语言\u0000原文（双主题产物本身与主题无关，主题切换
-// 由组件 CSS 按容器 data-theme 驱动），上限整体清空（同 math/mermaid）。
+// 由组件 CSS 按容器 data-theme 驱动），上限 LRU 淘汰（命中续期，满员逐出最久未用项——长会话滚动不再整体清空导致反复重高亮）。
 const shikiCache = new Map<string, string>();
 const SHIKI_CACHE_LIMIT = 100;
 
@@ -209,7 +209,12 @@ export async function renderShikiHtml(
   if (!langKey) return null;
   const cacheKey = `${langKey}\u0000${code}`;
   const hit = shikiCache.get(cacheKey);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) {
+    // LRU：命中即移到队尾（Map 迭代序即插入序），满员时淘汰队首最久未用项
+    shikiCache.delete(cacheKey);
+    shikiCache.set(cacheKey, hit);
+    return hit;
+  }
   const highlighter = await getHighlighter();
   if (!highlighter) return null;
   if (!(await ensureLanguage(highlighter, langKey))) return null;
@@ -221,7 +226,10 @@ export async function renderShikiHtml(
       tabindex: "0",
     });
     const html = sanitizeShikiHtml(raw);
-    if (shikiCache.size >= SHIKI_CACHE_LIMIT) shikiCache.clear();
+    if (shikiCache.size >= SHIKI_CACHE_LIMIT) {
+      const oldest = shikiCache.keys().next().value;
+      if (oldest !== undefined) shikiCache.delete(oldest);
+    }
     shikiCache.set(cacheKey, html);
     return html;
   } catch (e) {

@@ -278,6 +278,41 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     if (activeAssistantId) patchMessage(activeAssistantId, patch);
   }
 
+  // —— 流式文本合帧（I2 / W3-3）——
+  // 每 chunk 做 O(chunk) 追加（appendTextPart），把 O(n) 的 collapseParts 折叠
+  // 推迟到 rAF 刷帧（一帧至多一次），消除长回答「每 token 全文 join」的 O(n²)。
+  // contentDirty 标记「有未落地的新文本」；终态（settle / stop / 审批挂起）前
+  // 必须 flushPendingContent()，保证最终 content 与逐 chunk 同步时逐字符一致。
+  let contentDirty = false;
+  let contentFrame: number | null = null;
+  /** consumeStream 正在累积的分片（供帧回调与外部 flush 折叠）；流外为 null */
+  let activeParts: AiMessagePart[] | null = null;
+
+  function applyPendingContent(): void {
+    // 绕过 updateAssistant 的 stopped 守卫：待刷正文产生于 stop 之前，
+    // 「已收到的部分内容保留」要求它即便在 stop 之后落地也不丢
+    if (!contentDirty || !activeParts || !activeAssistantId) return;
+    contentDirty = false;
+    patchMessage(activeAssistantId, { content: collapseParts(activeParts) });
+  }
+
+  function flushPendingContent(): void {
+    if (contentFrame !== null) {
+      cancelAnimationFrame(contentFrame);
+      contentFrame = null;
+    }
+    applyPendingContent();
+  }
+
+  function scheduleContentFlush(): void {
+    contentDirty = true;
+    if (contentFrame !== null) return;
+    contentFrame = requestAnimationFrame(() => {
+      contentFrame = null;
+      applyPendingContent();
+    });
+  }
+
   /**
    * 落终态：仅当消息仍处于活动态（pending / streaming）时才写入，
    * 避免覆盖已被 `stop()` 标记的 `aborted` 或已置位的 `error`。
@@ -337,6 +372,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     // 必须接着上一段的正文 / 推理 / 工具调用继续追加，否则会把已有内容清空。
     const current = activeAssistantId ? findMessage(activeAssistantId) : undefined;
     const parts = normalizeMessageContent(current?.content);
+    activeParts = parts;
     let reasoning = current?.reasoning ?? "";
     let toolCalls: AiToolCall[] = [...(current?.toolCalls ?? [])];
     let sources: AiSourceItem[] = [...(current?.sources ?? [])];
@@ -346,10 +382,10 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       if (stopped) break;
       if (typeof chunk === "string") {
         appendTextPart(parts, chunk);
-        updateAssistant({ content: collapseParts(parts) });
+        scheduleContentFlush();
       } else if (chunk.type === "text") {
         appendTextPart(parts, chunk.content);
-        updateAssistant({ content: collapseParts(parts) });
+        scheduleContentFlush();
       } else if (chunk.type === "reasoning") {
         reasoning += chunk.content;
         updateAssistant({ reasoning });
@@ -368,6 +404,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         toolCalls = [...toolCalls, tool];
         updateAssistant({ toolCalls });
         if (chunk.requiresApproval) {
+          flushPendingContent();
           await suspendForApproval(tool);
           // 决议已落到消息上，必须同步本地累积数组：
           // 否则后续分片的 updateAssistant({ toolCalls }) 会用「仍处于 approval 态」
@@ -517,19 +554,23 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         if (next) await consumeStream(next);
       }
 
-      // 正常消费结束（含 stop() 提前 break）：仍在活动态时落终态
+      // 正常消费结束（含 stop() 提前 break）：先把未刷帧的正文落地再落终态
+      flushPendingContent();
       settleAssistant(assistantId, stopped ? "aborted" : "complete");
     } catch (err) {
       if (abort.signal.aborted) {
+        flushPendingContent();
         settleAssistant(assistantId, "aborted");
       } else {
+        // 真实错误同样先落已到达的正文（「原地落 error、不丢内容」）
+        flushPendingContent();
         const message = err instanceof Error ? err.message : String(err);
         setError(message);
       }
     } finally {
       isStreaming.value = false;
       if (controller === abort) controller = null;
-      activeAssistantId = null;
+      activeParts = null;
       pendingDecision = null;
       decisions = [];
     }
@@ -540,6 +581,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     controller?.abort();
     isStreaming.value = false;
     controller = null;
+    // 已收到但还在帧回调里的正文先同步落地（若在挂起/错误分支之外）
+    // —— 这里无法拿到 consumeStream 的 parts 闭包，交给 runAssistant 的
+    //    收尾 flush；stop 本身只提前置位，避免此处与收尾重复应用。
     // 立即落 aborted（不等 runAssistant 的收尾），已收到的部分内容保留
     if (activeAssistantId) settleAssistant(activeAssistantId, "aborted");
     // R14：若正挂起等待审批，按「拒绝」收尾，否则 run-loop 会永久停在 await 上

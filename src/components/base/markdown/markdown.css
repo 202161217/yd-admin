@@ -17,7 +17,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 1000;
+  z-index: var(--yd-z-index-top-layer);
   width: 100vw;
   height: 100vh;
   border-radius: 0;

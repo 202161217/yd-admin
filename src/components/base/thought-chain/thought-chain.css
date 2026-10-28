@@ -8,7 +8,7 @@
 .yd-thought-chain__title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 .yd-thought-chain__list,
@@ -21,7 +21,7 @@
 .yd-thought-chain__children {
   margin-left: 14px;
   padding-left: 14px;
-  border-left: 1px solid var(--yd-color-border, #e5e7eb);
+  border-left: 1px solid var(--yd-color-border);
 }
 
 .yd-thought-chain__item {
@@ -40,34 +40,34 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--yd-color-text-disabled, #cbd5e1);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-text-disabled, #cbd5e1) 18%, transparent);
+  background: var(--yd-color-text-disabled);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-text-disabled) 18%, transparent);
 }
 
 .yd-thought-chain__dot.is-success {
-  background: var(--yd-color-success, #22c55e);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-success, #22c55e) 18%, transparent);
+  background: var(--yd-color-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-success) 18%, transparent);
 }
 
 .yd-thought-chain__dot.is-error {
-  background: var(--yd-color-error, #ef4444);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-error, #ef4444) 18%, transparent);
+  background: var(--yd-color-error);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-error) 18%, transparent);
 }
 
 .yd-thought-chain__dot.is-running {
-  background: var(--yd-color-primary, #6366f1);
+  background: var(--yd-color-primary);
   animation: yd-thought-pulse var(--yd-duration-pulse) ease-in-out infinite;
 }
 
 .yd-thought-chain__label {
   font-size: 14px;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 /* 节点自定义图标（R11-3：`ThoughtNode.icon` 此前只声明未渲染） */
 .yd-thought-chain__icon {
   flex: 0 0 auto;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
 }
 
 .yd-thought-chain__toggle {
@@ -79,29 +79,29 @@
   height: 22px;
   border: none;
   background: transparent;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
   border-radius: 6px;
 }
 
 .yd-thought-chain__toggle:hover {
-  background: var(--yd-ai-surface-muted, #eef2ff);
+  background: var(--yd-ai-surface-muted);
 }
 
 .yd-thought-chain__desc {
   margin: 4px 0 4px 18px;
   font-size: 13px;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   line-height: 1.6;
 }
 
 @keyframes yd-thought-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-primary, #6366f1) 22%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--yd-color-primary) 22%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--yd-color-primary, #6366f1) 0%, transparent);
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--yd-color-primary) 0%, transparent);
   }
 }
 

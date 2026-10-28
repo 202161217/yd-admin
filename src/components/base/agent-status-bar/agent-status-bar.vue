@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import "./agent-status-bar.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn, formatDuration, formatTokens } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -152,15 +152,4 @@ const classes = computed(() =>
     `yd-agent-status-bar--${props.status}`,
   ),
 );
-
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
-}
-
-function formatTokens(tokens: number): string {
-  if (tokens < 1000) return `${tokens} tok`;
-  return `${(tokens / 1000).toFixed(1)}k tok`;
-}
 </script>

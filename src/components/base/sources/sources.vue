@@ -74,6 +74,7 @@
 
 <script setup lang="ts">
 import "./sources.css";
+import "../ai-dots-loading.css";
 import { ref, computed } from "vue";
 import { safeLinkHref } from "../../../utils/safe-href.js";
 import { cn, generateId } from "../../../utils";

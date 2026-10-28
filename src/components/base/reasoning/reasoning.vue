@@ -75,8 +75,9 @@
 
 <script setup lang="ts">
 import "./reasoning.css";
+import "../ai-dots-loading.css";
 import { ref, computed, watch, useSlots } from "vue";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId, formatDuration as formatDurationShared } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -170,10 +171,8 @@ function collapse() {
 }
 
 function formatDuration(ms: number): string {
-  if (ms < 1000) {
-    return `${ms}ms`;
-  }
-  return `${(ms / 1000).toFixed(1)}s`;
+  // 推理耗时保持两档（ms/s），与共享三档实现的秒档无上限分支逐字符一致
+  return formatDurationShared(ms, { minutes: false });
 }
 
 // 同步外部 expanded 状态（v-model:expanded 受控）

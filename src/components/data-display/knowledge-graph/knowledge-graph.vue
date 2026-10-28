@@ -671,7 +671,10 @@ function onDragMove(e: PointerEvent): void {
   if (!svg) return;
   const world = clientToWorld(svg, e.clientX, e.clientY, viewport.transform.value);
   const id = draggingId.value;
-  positions.value = { ...positions.value, [id]: { x: world.x, y: world.y } };
+  // 就地写单个 key：保持 positions 对象引用不变，拖拽期不触发
+  // use-virtual-render 的网格全量重建（引用变化才是重建信号）；
+  // 松手时统一 markGridDirty 一次，把被拖节点的最终落点同步回网格
+  positions.value[id] = { x: world.x, y: world.y };
 }
 
 function onDragUp(e: PointerEvent): void {
@@ -680,6 +683,7 @@ function onDragUp(e: PointerEvent): void {
   window.removeEventListener("pointerup", onDragUp);
   if (dragMoved) suppressClick = true; // 拖拽后抑制紧随的 click 选中
   draggingId.value = null;
+  if (dragMoved) markGridDirty(); // 拖拽期网格未重建，松手后按最终位置重建一次
 }
 
 function toggleEntityType(type: string): void {

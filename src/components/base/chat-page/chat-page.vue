@@ -257,9 +257,16 @@ const userInitial = computed(() => {
 });
 
 // Watchers
+// followScroll 是流式热路径：streamingContent / streamingReason 每个 token 都变，
+// nextTick 里读 scrollHeight 会强制回流。rAF 合帧 + 去重：同一帧的多次触发只做一次。
+let followFrame: number | null = null;
 function followScroll() {
-  nextTick(() => {
-    conversationRef.value?.followIfAtBottom();
+  if (followFrame !== null) return;
+  followFrame = requestAnimationFrame(() => {
+    followFrame = null;
+    nextTick(() => {
+      conversationRef.value?.followIfAtBottom();
+    });
   });
 }
 

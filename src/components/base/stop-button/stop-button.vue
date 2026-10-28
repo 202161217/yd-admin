@@ -26,6 +26,8 @@ defineOptions({ name: "YdStopButton" });
 interface Props {
   /** 尺寸 */
   size?: ComponentSize;
+  /** 形态：square（默认，圆角方块）| circle（圆形，输入器并排 submit 的家族形态，尺寸走 --yd-stop-button-size） */
+  shape?: "square" | "circle";
   /** 按钮文案；为空时仅显示方形图标（默认纯图标） */
   label?: string;
   /** 是否始终显示文案 */
@@ -37,6 +39,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  shape: "square",
   label: "",
   showLabel: false,
   disabled: false,
@@ -56,7 +59,13 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 const resolvedLabel = computed(() => props.label || t("stopButton.stop"));
 const accessLabel = computed(() => props.ariaLabel || resolvedLabel.value);
 
-const classes = computed(() => cn("yd-stop-button", `yd-stop-button--${resolvedSize.value}`));
+const classes = computed(() =>
+  cn(
+    "yd-stop-button",
+    `yd-stop-button--${resolvedSize.value}`,
+    props.shape === "circle" && "yd-stop-button--circle",
+  ),
+);
 
 function handleClick() {
   if (props.disabled) return;

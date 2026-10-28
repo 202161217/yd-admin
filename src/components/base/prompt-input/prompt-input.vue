@@ -104,18 +104,17 @@
         </div>
 
         <div :class="ns.e('controls')">
-          <!-- Stop button (streaming) -->
-          <button
+          <!-- Stop button (streaming)：复用 YdStopButton 的 circle 形态，
+               尺寸经 .yd-prompt-input__stop 注入 --yd-stop-button-size 对齐 submit 控制 -->
+          <YdStopButton
             v-if="streaming && showStop"
-            type="button"
-            :class="ns.e('stop')"
+            class="yd-prompt-input__stop"
+            shape="circle"
             :disabled="disabled"
             :aria-label="stopLabel"
             :title="stopLabel"
-            @click="handleStop"
-          >
-            <span :class="ns.e('stop-square')"></span>
-          </button>
+            @stop="handleStop"
+          />
 
           <!-- Submit button -->
           <button
@@ -154,6 +153,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
 import YdAttachmentPreview from "../attachment-preview/attachment-preview.vue";
+import YdStopButton from "../stop-button/stop-button.vue";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";

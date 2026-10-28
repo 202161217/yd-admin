@@ -74,6 +74,21 @@
   height: 12px;
 }
 
+/* Circle 形态：与输入器/状态条家族的圆形控制并排时使用。
+   尺寸由消费方经 --yd-stop-button-size 注入（如 prompt-input 的 --yd-ai-control）。 */
+.yd-stop-button--circle {
+  width: var(--yd-stop-button-size, 32px);
+  height: var(--yd-stop-button-size, 32px);
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+}
+
+.yd-stop-button--circle:hover:not(:disabled) {
+  /* 圆形控制家族不带 scale 缩放语言（与并排的 submit 按钮一致） */
+  transform: none;
+}
+
 /* 尊重系统减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   .yd-stop-button {

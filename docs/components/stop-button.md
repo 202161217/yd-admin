@@ -19,13 +19,14 @@ import YdStopButton from '../../src/components/base/stop-button/stop-button.vue'
 
 ## 属性
 
-| 属性名    | 类型            | 默认值  | 说明                              |
-| --------- | --------------- | ------- | --------------------------------- |
-| size      | `ComponentSize` | config  | 尺寸                              |
-| label     | `string`        | `''`    | 按钮文案；为空时仅显示方形图标    |
-| showLabel | `boolean`       | `false` | 是否始终显示文案                  |
-| disabled  | `boolean`       | `false` | 是否禁用                          |
-| ariaLabel | `string`        | `''`    | 无障碍描述（缺省用文案/默认文案） |
+| 属性名    | 类型                   | 默认值  | 说明                                                                             |
+| --------- | ---------------------- | ------- | -------------------------------------------------------------------------------- |
+| size      | `ComponentSize`        | config  | 尺寸                                                                             |
+| shape     | `"square" \| "circle"` | square  | 形态；circle 用于与输入器圆形控制并排的场景，尺寸经 `--yd-stop-button-size` 注入 |
+| label     | `string`               | `''`    | 按钮文案；为空时仅显示方形图标                                                   |
+| showLabel | `boolean`              | `false` | 是否始终显示文案                                                                 |
+| disabled  | `boolean`              | `false` | 是否禁用                                                                         |
+| ariaLabel | `string`               | `''`    | 无障碍描述（缺省用文案/默认文案）                                                |
 
 ## 事件
 

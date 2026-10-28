@@ -74,6 +74,7 @@ import { logger } from "../../../utils/logger";
 import { cn, copyText } from "../../../utils";
 import { renderShikiHtml } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
@@ -131,6 +132,8 @@ const { t } = useI18nSafe();
 const copied = ref(false);
 const expanded = ref(true);
 const fullscreen = ref(false);
+// 全屏态锁 body 滚动（与 mermaid 全屏同一基建）；引用计数支持多层覆盖叠加
+useBodyScrollLock(fullscreen);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 /** shiki 高亮产物（引擎与语言懒加载；null = 回退纯文本：未开启 / 无语言 / 未识别 / 未安装） */
 const shikiHtml = shallowRef<string | null>(null);

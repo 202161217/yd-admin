@@ -6,19 +6,19 @@
 }
 
 .yd-tool-call--running {
-  border-color: var(--yd-color-primary-alpha-30);
+  border-color: var(--yd-ai-status-running-border);
 }
 
 .yd-tool-call--success {
-  border-color: var(--yd-color-success-alpha-30);
+  border-color: var(--yd-ai-status-success-border);
 }
 
 .yd-tool-call--error {
-  border-color: var(--yd-color-error-alpha-30);
+  border-color: var(--yd-ai-status-error-border);
 }
 
 .yd-tool-call--approval {
-  border-color: var(--yd-color-warning-alpha-30);
+  border-color: var(--yd-ai-status-approval-border);
 }
 
 .yd-tool-call__header {
@@ -60,19 +60,19 @@
 }
 
 .yd-tool-call--running .yd-tool-call__status-icon {
-  color: var(--yd-color-primary);
+  color: var(--yd-ai-status-running);
 }
 
 .yd-tool-call--success .yd-tool-call__status-icon {
-  color: var(--yd-color-success);
+  color: var(--yd-ai-status-success);
 }
 
 .yd-tool-call--error .yd-tool-call__status-icon {
-  color: var(--yd-color-error);
+  color: var(--yd-ai-status-error);
 }
 
 .yd-tool-call--approval .yd-tool-call__status-icon {
-  color: var(--yd-color-warning);
+  color: var(--yd-ai-status-approval);
 }
 
 .yd-tool-call__spinner {

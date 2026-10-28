@@ -88,6 +88,7 @@
   --yd-ai-status-running-border: rgba(37, 99, 235, 0.35);
   --yd-ai-status-success: #16a34a;
   --yd-ai-status-success-bg: rgba(22, 163, 74, 0.12);
+  --yd-ai-status-success-border: rgba(22, 163, 74, 0.4);
   --yd-ai-status-error: #dc2626;
   --yd-ai-status-error-bg: rgba(220, 38, 38, 0.12);
   --yd-ai-status-error-border: rgba(220, 38, 38, 0.4);
@@ -249,6 +250,7 @@
   --yd-ai-status-running-border: rgba(96, 165, 250, 0.45);
   --yd-ai-status-success: #4ade80;
   --yd-ai-status-success-bg: rgba(74, 222, 128, 0.14);
+  --yd-ai-status-success-border: rgba(74, 222, 128, 0.45);
   --yd-ai-status-error: #f87171;
   --yd-ai-status-error-bg: rgba(248, 113, 113, 0.14);
   --yd-ai-status-error-border: rgba(248, 113, 113, 0.45);

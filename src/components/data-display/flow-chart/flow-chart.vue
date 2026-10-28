@@ -889,8 +889,33 @@ function applyPositionChanges(updates: Array<{ id: string; x: number; y: number 
   for (const u of updates) emit("position-change", u.id, u.x, u.y);
 }
 
+/**
+ * 交互热路径（节点拖拽 / 缩放 / 旋转 / 对齐）专用合帧入口。
+ *
+ * 指针 move 事件可达 120Hz+，而每次 `applyPositionChanges` 都要克隆一次
+ * 全量 nodes 数组并连带使 displayNodes / 路由 / minimap 等 computed 全部
+ * 失效重算。这里把同一帧内的多次更新合并为一次应用（latest-wins），
+ * `update:nodes`（flush:sync watch）与 `position-change` 事件随之降频到
+ * 每帧一次——语义不变（事件到达时值就是当前帧的最新位置）。
+ * 自动布局等批量调用仍走 `applyPositionChanges` 同步入口。
+ */
 function applyPositionChange(id: string, x: number, y: number) {
   applyPositionChanges([{ id, x, y }]);
+}
+
+const pendingPositionUpdates = new Map<string, { x: number; y: number }>();
+let positionFrame: number | null = null;
+
+function applyPositionChangeCoalesced(id: string, x: number, y: number) {
+  pendingPositionUpdates.set(id, { x, y });
+  if (positionFrame !== null) return;
+  positionFrame = requestAnimationFrame(() => {
+    positionFrame = null;
+    if (pendingPositionUpdates.size === 0) return;
+    const updates = [...pendingPositionUpdates].map(([nid, p]) => ({ id: nid, x: p.x, y: p.y }));
+    pendingPositionUpdates.clear();
+    applyPositionChanges(updates);
+  });
 }
 
 function closePropertyPanel() {
@@ -1361,7 +1386,7 @@ const {
   connectionTargetNodeId,
   onPushHistory: () => history.pushState(),
   // 统一写回入口：先落内部图数据（驱动重绘），再外传 position-change
-  onPositionChange: (id, x, y) => applyPositionChange(id, x, y),
+  onPositionChange: (id, x, y) => applyPositionChangeCoalesced(id, x, y),
   onRotationChange: (id, rotation) => {
     const node = nodesRef.value.find((n) => n.id === id);
     if (node) {

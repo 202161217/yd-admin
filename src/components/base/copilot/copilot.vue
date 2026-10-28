@@ -83,6 +83,7 @@ import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import YdIcon from "../icon/icon.vue";
 import YdChatPage from "../chat-page/chat-page.vue";
 import type { CopilotProps } from "./types";
@@ -134,6 +135,9 @@ const opened = computed({
 
 /** 未提供默认插槽时走内置 ChatPage 组合 */
 const builtinMode = computed(() => !slots.default);
+
+// 抽屉/浮层打开期间锁 body 滚动（引用计数基建）
+useBodyScrollLock(computed(() => opened.value));
 
 const resolvedTitle = computed(() => props.title || t("copilot.title"));
 

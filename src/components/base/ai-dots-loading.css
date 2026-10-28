@@ -1,0 +1,44 @@
+/**
+ * AI 族共享「三点脉冲」加载指示（reasoning / sources 共用同一视觉规格）。
+ *
+ * 收敛自两份逐字重复的内联实现（reasoning.css / sources.css 各自定义同名
+ * `yd-dot-pulse` keyframes——同名同值时无害，但泛名在全库 keyframes 命名
+ * 空间里有被同名异值覆盖的隐患）。现在 keyframes 收敛为此文件的唯一名
+ * `yd-ai-dots-pulse`，两个组件经 JS 引入本文件（组件 css 必须自包含，
+ * 不能假设宿主已加载其它组件的样式）。
+ *
+ * prompt-input 的三点使用不同尺寸/颜色（4px text-secondary），且其 keyframes
+ * 已按组件命名（`yd-prompt-input__bounce`），不并入本文件。
+ */
+
+.yd-reasoning__streaming-dot,
+.yd-sources__loading-dot {
+  width: 6px;
+  height: 6px;
+  background-color: var(--yd-ai-accent, var(--yd-color-primary));
+  border-radius: 50%;
+  animation: yd-ai-dots-pulse var(--yd-duration-pulse) infinite ease-in-out;
+}
+
+.yd-reasoning__streaming-dot:nth-child(1),
+.yd-sources__loading-dot:nth-child(1) {
+  animation-delay: calc(var(--yd-duration-pulse) * -0.229);
+}
+
+.yd-reasoning__streaming-dot:nth-child(2),
+.yd-sources__loading-dot:nth-child(2) {
+  animation-delay: calc(var(--yd-duration-pulse) * -0.114);
+}
+
+@keyframes yd-ai-dots-pulse {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+}

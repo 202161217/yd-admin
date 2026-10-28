@@ -3,8 +3,8 @@
   flex-direction: column;
   height: 100%;
   border-radius: var(--yd-radius-lg, 12px);
-  background: var(--yd-color-bg-elevated, #fff);
-  border: 1px solid var(--yd-color-border, #e5e7eb);
+  background: var(--yd-color-bg-elevated);
+  border: 1px solid var(--yd-color-border);
   overflow: hidden;
 }
 
@@ -13,8 +13,8 @@
   gap: 4px;
   padding: 8px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
-  background: var(--yd-color-bg-elevated, #f7f8fb);
+  border-bottom: 1px solid var(--yd-color-border);
+  background: var(--yd-color-bg-elevated);
 }
 
 .yd-artifacts-panel__tab {
@@ -25,19 +25,19 @@
   border: 1px solid transparent;
   border-radius: var(--yd-radius-md, 8px);
   background: transparent;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
   white-space: nowrap;
   font-size: 13px;
 }
 
 .yd-artifacts-panel__tab:hover {
-  background: var(--yd-ai-surface-muted, #eef2ff);
+  background: var(--yd-ai-surface-muted);
 }
 
 .yd-artifacts-panel__tab.is-active {
-  background: var(--yd-ai-gradient, linear-gradient(135deg, #6366f1, #8b5cf6));
-  color: #fff;
+  background: var(--yd-ai-gradient);
+  color: var(--yd-text-inverse);
   border-color: transparent;
 }
 
@@ -45,7 +45,7 @@
   display: flex;
   gap: 4px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  border-bottom: 1px solid var(--yd-color-border);
 }
 
 .yd-artifacts-panel__btn {
@@ -57,18 +57,18 @@
   border: none;
   border-radius: var(--yd-radius-md, 8px);
   background: transparent;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
 }
 
 .yd-artifacts-panel__btn:hover {
-  background: var(--yd-ai-surface-muted, #eef2ff);
-  color: var(--yd-color-primary, #6366f1);
+  background: var(--yd-ai-surface-muted);
+  color: var(--yd-color-primary);
 }
 
 /* 工具栏与浮层关闭按钮共用 __btn，都是纯图标按钮，必须有可见焦点环 */
 .yd-artifacts-panel__btn:focus-visible {
-  outline: 2px solid var(--yd-color-primary, #6366f1);
+  outline: 2px solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -83,16 +83,16 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
 }
 
 .yd-artifacts-panel__fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: var(--yd-z-index-maximum);
   display: flex;
   flex-direction: column;
-  background: var(--yd-overlay-bg, rgba(15, 23, 42, 0.6));
+  background: var(--yd-overlay-bg);
   backdrop-filter: blur(8px);
 }
 
@@ -101,7 +101,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  color: #fff;
+  color: var(--yd-text-inverse);
   font-weight: 600;
 }
 
@@ -110,7 +110,7 @@
   margin: 0 16px 16px;
   border-radius: var(--yd-radius-lg, 12px);
   overflow: hidden;
-  background: #fff;
+  background: var(--yd-color-bg-elevated);
 }
 
 /* ===== 版本滑杆（I6） ===== */
@@ -119,20 +119,20 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-top: 1px solid var(--yd-color-border, #e5e7eb);
-  background: var(--yd-color-bg-elevated, #f7f8fb);
+  border-top: 1px solid var(--yd-color-border);
+  background: var(--yd-color-bg-elevated);
 }
 
 .yd-artifacts-panel__version-label {
   font-size: 12px;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   white-space: nowrap;
 }
 
 .yd-artifacts-panel__version-slider {
   flex: 1 1 auto;
   height: 4px;
-  accent-color: var(--yd-color-primary, #6366f1);
+  accent-color: var(--yd-color-primary);
   cursor: pointer;
   background: transparent;
 }
@@ -141,9 +141,9 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--yd-ai-gradient, linear-gradient(135deg, #6366f1, #8b5cf6));
-  border: 2px solid #fff;
-  box-shadow: var(--yd-ai-glow, 0 2px 8px rgba(99, 102, 241, 0.4));
+  background: var(--yd-ai-gradient);
+  border: 2px solid var(--yd-text-inverse);
+  box-shadow: var(--yd-ai-glow);
 }
 
 /* ===== 版本对比（diff） ===== */
@@ -161,15 +161,15 @@
   padding: 8px 12px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
+  border-bottom: 1px solid var(--yd-color-border);
 }
 
 .yd-artifacts-panel__diff-added {
-  color: var(--yd-color-success, #16a34a);
+  color: var(--yd-color-success);
 }
 
 .yd-artifacts-panel__diff-removed {
-  color: var(--yd-color-danger, #dc2626);
+  color: var(--yd-color-danger);
 }
 
 .yd-artifacts-panel__diff-body {
@@ -190,11 +190,11 @@
 }
 
 .yd-artifacts-panel__diff-line--add {
-  background: rgba(22, 163, 74, 0.1);
+  background: var(--yd-ai-status-success-bg);
 }
 
 .yd-artifacts-panel__diff-line--remove {
-  background: rgba(220, 38, 38, 0.1);
+  background: var(--yd-ai-status-error-bg);
 }
 
 .yd-artifacts-panel__diff-sign {

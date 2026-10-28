@@ -9,6 +9,11 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import { computed, defineComponent, h, nextTick, ref, type MaybeRefOrGetter, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import YdFlowChart from "../src/components/data-display/flow-chart/flow-chart.vue";
+
+/** 等一帧：拖拽位置更新已合帧到 rAF，事件在帧回调中到达 */
+async function raf(): Promise<void> {
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+}
 import { useConnectionRender } from "../src/components/data-display/flow-chart/use-connection-render";
 import { useContextMenu } from "../src/components/data-display/flow-chart/use-context-menu";
 import { useCanvasEvents } from "../src/components/data-display/flow-chart/use-canvas-events";
@@ -643,7 +648,7 @@ describe("N-11: useDragResize 开关与图数据来源响应式", () => {
     const dragOnce = async () => {
       await wrapper.find('[data-node-id="n1"]').trigger("mousedown", { clientX: 10, clientY: 10 });
       document.dispatchEvent(new MouseEvent("mousemove", { clientX: 120, clientY: 120 }));
-      await nextTick();
+      await raf();
       document.dispatchEvent(new MouseEvent("mouseup", { clientX: 120, clientY: 120 }));
       await nextTick();
     };
@@ -883,7 +888,7 @@ describe("N-15: 网格步进 / 剪贴板上限响应式", () => {
     const dragTo = async () => {
       await wrapper.find('[data-node-id="g1"]').trigger("mousedown", { clientX: 10, clientY: 10 });
       document.dispatchEvent(new MouseEvent("mousemove", { clientX: 127, clientY: 127 }));
-      await nextTick();
+      await raf();
       document.dispatchEvent(new MouseEvent("mouseup", { clientX: 127, clientY: 127 }));
       await nextTick();
       return wrapper.emitted("position-change")?.at(-1) as [string, number, number];

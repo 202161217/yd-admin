@@ -211,7 +211,7 @@
   margin-left: 2px;
   vertical-align: text-bottom;
   border-radius: 2px;
-  background: var(--yd-ai-accent, #2563eb);
+  background: var(--yd-ai-accent);
   animation: yd-chat-cursor-blink var(--yd-ai-blink-duration) steps(2, start) infinite;
 }
 
@@ -323,7 +323,7 @@
 /* ===== 选区浮动工具条（I1）：玻璃拟态 pill ===== */
 .yd-chat-page__selection-toolbar {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--yd-z-index-dropdown);
   transform: translate(-50%, -100%);
   display: flex;
   align-items: center;
@@ -425,7 +425,7 @@
 .yd-chat-page__header-btn:hover,
 .yd-chat-page__header-btn.is-active {
   background: var(--yd-color-neutral-100);
-  color: var(--yd-color-primary, #2563eb);
+  color: var(--yd-color-primary);
 }
 
 /* ===== 批量操作栏 ===== */
@@ -447,13 +447,13 @@
   align-items: center;
   gap: 6px;
   font-size: var(--yd-font-size-sm);
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
   cursor: pointer;
 }
 
 .yd-chat-page__select-count {
   font-size: var(--yd-font-size-sm);
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
 }
 
 .yd-chat-page__select-actions {
@@ -491,8 +491,8 @@
   padding: var(--yd-spacing-sm);
   border: 1px solid var(--yd-ai-glow-strong, rgba(99, 102, 241, 0.55));
   border-radius: var(--yd-radius-md);
-  background: var(--yd-color-background, #fff);
-  color: var(--yd-color-text, #1f2937);
+  background: var(--yd-color-background);
+  color: var(--yd-color-text);
   font: inherit;
   outline: none;
   box-shadow: 0 0 0 3px var(--yd-ai-glow, rgba(37, 99, 235, 0.12));
@@ -502,7 +502,7 @@
 }
 
 .yd-chat-page__edit-input:focus {
-  border-color: var(--yd-color-primary, #2563eb);
+  border-color: var(--yd-color-primary);
 }
 
 .yd-chat-page__edit-actions {
@@ -569,7 +569,7 @@
   border: 1px solid var(--yd-ai-border);
   border-radius: 50%;
   background: var(--yd-ai-surface-elevated);
-  color: var(--yd-color-primary, #2563eb);
+  color: var(--yd-color-primary);
   cursor: pointer;
   box-shadow:
     var(--yd-ai-glow),
@@ -609,9 +609,9 @@
   max-width: 100%;
   max-height: 240px;
   border-radius: var(--yd-radius-md, 8px);
-  border: 1px solid var(--yd-color-border, rgba(15, 23, 42, 0.08));
+  border: 1px solid var(--yd-color-border);
   object-fit: cover;
-  background: var(--yd-color-fg-subtle, #f1f5f9);
+  background: var(--yd-color-fg-subtle);
 }
 
 /* R13 多模态：文件分片列表 */
@@ -630,8 +630,8 @@
   margin-top: 8px;
   padding: 6px 8px;
   border-radius: var(--yd-radius-md, 8px);
-  background: var(--yd-color-error-50, #fef2f2);
-  color: var(--yd-color-error-600, #dc2626);
+  background: var(--yd-color-error-50);
+  color: var(--yd-color-error-600);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -652,7 +652,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  color: var(--yd-text-secondary, var(--yd-color-fg-muted, #64748b));
+  color: var(--yd-text-secondary, var(--yd-color-fg-muted));
   font-size: 12px;
   line-height: 1.5;
 }
@@ -671,8 +671,8 @@
   gap: 6px;
   padding: 6px 8px;
   border-radius: var(--yd-radius-md, 8px);
-  background: var(--yd-color-warning-50, #fffbeb);
-  color: var(--yd-color-warning-600, #d97706);
+  background: var(--yd-color-warning-50);
+  color: var(--yd-color-warning-600);
   font-size: 12px;
   line-height: 1.5;
 }
