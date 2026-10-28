@@ -5,30 +5,30 @@
   column-gap: 12px;
   row-gap: 0;
   min-height: 240px;
-  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg, 12px);
   overflow: hidden;
-  background: var(--yd-color-bg-elevated, #fff);
+  background: var(--yd-color-bg-elevated);
 }
 
 .yd-file-manager__header {
   grid-column: 1 / -1;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--yd-color-border, #e5e7eb);
-  background: var(--yd-color-bg-elevated, #fff);
+  border-bottom: 1px solid var(--yd-color-border);
+  background: var(--yd-color-bg-elevated);
 }
 
 .yd-file-manager__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 .yd-file-manager__tree {
-  border-right: 1px solid var(--yd-color-border, #e5e7eb);
+  border-right: 1px solid var(--yd-color-border);
   padding: 8px;
   overflow: auto;
-  background: var(--yd-color-bg-elevated, #f7f8fb);
+  background: var(--yd-color-bg-elevated);
 }
 
 .yd-folder__node {
@@ -45,14 +45,14 @@
 }
 
 .yd-folder__row:hover {
-  background: var(--yd-ai-surface-muted, #eef2ff);
+  background: var(--yd-ai-surface-muted);
 }
 
 .yd-folder__caret {
   display: inline-flex;
   border: none;
   background: transparent;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
 }
 
@@ -62,12 +62,12 @@
 }
 
 .yd-folder__icon {
-  color: var(--yd-color-primary, #6366f1);
+  color: var(--yd-color-primary);
 }
 
 .yd-folder__name {
   font-size: 13px;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 .yd-folder__children {
@@ -90,9 +90,9 @@
   align-items: center;
   gap: 6px;
   padding: 14px 10px;
-  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-md, 8px);
-  background: var(--yd-color-bg-elevated, #fff);
+  background: var(--yd-color-bg-elevated);
   cursor: pointer;
   transition:
     transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
@@ -107,12 +107,12 @@
 }
 
 .yd-file-manager__card-icon {
-  color: var(--yd-color-primary, #6366f1);
+  color: var(--yd-color-primary);
 }
 
 .yd-file-manager__card-name {
   font-size: 13px;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
   text-align: center;
   word-break: break-all;
 }
@@ -125,7 +125,9 @@
   gap: 2px;
 }
 
-.yd-file-manager__card:hover .yd-file-manager__card-actions {
+.yd-file-manager__card:hover .yd-file-manager__card-actions,
+/* 键盘焦点进入卡片时操作钮同样可见，否则 hover 才显形的按钮对键盘用户不可达 */
+.yd-file-manager__card:focus-within .yd-file-manager__card-actions {
   display: flex;
 }
 
@@ -137,13 +139,13 @@
   height: 22px;
   border: none;
   border-radius: 6px;
-  background: var(--yd-color-bg-elevated, #f1f5f9);
-  color: var(--yd-color-text-secondary, #6b7280);
+  background: var(--yd-color-bg-elevated);
+  color: var(--yd-color-text-secondary);
   cursor: pointer;
 }
 
 .yd-file-manager__act:hover {
-  color: var(--yd-color-primary, #6366f1);
+  color: var(--yd-color-primary);
 }
 
 .yd-file-manager__empty {
@@ -151,6 +153,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   padding: 24px;
 }

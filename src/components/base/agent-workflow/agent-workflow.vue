@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootRef"
     :class="classes"
     :data-theme="resolvedTheme"
     role="region"
@@ -252,7 +253,7 @@
 <script setup lang="ts">
 import "./agent-workflow.css";
 import { ref, computed, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn, formatDuration, formatTokens as formatTokensShared } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -325,6 +326,8 @@ function stepBodyId(step: WorkflowStep, index: number): string {
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
 const classes = computed(() => cn(ns.b(), `yd-agent-workflow--${resolvedSize.value}`));
+
+const rootRef = ref<HTMLElement | null>(null);
 
 // —— 并行/串行判定 ——
 function stepMode(step: WorkflowStep): WorkflowMode {
@@ -458,16 +461,8 @@ function summaryText(step: WorkflowStep): string {
   return "";
 }
 
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
-}
-
 function formatTokens(tokens: number): string {
-  if (tokens < 1000) return `${tokens} tokens`;
-  if (tokens < 1000000) return `${(tokens / 1000).toFixed(1)}k tokens`;
-  return `${(tokens / 1000000).toFixed(2)}M tokens`;
+  return formatTokensShared(tokens, "tokens");
 }
 
 function stringifyJson(obj: unknown): string {
@@ -488,8 +483,10 @@ function getTimelineStepStyle(step: WorkflowStep, index: number): Record<string,
 }
 
 function scrollToStep(step: WorkflowStep, index: number) {
+  // 在组件根内查询：document.querySelector 只命中页面第一个匹配，
+  // 多实例 / 嵌套 children 场景会滚动到别的实例的同名步骤
   const key = step.id ?? index;
-  const stepElement = document.querySelector(`[data-step-index="${index}"]`);
+  const stepElement = rootRef.value?.querySelector(`[data-step-index="${index}"]`);
   if (stepElement) {
     stepElement.scrollIntoView({ behavior: "smooth", block: "center" });
     if (props.collapsible && !expandedSteps.value.has(key)) {

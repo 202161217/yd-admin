@@ -30,6 +30,27 @@ describe("YdAttachmentPreview — File support", () => {
     revokeSpy.mockRestore();
   });
 
+  test("revokes stale object url and rebuilds when file prop changes", async () => {
+    let seq = 0;
+    const urls = ["blob:url-1", "blob:url-2"];
+    const createSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockImplementation(() => urls[seq++ % urls.length]!);
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const file1 = new File(["a"], "a.png", { type: "image/png" });
+    const file2 = new File(["b"], "b.png", { type: "image/png" });
+    const wrapper = mount(YdAttachmentPreview, { props: { file: file1 } });
+    expect(wrapper.find(".yd-attachment-preview__image").attributes("src")).toBe("blob:url-1");
+
+    await wrapper.setProps({ file: file2 });
+    expect(revokeSpy).toHaveBeenCalledWith("blob:url-1");
+    expect(wrapper.find(".yd-attachment-preview__image").attributes("src")).toBe("blob:url-2");
+    wrapper.unmount();
+    expect(revokeSpy).toHaveBeenCalledWith("blob:url-2");
+    createSpy.mockRestore();
+    revokeSpy.mockRestore();
+  });
+
   test("falls back to file row when URL.createObjectURL unavailable", () => {
     const original = URL.createObjectURL.bind(URL);
     // @ts-expect-error 测试环境移除实现

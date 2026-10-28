@@ -29,14 +29,15 @@
 
 ## 属性
 
-| 属性名   | 类型            | 默认值      | 说明                       |
-| -------- | --------------- | ----------- | -------------------------- |
-| src      | `string`        | `''`        | 音频地址（必填）           |
-| title    | `string`        | `''`        | 标题                       |
-| duration | `number`        | `0`         | 总时长（秒），缺省读元数据 |
-| autoPlay | `boolean`       | `false`     | 是否自动播放               |
-| loop     | `boolean`       | `false`     | 是否循环播放               |
-| size     | `ComponentSize` | config.size | 尺寸                       |
+| 属性名   | 类型            | 默认值      | 说明                                                             |
+| -------- | --------------- | ----------- | ---------------------------------------------------------------- |
+| src      | `string`        | `''`        | 音频地址（必填）                                                 |
+| title    | `string`        | `''`        | 标题                                                             |
+| duration | `number`        | `0`         | 总时长（秒），缺省读元数据                                       |
+| autoPlay | `boolean`       | `false`     | 是否自动播放                                                     |
+| loop     | `boolean`       | `false`     | 是否循环播放                                                     |
+| waveform | `number[]`      | —           | 波形数据（0~1 归一化振幅，按柱数均匀采样）；缺省用确定性占位波形 |
+| size     | `ComponentSize` | config.size | 尺寸                                                             |
 
 ## 事件
 

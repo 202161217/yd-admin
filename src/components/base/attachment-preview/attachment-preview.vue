@@ -100,10 +100,11 @@
 
 <script setup lang="ts">
 import "./attachment-preview.css";
-import { ref, computed, onUnmounted, nextTick } from "vue";
+import { ref, computed, onUnmounted, nextTick, watch } from "vue";
 import { cn } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../icon/icon.vue";
@@ -138,6 +139,8 @@ const showPreview = ref(false);
 // 只声明不圈闭会让键盘用户 Tab 到浮层背后的内容上，比不声明更糟。
 const modalRef = ref<HTMLElement | null>(null);
 const { handleTabKey, focusFirst } = useFocusTrap(modalRef);
+// 图片预览浮层打开期间锁 body 滚动
+useBodyScrollLock(computed(() => showPreview.value));
 
 // 关闭后把焦点还给触发它的缩略图（WAI-ARIA dialog pattern 的收尾要求）
 const imageRef = ref<HTMLElement | null>(null);
@@ -164,6 +167,22 @@ onUnmounted(() => {
     }
   }
 });
+
+// file prop 更换时回收旧 URL 并清空缓存；resolvedUrl 随后按新 file 重建，
+// 否则预览会一直停留在第一个 File 的 blob 地址上
+watch(
+  () => props.file,
+  () => {
+    if (fileObjectUrl.value) {
+      try {
+        URL.revokeObjectURL(fileObjectUrl.value);
+      } catch {
+        // ignore
+      }
+      fileObjectUrl.value = "";
+    }
+  },
+);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 

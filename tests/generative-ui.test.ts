@@ -41,6 +41,32 @@ describe("YdGenerativeUi", () => {
   });
 });
 
+describe("YdToolUi 状态文案", () => {
+  // 文案随 locale 懒装载时序在原始键（"running"）与译名（"执行中"）之间摆动
+  // （见 tool-ui-blind-spots.test.ts 同款处理）；机器状态用类名断言（locale 无关）。
+  const BOTH = (raw: string, translated: string) => [raw, translated];
+
+  test("状态渲染走 toolCall.* 语言键而非裸枚举", () => {
+    const running = mount(YdToolUi, {
+      props: { call: { name: "search", arguments: { a: 1 }, status: "running" } },
+    });
+    expect(running.find(".yd-tool-ui__status").classes()).toContain("is-running");
+    expect(BOTH("running", "执行中")).toContain(running.find(".yd-tool-ui__status").text());
+
+    const success = mount(YdToolUi, {
+      props: { call: { name: "search", arguments: { a: 1 }, status: "success" } },
+    });
+    expect(success.find(".yd-tool-ui__status").classes()).toContain("is-success");
+    expect(BOTH("success", "完成")).toContain(success.find(".yd-tool-ui__status").text());
+  });
+
+  test("缺省状态回落 running", () => {
+    const wrapper = mount(YdToolUi, { props: { call: { name: "search" } } });
+    expect(wrapper.find(".yd-tool-ui__status").classes()).toContain("is-running");
+    expect(BOTH("running", "执行中")).toContain(wrapper.find(".yd-tool-ui__status").text());
+  });
+});
+
 /**
  * YdToolUi 折叠头的键盘可达性。
  *

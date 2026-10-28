@@ -93,6 +93,31 @@ describe("YdToolCall — copy buttons", () => {
     expect(writeText).toHaveBeenCalledWith("raw text");
   });
 
+  test("copied state flips only the clicked field, not the sibling button", async () => {
+    const wrapper = mount(YdToolCall, {
+      props: {
+        toolName: "search",
+        input: "in",
+        output: "out",
+        defaultExpanded: true,
+      },
+    });
+    const buttons = wrapper.findAll(".yd-tool-call__copy-btn");
+    // aria-label 随 locale 懒装载时序在原始键与译名之间摆动，两态皆合法
+    // （同 tool-ui-blind-spots 的处理方式）
+    expect(["toolCall.copyInput", "复制输入参数"]).toContain(buttons[0]!.attributes("aria-label"));
+    expect(["toolCall.copyOutput", "复制执行结果"]).toContain(buttons[1]!.attributes("aria-label"));
+
+    await buttons[0]!.trigger("click");
+    await flushPromises();
+    expect(["toolCall.copied", "已复制"]).toContain(buttons[0]!.attributes("aria-label"));
+    expect(["toolCall.copyOutput", "复制执行结果"]).toContain(buttons[1]!.attributes("aria-label"));
+
+    await buttons[1]!.trigger("click");
+    await flushPromises();
+    expect(["toolCall.copied", "已复制"]).toContain(buttons[1]!.attributes("aria-label"));
+  });
+
   test("copy button shows copied icon temporarily", async () => {
     vi.useFakeTimers();
     const wrapper = mount(YdToolCall, {

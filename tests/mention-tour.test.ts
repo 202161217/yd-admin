@@ -1,7 +1,7 @@
 /**
  * YdMention 与 YdTour 测试（P4.5）
  */
-import { describe, test, expect } from "vite-plus/test";
+import { describe, test, expect, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import YdMention from "../src/components/base/mention/mention.vue";
 import YdTour from "../src/components/feedback/tour/tour.vue";
@@ -40,6 +40,20 @@ describe("YdMention", () => {
     await input.trigger("keydown", { key: "Enter" });
     expect(wrapper.emitted("update:modelValue")![1]).toEqual(["hi @alice "]);
     expect(wrapper.emitted("select")![0][0]).toMatchObject({ value: "alice" });
+  });
+
+  test("arrow navigation keeps highlighted option scrolled into view", async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const wrapper = mount(YdMention, { props: { options, modelValue: "" } });
+    const input = setInput(wrapper, "@", 1);
+    await input.trigger("input");
+    await wrapper.setProps({ modelValue: "@" });
+    await input.trigger("keydown", { key: "ArrowDown" });
+    const highlighted = wrapper.findAll(".yd-mention__option--highlighted");
+    expect(highlighted.length).toBe(1);
+    expect(highlighted[0]!.text()).toContain("bob");
+    expect(scrollSpy).toHaveBeenCalledWith({ block: "nearest" });
+    scrollSpy.mockRestore();
   });
 
   test("search event carries pattern", async () => {

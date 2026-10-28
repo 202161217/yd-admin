@@ -9,8 +9,8 @@
     >
       <YdIcon name="tool" :size="16" :class="ns.e('icon')" />
       <span :class="ns.e('name')">{{ call.name }}</span>
-      <span :class="cn(ns.e('status'), ns.is(call.status || 'running'))">
-        {{ call.status || "running" }}
+      <span :class="cn(ns.e('status'), ns.is(resolvedStatus))">
+        {{ statusLabel }}
       </span>
       <YdIcon :name="open ? 'chevron-up' : 'chevron-down'" :size="14" />
     </button>
@@ -27,6 +27,7 @@ import "./tool-ui.css";
 import { computed, ref } from "vue";
 import { cn, generateId } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
 import { getToolRenderer } from "./register-tool";
 import type { ToolUiProps } from "./types";
@@ -38,7 +39,14 @@ defineOptions({
 const props = withDefaults(defineProps<ToolUiProps>(), { defaultExpanded: false });
 
 const ns = useNamespace("yd-tool-ui");
+const { t } = useI18nSafe();
 const open = ref(props.defaultExpanded);
+
+const resolvedStatus = computed(() => props.call.status || "running");
+/** 状态文案走 toolCall.* 语言键（枚举值与 AiToolCallStatus 同源）；缺键时回落原值 */
+const statusLabel = computed(
+  () => t(`toolCall.${resolvedStatus.value}` as never) || resolvedStatus.value,
+);
 
 /** 折叠头与内容区的 a11y 关联（`aria-controls` 指向内容容器） */
 const bodyId = generateId("yd-tool-ui-body");

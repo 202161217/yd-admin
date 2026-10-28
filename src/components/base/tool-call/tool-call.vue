@@ -41,11 +41,11 @@
               <button
                 type="button"
                 :class="ns.e('copy-btn')"
-                :title="copied ? t('toolCall.copied') : t('toolCall.copy')"
+                :title="copiedInput ? t('toolCall.copied') : t('toolCall.copy')"
                 :aria-label="formattedInputLabel"
-                @click="copyToClipboard(formattedInput)"
+                @click="copyToClipboard(formattedInput, 'input')"
               >
-                <YdIcon :name="copied ? 'check' : 'copy'" :size="12" />
+                <YdIcon :name="copiedInput ? 'check' : 'copy'" :size="12" />
               </button>
             </div>
             <YdCodeBlock
@@ -64,11 +64,11 @@
               <button
                 type="button"
                 :class="ns.e('copy-btn')"
-                :title="copied ? t('toolCall.copied') : t('toolCall.copy')"
+                :title="copiedOutput ? t('toolCall.copied') : t('toolCall.copy')"
                 :aria-label="formattedOutputLabel"
-                @click="copyToClipboard(formattedOutput)"
+                @click="copyToClipboard(formattedOutput, 'output')"
               >
-                <YdIcon name="copy" :size="12" />
+                <YdIcon :name="copiedOutput ? 'check' : 'copy'" :size="12" />
               </button>
             </div>
             <YdCodeBlock
@@ -119,7 +119,7 @@
 <script setup lang="ts">
 import "./tool-call.css";
 import { ref, computed } from "vue";
-import { cn, generateId, copyText } from "../../../utils";
+import { cn, generateId, copyText, formatDuration as formatDurationShared } from "../../../utils";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -155,7 +155,8 @@ const ns = useNamespace("yd-tool-call");
 const { size: configSize } = useConfig();
 const isExpanded = ref(props.defaultExpanded);
 const contentId = generateId("yd-tool-call");
-const copied = ref(false);
+/** 当前处于「已复制」态的区域：input / output 互不影响 */
+const copiedField = ref<"input" | "output" | null>(null);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
@@ -191,12 +192,15 @@ const formattedOutput = computed(() => {
 /** 状态文案：图标之外唯一能被读屏拿到的状态载体 */
 const statusLabel = computed(() => t(`toolCall.${props.status}` as never) || String(props.status));
 
+const copiedInput = computed(() => copiedField.value === "input");
+const copiedOutput = computed(() => copiedField.value === "output");
+
 /** 两个复制按钮必须可区分，否则读屏只听到两个「复制」 */
 const formattedInputLabel = computed(() =>
-  copied.value ? t("toolCall.copied") : t("toolCall.copyInput"),
+  copiedInput.value ? t("toolCall.copied") : t("toolCall.copyInput"),
 );
 const formattedOutputLabel = computed(() =>
-  copied.value ? t("toolCall.copied") : t("toolCall.copyOutput"),
+  copiedOutput.value ? t("toolCall.copied") : t("toolCall.copyOutput"),
 );
 
 function toggleExpanded() {
@@ -205,11 +209,11 @@ function toggleExpanded() {
   }
 }
 
-function copyToClipboard(text: string) {
+function copyToClipboard(text: string, field: "input" | "output") {
   const succeed = () => {
-    copied.value = true;
+    copiedField.value = field;
     setTimeout(() => {
-      copied.value = false;
+      if (copiedField.value === field) copiedField.value = null;
     }, 2000);
   };
   void copyText(text).then((ok) => {
@@ -226,9 +230,7 @@ function handleReject() {
 }
 
 function formatDuration(ms: number): string {
-  if (ms < 1000) {
-    return `${ms}ms`;
-  }
-  return `${(ms / 1000).toFixed(1)}s`;
+  // 工具调用耗时保持两档（ms/s），与共享三档实现的秒档无上限分支逐字符一致
+  return formatDurationShared(ms, { minutes: false });
 }
 </script>

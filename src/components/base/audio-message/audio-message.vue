@@ -65,6 +65,8 @@ interface Props {
   autoPlay?: boolean;
   /** 是否循环播放 */
   loop?: boolean;
+  /** 波形数据（0~1 归一化振幅，可由录音侧 RMS 管线产出，按柱数均匀采样）；缺省用确定性占位波形 */
+  waveform?: number[];
   /** 尺寸 */
   size?: ComponentSize;
 }
@@ -75,6 +77,7 @@ const props = withDefaults(defineProps<Props>(), {
   duration: 0,
   autoPlay: false,
   loop: false,
+  waveform: undefined,
   size: undefined,
 });
 
@@ -116,8 +119,15 @@ const timeText = computed(
 );
 
 function barHeight(i: number): number {
-  const base = 8 + ((i * 13) % 22);
-  return base;
+  const data = props.waveform;
+  if (data && data.length > 0) {
+    // 归一化振幅均匀采样到 barCount 根柱，映射到与占位波形同量级的 4~30px
+    const pos = data.length > 1 ? (i / (barCount - 1)) * (data.length - 1) : 0;
+    const amp = Math.min(1, Math.max(0, Number(data[Math.round(pos)]) || 0));
+    return 4 + Math.round(amp * 26);
+  }
+  // 无数据时的确定性占位波形（非随机，避免每次渲染跳动）
+  return 8 + ((i * 13) % 22);
 }
 
 /** 第 `i` 根波形是否已经播过（进度条染色用） */

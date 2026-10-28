@@ -292,3 +292,6 @@ export {
 
 // 点击外部判定原语（v-click-outside 指令废弃后，自定义场景的公开迁移入口）
 export { isClickOutside } from "./click-outside.js";
+
+// AI 组件共享的耗时 / token 格式化（agent-status-bar / agent-workflow / reasoning / tool-call）
+export { formatDuration, formatTokens } from "./format-duration.js";

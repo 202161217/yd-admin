@@ -11,7 +11,7 @@
   padding: 4px var(--yd-spacing-md) 4px 6px;
   /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色胶囊）。
      改用显式表面令牌。 */
-  background-color: var(--yd-color-bg-elevated, #ffffff);
+  background-color: var(--yd-color-bg-elevated);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-ai-radius-lg);
   font-size: var(--yd-font-size-sm);
@@ -155,7 +155,7 @@
   height: 20px;
   border: none;
   /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色圆钮）。 */
-  background-color: var(--yd-color-bg-elevated, #ffffff);
+  background-color: var(--yd-color-bg-elevated);
   color: var(--yd-color-text-secondary);
   border-radius: 50%;
   cursor: pointer;
@@ -191,8 +191,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(0, 0, 0, 0.8);
-  z-index: 9999;
+  background-color: var(--yd-overlay-bg);
+  z-index: var(--yd-z-index-maximum);
 }
 
 .yd-attachment-preview__modal-content {

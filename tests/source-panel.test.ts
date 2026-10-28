@@ -116,3 +116,42 @@ describe("YdSourcePanel", () => {
     ).not.toThrow();
   });
 });
+
+describe("YdSourcePanel — 列表/详情联动", () => {
+  test("点击列表项切换右侧详情与高亮", async () => {
+    const wrapper = mount(YdSourcePanel, { props: { visible: true, sources } });
+    const items = wrapper.findAll(".yd-source-panel__item");
+    expect(items[0].classes()).toContain("yd-source-panel__item--active");
+    await items[1].trigger("click");
+    expect(wrapper.find(".yd-source-panel__detail-title").text()).toBe("来源B");
+    expect(items[1].classes()).toContain("yd-source-panel__item--active");
+    expect(items[0].classes()).not.toContain("yd-source-panel__item--active");
+  });
+
+  test("重新打开面板回到 defaultSelectedIndex", async () => {
+    const wrapper = await mountVisible();
+    await wrapper.findAll(".yd-source-panel__item")[1].trigger("click");
+    expect(wrapper.find(".yd-source-panel__detail-title").text()).toBe("来源B");
+    await wrapper.setProps({ visible: false });
+    await wrapper.setProps({ visible: true });
+    await nextTick();
+    expect(wrapper.find(".yd-source-panel__detail-title").text()).toBe("来源A");
+  });
+
+  test("外部更新 defaultSelectedIndex 时跟随", async () => {
+    const wrapper = mount(YdSourcePanel, {
+      props: { visible: true, sources, defaultSelectedIndex: 0 },
+    });
+    await wrapper.setProps({ defaultSelectedIndex: 1 });
+    await nextTick();
+    expect(wrapper.find(".yd-source-panel__detail-title").text()).toBe("来源B");
+  });
+
+  test("来源列表收缩时夹紧选中索引", async () => {
+    const wrapper = mount(YdSourcePanel, { props: { visible: true, sources } });
+    await wrapper.findAll(".yd-source-panel__item")[1].trigger("click");
+    await wrapper.setProps({ sources: sources.slice(0, 1) });
+    await nextTick();
+    expect(wrapper.find(".yd-source-panel__detail-title").text()).toBe("来源A");
+  });
+});

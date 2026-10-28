@@ -64,7 +64,8 @@ const props = withDefaults(defineProps<Props>(), {
   suggestions: () => [],
   label: "",
   disabled: false,
-  size: "medium",
+  // 默认走 formContext / 全局配置链；写死 "medium" 会让 configSize 永远不生效
+  size: undefined,
 });
 
 const emit = defineEmits<{

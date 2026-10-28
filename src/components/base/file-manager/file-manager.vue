@@ -13,7 +13,12 @@
         v-for="item in currentChildren"
         :key="item.id"
         :class="ns.e('card')"
+        role="button"
+        tabindex="0"
+        :aria-label="item.name"
         @click="onSelect(item)"
+        @keydown.enter.prevent="onSelect(item)"
+        @keydown.space.prevent="onSelect(item)"
       >
         <YdIcon
           :name="item.type === 'folder' ? 'folder' : 'file'"

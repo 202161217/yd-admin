@@ -54,6 +54,20 @@ describe("YdAudioMessage", () => {
     expect(wrapper.text()).toContain("AI 语音回复");
   });
 
+  test("waveform prop 驱动柱高（满幅 → 30px），缺省回落占位波形", () => {
+    const withData = mount(YdAudioMessage, {
+      props: { src: "/a.mp3", duration: 10, waveform: [1, 1, 1, 1] },
+    });
+    const bars = withData.findAll(".yd-audio-message__bar");
+    expect(bars.length).toBeGreaterThan(0);
+    expect(bars[0]!.attributes("style")).toContain("height: 30px");
+
+    const fallback = mount(YdAudioMessage, { props: { src: "/a.mp3", duration: 10 } });
+    const fallbackBars = fallback.findAll(".yd-audio-message__bar");
+    // 占位波形首柱 = 8 + (0*13 % 22) = 8px
+    expect(fallbackBars[0]!.attributes("style")).toContain("height: 8px");
+  });
+
   test("renders formatted duration", () => {
     const wrapper = mount(YdAudioMessage, { props: { src: "/a.mp3", duration: 75 } });
     // 75s -> 01:15

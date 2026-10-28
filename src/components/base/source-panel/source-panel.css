@@ -1,7 +1,7 @@
 .yd-source-panel {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--yd-z-index-modal);
   visibility: hidden;
   opacity: 0;
   transition:

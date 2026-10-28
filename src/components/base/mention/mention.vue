@@ -13,6 +13,7 @@
       <div
         v-for="(opt, index) in filtered"
         :key="opt.value"
+        :ref="(el) => setOptionRef(index, el)"
         role="option"
         :aria-selected="index === highlightIndex"
         :class="[
@@ -34,7 +35,7 @@
 
 <script setup lang="ts">
 import "./mention.css";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
 import type { MentionEmits, MentionOption, MentionProps } from "./types";
@@ -67,6 +68,23 @@ function setInputRef(el: unknown) {
 const pattern = ref<string | null>("");
 const dropdownVisible = computed(() => !props.disabled && pattern.value !== null);
 const highlightIndex = ref(0);
+
+/** 选项节点表：键盘导航时把高亮项滚回可视区（下拉是 overflow 容器，长列表会滚出视野） */
+const optionRefs = new Map<number, HTMLElement>();
+
+function setOptionRef(index: number, el: unknown) {
+  const node = el as HTMLElement | null;
+  if (node) optionRefs.set(index, node);
+  else optionRefs.delete(index);
+}
+
+watch(
+  highlightIndex,
+  (index) => {
+    optionRefs.get(index)?.scrollIntoView({ block: "nearest" });
+  },
+  { flush: "post" },
+);
 
 function computePattern(): string | null {
   const input = inputRef.value;

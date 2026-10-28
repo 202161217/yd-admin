@@ -33,6 +33,18 @@ describe("YdFileManager", () => {
     expect(wrapper.emitted("select")).toBeTruthy();
   });
 
+  test("card is keyboard reachable: Enter and Space both select", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    const card = wrapper.findAll(".yd-file-manager__card")[0];
+    expect(card.attributes("role")).toBe("button");
+    expect(card.attributes("tabindex")).toBe("0");
+    expect(card.attributes("aria-label")).toBe("src");
+    await card.trigger("keydown", { key: "Enter" });
+    expect(wrapper.emitted("select")).toBeTruthy();
+    await wrapper.findAll(".yd-file-manager__card")[0].trigger("keydown", { key: " " });
+    expect(wrapper.emitted("select")).toHaveLength(2);
+  });
+
   test("emits remove from hover action", async () => {
     const wrapper = mount(YdFileManager, { props: { data } });
     const acts = wrapper.findAll(".yd-file-manager__act");

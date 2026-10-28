@@ -1,7 +1,7 @@
 .yd-tool-ui {
-  border: 1px solid var(--yd-color-border, #e5e7eb);
+  border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg, 12px);
-  background: var(--yd-color-bg-elevated, #fff);
+  background: var(--yd-color-bg-elevated);
   overflow: hidden;
 }
 
@@ -12,7 +12,7 @@
   width: 100%;
   padding: 10px 12px;
   cursor: pointer;
-  background: var(--yd-color-bg-elevated, #f7f8fb);
+  background: var(--yd-color-bg-elevated);
   /* a11y：折叠头由 <div> 改为原生 <button>，需重置 button 默认样式，
      使外观与原先的 div 完全一致（否则会带上浏览器默认字族/居中/边框）。 */
   border: none;
@@ -27,13 +27,13 @@
 }
 
 .yd-tool-ui__icon {
-  color: var(--yd-color-primary, #6366f1);
+  color: var(--yd-color-primary);
 }
 
 .yd-tool-ui__name {
   font-size: 14px;
   font-weight: 500;
-  color: var(--yd-color-text, #1f2937);
+  color: var(--yd-color-text);
 }
 
 .yd-tool-ui__status {
@@ -78,7 +78,7 @@
   margin: 0;
   font-family: var(--yd-font-family-code, monospace);
   font-size: 12px;
-  color: var(--yd-color-text-secondary, #6b7280);
+  color: var(--yd-color-text-secondary);
   white-space: pre-wrap;
   word-break: break-all;
 }

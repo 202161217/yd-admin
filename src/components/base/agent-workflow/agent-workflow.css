@@ -720,9 +720,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  /* 作用域限定在组件子树内：本文件是全局导入，裸 `*` 会改写整页其它组件的动画 */
+  .yd-agent-workflow *,
+  .yd-agent-workflow *::before,
+  .yd-agent-workflow *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

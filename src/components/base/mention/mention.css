@@ -37,7 +37,7 @@
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-base);
   box-shadow: var(--yd-shadow-md);
-  z-index: 100;
+  z-index: var(--yd-z-index-dropdown);
 }
 
 .yd-mention__option {

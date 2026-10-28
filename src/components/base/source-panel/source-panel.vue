@@ -79,6 +79,8 @@ import { safeLinkHref } from "../../../utils/safe-href.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useFocusTrap } from "../../../composables/use-focus-trap";
 import YdIcon from "../icon/icon.vue";
 import type { ComponentSize } from "../../../types";
 import type { SourceItem } from "../sources/sources.vue";
@@ -119,8 +121,12 @@ const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
-const selectedIndex = computed(() => props.defaultSelectedIndex);
+/** 当前选中项：点击列表时内部推进；面板重开 / 外部重置 defaultSelectedIndex 时回到默认 */
+const selectedIndex = ref(props.defaultSelectedIndex);
 const selectedSource = computed(() => props.sources[selectedIndex.value]);
+
+// aria-modal 面板打开期间锁 body 滚动（此前未接，背景可随手指滚动）
+useBodyScrollLock(computed(() => props.visible));
 
 /**
  * 详情区链接的 `href`。
@@ -142,11 +148,11 @@ const classes = computed(() =>
 const panelEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 
-/** 面板内可聚焦元素选择器 */
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+// Tab 圈闭复用共享焦点陷阱（Esc 关闭 / 打开聚焦 / 关闭归还仍是本组件语义）
+const { handleTabKey } = useFocusTrap(panelEl);
 
 function handleSelect(source: SourceItem, index: number) {
+  selectedIndex.value = index;
   emit("select", source, index);
 }
 
@@ -156,29 +162,12 @@ function close() {
 }
 
 function handleDialogKeydown(e: KeyboardEvent) {
-  const panel = panelEl.value;
-  if (!panel) return;
-  // Esc 关闭
   if (e.key === "Escape") {
     e.stopPropagation();
     close();
     return;
   }
-  // Tab 焦点陷阱：在面板内循环
-  if (e.key !== "Tab") return;
-  const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-  if (focusables.length === 0) return;
-  // length 守卫已保证两端元素存在
-  const first = focusables[0]!;
-  const last = focusables[focusables.length - 1]!;
-  const active = document.activeElement as HTMLElement | null;
-  if (e.shiftKey && (active === first || active === panel)) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && active === last) {
-    e.preventDefault();
-    first.focus();
-  }
+  handleTabKey(e);
 }
 
 onMounted(() => {
@@ -190,11 +179,12 @@ onBeforeUnmount(() => {
   previouslyFocused = null;
 });
 
-// 打开时移入焦点并记录来源；关闭时回退焦点
+// 打开时移入焦点并记录来源（选中项回到默认）；关闭时回退焦点
 watch(
   () => props.visible,
   (visible) => {
     if (visible) {
+      selectedIndex.value = props.defaultSelectedIndex;
       previouslyFocused = document.activeElement as HTMLElement | null;
       nextTick(() => {
         panelEl.value?.focus();
@@ -202,6 +192,24 @@ watch(
     } else if (previouslyFocused?.isConnected) {
       previouslyFocused.focus();
       previouslyFocused = null;
+    }
+  },
+);
+
+// 外部更新默认选中项 → 跟随
+watch(
+  () => props.defaultSelectedIndex,
+  (index) => {
+    selectedIndex.value = index;
+  },
+);
+
+// 来源列表收缩时夹紧到合法区间，避免残留越界索引渲染出 undefined 详情
+watch(
+  () => props.sources,
+  (list) => {
+    if (selectedIndex.value > list.length - 1) {
+      selectedIndex.value = Math.max(0, list.length - 1);
     }
   },
 );
