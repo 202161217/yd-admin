@@ -14,14 +14,19 @@
     "covered": 4,
     "ratio": 1
   },
+  "ai-usage-panel": {
+    "props": 7,
+    "covered": 7,
+    "ratio": 1
+  },
   "attachment-preview": {
     "props": 8,
     "covered": 7,
     "ratio": 0.875
   },
   "audio-message": {
-    "props": 6,
-    "covered": 6,
+    "props": 7,
+    "covered": 7,
     "ratio": 1
   },
   "auto-complete": {
@@ -170,8 +175,13 @@
     "ratio": 0.6511627906976745
   },
   "markdown": {
-    "props": 16,
-    "covered": 16,
+    "props": 15,
+    "covered": 15,
+    "ratio": 1
+  },
+  "mcp-panel": {
+    "props": 6,
+    "covered": 6,
     "ratio": 1
   },
   "mention": {
@@ -245,13 +255,13 @@
     "ratio": 1
   },
   "stop-button": {
-    "props": 5,
-    "covered": 5,
+    "props": 6,
+    "covered": 6,
     "ratio": 1
   },
   "streaming-markdown": {
-    "props": 12,
-    "covered": 12,
+    "props": 11,
+    "covered": 11,
     "ratio": 1
   },
   "streaming-text": {
@@ -290,8 +300,8 @@
     "ratio": 1
   },
   "token-counter": {
-    "props": 8,
-    "covered": 8,
+    "props": 9,
+    "covered": 9,
     "ratio": 1
   },
   "tool-call": {
@@ -375,9 +385,9 @@
     "ratio": 0.9375
   },
   "table": {
-    "props": 73,
+    "props": 72,
     "covered": 65,
-    "ratio": 0.8904109589041096
+    "ratio": 0.9027777777777778
   },
   "timeline": {
     "props": 5,
@@ -475,8 +485,8 @@
     "ratio": 0.9230769230769231
   },
   "divider": {
-    "props": 5,
-    "covered": 5,
+    "props": 4,
+    "covered": 4,
     "ratio": 1
   },
   "layout": {

@@ -67,6 +67,7 @@ import YdModelSelector from "./components/base/model-selector/model-selector.vue
 // Base — AI 家族
 import YdAgentStatusBar from "./components/base/agent-status-bar/agent-status-bar.vue";
 import YdAgentWorkflow from "./components/base/agent-workflow/agent-workflow.vue";
+import YdAiUsagePanel from "./components/base/ai-usage-panel/ai-usage-panel.vue";
 import YdAttachmentPreview from "./components/base/attachment-preview/attachment-preview.vue";
 import YdAudioMessage from "./components/base/audio-message/audio-message.vue";
 import YdChatMessage from "./components/base/chat-message/chat-message.vue";
@@ -81,6 +82,7 @@ import YdToolUi from "./components/base/generative-ui/tool-ui.vue";
 import YdInlineCitation from "./components/base/inline-citation/inline-citation.vue";
 import YdInputTag from "./components/base/input-tag/input-tag.vue";
 import YdKnowledgeChip from "./components/base/knowledge-chip/knowledge-chip.vue";
+import YdMcpPanel from "./components/base/mcp-panel/mcp-panel.vue";
 import YdMention from "./components/base/mention/mention.vue";
 import YdMermaid from "./components/base/mermaid/mermaid.vue";
 import YdMessageActions from "./components/base/message-actions/message-actions.vue";
@@ -232,6 +234,7 @@ const components = [
   // Base — AI 家族
   YdAgentStatusBar,
   YdAgentWorkflow,
+  YdAiUsagePanel,
   YdAttachmentPreview,
   YdAudioMessage,
   YdChatMessage,
@@ -246,6 +249,7 @@ const components = [
   YdInlineCitation,
   YdInputTag,
   YdKnowledgeChip,
+  YdMcpPanel,
   YdMention,
   YdMermaid,
   YdMessageActions,

@@ -61,6 +61,31 @@
 
     <template v-else-if="isHtml">
       <div :class="ns.e('html-wrap')">
+        <!-- Web Preview 工具栏（I4 / W5-5）：刷新 / 新窗打开 / loading -->
+        <div :class="ns.e('preview-bar')">
+          <span v-if="!previewLoaded" :class="ns.e('preview-loading')">
+            {{ t("artifact.previewLoading") }}
+          </span>
+          <span v-else :class="ns.e('preview-spacer')" aria-hidden="true"></span>
+          <button
+            type="button"
+            :class="ns.e('preview-btn')"
+            :aria-label="t('artifact.refreshPreview')"
+            :title="t('artifact.refreshPreview')"
+            @click="refreshPreview"
+          >
+            <YdIcon name="refresh" :size="13" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            :class="ns.e('preview-btn')"
+            :aria-label="t('artifact.openInNewWindow')"
+            :title="t('artifact.openInNewWindow')"
+            @click="openInNewWindow"
+          >
+            <YdIcon name="external-link" :size="13" aria-hidden="true" />
+          </button>
+        </div>
         <textarea
           v-if="split && editable"
           :class="ns.e('editor')"
@@ -69,10 +94,12 @@
           @input="onEdit"
         />
         <iframe
+          :key="previewKey"
           :class="ns.e('sandbox')"
           sandbox="allow-scripts"
           :title="t('artifact.previewFrame')"
-          :srcdoc="content"
+          :srcdoc="srcdocContent"
+          @load="previewLoaded = true"
         />
       </div>
     </template>
@@ -81,10 +108,11 @@
 
 <script setup lang="ts">
 import "./artifact.css";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { cn } from "../../../utils";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
+import YdIcon from "../../base/icon/icon.vue";
 import YdCodeBlock from "../../base/code-block/code-block.vue";
 import YdMarkdown from "../../base/markdown/markdown.vue";
 import YdChartLine from "../chart/chart-line.vue";
@@ -111,12 +139,55 @@ const { t } = useI18nSafe();
 
 const content = ref(props.artifact.content);
 
+// html 沙箱的 :srcdoc 每 token 重建整个 iframe 文档（全库最贵的流式渲染路径），
+// 对外部流入做 200ms 合帧；流式结束（内容不再变化）由最终一帧保证一致。
+// 编辑器侧（split 模式的 textarea）走 onEdit 直写，不经此防抖。
+const SRCDOC_DEBOUNCE = 200;
+let srcdocTimer: ReturnType<typeof setTimeout> | null = null;
+const srcdocContent = ref(content.value);
+
 watch(
   () => props.artifact.content,
   (v) => {
     if (v !== content.value) content.value = v;
   },
 );
+
+watch(content, (v) => {
+  if (!isHtml.value) {
+    srcdocTimer !== null && clearTimeout(srcdocTimer);
+    srcdocTimer = null;
+    srcdocContent.value = v;
+    return;
+  }
+  if (srcdocTimer !== null) clearTimeout(srcdocTimer);
+  srcdocTimer = setTimeout(() => {
+    srcdocTimer = null;
+    srcdocContent.value = content.value;
+  }, SRCDOC_DEBOUNCE);
+});
+
+onBeforeUnmount(() => {
+  if (srcdocTimer !== null) clearTimeout(srcdocTimer);
+});
+
+// —— Web Preview 工具栏（I4 / W5-5）——
+const previewLoaded = ref(false);
+const previewKey = ref(0);
+
+function refreshPreview(): void {
+  // key 自增强制重建 iframe（清空沙箱运行态，重新执行 srcdoc）
+  previewLoaded.value = false;
+  previewKey.value += 1;
+}
+
+function openInNewWindow(): void {
+  // srcdoc 内容经 blob URL 落到新窗口；沙箱属性由浏览器同源策略接管，
+  // 这里与 iframe 一致地只放纯内容（不含父页 origin 访问能力）
+  if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+  const url = URL.createObjectURL(new Blob([srcdocContent.value], { type: "text/html" }));
+  window.open(url, "_blank", "noopener");
+}
 
 const isChart = computed(() => props.artifact.type === "chart");
 const isCode = computed(() => props.artifact.type === "code");

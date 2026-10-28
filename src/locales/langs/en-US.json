@@ -1003,7 +1003,10 @@
     "diffHint": "Pick two versions to compare",
     "diffFrom": "Base",
     "diffTo": "Target",
-    "previewFrame": "Artifact preview"
+    "previewFrame": "Artifact preview",
+    "previewLoading": "Loading preview…",
+    "refreshPreview": "Refresh preview",
+    "openInNewWindow": "Open in new window"
   },
   "mermaid": {
     "viewSource": "View source",
@@ -1045,5 +1048,23 @@
   },
   "generativeUi": {
     "regionLabel": "AI-generated interactive content"
+  },
+  "mcpPanel": {
+    "label": "MCP tools panel",
+    "title": "MCP Tools",
+    "count": "{n} tools",
+    "refresh": "Refresh tool list",
+    "loading": "Loading tools…",
+    "empty": "No tools available"
+  },
+  "aiUsage": {
+    "label": "Token usage",
+    "title": "Usage",
+    "model": "Model",
+    "inputTokens": "Input",
+    "outputTokens": "Output",
+    "totalTokens": "Total",
+    "cost": "Cost",
+    "noData": "No usage data yet"
   }
 }

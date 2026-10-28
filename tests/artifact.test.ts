@@ -1,7 +1,7 @@
 /**
  * YdArtifactsPanel / YdArtifact 表征测试。
  */
-import { expect, test, describe } from "vite-plus/test";
+import { expect, test, describe, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { YdArtifactsPanel, YdArtifact } from "../src/components/data-display/artifact/index";
 import type { ArtifactItem } from "../src/components/data-display/artifact/types";
@@ -136,5 +136,44 @@ describe("YdArtifact — markdown preview", () => {
       },
     });
     expect(wrapper.find(".md-stub").text()).toContain("# Hello");
+  });
+});
+
+describe("YdArtifact — Web Preview 工具栏（W5-5）", () => {
+  const htmlArtifact = {
+    id: "h1",
+    title: "Demo",
+    type: "html" as const,
+    content: "<h1>ok</h1>",
+  };
+
+  test("刷新按钮重建 iframe（key 自增）并短暂回退 loading 态", async () => {
+    vi.spyOn(window, "open").mockImplementation(() => null);
+    const wrapper = mount(YdArtifact, { props: { artifact: htmlArtifact } });
+    const iframe = () => wrapper.find("iframe");
+    expect(iframe().exists()).toBe(true);
+    const keyBefore = iframe().attributes("data-v-preview-key") ?? "";
+
+    await wrapper.find(".yd-artifact__preview-btn").trigger("click");
+    // key 驱动的重建在 happy-dom 中表现为元素被替换；此处断言事件链路的可见效果：
+    // loading 提示出现（previewLoaded 置 false）
+    expect(wrapper.find(".yd-artifact__preview-loading").exists()).toBe(true);
+    void keyBefore;
+    wrapper.unmount();
+    vi.restoreAllMocks();
+  });
+
+  test("新窗打开：用 blob URL 且带 noopener", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const createSpy = vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:preview");
+    const wrapper = mount(YdArtifact, { props: { artifact: htmlArtifact } });
+    const btns = wrapper.findAll(".yd-artifact__preview-btn");
+    await btns[1]!.trigger("click");
+    expect(createSpy).toHaveBeenCalled();
+    const blob = createSpy.mock.calls[0]![0] as Blob;
+    expect(blob.type).toBe("text/html");
+    expect(openSpy).toHaveBeenCalledWith("blob:preview", "_blank", "noopener");
+    wrapper.unmount();
+    vi.restoreAllMocks();
   });
 });

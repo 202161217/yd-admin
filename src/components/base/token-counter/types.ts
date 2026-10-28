@@ -1,4 +1,5 @@
 import type { ComponentSize } from "../../../types";
+import type { CurrencyCode } from "../../../utils/format-currency";
 
 /**
  * YdTokenCounter 属性
@@ -24,6 +25,8 @@ export interface Props {
   showEstimate?: boolean;
   /** 每1000 token 的价格（美元） */
   pricePer1kTokens?: number;
+  /** 费用币种，默认 USD（沿用旧 $ 输出） */
+  currency?: CurrencyCode;
   /**
    * 模型上下文窗口，单位**千 token** —— 与 `ModelMeta.context_length` 同单位，
    * 可直接 `:context-length="option.meta?.context_length"` 透传，无需自己换算。

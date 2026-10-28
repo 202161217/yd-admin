@@ -42,11 +42,15 @@ export function createFetchMcpTransport(opts: FetchMcpTransportOptions): McpTran
    * `tools/call` 返回 `{ content }`），故用泛型由调用点声明，
    * **不用 `any`** —— `any` 会让 `.tools` / `.content` 的拼写错误静默通过。
    */
+  // JSON-RPC 请求 id 自增（此前恒为 1——每次调用独立 fetch 不会错配，
+  // 但不符合 JSON-RPC 2.0 规范，调试工具也无法按 id 关联请求/响应）
+  let nextRequestId = 1;
+
   async function rpc<T = unknown>(method: string, params?: unknown): Promise<T> {
     const res = await fetch(opts.url, {
       method: "POST",
       headers: { "content-type": "application/json", ...opts.headers },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: nextRequestId++, method, params }),
     });
     const data = (await res.json()) as { result?: T; error?: { message?: string } };
     if (data.error) throw new Error(String(data.error.message ?? "mcp_error"));

@@ -1,0 +1,74 @@
+/* YdAiUsagePanel —— 消息 / 会话级 token 用量与费用（I4 / W5-4）。
+ * 颜色一律走 token（无 hex 兜底，对齐 ai-dark-tokens 守卫）。 */
+
+.yd-ai-usage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-md);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-color-bg-elevated);
+}
+
+.yd-ai-usage-panel__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-ai-usage-panel__title {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 600;
+  color: var(--yd-color-text);
+}
+
+.yd-ai-usage-panel__model {
+  margin-left: auto;
+  padding: 2px var(--yd-spacing-sm);
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-color-bg-tertiary);
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-ai-usage-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--yd-spacing-sm);
+  margin: 0;
+}
+
+.yd-ai-usage-panel__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--yd-spacing-sm);
+  border-radius: var(--yd-ai-radius-sm);
+  background: var(--yd-color-bg-tertiary);
+}
+
+.yd-ai-usage-panel__label {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-ai-usage-panel__value {
+  margin: 0;
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text);
+}
+
+.yd-ai-usage-panel__value.is-strong {
+  font-weight: 600;
+  color: var(--yd-color-primary);
+}
+
+.yd-ai-usage-panel__empty {
+  padding: var(--yd-spacing-lg) 0;
+  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  text-align: center;
+}

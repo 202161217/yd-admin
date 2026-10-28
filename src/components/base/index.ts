@@ -109,6 +109,8 @@ export type { ToolRenderFn, ToolUiContext } from "./generative-ui/register-tool"
 export { default as YdCopilot } from "./copilot/copilot.vue";
 export type { CopilotProps } from "./copilot/types";
 export { default as YdModelSelector } from "./model-selector/model-selector.vue";
+export { default as YdMcpPanel } from "./mcp-panel/mcp-panel.vue";
+export { default as YdAiUsagePanel } from "./ai-usage-panel/ai-usage-panel.vue";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 通用原子组件（非 AI 族）

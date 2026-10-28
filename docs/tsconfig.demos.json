@@ -12,6 +12,7 @@
   },
   "include": [
     "components/demos/**/*.vue",
+    "ai/demos/**/*.vue",
     ".vitepress/**/*.ts",
     ".vitepress/**/*.vue",
     "../src/**/*.ts",

@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import YdMarkdown from "../../../src/components/base/markdown/markdown.vue";
 
-const content = ref(`YdMarkdown 的 \`highlighter="shiki"\` 走按需懒加载的代码高亮引擎：
+const content = ref(`YdMarkdown 的代码高亮默认走按需懒加载的 shiki 引擎（无需额外开关）：
 
 \`\`\`ts
 async function loadUser(id: string): Promise<User> {
@@ -18,7 +18,7 @@ async function loadUser(id: string): Promise<User> {
 
 <template>
   <div class="ai-demo-box">
-    <YdMarkdown :model-value="content" highlighter="shiki" />
+    <YdMarkdown :model-value="content" />
   </div>
 </template>
 

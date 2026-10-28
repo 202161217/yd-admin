@@ -41,6 +41,27 @@ onApproval(({ toolCallId, approved }) => {
 
 > ⚠️ 不要把「轮询工具结果」和「等用户审批」混在同一个 await 里——前者是机器对机器（自动收敛），后者是人机交互（必须显式）。两者用不同的状态机，否则会出现「审批还没点、工具已经跑了」的竞态。
 
+## 把 MCP 工具接进这条闭环（`useChatTools`）
+
+`useMcp` 管「发现 + 调用」，`useChat` 管「挂起 + 决议」，两者此前要手工桥接。`useChatTools`
+把桥接收成协议层：注册本地执行器后，`approve()` 先执行工具、再把结果回灌给模型
+（执行失败回灌 `{ error }`，让模型看见工具错误而不是回合中断）；没有执行器时原样透传。
+
+```ts
+const chat = useChat({ request });
+const tools = useChatTools({ chat });
+const mcp = useMcp();
+
+// 只把用户启用的工具注册为本地执行器（MCP 面板的 v-model 就是这份清单）
+watch(enabled, (names) => {
+  names.forEach((name) => tools.registerTool(name, (args) => mcp.callTool(name, args)));
+});
+```
+
+配 `YdMcpPanel` 做开关面板即可得到完整链路：发现 → 调用 → 审批 → 回灌。
+
+> ⚠️ 执行器的返回值就是**工具输出通道**，会原样进入下一轮上下文——别把内部异常对象整个塞进去，只回 `{ error: message }`。
+
 <script setup>
 import AgentLoopDemo from "./demos/AgentLoopDemo.vue";
 </script>

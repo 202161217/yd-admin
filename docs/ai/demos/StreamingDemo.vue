@@ -21,12 +21,7 @@ function fib(n: number): number {
 
 <template>
   <div class="ai-demo-box">
-    <YdStreamingMarkdown
-      :content="content"
-      :streaming="streaming"
-      :final="!streaming"
-      highlighter="shiki"
-    />
+    <YdStreamingMarkdown :content="content" :streaming="streaming" :final="!streaming" />
     <button type="button" class="ai-demo-toggle" @click="streaming = !streaming">
       {{ streaming ? "结束流式" : "重新开始" }}
     </button>

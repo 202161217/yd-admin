@@ -34,14 +34,14 @@ RICH 中 **Hybrid UI** 是最容易被误读的一环——它不是「把聊天
 
 RICH 引导我们**按用户旅程的站点**（而非原子性）切分组件——这与 Ant Design X 的「唤醒 / 表达 / 确认 / 反馈」分组一致，本图书馆同样遵循：
 
-| 阶段                     | 组件                                                                                                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **通用**                 | `YdChatBubble`、`YdChatMessage`、`YdConversation`、`YdConversationSidebar`、`YdNotification`                                                                                                                    |
-| **唤醒**                 | `YdChatWelcome`（含建议集）、`YdSuggestion`                                                                                                                                                                     |
-| **表达**                 | `YdPromptInput`（含指令菜单 / 附件 / 语音）、`YdAttachmentPreview`、`YdMention`、`YdVoiceInput`                                                                                                                 |
-| **确认**                 | `YdReasoning`、`YdThoughtChain`、`YdAgentWorkflow`                                                                                                                                                              |
-| **反馈**                 | `YdMessageActions`、`YdFeedbackButtons`、`YdSources`、`YdSourcePanel`、`YdInlineCitation`、`YdCodeBlock`、`YdMarkdown`、`YdStreamingMarkdown`、`YdMermaid`、`YdFileManager`、`YdTokenCounter`、`YdAudioMessage` |
-| **Agent 层（本库增强）** | `YdAgentWorkflow`、`YdToolCall`、`YdAgentStatusBar`、`YdGenerativeUi`、`YdCopilot`、`YdModelSelector`                                                                                                           |
+| 阶段                     | 组件                                                                                                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **通用**                 | `YdChatBubble`、`YdChatMessage`、`YdConversation`、`YdConversationSidebar`、`YdNotification`                                                                                                                                      |
+| **唤醒**                 | `YdChatWelcome`（含建议集）、`YdSuggestion`                                                                                                                                                                                       |
+| **表达**                 | `YdPromptInput`（含指令菜单 / 附件 / 语音）、`YdAttachmentPreview`、`YdMention`、`YdVoiceInput`                                                                                                                                   |
+| **确认**                 | `YdReasoning`、`YdThoughtChain`、`YdAgentWorkflow`                                                                                                                                                                                |
+| **反馈**                 | `YdMessageActions`、`YdFeedbackButtons`、`YdSources`、`YdSourcePanel`、`YdInlineCitation`、`YdCodeBlock`、`YdMarkdown`、`YdStreamingMarkdown`、`YdMermaid`、`YdFileManager`、`YdTokenCounter`、`YdAiUsagePanel`、`YdAudioMessage` |
+| **Agent 层（本库增强）** | `YdAgentWorkflow`、`YdToolCall`、`YdMcpPanel`、`YdAgentStatusBar`、`YdGenerativeUi`、`YdCopilot`、`YdModelSelector`                                                                                                               |
 
 > **本库的差异化主张 = Agent 运行时编排。** Ant Design X 的组件停在「把 AI 说的话画出来」（如 `ThoughtChain` 只读展示思维链）；本库在此之上做到「把 AI 做的事编排起来」——可停止、可重试、可挂起等人审批、可通过 `YdToolUi` 注册受控渲染器。这不是「多几个组件」，而是多一层**可中断任务的界面资产**，恰好补上 RICH 中 Intention 要素缺失的落地方式。
 
@@ -66,8 +66,8 @@ RICH 引导我们**按用户旅程的站点**（而非原子性）切分组件�
 
 - **对话骨架**：`YdChatPage`（整页）、`YdConversation`（消息容器）、`YdChatBubble`（单条气泡）、`YdChatMessage`（富消息）。
 - **流式内容**：`YdStreamingText`（纯文本）、`YdStreamingMarkdown`（Markdown + 代码高亮 + 图表 + 公式）。
-- **Agent 编排**：`YdAgentWorkflow`（步骤状态）、`YdToolCall`（工具调用 + 审批）、`YdAgentStatusBar`（运行状态）。
-- **输入与反馈**：`YdPromptInput`（提示输入框）、`YdStopButton`（停止生成）、`YdFeedbackButtons`（点赞/点踩）、`YdSuggestion`（建议）。
-- **状态管理**：`useChat`（对话状态）、`useChatStore`（会话持久化）、`useVoiceChat`（语音链路）。
+- **Agent 编排**：`YdAgentWorkflow`（步骤状态）、`YdToolCall`（工具调用 + 审批）、`YdMcpPanel`（MCP 工具开关）、`YdAgentStatusBar`（运行状态）。
+- **输入与反馈**：`YdPromptInput`（提示输入框）、`YdStopButton`（停止生成）、`YdFeedbackButtons`（点赞/点踩）、`YdSuggestion`（建议）、`YdAiUsagePanel`（token 用量与费用）。
+- **状态管理**：`useChat`（对话状态）、`useChatStore`（会话持久化）、`useVoiceChat`（语音链路 + TTS）、`useStream`（含断线续流）、`useMcp` / `useChatTools`（工具发现与审批桥接）。
 
 > 所有 AI 组件默认跟随全局 `ConfigProvider` 的 `size` 与暗色主题；品牌色、提供商配色走设计令牌，不写死在组件里。

@@ -101,6 +101,13 @@ export type {
 
 // AI streaming / voice / mcp composables
 export { useStream } from "./use-stream.js";
+// 工具调用生命周期接线层（I4/W4-4）：MCP 等本地执行器 ↔ use-chat 审批协议
+export { useChatTools } from "./use-chat-tools.js";
+export type {
+  ChatToolExecutor,
+  UseChatToolsOptions,
+  UseChatToolsReturn,
+} from "./use-chat-tools.js";
 export type { UseStreamOptions, UseStreamReturn } from "./use-stream.js";
 export { useVoice } from "./use-voice.js";
 export type { UseVoiceOptions, UseVoiceReturn } from "./use-voice.js";

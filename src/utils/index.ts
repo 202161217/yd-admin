@@ -295,3 +295,7 @@ export { isClickOutside } from "./click-outside.js";
 
 // AI 组件共享的耗时 / token 格式化（agent-status-bar / agent-workflow / reasoning / tool-call）
 export { formatDuration, formatTokens } from "./format-duration.js";
+
+// 费用格式化（token-counter / ai-usage-panel 共享，币种可配）
+export { formatTokenCost, currencySymbol } from "./format-currency.js";
+export type { CurrencyCode } from "./format-currency.js";

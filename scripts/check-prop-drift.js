@@ -11,9 +11,17 @@
  *   prop 漂移只能靠 grep 或真机截图发现 —— 本脚本把这条路径自动化。
  *
  * 检查内容：
- *   扫描 `docs/**\/*.md` 与 `apps/demo/**\/*.vue` 中所有 `<YdXxx ... />` 用法，
+ *   扫描 `docs/**\/*.md`、`docs/**\/*.vue`（`:::demo` 引用的 demo 组件）与
+ *   `apps/demo/**\/*.vue` 中所有 `<YdXxx ... />` 用法，
  *   提取传入的 prop 名，与该组件源码的 Props 成员比对，
  *   报出「传了但组件不认」的 prop（这才是静默空壳的成因）。
+ *
+ *   ⚠️ `docs/**\/*.vue` 是 2026-10-29 补上的第三类目标：`docs/ai/demos/*.vue`
+ *   此前既不在 prop-drift 的 `.md` 范围内，也不在 `docs/tsconfig.demos.json`
+ *   的 `include` 内（只含 `components/demos/**`），且未开 `strictTemplates`
+ *   的 vue-tsc 对未知属性**不报错** ⇒ `highlighter="shiki"` 这类 v0.4.9 已删除
+ *   的 prop 在 demo 里静默存活了整个版本。实测：把 `highlighter` 回填后本项即红，
+ *   而 `validate:types:docs` 仍绿（已同时把 `ai/demos/**\/*.vue` 纳入该 tsconfig）。
  *
  *   ② **裸属性漂移**（2026-09-29 新增）：`:prop` 之外的**静态属性**同样会静默失效，
  *      而且更隐蔽 —— 不匹配任何 prop 时会作为 fallthrough attr 落到根元素上。
@@ -506,7 +514,7 @@ function isReport(file) {
 }
 
 const DOC_AND_DEMO = [
-  ...walkFiles(join(ROOT, "docs")).filter((f) => f.endsWith(".md")),
+  ...walkFiles(join(ROOT, "docs")).filter((f) => f.endsWith(".md") || f.endsWith(".vue")),
   ...walkFiles(join(ROOT, "apps")).filter((f) => f.endsWith(".vue")),
 ].filter((f) => !isReport(f));
 

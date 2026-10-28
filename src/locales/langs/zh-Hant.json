@@ -1003,7 +1003,10 @@
     "diffHint": "選擇兩個版本進行對比",
     "diffFrom": "對比基準",
     "diffTo": "對比目標",
-    "previewFrame": "產物預覽"
+    "previewFrame": "產物預覽",
+    "previewLoading": "預覽載入中…",
+    "refreshPreview": "重新整理預覽",
+    "openInNewWindow": "在新視窗開啟"
   },
   "mermaid": {
     "viewSource": "查看源碼",
@@ -1045,5 +1048,23 @@
   },
   "generativeUi": {
     "regionLabel": "AI 生成的互動內容"
+  },
+  "mcpPanel": {
+    "label": "MCP 工具面板",
+    "title": "MCP 工具",
+    "count": "{n} 個工具",
+    "refresh": "重新整理工具列表",
+    "loading": "正在載入工具…",
+    "empty": "暫無可用工具"
+  },
+  "aiUsage": {
+    "label": "Token 用量",
+    "title": "用量統計",
+    "model": "模型",
+    "inputTokens": "輸入",
+    "outputTokens": "輸出",
+    "totalTokens": "合計",
+    "cost": "費用",
+    "noData": "暫無用量數據"
   }
 }

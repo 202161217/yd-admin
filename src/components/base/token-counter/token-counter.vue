@@ -43,6 +43,8 @@ import {
   resolveContextWindow,
 } from "../../../utils/context-window.js";
 import { resolveTokenCount } from "../../../utils/token-estimate.js";
+import { formatTokenCost } from "../../../utils/format-currency";
+import type { CurrencyCode } from "../../../utils/format-currency";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -60,6 +62,7 @@ const props = withDefaults(defineProps<Props>(), {
   label: "",
   showEstimate: false,
   pricePer1kTokens: 0,
+  currency: "USD" as CurrencyCode,
   contextLength: undefined,
   size: undefined,
 });
@@ -82,10 +85,8 @@ const estimated = computed(() => resolved.value.estimated);
 const formattedCount = computed(() => formatTokenCount(count.value));
 
 const estimatedCost = computed(() => {
-  if (!props.showEstimate || props.pricePer1kTokens <= 0) return "";
-  const cost = (count.value / 1000) * props.pricePer1kTokens;
-  if (cost < 0.01) return "$0.01";
-  return `$${cost.toFixed(2)}`;
+  if (!props.showEstimate) return "";
+  return formatTokenCost(count.value, props.pricePer1kTokens, props.currency);
 });
 
 // ── 上下文占用 ────────────────────────────────────────────────────────
