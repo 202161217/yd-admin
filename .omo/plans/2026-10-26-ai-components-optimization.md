@@ -208,8 +208,98 @@ scripts/size-baseline.json / tests/branch-push-*.test.ts 的 EOL 与基线数字
    vue-tsc 不报未知属性），只有扩展后的 prop-drift 会红 ⇒ 这类缺陷只能靠文本守卫兜。
    三处文案同步纠正（两个 demo 的用法与内容文案、`showcase.md` 的 prop 说明）。
 
+## 迭代 I5：收尾纠偏（2026-10-29）
+
+立项依据：与用户核对「手动改动 vs 计划产出」时发现的三处真实遗留。逐条核实后 **A3/A4 撤回**
+（CHANGELOG 0.5.0 已覆盖 I1–I4 全部内容；guard 实为 19 项，AGENTS.md 与脚本一致，
+此前「20 项」是数错）。
+
+| #   | 任务                                                                              | 状态 |
+| --- | --------------------------------------------------------------------------------- | ---- |
+| A1  | README 两处规模数字（8902 项/486 文件、85 文件/3713KB）去写死，改为链接 AGENTS.md | ☑    |
+| A2  | `ChatMessageRole` 补 `"tool"`；修 chat-bubble 的 tool 角色两处真实缺陷            | ☑    |
+
+**执行记录（2026-10-29）**
+
+- A1：README:391/395 去掉硬编码数字，只保留「以 AGENTS.md 为准」的链接。审计确认
+  README 无其它规模数字残留，CODING_STANDARDS.md / docs/index.md 亦无副本
+  ⇒ 单源规则（数字只在 AGENTS.md 维护）现在真正成立。
+- A2：核实发现 **`BubbleRole` 早已含 `"tool"`，但 chat-bubble 有两处真实缺陷**：
+  ① `displayName` 只有 assistant/其它两分支，`tool` 显示成「你」（可访问名错误）；
+  ② `--tool` 只有 compact 变体样式，默认变体落到无背景裸气泡。
+  修复：`ChatMessageRole` 与 `BubbleRole` 对齐补 `"tool"`；`displayName` 增 tool 分支
+  （`chatBubble.tool` 三语言新增）；css 增默认变体的 `--tool` 规则（surface 底 + 描边，
+  与 compact 同语义）；`docs/components/chat-message.md` 的类型与 prop 表同步。
+  ⚠️ 新增测试第一次断言失败——`displayName` 默认只落在根节点 `aria-label`
+  （名字行需 `showName`），已按真实渲染点改正，非放宽断言。
+
+**审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
+chat-bubble/chat-message/chat-page 共 113 测试 ✅ · 全量 **496 文件 / 8975 用例全绿**。
+
+## 迭代 I6：具体缺陷修复（2026-10-29）
+
+立项依据：I5 记录在「暂缓」区的审计缺陷中，挑出两个**可精确验证**的项执行。
+
+| #   | 任务                                                                   | 状态 |
+| --- | ---------------------------------------------------------------------- | ---- |
+| C5  | `formatTokenCost` 零小数币种（JPY）按 ISO 4217 取整                    | ☑    |
+| C1  | `file-manager` 面包屑/返回上级 + 卡片与树节点选中态 + folder aria i18n | ☑    |
+
+**执行记录（2026-10-29）**
+
+- C5：缺陷真实（`format-currency.ts` 头注自认「JPY 仍统一两位」，且无测试覆盖）。
+  新增 `CURRENCY_DECIMALS`（ISO 4217）与 `currencyDecimals()`；最小显示值改为**该币种最小
+  货币单位**（JPY `¥1`、两位币种 `$0.01`）——否则「起步价」本身是个不存在的金额。
+  测试 6→9：USD/CNY/EUR 逐字符回归 + JPY 取整 + 位数暴露。文档两处同步。
+  ⚠️ 写测试时 shell 把 `$0` 展开成 `/usr/bin/bash`，已用 Edit 工具改正（非放宽断言）。
+- C1：核实三处真实缺口：① 进入文件夹后**无法回到根目录**（`currentChildren` 只读
+  `selected.children`，无路径栈）；② 点击卡片/树节点**无任何视觉反馈**；③ `folder.vue` 的
+  caret `aria-label` 是裸英文 `'collapse'/'expand'`（i18n 违规）。
+  落地：路径栈 + 面包屑（根/层级/返回上级，`aria-current="location"`）+ 卡片 `is-selected`
+  与 `aria-pressed` + 树节点 `is-selected` + folder 增 `selectedId` prop 递归透传 +
+  caret aria 走 `fileManager.collapse/expand`（三语言新增 4 键）。
+  语义决策：**返回上级时保留「刚离开的文件夹」为选中项**（符合文件管理器惯例），
+  测试首轮因此失败一次——不是放宽断言，而是先明确语义再修正实现。
+  测试 7→13（进入/返回/面包屑跳转/卡片选中/树选中/i18n aria），既有 7 项不回归。
+
+**审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
+format-currency + token-counter + ai-usage-panel 共 31 测试 ✅ · file-manager + file-folder 共 19 测试 ✅ ·
+全量 **496 文件 / 8984 用例全绿**。
+⚠️ 全量首轮 1 失败： 仍断言 caret aria 为裸英文 ——
+这是 C1 的**预期行为变更**，已按新语义更新断言（非放宽）。
+
+## 迭代 I7：波形链路与长列表（2026-10-29）
+
+| # | 任务 | 状态 |
+| --- | --- | --- |
+| C3 | `VoiceChatResult.waveform` 端到端：录音期累积 → 结果携带 → `YdAudioMessage` 真实回放 | ☑ |
+| C2 | `conversation-sidebar` 长列表截断（`maxCount`，缺省不截断） | ☑ |
+
+**执行记录（2026-10-29）**
+
+- C3：核实为**真缺口**——`VoiceChatResult` 只有 blob/duration/mimeType，录音期真实振幅
+  （`recorder.levels`）录完即丢，回放侧 `YdAudioMessage` 虽已有 `waveform` prop（I1 加的）
+  却拿不到数据，只能画占位。落地：`use-voice-chat` 在 recording 阶段 `watch` levels 逐帧
+  累积（相邻重复帧不入栈以压缩静音段，上限 600 帧≈1 分钟），收尾时压平成 0~1 包络塞进
+  `VoiceChatResult.waveform`；`start()` 重置累积器。文档 `voice-chat.md` 补字段与
+  「录音→回放」用法示例。
+  ⚠️ 测试踩坑两次：① mock API 名猜错（`finish()` → 实为 `emitStop()`/`emitEnd()`）；
+  ② 降级环境 `levels` 是**静态**待机波形，累积永远 0 帧——装 `AudioContext` 桩驱动真实
+  AnalyserNode 路径后才验证到累积逻辑。19 测试绿（含重置语义）。
+- C2：核实 `conversation-sidebar` 确实全量渲染（无切片/无虚拟化）。**没有引入虚拟滚动**：
+  该列表行高固定且通常 <100 条，虚拟化的复杂度与收益不匹配；改为 `maxCount` 截断
+  （与 `sources` 的既有策略一致），缺省 `undefined` = 不截断 ⇒ **零行为变更**。
+  4 新测试（不截断/截断/超长/非法值 0）+ 既有 6 项不回归。文档补属性行。
+  `chat-page` 未传 `maxCount`，故其行为完全不变（已核实）。
+
+**审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
+use-voice-chat 19 + conversation-sidebar 10 测试 ✅ · 全量 **496 文件 / 8990 用例全绿**。
+
 ## 明确暂缓（立项前需再评估）
 
 - markdown 二期块级增量（复用 streaming splitter，大重构）
-- chat-page 富消息下沉 chat-message（I1 先补 ChatMessageRole "tool" 铺路）
+- chat-page 富消息下沉 chat-message（**A2 已补齐 `ChatMessageRole "tool"`，前置就绪**）
 - UIMessage parts 协议对齐、Prompt 模板库、Agent 任务队列面板
+- 仍未立项的审计缺陷：file-manager 缺**上传**；`sources` 无虚拟滚动（已有 `maxCount`
+  截断，优先级低）；全库无 RTL 支持
+

@@ -807,7 +807,8 @@
   },
   "chatBubble": {
     "assistant": "AI",
-    "user": "You"
+    "user": "You",
+    "tool": "Tool"
   },
   "chatMessage": {
     "citations": "Sources",
@@ -1019,7 +1020,11 @@
     "download": "Download",
     "rename": "Rename",
     "remove": "Remove",
-    "empty": "Empty folder"
+    "empty": "Empty folder",
+    "back": "Back",
+    "root": "All files",
+    "collapse": "Collapse",
+    "expand": "Expand"
   },
   "copilot": {
     "open": "Open AI assistant",

@@ -2,7 +2,7 @@ import type { ToolCallStatus } from "../tool-call/types";
 import type { SourceItem } from "../sources/sources.vue";
 
 /** 消息角色 */
-export type ChatMessageRole = "user" | "assistant" | "system";
+export type ChatMessageRole = "user" | "assistant" | "system" | "tool";
 
 /** 工具调用描述（对齐 YdToolCall） */
 export interface ChatMessageToolCall {

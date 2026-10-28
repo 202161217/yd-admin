@@ -111,7 +111,10 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 
 const displayName = computed(() => {
   if (props.name) return props.name;
-  return props.role === "assistant" ? t("chatBubble.assistant") : t("chatBubble.user");
+  // 此前只有 assistant / 其它两分支，`tool` 会显示成「你」（真实缺陷，I5/A2 修复）
+  if (props.role === "assistant") return t("chatBubble.assistant");
+  if (props.role === "tool") return t("chatBubble.tool");
+  return t("chatBubble.user");
 });
 
 const mappedAvatarSize = computed((): ComponentSize => {

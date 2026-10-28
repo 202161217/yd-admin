@@ -807,7 +807,8 @@
   },
   "chatBubble": {
     "assistant": "AI",
-    "user": "你"
+    "user": "你",
+    "tool": "工具"
   },
   "chatMessage": {
     "citations": "来源",
@@ -1019,7 +1020,11 @@
     "download": "下载",
     "rename": "重命名",
     "remove": "删除",
-    "empty": "空文件夹"
+    "empty": "空文件夹",
+    "back": "返回上级",
+    "root": "全部文件",
+    "collapse": "折叠",
+    "expand": "展开"
   },
   "copilot": {
     "open": "打开 AI 助手",

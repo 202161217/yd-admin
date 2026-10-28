@@ -388,11 +388,11 @@ vp test
 - ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
 - ✅ Oxlint 代码检查（源码 `src/**`，0 error）
 - ✅ 格式化检查（oxlint / oxfmt）
-- ✅ 单元 + 组件测试 8902 项全部通过（486 个测试文件；19 项 guard 门禁全绿——最新规模以 [AGENTS.md](./AGENTS.md) 为准）
+- ✅ 单元 + 组件测试与 19 项 guard 门禁全绿——**最新规模以 [AGENTS.md](./AGENTS.md) 为准**
 
 ## 📊 Bundle 信息
 
-按分类子路径拆分打包，主入口只含装配代码。最新实测基线统一维护在 [AGENTS.md](./AGENTS.md)「Bundle size baseline」（2026-10-25 实测：85 个产物文件 / 3713 KB / gzip 875 KB）；可用 `pnpm size-report` 随时复测。
+按分类子路径拆分打包，主入口只含装配代码。最新实测基线统一维护在 [AGENTS.md](./AGENTS.md)「Bundle size baseline」；可用 `pnpm size-report` 随时复测。
 
 ## 📋 更新日志
 

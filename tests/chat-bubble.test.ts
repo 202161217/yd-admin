@@ -62,3 +62,30 @@ describe("YdChatBubble — name & timestamp", () => {
     expect(wrapper.find(".yd-chat-bubble__time").exists()).toBe(false);
   });
 });
+
+describe("YdChatBubble — tool 角色（I5/A2）", () => {
+  test("tool 角色的默认可访问名不再回落成「你」", () => {
+    // displayName 默认只出现在根节点的 aria-label（名字行需 showName 才渲染）
+    const wrapper = mount(YdChatBubble, { props: { role: "tool" }, slots: { default: "x" } });
+    expect(wrapper.attributes("aria-label")).toBe("工具");
+
+    const withName = mount(YdChatBubble, {
+      props: { role: "tool", showName: true },
+      slots: { default: "x" },
+    });
+    expect(withName.find(".yd-chat-bubble__name").text()).toBe("工具");
+  });
+
+  test("tool 角色带上 role 修饰类（默认变体样式挂点）", () => {
+    const wrapper = mount(YdChatBubble, { props: { role: "tool" }, slots: { default: "x" } });
+    expect(wrapper.find(".yd-chat-bubble--tool").exists()).toBe(true);
+  });
+
+  test("显式 name 优先于角色默认名", () => {
+    const wrapper = mount(YdChatBubble, {
+      props: { role: "tool", name: "search" },
+      slots: { default: "x" },
+    });
+    expect(wrapper.text()).toContain("search");
+  });
+});
