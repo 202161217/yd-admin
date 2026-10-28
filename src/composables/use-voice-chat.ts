@@ -147,6 +147,29 @@ export interface UseVoiceChatReturn {
   stop: () => void;
   /** 取消：丢弃录音与在途识别结果，**不产出**任何东西 */
   cancel: () => void;
+  /** 环境是否具备语音合成能力（`speechSynthesis`）—— STT 之外的输出侧 */
+  ttsSupported: boolean;
+  /** 是否正在朗读 */
+  speaking: Ref<boolean>;
+  /**
+   * 朗读文本（W5-3 TTS，SpeechSynthesis）。再次调用会先停掉当前朗读；
+   * 环境不支持时静默 no-op（与识别降级同风格，调用方无需判型）。
+   */
+  speak: (text: string, opts?: SpeakOptions) => void;
+  /** 停止朗读 */
+  stopSpeaking: () => void;
+}
+
+/** 朗读参数（全部可选，缺省走系统/浏览器默认） */
+export interface SpeakOptions {
+  /** 语言，如 `zh-CN`（缺省沿用浏览器默认） */
+  lang?: string;
+  /** 语速 0.1~10，默认 1 */
+  rate?: number;
+  /** 音高 0~2，默认 1 */
+  pitch?: number;
+  /** 系统语音名（`getVoices()[].name`，缺省用默认音色） */
+  voiceName?: string;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -312,7 +335,46 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
 
   if (getCurrentScope()) {
     // `useAudioRecorder` 自己也有 dispose；这里再兜一层是为了同时中止识别
-    onScopeDispose(() => cancel());
+    onScopeDispose(() => {
+      cancel();
+      stopSpeaking();
+    });
+  }
+
+  // —— TTS（W5-3）：SpeechSynthesis 输出侧 ————————————————————————————
+  // 与识别侧同风格：能力缺失时静默降级，调用方无需判型。
+  const ttsSupported =
+    typeof window !== "undefined" && typeof window.speechSynthesis !== "undefined";
+  const speaking = ref(false);
+
+  function stopSpeaking(): void {
+    if (!ttsSupported) return;
+    window.speechSynthesis.cancel();
+    speaking.value = false;
+  }
+
+  function speak(text: string, opts: SpeakOptions = {}): void {
+    if (!ttsSupported || !text) return;
+    // 再次朗读先停掉当前的（ utterance 队列清空）
+    stopSpeaking();
+    const utterance = new SpeechSynthesisUtterance(text);
+    if (opts.lang) utterance.lang = opts.lang;
+    if (opts.rate !== undefined) utterance.rate = opts.rate;
+    if (opts.pitch !== undefined) utterance.pitch = opts.pitch;
+    if (opts.voiceName) {
+      const voice = window.speechSynthesis.getVoices().find((v) => v.name === opts.voiceName);
+      if (voice) utterance.voice = voice;
+    }
+    utterance.onstart = () => {
+      speaking.value = true;
+    };
+    utterance.onend = () => {
+      speaking.value = false;
+    };
+    utterance.onerror = () => {
+      speaking.value = false;
+    };
+    window.speechSynthesis.speak(utterance);
   }
 
   return {
@@ -329,5 +391,9 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
     start,
     stop,
     cancel,
+    ttsSupported,
+    speaking,
+    speak,
+    stopSpeaking,
   };
 }

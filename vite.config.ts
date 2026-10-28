@@ -44,6 +44,8 @@ export default defineConfig({
       style: resolve(root, "src/styles/tokens.css"),
       // 按分类的子路径入口 — 消费者可以按需导入
       "base/index": resolve(root, "src/components/base/index.ts"),
+      // AI / Chat 套件精简门（I3/W4-2）：不连带 login/captcha 等通用 base 组件
+      "base/chat": resolve(root, "src/components/base/chat.ts"),
       "form/index": resolve(root, "src/components/form/index.ts"),
       "layout/index": resolve(root, "src/components/layout/index.ts"),
       "data-display/index": resolve(root, "src/components/data-display/index.ts"),
@@ -152,10 +154,8 @@ export default defineConfig({
     //    环节强制它（仓库已无任何 CI 流水线 —— `ci.yml` 于 2026-10-13 删除，见 agents.md）。
     //    2026-10-13 定案：**明确降级为「本地按需工具」**，不做 CI 门禁。别再把它当护栏。
     //    命令 = `pnpm test:coverage`。
-    //    实测基线（2026-10-25 复测，452 文件 / 8910 用例全绿；2026-10-20 为
-    //    88.40 / 81.40 / 86.29 / 90.00，2026-10-13 首测为 87.84 / 80.76 / 85.67 / 89.40）：
-    //      statements 88.65% · branches 81.57% · functions 86.85% · lines 90.25%
-    //      ⇒ 四项均过线，branches 余量 +2.57pp —— 加了分支密集的代码后要复测。
+    //    📍 实测基线**只在 `AGENTS.md` 的 `pnpm test:coverage` 条目维护**（单源规则，
+    //      别在这里抄数字 —— 这里抄过的两版数字都漂了）。最近一次复测：2026-10-29。
     //    ⚠️ 本机（Windows 沙箱）跑要绕 safe-delete：启动清 `coverage/`、收尾清 `.tmp`
     //      都会被拦。用
     //        ./node_modules/.bin/vp test --coverage --coverage.reportsDirectory=<新目录>

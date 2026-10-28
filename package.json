@@ -29,6 +29,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./base": "./dist/base/index.js",
+    "./base/chat": "./dist/base/chat.js",
     "./config-provider": "./dist/config-provider/index.js",
     "./data-display": "./dist/data-display/index.js",
     "./data-display/chart": "./dist/data-display/chart.js",

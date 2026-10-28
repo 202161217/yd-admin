@@ -19,6 +19,17 @@ export interface UseStreamOptions {
   mapChunk?: (raw: unknown) => AiChatStreamChunk | null;
 }
 
+export interface ResumeStreamOptions extends UseStreamOptions {
+  /** 断线重连供给：返回续传响应（服务端按会话/消息 id 续传剩余内容） */
+  reconnect: () => Promise<Response | ReadableStream<Uint8Array>>;
+  /** 最大重试次数，默认 3 */
+  maxRetries?: number;
+  /** 重试基础延迟 ms（指数退避 ×2），默认 500 */
+  retryDelay?: number;
+  /** 可重试判定（默认：错误即重试；用户 abort 由内部短路） */
+  shouldRetry?: (err: unknown, attempt: number) => boolean;
+}
+
 export interface UseStreamReturn {
   /** 解析响应流为异步可迭代对象 */
   stream: (
@@ -29,6 +40,14 @@ export interface UseStreamReturn {
   abort: (reason?: string) => void;
   /** 是否已中止 */
   isAborted: ReturnType<typeof ref<boolean>>;
+  /**
+   * 带断线续流的流式消费（W5-1）：读取中途的网络错误会按指数退避调用
+   * reconnect 供给续传响应，继续产出剩余 chunk；用户 abort 不重试。
+   */
+  streamWithResume: (
+    resp: Response | ReadableStream<Uint8Array>,
+    options: ResumeStreamOptions,
+  ) => AsyncIterable<AiChatStreamChunk>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -191,9 +210,71 @@ export function useStream(): UseStreamReturn {
     return gen();
   }
 
+  function sleep(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  function streamWithResume(
+    resp: Response | ReadableStream<Uint8Array>,
+    options: ResumeStreamOptions,
+  ): AsyncIterable<AiChatStreamChunk> {
+    const { reconnect, maxRetries = 3, retryDelay = 500, shouldRetry, ...streamOptions } = options;
+
+    /** 重试闸门：返回 true 表示已放弃（应抛出）；abort 一律静默结束 */
+    function shouldGiveUp(err: unknown, attempt: number): boolean {
+      if (isAborted.value) return true;
+      if (shouldRetry && !shouldRetry(err, attempt)) return true;
+      return attempt > maxRetries;
+    }
+
+    async function* gen(): AsyncGenerator<AiChatStreamChunk> {
+      // ⚠️ 抛过错的 async generator 再 next() 会返回 done（生成器已完结），
+      // 所以读错误后必须整体换新 source（置 null 待重连），绝不能复用旧迭代器。
+      let source: AsyncIterator<AiChatStreamChunk> | null = stream(resp, streamOptions)[
+        Symbol.asyncIterator
+      ]();
+      let attempt = 0;
+      for (;;) {
+        if (source === null) {
+          // 重连获取失败与读取失败共用同一套 attempt 计数与退避
+          try {
+            await sleep(retryDelay * 2 ** (attempt - 1));
+            source = stream(await reconnect(), streamOptions)[Symbol.asyncIterator]();
+          } catch (err) {
+            attempt += 1;
+            if (shouldGiveUp(err, attempt)) {
+              if (isAborted.value) return;
+              throw err;
+            }
+          }
+          continue;
+        }
+        const res: IteratorResult<AiChatStreamChunk> | { error: unknown } = await source
+          .next()
+          .then(
+            (r) => r,
+            (err: unknown) => ({ error: err }),
+          );
+        if ("error" in res) {
+          attempt += 1;
+          if (shouldGiveUp(res.error, attempt)) {
+            if (isAborted.value) return;
+            throw res.error;
+          }
+          source = null; // 进入重连态
+          continue;
+        }
+        if (res.done) return;
+        yield res.value;
+      }
+    }
+
+    return gen();
+  }
+
   if (instance) {
     onUnmounted(() => abort("unmounted"));
   }
 
-  return { stream, abort, isAborted };
+  return { stream, abort, isAborted, streamWithResume };
 }

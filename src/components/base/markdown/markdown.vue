@@ -216,17 +216,22 @@ import {
   getCurrentInstance,
 } from "vue";
 import YdCodeBlock from "../code-block/code-block.vue";
-import { getImportedModules } from "./markdown-deps";
+import {
+  MARKDOWN_DOMPURIFY_CONFIG,
+  createMarkedRenderer,
+  plainCodeShell,
+} from "./create-marked-renderer";
+import { emojiCategories } from "./emoji-data";
 import { logger } from "../../../utils/logger";
 import { cn, copyText, debounce } from "../../../utils";
 import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
-import { safeHref } from "../../../utils/safe-href.js";
 import { renderMermaidSvgCached } from "../../../utils/mermaid-render.js";
 import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
-import { createMathMarkedExtensions, hydrateMathMarks } from "../../../utils/math-render.js";
+import { hydrateMathMarks } from "../../../utils/math-render.js";
 import { hydrateShikiBlocks, shikiPlaceholder } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
+import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
 import MarkdownToolbar from "./markdown-toolbar.vue";
@@ -234,69 +239,11 @@ import YdIcon from "../icon/icon.vue";
 import { useMarkdownEditor } from "./use-markdown-editor";
 import type { ComponentSize } from "../../../types";
 
+// DOMPurify 白名单单源于 create-marked-renderer；本组件附加 codeBlock 接管
+// 占位的语言标记（值是 encodeURIComponent 短安全串，注入安全）
 const DOMPURIFY_CONFIG = {
-  ALLOWED_TAGS: [
-    "p",
-    "br",
-    "strong",
-    "em",
-    "a",
-    "code",
-    "pre",
-    "ul",
-    "ol",
-    "li",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "blockquote",
-    "table",
-    "thead",
-    "tbody",
-    "tr",
-    "th",
-    "td",
-    "hr",
-    "img",
-    "dl",
-    "dt",
-    "dd",
-    "sup",
-    "sub",
-    "input",
-    // renderer 自有输出（代码块壳/复制按钮/mermaid 占位）与 mermaid foreignObject：
-    // 真浏览器 DOMPurify 严格按白名单剥标签，缺失会导致 code chrome 全部丢失
-    // （streaming-markdown 同款缺陷系 R6 真浏览器验证发现，此处一并补齐）
-    "div",
-    "span",
-    "button",
-  ],
-  ALLOWED_ATTR: [
-    "href",
-    "src",
-    "alt",
-    "title",
-    "class",
-    "id",
-    "rel",
-    "target",
-    "colspan",
-    "rowspan",
-    "align",
-    "width",
-    "height",
-    "type",
-    "checked",
-    "disabled",
-    "data-yd-copy",
-    // codeBlock 接管占位的语言标记（值为 encodeURIComponent 短安全串）
-    "data-yd-code-lang",
-    // shiki 占位的语言标记（同 encodeURIComponent 短安全串惯例）
-    "data-yd-shiki-lang",
-  ],
+  ...MARKDOWN_DOMPURIFY_CONFIG,
+  ALLOWED_ATTR: [...MARKDOWN_DOMPURIFY_CONFIG.ALLOWED_ATTR, "data-yd-code-lang"],
 };
 
 interface MarkdownDeps {
@@ -307,340 +254,36 @@ let depsCache: MarkdownDeps | null = null;
 
 async function ensureDeps(): Promise<MarkdownDeps> {
   if (depsCache) return depsCache;
-  const { MarkedClass } = await getImportedModules();
-
-  const markedInstance = new MarkedClass({ gfm: true, breaks: true });
-  const renderer = new markedInstance.Renderer();
-  renderer.code = ({ text, lang }: { text: string; lang?: string }) => {
-    const safeLang = escapeHtml(lang || "");
-    const langLabel = safeLang ? `<span class="hljs-lang">${safeLang}</span>` : "";
-    const copyBtn = `<button type="button" class="hljs-copy" data-yd-copy>${t("markdown.copy")}</button>`;
-
-    // mermaid 围栏：先出代码块占位，渲染完成后由 hydrateMermaidBlocks 换成消毒 SVG。
-    // 图上代码不进 data-* 属性：DOMPurify SAFE_FOR_XML 会剥掉含 `-->` 的属性值
-    // （mermaid 边语法几乎必然命中），水合时直接读回退 <code> 的 textContent
-    if (lang === "mermaid") {
-      const codeHtml = `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
-      return `<div class="yd-md-mermaid">${codeHtml}</div>`;
-    }
-
-    // codeBlock 接管模式：内层只出纯 escaped（YdCodeBlock 挂载后自行走 shiki
-    // 高亮），不产 shiki 占位——避免「占位水合 + 组件接管」双重异步渲染
-    if (props.codeBlock) {
-      const langAttr = encodeURIComponent(lang || "");
-      const plain = `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
-      return `<div class="yd-md-code" data-yd-code-lang="${langAttr}">${plain}</div>`;
-    }
-
-    // 默认高亮：escaped 保底占位，v-html 提交后由 hydrateShikiBlocks 替换为
-    // 消毒产物（独立白名单，不放宽上面的共享 DOMPURIFY_CONFIG）；
-    // highlight 关闭或语言未收录时占位本身即最终形态（纯文本代码块）
-    if (props.highlight) {
-      return shikiPlaceholder(text, lang, copyBtn);
-    }
-    return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
-  };
-  // Support task lists
-  renderer.listitem = ({
-    text,
-    task,
-    checked,
-  }: {
-    text: string;
-    task?: boolean;
-    checked?: boolean;
-  }) => {
-    if (task) {
-      return `<li class="task-list-item"><input type="checkbox" ${checked ? "checked" : ""} disabled /> ${text}</li>`;
-    }
-    return `<li>${text}</li>`;
-  };
-  // Generate heading IDs for TOC
-  renderer.heading = ({ text, depth }: { text: string; depth: number }) => {
-    const id = escapeHtml(text)
-      .toLowerCase()
-      .replace(/<[^>]*>/g, "")
-      .replace(/[^\w\u4e00-\u9fff]+/g, "-")
-      .replace(/^-|-$/g, "");
-    return `<h${depth} id="${id}">${text}</h${depth}>`;
-  };
-
-  // Secure link handling - add target="_blank" and rel="noopener noreferrer" for external links
-  renderer.link = ({
-    href,
-    title,
-    text,
-  }: {
-    href: string;
-    title?: string | null;
-    text: string;
-  }) => {
-    const safe = safeHref(href, false);
-    if (!safe) return text;
-    const isExternal = safe.startsWith("http://") || safe.startsWith("https://");
-    // 属性值转义，防止恶意 href/title 注入额外属性
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    if (isExternal) {
-      return `<a href="${escapeHtml(safe)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
-    }
-    return `<a href="${escapeHtml(safe)}"${titleAttr}>${text}</a>`;
-  };
-
-  // 图片 src 同样走 safeHref 白名单，阻止 data:image/svg+xml 等 SVG 脚本载荷
-  renderer.image = ({
-    href,
-    title,
-    text,
-  }: {
-    href?: string;
-    title?: string | null;
-    text?: string;
-  }) => {
-    const safe = href ? safeHref(href, true) : "";
-    const srcAttr = safe ? ` src="${escapeHtml(safe)}"` : "";
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    const altAttr = text ? ` alt="${escapeHtml(text)}"` : "";
-    return `<img${srcAttr}${titleAttr}${altAttr}>`;
-  };
-
-  markedInstance.use({ renderer });
-
-  // KaTeX：math 开启时注册定界符扩展。解析阶段仅产出安全占位（<code> 存 tex 原文），
-  // 真正的 katex 渲染在 v-html 提交后由 hydrateMathMarks 异步水合（同 mermaid 惯例），
-  // 故 katex 不进默认 chunk、也不放宽上面的共享 DOMPURIFY_CONFIG。
-  if (props.math) {
-    markedInstance.use({ extensions: createMathMarkedExtensions() });
-  }
-
+  const markedInstance = await createMarkedRenderer({
+    copyLabel: () => t("markdown.copy"),
+    math: props.math,
+    // code 围栏策略（本组件四分支，全部实时读 props——既有的
+    // 「renderer 读 props 实时值」隐式契约由这些闭包保持）
+    renderCode: ({ text, lang, langLabel, copyBtn }) => {
+      // mermaid 围栏：先出代码块占位，渲染完成后由 hydrateMermaidBlocks 换成消毒 SVG。
+      // 图上代码不进 data-* 属性：DOMPurify SAFE_FOR_XML 会剥掉含 `-->` 的属性值
+      // （mermaid 边语法几乎必然命中），水合时直接读回退 <code> 的 textContent
+      if (lang === "mermaid") {
+        return `<div class="yd-md-mermaid">${plainCodeShell({ langLabel, copyBtn, codeHtml: escapeHtml(text) })}</div>`;
+      }
+      // codeBlock 接管模式：内层只出纯 escaped（YdCodeBlock 挂载后自行走 shiki
+      // 高亮），不产 shiki 占位——避免「占位水合 + 组件接管」双重异步渲染
+      if (props.codeBlock) {
+        const langAttr = encodeURIComponent(lang || "");
+        return `<div class="yd-md-code" data-yd-code-lang="${langAttr}">${plainCodeShell({ langLabel, copyBtn, codeHtml: escapeHtml(text) })}</div>`;
+      }
+      // 默认高亮：escaped 保底占位，v-html 提交后由 hydrateShikiBlocks 替换为
+      // 消毒产物（独立白名单，不放宽共享 DOMPURIFY_CONFIG）；
+      // highlight 关闭或语言未收录时占位本身即最终形态（纯文本代码块）
+      if (props.highlight) {
+        return shikiPlaceholder(text, lang, copyBtn);
+      }
+      return plainCodeShell({ langLabel, copyBtn, codeHtml: escapeHtml(text) });
+    },
+  });
   depsCache = { markedInstance };
   return depsCache!;
 }
-
-// Emoji data
-const emojiCategories = [
-  {
-    icon: "😀",
-    emojis: [
-      "😀",
-      "😃",
-      "😄",
-      "😁",
-      "😅",
-      "😂",
-      "🤣",
-      "😊",
-      "😇",
-      "🙂",
-      "😉",
-      "😌",
-      "😍",
-      "🥰",
-      "😘",
-      "😗",
-      "😙",
-      "😚",
-      "😋",
-      "😛",
-      "😜",
-      "🤪",
-      "😝",
-      "🤑",
-      "🤗",
-      "🤭",
-      "🤫",
-      "🤔",
-      "🤐",
-      "🤨",
-      "😐",
-      "😑",
-    ],
-  },
-  {
-    icon: "👋",
-    emojis: [
-      "👋",
-      "🤚",
-      "🖐️",
-      "✋",
-      "🖖",
-      "👌",
-      "🤌",
-      "🤏",
-      "✌️",
-      "🤞",
-      "🤟",
-      "🤘",
-      "🤙",
-      "👈",
-      "👉",
-      "👆",
-      "👇",
-      "☝️",
-      "👍",
-      "👎",
-      "✊",
-      "👊",
-      "🤛",
-      "🤜",
-      "👏",
-      "🙌",
-      "👐",
-      "🤲",
-      "🤝",
-      "🙏",
-      "💪",
-      "🦾",
-    ],
-  },
-  {
-    icon: "❤️",
-    emojis: [
-      "❤️",
-      "🧡",
-      "💛",
-      "💚",
-      "💙",
-      "💜",
-      "🖤",
-      "🤍",
-      "🤎",
-      "💔",
-      "❣️",
-      "💕",
-      "💞",
-      "💓",
-      "💗",
-      "💖",
-      "💘",
-      "💝",
-      "💟",
-      "♥️",
-      "🔴",
-      "🟠",
-      "🟡",
-      "🟢",
-      "🔵",
-      "🟣",
-      "⚫",
-      "⚪",
-      "🟤",
-      "⭐",
-      "🌟",
-      "💫",
-    ],
-  },
-  {
-    icon: "🐶",
-    emojis: [
-      "🐶",
-      "🐱",
-      "🐭",
-      "🐹",
-      "🐰",
-      "🦊",
-      "🐻",
-      "🐼",
-      "🐻‍❄️",
-      "🐨",
-      "🐯",
-      "🦁",
-      "🐮",
-      "🐷",
-      "🐸",
-      "🐵",
-      "🙈",
-      "🙉",
-      "🙊",
-      "🐒",
-      "🐔",
-      "🐧",
-      "🐦",
-      "🐤",
-      "🐣",
-      "🐥",
-      "🦆",
-      "🦅",
-      "🦉",
-      "🦇",
-      "🐺",
-      "🐗",
-    ],
-  },
-  {
-    icon: "🍎",
-    emojis: [
-      "🍎",
-      "🍐",
-      "🍊",
-      "🍋",
-      "🍌",
-      "🍉",
-      "🍇",
-      "🍓",
-      "🫐",
-      "🍈",
-      "🍒",
-      "🍑",
-      "🥭",
-      "🍍",
-      "🥥",
-      "🥝",
-      "🍅",
-      "🥑",
-      "🥦",
-      "🥬",
-      "🌶️",
-      "🫑",
-      "🌽",
-      "🥕",
-      "🧄",
-      "🧅",
-      "🥔",
-      "🍠",
-      "🫘",
-      "🥐",
-      "🍞",
-      "🥖",
-    ],
-  },
-  {
-    icon: "🚗",
-    emojis: [
-      "🚗",
-      "🚕",
-      "🚙",
-      "🚌",
-      "🚎",
-      "🏎️",
-      "🚓",
-      "🚑",
-      "🚒",
-      "🚐",
-      "🛻",
-      "🚚",
-      "🚛",
-      "🚜",
-      "🏍️",
-      "🛵",
-      "🚲",
-      "🛴",
-      "🚂",
-      "🚆",
-      "🚇",
-      "✈️",
-      "🚀",
-      "🛸",
-      "🏠",
-      "🏢",
-      "🏗️",
-      "🏰",
-      "🗼",
-      "🗽",
-      "⛪",
-      "🕌",
-    ],
-  },
-];
 
 defineOptions({
   name: "YdMarkdown",
@@ -738,6 +381,8 @@ const previewRef = ref<HTMLDivElement | null>(null);
 const findInputRef = ref<HTMLInputElement | null>(null);
 const mode = ref<"edit" | "preview" | "split">("edit");
 const isFullscreen = ref(props.fullscreen);
+// 全屏编辑态锁 body 滚动（引用计数基建，同 mermaid/artifacts-panel）
+useBodyScrollLock(isFullscreen);
 const parseError = ref<string | null>(null);
 
 // Feature states

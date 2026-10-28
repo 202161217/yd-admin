@@ -38,89 +38,23 @@ import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import type { Props } from "./types";
-import type { ImportedModules } from "../markdown/markdown-deps";
+import {
+  MARKDOWN_DOMPURIFY_CONFIG,
+  createMarkedRenderer,
+  plainCodeShell,
+} from "../markdown/create-marked-renderer";
 
 // 独立 URI 白名单校验（safe-href）：拦截 javascript:/vbscript:/data: 等可编程载体
-import { safeHref } from "../../../utils/safe-href.js";
 import { fixBrokenMarkdown } from "../../../utils/streaming-markdown.js";
 import { createStreamingBlockSplitter } from "../../../utils/streaming-block-split.js";
 import { recordStreamingParseCall } from "../../../utils/streaming-render-stats.js";
 import { extractMermaidFence } from "../../../utils/mermaid-render.js";
-import { createMathMarkedExtensions, hydrateMathMarks } from "../../../utils/math-render.js";
+import { hydrateMathMarks } from "../../../utils/math-render.js";
 import { hydrateShikiBlocks, shikiPlaceholder } from "../../../utils/shiki-render.js";
 import YdMermaid from "../mermaid/mermaid.vue";
 
-const DOMPURIFY_CONFIG = {
-  ALLOWED_TAGS: [
-    "p",
-    "br",
-    "strong",
-    "em",
-    "a",
-    "code",
-    "pre",
-    "ul",
-    "ol",
-    "li",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "blockquote",
-    "table",
-    "thead",
-    "tbody",
-    "tr",
-    "th",
-    "td",
-    "hr",
-    "img",
-    "dl",
-    "dt",
-    "dd",
-    "sup",
-    "sub",
-    // renderer 自有输出（代码块壳/复制按钮/任务清单）：真实浏览器 DOMPurify
-    // 严格按白名单剥标签，此前缺失导致 code chrome 在线上全部丢失
-    "div",
-    "span",
-    "button",
-    "input",
-  ],
-  ALLOWED_ATTR: [
-    "href",
-    "src",
-    "alt",
-    "title",
-    "class",
-    "id",
-    "rel",
-    "target",
-    "colspan",
-    "rowspan",
-    "align",
-    "width",
-    "height",
-    "data-yd-copy",
-    "type",
-    "disabled",
-    "checked",
-    // shiki 占位的语言标记（encodeURIComponent 短安全串，同 data-yd-code-lang 惯例）
-    "data-yd-shiki-lang",
-  ],
-};
-
-let importCache: ImportedModules | null = null;
-
-async function getImportedModules(): Promise<ImportedModules> {
-  if (importCache) return importCache;
-  // 代码高亮统一走 shiki-render（懒加载 + 占位水合，不在此处加载）
-  const [{ Marked }] = await Promise.all([import("marked")]);
-  importCache = { MarkedClass: Marked };
-  return importCache;
-}
+// DOMPurify 白名单单源于 create-marked-renderer（I3/W4-1 收敛，此前与 markdown.vue 各一份）
+const DOMPURIFY_CONFIG = MARKDOWN_DOMPURIFY_CONFIG;
 
 interface MarkdownDeps {
   markedInstance: import("marked").Marked;
@@ -133,91 +67,19 @@ let highlightCode = true;
 
 async function ensureDeps(t: (key: string) => string): Promise<MarkdownDeps> {
   if (depsCache) return depsCache;
-  const { MarkedClass } = await getImportedModules();
-  const markedInstance = new MarkedClass({ gfm: true, breaks: true });
-
-  const renderer = new markedInstance.Renderer();
-  renderer.code = ({ text, lang }: { text: string; lang?: string }) => {
-    const safeLang = escapeHtml(lang || "");
-    const langLabel = safeLang ? `<span class="hljs-lang">${safeLang}</span>` : "";
-    const copyBtn = `<button type="button" class="hljs-copy" data-yd-copy>${t("streamingMarkdown.copy")}</button>`;
-
+  const markedInstance = await createMarkedRenderer({
+    copyLabel: () => t("streamingMarkdown.copy"),
+    math: props.math,
     // second-pass 高亮闸门：仅完成态出 shiki 占位（流式期保持纯文本），
     // v-html 提交后由 hydrateShikiBlocks 换成消毒产物（独立白名单，不放宽主配置）
-    if (highlightCode) {
-      return shikiPlaceholder(text, lang, copyBtn);
-    }
-    // 流式中：text 未经高亮器转义，需手动转义后再插入
-    return `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtn}</div><pre><code class="hljs">${escapeHtml(text)}</code></pre></div>`;
-  };
-
-  renderer.listitem = ({
-    text,
-    task,
-    checked,
-  }: {
-    text: string;
-    task?: boolean;
-    checked?: boolean;
-  }) => {
-    if (task) {
-      return `<li class="task-list-item"><input type="checkbox" ${checked ? "checked" : ""} disabled /> ${text}</li>`;
-    }
-    return `<li>${text}</li>`;
-  };
-
-  renderer.heading = ({ text, depth }: { text: string; depth: number }) => {
-    const id = escapeHtml(text)
-      .toLowerCase()
-      .replace(/<[^>]*>/g, "")
-      .replace(/[^\w\u4e00-\u9fff]+/g, "-")
-      .replace(/^-|-$/g, "");
-    return `<h${depth} id="${id}">${text}</h${depth}>`;
-  };
-
-  renderer.link = ({
-    href,
-    title,
-    text,
-  }: {
-    href: string;
-    title?: string | null;
-    text: string;
-  }) => {
-    const safe = safeHref(href, false);
-    if (!safe) return text;
-    const isExternal = safe.startsWith("http://") || safe.startsWith("https://");
-    // 属性值转义，防止恶意 title 注入额外属性
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    if (isExternal) {
-      return `<a href="${escapeHtml(safe)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
-    }
-    return `<a href="${escapeHtml(safe)}"${titleAttr}>${text}</a>`;
-  };
-
-  renderer.image = ({
-    href,
-    title,
-    text,
-  }: {
-    href?: string;
-    title?: string | null;
-    text?: string;
-  }) => {
-    const safe = href ? safeHref(href, true) : "";
-    const srcAttr = safe ? ` src="${escapeHtml(safe)}"` : "";
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    const altAttr = text ? ` alt="${escapeHtml(text)}"` : "";
-    return `<img${srcAttr}${titleAttr}${altAttr}>`;
-  };
-
-  markedInstance.use({ renderer });
-
-  // KaTeX：同 markdown.vue——解析只产出占位，katex 在水合时懒加载（不进默认 chunk）
-  if (props.math) {
-    markedInstance.use({ extensions: createMathMarkedExtensions() });
-  }
-
+    renderCode: ({ text, lang, langLabel, copyBtn }) => {
+      if (highlightCode) {
+        return shikiPlaceholder(text, lang, copyBtn);
+      }
+      // 流式中：text 未经高亮器转义，需手动转义后再插入
+      return plainCodeShell({ langLabel, copyBtn, codeHtml: escapeHtml(text) });
+    },
+  });
   depsCache = { markedInstance };
   return depsCache!;
 }
@@ -302,12 +164,20 @@ function resetStreamState() {
 function parseBlockHtml(deps: MarkdownDeps, source: string, cacheKey: string | null): string {
   if (cacheKey !== null) {
     const hit = blockCache.get(cacheKey);
-    if (hit !== undefined) return hit;
+    if (hit !== undefined) {
+      // LRU 命中续期：移到队尾，满员时逐出的是真正最久未用的块
+      blockCache.delete(cacheKey);
+      blockCache.set(cacheKey, hit);
+      return hit;
+    }
   }
   recordStreamingParseCall(source.length);
   const html = sanitizeHtml(deps.markedInstance.parse(source) as string, DOMPURIFY_CONFIG);
   if (cacheKey !== null) {
-    if (blockCache.size >= BLOCK_CACHE_LIMIT) blockCache.clear();
+    if (blockCache.size >= BLOCK_CACHE_LIMIT) {
+      const oldest = blockCache.keys().next().value;
+      if (oldest !== undefined) blockCache.delete(oldest);
+    }
     blockCache.set(cacheKey, html);
   }
   return html;
