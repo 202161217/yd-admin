@@ -24,15 +24,15 @@ const price = 0.02; // 每 1k token 单价
 
 ## 属性
 
-| 属性名           | 类型              | 默认值      | 说明                                                |
-| ---------------- | ----------------- | ----------- | --------------------------------------------------- |
-| usage            | `AiTokenUsage`    | `null`      | 直接给用量（消息级 / 已汇总均可）                   |
-| messages         | `AiChatMessage[]` | —           | 传消息列表自动累加各消息 `usage`（与 usage 二选一） |
-| model            | `string`          | `''`        | 模型名徽标                                          |
-| pricePer1kTokens | `number`          | `0`         | 每 1k token 单价；`<= 0` 时不显示费用行             |
-| currency         | `CurrencyCode`    | `'USD'`     | 币种（`USD/CNY/EUR/JPY/GBP`）                       |
-| title            | `string`          | `''`        | 面板标题（缺省走 i18n）                             |
-| size             | `ComponentSize`   | config.size | 尺寸                                                |
+| 属性名           | 类型              | 默认值      | 说明                                                            |
+| ---------------- | ----------------- | ----------- | --------------------------------------------------------------- |
+| usage            | `AiTokenUsage`    | `null`      | 直接给用量（消息级 / 已汇总均可）                               |
+| messages         | `AiChatMessage[]` | —           | 传消息列表自动累加各消息 `usage`（与 usage 二选一）             |
+| model            | `string`          | `''`        | 模型名徽标                                                      |
+| pricePer1kTokens | `number`          | `0`         | 每 1k token 单价；`<= 0` 时不显示费用行                         |
+| currency         | `CurrencyCode`    | `'USD'`     | 币种（`USD/CNY/EUR/JPY/GBP`）；JPY 等零小数币种按 ISO 4217 取整 |
+| title            | `string`          | `''`        | 面板标题（缺省走 i18n）                                         |
+| size             | `ComponentSize`   | config.size | 尺寸                                                            |
 
 ## 插槽
 

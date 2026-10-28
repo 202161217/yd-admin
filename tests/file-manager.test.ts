@@ -80,3 +80,55 @@ describe("YdFileManager", () => {
     expect(wrapper.findAll(".yd-file-manager__header")).toHaveLength(0);
   });
 });
+
+describe("YdFileManager — 目录导航与选中态（I6/C1）", () => {
+  test("进入文件夹后展示其子项，并出现面包屑", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    expect(wrapper.find(".yd-file-manager__breadcrumb").exists()).toBe(false);
+
+    await wrapper.findAll(".yd-file-manager__card")[0].trigger("click"); // src 文件夹
+    expect(wrapper.findAll(".yd-file-manager__card")).toHaveLength(2); // index.ts / app.vue
+    expect(wrapper.find(".yd-file-manager__breadcrumb").exists()).toBe(true);
+    expect(wrapper.find(".yd-file-manager__breadcrumb").text()).toContain("src");
+  });
+
+  test("返回上级回到根目录并清空面包屑", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    await wrapper.findAll(".yd-file-manager__card")[0].trigger("click");
+    await wrapper.find(".yd-file-manager__crumb-back").trigger("click");
+    expect(wrapper.findAll(".yd-file-manager__card")).toHaveLength(2); // 回到根：src / readme.md
+    expect(wrapper.find(".yd-file-manager__breadcrumb").exists()).toBe(false);
+  });
+
+  test("点击根面包屑直接回到根", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    await wrapper.findAll(".yd-file-manager__card")[0].trigger("click");
+    const crumbs = wrapper.findAll(".yd-file-manager__crumb");
+    await crumbs[0]!.trigger("click"); // 「全部文件」
+    expect(wrapper.findAll(".yd-file-manager__card")).toHaveLength(2);
+  });
+
+  test("选中项带 is-selected 与 aria-pressed", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    const first = () => wrapper.findAll(".yd-file-manager__card")[0]!;
+    expect(first().classes()).not.toContain("is-selected");
+    await first().trigger("click");
+    // 进入文件夹后卡片被替换，回根再看选中态
+    await wrapper.find(".yd-file-manager__crumb-back").trigger("click");
+    const srcCard = wrapper.findAll(".yd-file-manager__card")[0]!;
+    expect(srcCard.classes()).toContain("is-selected");
+    expect(srcCard.attributes("aria-pressed")).toBe("true");
+  });
+
+  test("树节点选中态透传（folder 行高亮）", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    await wrapper.find(".yd-folder__row").trigger("click");
+    expect(wrapper.find(".yd-folder__row").classes()).toContain("is-selected");
+  });
+
+  test("文件夹折叠按钮的 aria-label 走 i18n（不再是裸英文）", () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    const caret = wrapper.find(".yd-folder__caret");
+    expect(caret.attributes("aria-label")).toBe("折叠");
+  });
+});

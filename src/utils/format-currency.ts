@@ -1,9 +1,12 @@
 /**
- * 费用格式化（I4 / W5-4）—— 币种可配，取代 token-counter 内联的 `$` 硬编码。
+ * 费用格式化（I4 / W5-4，I6 / C5 补零小数币种）—— 币种可配，取代
+ * token-counter 内联的 `$` 硬编码。
  *
- * 输出与旧实现逐字符兼容（USD）：`< 0.01 → "$0.01"` 起步、其余两位小数。
- * JPY 等零小数币种此处仍统一两位（费用展示口径一致；如需本地化数字格式，
- * 后续可接 Intl.NumberFormat，属展示增强不属协议）。
+ * 输出对 USD 与旧实现逐字符兼容：`< 0.01 → "$0.01"` 起步、其余两位小数。
+ *
+ * I6/C5：JPY 等**零小数币种**此前也统一两位（`¥1.50`），与货币惯例冲突。
+ * 现按币种声明小数位：零小数币种取整，且最小显示值同为单位（JPY 是 `¥1`，
+ * 不是 `¥0.01`）——否则「起步价」本身就是一个不存在的金额。
  */
 
 export type CurrencyCode = "USD" | "CNY" | "EUR" | "JPY" | "GBP";
@@ -16,18 +19,38 @@ const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   GBP: "£",
 };
 
+/** 各币种的法定小数位（ISO 4217：JPY 为 0 位，其余 2 位） */
+const CURRENCY_DECIMALS: Record<CurrencyCode, number> = {
+  USD: 2,
+  CNY: 2,
+  EUR: 2,
+  JPY: 0,
+  GBP: 2,
+};
+
 export function currencySymbol(currency: CurrencyCode): string {
   return CURRENCY_SYMBOLS[currency] ?? `${currency} `;
 }
 
-/** 按每 1k token 单价计算费用并格式化；price 非正时返回空串（不计费语义） */
+export function currencyDecimals(currency: CurrencyCode): number {
+  return CURRENCY_DECIMALS[currency] ?? 2;
+}
+
+/**
+ * 按每 1k token 单价计算费用并格式化；price 非正时返回空串（不计费语义）。
+ *
+ * 最小显示值为该币种的**最小货币单位**：两位小数币种 `0.01`、零小数币种 `1`。
+ */
 export function formatTokenCost(
   tokens: number,
   pricePer1kTokens: number,
   currency: CurrencyCode = "USD",
 ): string {
   if (pricePer1kTokens <= 0) return "";
+  const decimals = currencyDecimals(currency);
+  const minUnit = decimals === 0 ? 1 : Number(`0.${"0".repeat(decimals - 1)}1`);
   const cost = (Math.max(0, tokens) / 1000) * pricePer1kTokens;
-  if (cost < 0.01) return `${currencySymbol(currency)}0.01`;
-  return `${currencySymbol(currency)}${cost.toFixed(2)}`;
+  const symbol = currencySymbol(currency);
+  if (cost < minUnit) return `${symbol}${minUnit.toFixed(decimals)}`;
+  return `${symbol}${cost.toFixed(decimals)}`;
 }

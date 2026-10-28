@@ -83,17 +83,17 @@ import YdTokenCounter from '../../src/components/base/token-counter/token-counte
 
 ## 属性
 
-| 属性名           | 类型               | 默认值      | 说明                                                           |
-| ---------------- | ------------------ | ----------- | -------------------------------------------------------------- |
-| count            | `number`           | `undefined` | 真实 Token 数量（后端 `usage`）；给了它就不再估算              |
-| text             | `string`           | `''`        | 待估算的文本；`count` 缺省时使用                               |
-| tokenizer        | `(text) => number` | `undefined` | 外部真分词器，优先于内置启发式；抛错时回退到启发式             |
-| label            | `string`           | `''`        | 标签文本（如「本次回答」）                                     |
-| showEstimate     | `boolean`          | `false`     | 是否显示预估费用                                               |
-| pricePer1kTokens | `number`           | `0`         | 每 1000 token 的价格（美元）                                   |     | pricePer1kTokens | `number` | `0` | 每 1000 token 的价格（美元） |
-| currency         | `CurrencyCode`     | 'USD'       | 费用币种（USD/CNY/EUR/JPY/GBP）                                |
-| contextLength    | `number`           | `undefined` | 上下文窗口，**单位千 token**（`128` = 128k）；不传则不渲染占条 |
-| size             | `ComponentSize`    | config.size | 尺寸                                                           |
+| 属性名           | 类型               | 默认值      | 说明                                                              |
+| ---------------- | ------------------ | ----------- | ----------------------------------------------------------------- |
+| count            | `number`           | `undefined` | 真实 Token 数量（后端 `usage`）；给了它就不再估算                 |
+| text             | `string`           | `''`        | 待估算的文本；`count` 缺省时使用                                  |
+| tokenizer        | `(text) => number` | `undefined` | 外部真分词器，优先于内置启发式；抛错时回退到启发式                |
+| label            | `string`           | `''`        | 标签文本（如「本次回答」）                                        |
+| showEstimate     | `boolean`          | `false`     | 是否显示预估费用                                                  |
+| pricePer1kTokens | `number`           | `0`         | 每 1000 token 的价格（美元）                                      |     | pricePer1kTokens | `number` | `0` | 每 1000 token 的价格（美元） |
+| currency         | `CurrencyCode`     | 'USD'       | 费用币种（USD/CNY/EUR/JPY/GBP）；JPY 等零小数币种按 ISO 4217 取整 |
+| contextLength    | `number`           | `undefined` | 上下文窗口，**单位千 token**（`128` = 128k）；不传则不渲染占条    |
+| size             | `ComponentSize`    | config.size | 尺寸                                                              |
 
 ## 说明
 

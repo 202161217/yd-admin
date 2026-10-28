@@ -4,18 +4,53 @@
       <span :class="ns.e('title')">{{ title }}</span>
     </div>
 
+    <!-- 面包屑 + 返回上级（I6/C1）：此前进入文件夹后无法回到根目录 -->
+    <nav v-if="pathStack.length" :class="ns.e('breadcrumb')" :aria-label="t('fileManager.root')">
+      <button
+        type="button"
+        :class="ns.e('crumb-back')"
+        :aria-label="t('fileManager.back')"
+        :title="t('fileManager.back')"
+        @click="goUp"
+      >
+        <YdIcon name="chevron-left" :size="14" aria-hidden="true" />
+        <span>{{ t("fileManager.back") }}</span>
+      </button>
+      <button type="button" :class="ns.e('crumb')" @click="goToRoot">
+        {{ t("fileManager.root") }}
+      </button>
+      <template v-for="(node, i) in pathStack" :key="node.id">
+        <span :class="ns.e('crumb-sep')" aria-hidden="true">/</span>
+        <button
+          type="button"
+          :class="[ns.e('crumb'), i === pathStack.length - 1 && ns.is('current')]"
+          :aria-current="i === pathStack.length - 1 ? 'location' : undefined"
+          @click="goToDepth(i)"
+        >
+          {{ node.name }}
+        </button>
+      </template>
+    </nav>
+
     <div :class="ns.e('tree')">
-      <YdFolder v-for="n in data" :key="n.id" :node="n" @select="onSelect" />
+      <YdFolder
+        v-for="n in data"
+        :key="n.id"
+        :node="n"
+        :selected-id="selected?.id ?? null"
+        @select="onSelect"
+      />
     </div>
 
     <div :class="ns.e('grid')">
       <div
         v-for="item in currentChildren"
         :key="item.id"
-        :class="ns.e('card')"
+        :class="[ns.e('card'), item.id === selected?.id && ns.is('selected')]"
         role="button"
         tabindex="0"
         :aria-label="item.name"
+        :aria-pressed="item.id === selected?.id"
         @click="onSelect(item)"
         @keydown.enter.prevent="onSelect(item)"
         @keydown.space.prevent="onSelect(item)"
@@ -85,16 +120,45 @@ const ns = useNamespace("yd-file-manager");
 const { t } = useI18nSafe();
 
 const selected = ref<FileItem | null>(null);
+/** 进入文件夹的路径栈（根 = 空数组）；面包屑与「返回上级」据此渲染（I6/C1） */
+const pathStack = ref<FileItem[]>([]);
 
 const classes = computed(() => cn("yd-file-manager"));
 
 const currentChildren = computed<FileItem[]>(() => {
-  if (selected.value?.type === "folder") return selected.value.children ?? [];
+  const current = pathStack.value[pathStack.value.length - 1];
+  if (current) return current.children ?? [];
   return props.data;
 });
 
 function onSelect(node: FileItem) {
   selected.value = node;
+  // 进入文件夹时压栈（此前只换 selected，无法回到上级）
+  if (node.type === "folder") {
+    pathStack.value = [...pathStack.value, node];
+  }
   emit("select", node);
+}
+
+function goUp() {
+  if (pathStack.value.length === 0) return;
+  // 返回上级时把「刚离开的文件夹」保持为选中项（与文件管理器惯例一致：
+  // 用户回到父目录时能看到自己刚从哪里出来），而非清空选中
+  const leaving = pathStack.value[pathStack.value.length - 1] ?? null;
+  pathStack.value = pathStack.value.slice(0, -1);
+  selected.value = leaving;
+}
+
+function goToRoot() {
+  const leaving = pathStack.value[pathStack.value.length - 1] ?? null;
+  pathStack.value = [];
+  selected.value = leaving;
+}
+
+function goToDepth(index: number) {
+  const leaving = pathStack.value[pathStack.value.length - 1] ?? null;
+  pathStack.value = pathStack.value.slice(0, index + 1);
+  // 点面包屑回到某一级：选中该级本身；点根（index 不可达，根走 goToRoot）
+  selected.value = pathStack.value[index] ?? leaving;
 }
 </script>

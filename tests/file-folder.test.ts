@@ -33,11 +33,12 @@ describe("YdFolder", () => {
     const w = mount(YdFolder, { props: { node: tree }, attachTo: document.body });
     const caret = w.find("button");
     expect(caret.exists()).toBe(true);
-    expect(caret.attributes("aria-label")).toBe("collapse"); // 默认展开
+    // I6/C1：aria-label 由裸英文改走 i18n（fileManager.collapse / expand）
+    expect(caret.attributes("aria-label")).toBe("折叠"); // 默认展开
     expect(w.find(".yd-folder__children").exists()).toBe(true);
 
     await caret.trigger("click");
-    expect(caret.attributes("aria-label")).toBe("expand");
+    expect(caret.attributes("aria-label")).toBe("展开");
     expect(w.find(".yd-folder__children").exists()).toBe(false);
 
     await caret.trigger("click");

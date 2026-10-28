@@ -156,3 +156,73 @@
   color: var(--yd-color-text-secondary);
   padding: 24px;
 }
+
+/* ===== 面包屑 + 返回上级（I6/C1） ===== */
+.yd-file-manager__breadcrumb {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-md);
+  border-bottom: 1px solid var(--yd-color-border);
+  overflow-x: auto;
+}
+
+.yd-file-manager__crumb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 2px var(--yd-spacing-xs);
+  border: none;
+  border-radius: var(--yd-ai-radius-sm);
+  background: transparent;
+  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  cursor: pointer;
+}
+
+.yd-file-manager__crumb-back:hover,
+.yd-file-manager__crumb:hover {
+  background: var(--yd-ai-surface-muted);
+  color: var(--yd-color-primary);
+}
+
+.yd-file-manager__crumb-back:focus-visible,
+.yd-file-manager__crumb:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-file-manager__crumb {
+  flex-shrink: 0;
+  padding: 2px var(--yd-spacing-xs);
+  border: none;
+  border-radius: var(--yd-ai-radius-sm);
+  background: transparent;
+  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  cursor: pointer;
+}
+
+.yd-file-manager__crumb.is-current {
+  color: var(--yd-color-text);
+  font-weight: 600;
+}
+
+.yd-file-manager__crumb-sep {
+  flex-shrink: 0;
+  color: var(--yd-color-text-tertiary);
+  font-size: var(--yd-font-size-xs);
+}
+
+/* ===== 选中态（I6/C1）：此前点击卡片/树节点无任何视觉反馈 ===== */
+.yd-file-manager__card.is-selected {
+  border-color: var(--yd-color-primary);
+  box-shadow: 0 0 0 1px var(--yd-color-primary);
+}
+
+.yd-folder__row.is-selected {
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-color-primary);
+}
