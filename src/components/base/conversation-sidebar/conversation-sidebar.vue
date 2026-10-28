@@ -94,7 +94,7 @@ interface Props {
   showTimestamp?: boolean;
   /**
    * 最多渲染的会话条数（I7/C2）：超出的截断，避免数百条会话全量渲染。
-   * 不传 = 不截断（保持既有行为）；长会话列表建议配合搜索/分组使用。
+   * `0`（默认）= 不截断，与 YdSources 的 maxCount 约定一致。
    */
   maxCount?: number;
   /** 尺寸 */
@@ -107,7 +107,7 @@ const props = withDefaults(defineProps<Props>(), {
   showNewChat: true,
   newChatLabel: "",
   deletable: true,
-  maxCount: undefined,
+  maxCount: 0,
   showTimestamp: false,
   size: undefined,
 });
@@ -120,7 +120,7 @@ defineEmits<{
 
 const ns = useNamespace("yd-conversation-sidebar");
 
-/** 截断后的可见会话（maxCount 未设置时原样返回，零行为变更） */
+/** 截断后的可见会话（0 = 不截断，与 YdSources 的 maxCount 约定一致） */
 const visibleConversations = computed(() => {
   const max = props.maxCount;
   if (max === undefined || max <= 0 || props.conversations.length <= max) {

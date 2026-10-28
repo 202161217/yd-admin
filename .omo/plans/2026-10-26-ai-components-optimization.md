@@ -375,10 +375,40 @@ task-queue 15 测试 ✅ · 全量 **498 文件 / 9025 用例全绿**。
 `renderMarkdown` 内含 `await ensureDeps()`（dynamic import），fake timers 推不动其 microtask，
 会得到假阴性。
 
+## 迭代 I11：剩余项逐项量化（2026-10-29）
+
+**结论：暂缓区的大项经量化后均不成立，本轮只落地一处真实的一致性修复。**
+
+**量化过程与结论**
+
+1. **chat-page 富消息下沉 chat-message —— 不做（不可行）**
+   - `chat-message.vue` 仅 119 行，能力面只有 role/content/reasoning/sources/toolCalls；
+     chat-page 的消息渲染段（约 730–1050 行）覆盖多版本切换、内联编辑、审批挂起、
+     多模态（图片/文件分片）、选区工具条、虚拟滚动联动、入场动画。
+   - 逐函数核查 chat-page 的 20 个消息辅助函数：`statusOf` / `textOf` / `versionCountOf` /
+     `activeVersionOf` 已是 `ai-message.ts` 的薄封装（**共用逻辑早已存在，没有重复可收敛**）；
+     `isApprovalPending` / `handleToolApprove` 依赖 `msg.interrupt`，是 chat-page 私有业务语义。
+   - 提取子组件需要传 **17 个 props + 6 个事件**（实测依赖清单），成本远超收益；
+     把审批/选区语义搬进通用组件是**架构倒退**。
+2. **sources 虚拟滚动 —— 不做**：`maxCount` 截断已覆盖该场景（来源列表通常 3–20 条）。
+3. **真正落地的一项**：I7 给 `conversation-sidebar` 加 `maxCount` 时用了 `undefined` 作默认，
+   而 `sources` 的既有约定是 `0 = 不截断`（有文档）。这是**我引入的不一致**，已统一为 `0`，
+   实现本就同时兼容两种语义（`undefined` / `<= 0` 均不截断），故零行为变更。
+
+**审计结果**：conversation-sidebar 10 + sources 11 测试 ✅ · 三套类型检查 ✅ ·
+guard 19 项 ✅ · `vp check` 0 error · 全量 **498 文件 / 9028 用例全绿**。
+
+**环境问题记录**：`vp check --fix` 在 `calendar.vue` 上报 "Worker exited unexpectedly"
+（Zone Allocation failed / out of memory）。该文件**未被本轮改动**，且 `vp check`（不带 --fix）
+0 error 通过——属格式化 worker 的内存问题，非代码缺陷。
+
 ## 明确暂缓（立项前需再评估）
 
 - markdown 块级增量（复用 streaming splitter 重写编辑管线；I10 已先摘掉「edit 模式白渲染」
   这颗低垂果实，剩下的收益只在分屏模式，属大重构）
-- chat-page 富消息下沉 chat-message（**A2 已补齐 `ChatMessageRole "tool"`，前置就绪**）
-- UIMessage parts 协议对齐、Agent 任务队列面板
-- 仍未立项的审计缺陷：`sources` 无虚拟滚动（已有 `maxCount` 截断，优先级低）；全库无 RTL 支持
+- chat-page 富消息下沉 chat-message —— **I11 量化后判定不可行**：无重复可收敛，且会引入
+  17 项接口耦合与架构倒退。若未来仍要拆分，正确方向是**先让 chat-page 内部状态收敛**
+  （把审批/选区/多版本各自抽成 composable），而非把渲染整体下沉
+- UIMessage parts 协议对齐
+- 全库无 RTL 支持（需先定策略：逻辑属性 vs 独立样式表）
+
