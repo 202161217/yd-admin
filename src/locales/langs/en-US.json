@@ -1024,7 +1024,9 @@
     "back": "Back",
     "root": "All files",
     "collapse": "Collapse",
-    "expand": "Expand"
+    "expand": "Expand",
+    "upload": "Upload files",
+    "uploadTo": "Upload to current folder"
   },
   "copilot": {
     "open": "Open AI assistant",
@@ -1071,5 +1073,15 @@
     "totalTokens": "Total",
     "cost": "Cost",
     "noData": "No usage data yet"
+  },
+  "promptLibrary": {
+    "label": "Prompt library",
+    "title": "Prompt Templates",
+    "count": "{n} templates",
+    "searchPlaceholder": "Search templates…",
+    "all": "All",
+    "loading": "Loading templates…",
+    "empty": "No templates",
+    "vars": "{n} variables"
   }
 }

@@ -226,3 +226,51 @@
   background: var(--yd-ai-status-running-bg);
   color: var(--yd-color-primary);
 }
+
+/* ===== 上传入口（I8/C4，可选） ===== */
+.yd-file-manager__toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-md);
+  border-bottom: 1px solid var(--yd-color-border);
+}
+
+.yd-file-manager__upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius-sm);
+  background: var(--yd-color-bg-elevated);
+  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  cursor: pointer;
+  transition:
+    border-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast);
+}
+
+.yd-file-manager__upload:hover {
+  border-color: var(--yd-color-primary);
+  color: var(--yd-color-primary);
+}
+
+.yd-file-manager__upload:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+/* 视觉隐藏但仍可被程序触发（点击走 __upload 按钮） */
+.yd-file-manager__file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

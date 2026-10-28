@@ -42,6 +42,30 @@
       />
     </div>
 
+    <!-- 上传入口（I8/C4）：可选，默认关闭；上传目标为当前所在文件夹 -->
+    <div v-if="uploadable" :class="ns.e('toolbar')">
+      <button
+        type="button"
+        :class="ns.e('upload')"
+        :aria-label="t('fileManager.uploadTo')"
+        :title="t('fileManager.uploadTo')"
+        @click="openFilePicker"
+      >
+        <YdIcon name="upload" :size="14" aria-hidden="true" />
+        <span>{{ t("fileManager.upload") }}</span>
+      </button>
+      <input
+        ref="fileInputRef"
+        type="file"
+        multiple
+        :accept="accept"
+        :class="ns.e('file-input')"
+        tabindex="-1"
+        aria-hidden="true"
+        @change="onFileChange"
+      />
+    </div>
+
     <div :class="ns.e('grid')">
       <div
         v-for="item in currentChildren"
@@ -107,13 +131,19 @@ defineOptions({
   name: "YdFileManager",
 });
 
-const props = withDefaults(defineProps<FileManagerProps>(), { data: () => [] });
+const props = withDefaults(defineProps<FileManagerProps>(), {
+  data: () => [],
+  uploadable: false,
+  accept: undefined,
+});
 
 const emit = defineEmits<{
   (e: "select", node: FileItem): void;
   (e: "download", node: FileItem): void;
   (e: "rename", node: FileItem): void;
   (e: "remove", node: FileItem): void;
+  /** 用户选择了待上传文件（I8/C4）；target 为当前所在文件夹（根为 null） */
+  (e: "upload", files: File[], target: FileItem | null): void;
 }>();
 
 const ns = useNamespace("yd-file-manager");
@@ -138,6 +168,26 @@ function onSelect(node: FileItem) {
     pathStack.value = [...pathStack.value, node];
   }
   emit("select", node);
+}
+
+const fileInputRef = ref<HTMLInputElement | null>(null);
+
+/** 当前所在文件夹（根为 null），上传目标 */
+const currentFolder = computed<FileItem | null>(
+  () => pathStack.value[pathStack.value.length - 1] ?? null,
+);
+
+function openFilePicker(): void {
+  fileInputRef.value?.click();
+}
+
+function onFileChange(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  // 清空 input 值，允许连续两次选同一个文件（否则 change 不触发）
+  input.value = "";
+  if (files.length === 0) return;
+  emit("upload", files, currentFolder.value);
 }
 
 function goUp() {

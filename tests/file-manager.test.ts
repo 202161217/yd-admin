@@ -1,7 +1,7 @@
 /**
  * YdFileManager 表征测试。
  */
-import { expect, test, describe } from "vite-plus/test";
+import { expect, test, describe, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { YdFileManager } from "../src/components/base/file-manager/index";
 import type { FileItem } from "../src/components/base/file-manager/types";
@@ -130,5 +130,68 @@ describe("YdFileManager — 目录导航与选中态（I6/C1）", () => {
     const wrapper = mount(YdFileManager, { props: { data } });
     const caret = wrapper.find(".yd-folder__caret");
     expect(caret.attributes("aria-label")).toBe("折叠");
+  });
+});
+
+describe("YdFileManager — 上传入口（I8/C4）", () => {
+  test("默认不上传：无上传按钮与 file input（零行为变更）", () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    expect(wrapper.find(".yd-file-manager__upload").exists()).toBe(false);
+    expect(wrapper.find(".yd-file-manager__file-input").exists()).toBe(false);
+  });
+
+  test("uploadable 开启后渲染上传按钮，点击触发 file input", async () => {
+    const wrapper = mount(YdFileManager, { props: { data, uploadable: true } });
+    const btn = wrapper.find(".yd-file-manager__upload");
+    expect(btn.exists()).toBe(true);
+
+    const input = wrapper.find(".yd-file-manager__file-input");
+    const clickSpy = vi.spyOn(input.element as HTMLInputElement, "click");
+    await btn.trigger("click");
+    expect(clickSpy).toHaveBeenCalled();
+    clickSpy.mockRestore();
+  });
+
+  test("选择文件后 emit upload（携带文件与当前文件夹）", async () => {
+    const wrapper = mount(YdFileManager, { props: { data, uploadable: true } });
+    const input = wrapper.find(".yd-file-manager__file-input");
+    const files = [new File(["a"], "a.txt", { type: "text/plain" })];
+    Object.defineProperty(input.element, "files", { value: files, configurable: true });
+    await input.trigger("change");
+
+    const emitted = wrapper.emitted("upload");
+    expect(emitted).toBeTruthy();
+    expect(emitted![0]![0]).toEqual(files);
+    expect(emitted![0]![1]).toBeNull(); // 根目录
+  });
+
+  test("进入文件夹后上传目标为该文件夹", async () => {
+    const wrapper = mount(YdFileManager, { props: { data, uploadable: true } });
+    await wrapper.findAll(".yd-file-manager__card")[0]!.trigger("click"); // 进入 src
+
+    const input = wrapper.find(".yd-file-manager__file-input");
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["b"], "b.txt")],
+      configurable: true,
+    });
+    await input.trigger("change");
+
+    const target = wrapper.emitted("upload")![0]![1] as FileItem;
+    expect(target.name).toBe("src");
+  });
+
+  test("accept 透传到 file input", () => {
+    const wrapper = mount(YdFileManager, {
+      props: { data, uploadable: true, accept: "image/*,.pdf" },
+    });
+    expect(wrapper.find(".yd-file-manager__file-input").attributes("accept")).toBe("image/*,.pdf");
+  });
+
+  test("未选择文件时不 emit", async () => {
+    const wrapper = mount(YdFileManager, { props: { data, uploadable: true } });
+    const input = wrapper.find(".yd-file-manager__file-input");
+    Object.defineProperty(input.element, "files", { value: [], configurable: true });
+    await input.trigger("change");
+    expect(wrapper.emitted("upload")).toBeFalsy();
   });
 });

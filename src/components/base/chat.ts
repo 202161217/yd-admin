@@ -79,6 +79,8 @@ export { default as YdCopilot } from "./copilot/copilot.vue";
 export type { CopilotProps } from "./copilot/types";
 export { default as YdModelSelector } from "./model-selector/model-selector.vue";
 export { default as YdMcpPanel } from "./mcp-panel/mcp-panel.vue";
+export { default as YdPromptLibrary } from "./prompt-library/prompt-library.vue";
+export type { PromptTemplate, PromptVariable } from "./prompt-library/types";
 export { default as YdAiUsagePanel } from "./ai-usage-panel/ai-usage-panel.vue";
 
 // ── 提及 ──

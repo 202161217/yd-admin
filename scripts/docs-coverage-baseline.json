@@ -110,8 +110,8 @@
     "ratio": 1
   },
   "conversation-sidebar": {
-    "props": 7,
-    "covered": 7,
+    "props": 8,
+    "covered": 8,
     "ratio": 1
   },
   "copilot": {
@@ -130,8 +130,8 @@
     "ratio": 1
   },
   "file-manager": {
-    "props": 2,
-    "covered": 2,
+    "props": 4,
+    "covered": 4,
     "ratio": 1
   },
   "generative-ui": {
@@ -212,6 +212,11 @@
   "prompt-input": {
     "props": 16,
     "covered": 16,
+    "ratio": 1
+  },
+  "prompt-library": {
+    "props": 6,
+    "covered": 6,
     "ratio": 1
   },
   "radio": {

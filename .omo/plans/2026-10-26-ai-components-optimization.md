@@ -270,10 +270,10 @@ format-currency + token-counter + ai-usage-panel 共 31 测试 ✅ · file-manag
 
 ## 迭代 I7：波形链路与长列表（2026-10-29）
 
-| # | 任务 | 状态 |
-| --- | --- | --- |
-| C3 | `VoiceChatResult.waveform` 端到端：录音期累积 → 结果携带 → `YdAudioMessage` 真实回放 | ☑ |
-| C2 | `conversation-sidebar` 长列表截断（`maxCount`，缺省不截断） | ☑ |
+| #   | 任务                                                                                 | 状态 |
+| --- | ------------------------------------------------------------------------------------ | ---- |
+| C3  | `VoiceChatResult.waveform` 端到端：录音期累积 → 结果携带 → `YdAudioMessage` 真实回放 | ☑    |
+| C2  | `conversation-sidebar` 长列表截断（`maxCount`，缺省不截断）                          | ☑    |
 
 **执行记录（2026-10-29）**
 
@@ -297,9 +297,36 @@ use-voice-chat 19 + conversation-sidebar 10 测试 ✅ · 全量 **496 文件 / 
 
 ## 明确暂缓（立项前需再评估）
 
+## 迭代 I8：上传能力与模板库（2026-10-29）
+
+| # | 任务 | 状态 |
+| --- | --- | --- |
+| C4 | `file-manager` 上传入口（可选开启） | ☑ |
+| B4 | `YdPromptLibrary` 提示词模板库组件（AntD X Prompts 对位） | ☑ |
+
+**执行记录（2026-10-29）**
+
+- C4：核实为真缺口（无 upload 事件、无 file input）。落地时**没有**把它做成默认能力：
+  file-manager 定位是浏览器，上传属可选诉求，故加 `uploadable`（默认 `false`）+
+  `accept` 两个 prop，开启后渲染上传按钮与视觉隐藏的 file input，选中文件 emit
+  `upload(files, target)`——`target` 是**当前所在文件夹**（根为 `null`），复用 I6 的路径栈。
+  `input.value` 在 change 后清空，允许连续两次选同一文件。6 新测试 + 既有 13 项不回归。
+- B4：新建 `YdPromptLibrary`（templates / categories / title / searchable / loading / size；
+  `select(template, content)` 事件；empty 插槽）。能力面：分类 tab（自动从模板推导或显式传入）、
+  搜索（标题 + 描述，大小写不敏感）、`{var}` 占位符按 `variables[].default` **单次**代入
+  （无 default 的保留原样交调用方）。14 测试；三处注册（plugin.ts / base/index / chat.ts）；
+  三语言 locales 8 键；docs 页 + sidebar。
+  ⚠️ 两处自查修正：① `<script setup>` 内不允许 `export function`（改为普通函数）；
+  ② 测试首轮失败——我原想搜 `content` 里的词，但组件只查 title/description（这是**正确设计**，
+  不应为了迁就测试去扩大搜索面），改为给测试数据补 `description` 后命中。
+
+**审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
+file-manager 19 + prompt-library 14 测试 ✅ · 全量 **497 文件 / 9010 用例全绿**。
+
+## 明确暂缓（立项前需再评估）
+
 - markdown 二期块级增量（复用 streaming splitter，大重构）
 - chat-page 富消息下沉 chat-message（**A2 已补齐 `ChatMessageRole "tool"`，前置就绪**）
-- UIMessage parts 协议对齐、Prompt 模板库、Agent 任务队列面板
-- 仍未立项的审计缺陷：file-manager 缺**上传**；`sources` 无虚拟滚动（已有 `maxCount`
-  截断，优先级低）；全库无 RTL 支持
+- UIMessage parts 协议对齐、Agent 任务队列面板
+- 仍未立项的审计缺陷：`sources` 无虚拟滚动（已有 `maxCount` 截断，优先级低）；全库无 RTL 支持
 

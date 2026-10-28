@@ -83,6 +83,7 @@ import YdInlineCitation from "./components/base/inline-citation/inline-citation.
 import YdInputTag from "./components/base/input-tag/input-tag.vue";
 import YdKnowledgeChip from "./components/base/knowledge-chip/knowledge-chip.vue";
 import YdMcpPanel from "./components/base/mcp-panel/mcp-panel.vue";
+import YdPromptLibrary from "./components/base/prompt-library/prompt-library.vue";
 import YdMention from "./components/base/mention/mention.vue";
 import YdMermaid from "./components/base/mermaid/mermaid.vue";
 import YdMessageActions from "./components/base/message-actions/message-actions.vue";
@@ -250,6 +251,7 @@ const components = [
   YdInputTag,
   YdKnowledgeChip,
   YdMcpPanel,
+  YdPromptLibrary,
   YdMention,
   YdMermaid,
   YdMessageActions,

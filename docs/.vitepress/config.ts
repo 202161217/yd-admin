@@ -289,6 +289,7 @@ export default defineConfig({
             { text: "ToolCall 工具调用", link: "/components/tool-call" },
             { text: "GenerativeUI 生成式 UI", link: "/components/generative-ui" },
             { text: "McpPanel MCP 工具面板", link: "/components/mcp-panel" },
+            { text: "PromptLibrary 提示词模板库", link: "/components/prompt-library" },
             { text: "AiUsagePanel Token 用量面板", link: "/components/ai-usage-panel" },
             { text: "Copilot 浮动助手", link: "/components/copilot" },
             { text: "ModelSelector 模型选择器", link: "/components/model-selector" },

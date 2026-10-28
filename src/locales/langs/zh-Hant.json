@@ -1024,7 +1024,9 @@
     "back": "返回上層",
     "root": "全部檔案",
     "collapse": "收合",
-    "expand": "展開"
+    "expand": "展開",
+    "upload": "上傳檔案",
+    "uploadTo": "上傳到目前資料夾"
   },
   "copilot": {
     "open": "打開 AI 助手",
@@ -1071,5 +1073,15 @@
     "totalTokens": "合計",
     "cost": "費用",
     "noData": "暫無用量數據"
+  },
+  "promptLibrary": {
+    "label": "提示詞模板庫",
+    "title": "提示詞模板",
+    "count": "{n} 個模板",
+    "searchPlaceholder": "搜尋模板…",
+    "all": "全部",
+    "loading": "正在載入模板…",
+    "empty": "暫無模板",
+    "vars": "{n} 個變數"
   }
 }

@@ -12,4 +12,8 @@ export interface FileItem {
 export interface FileManagerProps {
   data: FileItem[];
   title?: string;
+  /** 是否显示上传入口（默认关闭；开启后 emit "upload"） */
+  uploadable?: boolean;
+  /** 文件选择器的 accept（如 "image/*,.pdf"） */
+  accept?: string;
 }
