@@ -299,10 +299,10 @@ use-voice-chat 19 + conversation-sidebar 10 测试 ✅ · 全量 **496 文件 / 
 
 ## 迭代 I8：上传能力与模板库（2026-10-29）
 
-| # | 任务 | 状态 |
-| --- | --- | --- |
-| C4 | `file-manager` 上传入口（可选开启） | ☑ |
-| B4 | `YdPromptLibrary` 提示词模板库组件（AntD X Prompts 对位） | ☑ |
+| #   | 任务                                                      | 状态 |
+| --- | --------------------------------------------------------- | ---- |
+| C4  | `file-manager` 上传入口（可选开启）                       | ☑    |
+| B4  | `YdPromptLibrary` 提示词模板库组件（AntD X Prompts 对位） | ☑    |
 
 **执行记录（2026-10-29）**
 
@@ -323,10 +323,29 @@ use-voice-chat 19 + conversation-sidebar 10 测试 ✅ · 全量 **496 文件 / 
 **审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
 file-manager 19 + prompt-library 14 测试 ✅ · 全量 **497 文件 / 9010 用例全绿**。
 
+## 迭代 I9：任务队列组件（2026-10-29）
+
+| # | 任务 | 状态 |
+| --- | --- | --- |
+| B5 | `YdTaskQueue` Agent 任务队列（AI Elements Queue 对位） | ☑ |
+
+**执行记录（2026-10-29）**
+
+- B5：先核实「是否已有能力」——`agent-workflow` 是**只读执行展示**（步骤流 / 并行 / 审批 /
+  重试），完全没有排队管理（无 cancel / queue / reorder）。缺口真实。
+- 定位决策：不与 workflow 抢职责。`YdTaskQueue` 管**清单与调度**（排队态、取消、失败重试、
+  进度），单任务执行细节仍归 workflow；docs 页显式写明两者分工。
+- 能力面：`items / title / cancellable / retryable / size`；`cancel(id)` / `retry(id)` 事件；
+  empty 插槽；`TaskQueueStatus` 五态（缺省按 `queued`）。门控：仅 `queued|running` 可取消、
+  仅 `failed` 可重试；`progress` 仅 running 渲染且夹紧 0~100；待处理计数 = queued + running。
+- 15 测试；三处注册；三语言 locales（含嵌套 status 五键）；docs 页 + sidebar。
+
+**审计结果**：`vp check` 0 error · guard 19 项 ✅ · 三套类型检查 ✅ ·
+task-queue 15 测试 ✅ · 全量 **498 文件 / 9025 用例全绿**。
+
 ## 明确暂缓（立项前需再评估）
 
 - markdown 二期块级增量（复用 streaming splitter，大重构）
 - chat-page 富消息下沉 chat-message（**A2 已补齐 `ChatMessageRole "tool"`，前置就绪**）
 - UIMessage parts 协议对齐、Agent 任务队列面板
 - 仍未立项的审计缺陷：`sources` 无虚拟滚动（已有 `maxCount` 截断，优先级低）；全库无 RTL 支持
-

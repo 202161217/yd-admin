@@ -84,6 +84,7 @@ import YdInputTag from "./components/base/input-tag/input-tag.vue";
 import YdKnowledgeChip from "./components/base/knowledge-chip/knowledge-chip.vue";
 import YdMcpPanel from "./components/base/mcp-panel/mcp-panel.vue";
 import YdPromptLibrary from "./components/base/prompt-library/prompt-library.vue";
+import YdTaskQueue from "./components/base/task-queue/task-queue.vue";
 import YdMention from "./components/base/mention/mention.vue";
 import YdMermaid from "./components/base/mermaid/mermaid.vue";
 import YdMessageActions from "./components/base/message-actions/message-actions.vue";
@@ -252,6 +253,7 @@ const components = [
   YdKnowledgeChip,
   YdMcpPanel,
   YdPromptLibrary,
+  YdTaskQueue,
   YdMention,
   YdMermaid,
   YdMessageActions,

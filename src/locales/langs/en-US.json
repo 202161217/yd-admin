@@ -1083,5 +1083,22 @@
     "loading": "Loading templates…",
     "empty": "No templates",
     "vars": "{n} variables"
+  },
+  "taskQueue": {
+    "label": "Task queue",
+    "title": "Task Queue",
+    "summary": "{pending} / {total} pending",
+    "empty": "Queue is empty",
+    "cancel": "Cancel task",
+    "cancelItem": "Cancel task {title}",
+    "retry": "Retry task",
+    "retryItem": "Retry task {title}",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
   }
 }

@@ -1,0 +1,207 @@
+/* YdTaskQueue —— Agent 任务队列（I9/B5）。
+ * 颜色一律走 --yd-ai-* / --yd-color-* token（无 hex 兜底，对齐 ai-dark-tokens 守卫）。 */
+
+.yd-task-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-md);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius);
+  background: var(--yd-color-bg-elevated);
+}
+
+.yd-task-queue__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--yd-spacing-sm);
+}
+
+.yd-task-queue__title {
+  font-size: var(--yd-font-size-sm);
+  font-weight: 600;
+  color: var(--yd-color-text);
+}
+
+.yd-task-queue__summary {
+  margin-left: auto;
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+}
+
+.yd-task-queue__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yd-task-queue__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius-sm);
+  background: var(--yd-color-bg);
+}
+
+/* 状态语义边框（与 --yd-ai-status-* 同源） */
+.yd-task-queue__item--running {
+  border-color: var(--yd-ai-status-running-border);
+}
+
+.yd-task-queue__item--failed {
+  border-color: var(--yd-ai-status-error-border);
+}
+
+.yd-task-queue__item--done {
+  opacity: 0.72;
+}
+
+.yd-task-queue__item--cancelled {
+  opacity: 0.56;
+}
+
+.yd-task-queue__index {
+  flex-shrink: 0;
+  min-width: 18px;
+  font-family: var(--yd-font-mono);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-task-queue__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.yd-task-queue__name {
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-task-queue__item--done .yd-task-queue__name,
+.yd-task-queue__item--cancelled .yd-task-queue__name {
+  text-decoration: line-through;
+  text-decoration-color: var(--yd-color-text-tertiary);
+}
+
+.yd-task-queue__desc {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-secondary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.yd-task-queue__error {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-ai-status-error);
+}
+
+.yd-task-queue__progress {
+  display: block;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: var(--yd-ai-radius-pill);
+  background: var(--yd-color-bg-quaternary);
+  overflow: hidden;
+}
+
+.yd-task-queue__progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--yd-color-primary);
+  transition: width var(--yd-motion-duration-standard);
+}
+
+.yd-task-queue__status {
+  flex-shrink: 0;
+  padding: 1px var(--yd-spacing-xs);
+  border-radius: var(--yd-ai-radius-pill);
+  font-size: var(--yd-font-size-xs);
+  white-space: nowrap;
+}
+
+.yd-task-queue__status.is-queued {
+  background: var(--yd-ai-status-pending-bg);
+  color: var(--yd-ai-status-pending);
+}
+
+.yd-task-queue__status.is-running {
+  background: var(--yd-ai-status-running-bg);
+  color: var(--yd-ai-status-running);
+}
+
+.yd-task-queue__status.is-done {
+  background: var(--yd-ai-status-success-bg);
+  color: var(--yd-ai-status-success);
+}
+
+.yd-task-queue__status.is-failed {
+  background: var(--yd-ai-status-error-bg);
+  color: var(--yd-ai-status-error);
+}
+
+.yd-task-queue__status.is-cancelled {
+  background: var(--yd-ai-status-pending-bg);
+  color: var(--yd-color-text-tertiary);
+}
+
+.yd-task-queue__actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.yd-task-queue__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--yd-ai-radius-sm);
+  background: transparent;
+  color: var(--yd-color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast);
+}
+
+.yd-task-queue__action:hover {
+  background: var(--yd-color-bg-tertiary);
+  color: var(--yd-color-primary);
+}
+
+.yd-task-queue__action:focus-visible {
+  outline: 2px solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-task-queue__empty {
+  padding: var(--yd-spacing-lg) 0;
+  color: var(--yd-color-text-secondary);
+  font-size: var(--yd-font-size-xs);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yd-task-queue__progress-fill,
+  .yd-task-queue__action {
+    transition: none;
+  }
+}

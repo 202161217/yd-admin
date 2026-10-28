@@ -1083,5 +1083,22 @@
     "loading": "正在加载模板…",
     "empty": "暂无模板",
     "vars": "{n} 个变量"
+  },
+  "taskQueue": {
+    "label": "任务队列",
+    "title": "任务队列",
+    "summary": "{pending} / {total} 待处理",
+    "empty": "队列为空",
+    "cancel": "取消任务",
+    "cancelItem": "取消任务 {title}",
+    "retry": "重试任务",
+    "retryItem": "重试任务 {title}",
+    "status": {
+      "queued": "排队中",
+      "running": "执行中",
+      "done": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    }
   }
 }

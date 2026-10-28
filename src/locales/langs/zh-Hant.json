@@ -1083,5 +1083,22 @@
     "loading": "正在載入模板…",
     "empty": "暫無模板",
     "vars": "{n} 個變數"
+  },
+  "taskQueue": {
+    "label": "任務佇列",
+    "title": "任務佇列",
+    "summary": "{pending} / {total} 待處理",
+    "empty": "佇列為空",
+    "cancel": "取消任務",
+    "cancelItem": "取消任務 {title}",
+    "retry": "重試任務",
+    "retryItem": "重試任務 {title}",
+    "status": {
+      "queued": "排隊中",
+      "running": "執行中",
+      "done": "已完成",
+      "failed": "失敗",
+      "cancelled": "已取消"
+    }
   }
 }

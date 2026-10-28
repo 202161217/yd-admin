@@ -80,6 +80,8 @@ export type { CopilotProps } from "./copilot/types";
 export { default as YdModelSelector } from "./model-selector/model-selector.vue";
 export { default as YdMcpPanel } from "./mcp-panel/mcp-panel.vue";
 export { default as YdPromptLibrary } from "./prompt-library/prompt-library.vue";
+export { default as YdTaskQueue } from "./task-queue/task-queue.vue";
+export type { TaskQueueItem, TaskQueueStatus } from "./task-queue/types";
 export type { PromptTemplate, PromptVariable } from "./prompt-library/types";
 export { default as YdAiUsagePanel } from "./ai-usage-panel/ai-usage-panel.vue";
 
