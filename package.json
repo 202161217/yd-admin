@@ -82,6 +82,7 @@
     "validate:types": "vue-tsc --noEmit",
     "validate:types:demo": "vue-tsc -p apps/demo/tsconfig.json --noEmit",
     "validate:size": "node scripts/size-report.js --check",
+    "validate:entry-closure": "node scripts/check-entry-closure.js",
     "verify:browser": "node scripts/browser-verify.mjs",
     "verify:browser:tree-line": "node scripts/browser-verify-tree-line.mjs",
     "verify:browser:table-fixed": "node scripts/browser-verify-table-fixed.mjs",

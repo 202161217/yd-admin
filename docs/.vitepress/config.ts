@@ -95,6 +95,7 @@ export default defineConfig({
             { text: "快速入门", link: "/guide/getting-started" },
             { text: "Design Token 设计令牌", link: "/guide/design-tokens" },
             { text: "主题定制实战指南", link: "/guide/theme-customization" },
+            { text: "按需导入与 tree-shaking", link: "/guide/tree-shaking" },
           ],
         },
       ],
