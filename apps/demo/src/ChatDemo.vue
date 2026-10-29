@@ -9,12 +9,11 @@
       :sidebar-width="260"
       :conversations="conversations"
       :current-conversation-id="currentChatId"
-      :messages="currentChat?.messages || []"
-      :streaming="isLoading"
-      :streaming-content="streamingContent"
-      :streaming-reason="streamingReason"
+      :messages="messages"
+      :streaming="isStreaming"
       :user-info="{ name: 'User', avatar: '' }"
       :show-reasoning="true"
+      show-usage
       @send="handleSend"
       @select-conversation="selectChat"
       @new-conversation="createNewChat"
@@ -27,6 +26,12 @@
       @logout="handleLogout"
       @delete-messages="handleDeleteMessages"
       @export-messages="handleExportMessages"
+      @retry="handleRetry"
+      @approve="handleApprove"
+      @reject="handleReject"
+      @switch-version="handleSwitchVersion"
+      @edit-message-commit="handleEditCommit"
+      @regenerate="(id: string) => chat.regenerate(id)"
     >
       <!-- 头部右侧：主题切换 + 用户菜单（替代原先手写 header） -->
       <template #header-right>
@@ -91,33 +96,34 @@
         </div>
       </template>
 
-      <!-- 消息区：复用库内 YdChatMessage 渲染富消息（推理 / 正文 / 代码块 / 来源 / 工具调用 / 反馈） -->
-      <!-- #message 插槽给到的是 ChatPage 内部消息类型；此处按 YdChatMessage 的 prop 契约做一次收窄 -->
+      <!--
+        消息区：用 #message 插槽演示「自定义消息渲染」。`YdChatMessage` 直接吃
+        `AiChatMessage`（P1 起单一契约），无需任何字段收窄 —— ChatPage 的 messages
+        元素本身就是 AiChatMessage。行容器仍由 ChatPage 提供，插槽只接管行内内容。
+      -->
       <template #message="{ message }">
         <YdChatMessage
-          :role="toChatMessageRole(message.role)"
-          :content="toMessageText(message.content)"
-          :reasoning="message.reasoning"
-          :sources="message.sources"
-          :tool-calls="toChatMessageToolCalls(message.toolCalls)"
-          :streaming="message.id === 'streaming'"
-          :show-avatar="true"
+          :message="message"
+          :streaming="message.status === 'streaming'"
           :show-timestamp="true"
+          show-usage
+          @retry="handleRetry"
+          @approve="handleApprove"
+          @reject="handleReject"
         />
       </template>
     </YdChatPage>
 
     <!-- 浮动停止按钮 -->
     <Transition name="fade">
-      <div v-if="isLoading" class="floating-stop">
+      <div v-if="isStreaming" class="floating-stop">
         <YdStopButton label="停止生成" @stop="cancelStream" />
       </div>
     </Transition>
   </div>
 </template>
-
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import {
   YdChatPage,
   YdChatMessage,
@@ -128,8 +134,13 @@ import {
   YdAgentWorkflow,
   YdAgentStatusBar,
   YdKnowledgeChip,
+  useChat,
+  toAiFileItems,
+  type AiChatMessage,
+  type AiMessagePart,
+  type AiChatStreamChunk,
+  type AiChatStreamRequest,
   type WorkflowStep,
-  type ChatMessageToolCall,
 } from "../../../src";
 // 类型：barrel 未透出 SuggestionItem，按 demo 既有约定走深路径
 import type { SuggestionItem } from "../../../src/components/base/suggestion/suggestion.vue";
@@ -147,35 +158,16 @@ const availableModels = ["gpt-4", "gpt-4o-mini", "deepseek-v3"];
 // User Menu
 const showUserMenu = ref(false);
 
-// Conversation state
-interface Source {
-  title: string;
-  url: string;
-}
-interface ToolCall {
-  id: string;
-  name: string;
-  status: "pending" | "running" | "success" | "error" | "approval";
-  input?: unknown;
-  output?: unknown;
-  duration?: number;
-}
-interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  reasoning?: string;
-  reasoningLabel?: string;
-  code?: string;
-  language?: string;
-  sources?: Source[];
-  toolCalls?: ToolCall[];
-  timestamp?: Date;
-}
+/**
+ * 会话（demo 自有概念，不属于组件库 API）。
+ *
+ * `useChat` 只管**当前会话**的消息列表；切换会话时把该会话的消息灌进去。
+ * 这样 `useChat` 不必知道「多会话」这层业务语义。
+ */
 interface Conversation {
   id: string;
   title: string;
-  messages: Message[];
+  messages: AiChatMessage[];
   createdAt: Date;
 }
 
@@ -184,6 +176,103 @@ function nextId(): string {
   return `m${++uid}`;
 }
 
+/** 被 mock 成流式输出的固定回复（含代码块） */
+const MOCK_REPLY = [
+  "这是一个**模拟的 AI 回复**。我是来自 `yd-admin` 组件库的 AI 助手。",
+  "",
+  "当前演示覆盖三组最近补齐的能力：",
+  "",
+  "- **多模态**：`content` 为分片数组时，图片渲染在正文之上、文件在正文之下",
+  "- **工具审批**：`toolCalls` 带 `requiresApproval` 时挂起，等你在卡片上批准 / 拒绝",
+  "- **多版本**：`regenerate` 不删旧回答，而是在同一条消息上追加版本，可来回切换",
+  "",
+  "```js",
+  "console.log('hello yd-admin');",
+  "```",
+].join("\n");
+
+/**
+ * mock 流式请求：把固定回复切成 chunk 吐出。
+ *
+ * 这里**刻意走 `AiChatStreamChunk` 的完整协议**（text / reasoning / tool_call /
+ * sources / token），而不是只吐字符串 —— 只吐字符串的话，`useChat` 的工具调用、
+ * 来源、用量三条累积路径在 demo 里永远跑不到。
+ *
+ * 需要审批的那一轮：吐一个 `requiresApproval` 的 tool_call 后由 `useChat` 挂起；
+ * 用户点批准 / 拒绝后，`useChat` 会**再次调用本函数**（`resume` 缺省复用 `request`），
+ * 此时消息上已有 `toolCalls`，据 `resumed` 跳过工具调用、继续吐剩余内容。
+ */
+function createMockRequest(): AiChatStreamRequest {
+  return async function* ({ messages, signal }) {
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    const userText = typeof lastUser?.content === "string" ? lastUser.content : "";
+    const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+    // 审批续跑时 toolCalls 已带决议结果 → 这是第二段流，跳过工具调用
+    const resumed = (lastAssistant?.toolCalls?.length ?? 0) > 0;
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        signal.addEventListener("abort", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+
+    // 1. 推理增量
+    for (const piece of ["用户", "提出了", "一个问题，", "我通过检索上下文", "组织回答。"]) {
+      if (signal.aborted) return;
+      yield { type: "reasoning", content: piece } as AiChatStreamChunk;
+      await sleep(40);
+    }
+
+    // 2. 工具调用（仅第一段流；「删除」类问题要求审批）
+    if (!resumed) {
+      const needsApproval = userText.includes("删除");
+      yield {
+        type: "tool_call",
+        id: `tool-${nextId()}`,
+        name: needsApproval ? "deleteFiles" : "searchDocs",
+        arguments: needsApproval ? { paths: ["src/old.ts", "src/legacy.ts"] } : { query: userText },
+        status: needsApproval ? "approval" : "success",
+        requiresApproval: needsApproval,
+        approvalReason: needsApproval ? "将删除 2 个文件，此操作不可撤销" : undefined,
+      } as AiChatStreamChunk;
+      await sleep(60);
+    }
+
+    // 3. 正文增量
+    for (let i = 0; i < MOCK_REPLY.length; i += 12) {
+      if (signal.aborted) return;
+      yield { type: "text", content: MOCK_REPLY.slice(i, i + 12) } as AiChatStreamChunk;
+      await sleep(25);
+    }
+
+    // 4. 引用来源
+    yield {
+      type: "sources",
+      items: [
+        { title: "yd-admin 组件库", url: "https://example.com/yd-admin" },
+        { title: "useChat 文档", url: "https://example.com/use-chat" },
+      ],
+    } as AiChatStreamChunk;
+
+    // 5. token 用量
+    yield {
+      type: "token",
+      usage: { input: 128, output: MOCK_REPLY.length, total: 128 + MOCK_REPLY.length },
+    } as AiChatStreamChunk;
+  };
+}
+
+const chat = useChat({ request: createMockRequest() });
+const { messages, isStreaming, send, stop, retry, switchVersion, editMessage, approve, reject } =
+  chat;
+
+/**
+ * 会话列表。前两条预置历史消息，用来演示「历史消息」也能渲染推理 / 来源 / 多模态 /
+ * 错误态 —— `useChat` 只负责新消息，历史由消费方经 `setMessages()` 灌入。
+ */
 const conversations = ref<Conversation[]>([
   {
     id: "1",
@@ -194,87 +283,118 @@ const conversations = ref<Conversation[]>([
         id: nextId(),
         role: "user",
         content: "如何学习 Vue 3？",
-        timestamp: new Date("2024-01-15 10:00:00"),
-      },
-      {
-        id: nextId(),
-        role: "assistant",
-        content: "学习 Vue 3 可以按照以下步骤进行：",
-        reasoning: "用户想要学习 Vue 3，我应该提供一个系统的学习路径...",
-        reasoningLabel: "思考中",
-        timestamp: new Date("2024-01-15 10:00:01"),
-        sources: [
-          { title: "Vue 3 官方文档", url: "https://vuejs.org" },
-          { title: "Vue 3 教程", url: "https://vue3js.cn" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "2",
-    title: "Python 爬虫示例",
-    createdAt: new Date("2024-01-14"),
-    messages: [
-      {
-        id: nextId(),
-        role: "user",
-        content: "给我一个 Python 爬虫示例",
-        timestamp: new Date("2024-01-14 15:00:00"),
-      },
-      {
-        id: nextId(),
-        role: "assistant",
-        content: "这是一个简单的 Python 爬虫示例：",
-        code: `import requests
-from bs4 import BeautifulSoup
-
-url = "https://example.com"
-response = requests.get(url)
-soup = BeautifulSoup(response.text, 'html.parser')
-
-# 提取所有标题
-titles = soup.find_all('h1')
-for title in titles:
-    print(title.text)`,
-        language: "python",
-        timestamp: new Date("2024-01-14 15:00:01"),
-      },
-    ],
-  },
-  {
-    id: "3",
-    title: "JavaScript 数组方法",
-    createdAt: new Date("2024-01-13"),
-    messages: [
-      {
-        id: nextId(),
-        role: "user",
-        content: "JavaScript 数组有哪些常用方法？",
-        timestamp: new Date("2024-01-13 09:00:00"),
+        status: "complete",
+        createdAt: Date.now(),
       },
       {
         id: nextId(),
         role: "assistant",
         content:
-          "JavaScript 数组常用方法包括：\n\n- `map()` - 映射\n- `filter()` - 过滤\n- `reduce()` - 归约\n- `forEach()` - 遍历\n- `find()` - 查找",
-        timestamp: new Date("2024-01-13 09:00:01"),
+          "学习 Vue 3 可以按以下路径：\n\n1. **组合式 API** —— `setup` + `ref` / `computed`\n2. **响应式原理** —— `Proxy` 与依赖收集\n3. **生态** —— Vue Router / Pinia / Vite\n\n先写一个 TodoList，再读官方文档的「深入响应式系统」一章。",
+        status: "complete",
+        reasoning: "用户想要系统的学习路径，应该给出可执行的顺序而不是罗列 API。",
+        createdAt: Date.now(),
+        sources: [
+          { title: "Vue 3 官方文档", url: "https://vuejs.org" },
+          { title: "Vue 3 教程", url: "https://vue3js.cn" },
+        ],
+        usage: { input: 42, output: 96, total: 138 },
+      },
+    ],
+  },
+  {
+    id: "2",
+    title: "多模态消息演示",
+    createdAt: new Date("2024-01-14"),
+    messages: [
+      {
+        id: nextId(),
+        role: "user",
+        content: [
+          { type: "text", text: "帮我看看这张图和这份规格书" },
+          {
+            type: "image",
+            url: "https://picsum.photos/seed/yd/480/240",
+            alt: "示例折线图",
+            name: "chart.png",
+          },
+          {
+            type: "file",
+            name: "spec.pdf",
+            url: "https://example.com/spec.pdf",
+            size: 248_320,
+            mimeType: "application/pdf",
+          },
+        ] as AiMessagePart[],
+        status: "complete",
+        createdAt: Date.now(),
+      },
+      {
+        id: nextId(),
+        role: "assistant",
+        content: "已收到图片与规格书。图片是一张折线图，规格书共 12 页，主要描述接口约定。",
+        status: "complete",
+        createdAt: Date.now(),
+      },
+    ],
+  },
+  {
+    id: "3",
+    title: "失败与重试演示",
+    createdAt: new Date("2024-01-13"),
+    messages: [
+      {
+        id: nextId(),
+        role: "user",
+        content: "查询今天的天气",
+        status: "complete",
+        createdAt: Date.now(),
+      },
+      {
+        id: nextId(),
+        role: "assistant",
+        content: "",
+        status: "error",
+        error: "上游服务超时（504），可点击「重试」原地重跑",
+        createdAt: Date.now(),
       },
     ],
   },
 ]);
 
-// ChatPage 的 currentConversationId 是 string | undefined，不用 null
+/**
+ * 初始不选中任何会话 → 首屏展示欢迎区（含 Agent 工作流演示）。
+ * 预置的三条历史会话在侧栏里，点开即可看到多模态 / 错误重试 / 多版本的样例。
+ */
 const currentChatId = ref<string | undefined>(undefined);
-const isLoading = ref(false);
-const streamingContent = ref("");
-const streamingReason = ref("");
-const streamCancelled = ref(false);
-
 const currentChat = computed(() => conversations.value.find((c) => c.id === currentChatId.value));
+
+/**
+ * 当前会话 ↔ `useChat` 消息列表 同步（**显式**，不用 watcher）。
+ *
+ * 为什么不用 `watch(currentChatId, ...)`：`setMessages()` 内部先调 `stop()`，
+ * 而「首屏发送自动建会话」也会改 `currentChatId` —— 用 watcher 会在 send 刚开始时
+ * 把流式状态复位（表现为停止按钮不出现、流被截断）。显式调用把这个时序依赖
+ * 变成调用点上的可见顺序：只在**用户切换会话**时灌消息，新建会话不碰 `useChat`。
+ */
+function loadConversation(id: string | undefined) {
+  const target = conversations.value.find((c) => c.id === id);
+  chat.setMessages(target ? [...target.messages] : []);
+}
+
+/** `useChat` 的消息变化写回当前会话（否则切走再切回会丢） */
+watch(
+  messages,
+  (next) => {
+    const target = currentChat.value;
+    if (target) target.messages = [...next];
+  },
+  { deep: true },
+);
 
 const welcomeSuggestions: SuggestionItem[] = [
   { text: "如何学习 Vue 3？", value: "如何学习 Vue 3？" },
-  { text: "用 Python 写一个爬虫", value: "用 Python 写一个爬虫" },
+  { text: "帮我删除两个旧文件", value: "帮我删除两个旧文件" },
   { text: "JavaScript 数组方法有哪些？", value: "JavaScript 数组方法有哪些？" },
   { text: "帮我解释什么是 REST API", value: "帮我解释什么是 REST API" },
 ];
@@ -330,58 +450,23 @@ const demoWorkflowSteps: WorkflowStep[] = [
 ];
 
 // Methods
-/**
- * #message 插槽收到的消息来自 ChatPage 内部类型，与 YdChatMessage 的 prop 契约不完全重合，
- * 这里集中做收窄转换，避免在模板里散落 as 断言。
- */
-function toChatMessageRole(role: string): "user" | "assistant" | "system" {
-  return role === "user" || role === "assistant" || role === "system" ? role : "assistant";
-}
-function toMessageText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) =>
-        part && typeof part === "object" && "text" in part
-          ? String((part as { text?: unknown }).text ?? "")
-          : "",
-      )
-      .join("");
-  }
-  return "";
-}
-const TOOL_CALL_STATUSES = ["pending", "running", "success", "error", "approval"] as const;
-type SafeToolCallStatus = (typeof TOOL_CALL_STATUSES)[number];
-
-function toToolCallStatus(status: unknown): SafeToolCallStatus | undefined {
-  return TOOL_CALL_STATUSES.find((s) => s === status);
-}
-
-function toChatMessageToolCalls(toolCalls: unknown): ChatMessageToolCall[] | undefined {
-  if (!Array.isArray(toolCalls)) return undefined;
-  return toolCalls.map((tc) => {
-    const call = (tc ?? {}) as Record<string, unknown>;
-    return {
-      name: String(call.name ?? ""),
-      status: toToolCallStatus(call.status),
-      input: call.input as Record<string, unknown> | string | undefined,
-    };
-  });
-}
-
 function createNewChat() {
-  const chat: Conversation = {
+  const conversation: Conversation = {
     id: Date.now().toString(),
     title: "新对话",
     createdAt: new Date(),
     messages: [],
   };
-  conversations.value.unshift(chat);
-  currentChatId.value = chat.id;
+  conversations.value.unshift(conversation);
+  currentChatId.value = conversation.id;
+  // 新会话是空的：显式清空 useChat（不要用 watcher，见 loadConversation 的说明）
+  loadConversation(conversation.id);
 }
 
 function selectChat(id: string) {
+  if (id === currentChatId.value) return;
   currentChatId.value = id;
+  loadConversation(id);
   showUserMenu.value = false;
 }
 
@@ -390,70 +475,61 @@ function deleteChat(id: string) {
   if (index > -1) {
     conversations.value.splice(index, 1);
     if (currentChatId.value === id) {
-      currentChatId.value = conversations.value[0]?.id;
+      const next = conversations.value[0]?.id;
+      currentChatId.value = next;
+      loadConversation(next);
     }
   }
 }
 
-function ensureChat() {
-  if (!currentChatId.value) createNewChat();
-  const chat = currentChat.value;
-  return chat || null;
-}
+/**
+ * 发送消息：`YdChatPage` 只派发事件，接线由消费方决定。
+ * 附件经 `toAiFileItems` 归一成 `AiFileItem[]`，由 `useChat` 按 mimeType 归入分片。
+ */
+async function handleSend(message: string, files: File[] = []) {
+  if (!message.trim() || isStreaming.value) return;
 
-function handleSend(message: string, _files: File[] = []) {
-  if (!message.trim() || isLoading.value) return;
-
-  const chat = ensureChat();
-  if (!chat) return;
-
-  // 追加用户消息
-  chat.messages.push({ id: nextId(), role: "user", content: message, timestamp: new Date() });
+  if (!currentChat.value) createNewChat();
+  const target = currentChat.value;
+  if (!target) return;
 
   // 首条消息更新会话标题
-  const userCount = chat.messages.filter((m) => m.role === "user").length;
-  if (userCount === 1) {
-    chat.title = message.slice(0, 20) + (message.length > 20 ? "..." : "");
+  const userCount = target.messages.filter((m) => m.role === "user").length;
+  if (userCount === 0) {
+    target.title = message.length > 20 ? `${message.slice(0, 20)}...` : message;
   }
 
-  // 开始模拟流式回复
-  isLoading.value = true;
-  streamingContent.value = "";
-  streamingReason.value = "";
-  streamCancelled.value = false;
-
-  const responseText =
-    "这是一个**模拟的 AI 回复**。我是来自 `yd-admin` 组件库的 AI 助手，可以使用我们新开发的 AI 组件来构建智能对话界面。\n\n- 流式输出\n- 代码高亮\n- 引用来源\n\n```js\nconsole.log('hello yd-admin');\n```";
-
-  void (async () => {
-    for (let i = 0; i <= responseText.length; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      if (streamCancelled.value) break;
-      streamingContent.value = responseText.slice(0, i);
-    }
-
-    if (!streamCancelled.value) {
-      chat.messages.push({
-        id: nextId(),
-        role: "assistant",
-        content: responseText,
-        reasoning: "用户提出一个问题，我通过检索上下文并组织结构化回答来满足需求。",
-        reasoningLabel: "思考中",
-        timestamp: new Date(),
-        sources: [{ title: "yd-admin 组件库", url: "https://example.com/yd-admin" }],
-      });
-    }
-
-    isLoading.value = false;
-    streamingContent.value = "";
-    streamingReason.value = "";
-  })();
+  await send(message, { files: toAiFileItems(files) });
 }
 
+/** 停止生成（保留已收到的内容，消息转 `aborted`） */
 function cancelStream() {
-  streamCancelled.value = true;
-  isLoading.value = false;
-  streamingContent.value = "";
+  stop();
+}
+
+/** 重试失败的 assistant 消息（原地重跑，复用同一条消息 id） */
+function handleRetry(messageId: string) {
+  retry(messageId);
+}
+
+/** 切换消息显示版本（R15） */
+function handleSwitchVersion(messageId: string, index: number) {
+  switchVersion(messageId, index);
+}
+
+/** 内联编辑提交：作为新分支发送（R15 单层分支树） */
+function handleEditCommit(messageId: string, text: string) {
+  editMessage(messageId, text);
+}
+
+/** 批准挂起的工具调用（R14） */
+function handleApprove(_messageId: string, toolCallId: string) {
+  approve(toolCallId);
+}
+
+/** 拒绝挂起的工具调用（R14） */
+function handleReject(_messageId: string, toolCallId: string) {
+  reject(toolCallId, "用户拒绝");
 }
 
 // Demo: 停止 agent 运行（示例中仅演示交互）
@@ -478,10 +554,10 @@ function handleLogout() {
 
 // 多选：批量删除所选消息
 function handleDeleteMessages(ids: string[]) {
-  const chat = currentChat.value;
-  if (!chat) return;
+  const target = currentChat.value;
+  if (!target) return;
   const set = new Set(ids);
-  chat.messages = chat.messages.filter((m) => !set.has(m.id));
+  chat.setMessages(target.messages.filter((m) => !set.has(m.id)));
 }
 
 // 多选：导出所选消息为 JSON / Markdown
@@ -495,6 +571,9 @@ function handleExportMessages(format: "json" | "markdown", payload: string) {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/** 供测试 / 调试访问内部状态 */
+defineExpose({ handleSend, cancelStream, chat });
 </script>
 
 <style scoped>

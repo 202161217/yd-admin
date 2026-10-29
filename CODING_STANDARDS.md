@@ -390,7 +390,7 @@ export { default as YdIcon } from "./icon/icon.vue";
 export { default as YdChatMessage } from "./chat-message/chat-message.vue";
 
 // 导出类型
-export type { ChatMessageProps, ChatMessageRole } from "./chat-message/types";
+export type { ChatMessageProps } from "./chat-message/types";
 ```
 
 ---

@@ -7,6 +7,167 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 `YdChatPage` 的「思考中」指示器在接 `useChat` 时永不收起
+
+判据原本是 `streaming && !streamingContent`。这只在「流式内容由 `streamingContent`
+prop 单向承载」的老用法下成立；接 `useChat` 时内容直接写进消息本身
+（`useChat` 会同步累积到末条 assistant），`streamingContent` 恒为空 ——
+于是「思考中」三点加载会**在整个流式期间一直显示**，压在真实正文上方。
+
+改为「正在流式 **且末条 assistant 没有任何可见正文/推理**」：两种用法都正确，
+且推理已经到达时不再重复表达「正在思考」。
+
+### 🧪 新增 `useChat` ↔ `YdChatPage` 集成测试（13 例）
+
+此前两者的契约是**字段级**的（`sources` / `usage` / `interrupt` / `versions` /
+多模态分片），而组件单测全用 stub 替换子组件 ——「`useChat` 产出的字段
+`YdChatPage` 到底渲不渲染」**零覆盖**。`sources` 在 chat-page 里缺失一个版本
+却没人发现，根因就在这里。
+
+新测试用**真实** `YdChatPage` + **真实** `useChat`（只替换 `request` 为受控
+chunk 生成器），断言 DOM 上可见：
+
+- `sources` 增量 → `YdSources`；`token` 增量 → `YdTokenCounter`（需 `showUsage`）
+- `tool_call` 增量 → `YdToolCall`，`arguments` 正确映射为 `input`
+- `reasoning` 增量 → `YdReasoning`
+- 流式正文落地后「思考中」指示器收起
+- 审批：挂起 → 审批卡 → 批准/拒绝后 `useChat` 续跑第二段流
+- 多版本：`regenerate` 追加版本（消息数不变、`id` 不变），`switchVersion` 切换可见正文
+- 失败重试：`retry` 复用同一条消息 `id`
+- 多模态：`send` 带 `files` / `image` 分片 → 附件卡 / 缩略图
+- 事件闭环：点击 DOM 上的重试按钮 / 输入区提交，确实驱动了 `useChat` 对应方法
+
+> 过程中确认的两个测试环境事实（已写进注释）：
+> ① `useChat` 的流式正文走 rAF 合帧落地，`nextTick` 推不动，必须让出一帧；
+> ② 用对象 stub 时 `findComponent({ name })` 找不到（stub 无 `name`），
+> 且 stub 必须显式声明 `emits`，否则 `$emit` 不会冒泡到父级。
+
+### 🎬 `ChatDemo` 改为 `useChat` 完整集成演示
+
+原 demo 是手写 `ref` + `setTimeout` 的假流式，因此 R13（多模态）/ R14（审批）/
+R15（多版本）三组能力**在 demo 里完全不可见**，且 `useChat` ↔ `YdChatPage`
+的接线从未被任何测试覆盖。现在：
+
+- 接真实 `useChat`，mock 请求走**完整 `AiChatStreamChunk` 协议**
+  （`text` / `reasoning` / `tool_call` / `sources` / `token`），而不是只吐字符串
+  —— 只吐字符串的话，工具调用、来源、用量三条累积路径在 demo 里永远跑不到。
+- 接齐原先未接的 6 个事件：`retry` / `approve` / `reject` / `switch-version` /
+  `edit-message-commit` / `regenerate`。
+- 预置三条历史会话，分别演示**多模态分片**、**错误态 + 重试**、**推理 + 来源 + 用量**。
+- 提问里含「删除」时，mock 会发一个 `requiresApproval` 的工具调用 → 可直接在
+  卡片上走完「挂起 → 批准 / 拒绝 → 续跑」全流程。
+- 删除 40 行字段收窄适配器（P1 之后 `#message` 插槽收到的就是 `AiChatMessage`）。
+
+**过程中修掉的一个 demo 侧时序缺陷**：`currentChatId` 的 watcher 会调
+`chat.setMessages()`，而它内部先 `stop()` —— 首屏发送时「自动建会话」也会改
+`currentChatId`，于是刚开始的流被立刻中止（表现为停止按钮不出现）。
+改为显式 `loadConversation()`，只在**用户切换会话**时灌消息，把时序依赖变成
+调用点上可见的顺序。
+
+### ♻️ `YdChatPage` 消息行改用 `YdChatMessage`（单一富消息实现）
+
+此前 `YdChatPage` 的消息行与 `YdChatMessage` 是**两份并行的富消息实现**：正文 / 推理 /
+工具调用与审批 / 多模态分片 / 来源 / 状态条的渲染逐字重复，`chat-page.css` 里也有一整套
+同名样式。重复的代价已经兑现过一次 —— `sources` 只在 `YdChatMessage` 里被渲染，
+`chat-page` 一次都没读过（见下一条）。
+
+现在 `chat-page` 只负责它真正独有的两件事，其余整体下沉：
+
+| 职责                                                         | 归属                                          |
+| ------------------------------------------------------------ | --------------------------------------------- |
+| 行容器（虚拟滚动测量点 / 滚动锚定 / 选中态 / 入场动画）      | `YdChatPage`                                  |
+| 页面级操作（多选、内联编辑、版本切换、编辑入口）             | `YdChatPage`，经 `#actions` / `#content` 注入 |
+| 推理 / 工具调用与审批 / 多模态 / 正文 / 来源 / 用量 / 状态条 | `YdChatMessage`                               |
+
+**`YdChatMessage` 新增两个插槽**（`YdChatPage` 的细粒度插槽映射到它们）：
+
+- `#content`（`{ message, text }`）：只替换正文，保留推理 / 工具 / 图片 / 文件 / 来源 /
+  状态条。内联编辑态走这里 —— 「把正文换成一个 textarea」在语义上就是替换正文。
+- `#body`（`{ message }`）：整体接管正文区，保留气泡外壳与 `#actions`。
+  `#message-content` 插槽映射到这里。
+
+**删除的重复代码**
+
+- `chat-page.vue` 模板 128 行 body 渲染块。
+- 8 个与 `YdChatMessage` 逐字重复的辅助函数：`imagePartsOf` / `filePartsOf` /
+  `statusOf` / `toolCallsOf` / `isApprovalPending` / `toolOutputOf` /
+  `handleToolApprove` / `handleToolReject`。审批事件现在由 `YdChatMessage` 派发，
+  `chat-page` 只做一次转发。
+- 7 个不再使用的 import：`YdReasoning` / `YdChatBubble` / `YdMarkdown` /
+  `YdStreamingMarkdown` / `YdAttachmentPreview` / `YdToolCall` / `YdSources` /
+  `YdTokenCounter`，以及 `getMessageImageParts` / `getMessageFileParts` /
+  `getMessageStatus`。
+- `chat-page.css` 里 9 组已迁移的样式（`__media` / `__media-image` / `__attachments` /
+  `__error` / `__error-text` / `__error-retry` / `__aborted` / `__sources` / `__usage` /
+  `__tool-calls` / `__approval-hint`）与 `__streaming-cursor` 及其 keyframes。
+  **两份同名规则并存时，后加载者会静默覆盖前者** —— 这正是要删而不是留的原因。
+
+**行为变化（视觉）**
+
+- 推理条从**气泡内**移到**气泡外**（`YdChatMessage` 的位置）。推理是「过程」不是「回答」，
+  折叠条压在答案上方符合业界主流；这也是两份实现真正合一的唯一写法。
+- 流式光标、状态条、来源区、用量条现在走 `yd-chat-message__*` 类名（原
+  `yd-chat-page__*`）。有自定义 CSS 覆写这些类的消费方需要同步。
+
+### ⚠️ Breaking：`YdChatMessage` 改为 `message` 单契约，`YdChatPage` 补齐 sources / usage
+
+**动机**：`AiChatMessage` 是库自己的消息契约（`useChat` 的产物、`YdChatPage` 的 `messages`
+元素、持久化的序列化单位），但 `YdChatMessage` 此前把其中 6 个字段各自复制成 flat prop，
+并自带一个 `ChatMessageToolCall` 类型。重复声明的代价是**漂移**：`ChatMessageToolCall.input`
+与 `AiToolCall.arguments` 不同名，`apps/demo/src/ChatDemo.vue` 一直在读一个不存在的字段
+（工具入参恒 `undefined`），而 `vue-tsc` / `check-prop-drift` / `check-unused-props` 全都看不见
+——前者不查字段级、后两者只看组件 props 而 `messages` 作为 prop 是被读的。
+
+**破坏性变更**
+
+- **`YdChatMessage` 主输入改为 `message: AiChatMessage`（必填）**。删除 flat props：
+  `role` / `content` / `code` / `language` / `reasoning` / `sources` / `toolCalls` / `timestamp`。
+  迁移：把原先散装的值组装成一条 `AiChatMessage` 传入。
+- **删除 `ChatMessageToolCall` 类型**，统一使用 `AiToolCall`（`arguments` 而非 `input`，
+  并带回 `id` / `error` / `requiresApproval` / `approvalReason` —— 审批才可能成立）。
+- **删除 `ChatMessageRole` 类型**，统一使用 `AiChatRole`。
+- **删除 `code` / `language` prop**：语义是「用代码块替代正文」，而 `message.content`
+  写围栏串在 `YdMarkdown` 里等价；独立场景请直接用 `YdCodeBlock`。
+- `collapsibleReasoning` 移除（推理条恒可折叠，与 `YdChatPage` 一致）。
+- `showTimestamp` 默认值 `true` → **`false`**（会话流里逐条时间戳是噪音；
+  独立使用需要时显式打开）。时间来源改为 `message.createdAt`。
+
+**新增能力（对齐 `YdChatPage` 内置行）**
+
+- 多模态分片：`content` 为 `AiMessagePart[]` 时，`image` 渲染在正文之上、`file` 走
+  `YdAttachmentPreview` 在正文之下。
+- 工具调用审批：读 `message.interrupt`，挂起时默认展开 + 琥珀色提示条，
+  派发 `approve` / `reject`（且只对真正挂起且有 `id` 的调用派发）。
+- 消息状态：`status === 'error'` 渲染错误条 + 重试（派发 `retry`）、`'aborted'` 渲染已中止。
+- token 用量：`showUsage` 开启时按 `message.usage.total` 渲染 `YdTokenCounter`。
+- `#actions` 插槽转发进 `YdChatBubble` 的操作区，供页面注入版本切换 / 编辑入口。
+- 新增事件 `retry` / `approve` / `reject` / `feedback` / `copy` / `regenerate`。
+- 流式态双重判定：显式 `streaming` 或 `message.status === 'streaming'`。
+
+**`YdChatPage` 修复（同批）**
+
+- **`#message` 插槽不再让行容器消失**。历史实现是 `<slot v-if>` / `<div v-else>` 互斥，
+  接上自定义渲染后四项能力**静默失效**：虚拟滚动 `bindItem`（高度全按估算值）、
+  `data-yd-virtual-index`（ResizeObserver 动态测量停摆）、`data-message-id`
+  （切版本时 `preserveScroll` 空转、视口跳走）、`is-selected` / `--enter`
+  （多选高亮与入场动画消失）。现在插槽只接管行内内容，行容器始终由组件提供，
+  并额外传出 `selected` / `selectable`。
+- **补 `sources` 渲染**：`useChat` 的 `sources` 增量会累积到消息上，文档也承诺
+  「供 `YdSources` 增量渲染」，但 chat-page 此前**一次都没读过**该字段 —— 按文档接线
+  的消费方，引用来源静默消失。现在正文之下渲染 `YdSources`。
+- **补 `usage` 渲染**：新增 `showUsage` prop（默认 `false`），开启后渲染
+  `YdTokenCounter`（`chatPage.usageLabel` 三语文案）。
+- **修复消息列宽居中规则从未命中**：选择器写的是
+  `.yd-chat-page__messages > .yd-chat-page__message`，但消息行被 `__list` 包住、
+  不是 `__messages` 的直接子级 —— 于是加载态居中、消息行铺满整屏，同页两条对齐线。
+  改挂 `__list` / `__select-bar` / `__loading`。
+- 删除死接线 `YD_CHAT_KEY` / `useChatContext` / `ChatContext`（全库零消费者，
+  且未从任何 barrel 导出）。
+
+**`ChatDemo.vue`**：删掉 40 行字段收窄适配器（`toChatMessageRole` / `toMessageText` /
+`toToolCallStatus` / `toChatMessageToolCalls`）——`#message` 插槽收到的就是 `AiChatMessage`，
+直接透传即可。
+
 ### ⚡ YdMarkdown 块级增量渲染：编辑时只重建变化的块
 
 此前每次输入（150ms debounce 后）都把整篇 `parse` + DOMPurify 消毒 + `v-html`

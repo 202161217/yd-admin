@@ -121,44 +121,44 @@ export default {
 
 ### AI 组件 (AI Components)
 
-| 组件                    | 说明                                           |
-| ----------------------- | ---------------------------------------------- |
-| `YdChatPage`            | AI 聊天页面                                    |
-| `YdChatMessage`         | 富消息（推理+气泡+来源+工具调用+反馈收敛渲染） |
-| `YdChatWelcome`         | 欢迎屏                                         |
-| `YdChatBubble`          | 聊天消息气泡                                   |
-| `YdConversation`        | 会话容器                                       |
-| `YdConversationSidebar` | 会话列表侧边栏                                 |
-| `YdPromptInput`         | AI 提示词输入框                                |
-| `YdReasoning`           | AI 推理过程展示                                |
-| `YdCodeBlock`           | 代码块（带高亮）                               |
-| `YdStreamingText`       | 流式文本展示                                   |
-| `YdStreamingMarkdown`   | 流式 Markdown                                  |
-| `YdAiLoader`            | AI 加载动画                                    |
-| `YdSuggestion`          | AI 建议按钮                                    |
-| `YdSources`             | 引用来源展示                                   |
-| `YdSourcePanel`         | 来源面板                                       |
-| `YdInlineCitation`      | 内联引用                                       |
-| `YdStopButton`          | 停止生成按钮                                   |
-| `YdToolCall`            | 工具调用                                       |
-| `YdAgentWorkflow`       | Agent 工作流                                   |
-| `YdAgentStatusBar`      | Agent 运行状态条                               |
-| `YdModelSelector`       | AI 模型选择器                                  |
-| `YdVoiceInput`          | 语音输入                                       |
-| `YdAudioMessage`        | 语音消息                                       |
-| `YdKnowledgeChip`       | 知识库指示器                                   |
-| `YdFeedbackButtons`     | 反馈按钮（点赞/点踩/复制/收藏等）              |
-| `YdMessageActions`      | 消息操作（复制/重新生成/编辑）                 |
-| `YdAttachmentPreview`   | 附件预览                                       |
-| `YdTokenCounter`        | Token 计数                                     |
-| `YdCopilot`             | 浮动助手                                       |
-| `YdMention`             | 提及                                           |
-| `YdMermaid`             | Mermaid 图表渲染                               |
-| `YdThoughtChain`        | 思维链                                         |
-| `YdFileManager`         | 文件管理                                       |
-| `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）           |
-| `YdGenerativeUi`        | 生成式 UI                                      |
-| `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）        |
+| 组件                    | 说明                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| `YdChatPage`            | AI 聊天页面                                                                       |
+| `YdChatMessage`         | 富消息（渲染一条 `AiChatMessage`：推理+多模态+正文+来源+工具审批+用量+状态+反馈） |
+| `YdChatWelcome`         | 欢迎屏                                                                            |
+| `YdChatBubble`          | 聊天消息气泡                                                                      |
+| `YdConversation`        | 会话容器                                                                          |
+| `YdConversationSidebar` | 会话列表侧边栏                                                                    |
+| `YdPromptInput`         | AI 提示词输入框                                                                   |
+| `YdReasoning`           | AI 推理过程展示                                                                   |
+| `YdCodeBlock`           | 代码块（带高亮）                                                                  |
+| `YdStreamingText`       | 流式文本展示                                                                      |
+| `YdStreamingMarkdown`   | 流式 Markdown                                                                     |
+| `YdAiLoader`            | AI 加载动画                                                                       |
+| `YdSuggestion`          | AI 建议按钮                                                                       |
+| `YdSources`             | 引用来源展示                                                                      |
+| `YdSourcePanel`         | 来源面板                                                                          |
+| `YdInlineCitation`      | 内联引用                                                                          |
+| `YdStopButton`          | 停止生成按钮                                                                      |
+| `YdToolCall`            | 工具调用                                                                          |
+| `YdAgentWorkflow`       | Agent 工作流                                                                      |
+| `YdAgentStatusBar`      | Agent 运行状态条                                                                  |
+| `YdModelSelector`       | AI 模型选择器                                                                     |
+| `YdVoiceInput`          | 语音输入                                                                          |
+| `YdAudioMessage`        | 语音消息                                                                          |
+| `YdKnowledgeChip`       | 知识库指示器                                                                      |
+| `YdFeedbackButtons`     | 反馈按钮（点赞/点踩/复制/收藏等）                                                 |
+| `YdMessageActions`      | 消息操作（复制/重新生成/编辑）                                                    |
+| `YdAttachmentPreview`   | 附件预览                                                                          |
+| `YdTokenCounter`        | Token 计数                                                                        |
+| `YdCopilot`             | 浮动助手                                                                          |
+| `YdMention`             | 提及                                                                              |
+| `YdMermaid`             | Mermaid 图表渲染                                                                  |
+| `YdThoughtChain`        | 思维链                                                                            |
+| `YdFileManager`         | 文件管理                                                                          |
+| `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）                                              |
+| `YdGenerativeUi`        | 生成式 UI                                                                         |
+| `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）                                           |
 
 ### 表单组件 (Form)
 
