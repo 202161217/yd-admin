@@ -22,9 +22,12 @@ import {
   type AiMessageInterrupt,
   type AiMessagePart,
   type AiSourceItem,
+  type AiSourcePart,
   type AiTokenUsage,
   type AiToolCall,
+  type AiToolCallStatus,
   type AiToolDecision,
+  type AiToolPart,
 } from "../types/ai-message";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -98,6 +101,56 @@ export interface UseChatOptions {
    * 缺省复用 `request`（适合无状态后端：重新读取 `messages` 即可续跑）。
    */
   resume?: AiChatResumeRequest;
+  /**
+   * 本回合被中止、且**不会再送到服务端**的决议通知（可选）。
+   *
+   * 为什么需要这个钩子：`stop()` 会立刻中止本回合，`runAssistant` 的续跑循环
+   * （`while (!stopped && decisions.length > 0)`）随即短路，于是：
+   *   - 挂起中的审批项被按「拒绝」resolve 进 `decisions`；
+   *   - 但 `resume` **一次都不会被调用**（这是对的：用户已经喊停）；
+   *   - 那些决议就随 `finally` 的 `decisions = []` 被静默丢弃。
+   *
+   * 对**无状态后端**这没有问题（它本来就不维护连接）。但**有状态后端**
+   * （SSE 长连接在审批点上等回灌）会因此收不到任何信号，连接一直挂到服务端超时。
+   * 这个钩子就是那个「别的通道」——在这里 `POST /api/chat/abort` 或往长连接写一条
+   * 取消帧，即可让服务端及时释放。
+   *
+   * 触发时机与语义：
+   *   - 只在**本回合确实有待送达决议**时调用（没有挂起项时 `stop()` 不触发）；
+   *   - 在消息落 `aborted` 终态**之后**调用，抛错会被吞掉（不能让它影响终态）；
+   *   - `decisions` 里混着**两种来源**，不要假设全是 `approved: false`：
+   *     ① 用户已点「批准」、但 `resume` 还没来得及送出就 `stop()` 的
+   *        （`approved: true`，带 `result`）—— 这条**已经批准过**，只是没送达；
+   *     ② `stop()` 自动按「拒绝」收尾的挂起项（`approved: false` + `reason: "aborted"`）。
+   *     对服务端而言两者都是「不会来了」，按 `toolCallId` 一起释放即可。
+   *
+   * @example
+   * ```ts
+   * const chat = useChat({
+   *   request: (o) => fetchStream("/api/chat", o),
+   *   resume: (o) => fetchStream("/api/chat/resume", o),
+   *   onAbort: ({ decisions }) => {
+   *     // 有状态后端：通知服务端这些决议不会来了
+   *     void fetch("/api/chat/abort", {
+   *       method: "POST",
+   *       body: JSON.stringify({ toolCallIds: decisions.map((d) => d.toolCallId) }),
+   *     });
+   *   },
+   * });
+   * ```
+   */
+  onAbort?: (info: UseChatAbortInfo) => void;
+}
+
+/** `onAbort` 的入参：本次中止时被丢弃的决议 */
+export interface UseChatAbortInfo {
+  /** 本回合的 assistant 消息 id（已落 `aborted`） */
+  messageId: string;
+  /**
+   * 不会被送到服务端的决议（按产生顺序）。
+   * 空数组的情况不会触发 `onAbort` —— 只有真有东西要丢弃时才通知。
+   */
+  decisions: AiToolDecision[];
 }
 
 export interface UseChatReturn {
@@ -201,6 +254,136 @@ function appendTextPart(parts: AiMessagePart[], delta: string): void {
   else parts.push({ type: "text", text: delta });
 }
 
+/** 追加推理增量：续写末尾的 reasoning 分片，没有则新建（L2 交错） */
+function appendReasoningPart(parts: AiMessagePart[], delta: string): void {
+  const last = parts[parts.length - 1];
+  if (last && last.type === "reasoning") last.text += delta;
+  else parts.push({ type: "reasoning", text: delta });
+}
+
+/**
+ * 把 `toolCalls` 的最新对象重新指到分片上（L2 共存期的关键一步）。
+ *
+ * 为什么必须有：`upsertToolCall` / `applyToolDecision` 都返回**新对象**
+ * （`{ ...tool }`）。分片里存的是对象引用，不重新指向就会「分片里还是
+ * `running`，扁平字段已经是 `success`」——这正是本库记录过的漂移形态，
+ * 而且运行时完全静默。
+ *
+ * 对齐依据是**下标**：`toolCalls` 与 `tool` 分片恒为同序 1:1（都按到达顺序追加），
+ * 因此不需要 id 映射，也不怕无 id 的工具调用。
+ */
+function syncToolParts(parts: AiMessagePart[], toolCalls: AiToolCall[]): void {
+  const toolParts: AiToolPart[] = [];
+  for (const part of parts) {
+    if (part.type === "tool") toolParts.push(part);
+  }
+  for (let i = 0; i < toolParts.length && i < toolCalls.length; i++) {
+    toolParts[i]!.call = toolCalls[i]!;
+  }
+  for (let i = toolParts.length; i < toolCalls.length; i++) {
+    parts.push({ type: "tool", call: toolCalls[i]! });
+  }
+}
+
+/** 同 `syncToolParts`，用于 `sources`（`mergeSources` 会用新对象替换重复项） */
+function syncSourceParts(parts: AiMessagePart[], sources: AiSourceItem[]): void {
+  const sourceParts: AiSourcePart[] = [];
+  for (const part of parts) {
+    if (part.type === "source") sourceParts.push(part);
+  }
+  for (let i = 0; i < sourceParts.length && i < sources.length; i++) {
+    sourceParts[i]!.source = sources[i]!;
+  }
+  for (let i = sourceParts.length; i < sources.length; i++) {
+    parts.push({ type: "source", source: sources[i]! });
+  }
+}
+
+/**
+ * 取消息的**有序序列**起点（L2）。
+ *
+ * 优先用消息自己的 `parts`（续跑时接着上一段）；没有则从 `content` 起步——
+ * 这样「老数据 + 新流式」也能自然升级成有序形态，不需要迁移。
+ */
+function normalizeOrderedParts(message: AiChatMessage | undefined): AiMessagePart[] {
+  if (message?.parts?.length) return [...message.parts];
+  return normalizeMessageContent(message?.content);
+}
+
+/**
+ * 按 id 合并工具调用（upsert）。
+ *
+ * 无 id 或 id 未命中时追加——这是「一条 chunk 一个工具」的旧协议，
+ * 行为与之前的无条件 push 完全一致，不改变既有消费方的结果。
+ *
+ * 有 id 且命中时就地合并：这是**同一次工具调用被多段 chunk 描述**的场景
+ * （先 `tool_call` 建立调用，再 `tool_result` 回填输出），
+ * 无条件 push 会让它变成两张卡：第一张永远停在 `running`、第二张没有入参。
+ */
+function upsertToolCall(toolCalls: AiToolCall[], tool: AiToolCall): AiToolCall[] {
+  if (!tool.id) return [...toolCalls, tool];
+  const index = toolCalls.findIndex((existing) => existing.id === tool.id);
+  if (index < 0) return [...toolCalls, tool];
+  const next = [...toolCalls];
+  // 后到的字段覆盖先到的，但**不覆盖**已有值中更「完整」的那份：
+  // 续跑段的 `tool_call` 可能只带 id 而不带入参，用空值覆盖会让卡片内容消失。
+  const merged: AiToolCall = { ...next[index], ...tool };
+  if (!tool.name) merged.name = next[index]!.name;
+  if (tool.arguments === undefined) merged.arguments = next[index]!.arguments;
+  next[index] = merged;
+  return next;
+}
+
+/**
+ * 把一条 `tool_result` 分块回填到工具调用列表（L1）。
+ *
+ * 与 `upsertToolCall` 的区别在**未命中时的行为**：这里返回**原引用**（丢弃该结果），
+ * 因为结果必须挂在一次已知的调用上。凭空追加一条没有工具名/入参的卡片，
+ * 用户看到的是一个空白工具卡，比不显示更糟。
+ */
+function applyToolResult(
+  toolCalls: AiToolCall[],
+  result: { id: string; output?: unknown; status?: AiToolCallStatus; error?: string },
+): AiToolCall[] {
+  const index = toolCalls.findIndex((existing) => existing.id === result.id);
+  if (index < 0) return toolCalls;
+  const current = toolCalls[index]!;
+  const next = [...toolCalls];
+  next[index] = {
+    ...current,
+    output: result.output,
+    status: result.error ? "error" : (result.status ?? "success"),
+    // 成功时清掉可能残留的错误（续跑段先 error 后 success 的场景）
+    error: result.error,
+  };
+  return next;
+}
+
+/**
+ * 合并引用来源，按 `url ?? title` 去重。
+ *
+ * 重连续流（`streamWithResume` 重新拉取整段响应）与多步 agent 重发同一批来源时，
+ * 不去重会让来源列表成倍膨胀。同一来源以**后到的为准**（服务端可能补全了 snippet）。
+ */
+function mergeSources(existing: AiSourceItem[], incoming: AiSourceItem[]): AiSourceItem[] {
+  if (incoming.length === 0) return existing;
+  const keyOf = (item: AiSourceItem): string => item.url ?? item.title;
+  const index = new Map<string, number>();
+  const merged = [...existing];
+  merged.forEach((item, i) => index.set(keyOf(item), i));
+  for (const item of incoming) {
+    const key = keyOf(item);
+    const hit = index.get(key);
+    if (hit === undefined) {
+      index.set(key, merged.length);
+      merged.push(item);
+    } else {
+      merged[hit] = item;
+    }
+  }
+  return merged;
+}
+
 /**
  * AI 对话状态管理 composable：
  * 负责消息列表、输入框、流式追加、中止(stop)、原地重跑(retry)、
@@ -287,13 +470,30 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let contentFrame: number | null = null;
   /** consumeStream 正在累积的分片（供帧回调与外部 flush 折叠）；流外为 null */
   let activeParts: AiMessagePart[] | null = null;
+  /**
+   * 有序序列（含 reasoning / tool / source）的累积缓冲（L2）。
+   *
+   * 与 `activeParts` 分开是**刻意的**：`content` 必须保持 R13 的语义
+   * （纯文本时是 `string`，带附件时是 `[text, image…, file…]`），
+   * 而有序序列还要装推理/工具/来源。合并成一个数组会让纯文本消息的
+   * `content` 退化成数组，破坏「老消费方读 `msg.content` 拿字符串」的承诺。
+   */
+  let activeOrderedParts: AiMessagePart[] | null = null;
 
   function applyPendingContent(): void {
     // 绕过 updateAssistant 的 stopped 守卫：待刷正文产生于 stop 之前，
     // 「已收到的部分内容保留」要求它即便在 stop 之后落地也不丢
     if (!contentDirty || !activeParts || !activeAssistantId) return;
     contentDirty = false;
-    patchMessage(activeAssistantId, { content: collapseParts(activeParts) });
+    const patch: Partial<AiChatMessage> = { content: collapseParts(activeParts) };
+    if (activeOrderedParts) patch.parts = [...activeOrderedParts];
+    patchMessage(activeAssistantId, patch);
+  }
+
+  /** 有序序列立即落地（非文本分片用：它们不走 rAF 合帧，顺序必须精确） */
+  function flushOrderedParts(): void {
+    if (!activeOrderedParts || !activeAssistantId) return;
+    patchMessage(activeAssistantId, { parts: [...activeOrderedParts] });
   }
 
   function flushPendingContent(): void {
@@ -356,8 +556,14 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     if (assistantId) {
       const current = findMessage(assistantId);
       if (current) {
+        const resolved = applyToolDecision(current.toolCalls ?? [], decision);
+        // 有序序列里存的是 `AiToolCall` 的**引用**；`applyToolDecision` 返回新对象，
+        // 这里必须同步回写，否则分片仍指向 `approval` 态的那个旧对象。
+        const ordered = current.parts ? [...current.parts] : undefined;
+        if (ordered) syncToolParts(ordered, resolved);
         patchMessage(assistantId, {
-          toolCalls: applyToolDecision(current.toolCalls ?? [], decision),
+          toolCalls: resolved,
+          ...(ordered ? { parts: ordered } : {}),
         });
       }
       clearInterrupt(assistantId);
@@ -371,8 +577,12 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     // 从消息当前状态起步（而非从零）：审批续跑时是**第二段流**，
     // 必须接着上一段的正文 / 推理 / 工具调用继续追加，否则会把已有内容清空。
     const current = activeAssistantId ? findMessage(activeAssistantId) : undefined;
+    // `content`：只装文本 + 附件（R13 语义不变——纯文本消息仍以 `string` 存储）
     const parts = normalizeMessageContent(current?.content);
     activeParts = parts;
+    // `parts`：装**完整有序序列**（含 reasoning / tool / source），L2 新增
+    const ordered = normalizeOrderedParts(current);
+    activeOrderedParts = ordered;
     let reasoning = current?.reasoning ?? "";
     let toolCalls: AiToolCall[] = [...(current?.toolCalls ?? [])];
     let sources: AiSourceItem[] = [...(current?.sources ?? [])];
@@ -382,13 +592,18 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       if (stopped) break;
       if (typeof chunk === "string") {
         appendTextPart(parts, chunk);
+        appendTextPart(ordered, chunk);
         scheduleContentFlush();
       } else if (chunk.type === "text") {
         appendTextPart(parts, chunk.content);
+        appendTextPart(ordered, chunk.content);
         scheduleContentFlush();
       } else if (chunk.type === "reasoning") {
         reasoning += chunk.content;
+        // L2：推理同时进有序序列，与正文交错保留到达顺序；扁平字段仍是它的投影
+        appendReasoningPart(ordered, chunk.content);
         updateAssistant({ reasoning });
+        flushOrderedParts();
       } else if (chunk.type === "error") {
         throw new Error(chunk.message);
       } else if (chunk.type === "tool_call") {
@@ -401,8 +616,12 @@ export function useChat(options: UseChatOptions): UseChatReturn {
           requiresApproval: chunk.requiresApproval,
           approvalReason: chunk.approvalReason,
         };
-        toolCalls = [...toolCalls, tool];
-        updateAssistant({ toolCalls });
+        toolCalls = upsertToolCall(toolCalls, tool);
+        syncToolParts(ordered, toolCalls);
+        // 工具分片必须先落地：它是「文本 → 工具 → 文本」顺序的载体，
+        // 若等 rAF 再 flush，后续正文会插到工具分片之前
+        flushPendingContent();
+        updateAssistant({ toolCalls, parts: [...ordered] });
         if (chunk.requiresApproval) {
           flushPendingContent();
           await suspendForApproval(tool);
@@ -411,10 +630,26 @@ export function useChat(options: UseChatOptions): UseChatReturn {
           // 的旧数组把决议结果覆盖回去。
           const latest = activeAssistantId ? findMessage(activeAssistantId) : undefined;
           toolCalls = [...(latest?.toolCalls ?? toolCalls)];
+          // ⚠️ 决议用 `applyToolDecision` 生成的是**新对象**，有序序列里存的是旧引用。
+          // 不同步的话「审批按钮不消失」——扁平字段已是 success，分片里还是 approval。
+          syncToolParts(ordered, toolCalls);
+          updateAssistant({ toolCalls, parts: [...ordered] });
         }
+      } else if (chunk.type === "tool_result") {
+        // 工具输出回填（L1）：与 `tool_call` 合并到同一条 AiToolCall 上。
+        // 未命中 id（服务端只发了结果、没发调用）时**丢弃**——凭空造一条没有
+        // 工具名/入参的卡片对用户没有信息量，反而像是渲染错误。
+        // 这里不能走 `upsertToolCall`：它在未命中时是追加语义。
+        toolCalls = applyToolResult(toolCalls, chunk);
+        syncToolParts(ordered, toolCalls);
+        updateAssistant({ toolCalls, parts: [...ordered] });
+      } else if (chunk.type === "step") {
+        // 多步 agent 边界（L1）：只记录服务端给出的序号，不自行计数
+        updateAssistant({ step: chunk.index });
       } else if (chunk.type === "sources") {
-        sources = [...sources, ...chunk.items];
-        updateAssistant({ sources });
+        sources = mergeSources(sources, chunk.items);
+        syncSourceParts(ordered, sources);
+        updateAssistant({ sources, parts: [...ordered] });
       } else if (chunk.type === "token") {
         usage = chunk.usage;
         updateAssistant({ usage });
@@ -481,8 +716,11 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         }
       } else {
         // 原地重跑：清空上一轮产物，保留 id / role / createdAt
+        // ⚠️ `parts` 必须一起清——它是 L2 的有序序列，残留会让新流式内容追加到
+        // 上一轮的 reasoning / tool 分片之后，而扁平字段已清空，两者立刻不一致。
         patchMessage(reuseMessageId, {
           content: "",
+          parts: undefined,
           status: "pending",
           reasoning: undefined,
           toolCalls: undefined,
@@ -490,6 +728,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
           usage: undefined,
           files: undefined,
           error: undefined,
+          step: undefined,
         });
       }
       clearInterrupt(reuseMessageId);
@@ -572,7 +811,22 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       if (controller === abort) controller = null;
       activeParts = null;
       pendingDecision = null;
+      // ⚠️ 必须在清空 `decisions` **之前**把「被丢弃的决议」交出去 ——
+      // 这是有状态后端唯一能得知「这些决议不会来了」的时机（见 `onAbort` 的文档）。
+      //
+      // `stopped` 这个条件在当前实现里是**冗余的**（已证伪：去掉它 31 个用例全绿）：
+      // 正常完成的回合里 `decisions` 已被 `while` 循环的 `shift()` 掏空，数组本就是空的。
+      // 保留它是防御性的 —— 若将来 `decisions` 引入了别的入队路径（例如服务端主动
+      // 推送的预授权决议），这条守卫能避免把「已送达」误报成「被丢弃」。
+      const droppedDecisions = stopped ? [...decisions] : [];
       decisions = [];
+      if (droppedDecisions.length > 0 && options.onAbort) {
+        try {
+          options.onAbort({ messageId: assistantId, decisions: droppedDecisions });
+        } catch {
+          // 通知失败不能影响终态（消息已经落了 aborted，状态是正确的）
+        }
+      }
     }
   }
 

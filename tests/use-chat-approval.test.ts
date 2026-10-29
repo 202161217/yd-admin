@@ -316,6 +316,197 @@ describe("useChat — 审批挂起与续跑", () => {
     expect(getMessageText(messages.value[1]!.content)).toBe("前后");
   });
 
+  /* ── 有状态后端（SSE 长连接）的接线契约 ──
+   *
+   * 这一组钉的是 `resume` 的三个**非显然**行为。它们此前只写在
+   * `docs/components/use-chat.md` 里、没有测试兜底 —— 而文档明确要求后端
+   * 据此实现，一旦实现漂移，消费方的长连接就会泄漏或决议丢失。
+   */
+
+  test("resume 收到 send 的 data（会话上下文只传一次即可）", async () => {
+    let seenData: unknown = "UNSET";
+    const { send, approve, pendingInterrupt } = useChat({
+      request: () => chunks([approvalChunk("t1")]),
+      resume: (opts) => {
+        seenData = opts.data;
+        return chunks(["后"]);
+      },
+    });
+
+    const done = send("hi", { data: { sessionId: "s-42" } });
+    await waitFor(() => pendingInterrupt.value !== null);
+    approve("t1");
+    await done;
+
+    expect(seenData).toEqual({ sessionId: "s-42" });
+  });
+
+  test("resume 与 request 共用同一个 AbortSignal 实例", async () => {
+    const signals: AbortSignal[] = [];
+    const { send, approve, pendingInterrupt } = useChat({
+      request: (opts) => {
+        signals.push(opts.signal);
+        return chunks([approvalChunk("t1")]);
+      },
+      resume: (opts) => {
+        signals.push(opts.signal);
+        return chunks(["后"]);
+      },
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value !== null);
+    approve("t1");
+    await done;
+
+    expect(signals).toHaveLength(2);
+    // 同一个实例：`stop()` 的 abort 必须能同时中止续跑
+    expect(signals[0]).toBe(signals[1]);
+    expect(signals[1]!.aborted).toBe(false);
+  });
+
+  test("stop() 在审批挂起期间：转 aborted、send() 正常 resolve、resume 不被调用", async () => {
+    let resumeCalls = 0;
+    const { messages, send, stop, pendingInterrupt, isStreaming } = useChat({
+      request: () => chunks([approvalChunk("t1")]),
+      resume: () => {
+        resumeCalls++;
+        return chunks(["后"]);
+      },
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value !== null);
+    stop();
+    // 关键：不能挂住 —— 历史实现里「stop 期间挂起」会让 run-loop 永久停在 await
+    await done;
+
+    // `resume` 一次都不调：`while (!stopped && …)` 短路。
+    // 对**有状态后端**意味着 stop 后服务端收不到任何决议（见文档的警示）。
+    expect(resumeCalls).toBe(0);
+    expect(isStreaming.value).toBe(false);
+    expect(messages.value[1]!.status).toBe("aborted");
+    // 挂起点已清除，不残留永远等不到决议的 interrupt
+    expect(messages.value[1]!.interrupt).toBeUndefined();
+  });
+
+  /* ── onAbort：有状态后端唯一的「决议不会来了」通知通道 ──
+   *
+   * 背景：`stop()` 期间 `resume` 不调用（上面的用例钉住的），挂起决议会随
+   * `finally` 的 `decisions = []` 被丢弃。对无状态后端无所谓，但 SSE 长连接
+   * 会在审批点挂到服务端超时。`onAbort` 就是那个出口。
+   */
+
+  test("stop() 丢弃决议时触发 onAbort，带上被丢弃的决议", async () => {
+    const infos: unknown[] = [];
+    const { send, stop, pendingInterrupt } = useChat({
+      request: () => chunks([approvalChunk("t1")]),
+      resume: () => chunks(["后"]),
+      onAbort: (info) => infos.push(info),
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value !== null);
+    stop();
+    await done;
+    // 通知在 finally 里，让出一个宏任务确保已执行
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(infos).toHaveLength(1);
+    const info = infos[0] as { messageId: string; decisions: unknown[] };
+    expect(typeof info.messageId).toBe("string");
+    expect(info.decisions).toEqual([{ toolCallId: "t1", approved: false, reason: "aborted" }]);
+  });
+
+  test("stop() 打断 resume 时：已批准未送达 + 自动拒绝的决议一起交给 onAbort", async () => {
+    // 这个场景才真正需要 `stopped` 守卫：`decisions` 里可能同时有
+    // ① 用户已批准、但 resume 还没送出的（approved: true）
+    // ② stop() 自动按拒绝收尾的（approved: false + reason: "aborted"）
+    // 两者对服务端都是「不会来了」，必须一起通知，否则 ① 会永久丢失。
+    const infos: Array<{ decisions: unknown[] }> = [];
+    const { send, approve, stop, pendingInterrupt } = useChat({
+      request: () => chunks([approvalChunk("t1"), approvalChunk("t2")]),
+      // resume 故意慢：给 stop() 一个插进来的窗口
+      resume: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return chunks(["后"]);
+      },
+      onAbort: (info) => infos.push(info),
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value?.toolCallId === "t1");
+    approve("t1");
+    // resume 正在执行中 —— 此时 t2 还没进入审批，t1 的决议也还没送出
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stop();
+    await done;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(infos).toHaveLength(1);
+    const ids = (infos[0]!.decisions as Array<{ toolCallId: string }>).map((d) => d.toolCallId);
+    // t1 已批准未送达、t2 被自动拒绝 —— 两条都要通知到
+    expect(ids).toEqual(["t1", "t2"]);
+    const approvedOne = (
+      infos[0]!.decisions as Array<{ toolCallId: string; approved: boolean }>
+    ).find((d) => d.toolCallId === "t1");
+    expect(approvedOne?.approved).toBe(true);
+  });
+
+  test("正常走完审批时不触发 onAbort（决议都已通过 resume 送达）", async () => {
+    let calls = 0;
+    const { send, approve, pendingInterrupt } = useChat({
+      request: () => chunks([approvalChunk("t1")]),
+      resume: () => chunks(["后"]),
+      onAbort: () => {
+        calls++;
+      },
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value !== null);
+    approve("t1");
+    await done;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(calls).toBe(0);
+  });
+
+  test("没有挂起项的普通 stop 不触发 onAbort（没有东西要丢弃）", async () => {
+    let calls = 0;
+    const { send, stop } = useChat({
+      request: () => chunks(["一段很长的正文"]),
+      onAbort: () => {
+        calls++;
+      },
+    });
+
+    const done = send("hi");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stop();
+    await done;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(calls).toBe(0);
+  });
+
+  test("onAbort 抛错不影响终态（消息仍落 aborted）", async () => {
+    const { messages, send, stop, pendingInterrupt } = useChat({
+      request: () => chunks([approvalChunk("t1")]),
+      onAbort: () => {
+        throw new Error("通知服务端失败");
+      },
+    });
+
+    const done = send("hi");
+    await waitFor(() => pendingInterrupt.value !== null);
+    stop();
+    await expect(done).resolves.toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(messages.value[1]!.status).toBe("aborted");
+  });
+
   test("续跑出错：消息落 error，挂起点已清除", async () => {
     let call = 0;
     const { messages, send, approve, pendingInterrupt } = useChat({

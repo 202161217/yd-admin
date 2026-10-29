@@ -58,17 +58,71 @@ const chat = useChat({
 
 分块类型：
 
-| 类型                                                    | 说明            |
-| ------------------------------------------------------- | --------------- |
-| `string`                                                | 文本增量        |
-| `{ type: 'text', content }`                             | 文本增量        |
-| `{ type: 'reasoning', content }`                        | 深度思考增量    |
-| `{ type: 'error', message }`                            | 抛出错误        |
-| `{ type: 'tool_call', id?, name, arguments?, status? }` | 工具调用增量    |
-| `{ type: 'sources', items: SourceItem[] }`              | 引用来源增量    |
-| `{ type: 'token', usage: { input?, output?, total? } }` | 消耗 token 统计 |
+| 类型                                                    | 说明                                         |
+| ------------------------------------------------------- | -------------------------------------------- |
+| `string`                                                | 文本增量                                     |
+| `{ type: 'text', content }`                             | 文本增量                                     |
+| `{ type: 'reasoning', content }`                        | 深度思考增量                                 |
+| `{ type: 'error', message }`                            | 抛出错误                                     |
+| `{ type: 'tool_call', id?, name, arguments?, status? }` | 工具调用增量                                 |
+| `{ type: 'tool_result', id, output?, status?, error? }` | 工具执行结果（按 `id` 回填到同一条工具调用） |
+| `{ type: 'sources', items: SourceItem[] }`              | 引用来源增量（按 `url ?? title` 去重）       |
+| `{ type: 'step', index }`                               | 多步 agent 的步骤边界                        |
+| `{ type: 'token', usage: { input?, output?, total? } }` | 消耗 token 统计                              |
 
-新分块会累积到 assistant 消息的 `toolCalls` / `sources` / `usage` 字段，供 `YdToolCall` / `YdSources` / `YdTokenCounter` 增量渲染。
+新分块会累积到 assistant 消息的 `toolCalls` / `sources` / `usage` / `step` 字段，供 `YdToolCall` / `YdSources` / `YdTokenCounter` 增量渲染。
+
+### 工具调用：`tool_call` 与 `tool_result` 是同一次调用的两段
+
+`tool_call` 建立调用（`id` + 入参），`tool_result` 回填输出。`useChat` 按 `id` 合并到**同一条** `AiToolCall` 上，因此服务端可以分两段发：
+
+```ts
+yield { type: "tool_call", id: "c1", name: "search", arguments: { q: "vue" } };
+yield { type: "tool_result", id: "c1", output: { hits: 3 } };
+// → 一条工具调用，status: "success"，output: { hits: 3 }
+```
+
+两条边界规则：
+
+- **同 id 的 `tool_call` 会就地合并**（后到的字段覆盖，但空值不覆盖已有的 `name` / `arguments`），不会产生重复卡片；
+- **`tool_result` 未命中 id 时被丢弃**——凭空造一条没有工具名/入参的卡片对用户没有信息量。
+
+### `step`：多步 agent 的边界
+
+`index` 由**服务端**给出（`useChat` 不自行计数——断线续流时本地计数会从头开始，与服务端已发的步骤错位），写入消息的 `step` 字段。单步对话下恒为 `undefined`。
+
+### 有序分片 `parts`（L2）
+
+除了 `content`，assistant 消息还带 `parts`——**完整到达序列**（含 `reasoning` / `tool` / `source` 分片）。这让「文本 → 工具 → 文本」与「推理 → 正文 → 推理」能按顺序渲染，而不是被压成几个固定区块。
+
+两者的分工是刻意的：
+
+| 字段      | 装什么                                                | 形态承诺                                  |
+| --------- | ----------------------------------------------------- | ----------------------------------------- |
+| `content` | 文本 + 附件（image / file）                           | 纯文本时**仍是 `string`**（R13 承诺不变） |
+| `parts`   | 文本 + 附件 + reasoning + tool + source（按到达顺序） | 恒为数组；`content` 是它的同类型投影      |
+
+`parts` 与扁平字段（`reasoning` / `toolCalls` / `sources`）的等价性由 `tests/chat-message-parts-sync.test.ts` 逐字段守卫——共存期里任何一边单独改动都会让那条测试变红。
+
+读取请走投影函数，不要直接遍历（老数据可能只有 `content`）：
+
+```ts
+import {
+  getMessageText,
+  getMessageReasoningText,
+  getMessageToolCalls,
+  getMessageSources,
+  hasOrderedParts,
+} from "../../src/types/ai-message";
+
+getMessageText(message.parts ?? message.content); // 正文
+getMessageReasoningText(message.parts); // 推理全文（等价于 message.reasoning）
+getMessageToolCalls(message.parts); // 工具调用（与 message.toolCalls 逐条相等）
+getMessageSources(message.parts); // 来源（与 message.sources 相等）
+hasOrderedParts(message); // 是否含 reasoning / tool / source 分片
+```
+
+> ⚠️ `message.files` 已标 `@deprecated`：它是 `content` 中 image / file 分片的派生镜像，库内没有任何组件读它，保留只为不破坏已直接读 `msg.files` 的外部消费方。新代码请读 `content` 分片。
 
 ## 消息生命周期状态
 
@@ -177,6 +231,66 @@ const chat = useChat({
 //   @reject="(_m, id) => chat.reject(id, '用户拒绝')" />
 ```
 
+#### 有状态后端（SSE 长连接）的接线要点
+
+`resume` 收到的参数是 `{ messages, signal, decision, data, updateAssistant, setError }`。
+四条实测行为（2026-10-30 用探针逐条验证，均**不是**推测）：
+
+**① `data` 会原样透传到 `resume`。** `send(content, { data })` 里的 `data` 一路带到续跑，
+所以「会话 id / 连接 id」这类上下文可以只传一次：
+
+```ts
+chat.send("查一下库存", { data: { sessionId: "s-42" } });
+// request 与 resume 都能拿到 { sessionId: "s-42" }
+```
+
+**② `signal` 与 `request` 是同一个 `AbortSignal`。** 它来自本回合的 `AbortController`，
+`stop()` 会 `abort()` 它。所以 `resume` 里可以直接 `fetch(url, { signal })`，
+用户点「停止」时续跑请求会一并中止 —— **不要**在 `resume` 里新建 controller 并忽略它。
+
+**③ `stop()` 在审批挂起期间**：`useChat` 会把挂起项按「拒绝」收尾
+（`decision = { approved: false, reason: "aborted" }`）、消息落 `aborted`、
+`send()` 的 Promise 正常 resolve，但**`resume` 不会被调用**。
+
+> ⚠️ 这条对**有状态后端**有实际影响：`stop()` 之后服务端**收不到任何决议**。
+> 如果后端的长连接在审批点上一直挂着等回灌，连接会泄漏到服务端超时。
+> 无状态后端不受影响 —— 它本来就不维护连接。
+
+**解法：`onAbort` 钩子。** `stop()` 丢弃的决议会通过它交出来，这是有状态后端
+唯一的通知点：
+
+```ts
+const chat = useChat({
+  request: (o) => fetchStream("/api/chat", o),
+  resume: (o) => fetchStream("/api/chat/resume", o),
+  onAbort: ({ messageId, decisions }) => {
+    // 这些决议**不会再送到服务端**，通知它释放长连接
+    void fetch("/api/chat/abort", {
+      method: "POST",
+      body: JSON.stringify({
+        messageId,
+        toolCallIds: decisions.map((d) => d.toolCallId),
+      }),
+    });
+  },
+});
+```
+
+`decisions` 里混着**两种来源**，不要假设全是 `approved: false`：
+
+| 来源                                          | `approved`                    | 说明                     |
+| --------------------------------------------- | ----------------------------- | ------------------------ |
+| 用户已点批准、但 `resume` 还没送出就 `stop()` | `true`（带 `result`）         | **已批准过**，只是没送达 |
+| `stop()` 自动按「拒绝」收尾的挂起项           | `false` + `reason: "aborted"` | 用户主动中止             |
+
+对服务端而言两者都是「不会来了」，按 `toolCallId` 一起释放即可。
+触发时机：只在**确实有决议被丢弃**时调用（没有挂起项的普通 `stop()` 不触发），
+且在消息落 `aborted` **之后**；`onAbort` 抛错会被吞掉，不影响终态。
+
+**④ 一轮内可连续多次审批。** `resume` 会被反复调用，直到该回合不再产生
+`requiresApproval` 的 `tool_call`。因此 `resume` 必须是**幂等可重入**的：
+不要在里面做「只允许一次」的一次性初始化。
+
 ### 相关类型
 
 ```ts
@@ -224,6 +338,55 @@ interface AiToolDecision {
 - **`requiresApproval` 但缺 `id`**：无法回灌决议，因此**不挂起**，按普通工具调用处理（如实保留 `approval` 态，但不写 `interrupt`）。
 - **续跑出错**：消息落 `error`，但挂起点已清除、决议本身已落地。
 - **新回合开始**会清掉上一回合遗留的挂起点与决议队列。
+
+## 接入后端：`useStream` 的协议方言
+
+`useChat` 的 `request` 只要返回 `AsyncIterable<AiChatStreamChunk>` 即可。`useStream` 把
+`fetch` / SSE / NDJSON 的 `ReadableStream` 解析成这个形状，并支持三种 **wire 协议方言**
+（`protocol`，与 `format` 的帧格式正交）：
+
+| `protocol`       | 适用后端                                      |
+| ---------------- | --------------------------------------------- |
+| `openai`（默认） | OpenAI 风格 `choices[0].delta`                |
+| `ai-sdk`         | Vercel AI SDK 的 UI message stream            |
+| `native`         | 直接发 `AiChatStreamChunk` 形状（自定义后端） |
+
+接 AI SDK 后端只需一行，**不需要安装 `@ai-sdk/*`**（那套 wire format 就是标准 SSE）：
+
+```ts
+import { useChat } from "../../src/composables/use-chat";
+import { useStream } from "../../src/composables/use-stream";
+
+const { stream } = useStream();
+
+const chat = useChat({
+  request: async ({ messages, signal }) => {
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ messages }),
+      signal,
+    });
+    return stream(resp, { format: "sse", protocol: "ai-sdk" });
+  },
+});
+```
+
+映射关系：
+
+| AI SDK 事件                                       | 产出 chunk                                     |
+| ------------------------------------------------- | ---------------------------------------------- |
+| `text-delta` / `reasoning-delta`                  | `{ type: 'text' \| 'reasoning', content }`     |
+| `tool-input-available`                            | `{ type: 'tool_call', id, name, arguments }`   |
+| `tool-output-available` / `tool-output-error`     | `{ type: 'tool_result', id, output \| error }` |
+| `source-url` / `source-document`                  | `{ type: 'sources', items: [item] }`           |
+| `start-step`                                      | `{ type: 'step', index }`                      |
+| `error`                                           | `{ type: 'error', message }`                   |
+| `start` / `finish` / `*-start` / `*-end` / `file` | 无对应语义，跳过                               |
+
+> **OpenAI 方言的工具调用是分片累积的**：首片带 `id` + `function.name`，后续片只有
+> `function.arguments` 片段且**没有 id**（只有 `index`）。`useStream` 按 `index` 归并，
+> 参数收全后只吐**一条** `tool_call`——不会把一个调用渲染成多张空白卡片。
+> 服务端不发 `finish_reason` 就断流时，尾部还会 flush 一次，避免工具调用丢失。
 
 ## 与 ChatPage 联动
 
@@ -348,11 +511,12 @@ AiChatMessage
 
 ### `useChat(options)`
 
-| 参数            | 类型                  | 说明                                                               |
-| --------------- | --------------------- | ------------------------------------------------------------------ |
-| initialMessages | `AiChatMessage[]`     | 初始消息列表                                                       |
-| request         | `AiChatStreamRequest` | 流式请求回调（必填）                                               |
-| resume          | `AiChatResumeRequest` | 审批决议后的续跑回调（可选）。缺省复用 `request`，见下「工具审批」 |
+| 参数            | 类型                               | 说明                                                                                |
+| --------------- | ---------------------------------- | ----------------------------------------------------------------------------------- |
+| initialMessages | `AiChatMessage[]`                  | 初始消息列表                                                                        |
+| request         | `AiChatStreamRequest`              | 流式请求回调（必填）                                                                |
+| resume          | `AiChatResumeRequest`              | 审批决议后的续跑回调（可选）。缺省复用 `request`，见下「工具审批」                  |
+| onAbort         | `(info: UseChatAbortInfo) => void` | `stop()` 丢弃决议时的通知钩子（可选）。有状态后端靠它释放长连接，见「工具审批 → ③」 |
 
 ### 返回值
 

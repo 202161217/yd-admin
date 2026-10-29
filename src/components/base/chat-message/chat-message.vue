@@ -6,7 +6,7 @@
       统一到这一处，也是两份实现真正合一的前提。
     -->
     <YdReasoning
-      v-if="showReasoning && message.reasoning"
+      v-if="showReasoning && message.reasoning && !ordered"
       :label="resolvedReasoningLabel"
       :content="message.reasoning"
       :collapsible="true"
@@ -29,6 +29,120 @@
         `#message-content` 细粒度插槽就映射到这里。
       -->
       <slot v-if="$slots.body" name="body" :message="message" />
+      <!--
+        L2 有序渲染：消息含 reasoning / tool / source 分片时，按**到达顺序**逐分片渲染。
+        典型收益是「文本 → 工具 → 文本」与「推理 → 正文 → 推理」不再被压成固定区块。
+
+        ⚠️ 只有真的带顺序化分片才走这条路：纯文本 / 多模态消息仍走下面的固定顺序分支，
+        DOM 结构与既有快照完全不变（既有消费方的 CSS 选择器不受影响）。
+      -->
+      <template v-else-if="ordered">
+        <template v-for="(unit, index) in renderUnits" :key="`unit-${index}`">
+          <!-- 来源组（连续 source 分片聚合，标题只出现一次） -->
+          <YdSources
+            v-if="unit.kind === 'sources'"
+            :class="ns.e('sources')"
+            :sources="unit.items"
+            :label="sourcesLabel ?? ''"
+            :size="size"
+          />
+          <template v-else-if="unit.part.type === 'reasoning'">
+            <YdReasoning
+              :label="resolvedReasoningLabel"
+              :content="unit.part.text"
+              :collapsible="true"
+              :streaming="isStreaming"
+            />
+          </template>
+          <div v-else-if="unit.part.type === 'tool'" :class="ns.e('tool-calls')">
+            <div
+              v-if="message.interrupt && message.interrupt.toolCallId === unit.part.call.id"
+              :class="ns.e('approval-hint')"
+              role="status"
+            >
+              <YdIcon name="shield" :size="14" />
+              <span>{{ t("chatMessage.approvalRequired") }}</span>
+            </div>
+            <YdToolCall
+              :tool-name="unit.part.call.name"
+              :status="unit.part.call.status ?? 'pending'"
+              :index="index + 1"
+              :subtitle="
+                isApprovalPending(unit.part.call) ? (unit.part.call.approvalReason ?? '') : ''
+              "
+              :input="unit.part.call.arguments"
+              :output="toolOutputOf(unit.part.call)"
+              :error="unit.part.call.error ?? ''"
+              :size="size"
+              :default-expanded="isApprovalPending(unit.part.call)"
+              @approve="handleApprove(unit.part.call)"
+              @reject="handleReject(unit.part.call)"
+            />
+          </div>
+          <!-- 正文：与固定顺序分支共用同一套渲染（含 #content 插槽接管） -->
+          <template v-else-if="unit.part.type === 'text'">
+            <slot v-if="$slots.content" name="content" :message="message" :text="text" />
+            <template v-else>
+              <YdStreamingMarkdown
+                v-if="isStreaming && unit.part.text"
+                :content="unit.part.text"
+                :streaming="true"
+                live="off"
+              />
+              <YdMarkdown
+                v-else-if="unit.part.text"
+                :model-value="unit.part.text"
+                :editable="false"
+                :show-toolbar="false"
+              />
+            </template>
+          </template>
+          <!-- 图片 / 文件分片沿用固定顺序分支的呈现方式 -->
+          <div v-else-if="unit.part.type === 'image'" :class="ns.e('media')">
+            <img
+              :class="ns.e('media-image')"
+              :src="unit.part.url"
+              :alt="unit.part.alt || unit.part.name || t('chatMessage.imageAlt')"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <div v-else-if="unit.part.type === 'file'" :class="ns.e('attachments')">
+            <YdAttachmentPreview
+              variant="card"
+              :name="unit.part.name"
+              :url="unit.part.url"
+              :file-size="unit.part.size"
+              :type="unit.part.mimeType"
+              :size="size"
+              :removable="false"
+            />
+          </div>
+        </template>
+
+        <!-- 流式光标（有序分支：正文为空时也要有「正在生成」的视觉） -->
+        <span v-if="isStreaming" :class="ns.e('streaming-cursor')" aria-hidden="true"></span>
+
+        <!-- 消息级 token 用量 -->
+        <div v-if="showUsage && message.usage?.total" :class="ns.e('usage')">
+          <YdTokenCounter :count="message.usage.total" :size="size" :label="resolvedUsageLabel" />
+        </div>
+
+        <!-- 状态 UI -->
+        <div v-if="status === 'error'" :class="ns.e('error')" role="alert">
+          <YdIcon name="error-circle" :size="14" />
+          <span :class="ns.e('error-text')">
+            {{ message.error || t("chatMessage.errorFallback") }}
+          </span>
+          <YdButton size="small" :class="ns.e('error-retry')" @click="handleRetry">
+            {{ t("chatMessage.retry") }}
+          </YdButton>
+        </div>
+        <div v-else-if="status === 'aborted'" :class="ns.e('aborted')">
+          <YdIcon name="alert-circle" :size="14" />
+          <span>{{ t("chatMessage.aborted") }}</span>
+        </div>
+      </template>
       <template v-else>
         <!-- R14 工具调用与审批：挂在正文之上（审批入口必须显眼） -->
         <div v-if="showToolCalls && toolCalls.length" :class="ns.e('tool-calls')">
@@ -166,8 +280,14 @@ import {
   getMessageImageParts,
   getMessageStatus,
   getMessageText,
+  hasOrderedParts,
 } from "../../../types/ai-message";
-import type { AiToolCall } from "../../../types/ai-message";
+import type {
+  AiMessagePart,
+  AiSourceItem,
+  AiSourcePart,
+  AiToolCall,
+} from "../../../types/ai-message";
 import type { ChatMessageProps } from "./types";
 
 import YdReasoning from "../reasoning/reasoning.vue";
@@ -241,6 +361,54 @@ const imageParts = computed(() => getMessageImageParts(props.message.content));
 const fileParts = computed(() => getMessageFileParts(props.message.content));
 const toolCalls = computed<AiToolCall[]>(() => props.message.toolCalls ?? []);
 const hasSources = computed(() => !!props.message.sources?.length);
+
+/**
+ * 是否走有序渲染（L2）。
+ *
+ * 判定条件有两个，缺一不可：
+ * ① 消息带 `parts`（有序序列）——纯 `content` 消息的 DOM 必须保持原样，
+ *    否则既有快照与消费方 CSS 全部失效；
+ * ② **仅 assistant**——用户消息的 `content` 由 `buildMessageContent()` 组装成
+ *    `[text, image…, file…]`，那是「输入编排产物」而非模型输出序列。
+ *    走有序会把用户附件从正文上方翻到下方，语义上没道理，也会打破快照。
+ */
+const ordered = computed(
+  () => props.message.role === "assistant" && hasOrderedParts(props.message),
+);
+
+/** 有序分支遍历用的分片列表 */
+const orderedParts = computed<AiMessagePart[]>(() => props.message.parts ?? []);
+
+/**
+ * 有序分支的渲染单元：把**连续的** source 分片聚成一组。
+ *
+ * 逐片渲染会让 `YdSources` 的标题（「来源」）重复出现 N 次。聚合后
+ * 「来源组」作为一个整体参与顺序，位置仍由它在分片序列里的位置决定。
+ */
+type RenderUnit =
+  | { kind: "part"; part: Exclude<AiMessagePart, AiSourcePart> }
+  | { kind: "sources"; items: AiSourceItem[] };
+
+const renderUnits = computed<RenderUnit[]>(() => {
+  const units: RenderUnit[] = [];
+  for (const part of orderedParts.value) {
+    // 显隐 prop 必须在**这里**过滤，而不是在模板里加 v-if：
+    // 过滤掉的单元不能占位，否则「显示/隐藏推理」会在正文前后留下空隙，
+    // 而且聚合 source 时会把中间被隐藏的分片当成「连续」的断点。
+    if (part.type === "reasoning" && !props.showReasoning) continue;
+    if (part.type === "tool" && !props.showToolCalls) continue;
+    if (part.type === "source" && !props.showSources) continue;
+
+    if (part.type === "source") {
+      const last = units[units.length - 1];
+      if (last && last.kind === "sources") last.items.push(part.source);
+      else units.push({ kind: "sources", items: [part.source] });
+    } else {
+      units.push({ kind: "part", part });
+    }
+  }
+  return units;
+});
 
 /**
  * 该工具调用是否正处于「等待用户审批」。

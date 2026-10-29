@@ -142,8 +142,55 @@ export interface AiFilePart {
   expired?: boolean;
 }
 
-/** 消息内容分片 */
-export type AiMessagePart = AiTextPart | AiImagePart | AiFilePart;
+/**
+ * 推理过程分片（L2）。
+ *
+ * 此前推理是消息上的扁平字段 `reasoning?: string`，与正文 `content` 之间
+ * **没有顺序关系**——「先想、再答、再想」会被压成「一整段推理 + 一整段正文」。
+ * 成为分片后，交错顺序由数组位置承载。
+ */
+export interface AiReasoningPart {
+  type: "reasoning";
+  text: string;
+}
+
+/**
+ * 工具调用分片（L2）。
+ *
+ * 引用**同一条** `AiToolCall` 对象（与消息上的 `toolCalls` 数组共享引用），
+ * 因此工具状态的更新（`running → success`）无需两处同步。
+ */
+export interface AiToolPart {
+  type: "tool";
+  call: AiToolCall;
+}
+
+/** 引用来源分片（L2）——让「来源出现在回答的哪个位置」变得可表达 */
+export interface AiSourcePart {
+  type: "source";
+  source: AiSourceItem;
+}
+
+/**
+ * 消息内容分片。
+ *
+ * 三类是 R13 的原始成员（多模态附件），后三类是 L2 新增的**顺序化**成员：
+ * 有了它们，「文本 → 工具 → 文本」「推理 → 正文 → 推理」才能按到达顺序渲染，
+ * 而不是被压成几个固定位置的区块。
+ *
+ * ⚠️ 新增成员必须同步三处：
+ * ① `AiChatVersion` 的对应扁平字段（`AI_CHAT_VERSION_PAYLOAD_KEYS` 守卫）；
+ * ② `getMessage*Parts` 投影函数；
+ * ③ `chat-message.vue` 的有序渲染分支。
+ * 漏掉 ② 的后果是「数据在但渲染不出」，漏掉 ③ 的后果是「分片被静默跳过」。
+ */
+export type AiMessagePart =
+  | AiTextPart
+  | AiImagePart
+  | AiFilePart
+  | AiReasoningPart
+  | AiToolPart
+  | AiSourcePart;
 
 /**
  * 消息内容：纯文本（老用法，文本消息始终以此形态存储）或分片数组。
@@ -215,6 +262,95 @@ export function getMessageFileParts(
 ): AiFilePart[] {
   if (!content || typeof content === "string") return [];
   return content.filter((part): part is AiFilePart => part.type === "file");
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * L2：顺序化分片的投影
+ *
+ * 这三个函数是「分片 ↔ 扁平字段」的**唯一换算入口**。共存期里两套表示必须
+ * 逐字段相等，等价性由 `tests/chat-message-parts-sync.test.ts` 断言。
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** 投影出推理分片（按序） */
+export function getMessageReasoningParts(
+  content: AiChatMessageContent | null | undefined,
+): AiReasoningPart[] {
+  if (!content || typeof content === "string") return [];
+  return content.filter((part): part is AiReasoningPart => part.type === "reasoning");
+}
+
+/** 投影出工具调用分片（按序） */
+export function getMessageToolParts(
+  content: AiChatMessageContent | null | undefined,
+): AiToolPart[] {
+  if (!content || typeof content === "string") return [];
+  return content.filter((part): part is AiToolPart => part.type === "tool");
+}
+
+/** 投影出来源分片（按序） */
+export function getMessageSourceParts(
+  content: AiChatMessageContent | null | undefined,
+): AiSourcePart[] {
+  if (!content || typeof content === "string") return [];
+  return content.filter((part): part is AiSourcePart => part.type === "source");
+}
+
+/**
+ * 从分片投影出**推理全文**（所有 reasoning 分片按序拼接）。
+ *
+ * 与扁平字段 `message.reasoning` 等价——这是共存期的换算函数，
+ * 供 `YdReasoning` 这类只吃整段文本的组件使用。
+ */
+export function getMessageReasoningText(content: AiChatMessageContent | null | undefined): string {
+  if (!content || typeof content === "string") return "";
+  let text = "";
+  for (const part of content) {
+    if (part.type === "reasoning") text += part.text;
+  }
+  return text;
+}
+
+/**
+ * 从分片投影出工具调用列表。
+ *
+ * ⚠️ 与 `message.toolCalls` 等价的前提是**引用共享**：`AiToolPart.call` 存的是
+ * 同一个 `AiToolCall` 对象，不是副本。用副本会让「工具状态更新后分片里还是旧值」。
+ */
+export function getMessageToolCalls(
+  content: AiChatMessageContent | null | undefined,
+): AiToolCall[] {
+  if (!content || typeof content === "string") return [];
+  const out: AiToolCall[] = [];
+  for (const part of content) {
+    if (part.type === "tool") out.push(part.call);
+  }
+  return out;
+}
+
+/** 从分片投影出来源列表（与 `message.sources` 等价） */
+export function getMessageSources(
+  content: AiChatMessageContent | null | undefined,
+): AiSourceItem[] {
+  if (!content || typeof content === "string") return [];
+  const out: AiSourceItem[] = [];
+  for (const part of content) {
+    if (part.type === "source") out.push(part.source);
+  }
+  return out;
+}
+
+/**
+ * 是否含有「顺序化」分片（reasoning / tool / source）。
+ *
+ * 用于判定该走有序渲染还是固定顺序渲染：只有文本 + 附件的消息维持既有
+ * DOM 结构（不破坏快照与既有 CSS），含顺序化分片的消息才逐分片渲染。
+ */
+export function hasOrderedParts(message: Pick<AiChatMessage, "parts"> | null | undefined): boolean {
+  const parts = message?.parts;
+  if (!parts || parts.length === 0) return false;
+  return parts.some(
+    (part) => part.type === "reasoning" || part.type === "tool" || part.type === "source",
+  );
 }
 
 /**
@@ -423,6 +559,7 @@ export interface AiTokenUsage {
  */
 export const AI_CHAT_VERSION_PAYLOAD_KEYS = [
   "content",
+  "parts",
   "status",
   "reasoning",
   "toolCalls",
@@ -431,6 +568,7 @@ export const AI_CHAT_VERSION_PAYLOAD_KEYS = [
   "files",
   "error",
   "createdAt",
+  "step",
 ] as const;
 
 /**
@@ -452,6 +590,8 @@ export interface AiChatVersion {
   id: string;
   /** 该版本的正文 */
   content: AiChatMessageContent;
+  /** 该版本的有序分片序列（L2；含 reasoning / tool / source） */
+  parts?: AiMessagePart[];
   /** 该版本的生命周期状态 */
   status?: AiChatMessageStatus;
   /** 该版本的深度思考内容 */
@@ -468,6 +608,8 @@ export interface AiChatVersion {
   error?: string;
   /** 该版本的创建时间戳 */
   createdAt?: number;
+  /** 该版本最后一个已到达的 agent 步骤序号（L1，`step` 分块的产物） */
+  step?: number;
 }
 
 /**
@@ -503,6 +645,21 @@ export interface AiChatMessage {
    */
   content: AiChatMessageContent;
   /**
+   * 有序分片序列（L2）。
+   *
+   * 与 `content` 的区别是**职责**：`content` 只装文本 + 附件（保持 R13 语义——
+   * 纯文本消息仍是 `string`），`parts` 装**完整到达序列**（含 reasoning / tool /
+   * source），因此能表达「文本 → 工具 → 文本」与「推理 → 正文 → 推理」。
+   *
+   * - `useChat` 流式产出时**一定**同时维护两者；`parts` 是 `content` 的超集
+   *   （`content` 的 text/image/file 分片恒等于 `parts` 中同类型的按序投影）。
+   * - 手工构造 / 老数据可以只给 `content`：渲染侧会回退到固定顺序，
+   *   行为与 L2 之前完全一致。
+   * - 读取投影请用 `getMessageText()` / `getMessageToolCalls()` 等，
+   *   不要直接遍历（`parts` 可能不存在）。
+   */
+  parts?: AiMessagePart[];
+  /**
    * 生命周期状态。`useChat` 产出的消息**一定**带此字段；
    * 手工构造时可省略，`getMessageStatus()` 会按 `error` 推导缺省值。
    */
@@ -524,12 +681,24 @@ export interface AiChatMessage {
   /**
    * 附件列表。**派生字段**：等价于 `content` 中的 image / file 分片，
    * 由 `useChat` 写入以兼容旧消费方；新代码请直接读 `content` 分片。
+   *
+   * @deprecated 读 `content` 分片（`getMessageFiles(content)` 是同一份投影）。
+   *   本字段仍由 `useChat` 维护，但**没有任何内置组件读它**——保留只为不破坏
+   *   已经直接读 `msg.files` 的外部消费方。库内新增代码不要再引用。
+   *   与 `content` 的同步由 `tests/chat-message-parts-sync.test.ts` 守卫。
    */
   files?: AiFileItem[];
   /** 错误信息（`status === "error"` 时同时存在） */
   error?: string;
   /** 创建时间戳 */
   createdAt?: number;
+  /**
+   * 最后一个已到达的 agent 步骤序号（L1）。
+   *
+   * 由 `step` 流式分块写入（`index` 由服务端给出，`useChat` 不自行计数）。
+   * 单步对话（绝大多数场景）下恒为 `undefined`，消费方无需关心。
+   */
+  step?: number;
   /**
    * 多版本回答（R15）。长度 > 1 时消费方可渲染 `< 2/3 >` 切换器。
    *
@@ -585,6 +754,7 @@ export function getActiveVersionIndex(
 export function versionToMessagePatch(version: AiChatVersion): AiChatVersionPatch {
   return {
     content: version.content,
+    parts: version.parts,
     status: version.status,
     reasoning: version.reasoning,
     toolCalls: version.toolCalls,
@@ -593,6 +763,7 @@ export function versionToMessagePatch(version: AiChatVersion): AiChatVersionPatc
     files: version.files,
     error: version.error,
     createdAt: version.createdAt,
+    step: version.step,
   };
 }
 
@@ -610,6 +781,7 @@ export function createVersionFromMessage(
   return {
     id: createAiChatId("ver"),
     content: message.content,
+    parts: message.parts,
     status: message.status,
     reasoning: message.reasoning,
     toolCalls: message.toolCalls,
@@ -618,6 +790,7 @@ export function createVersionFromMessage(
     files: message.files,
     error: message.error,
     createdAt: message.createdAt,
+    step: message.step,
     ...overrides,
   };
 }
@@ -663,8 +836,8 @@ export function pushMessageVersion(message: AiChatMessage, version: AiChatVersio
 
 /**
  * 流式分块：纯文本或结构化分块。
- * 除基础 text / reasoning / error 外，支持工具调用、引用来源、token 统计的增量更新。
- * 各类型间互斥，服务端可按需组合发送。
+ * 除基础 text / reasoning / error 外，支持工具调用、工具结果、引用来源、
+ * 多步边界与 token 统计的增量更新。各类型间互斥，服务端可按需组合发送。
  */
 export type AiChatStreamChunk =
   | string
@@ -682,7 +855,34 @@ export type AiChatStreamChunk =
       /** 需要审批的原因（展示给用户） */
       approvalReason?: string;
     }
+  /**
+   * 工具执行结果（L1）。
+   *
+   * 与 `tool_call` 是**同一次工具调用的两段**：`tool_call` 建立调用（id + 入参），
+   * `tool_result` 回填输出。`useChat` 按 `id` 合并到同一条 `AiToolCall` 上。
+   *
+   * 此前工具输出只有两条通道，都不适合流式：
+   * ① `approve(result)` —— 要求工具先挂起等审批，无审批的工具用不了；
+   * ② 消费方自己 `updateAssistant({ toolCalls })` —— 绕过协议、手工拼数组。
+   */
+  | {
+      type: "tool_result";
+      /** 对应的 `tool_call.id`（必填——没有它就无从合并） */
+      id: string;
+      output?: unknown;
+      status?: AiToolCallStatus;
+      /** 执行失败时的错误信息（等价于 `status: "error"`） */
+      error?: string;
+    }
   | { type: "sources"; items: AiSourceItem[] }
+  /**
+   * 多步 agent 的步骤边界（L1）。
+   *
+   * `index` 从 0 递增，由**服务端**给出（`useChat` 不自行计数——断线续流时
+   * 本地计数会从头开始，与服务端已发的步骤错位）。
+   * 用于把「第 N 步的推理/工具/正文」与前后步骤在 UI 上分组。
+   */
+  | { type: "step"; index: number }
   | { type: "token"; usage: AiTokenUsage };
 
 /**
@@ -770,9 +970,53 @@ export type _StatusMapCoversAll = _Expect<
   _Equals<keyof AiChatMessageStatusToNodeStatus, AiChatMessageStatus>
 >;
 
-/** 分片类型必须覆盖 `AiMessagePart` 的全部成员 */
+/**
+ * 分片类型必须覆盖 `AiMessagePart` 的全部成员。
+ *
+ * L2 起联合扩到 6 个成员；这条守卫的作用是**新增分片却忘了加进来**时立刻报错
+ * （否则 `hasOrderedParts` 之类的遍历会静默漏掉新类型）。
+ */
 export type _PartsCoverAll = _Expect<
-  _Equals<AiTextPart["type"] | AiImagePart["type"] | AiFilePart["type"], AiMessagePart["type"]>
+  _Equals<
+    | AiTextPart["type"]
+    | AiImagePart["type"]
+    | AiFilePart["type"]
+    | AiReasoningPart["type"]
+    | AiToolPart["type"]
+    | AiSourcePart["type"],
+    AiMessagePart["type"]
+  >
+>;
+
+/**
+ * 顺序化分片必须与扁平字段一一对应（L2 防漂移守卫）。
+ *
+ * 共存期里同一个信息有两套表示：`message.reasoning` 与 reasoning 分片、
+ * `message.toolCalls` 与 tool 分片、`message.sources` 与 source 分片。
+ * 一旦有人**只加扁平字段不加分片**（或反之），等价性断言在运行时才会红——
+ * 这里把它提前到编译期。
+ *
+ * 证伪方式：删掉 `AiToolPart` → TS2344；把 `AiReasoningPart.type` 改成 `"think"`
+ * → TS2344（映射键不再是 `reasoning`）。
+ */
+export type _OrderedPartsCoverFlatFields = _Expect<
+  _Equals<
+    AiReasoningPart["type"] | AiToolPart["type"] | AiSourcePart["type"],
+    "reasoning" | "tool" | "source"
+  >
+>;
+
+/**
+ * `hasOrderedParts` 认的分片类型必须与**顺序化分片全集**一致。
+ *
+ * 这条挡的是「新增了顺序化分片，但忘了把它加进 `hasOrderedParts` 的判定」——
+ * 症状是那条分片存在但渲染路径退回固定顺序，内容静默丢失。
+ */
+export type _OrderedPartTypesExhaustive = _Expect<
+  _Equals<
+    AiReasoningPart["type"] | AiToolPart["type"] | AiSourcePart["type"],
+    Extract<AiMessagePart["type"], "reasoning" | "tool" | "source">
+  >
 >;
 
 /** 工具调用状态不得逃逸出统一 `AiNodeStatus` 枚举 */

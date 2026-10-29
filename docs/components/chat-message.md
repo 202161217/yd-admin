@@ -60,15 +60,45 @@ const message = ref({
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | `role`             | 气泡角色（`user` / `assistant` / `system` / `tool`）                                                     |
 | `content`          | `string` 走正文；`AiMessagePart[]` 时 `image` 分片在正文之上、`file` 分片在正文之下、`text` 分片按序拼接 |
-| `reasoning`        | 气泡**之外**的推理折叠条                                                                                 |
-| `toolCalls`        | 正文之上的工具调用链（`arguments` → `YdToolCall.input`，`output` 自动收敛类型）                          |
+| `parts`            | **有序序列**（L2）：含 `reasoning` / `tool` / `source` 分片时按到达顺序逐分片渲染，见下「渲染顺序」      |
+| `reasoning`        | 气泡**之外**的推理折叠条（无 `parts` 时）                                                                |
+| `toolCalls`        | 正文之上的工具调用链（`arguments` → `YdToolCall.input`，`output` 自动收敛类型；无 `parts` 时）           |
 | `interrupt`        | 审批挂起点；命中时该工具默认展开并显示提示条                                                             |
-| `sources`          | 正文之下的 `YdSources`                                                                                   |
+| `sources`          | 正文之下的 `YdSources`（无 `parts` 时）                                                                  |
 | `usage.total`      | token 计数（需 `showUsage`）                                                                             |
+| `step`             | 多步 agent 的步骤序号（当前仅透出，未渲染 UI）                                                           |
 | `status` / `error` | 状态条：`error` 可原地重试、`aborted` 显示已中止                                                         |
 | `createdAt`        | 气泡时间戳（需 `showTimestamp`）                                                                         |
 
 > 早期版本把这些字段各自做成 flat prop（`role` / `content` / `reasoning` / `sources` / `toolCalls` / `timestamp`），并自带 `ChatMessageToolCall` 类型。重复声明导致漂移：`ChatMessageToolCall.input` 与 `AiToolCall.arguments` 不同名，消费方读错字段后工具入参恒为 `undefined`，且无守卫能发现。现在统一到 `AiChatMessage`。
+
+### 渲染顺序（L2）
+
+有两条渲染路径，**由 `parts` 是否存在自动选择**：
+
+| 消息形态                                             | 走哪条 | 顺序                                                  |
+| ---------------------------------------------------- | ------ | ----------------------------------------------------- |
+| 无 `parts`（老数据 / 手工构造）                      | 固定   | 推理 → 工具 → 图片 → 正文 → 文件 → 来源 → 用量 → 状态 |
+| 有 `parts` 且含 `reasoning` / `tool` / `source` 分片 | 有序   | 按分片在数组里的位置逐条渲染                          |
+
+有序路径的两个约束：
+
+- **仅 `assistant` 生效**。用户消息的 `content` 由 `buildMessageContent()` 组装成 `[text, image…, file…]`，那是「输入编排产物」而非模型输出序列；走有序会把附件从正文上方翻到下方。
+- **连续的 `source` 分片聚合成一组**，否则 `YdSources` 的标题会重复 N 次。
+
+典型收益：
+
+```ts
+// 服务端按此顺序发 chunk
+yield { type: "text", content: "先查一下" };
+yield { type: "tool_call", id: "c1", name: "search", arguments: { q: "vue" } };
+yield { type: "tool_result", id: "c1", output: { hits: 3 } };
+yield { type: "text", content: "查到了" };
+// → 渲染顺序：正文 → 工具卡 → 正文（而不是工具卡全堆在正文上方）
+```
+
+> `parts` 与扁平字段（`reasoning` / `toolCalls` / `sources`）的等价性由
+> `tests/chat-message-parts-sync.test.ts` 守卫。共存期里任何一边单独改动都会让那条测试变红。
 
 ## 事件
 

@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ 消息分片顺序化（L2）：交错渲染「文本 → 工具 → 文本」
+
+`AiChatMessage` 新增 **`parts?: AiMessagePart[]`**——完整到达序列，装 `text` / `image` / `file` / `reasoning` / `tool` / `source` 六类分片。`AiMessagePart` 相应扩三个成员（`AiReasoningPart` / `AiToolPart` / `AiSourcePart`），**纯新增，非破坏**。
+
+**为什么不是改 `content`**：`content` 必须保持 R13 的形态承诺（纯文本时是 `string`，带附件时是 `[text, image…, file…]`）。把 reasoning / tool 分片塞进 `content` 会让纯文本消息退化成数组，破坏「老消费方读 `msg.content` 拿字符串」——实施中先按这条走了，`use-chat.test.ts` 的 `structured chunks merge text and reasoning separately` 立刻变红，因此改为双轨：`content` 管文本 + 附件，`parts` 管完整序列，`content` 恒等于 `parts` 中 text/image/file 的同类型投影。
+
+**渲染**：`YdChatMessage` 在 `message.parts` 含顺序化分片时逐分片渲染（**仅 assistant**；用户消息的附件顺序是输入编排产物，走有序会把图翻到正文下面）。无 `parts` 的老消息走原固定顺序分支，DOM 结构与既有快照完全不变。连续 `source` 分片聚合成一组，避免 `YdSources` 标题重复。
+
+**防漂移**：新增 `tests/chat-message-parts-sync.test.ts`（20 例）逐字段断言 `parts` 与扁平字段（`reasoning` / `toolCalls` / `sources`）等价，并含渲染顺序、显隐 prop、retry 清理三组回归。配套编译期守卫 `_OrderedPartsCoverFlatFields` / `_OrderedPartTypesExhaustive`，把「加了扁平字段忘了分片」提前到 `validate:types`。
+
+**审计修掉两个自查遗漏的缺陷**（先复现、再修、再反向验证测试能抓到）：
+
+1. **有序分支无视显隐 prop**：`showReasoning` / `showToolCalls` / `showSources` 设为 `false` 时，有序消息照旧渲染——固定顺序分支一直是认的，因此是**两条路径行为不一致**。修法是在 `renderUnits` 计算属性里过滤而非模板加 `v-if`（过滤掉的单元不能占位，否则隐藏推理会在正文前后留空隙，且会让聚合 source 时把被隐藏的分片误判成「连续」）。
+2. **`retry()` 漏清 `parts`**：扁平字段（`content` / `reasoning` / `toolCalls` / `sources` / `usage` / `files` / `error`）都清了，唯独漏 `parts`。症状是重试后旧推理、旧工具卡仍在（有序渲染读 `parts`），而扁平字段已空——两套表示立刻不一致。同时补清 `step`。
+
+反向验证：把两处修复回退后，新增的 6 例全部变红（`showReasoning=false 时不渲染推理分片` 等 5 例 + `retry 后不残留上一轮的 reasoning / tool 分片`），确认这些测试真的能抓缺陷，而不是空跑。
+
+**修掉一个真实缺陷**：`applyToolDecision()` 返回**新对象**，而 `AiToolPart.call` 存的是引用。不同步会让「审批按钮点完不消失」——扁平字段已是 `success`，分片里还是 `approval`。`syncToolParts()` 在下标对齐处重新指向，`suspendForApproval` 与 `consumeStream` 的续跑段都已接上（`use-chat-approval.test.ts` 的端到端用例覆盖）。
+
+新增投影函数：`getMessageReasoningParts` / `getMessageToolParts` / `getMessageSourceParts` / `getMessageReasoningText` / `getMessageToolCalls` / `getMessageSources` / `hasOrderedParts`。
+
+### ✨ 工具输出流式回填 `tool_result` 分块（L1）
+
+`AiChatStreamChunk` 新增 **`{ type: 'tool_result', id, output?, status?, error? }`**。此前工具输出只有两条通道，都不适合流式：`approve(result)` 要求工具先挂起等审批（无审批的工具用不了）；消费方自己 `updateAssistant({ toolCalls })` 则绕过协议手工拼数组。
+
+`useChat` 按 `id` 合并到**同一条** `AiToolCall` 上（`status` 转 `success`，带 `error` 时转 `error`）。**未命中 id 时丢弃**——凭空造一条没有工具名/入参的卡片对用户没有信息量。
+
+### ✨ 多步 agent 边界 `step` 分块（L1）
+
+`AiChatStreamChunk` 新增 **`{ type: 'step', index }`**，写入消息的 `step?: number`。`index` 由**服务端**给出（`useChat` 不自行计数——断线续流时本地计数会从头开始，与服务端已发的步骤错位）。已纳入 `AI_CHAT_VERSION_PAYLOAD_KEYS`，版本切换时随之镜像。
+
+### ✨ `useStream` 支持 AI SDK 协议方言（L1）
+
+新增 `UseStreamOptions.protocol: 'openai' | 'ai-sdk' | 'native'`（默认 `openai`），与 `format`（帧格式 SSE / NDJSON）正交。接 Vercel AI SDK 后端只需 `{ format: 'sse', protocol: 'ai-sdk' }`，**不需要安装 `@ai-sdk/*`**——那套 wire format 就是标准 SSE。
+
+映射：`text-delta` / `reasoning-delta` / `tool-input-available` / `tool-output-available` / `tool-output-error` / `source-url` / `source-document` / `start-step` / `error`；`start` / `finish` / `*-start` / `*-end` / `data-*` / `file` 无对应语义，跳过。
+
+`mapChunk` 的类型由 `AiChatStreamChunk | null` 放宽为 `AiChatStreamChunk | AiChatStreamChunk[] | null`（默认映射器会一次吐多条）。
+
+### 🐛 OpenAI 工具调用分片被拆成多张空白卡片
+
+`use-stream` 的默认映射器此前对每个 `delta.tool_calls` 都独立吐一条 `tool_call`，`use-chat` 又无条件 push。而 OpenAI 的工具调用是**分片累积**的——首片带 `id` + `function.name`，后续片只有 `function.arguments` 片段且**没有 id**（只有 `index`）。实测 3 个分片 → 3 张卡，第 2、3 张名字为空、参数全丢。
+
+现按 `index` 归并（并行工具调用 index 为 0/1/2，天然唯一），参数收全后只吐**一条** `tool_call`。flush 时机：文本/推理出现（工具参数块已结束）、`finish_reason` 到达、流结束——**服务端不发 `finish_reason` 就断流时，尾部 flush 保证工具调用不丢失**。参数解析失败（半截 JSON）原样保留文本，不静默丢成 `undefined`。
+
+`use-chat` 侧同时给 `tool_call` 加了按 `id` 的 upsert：同 id 就地合并（后到字段覆盖，但空值不覆盖已有的 `name` / `arguments`），无 id 时仍追加（旧协议行为不变）。
+
+### 🐛 引用来源重复累积
+
+`use-chat` 的 `sources` 分块此前无条件 `[...sources, ...chunk.items]`。重连续流（`streamWithResume` 重新拉取整段响应）与多步 agent 重发同一批来源时，列表成倍膨胀。现按 `url ?? title` 去重，同一来源以**后到的为准**（服务端可能补全了 snippet）。
+
+### ⚠️ `AiChatMessage.files` 标记 `@deprecated`
+
+它是 `content` 中 image / file 分片的派生镜像，**库内没有任何组件读它**（R13 的 CHANGELOG 称「顺带解决了只写不读」，但实测读取点为空）。本次只加标注、**不停写**——`tests/ai-message-status.test.ts` 与 `tests/branch-push-5.test.ts` 都有对外断言，停写会让直接读 `msg.files` 的外部消费方静默失效，属破坏性变更，与「L1/L2 非破坏」定位矛盾。删除留给下一个破坏版本。
+
 ### 🐛 `YdChatPage` 的「思考中」指示器在接 `useChat` 时永不收起
 
 判据原本是 `streaming && !streamingContent`。这只在「流式内容由 `streamingContent`

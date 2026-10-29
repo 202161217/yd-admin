@@ -340,3 +340,162 @@ describe("toAiFileItem 适配（R4a File ↔ AiFileItem）", () => {
     expect(toAiFileItems([])).toEqual([]);
   });
 });
+
+describe("tool_call upsert 与 sources 去重（L0）", () => {
+  test("同 id 的 tool_call 就地合并，不产生重复卡片", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", id: "t1", name: "search", arguments: { q: "vue" } },
+          // 同一 id 再来一次（续跑段 / 服务端补发）：必须合并而不是追加
+          { type: "tool_call", id: "t1", name: "search", status: "success" },
+        ]) as never,
+    });
+
+    await send("q");
+    const last = messages.value[messages.value.length - 1]!;
+    expect(last.toolCalls).toHaveLength(1);
+    // 后到的 status 覆盖；先到的 name / arguments 不被空值抹掉
+    expect(last.toolCalls?.[0]).toMatchObject({
+      id: "t1",
+      name: "search",
+      arguments: { q: "vue" },
+      status: "success",
+    });
+  });
+
+  test("无 id 的 tool_call 仍然追加（旧协议行为不变）", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", name: "a" },
+          { type: "tool_call", name: "b" },
+        ]) as never,
+    });
+
+    await send("q");
+    expect(messages.value[messages.value.length - 1]?.toolCalls).toHaveLength(2);
+  });
+
+  test("sources 按 url 去重，重复来源不使列表膨胀", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "sources", items: [{ title: "A", url: "https://a" }] },
+          // 重连续流重新拉整段：同一批来源会再发一次
+          { type: "sources", items: [{ title: "A", url: "https://a" }] },
+          { type: "sources", items: [{ title: "B", url: "https://b" }] },
+        ]) as never,
+    });
+
+    await send("q");
+    const last = messages.value[messages.value.length - 1]!;
+    expect(last.sources).toHaveLength(2);
+    expect(last.sources?.map((s) => s.title)).toEqual(["A", "B"]);
+  });
+
+  test("sources 无 url 时按 title 去重", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "sources", items: [{ title: "本地文档" }] },
+          { type: "sources", items: [{ title: "本地文档" }] },
+        ]) as never,
+    });
+
+    await send("q");
+    expect(messages.value[messages.value.length - 1]?.sources).toHaveLength(1);
+  });
+
+  test("sources 重复项以**后到**的为准（服务端补全 snippet）", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "sources", items: [{ title: "A", url: "https://a" }] },
+          { type: "sources", items: [{ title: "A", url: "https://a", snippet: "补全" }] },
+        ]) as never,
+    });
+
+    await send("q");
+    expect(messages.value[messages.value.length - 1]?.sources?.[0].snippet).toBe("补全");
+  });
+});
+
+describe("tool_result / step 分块（L1）", () => {
+  test("tool_result 按 id 回填到已有工具调用，状态转 success", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", id: "t1", name: "search", arguments: { q: "vue" } },
+          { type: "tool_result", id: "t1", output: { hits: 3 } },
+        ]) as never,
+    });
+
+    await send("q");
+    const tool = messages.value[messages.value.length - 1]?.toolCalls?.[0];
+    expect(tool).toMatchObject({
+      id: "t1",
+      name: "search",
+      arguments: { q: "vue" },
+      output: { hits: 3 },
+      status: "success",
+    });
+  });
+
+  test("tool_result 带 error 时状态转 error 并写入错误信息", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", id: "t1", name: "read" },
+          { type: "tool_result", id: "t1", error: "ENOENT" },
+        ]) as never,
+    });
+
+    await send("q");
+    const tool = messages.value[messages.value.length - 1]?.toolCalls?.[0];
+    expect(tool?.status).toBe("error");
+    expect(tool?.error).toBe("ENOENT");
+  });
+
+  test("tool_result 未命中 id 时丢弃，不凭空造一张空白工具卡", async () => {
+    const { messages, send } = useChat({
+      request: () => fromChunks([{ type: "tool_result", id: "ghost", output: 1 }]) as never,
+    });
+
+    await send("q");
+    expect(messages.value[messages.value.length - 1]?.toolCalls ?? []).toHaveLength(0);
+  });
+
+  test("step 分块写入消息的 step，服务端给什么就是什么", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "step", index: 0 },
+          { type: "text", content: "a" },
+          { type: "step", index: 1 },
+          { type: "text", content: "b" },
+        ]) as never,
+    });
+
+    await send("q");
+    expect(messages.value[messages.value.length - 1]?.step).toBe(1);
+  });
+
+  test("多段工具调用：tool_call → tool_result → 下一个 tool_call 互不干扰", async () => {
+    const { messages, send } = useChat({
+      request: () =>
+        fromChunks([
+          { type: "tool_call", id: "a", name: "first" },
+          { type: "tool_result", id: "a", output: 1 },
+          { type: "tool_call", id: "b", name: "second" },
+          { type: "tool_result", id: "b", output: 2 },
+        ]) as never,
+    });
+
+    await send("q");
+    const calls = messages.value[messages.value.length - 1]?.toolCalls ?? [];
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ id: "a", output: 1, status: "success" });
+    expect(calls[1]).toMatchObject({ id: "b", output: 2, status: "success" });
+  });
+});
