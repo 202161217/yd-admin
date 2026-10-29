@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⚡ YdMarkdown 块级增量渲染：编辑时只重建变化的块
+
+此前每次输入（150ms debounce 后）都把整篇 `parse` + DOMPurify 消毒 + `v-html`
+重做一遍，预览 DOM **整棵重建**。真机实测（40k 字 / 467 块）：单次输入 15.08 ms，
+其中 **消毒占 81%**（12.95 ms）、parse 25%、DOM 重建 2.22 ms；后果是预览区选区
+每次输入必然丢失、已水合的 shiki/mermaid/katex 全部重做、`YdCodeBlock` 全部卸载重挂。
+
+现在按 marked 的 token 序列切块，只对内容变化的块重新渲染：
+
+- 新增 `src/utils/markdown-blocks.ts`（`buildMarkdownBlocks` / `createMarkdownBlockCache`
+  / `extractHeadings`）：以 **marked 自己的 lexer** 为块边界权威，按「HTML 标签平衡」
+  把跨空行的 html 块并成同一消毒单元，ref 定义按 **token** 前置（不是拼原始 markdown）。
+  缓存 **parse + sanitize 的合并产物**（只缓存 parse 拿不回大头）。
+- `YdMarkdown` 预览区改为 `v-for` + 块包装层（`.yd-markdown__block`，`display: contents`，
+  布局与整篇渲染一致），Vue 按内容哈希 key 复用 DOM。
+- 水合作用域收窄到**当前可见的内容容器**并按块记账：未变化块的 shiki / mermaid /
+  `YdCodeBlock` 实例原地保留，不再重水合。
+- 块数超过 2000 的极端文档自动退回整篇单节点渲染（`buildMarkdownBlocks` 返回 `null`）。
+- 真机验收（`pnpm verify:browser:markdown-blocks`，41 条对抗语料 + DOM 行为）：
+  等价性 41/41、身份保持 69/70（仅尾块变化）、选区保留、shiki 零重水合、
+  `YdCodeBlock` 实例 5/5 保留。
+
+### 🐞 修复：`YdMarkdown` 分屏同步滚动两个方向都没接线
+
+`previewRef` 指向 `.yd-markdown__content`，而 `overflow-y: auto` 挂在
+`.yd-markdown__split-preview` 上 —— 于是 `scrollTop` 写进了不可滚动的元素，
+**滚编辑器预览不动、滚预览编辑器不动**（真机实测两向均为 0）。同步滚动与
+TOC 定位改用真正的滚动容器；`scrollToHeading` 也从 `scrollIntoView`（会连带
+滚动外层页面）改为容器内相对位移。
+
+### 🐞 修复：`YdMarkdown` 预览态（`editable=false`）没有滚动容器
+
+根 `.yd-markdown` 是 `overflow: hidden`，`.yd-markdown__preview-wrap` 与
+`__content` 都是 `visible` —— 消费者一旦给组件（或包裹层）设高度，内容被裁剪
+且**无法滚动**（真机实测 3467px 内容塞进 420px）。滚动挂到
+`.yd-markdown__preview-wrap > .yd-markdown__content`（挂在 wrap 上会让 TOC 跟着滚走）。
+
+### 🐞 修复：`sanitizeHtml` 在 happy-dom 下不执行白名单
+
+happy-dom 的 DOMPurify **只把第一个顶层元素的标签脱掉，之后完全不按
+`ALLOWED_TAGS` 过滤**（实测：`sanitize('<p>a</p><script>x</script>')` 原样保留 script，
+`sanitize('<marquee>x</marquee>')` 返回 `x`）。既有「script 被剥除」测试一直
+**偶然**通过（marked 输出里 script 恰好是第一个元素）。`sanitizeHtml` 现在先探测
+DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单兜底；
+真浏览器路径返回值逐字节不变、零额外开销。
+
+### 💅 样式：块包装层的选择器适配
+
+`.yd-markdown__content p:last-child` 在加了块包装层后会命中**每个块内**的末段落。
+`chat-bubble.css` / `reasoning.css` 的末段 `margin-bottom: 0` 已限定到
+`> .yd-markdown__block:last-child > p:last-child`（同时修掉了 `reasoning` 对
+`YdStreamingMarkdown` 长期存在的同类问题）。
+
 ## [0.5.0] - 2026-10-29
 
 ### ⚠️ Breaking：代码高亮引擎统一切换为 Shiki，移除 highlight.js

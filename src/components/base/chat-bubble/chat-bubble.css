@@ -171,7 +171,13 @@
   margin: 0 0 var(--yd-spacing-xs);
 }
 
-.yd-chat-bubble--compact .yd-markdown__content p:last-child {
+/* ⚠️ 必须限定到「整篇最后一个块」的末段落。
+   YdMarkdown 在块级渲染（P2）下会在 `.yd-markdown__content` 与内容之间插入
+   `.yd-markdown__block` 包装层，于是 `p:last-child` 变成**每个块内**的末段落都命中，
+   气泡里所有段落的 margin-bottom 都会被清掉（整篇塌成一段的观感）。
+   块包装层是 `display: contents`，不影响布局，但 CSS 选择器按 DOM 求值。 */
+.yd-chat-bubble--compact .yd-markdown__content > .yd-markdown__block:last-child > p:last-child,
+.yd-chat-bubble--compact .yd-markdown__content > p:last-child {
   margin-bottom: 0;
 }
 

@@ -404,11 +404,16 @@ guard 19 项 ✅ · `vp check` 0 error · 全量 **498 文件 / 9028 用例全�
 
 ## 明确暂缓（立项前需再评估）
 
-- markdown 块级增量（复用 streaming splitter 重写编辑管线；I10 已先摘掉「edit 模式白渲染」
-  这颗低垂果实，剩下的收益只在分屏模式，属大重构）
+- ~~markdown 块级增量~~ —— **2026-10-29 已立项并完成**（本节摘除）。
+  见 `.omo/plans/2026-10-29-markdown-block-incremental.md` §七落地记录。
+  量化改写了立项假设：① 主成本是 DOMPurify 消毒（81%），不是 parse；
+  ② 复用 streaming splitter 被否决（24 条对抗语料 7 条与整篇解析不一致，
+  编辑态是持久偏差）；③ 改为以 marked lexer 为块权威；④ 立项理由改为
+  DOM 稳定性（选区/水合/组件实例），不是毫秒数。
+  顺带修掉两个独立缺陷（分屏同步滚动两向失效、预览态无滚动容器）与一个
+  产品级安全缺陷（`sanitizeHtml` 在 happy-dom 下不执行白名单）。
 - chat-page 富消息下沉 chat-message —— **I11 量化后判定不可行**：无重复可收敛，且会引入
   17 项接口耦合与架构倒退。若未来仍要拆分，正确方向是**先让 chat-page 内部状态收敛**
   （把审批/选区/多版本各自抽成 composable），而非把渲染整体下沉
 - UIMessage parts 协议对齐
 - 全库无 RTL 支持（需先定策略：逻辑属性 vs 独立样式表）
-

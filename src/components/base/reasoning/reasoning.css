@@ -141,8 +141,19 @@
   margin: 0 0 var(--yd-spacing-xs);
 }
 
-.yd-reasoning__text--markdown .yd-streaming-markdown__content p:last-child,
-.yd-reasoning__text--markdown .yd-markdown__content p:last-child {
+/* ⚠️ `p:last-child` 必须限定到「整篇最后一个块」的末段落。
+   YdMarkdown（P2 块级渲染）与 YdStreamingMarkdown 都在 content 与内容之间插入了
+   `__block` 包装层，于是裸 `p:last-child` 会命中**每个块内**的末段落，
+   把推理过程里所有段落的 margin 都清掉（整段文字挤成一坨）。
+   包装层是 `display: contents`，不影响布局，但 CSS 选择器按 DOM 求值。
+   同时保留不带包装层的分支：整篇单节点渲染路径（块数超限的退回分支）没有包装层。 */
+.yd-reasoning__text--markdown
+  .yd-streaming-markdown__content
+  > .yd-streaming-markdown__block:last-child
+  > p:last-child,
+.yd-reasoning__text--markdown .yd-markdown__content > .yd-markdown__block:last-child > p:last-child,
+.yd-reasoning__text--markdown .yd-streaming-markdown__content > p:last-child,
+.yd-reasoning__text--markdown .yd-markdown__content > p:last-child {
   margin-bottom: 0;
 }
 

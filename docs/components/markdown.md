@@ -118,6 +118,9 @@ import MarkdownReadonlyDemo from './demos/MarkdownReadonlyDemo.vue'
 - **任务列表**：支持 GFM 任务列表语法
 - **代码高亮**：基于 Shiki 的语法高亮（TextMate 语法级精度，与 VS Code 同源，双主题）
 - **实时预览**：编辑模式下实时渲染 Markdown 内容
+- **块级增量渲染**：编辑时只重建内容变化的块 —— 未变化的块保持同一批 DOM 节点，
+  因此预览区选区、已渲染的图表/公式/代码高亮、`YdCodeBlock` 实例都不会被打断
+  （块数超过 2000 的极端文档自动退回整篇渲染）
 - **尺寸适配**：支持 xs/sm/md/lg/xl 五种尺寸
 - **图片拖拽**：支持拖拽图片到编辑器，自动插入
 - **字数统计**：实时显示字数、行数等统计信息

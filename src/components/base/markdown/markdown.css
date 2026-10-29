@@ -276,6 +276,17 @@
   min-width: 0;
 }
 
+/* 块级渲染包装层（P2）：每个顶层块包一层 div，Vue 按 key 维护 DOM 身份，
+   内容未变的块不重建（选区 / 水合结果 / 组件实例都得以保留）。
+   `display: contents` 让包装层不参与布局，块的 margin 与整篇渲染时完全一致
+   （与 streaming-markdown 的 `__block` 同一做法）。
+   ⚠️ 注意：CSS 选择器按 DOM 求值、不看布局，所以 `.yd-markdown__content p:last-child`
+   这类选择器会**在每个块里**命中——消费方需要改成 `> .yd-markdown__block:last-child > p:last-child`
+   （已修 chat-bubble.css / reasoning.css）。 */
+.yd-markdown__block {
+  display: contents;
+}
+
 /* Markdown content element styles */
 .yd-markdown__content h1 {
   font-size: 2em;
@@ -661,6 +672,17 @@
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+/* 预览态（非分屏）的滚动容器。
+   此前没有任何元素可滚：根 `.yd-markdown` 是 `overflow: hidden`，preview-wrap 与
+   content 都是 `overflow: visible` —— 消费者一旦给组件（或包裹层）设了高度，
+   内容直接被裁掉且无法滚动（真机实测 3467px 内容塞进 420px，不可滚）。
+   滚动必须挂在 content 上而不是 preview-wrap：TOC 是 preview-wrap 的 flex 子项，
+   挂在父级会让 TOC 随正文一起滚出视口（TOC 自己有独立的 overflow-y）。
+   用子选择器限定，分屏模式下 content 由 `.yd-markdown__split-preview` 统一滚动。 */
+.yd-markdown__preview-wrap > .yd-markdown__content {
+  overflow-y: auto;
 }
 
 .yd-markdown__toc {

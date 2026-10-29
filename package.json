@@ -94,7 +94,8 @@
     "audit:allowlist-role-fix": "node scripts/audit-allowlist-role-fix.mjs",
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save",
-    "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit"
+    "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit",
+    "verify:browser:markdown-blocks": "node scripts/browser-verify-markdown-blocks.mjs"
   },
   "devDependencies": {
     "@oxfmt/binding-win32-x64-msvc": "0.74.0",

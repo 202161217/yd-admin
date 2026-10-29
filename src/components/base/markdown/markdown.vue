@@ -160,7 +160,20 @@
           {{ item.text }}
         </div>
       </div>
-      <div :class="ns.e('content')" v-html="renderedHtml" />
+      <div :class="ns.e('content')" ref="previewContentRef">
+        <!-- 块级渲染：只有内容变化的块重建 DOM（见 utils/markdown-blocks.ts 头注） -->
+        <template v-if="blockViews">
+          <div
+            v-for="block in blockViews"
+            :key="block.key"
+            :class="ns.e('block')"
+            :data-yd-block-key="block.domKey"
+            v-html="block.html"
+          />
+        </template>
+        <!-- 退回整篇单节点渲染：块数超限（maxBlocks）或解析异常 -->
+        <div v-else v-html="fallbackHtml" />
+      </div>
     </div>
 
     <!-- Split mode -->
@@ -179,7 +192,7 @@
           @drop.prevent="handleDrop"
         />
       </div>
-      <div :class="ns.e('split-preview')">
+      <div ref="splitPreviewRef" :class="ns.e('split-preview')" @scroll="handlePreviewScroll">
         <div v-if="showToc && tocItems.length > 0" :class="ns.e('toc')">
           <div :class="ns.e('toc-title')">{{ t("markdown.toc") }}</div>
           <div
@@ -191,12 +204,18 @@
             {{ item.text }}
           </div>
         </div>
-        <div
-          ref="previewRef"
-          :class="ns.e('content')"
-          v-html="renderedHtml"
-          @scroll="handlePreviewScroll"
-        />
+        <div :class="ns.e('content')" ref="splitContentRef">
+          <template v-if="blockViews">
+            <div
+              v-for="block in blockViews"
+              :key="block.key"
+              :class="ns.e('block')"
+              :data-yd-block-key="block.domKey"
+              v-html="block.html"
+            />
+          </template>
+          <div v-else v-html="fallbackHtml" />
+        </div>
       </div>
     </div>
   </div>
@@ -237,6 +256,12 @@ import { t } from "../../../locales";
 import MarkdownToolbar from "./markdown-toolbar.vue";
 import YdIcon from "../icon/icon.vue";
 import { useMarkdownEditor } from "./use-markdown-editor";
+import {
+  buildMarkdownBlocks,
+  createMarkdownBlockCache,
+  extractHeadings,
+  type MarkdownBlockView,
+} from "../../../utils/markdown-blocks";
 import type { ComponentSize } from "../../../types";
 
 // DOMPurify 白名单单源于 create-marked-renderer；本组件附加 codeBlock 接管
@@ -377,7 +402,21 @@ const { size: configSize, theme: configTheme } = config;
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const splitTextareaRef = ref<HTMLTextAreaElement | null>(null);
 const containerRef = ref<HTMLDivElement | null>(null);
-const previewRef = ref<HTMLDivElement | null>(null);
+/**
+ * 分屏右侧的**滚动容器**。
+ *
+ * ⚠️ 它必须是 `.yd-markdown__split-preview` 而不是 `.yd-markdown__content`：
+ * CSS 里 `overflow-y: auto` 挂在 split-preview 上（`markdown.css` 的
+ * `.yd-markdown__split-preview`），content 是 `overflow: visible` 的普通块。
+ * 此前 `previewRef` 指向 content，于是 `previewRef.scrollTop = …` 写进一个
+ * 不可滚动的元素（静默无效），同步滚动**两个方向都没接线**（真机实测：
+ * 滚预览编辑器不动、滚编辑器预览不动）。同理 `scrollToHeading` 也读错了容器。
+ */
+const splitPreviewRef = ref<HTMLDivElement | null>(null);
+/** 预览态（非分屏）的滚动容器：`overflow-y: auto` 挂在 content 上（见 markdown.css） */
+const previewContentRef = ref<HTMLDivElement | null>(null);
+/** 分屏模式下右侧的内容容器（水合作用域 + TOC 定位都用它） */
+const splitContentRef = ref<HTMLDivElement | null>(null);
 const findInputRef = ref<HTMLInputElement | null>(null);
 const mode = ref<"edit" | "preview" | "split">("edit");
 const isFullscreen = ref(props.fullscreen);
@@ -425,20 +464,25 @@ interface TocItem {
   level: number;
 }
 
+/**
+ * 当前可见内容的完整 HTML（TOC 提取与打印共用）。
+ *
+ * 块级渲染下由各块拼接；退回整篇时就是 `fallbackHtml`。
+ * 拼接是 `join` 一次，成本可忽略（40k 字文档 ≈ 0.05 ms）。
+ */
+const renderedHtml = computed(() => {
+  const views = blockViews.value;
+  if (views === null) return fallbackHtml.value;
+  return views.map((v) => v.html).join("");
+});
+
 const tocItems = computed<TocItem[]>(() => {
-  const html = renderedHtml.value;
-  if (!html) return [];
-  const items: TocItem[] = [];
-  const regex = /<h([1-6])\s+id="([^"]*)"[^>]*>([^<]*(?:<[^/][^>]*>[^<]*)*)<\/h\1>/gi;
-  let match: RegExpExecArray | null;
-  // eslint-disable-next-line no-cond-assign
-  while ((match = regex.exec(html)) !== null) {
-    const level = Number(match[1]);
-    const id = match[2] ?? "";
-    const text = (match[3] ?? "").replace(/<[^>]*>/g, "");
-    items.push({ id, text, level });
+  const views = blockViews.value;
+  if (views !== null) {
+    // 块级渲染：逐块提取（每块 html 已经很小），避免对整篇再跑一遍正则
+    return views.flatMap((v) => extractHeadings(v.html));
   }
-  return items;
+  return extractHeadings(fallbackHtml.value);
 });
 
 // Current emojis for active category
@@ -493,8 +537,28 @@ const {
 });
 
 // Debounced markdown rendering
-const renderedHtml = ref("");
 const RENDER_DEBOUNCE = 150;
+
+/**
+ * 块视图（P2 块级增量）。
+ *
+ * `null` = 切不动，模板走整篇 `v-html`（`fallbackHtml`）；`[]` = 文档没有可见块
+ * （空串 / 纯空白 / 只有 link 定义）。两者语义不同，见 `buildMarkdownBlocks` 的 JSDoc。
+ */
+const blockViews = ref<MarkdownBlockView[] | null>(null);
+/** 退回整篇渲染时的 HTML（块数超限 / 解析异常） */
+const fallbackHtml = ref("");
+/** 块级渲染的 LRU 缓存，跨渲染复用（实例级：renderer 是 props 相关的，缓存不能跨实例） */
+let blockCache = createMarkdownBlockCache();
+
+/** 渲染模式位：进缓存键。必须覆盖所有影响 renderer 输出的 props。 */
+const renderMode = computed(() =>
+  [
+    props.highlight ? "hl" : "plain",
+    props.codeBlock ? "cb" : "raw",
+    props.math ? "math" : "nomath",
+  ].join("|"),
+);
 
 // 事件委托处理代码块复制按钮（inline onclick 会被 DOMPurify 剥离）
 function handleContentClick(event: MouseEvent) {
@@ -518,39 +582,65 @@ function handleContentClick(event: MouseEvent) {
 
 async function renderMarkdown(val: string) {
   if (!val) {
-    renderedHtml.value = "";
+    // 清空内容：块 DOM 全部被 Vue 移除，挂载账必须同步清掉（否则泄漏实例作用域）
+    unmountCodeBlocks();
+    blockViews.value = [];
+    fallbackHtml.value = "";
     parseError.value = null;
     return;
   }
   // SSR / 无 DOM 环境：DOMPurify 依赖浏览器 document，跳过渲染以免崩溃，
   // 客户端挂载后 debounce 触发完整渲染（初始均为空，避免 hydration 不一致）
   if (typeof window === "undefined") {
-    renderedHtml.value = "";
+    blockViews.value = [];
+    fallbackHtml.value = "";
     parseError.value = null;
     return;
   }
   try {
     const deps = await ensureDeps();
-    const html = deps.markedInstance.parse(val) as string;
-    // v-html 重建会让旧挂载的 YdCodeBlock 变孤儿：先在新 HTML 提交前统一卸载
-    unmountCodeBlocks();
-    renderedHtml.value = sanitizeHtml(html, DOMPURIFY_CONFIG);
+    // 块级增量：lex 整篇（地板价），只对内容变化的块 parse + sanitize。
+    // 消毒占整条管线的 81%（真机 40k 字实测），所以缓存必须含 sanitize 产物。
+    const views = buildMarkdownBlocks(deps.markedInstance, val, blockCache, {
+      mode: renderMode.value,
+      sanitizeConfig: DOMPURIFY_CONFIG,
+    });
+    if (views === null) {
+      // 块数超限：退回整篇单节点渲染（极端文档不产生上万个 vnode）。
+      // ⚠️ 必须先卸载全部块级挂载：退回路径的 v-html 会整棵替换 DOM，而退回模式下
+      // hydrateCodeBlocks 以空 key（""）记账 —— 若不清账，第二次退回渲染时
+      // `codeMounts.has("")` 会跳过重挂，代码块随 v-html 替换直接消失；
+      // 且旧实例的响应式作用域无人卸载（泄漏）。
+      unmountCodeBlocks();
+      blockViews.value = null;
+      fallbackHtml.value = sanitizeHtml(deps.markedInstance.parse(val) as string, DOMPURIFY_CONFIG);
+    } else {
+      // 只卸载「将要消失」的块里的 YdCodeBlock：块 key 未变的实例原地保留
+      reconcileCodeBlocks(views);
+      blockViews.value = views;
+      fallbackHtml.value = "";
+    }
     parseError.value = null;
   } catch (e) {
     const log = logger.create("markdown");
     log.error("Markdown parse error:", e);
     // 错误条是**用户可见**的，不能写死英文（R21）
     parseError.value = t("markdown.renderFailed");
-    renderedHtml.value = sanitizeHtml(val, DOMPURIFY_CONFIG);
+    // 退回整篇渲染：同上，先清掉块级挂载账（DOM 即将被 v-html 整棵替换）
+    unmountCodeBlocks();
+    blockViews.value = null;
+    fallbackHtml.value = sanitizeHtml(val, DOMPURIFY_CONFIG);
   }
   void nextTick(() => {
-    void hydrateMermaidBlocks();
-    hydrateCodeBlocks();
-    if (props.math && containerRef.value) void hydrateMathMarks(containerRef.value);
+    const scope = hydrateScope();
+    if (!scope) return;
+    void hydrateMermaidBlocks(scope);
+    hydrateCodeBlocks(scope);
+    if (props.math) void hydrateMathMarks(scope);
     // shiki 产物是双主题变量对（--shiki-light/--shiki-dark），主题切换由组件 CSS
     // 按容器 data-theme 驱动，水合结果与主题无关，无需随主题重跑
-    if (props.highlight && !props.codeBlock && containerRef.value) {
-      void hydrateShikiBlocks(containerRef.value);
+    if (props.highlight && !props.codeBlock) {
+      void hydrateShikiBlocks(scope);
     }
   });
 }
@@ -569,9 +659,7 @@ function resolveMermaidTheme(): MermaidThemeMode {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "default";
 }
 
-async function hydrateMermaidBlocks() {
-  const root = containerRef.value;
-  if (!root) return;
+async function hydrateMermaidBlocks(root: HTMLElement) {
   const token = ++mermaidToken;
   const theme = resolveMermaidTheme();
   const nodes = Array.from(root.querySelectorAll<HTMLElement>(".yd-md-mermaid"));
@@ -591,34 +679,82 @@ async function hydrateMermaidBlocks() {
   }
 }
 
+/**
+ * 水合扫描根：**当前可见的那个内容容器**。
+ *
+ * 分屏模式下有两份 `__content`（预览分支与分屏分支在模板里是**两个独立节点**），
+ * 而 `containerRef` 指向组件根、会同时扫到不可见的那份，对已卸载的块做无用功。
+ * 这里按 mode 取当前真实挂载的那个，避免把水合打到错误（或已脱离）的节点上。
+ */
+function hydrateScope(): HTMLElement | null {
+  if (mode.value === "split" && props.editable) return splitContentRef.value;
+  if (!props.editable || mode.value === "preview") return previewContentRef.value;
+  return null;
+}
+
 // codeBlock 接管水合：把 .yd-md-code 占位挂载为 YdCodeBlock（行号/统一复制）。
-// 挂载实例记录在 codeMounts，下次渲染提交新 HTML 前统一 render(null) 卸载防泄漏。
-const codeMounts: HTMLElement[] = [];
+// 挂载实例按「所属块 key」记账：块 key 不变的实例原地保留（这是块级增量的核心收益
+// —— 每次输入不再全量卸载重挂），只卸载被替换或消失的块里的实例。
+const codeMounts = new Map<string, HTMLElement[]>();
 const vueInstance = getCurrentInstance();
 
 function unmountCodeBlocks() {
-  for (const el of codeMounts.splice(0)) {
-    mountVNode(null, el);
+  for (const el of codeMounts.values()) {
+    for (const node of el) mountVNode(null, node);
+  }
+  codeMounts.clear();
+}
+
+/**
+ * 渲染前对账：新视图里不存在的块，其挂载实例先卸载（DOM 即将被替换）。
+ *
+ * ⚠️ 比对基准必须是 `domKey`，不是 `key`。`codeMounts` 是在 `hydrateCodeBlocks`
+ * 里按 **DOM 属性 `data-yd-block-key`（即 domKey）** 记账的 —— 因为那是水合时
+ * 唯一能从元素上读到的标识。这里若拿长缓存键 `key` 去比对，两边永远不等，
+ * 于是每帧都把所有实例判成「已消失」→ 全部卸载重挂（实测：`keptIdentity` 0/5，
+ * 5 个 YdCodeBlock 每次输入重建一次，块级增量的收益全部丢掉）。
+ */
+function reconcileCodeBlocks(views: MarkdownBlockView[]) {
+  if (codeMounts.size === 0) return;
+  const live = new Set(views.map((v) => v.domKey));
+  // 先收集再删除：边遍历边 delete 会改变 Map 迭代序（快照是必需的，不是无谓拷贝）
+  const stale = [...codeMounts.keys()].filter((key) => !live.has(key));
+  for (const key of stale) {
+    for (const el of codeMounts.get(key)!) mountVNode(null, el);
+    codeMounts.delete(key);
   }
 }
 
-function hydrateCodeBlocks() {
+function hydrateCodeBlocks(root: HTMLElement) {
   if (!props.codeBlock) return;
-  const root = containerRef.value;
-  if (!root) return;
-  for (const el of root.querySelectorAll<HTMLElement>(".yd-md-code")) {
-    const lang = decodeURIComponent(el.dataset.ydCodeLang || "");
-    // 代码文本从回退 <code> 读回（属性通道会被值级消毒剥除，见 R8 教训）
-    const code = el.querySelector("code")?.textContent ?? "";
-    const vnode = createVNode(YdCodeBlock, {
-      code,
-      language: lang || undefined,
-      highlight: props.highlight,
-      showLineNumbers: true,
-    });
-    vnode.appContext = vueInstance?.appContext ?? null;
-    mountVNode(vnode, el);
-    codeMounts.push(el);
+  // 块级渲染时按块定位挂载点；退回整篇渲染时整棵 content 是一个节点，key 记 ""
+  const blocks: Array<{ key: string; el: HTMLElement }> = [];
+  const blockEls = root.querySelectorAll<HTMLElement>("[data-yd-block-key]");
+  if (blockEls.length > 0) {
+    for (const el of blockEls) blocks.push({ key: el.dataset.ydBlockKey ?? "", el });
+  } else {
+    blocks.push({ key: "", el: root });
+  }
+
+  for (const { key, el } of blocks) {
+    // 已挂载过的块跳过：同一 key 的 DOM 未被替换，实例仍然有效
+    if (codeMounts.has(key)) continue;
+    const mounted: HTMLElement[] = [];
+    for (const target of el.querySelectorAll<HTMLElement>(".yd-md-code")) {
+      const lang = decodeURIComponent(target.dataset.ydCodeLang || "");
+      // 代码文本从回退 <code> 读回（属性通道会被值级消毒剥除，见 R8 教训）
+      const code = target.querySelector("code")?.textContent ?? "";
+      const vnode = createVNode(YdCodeBlock, {
+        code,
+        language: lang || undefined,
+        highlight: props.highlight,
+        showLineNumbers: true,
+      });
+      vnode.appContext = vueInstance?.appContext ?? null;
+      mountVNode(vnode, target);
+      mounted.push(target);
+    }
+    if (mounted.length > 0) codeMounts.set(key, mounted);
   }
 }
 
@@ -884,15 +1020,16 @@ function insertEmoji(emoji: string) {
 
 // TOC scroll
 function scrollToHeading(id: string) {
-  const preview =
-    mode.value === "split"
-      ? previewRef.value
-      : containerRef.value?.querySelector(".yd-markdown__content");
-  if (!preview) return;
-  const heading = preview.querySelector(`#${CSS.escape(id)}`);
-  if (heading) {
-    heading.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  // 分屏：滚动容器是 split-preview；预览态：content 自己可滚（见 markdown.css）
+  const scrollRoot = mode.value === "split" ? splitPreviewRef.value : previewContentRef.value;
+  const heading = scrollRoot?.querySelector(`#${CSS.escape(id)}`);
+  if (!heading || !scrollRoot) return;
+  // 用容器内相对位移滚动：scrollIntoView 会连带滚动外层页面（分屏里很扰民）
+  const top =
+    heading.getBoundingClientRect().top -
+    scrollRoot.getBoundingClientRect().top +
+    scrollRoot.scrollTop;
+  scrollRoot.scrollTo({ top, behavior: "smooth" });
 }
 
 // Export Markdown
@@ -941,25 +1078,26 @@ function handlePrint() {
 }
 
 // Sync scroll
+// 两侧真正的滚动容器：编辑器是 textarea，预览是 `.yd-markdown__split-preview`
+// （overflow-y:auto 挂在它身上；`.yd-markdown__content` 是 overflow:visible 的内容块）
 function syncScroll(source: "editor" | "preview") {
   if (syncScrollRaf !== null) return;
   syncScrollRaf = requestAnimationFrame(() => {
     if (source === "editor" && !isPreviewScrolling) {
       isEditorScrolling = true;
-      // Use split textarea in split mode, otherwise use main textarea
       const editor = mode.value === "split" ? splitTextareaRef.value : textareaRef.value;
-      if (editor && previewRef.value) {
-        const scrollRatio = editor.scrollTop / (editor.scrollHeight - editor.clientHeight || 1);
-        previewRef.value.scrollTop =
-          scrollRatio * (previewRef.value.scrollHeight - previewRef.value.clientHeight);
+      const preview = splitPreviewRef.value;
+      if (editor && preview) {
+        const ratio = editor.scrollTop / (editor.scrollHeight - editor.clientHeight || 1);
+        preview.scrollTop = ratio * (preview.scrollHeight - preview.clientHeight);
       }
     } else if (source === "preview" && !isEditorScrolling) {
       isPreviewScrolling = true;
-      const preview = previewRef.value;
-      const textarea = splitTextareaRef.value;
-      if (preview && textarea) {
-        const scrollRatio = preview.scrollTop / (preview.scrollHeight - preview.clientHeight || 1);
-        textarea.scrollTop = scrollRatio * (textarea.scrollHeight - textarea.clientHeight);
+      const preview = splitPreviewRef.value;
+      const editor = splitTextareaRef.value;
+      if (preview && editor) {
+        const ratio = preview.scrollTop / (preview.scrollHeight - preview.clientHeight || 1);
+        editor.scrollTop = ratio * (editor.scrollHeight - editor.clientHeight);
       }
     }
     setTimeout(() => {
