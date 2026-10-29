@@ -413,7 +413,7 @@ describe("YdChatPage — 多模态分片渲染", () => {
       }),
     ]);
 
-    const images = wrapper.findAll("img.yd-chat-page__media-image");
+    const images = wrapper.findAll("img.yd-chat-message__media-image");
     expect(images).toHaveLength(1);
     expect(images[0]?.attributes("src")).toBe("/a.png");
     expect(images[0]?.attributes("alt")).toBe("图 A");
@@ -436,8 +436,8 @@ describe("YdChatPage — 多模态分片渲染", () => {
 
   test("纯文本消息不渲染媒体/附件区（零开销）", () => {
     const wrapper = mountPage([msg({ id: "m1", role: "user", content: "纯文本" })]);
-    expect(wrapper.findAll(".yd-chat-page__media").length).toBe(0);
-    expect(wrapper.findAll(".yd-chat-page__attachments").length).toBe(0);
+    expect(wrapper.findAll(".yd-chat-message__media").length).toBe(0);
+    expect(wrapper.findAll(".yd-chat-message__attachments").length).toBe(0);
   });
 });
 
@@ -448,12 +448,12 @@ describe("YdChatPage — 状态驱动 UI", () => {
       msg({ id: "a1", role: "assistant", content: "partial", status: "error", error: "boom" }),
     ]);
 
-    const errorBar = wrapper.find(".yd-chat-page__error");
+    const errorBar = wrapper.find(".yd-chat-message__error");
     expect(errorBar.exists()).toBe(true);
     expect(errorBar.attributes("role")).toBe("alert");
     expect(errorBar.text()).toContain("boom");
 
-    await wrapper.find(".yd-chat-page__error-retry").trigger("click");
+    await wrapper.find(".yd-chat-message__error-retry").trigger("click");
     const retryEvents = wrapper.emitted("retry");
     expect(retryEvents).toBeTruthy();
     expect(retryEvents![0]).toEqual(["a1"]);
@@ -465,22 +465,22 @@ describe("YdChatPage — 状态驱动 UI", () => {
       msg({ id: "a1", role: "assistant", content: "partial", status: "aborted" }),
     ]);
 
-    expect(wrapper.find(".yd-chat-page__aborted").exists()).toBe(true);
-    expect(wrapper.find(".yd-chat-page__error").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__aborted").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__error").exists()).toBe(false);
   });
 
   test("complete 态不展示任何状态条", () => {
     const wrapper = mountPage([
       msg({ id: "a1", role: "assistant", content: "done", status: "complete" }),
     ]);
-    expect(wrapper.find(".yd-chat-page__error").exists()).toBe(false);
-    expect(wrapper.find(".yd-chat-page__aborted").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__error").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__aborted").exists()).toBe(false);
   });
 
   test("省略 status 时按 error 字段推导（老数据仍显示错误条）", () => {
     const wrapper = mountPage([
       msg({ id: "a1", role: "assistant", content: "", status: undefined, error: "legacy" }),
     ]);
-    expect(wrapper.find(".yd-chat-page__error").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__error").exists()).toBe(true);
   });
 });

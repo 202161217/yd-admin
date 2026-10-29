@@ -49,6 +49,41 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
 | disabled              | `boolean`                                  | `false`                    | 是否禁用输入                                                       |
 | layout                | `'default' \| 'workspace'`                 | `'default'`                | 双栏工作区模式（右侧渲染 `#workspace`）                            |
 | virtualThreshold      | `number`                                   | `200`                      | 长对话虚拟滚动阈值，消息数超过该值启用窗口化渲染（`0` 关闭）       |
+| showUsage             | `boolean`                                  | `false`                    | 是否在消息下方渲染 token 用量（`message.usage.total`）             |
+
+## 插槽
+
+| 插槽名          | 参数                                                                                             | 说明                                            |
+| --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| welcome         | `{ select: (text: string) => void }`                                                             | 完全接管空态（不渲染 `YdChatWelcome`）          |
+| message         | `{ message, index, selected, selectable }`                                                       | 接管**单条消息的行内内容**；行容器仍由组件提供  |
+| message-content | `{ message, index }`                                                                             | 只替换气泡正文，保留头像 / 多选 / 操作区        |
+| message-actions | `{ message, index, regenerate, edit, start-edit, version-count, version-index, switch-version }` | 只替换操作区，保留正文渲染                      |
+| header-right    | —                                                                                                | 头部右侧扩展区                                  |
+| workspace       | —                                                                                                | 双栏工作区的右栏（`layout="workspace"` 时渲染） |
+
+> ⚠️ **`#message` 只接管行内内容，不接管行容器。** 行容器（`.yd-chat-page__message`）
+> 始终由组件渲染，因为它承载虚拟滚动的测量点（`data-yd-virtual-index`）、滚动锚定的
+> 定位（`data-message-id`）、选中态（`is-selected`）与入场动画（`--enter`）。
+> 早期实现让插槽与行容器互斥，接上 `#message` 后这四项会**静默失效**：虚拟滚动高度
+> 全按估算值、切版本时视口跳走、多选高亮与入场动画消失。
+> 插槽额外收到 `selected` / `selectable`，便于自绘选中 UI。
+
+## 消息内容渲染
+
+内置行按以下顺序渲染一条 `AiChatMessage`（自上而下）：
+
+1. **推理过程**（`reasoning`，`showReasoning` 控制）
+2. **工具调用与审批**（`toolCalls` + `interrupt`）
+3. **图片分片**（`content` 中的 `image` part）
+4. **正文**（流式期走 `YdStreamingMarkdown` + 打字光标，否则 `YdMarkdown`）
+5. **文件分片**（`content` 中的 `file` part，复用 `YdAttachmentPreview`）
+6. **引用来源**（`sources`，渲染为 `YdSources`）
+7. **token 用量**（`usage.total`，`showUsage` 开启时才渲染）
+8. **状态条**（`status === 'error'` 时可原地重试；`'aborted'` 时显示已中止）
+
+`sources` 与 `usage` 由 `useChat` 的 `sources` / `token` 增量自动累积，见
+[useChat](./use-chat.md)。
 
 ## 事件
 

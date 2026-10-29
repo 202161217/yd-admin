@@ -1,19 +1,15 @@
 <script setup lang="ts">
 import "./chat-page.css";
-import { ref, computed, watch, nextTick, onMounted, onUnmounted, provide } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useChatKeymap } from "../../../composables/use-chat-keymap";
 import { useChatScrollVirtual } from "../../../composables/use-chat-scroll-virtual";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { cn } from "../../../utils";
 import type { ComponentSize } from "../../../types";
-import { YD_CHAT_KEY } from "../../../constants/injection-keys";
-import type { AiChatMessage, AiToolCall } from "../../../composables/use-chat";
+import type { AiChatMessage } from "../../../composables/use-chat";
 import {
   getActiveVersionIndex,
-  getMessageFileParts,
-  getMessageImageParts,
-  getMessageStatus,
   getMessageText,
   getMessageVersionCount,
 } from "../../../composables/use-chat";
@@ -25,19 +21,14 @@ const { t } = useI18nSafe();
 
 import YdButton from "../button/button.vue";
 import YdIcon from "../icon/icon.vue";
-import YdChatBubble from "../chat-bubble/chat-bubble.vue";
-import YdMarkdown from "../markdown/markdown.vue";
+import YdChatMessage from "../chat-message/chat-message.vue";
 import YdModelSelector from "../model-selector/model-selector.vue";
 import YdConversation from "../conversation/conversation.vue";
 import YdPromptInput from "../prompt-input/prompt-input.vue";
-import YdReasoning from "../reasoning/reasoning.vue";
-import YdStreamingMarkdown from "../streaming-markdown/streaming-markdown.vue";
-import YdAttachmentPreview from "../attachment-preview/attachment-preview.vue";
 import YdChatWelcome from "../chat-welcome/chat-welcome.vue";
 import YdMessageActions from "../message-actions/message-actions.vue";
 import YdAiLoader from "../ai-loader/ai-loader.vue";
 import YdConversationSidebar from "../conversation-sidebar/conversation-sidebar.vue";
-import YdToolCall from "../tool-call/tool-call.vue";
 
 // Types
 interface Conversation {
@@ -73,6 +64,13 @@ const props = withDefaults(
     layout?: "default" | "workspace";
     /** 长对话虚拟滚动阈值：消息数超过该值启用窗口化渲染（0 关闭） */
     virtualThreshold?: number;
+    /**
+     * 是否在消息下方渲染 token 用量（`message.usage.total`）。
+     *
+     * 默认关闭：`useChat` 的 `token` 增量会为每条 assistant 消息写入 `usage`，
+     * 逐条挂计数会把正文淹没。需要时（如成本敏感场景）显式开启。
+     */
+    showUsage?: boolean;
   }>(),
   {
     size: "medium",
@@ -93,6 +91,7 @@ const props = withDefaults(
     placeholder: "",
     disabled: false,
     virtualThreshold: 200,
+    showUsage: false,
   },
 );
 
@@ -126,14 +125,6 @@ interface Emits {
 }
 
 const emit = defineEmits<Emits>();
-
-// R10 会话上下文：向内部消息子组件提供 streaming / model / size，
-// 避免逐层透传 props。子组件用 useChatContext() 读取，无祖先时返回 null。
-provide(YD_CHAT_KEY, {
-  streaming: computed(() => props.streaming ?? false),
-  model: computed(() => props.model ?? ""),
-  size: computed(() => props.size ?? "medium"),
-});
 
 // Refs
 const inputValue = ref("");
@@ -250,6 +241,22 @@ const allMessages = computed(() => {
 
 const displayPlaceholder = computed(() => props.placeholder || t("chatPage.inputPlaceholder"));
 
+/**
+ * 「思考中」加载指示器是否显示。
+ *
+ * 条件是「正在流式」且**还没有任何可见正文**：要么还没有 assistant 消息，
+ * 要么末条 assistant 的正文 / 推理都是空的。这样两种用法都正确：
+ * - 老用法（`streamingContent` prop 承载）：内容一到就收起；
+ * - 接 `useChat`（内容直接写进消息）：同样在首个 token 到达时收起。
+ */
+const showStreamingIndicator = computed(() => {
+  if (!props.streaming) return false;
+  const list = allMessages.value;
+  const last = list[list.length - 1];
+  if (!last || last.role !== "assistant") return true;
+  return !getMessageText(last.content).trim() && !last.reasoning?.trim();
+});
+
 // 用户头像兜底：取用户名首字母
 const userInitial = computed(() => {
   const name = props.userInfo?.name || "";
@@ -313,70 +320,21 @@ function handleStop() {
   emit("stop");
 }
 
-/* ── R13 多模态分片与消息状态 ── */
-
-/** 消息的图片分片 */
-function imagePartsOf(msg: Message) {
-  return getMessageImageParts(msg.content);
-}
-
-/** 消息的文件分片 */
-function filePartsOf(msg: Message) {
-  return getMessageFileParts(msg.content);
-}
-
-/** 消息生命周期状态（缺省时按 error 推导） */
-function statusOf(msg: Message) {
-  return getMessageStatus(msg);
-}
+/* ── R13/R14 消息渲染辅助 ──
+ *
+ * ⚠️ 多模态分片 / 状态推导 / 工具调用与审批的渲染**已整体下沉到 YdChatMessage**
+ * （P2：单一富消息实现）。这里只剩页面自身还要用的两个投影函数：
+ *   - `textOf`：批量导出（Markdown/JSON）需要正文文本；
+ *   - `versionCountOf` / `activeVersionOf`：版本切换器是**页面级操作**，
+ *     渲染在 `#actions` 插槽里，因此仍由页面读取。
+ * 删掉的那批（`imagePartsOf` / `filePartsOf` / `statusOf` / `toolCallsOf` /
+ * `isApprovalPending` / `toolOutputOf` / `handleToolApprove` / `handleToolReject`）
+ * 与 `YdChatMessage` 内的实现逐字重复，是两份实现漂移的温床。
+ */
 
 /** 消息正文文本（分片内容的投影） */
 function textOf(msg: Message) {
   return getMessageText(msg.content);
-}
-
-/* ── R14 工具调用与审批 ── */
-
-/** 消息内的工具调用链（无则为空数组，模板里据此决定是否渲染容器） */
-function toolCallsOf(msg: Message): AiToolCall[] {
-  return msg.toolCalls ?? [];
-}
-
-/**
- * 该工具调用是否正处于「等待用户审批」。
- *
- * 必须同时满足「消息挂起点指向它」与「自身仍是 approval 态」：
- * 上游若只发了 `requiresApproval` 却没给 `id`，`useChat` 无法回灌决议，
- * 此时不该在 UI 上露出无效的批准 / 拒绝按钮。
- */
-function isApprovalPending(msg: Message, tool: AiToolCall): boolean {
-  return tool.status === "approval" && !!msg.interrupt && msg.interrupt.toolCallId === tool.id;
-}
-
-/**
- * `AiToolCall.output` 是 `unknown`（后端返回什么都有可能），
- * 收敛到 YdToolCall 能渲染的形态：字符串原样，对象透传，其余 String 化。
- */
-function toolOutputOf(tool: AiToolCall): Record<string, unknown> | string | undefined {
-  const output = tool.output;
-  if (output === undefined || output === null) return undefined;
-  if (typeof output === "string") return output;
-  if (typeof output === "object") return output as Record<string, unknown>;
-  return String(output);
-}
-
-/**
- * 只对真正挂起的工具调用派发事件，避免消费方收到 `toolCallId === undefined`
- * 的无效事件（那会让 `useChat().approve()` 静默什么都不做）。
- */
-function handleToolApprove(msg: Message, tool: AiToolCall) {
-  if (!isApprovalPending(msg, tool) || !tool.id) return;
-  emit("approve", msg.id, tool.id);
-}
-
-function handleToolReject(msg: Message, tool: AiToolCall) {
-  if (!isApprovalPending(msg, tool) || !tool.id) return;
-  emit("reject", msg.id, tool.id);
 }
 
 /* ── R15 多版本回答 ── */
@@ -423,7 +381,7 @@ async function handleSwitchVersion(msg: Message, index: number) {
 
 /**
  * size prop 已收敛为 ComponentSize 联合类型，此处仅做默认值兜底，
- * 供 YdAttachmentPreview / YdToolCall 等强类型子组件复用。
+ * 供 `YdChatMessage`（其内部再传给气泡 / 工具调用 / 附件卡）复用。
  */
 const childSize = computed<ComponentSize>(() => props.size ?? "medium");
 
@@ -794,9 +752,21 @@ defineExpose({ scrollToBottom });
 
             <div :class="ns.e('list')" :style="listStyle">
               <template v-for="(msg, index) in renderMessages" :key="msg.id">
-                <slot v-if="$slots.message" name="message" :message="msg" :index="index" />
+                <!--
+                  行容器**必须无条件渲染**：它承载虚拟滚动测量点（`onItemRef`）、
+                  滚动锚定定位（`data-message-id`）、选中态与入场动画。
+
+                  ⚠️ 历史写法是 `<slot v-if="$slots.message">` 与 `<div v-else>` 互斥，
+                  于是**一旦用 `#message` 接管渲染**，上面四项全部静默失效：
+                    - `virtual.bindItem` 不再被调用 → 高度全按 120px 估算，窗口算错；
+                    - `data-yd-virtual-index` 由 `bindItem` 写入，缺失 → ResizeObserver
+                      的 resolver 全部返回 null，动态测量彻底停摆；
+                    - `data-message-id` 缺失 → `messageEl()` 恒 null → 切版本时
+                      `preserveScroll` 空转，视口跳走；
+                    - `is-selected` / `--enter` 缺失 → 多选高亮与入场动画消失。
+                  现在插槽只接管**行内内容**，行容器始终是组件自有的。
+                -->
                 <div
-                  v-else
                   :ref="(el) => onItemRef(el, index)"
                   :data-message-id="msg.id"
                   :class="[
@@ -808,234 +778,164 @@ defineExpose({ scrollToBottom });
                     },
                   ]"
                 >
-                  <!-- 多选复选框 -->
-                  <label v-if="selectMode" :class="ns.e('select-box')">
-                    <input
-                      type="checkbox"
-                      :checked="isSelected(msg.id)"
-                      :aria-label="
-                        t('chatPage.selectMessage', {
-                          preview: getMessageText(msg.content).slice(0, 60),
-                        })
-                      "
-                      @change="toggleSelect(msg.id)"
-                    />
-                  </label>
+                  <!-- 自定义消息渲染：接管行内内容；`selected` / `selectable` 供自绘选中 UI -->
+                  <slot
+                    v-if="$slots.message"
+                    name="message"
+                    :message="msg"
+                    :index="index"
+                    :selected="isSelected(msg.id)"
+                    :selectable="selectMode"
+                  />
+                  <template v-else>
+                    <!-- 多选复选框 -->
+                    <label v-if="selectMode" :class="ns.e('select-box')">
+                      <input
+                        type="checkbox"
+                        :checked="isSelected(msg.id)"
+                        :aria-label="
+                          t('chatPage.selectMessage', {
+                            preview: getMessageText(msg.content).slice(0, 60),
+                          })
+                        "
+                        @change="toggleSelect(msg.id)"
+                      />
+                    </label>
 
-                  <!-- R10：头像 + 气泡统一由 YdChatBubble 承载（compact 变体对齐会话流视觉）
-                       show-timestamp/show-name 关闭；头像仍为 sparkles 图标（角色由 --role 修饰类驱动） -->
-                  <YdChatBubble
-                    :role="msg.role"
-                    variant="compact"
-                    :show-avatar="msg.role === 'assistant'"
-                    :avatar-size="32"
-                    :show-timestamp="false"
-                    :show-name="false"
-                    :class="ns.e('message-content')"
-                  >
-                    <!-- Reasoning Display -->
-                    <YdReasoning
-                      v-if="showReasoning && msg.reasoning"
-                      :content="msg.reasoning"
-                      :collapsible="true"
+                    <!--
+                      R10/P2：单条消息的渲染整体交给 YdChatMessage（唯一富消息实现）。
+                      chat-page 只负责**行容器**（虚拟滚动测量点 / 滚动锚定 / 选中态 /
+                      入场动画）与**页面级操作**（多选、内联编辑、版本切换、编辑入口），
+                      后者经 #actions 插槽注入。
+                    -->
+                    <YdChatMessage
+                      :message="msg"
                       :streaming="streaming && msg.id === 'streaming'"
-                      :label="t('chatPage.thinkingLabel')"
-                    />
-
-                    <!-- 内联编辑态（I3，仅用户消息） -->
-                    <template v-if="editingId === msg.id">
-                      <textarea
-                        :class="ns.e('edit-input')"
-                        v-model="editDraft"
-                        :aria-label="t('chatPage.editMessage')"
-                        @keydown.enter.exact.prevent="commitEdit(msg.id)"
-                      />
-                      <div :class="ns.e('edit-actions')">
-                        <YdButton size="small" @click="commitEdit(msg.id)">
-                          {{ t("chatPage.sendBranch") }}
-                        </YdButton>
-                        <YdButton
-                          size="small"
-                          variant="text"
-                          :class="ns.e('edit-cancel')"
-                          @click="cancelEdit"
-                        >
-                          {{ t("chatPage.cancelEdit") }}
-                        </YdButton>
-                      </div>
-                    </template>
-
-                    <!-- 只读态 -->
-                    <template v-else>
-                      <!-- R10 细粒度插槽：允许只替换气泡正文，保留外层行结构/头像/多选 -->
-                      <slot
-                        v-if="$slots['message-content']"
-                        name="message-content"
-                        :message="msg"
-                        :index="index"
-                      />
-                      <template v-else>
-                        <!-- R14 工具调用与审批：挂在正文之上。
-                             审批卡必须显眼——若排在长正文之后，用户很可能根本看不到确认入口。
-                             复用 YdToolCall 自带的 approval 态 UI（盾牌图标 + 批准/拒绝按钮），
-                             挂起时默认展开，否则按钮藏在折叠区里等于没有。 -->
-                        <div v-if="toolCallsOf(msg).length" :class="ns.e('tool-calls')">
-                          <div v-if="msg.interrupt" :class="ns.e('approval-hint')" role="status">
-                            <YdIcon name="shield" :size="14" />
-                            <span>{{ t("chatPage.approvalRequired") }}</span>
-                          </div>
-                          <YdToolCall
-                            v-for="(tool, toolIndex) in toolCallsOf(msg)"
-                            :key="tool.id ?? `tool-${toolIndex}`"
-                            :tool-name="tool.name"
-                            :status="tool.status ?? 'pending'"
-                            :index="toolIndex + 1"
-                            :subtitle="
-                              isApprovalPending(msg, tool) ? (tool.approvalReason ?? '') : ''
-                            "
-                            :input="tool.arguments"
-                            :output="toolOutputOf(tool)"
-                            :error="tool.error ?? ''"
-                            :size="childSize"
-                            :default-expanded="isApprovalPending(msg, tool)"
-                            @approve="handleToolApprove(msg, tool)"
-                            @reject="handleToolReject(msg, tool)"
-                          />
-                        </div>
-
-                        <!-- R13 多模态：图片分片（正文之上） -->
-                        <div v-if="imagePartsOf(msg).length" :class="ns.e('media')">
-                          <img
-                            v-for="(image, imageIndex) in imagePartsOf(msg)"
-                            :key="`image-${imageIndex}`"
-                            :class="ns.e('media-image')"
-                            :src="image.url"
-                            :alt="image.alt || image.name || t('chatPage.imageAlt')"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-
-                        <!-- R13 多模态：文件分片（正文之下，复用 YdAttachmentPreview card 变体） -->
-                        <div v-if="filePartsOf(msg).length" :class="ns.e('attachments')">
-                          <YdAttachmentPreview
-                            v-for="(file, fileIndex) in filePartsOf(msg)"
-                            :key="`file-${fileIndex}`"
-                            variant="card"
-                            :name="file.name"
-                            :url="file.url"
-                            :file-size="file.size"
-                            :type="file.mimeType"
-                            :size="childSize"
-                            :removable="false"
-                          />
-                        </div>
-
-                        <template v-if="msg.id === 'streaming' && streaming">
-                          <YdStreamingMarkdown :content="textOf(msg)" :streaming="true" />
-                          <span :class="ns.e('streaming-cursor')" aria-hidden="true"></span>
-                        </template>
-                        <YdMarkdown
-                          v-else
-                          :model-value="textOf(msg)"
-                          :editable="false"
-                          :show-toolbar="false"
+                      :show-reasoning="showReasoning"
+                      :show-usage="showUsage"
+                      variant="compact"
+                      :size="childSize"
+                      :show-avatar="msg.role === 'assistant'"
+                      :avatar-size="32"
+                      :show-timestamp="false"
+                      :show-name="false"
+                      :class="ns.e('message-content')"
+                      @retry="$emit('retry', $event)"
+                      @approve="(id, toolCallId) => $emit('approve', id, toolCallId)"
+                      @reject="(id, toolCallId) => $emit('reject', id, toolCallId)"
+                    >
+                      <!-- 内联编辑态（I3）：只替换正文，保留工具 / 图片 / 文件 / 状态条 -->
+                      <template v-if="editingId === msg.id" #content>
+                        <textarea
+                          :class="ns.e('edit-input')"
+                          v-model="editDraft"
+                          :aria-label="t('chatPage.editMessage')"
+                          @keydown.enter.exact.prevent="commitEdit(msg.id)"
                         />
-
-                        <!-- R13 状态 UI：失败可原地重试 / 已中止标记 -->
-                        <div v-if="statusOf(msg) === 'error'" :class="ns.e('error')" role="alert">
-                          <YdIcon name="error-circle" :size="14" />
-                          <span :class="ns.e('error-text')">
-                            {{ msg.error || t("chatPage.errorFallback") }}
-                          </span>
+                        <div :class="ns.e('edit-actions')">
+                          <YdButton size="small" @click="commitEdit(msg.id)">
+                            {{ t("chatPage.sendBranch") }}
+                          </YdButton>
                           <YdButton
                             size="small"
-                            :class="ns.e('error-retry')"
-                            @click="$emit('retry', msg.id)"
+                            variant="text"
+                            :class="ns.e('edit-cancel')"
+                            @click="cancelEdit"
                           >
-                            {{ t("chatPage.retry") }}
+                            {{ t("chatPage.cancelEdit") }}
                           </YdButton>
                         </div>
-                        <div v-else-if="statusOf(msg) === 'aborted'" :class="ns.e('aborted')">
-                          <YdIcon name="alert-circle" :size="14" />
-                          <span>{{ t("chatPage.aborted") }}</span>
-                        </div>
                       </template>
-                    </template>
 
-                    <!-- R10 细粒度插槽：允许只替换操作区，保留正文渲染 -->
-                    <template #actions>
-                      <slot
-                        v-if="$slots['message-actions']"
-                        name="message-actions"
-                        :message="msg"
-                        :index="index"
-                        :regenerate="() => handleRegenerate(msg.id)"
-                        :edit="() => $emit('edit-message', msg.id)"
-                        :start-edit="() => startEdit(msg)"
-                        :version-count="versionCountOf(msg)"
-                        :version-index="activeVersionOf(msg)"
-                        :switch-version="(i: number) => handleSwitchVersion(msg, i)"
-                      />
-                      <template v-else>
-                        <!-- Message Actions -->
-                        <YdMessageActions
-                          v-if="msg.role === 'assistant'"
-                          :content="textOf(msg)"
-                          :show-edit="true"
+                      <!-- R10 细粒度插槽：整体接管正文区，保留气泡外壳与操作区 -->
+                      <template v-else-if="$slots['message-content']" #body>
+                        <slot name="message-content" :message="msg" :index="index" />
+                      </template>
+
+                      <!-- R10 细粒度插槽：操作区 -->
+                      <template #actions>
+                        <slot
+                          v-if="$slots['message-actions']"
+                          name="message-actions"
+                          :message="msg"
+                          :index="index"
+                          :regenerate="() => handleRegenerate(msg.id)"
+                          :edit="() => $emit('edit-message', msg.id)"
+                          :start-edit="() => startEdit(msg)"
                           :version-count="versionCountOf(msg)"
                           :version-index="activeVersionOf(msg)"
-                          :versions-disabled="streaming"
-                          @copy="() => {}"
-                          @regenerate="handleRegenerate(msg.id)"
-                          @edit="$emit('edit-message', msg.id)"
-                          @version-change="(i) => handleSwitchVersion(msg, i)"
+                          :switch-version="(i: number) => handleSwitchVersion(msg, i)"
                         />
-                        <!-- R15：用户消息同样可能有多版本（编辑重发形成分支树），
+                        <template v-else>
+                          <!-- Message Actions -->
+                          <YdMessageActions
+                            v-if="msg.role === 'assistant'"
+                            :content="textOf(msg)"
+                            :show-edit="true"
+                            :version-count="versionCountOf(msg)"
+                            :version-index="activeVersionOf(msg)"
+                            :versions-disabled="streaming"
+                            @copy="() => {}"
+                            @regenerate="handleRegenerate(msg.id)"
+                            @edit="$emit('edit-message', msg.id)"
+                            @version-change="(i) => handleSwitchVersion(msg, i)"
+                          />
+                          <!-- R15：用户消息同样可能有多版本（编辑重发形成分支树），
                              但用户消息不走 YdMessageActions（没有复制 / 重新生成），
                              这里给一个同款 `< 2/3 >` 紧凑切换器。 -->
-                        <template v-else-if="versionCountOf(msg) > 1">
+                          <template v-else-if="versionCountOf(msg) > 1">
+                            <button
+                              type="button"
+                              :class="ns.e('version-nav')"
+                              :disabled="streaming || activeVersionOf(msg) <= 0"
+                              :aria-label="t('messageActions.previousVersion')"
+                              @click="handleSwitchVersion(msg, activeVersionOf(msg) - 1)"
+                            >
+                              <YdIcon name="chevron-left" :size="14" />
+                            </button>
+                            <span :class="ns.e('version-count')" aria-live="polite">
+                              {{ activeVersionOf(msg) + 1 }}/{{ versionCountOf(msg) }}
+                            </span>
+                            <button
+                              type="button"
+                              :class="ns.e('version-nav')"
+                              :disabled="
+                                streaming || activeVersionOf(msg) >= versionCountOf(msg) - 1
+                              "
+                              :aria-label="t('messageActions.nextVersion')"
+                              @click="handleSwitchVersion(msg, activeVersionOf(msg) + 1)"
+                            >
+                              <YdIcon name="chevron-right" :size="14" />
+                            </button>
+                          </template>
                           <button
+                            v-if="msg.role === 'user'"
                             type="button"
-                            :class="ns.e('version-nav')"
-                            :disabled="streaming || activeVersionOf(msg) <= 0"
-                            :aria-label="t('messageActions.previousVersion')"
-                            @click="handleSwitchVersion(msg, activeVersionOf(msg) - 1)"
+                            :class="ns.e('edit-trigger')"
+                            :title="t('chatPage.editMessage')"
+                            @click="startEdit(msg)"
                           >
-                            <YdIcon name="chevron-left" :size="14" />
-                          </button>
-                          <span :class="ns.e('version-count')" aria-live="polite">
-                            {{ activeVersionOf(msg) + 1 }}/{{ versionCountOf(msg) }}
-                          </span>
-                          <button
-                            type="button"
-                            :class="ns.e('version-nav')"
-                            :disabled="streaming || activeVersionOf(msg) >= versionCountOf(msg) - 1"
-                            :aria-label="t('messageActions.nextVersion')"
-                            @click="handleSwitchVersion(msg, activeVersionOf(msg) + 1)"
-                          >
-                            <YdIcon name="chevron-right" :size="14" />
+                            <YdIcon name="edit" :size="14" />
                           </button>
                         </template>
-                        <button
-                          v-if="msg.role === 'user'"
-                          type="button"
-                          :class="ns.e('edit-trigger')"
-                          :title="t('chatPage.editMessage')"
-                          @click="startEdit(msg)"
-                        >
-                          <YdIcon name="edit" :size="14" />
-                        </button>
                       </template>
-                    </template>
-                  </YdChatBubble>
+                    </YdChatMessage>
+                  </template>
                 </div>
               </template>
             </div>
           </template>
 
-          <!-- Streaming Indicator -->
-          <div v-if="streaming && !streamingContent" :class="ns.e('loading')">
+          <!--
+            Streaming Indicator（「思考中」三点加载）。
+
+            ⚠️ 判据是「流式中**且还没有任何可见正文**」，不是「`streamingContent` 为空」。
+            后者只在「流式内容由 `streamingContent` prop 单向承载」的老用法下成立；
+            接 `useChat` 时内容直接写进消息本身（`useChat` 会同步累积到末条
+            assistant 消息），`streamingContent` 恒为空 —— 用旧判据会让加载指示器
+            在整个流式期间一直显示，压在真实正文上方。
+          -->
+          <div v-if="showStreamingIndicator" :class="ns.e('loading')">
             <YdAiLoader
               variant="dots"
               :text="t('chatPage.thinking')"

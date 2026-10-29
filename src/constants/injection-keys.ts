@@ -33,26 +33,6 @@ export const IMAGE_PREVIEW_GROUP_KEY: InjectionKey<string[]> = Symbol("imagePrev
 export const IMAGE_PREVIEW_INDEX_KEY: InjectionKey<Ref<number>> = Symbol("imagePreviewIndex");
 
 /**
- * Chat 上下文：由 YdChatPage 提供，供其内部消息子组件（气泡 / 操作 / 推理等）
- * 读取会话级状态，避免 streaming / size / model 等逐层透传 props（R10）。
- */
-export interface ChatContext {
-  /** 是否处于流式输出（流式期末条消息走 StreamingMarkdown 分支） */
-  streaming: ComputedRef<boolean>;
-  /** 当前模型标识 */
-  model: ComputedRef<string>;
-  /** 尺寸档位 */
-  size: ComputedRef<string>;
-}
-
-export const YD_CHAT_KEY: InjectionKey<ChatContext> = Symbol("ydChat");
-
-/** 组合式读取：无 YdChatPage 祖先时返回 null（组件可独立使用） */
-export function useChatContext(): ChatContext | null {
-  return inject(YD_CHAT_KEY, null);
-}
-
-/**
  * 声明式列（`<YdTableColumn>`）向父级登记的通道。
  *
  * **同一个键被两类宿主 provide**，`inject` 取**最近**的那个 —— 这正是嵌套

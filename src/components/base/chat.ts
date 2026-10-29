@@ -15,7 +15,7 @@
 export { default as YdChatPage } from "./chat-page/chat-page.vue";
 export { default as YdChatBubble } from "./chat-bubble/chat-bubble.vue";
 export { default as YdChatMessage } from "./chat-message/chat-message.vue";
-export type { ChatMessageProps, ChatMessageRole, ChatMessageToolCall } from "./chat-message/types";
+export type { ChatMessageProps } from "./chat-message/types";
 export { default as YdConversation } from "./conversation/conversation.vue";
 export { default as YdConversationSidebar } from "./conversation-sidebar/conversation-sidebar.vue";
 export type { ConversationSidebarItem } from "./conversation-sidebar/conversation-sidebar.vue";

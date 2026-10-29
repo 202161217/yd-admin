@@ -415,7 +415,7 @@ describe("YdChatPage — 审批态渲染", () => {
   test("挂起时渲染审批提示、审批原因，并默认展开工具调用卡", async () => {
     const wrapper = mountPage([suspendedMessage()]);
 
-    expect(wrapper.find(".yd-chat-page__approval-hint").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__approval-hint").exists()).toBe(true);
 
     const toolCall = wrapper.findComponent(YdToolCall);
     expect(toolCall.exists()).toBe(true);
@@ -457,7 +457,7 @@ describe("YdChatPage — 审批态渲染", () => {
       }),
     ]);
 
-    expect(wrapper.find(".yd-chat-page__approval-hint").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__approval-hint").exists()).toBe(false);
     const toolCall = wrapper.findComponent(YdToolCall);
     expect(toolCall.props("defaultExpanded")).toBe(false);
     // 已完成（非 approval 态）→ 无审批按钮
@@ -476,7 +476,7 @@ describe("YdChatPage — 审批态渲染", () => {
       }),
     ]);
 
-    expect(wrapper.find(".yd-chat-page__approval-hint").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__approval-hint").exists()).toBe(false);
     const toolCall = wrapper.findComponent(YdToolCall);
     expect(toolCall.props("defaultExpanded")).toBe(false);
     // 折叠态下审批按钮不可达
@@ -553,7 +553,7 @@ describe("YdChatPage — 与 useChat 端到端联动", () => {
     await nextTick();
 
     // 挂起态已在 UI 上可见
-    expect(wrapper.find(".yd-chat-page__approval-hint").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__approval-hint").exists()).toBe(true);
     expect(wrapper.findAll(".yd-tool-call__approval-btn")).toHaveLength(2);
 
     // 点真实按钮 → 事件 → useChat 决议 → 续跑
@@ -567,7 +567,7 @@ describe("YdChatPage — 与 useChat 端到端联动", () => {
     expect(getMessageText(assistant.content)).toBe("前后");
     expect(assistant.status).toBe("complete");
     // 决议后审批入口消失，审批提示也撤掉
-    expect(wrapper.find(".yd-chat-page__approval-hint").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__approval-hint").exists()).toBe(false);
     expect(wrapper.findAll(".yd-tool-call__approval-btn")).toHaveLength(0);
     expect(call).toBe(2);
   }, 30000);

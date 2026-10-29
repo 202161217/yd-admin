@@ -132,12 +132,12 @@ describe("R10 快照 — 气泡内容渲染分支", () => {
     // 流式正文走独立分支，且内容取 streamingContent（非 messages 内的旧值）
     expect(sm.text()).toBe("partial more");
     // 打字光标是渲染分支的一部分，R10 不得丢失
-    expect(wrapper.find(".yd-chat-page__streaming-cursor").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__streaming-cursor").exists()).toBe(true);
   });
 
   test("非流式助手消息不渲染打字光标", () => {
     const wrapper = mountPage({ messages: [AI_MSG] });
-    expect(wrapper.find(".yd-chat-page__streaming-cursor").exists()).toBe(false);
+    expect(wrapper.find(".yd-chat-message__streaming-cursor").exists()).toBe(false);
   });
 
   test("气泡容器同时包裹正文与消息操作（同层结构契约）", () => {
@@ -227,7 +227,7 @@ describe("R10 快照 — Reasoning 渲染契约", () => {
 // 4. slot 契约（R10 承诺向后兼容的核心面）
 // ---------------------------------------------------------------------------
 describe("R10 快照 — slot 契约", () => {
-  test("#message 覆盖时：接管全部消息行，组件不再渲染自有消息 DOM", () => {
+  test("#message 覆盖时：接管行内内容，行容器仍由组件提供", () => {
     const wrapper = mount(YdChatPage, {
       props: { messages: [USER_MSG, AI_MSG] },
       global: { stubs },
@@ -241,8 +241,11 @@ describe("R10 快照 — slot 契约", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toBe("0:user:你好");
     expect(rows[1]!.text()).toBe("1:assistant:你好，有什么可以帮你？");
-    // 自有消息行必须让位给插槽
-    expect(wrapper.find(".yd-chat-page__message").exists()).toBe(false);
+    // 行容器保留：它承载虚拟滚动测量点 / 滚动锚定定位 / 选中态 / 入场动画。
+    // 历史实现里 `<slot v-if>` 与 `<div v-else>` 互斥，接上 #message 后这四项全部
+    // 静默失效（见 tests/chat-page-slot-row-contract.test.ts）。
+    expect(wrapper.findAll(".yd-chat-page__message")).toHaveLength(2);
+    // 但气泡是组件自有内容，必须让位给插槽
     expect(wrapper.find(BUBBLE).exists()).toBe(false);
   });
 
@@ -368,7 +371,7 @@ describe("R10 快照 — slot 契约", () => {
       slots: { "message-actions": `<div class="slot-actions" />` },
     });
     expect(wrapper.find(".yd-streaming-stub").exists()).toBe(true);
-    expect(wrapper.find(".yd-chat-page__streaming-cursor").exists()).toBe(true);
+    expect(wrapper.find(".yd-chat-message__streaming-cursor").exists()).toBe(true);
   });
 });
 

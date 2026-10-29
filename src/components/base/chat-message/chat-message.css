@@ -7,19 +7,121 @@
   margin-top: 16px;
 }
 
-.yd-chat-message__citations {
+/* ===== R14 工具调用与审批 ===== */
+.yd-chat-message__tool-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.yd-chat-message__approval-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--yd-radius-md, 8px);
+  background: var(--yd-color-warning-50);
+  color: var(--yd-color-warning-600);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ===== R13 多模态：图片分片网格 ===== */
+.yd-chat-message__media {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
+  margin-bottom: 8px;
+}
+
+.yd-chat-message__media-image {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: var(--yd-radius-md, 8px);
+  border: 1px solid var(--yd-color-border);
+  object-fit: cover;
+  background: var(--yd-color-fg-subtle);
+}
+
+/* ===== R13 多模态：文件分片列表 ===== */
+.yd-chat-message__attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* ===== 流式打字光标 ===== */
+.yd-chat-message__streaming-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background: var(--yd-ai-accent);
+  animation: yd-chat-message-cursor-blink var(--yd-ai-blink-duration) steps(2, start) infinite;
+}
+
+@keyframes yd-chat-message-cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ===== 引用来源 ===== */
+.yd-chat-message__sources {
   margin-top: 8px;
 }
 
-.yd-chat-message__citation-label {
-  font-size: 12px;
-  color: var(--yd-color-text-secondary, #666);
+/* ===== 消息级 token 用量 ===== */
+.yd-chat-message__usage {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
 }
 
+/* ===== R13 状态 UI：失败（可原地重试） ===== */
+.yd-chat-message__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--yd-radius-md, 8px);
+  background: var(--yd-color-error-50);
+  color: var(--yd-color-error-600);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.yd-chat-message__error-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.yd-chat-message__error-retry {
+  flex-shrink: 0;
+}
+
+/* ===== R13 状态 UI：已中止 ===== */
+.yd-chat-message__aborted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--yd-text-secondary, var(--yd-color-fg-muted));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ===== 反馈按钮 ===== */
 .yd-chat-message__feedback {
   margin-top: 8px;
 }

@@ -388,6 +388,7 @@
     "deleteConversation": "刪除會話 {title}",
     "permissions": "權限",
     "usage": "用量",
+    "usageLabel": "本訊息 token",
     "inputHint": "按 Enter 發送，Shift + Enter 換行",
     "selectionAsk": "問",
     "selectionEdit": "改",
@@ -812,7 +813,13 @@
   },
   "chatMessage": {
     "citations": "來源",
-    "reasoningLabel": "推理過程"
+    "reasoningLabel": "推理過程",
+    "usageLabel": "本訊息 token",
+    "approvalRequired": "以下工具呼叫需要你的確認",
+    "imageAlt": "圖片附件",
+    "retry": "重試",
+    "aborted": "已中止",
+    "errorFallback": "產生失敗，請重試"
   },
   "dropdown": {
     "triggerLabel": "打開菜單"

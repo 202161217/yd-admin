@@ -388,6 +388,7 @@
     "deleteConversation": "Delete conversation {title}",
     "permissions": "Permissions",
     "usage": "Usage",
+    "usageLabel": "Message tokens",
     "inputHint": "Press Enter to send, Shift + Enter for new line",
     "selectionAsk": "Ask",
     "selectionEdit": "Edit",
@@ -812,7 +813,13 @@
   },
   "chatMessage": {
     "citations": "Sources",
-    "reasoningLabel": "Reasoning"
+    "reasoningLabel": "Reasoning",
+    "usageLabel": "Message tokens",
+    "approvalRequired": "The following tool call needs your confirmation",
+    "imageAlt": "Image attachment",
+    "retry": "Retry",
+    "aborted": "Aborted",
+    "errorFallback": "Generation failed, please retry"
   },
   "dropdown": {
     "triggerLabel": "Open menu"

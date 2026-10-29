@@ -161,8 +161,15 @@
   background: var(--yd-ai-surface-elevated);
 }
 
-/* 消息/加载态与输入区统一居中列宽：对齐 ChatGPT/Claude 的 720–768px */
-.yd-chat-page__messages > .yd-chat-page__message,
+/* 消息/加载态与输入区统一居中列宽：对齐 ChatGPT/Claude 的 720–768px。
+ *
+ * ⚠️ 约束必须挂在 `__list`（消息行的**容器**）上，不能挂在 `__message` 上。
+ * 历史写法是 `.yd-chat-page__messages > .yd-chat-page__message`，但消息行并不在
+ * `__messages` 的直接子级 —— 它们被 `__list`（虚拟滚动 padding 的宿主）包住，
+ * 于是那条规则**从未命中**：加载态居中、消息行铺满整屏，同页两条对齐线。
+ * 用 `>` 直系选择器也挡不住「以后再加一层包装」的回归，故改挂容器。 */
+.yd-chat-page__messages > .yd-chat-page__list,
+.yd-chat-page__messages > .yd-chat-page__select-bar,
 .yd-chat-page__messages > .yd-chat-page__loading {
   width: 100%;
   max-width: var(--yd-ai-content-width);
@@ -201,28 +208,6 @@
    此处仅保留行布局与宽度约束（作为气泡的 flex 子项）。 */
 .yd-chat-page__message-content {
   max-width: 75%;
-}
-
-/* 流式打字光标指示符（仍由 chat-page 渲染，随流式分支插入气泡内） */
-.yd-chat-page__streaming-cursor {
-  display: inline-block;
-  width: 8px;
-  height: 16px;
-  margin-left: 2px;
-  vertical-align: text-bottom;
-  border-radius: 2px;
-  background: var(--yd-ai-accent);
-  animation: yd-chat-cursor-blink var(--yd-ai-blink-duration) steps(2, start) infinite;
-}
-
-@keyframes yd-chat-cursor-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
 }
 
 .yd-chat-page__loading {
@@ -597,85 +582,9 @@
   transform: translateY(6px);
 }
 
-/* R13 多模态：图片分片网格 */
-.yd-chat-page__media {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.yd-chat-page__media-image {
-  max-width: 100%;
-  max-height: 240px;
-  border-radius: var(--yd-radius-md, 8px);
-  border: 1px solid var(--yd-color-border);
-  object-fit: cover;
-  background: var(--yd-color-fg-subtle);
-}
-
-/* R13 多模态：文件分片列表 */
-.yd-chat-page__attachments {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-/* R13 状态 UI：失败（可原地重试） */
-.yd-chat-page__error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 6px 8px;
-  border-radius: var(--yd-radius-md, 8px);
-  background: var(--yd-color-error-50);
-  color: var(--yd-color-error-600);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.yd-chat-page__error-text {
-  flex: 1;
-  min-width: 0;
-  word-break: break-word;
-}
-
-.yd-chat-page__error-retry {
-  flex-shrink: 0;
-}
-
-/* R13 状态 UI：已中止 */
-.yd-chat-page__aborted {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  color: var(--yd-text-secondary, var(--yd-color-fg-muted));
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* R14 工具调用与审批 */
-.yd-chat-page__tool-calls {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.yd-chat-page__approval-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: var(--yd-radius-md, 8px);
-  background: var(--yd-color-warning-50);
-  color: var(--yd-color-warning-600);
-  font-size: 12px;
-  line-height: 1.5;
-}
+/* R13/R14 多模态、状态条、工具调用与审批、来源、用量的样式
+   **已随渲染下沉到 `chat-message.css`**（P2：单一富消息实现）。
+   这里不再保留同名规则 —— 两份样式并存时，后加载者会静默覆盖前者。 */
 
 /* R9：尊重系统减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
