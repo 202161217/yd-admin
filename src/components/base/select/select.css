@@ -12,7 +12,7 @@
 }
 .yd-select__required {
   color: var(--yd-color-error);
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 .yd-select__control {
   position: relative;
@@ -32,7 +32,7 @@
 /* 有前缀时，输入框左内边距收窄（前缀自身已占位） */
 .yd-select__control:has(.yd-select__prefix) .yd-select__input,
 .yd-select__control:has(.yd-select__prefix) .yd-select__display {
-  padding-left: var(--yd-spacing-sm);
+  padding-inline-start: var(--yd-spacing-sm);
 }
 .yd-select__input,
 .yd-select__display {
@@ -53,7 +53,7 @@
 }
 .yd-select__clear {
   position: absolute;
-  right: var(--yd-spacing-xl);
+  inset-inline-end: var(--yd-spacing-xl);
   cursor: pointer;
   color: var(--yd-color-muted-fg);
   display: flex;
@@ -65,7 +65,7 @@
 }
 .yd-select__arrow {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   pointer-events: none;
   color: var(--yd-color-muted-fg);
   display: flex;
@@ -248,7 +248,7 @@
   width: 100%;
   border: none;
   background: transparent;
-  text-align: left;
+  text-align: start;
   padding: var(--yd-spacing-sm) var(--yd-spacing-md);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-primary-500);

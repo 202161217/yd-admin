@@ -90,7 +90,7 @@
 .yd-streaming-markdown__content blockquote {
   margin: 0.5em 0;
   padding: 0.5em 1em;
-  border-left: 4px solid var(--yd-color-primary, #409eff);
+  border-inline-start: 4px solid var(--yd-color-primary, #409eff);
   background: var(--yd-color-bg-overlay, #f2f3f5);
   color: var(--yd-color-fg-muted, #909399);
 }
@@ -105,7 +105,7 @@
 .yd-streaming-markdown__content td {
   padding: 0.5em 1em;
   border: 1px solid var(--yd-color-border-muted, #e4e7ed);
-  text-align: left;
+  text-align: start;
 }
 
 .yd-streaming-markdown__content th {
@@ -123,7 +123,7 @@
 }
 
 .yd-streaming-markdown__content .task-list-item input {
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
 }
 
 .yd-streaming-markdown__cursor {

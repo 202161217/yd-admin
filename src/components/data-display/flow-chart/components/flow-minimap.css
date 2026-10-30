@@ -4,8 +4,8 @@
 .yd-flow-chart__minimap {
   position: absolute;
   bottom: 12px;
-  right: 12px;
-  left: auto;
+  inset-inline-end: 12px;
+  inset-inline-start: auto;
   background: var(--yd-flow-chart-bg);
   border: 1px solid var(--yd-flow-chart-border);
   border-radius: var(--yd-flow-chart-radius-md);

@@ -127,11 +127,11 @@
 }
 
 .yd-input__prefix {
-  margin-right: var(--yd-spacing-sm);
+  margin-inline-end: var(--yd-spacing-sm);
 }
 
 .yd-input__suffix {
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
 }
 
 /* Clear button */
@@ -141,7 +141,7 @@
   justify-content: center;
   cursor: pointer;
   color: var(--yd-color-muted-fg);
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
   transition: color var(--yd-transition-fast);
   flex-shrink: 0;
 }
@@ -153,7 +153,7 @@
 /* Word limit */
 .yd-input__word-limit {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   bottom: var(--yd-spacing-xs);
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
@@ -213,7 +213,7 @@
   justify-content: center;
   cursor: pointer;
   color: var(--yd-color-muted-fg);
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
   transition: color var(--yd-transition-fast);
   flex-shrink: 0;
 }

@@ -49,10 +49,16 @@
   color: var(--yd-code-fg);
 }
 
+/* RTL 支持：代码是**方向中立**内容，必须强制 LTR 并做双向隔离。
+   不加的话，阿拉伯语界面里一行 JS（含括号 / 分号 / 注释）会被 bidi 算法
+   重排成视觉上完全错误的顺序 —— 代码看起来像坏了。
+   `unicode-bidi: isolate` 同时阻止代码里的强方向字符影响外层段落。 */
 .yd-code-block__pre {
   margin: 0;
   padding: 12px;
   overflow-x: auto;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .yd-code-block__body {
@@ -70,7 +76,7 @@
   flex-direction: column;
   width: 44px;
   padding: 12px 0;
-  border-right: 1px solid var(--yd-code-border);
+  border-inline-end: 1px solid var(--yd-code-border);
   user-select: none;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -87,7 +93,7 @@
 }
 
 .yd-code-block__pre {
-  padding-left: 12px;
+  padding-inline-start: 12px;
 }
 
 .yd-code-block__code {

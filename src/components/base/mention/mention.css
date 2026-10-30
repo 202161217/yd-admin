@@ -29,7 +29,7 @@
 .yd-mention__dropdown {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  inset-inline-start: 0;
   min-width: 180px;
   max-height: 220px;
   overflow-y: auto;

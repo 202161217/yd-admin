@@ -50,7 +50,7 @@
 }
 .yd-context-menu__submenu {
   position: absolute;
-  left: 100%;
+  inset-inline-start: 100%;
   top: 0;
   min-width: 160px;
 }

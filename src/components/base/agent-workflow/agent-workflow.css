@@ -173,7 +173,7 @@
 .yd-agent-workflow__step--running::before {
   content: "";
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   width: 3px;
@@ -209,7 +209,7 @@
   padding: var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-base);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   cursor: pointer;
@@ -443,7 +443,7 @@
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   background: var(--yd-ai-status-error-bg);
   border: 1px solid transparent;
-  border-left: 3px solid var(--yd-ai-status-error);
+  border-inline-start: 3px solid var(--yd-ai-status-error);
   border-radius: var(--yd-ai-radius-sm);
   color: var(--yd-ai-status-error);
   font-size: var(--yd-font-size-xs);
@@ -461,7 +461,7 @@
   align-items: center;
   gap: var(--yd-spacing-xs);
   flex-shrink: 0;
-  padding-right: var(--yd-spacing-sm);
+  padding-inline-end: var(--yd-spacing-sm);
 }
 
 /* 状态操作按钮：复用 YdButton，仅保留语义着色 */

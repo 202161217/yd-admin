@@ -58,7 +58,7 @@
   cursor: pointer;
   color: var(--yd-color-muted-fg);
   padding: 0;
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-message__close:hover {

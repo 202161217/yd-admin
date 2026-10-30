@@ -46,7 +46,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--yd-spacing-sm);
-  padding-left: var(--yd-spacing-sm);
+  padding-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-model-selector__prefix svg {

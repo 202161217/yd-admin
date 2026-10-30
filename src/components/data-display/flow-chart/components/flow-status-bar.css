@@ -1,7 +1,7 @@
 .yd-flow-chart__status-bar {
   position: absolute;
   bottom: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
   display: flex;
   align-items: center;
   gap: 8px;

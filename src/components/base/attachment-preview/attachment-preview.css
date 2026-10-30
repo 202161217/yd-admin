@@ -147,7 +147,7 @@
 .yd-attachment-preview__remove-btn {
   position: absolute;
   top: 4px;
-  right: 4px;
+  inset-inline-end: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -204,7 +204,7 @@
 .yd-attachment-preview__modal-close {
   position: absolute;
   top: -40px;
-  right: 0;
+  inset-inline-end: 0;
   display: flex;
   align-items: center;
   justify-content: center;

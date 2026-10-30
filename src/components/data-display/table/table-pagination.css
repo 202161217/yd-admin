@@ -41,7 +41,7 @@
 .yd-table__page-info {
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-table__page-size-select {
@@ -53,5 +53,5 @@
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
   cursor: pointer;
-  margin-left: var(--yd-spacing-xs);
+  margin-inline-start: var(--yd-spacing-xs);
 }

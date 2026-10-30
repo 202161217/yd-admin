@@ -29,7 +29,7 @@
   cursor: not-allowed;
 }
 .yd-rate__text {
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-muted-fg);
 }

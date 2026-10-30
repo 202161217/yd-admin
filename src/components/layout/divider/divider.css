@@ -30,13 +30,13 @@
   width: 1px;
   height: 1em;
   margin: 0 var(--yd-spacing-sm);
-  border-left: 1px solid var(--divider-color, var(--yd-color-border));
+  border-inline-start: 1px solid var(--divider-color, var(--yd-color-border));
 }
 .yd-divider--vertical.yd-divider--dashed {
-  border-left-style: dashed;
+  border-inline-start-style: dashed;
 }
 .yd-divider--vertical.yd-divider--dotted {
-  border-left-style: dotted;
+  border-inline-start-style: dotted;
 }
 .yd-divider__content {
   padding: 0 var(--yd-spacing-base);

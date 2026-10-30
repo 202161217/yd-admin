@@ -765,7 +765,7 @@ onUnmounted(() => {
 }
 .yd-tree-select__required {
   color: var(--yd-color-error);
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 .yd-tree-select__control {
   position: relative;
@@ -789,7 +789,7 @@ onUnmounted(() => {
 }
 .yd-tree-select__clear {
   position: absolute;
-  right: var(--yd-spacing-xl);
+  inset-inline-end: var(--yd-spacing-xl);
   cursor: pointer;
   color: var(--yd-color-muted-fg);
   display: flex;
@@ -801,7 +801,7 @@ onUnmounted(() => {
 }
 .yd-tree-select__arrow {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   pointer-events: none;
   color: var(--yd-color-muted-fg);
   display: flex;
@@ -954,7 +954,7 @@ onUnmounted(() => {
 .yd-tree-select__node-checkbox {
   display: flex;
   align-items: center;
-  margin-right: var(--yd-spacing-xs);
+  margin-inline-end: var(--yd-spacing-xs);
 }
 .yd-tree-select__node-checkbox input {
   cursor: pointer;
@@ -964,7 +964,7 @@ onUnmounted(() => {
   flex: 1;
 }
 .yd-tree-select__node-children {
-  padding-left: var(--yd-spacing-lg);
+  padding-inline-start: var(--yd-spacing-lg);
 }
 
 /* ---- Size variants ---- */

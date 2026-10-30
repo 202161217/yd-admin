@@ -593,7 +593,7 @@ defineExpose({
   opacity: 0.6;
   filter: blur(60px);
   will-change: transform, opacity;
-  right: -100px;
+  inset-inline-end: -100px;
   bottom: -100px;
 }
 .yd-login__container {

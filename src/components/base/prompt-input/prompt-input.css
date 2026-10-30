@@ -84,7 +84,7 @@
   align-items: center;
   gap: var(--yd-spacing-md);
   min-height: var(--yd-ai-control-sm);
-  margin-left: calc(-1 * var(--yd-spacing-xs));
+  margin-inline-start: calc(-1 * var(--yd-spacing-xs));
 }
 
 .yd-prompt-input__toolbar {
@@ -101,7 +101,7 @@
   display: flex;
   align-items: center;
   gap: var(--yd-spacing-sm);
-  margin-left: auto;
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 
@@ -327,7 +327,7 @@
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   border-radius: var(--yd-radius-md);

@@ -38,7 +38,7 @@
   line-height: 1.6;
   color: var(--yd-color-text);
   background: var(--yd-color-bg-elevated);
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
 }
 
 .yd-artifact__code-wrap > .yd-code-block,

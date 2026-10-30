@@ -25,7 +25,7 @@
 }
 
 .yd-file-manager__tree {
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
   padding: 8px;
   overflow: auto;
   background: var(--yd-color-bg-elevated);
@@ -71,7 +71,7 @@
 }
 
 .yd-folder__children {
-  margin-left: 14px;
+  margin-inline-start: 14px;
 }
 
 .yd-file-manager__grid {
@@ -120,7 +120,7 @@
 .yd-file-manager__card-actions {
   position: absolute;
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
   display: none;
   gap: 2px;
 }

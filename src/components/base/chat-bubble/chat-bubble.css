@@ -7,7 +7,7 @@
 
 .yd-chat-bubble--user {
   flex-direction: row-reverse;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .yd-chat-bubble--system {
@@ -45,7 +45,7 @@
   font-size: var(--yd-font-size-sm);
   font-weight: 500;
   color: var(--yd-color-text-primary);
-  padding-left: var(--yd-spacing-sm);
+  padding-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-chat-bubble__bubble {
@@ -206,7 +206,7 @@
 .yd-chat-bubble--compact .yd-markdown__content ul,
 .yd-chat-bubble--compact .yd-markdown__content ol {
   margin: 0 0 var(--yd-spacing-xs);
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .yd-chat-bubble--compact .yd-markdown__content a {

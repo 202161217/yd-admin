@@ -24,7 +24,7 @@
   display: flex;
   align-items: center;
   gap: var(--yd-spacing-sm);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* Filters */

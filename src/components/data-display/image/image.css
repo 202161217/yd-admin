@@ -57,7 +57,7 @@
 .yd-image__preview-close {
   position: absolute;
   top: var(--yd-spacing-lg);
-  right: var(--yd-spacing-lg);
+  inset-inline-end: var(--yd-spacing-lg);
   background: var(--yd-overlay-button);
   border: none;
   color: var(--yd-text-inverse);
@@ -93,10 +93,10 @@
   background: var(--yd-overlay-button-hover);
 }
 .yd-image__preview-nav--prev {
-  left: var(--yd-spacing-xl);
+  inset-inline-start: var(--yd-spacing-xl);
 }
 .yd-image__preview-nav--next {
-  right: var(--yd-spacing-xl);
+  inset-inline-end: var(--yd-spacing-xl);
 }
 .yd-image__preview-counter {
   position: absolute;

@@ -50,7 +50,7 @@
 }
 .yd-transfer__search-clear {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   top: 50%;
   transform: translateY(-50%);
   background: none;

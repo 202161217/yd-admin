@@ -1,7 +1,7 @@
 .yd-anchor {
   position: relative;
-  padding-left: 16px;
-  border-left: 2px solid var(--yd-color-border);
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--yd-color-border);
 }
 .yd-anchor__link {
   margin-bottom: var(--yd-spacing-sm);
@@ -12,20 +12,20 @@
   color: var(--yd-color-muted-fg);
   font-size: var(--yd-font-size-sm);
   text-decoration: none;
-  border-left: 2px solid transparent;
-  margin-left: -2px;
+  border-inline-start: 2px solid transparent;
+  margin-inline-start: -2px;
   transition: all var(--yd-transition-fast);
 }
 .yd-anchor__title--active {
   color: var(--yd-color-primary-600);
-  border-left-color: var(--yd-color-primary-500);
+  border-inline-start-color: var(--yd-color-primary-500);
   font-weight: var(--yd-font-weight-medium);
 }
 .yd-anchor__title:hover {
   color: var(--yd-color-primary-500);
 }
 .yd-anchor__children {
-  padding-left: var(--yd-spacing-base);
+  padding-inline-start: var(--yd-spacing-base);
 }
 .yd-anchor__child {
   display: block;

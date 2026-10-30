@@ -223,7 +223,7 @@
 .yd-flow-chart__node-html-content td {
   border: 1px solid var(--yd-flow-chart-border, #dee0e3);
   padding: 4px 6px;
-  text-align: left;
+  text-align: start;
 }
 
 .yd-flow-chart__node-html-content th {

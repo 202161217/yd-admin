@@ -27,11 +27,11 @@
   width: 180px;
   max-height: 240px;
   overflow-y: auto;
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
   padding: var(--yd-spacing-xs) 0;
 }
 .yd-cascader__panel:last-child {
-  border-right: none;
+  border-inline-end: none;
 }
 .yd-cascader__option {
   display: flex;
@@ -74,7 +74,7 @@
 }
 .yd-cascader__checkmark {
   color: var(--yd-color-primary-500);
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
 }
 .yd-cascader__empty {
   padding: var(--yd-spacing-xl);
@@ -85,11 +85,11 @@
 
 /* ---- Clearable ---- */
 .yd-cascader--clearable .yd-cascader__input {
-  padding-right: var(--yd-spacing-2xl);
+  padding-inline-end: var(--yd-spacing-2xl);
 }
 .yd-cascader__clear {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;

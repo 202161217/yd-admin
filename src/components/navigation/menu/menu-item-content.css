@@ -1,7 +1,7 @@
 /* Icon 尺寸由 menu.css 统一定义（含尺寸限定），此处不再重复 */
 .yd-menu__label {
   flex: 1;
-  margin-right: auto;
+  margin-inline-end: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

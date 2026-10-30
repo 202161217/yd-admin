@@ -7,7 +7,7 @@
 .yd-ai-feedback-panel {
   position: absolute;
   top: 100%;
-  left: 0;
+  inset-inline-start: 0;
   margin-top: var(--yd-spacing-sm);
   padding: var(--yd-spacing-base);
   /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色浮层）。

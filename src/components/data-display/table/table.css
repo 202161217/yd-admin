@@ -22,7 +22,7 @@
 }
 .yd-table-wrapper--bordered .yd-table__th:last-child,
 .yd-table-wrapper--bordered .yd-table__td:last-child {
-  border-right-width: 0;
+  border-inline-end-width: 0;
 }
 .yd-table-wrapper--bordered .yd-table__tr:last-child .yd-table__td {
   border-bottom-width: 0;
@@ -71,7 +71,7 @@
 }
 .yd-table__th {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
-  text-align: left;
+  text-align: start;
   font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-color-muted-fg);
   background: var(--yd-color-muted);
@@ -226,7 +226,7 @@
   align-items: center;
   justify-content: center;
   line-height: 1;
-  margin-left: 2px;
+  margin-inline-start: 2px;
   flex-shrink: 0;
 }
 .yd-table__sort-wrapper {
@@ -271,7 +271,7 @@
 }
 .yd-table__resize-handle {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: 0;
   bottom: 0;
   width: 5px;
@@ -296,7 +296,7 @@
   background: var(--yd-color-muted);
 }
 .yd-table__th--drag-over {
-  border-left: 2px solid var(--yd-color-primary-500);
+  border-inline-start: 2px solid var(--yd-color-primary-500);
 }
 .yd-table__resize-handle:active {
   background: var(--yd-color-primary-700);
@@ -354,8 +354,8 @@
 .yd-table__td--vx-spacer,
 .yd-table__th--vx-spacer {
   padding: 0;
-  border-left: none;
-  border-right: none;
+  border-inline-start: none;
+  border-inline-end: none;
   background: none;
 }
 /*
@@ -396,7 +396,7 @@
 .yd-table__virtual-header
   .yd-table__th:not(.yd-table__th--fixed-left):not(.yd-table__th--fixed-right) {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
-  text-align: left;
+  text-align: start;
   font-weight: var(--yd-font-weight-semibold);
   color: var(--yd-color-muted-fg);
   white-space: nowrap;
@@ -594,7 +594,7 @@
 .yd-table__filter-dropdown {
   position: absolute;
   top: 100%;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 100;
   min-width: 220px;
   max-width: 300px;
@@ -1070,7 +1070,7 @@ table .yd-table__footer-row {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--yd-spacing-base);
+  inset-inline-start: var(--yd-spacing-base);
   display: flex;
   /* 纯装饰：不吃鼠标事件（否则会挡住单元格的点击 / 双击编辑 / 右键菜单） */
   pointer-events: none;
@@ -1166,7 +1166,7 @@ table .yd-table__footer-row {
   content: "";
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 0;
   height: 0;
   border-style: solid;
@@ -1186,7 +1186,7 @@ table .yd-table__footer-row {
 .yd-table__error-tip {
   position: absolute;
   bottom: 100%;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 10;
   padding: var(--yd-spacing-xs) var(--yd-spacing-md);
   font-size: var(--yd-font-size-xs);

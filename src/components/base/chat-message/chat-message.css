@@ -57,7 +57,7 @@
   display: inline-block;
   width: 8px;
   height: 16px;
-  margin-left: 2px;
+  margin-inline-start: 2px;
   vertical-align: text-bottom;
   border-radius: 2px;
   background: var(--yd-ai-accent);

@@ -13,37 +13,37 @@
 }
 
 .yd-button-group .yd-button:first-child {
-  border-top-left-radius: var(--yd-radius-base);
-  border-bottom-left-radius: var(--yd-radius-base);
+  border-start-start-radius: var(--yd-radius-base);
+  border-end-start-radius: var(--yd-radius-base);
 }
 
 .yd-button-group .yd-button:last-child {
-  border-top-right-radius: var(--yd-radius-base);
-  border-bottom-right-radius: var(--yd-radius-base);
+  border-start-end-radius: var(--yd-radius-base);
+  border-end-end-radius: var(--yd-radius-base);
 }
 
 /* Handle border radius for vertical groups */
 .yd-button-group--vertical .yd-button:first-child {
-  border-top-left-radius: var(--yd-radius-base);
-  border-top-right-radius: var(--yd-radius-base);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  border-start-start-radius: var(--yd-radius-base);
+  border-start-end-radius: var(--yd-radius-base);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
 }
 
 .yd-button-group--vertical .yd-button:last-child {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  border-bottom-left-radius: var(--yd-radius-base);
-  border-bottom-right-radius: var(--yd-radius-base);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-end-start-radius: var(--yd-radius-base);
+  border-end-end-radius: var(--yd-radius-base);
 }
 
 /* Remove borders between buttons - 使用负margin合并边框 */
 .yd-button-group .yd-button + .yd-button {
-  margin-left: -1px;
+  margin-inline-start: -1px;
 }
 
 .yd-button-group--vertical .yd-button + .yd-button {
-  margin-left: 0;
+  margin-inline-start: 0;
   margin-top: -1px;
 }
 
@@ -58,33 +58,33 @@
 
 /* Size variants - mini */
 .yd-button-group--mini .yd-button:first-child {
-  border-top-left-radius: var(--yd-radius-sm);
-  border-bottom-left-radius: var(--yd-radius-sm);
+  border-start-start-radius: var(--yd-radius-sm);
+  border-end-start-radius: var(--yd-radius-sm);
 }
 
 .yd-button-group--mini .yd-button:last-child {
-  border-top-right-radius: var(--yd-radius-sm);
-  border-bottom-right-radius: var(--yd-radius-sm);
+  border-start-end-radius: var(--yd-radius-sm);
+  border-end-end-radius: var(--yd-radius-sm);
 }
 
 /* Size variants - small */
 .yd-button-group--small .yd-button:first-child {
-  border-top-left-radius: var(--yd-radius-sm);
-  border-bottom-left-radius: var(--yd-radius-sm);
+  border-start-start-radius: var(--yd-radius-sm);
+  border-end-start-radius: var(--yd-radius-sm);
 }
 
 .yd-button-group--small .yd-button:last-child {
-  border-top-right-radius: var(--yd-radius-sm);
-  border-bottom-right-radius: var(--yd-radius-sm);
+  border-start-end-radius: var(--yd-radius-sm);
+  border-end-end-radius: var(--yd-radius-sm);
 }
 
 /* Size variants - large */
 .yd-button-group--large .yd-button:first-child {
-  border-top-left-radius: var(--yd-radius-md);
-  border-bottom-left-radius: var(--yd-radius-md);
+  border-start-start-radius: var(--yd-radius-md);
+  border-end-start-radius: var(--yd-radius-md);
 }
 
 .yd-button-group--large .yd-button:last-child {
-  border-top-right-radius: var(--yd-radius-md);
-  border-bottom-right-radius: var(--yd-radius-md);
+  border-start-end-radius: var(--yd-radius-md);
+  border-end-end-radius: var(--yd-radius-md);
 }

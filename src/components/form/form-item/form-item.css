@@ -14,11 +14,11 @@
 
 .yd-form-item__required {
   color: var(--yd-color-error);
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 
 .yd-form-item__label-colon {
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 
 .yd-form-item__label-prefix,

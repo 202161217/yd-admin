@@ -82,7 +82,7 @@
 
 .yd-textarea__word-limit {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   bottom: var(--yd-spacing-xs);
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);

@@ -1063,7 +1063,7 @@ function handlePrint() {
     code { background: #f5f5f5; padding: 0.2em 0.4em; border-radius: 3px; font-size: 85%; }
     pre { background: #f5f5f5; padding: 16px; border-radius: 6px; overflow-x: auto; }
     pre code { background: none; padding: 0; font-size: 100%; }
-    blockquote { border-left: 4px solid #dfe2e5; margin: 0; padding: 0 1em; color: #6a737d; }
+    blockquote { border-inline-start: 4px solid #dfe2e5; margin: 0; padding: 0 1em; color: #6a737d; }
     table { border-collapse: collapse; width: 100%; }
     th, td { border: 1px solid #dfe2e5; padding: 6px 13px; }
     th { background: #f6f8fa; }

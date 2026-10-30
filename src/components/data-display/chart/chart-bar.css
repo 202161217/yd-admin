@@ -50,7 +50,7 @@
 .yd-chart-bar__zoom-reset {
   position: absolute;
   top: 4px;
-  right: 4px;
+  inset-inline-end: 4px;
   padding: 2px 8px;
   font-size: 11px;
   color: var(--yd-color-primary, #3b82f6);

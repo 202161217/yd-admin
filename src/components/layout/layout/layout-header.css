@@ -19,7 +19,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  margin-right: var(--yd-spacing-sm);
+  margin-inline-end: var(--yd-spacing-sm);
   border-radius: var(--yd-radius-md);
   cursor: pointer;
   color: var(--yd-color-fg);
@@ -82,7 +82,7 @@
   align-items: center;
   flex-shrink: 0;
   flex-wrap: nowrap;
-  margin-left: var(--yd-spacing-base);
+  margin-inline-start: var(--yd-spacing-base);
 }
 
 /* 操作区内部 Space */

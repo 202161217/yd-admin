@@ -61,7 +61,7 @@
 .yd-chat-page__sidebar {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--yd-ai-border);
+  border-inline-end: 1px solid var(--yd-ai-border);
   background: var(--yd-ai-surface);
 }
 
@@ -173,8 +173,8 @@
 .yd-chat-page__messages > .yd-chat-page__loading {
   width: 100%;
   max-width: var(--yd-ai-content-width);
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline-start: auto;
+  margin-inline-end: auto;
 }
 
 /* ===== 消息 ===== */
@@ -285,7 +285,7 @@
 }
 
 .yd-chat-page--workspace .yd-chat-page__content {
-  border-right: 1px solid var(--yd-ai-border);
+  border-inline-end: 1px solid var(--yd-ai-border);
 }
 
 .yd-chat-page__workspace {
@@ -389,8 +389,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
-  margin-right: 8px;
+  margin-inline-start: auto;
+  margin-inline-end: 8px;
 }
 
 .yd-chat-page__header-btn {
@@ -445,14 +445,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* ===== 消息多选 ===== */
 .yd-chat-page__select-box {
   display: inline-flex;
   align-items: center;
-  padding-right: 8px;
+  padding-inline-end: 8px;
   cursor: pointer;
 }
 
@@ -542,7 +542,7 @@
 /* ===== 回到底部浮钮（I4）：玻璃拟态圆形 ===== */
 .yd-chat-page__scroll-fab {
   position: absolute;
-  right: 20px;
+  inset-inline-end: 20px;
   bottom: 20px;
   z-index: 20;
   width: var(--yd-ai-control-lg);

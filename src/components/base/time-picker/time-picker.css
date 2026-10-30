@@ -31,7 +31,7 @@
 .yd-time-picker__panel {
   position: absolute;
   top: 100%;
-  left: 0;
+  inset-inline-start: 0;
   z-index: var(--yd-z-index-dropdown);
   margin-top: 4px;
   padding: var(--yd-spacing-base);

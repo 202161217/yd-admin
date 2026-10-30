@@ -30,7 +30,7 @@
   display: flex;
   align-items: stretch;
   box-sizing: border-box;
-  padding-right: 24px;
+  padding-inline-end: 24px;
 }
 .yd-layout-header__tabs .yd-tabs--line .yd-tabs__header {
   border-bottom: none;
@@ -100,7 +100,7 @@
   height: 16px;
   /* 收起时用负 margin 抵消 label 与 close 之间的 flex gap，
      使未悬停时右侧只保留 padding，文字在 tab 内真正居中 */
-  margin-left: calc(var(--yd-spacing-xs) * -1);
+  margin-inline-start: calc(var(--yd-spacing-xs) * -1);
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -111,7 +111,7 @@
   color: var(--yd-text-muted);
   transition:
     width var(--yd-transition-fast),
-    margin-left var(--yd-transition-fast),
+    margin-inline-start var(--yd-transition-fast),
     opacity var(--yd-transition-fast),
     background-color var(--yd-transition-fast);
 }
@@ -120,7 +120,7 @@
 .yd-tabs__tab:hover .yd-tabs__close,
 .yd-tabs__close:focus-visible {
   width: 16px;
-  margin-left: 0;
+  margin-inline-start: 0;
   opacity: 1;
 }
 .yd-tabs__close:hover {
@@ -147,8 +147,8 @@
   background: transparent;
   cursor: pointer;
   color: var(--yd-text-muted);
-  margin-left: var(--yd-spacing-xs);
-  margin-right: var(--yd-spacing-xs);
+  margin-inline-start: var(--yd-spacing-xs);
+  margin-inline-end: var(--yd-spacing-xs);
   flex-shrink: 0;
   transition: all var(--yd-transition-fast);
 }
@@ -191,8 +191,8 @@
 }
 .yd-tabs--segment .yd-tabs__nav {
   gap: 2px;
-  padding-left: 4px;
-  padding-right: 4px;
+  padding-inline-start: 4px;
+  padding-inline-end: 4px;
 }
 .yd-tabs--segment .yd-tabs__tab {
   border-bottom: none;
@@ -224,10 +224,10 @@
 }
 .yd-tabs--border-card .yd-tabs__tab {
   border-bottom: none;
-  border-right: 1px solid var(--yd-border-default);
+  border-inline-end: 1px solid var(--yd-border-default);
 }
 .yd-tabs--border-card .yd-tabs__tab:last-child {
-  border-right: none;
+  border-inline-end: none;
 }
 .yd-tabs--border-card .yd-tabs__tab--active {
   background: var(--yd-color-bg);
@@ -356,7 +356,7 @@
 .yd-tabs__tab--placeholder::after {
   content: "";
   position: absolute;
-  left: -2px;
+  inset-inline-start: -2px;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;

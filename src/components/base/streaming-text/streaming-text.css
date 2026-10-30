@@ -5,7 +5,7 @@
 }
 
 .yd-streaming-text__cursor {
-  margin-left: 2px;
+  margin-inline-start: 2px;
   color: var(--yd-streaming-cursor-color, var(--yd-color-primary));
   animation: yd-blink var(--yd-ai-blink-duration) step-end infinite;
 }

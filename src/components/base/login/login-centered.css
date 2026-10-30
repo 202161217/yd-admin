@@ -221,7 +221,7 @@
 }
 .yd-login-centered__captcha-img {
   flex-shrink: 0;
-  margin-left: var(--yd-spacing-xs);
+  margin-inline-start: var(--yd-spacing-xs);
 }
 
 .yd-login-centered__options-row {

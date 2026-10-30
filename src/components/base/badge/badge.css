@@ -3,13 +3,13 @@
   display: inline-flex;
 }
 .yd-badge--standalone {
-  margin-right: var(--yd-spacing-sm);
+  margin-inline-end: var(--yd-spacing-sm);
 }
 
 .yd-badge__dot {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;

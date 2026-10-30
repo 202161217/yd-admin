@@ -20,7 +20,7 @@
 
 /* 「≈」标记：比数字本身弱一档，避免被读成精确值的一部分 */
 .yd-token-counter__approx {
-  margin-right: 1px;
+  margin-inline-end: 1px;
   color: var(--yd-color-text-tertiary);
   font-weight: 400;
 }

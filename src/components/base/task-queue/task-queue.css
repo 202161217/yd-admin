@@ -24,7 +24,7 @@
 }
 
 .yd-task-queue__summary {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-text-secondary);
 }

@@ -24,7 +24,7 @@
 }
 
 .yd-prompt-library__count {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-text-secondary);
 }
@@ -101,7 +101,7 @@
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-ai-radius-sm);
   background: var(--yd-color-bg-elevated);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     border-color var(--yd-motion-duration-fast),

@@ -24,7 +24,7 @@
 }
 
 .yd-ai-usage-panel__model {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px var(--yd-spacing-sm);
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-color-bg-tertiary);

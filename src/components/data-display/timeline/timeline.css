@@ -1,9 +1,9 @@
 .yd-timeline {
   position: relative;
-  padding-left: 24px;
+  padding-inline-start: 24px;
 }
 .yd-timeline--alternate {
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 .yd-timeline__item {
   position: relative;
@@ -11,7 +11,7 @@
 }
 .yd-timeline__tail {
   position: absolute;
-  left: 5px;
+  inset-inline-start: 5px;
   top: 12px;
   bottom: 0;
   width: 2px;
@@ -22,7 +22,7 @@
 }
 .yd-timeline__dot {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 4px;
   width: 12px;
   height: 12px;
@@ -41,7 +41,7 @@
   background: var(--yd-color-error);
 }
 .yd-timeline__content {
-  margin-left: 16px;
+  margin-inline-start: 16px;
 }
 .yd-timeline__label {
   font-size: var(--yd-font-size-sm);

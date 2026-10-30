@@ -16,7 +16,7 @@
 .yd-markdown--fullscreen {
   position: fixed;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   z-index: var(--yd-z-index-top-layer);
   width: 100vw;
   height: 100vh;
@@ -122,7 +122,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 
@@ -317,7 +317,7 @@
 .yd-markdown__content ul,
 .yd-markdown__content ol {
   margin: 0 0 var(--yd-spacing-base);
-  padding-left: var(--yd-spacing-2xl);
+  padding-inline-start: var(--yd-spacing-2xl);
 }
 
 .yd-markdown__content li {
@@ -332,12 +332,17 @@
   font-size: 0.9em;
 }
 
+/* RTL 支持：代码块强制 LTR + 双向隔离（理由见 code-block.css 同名注释）。
+   行内 `code` 不强制 LTR —— 它常是单个标识符或路径，强制 LTR 会让中文
+   段落里的片段跳位；只做 `isolate` 隔离对外影响即可。 */
 .yd-markdown__content pre {
   margin: 0 0 var(--yd-spacing-base);
   padding: var(--yd-spacing-base);
   background-color: var(--yd-code-bg);
   border-radius: var(--yd-radius-md);
   overflow-x: auto;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .yd-markdown__content pre code {
@@ -407,7 +412,7 @@
   margin: 0 0 var(--yd-spacing-base);
   padding: var(--yd-spacing-md) var(--yd-spacing-lg);
   background-color: var(--yd-color-muted);
-  border-left: var(--yd-spacing-sm) solid var(--yd-color-primary-500);
+  border-inline-start: var(--yd-spacing-sm) solid var(--yd-color-primary-500);
 }
 
 .yd-markdown__content table {
@@ -446,11 +451,11 @@
 /* Task list styles */
 .yd-markdown__content .task-list-item {
   list-style: none;
-  margin-left: -20px;
+  margin-inline-start: -20px;
 }
 
 .yd-markdown__content .task-list-item input[type="checkbox"] {
-  margin-right: var(--yd-spacing-sm);
+  margin-inline-end: var(--yd-spacing-sm);
   cursor: pointer;
 }
 
@@ -482,7 +487,7 @@
 
 .yd-markdown__split-editor {
   flex: 1;
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
   overflow: hidden;
 }
 
@@ -598,7 +603,7 @@
 .yd-markdown__emoji-picker {
   position: absolute;
   top: 100%;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 10;
   width: 320px;
   max-height: 320px;
@@ -689,7 +694,7 @@
   width: 200px;
   flex-shrink: 0;
   padding: var(--yd-spacing-sm);
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
   overflow-y: auto;
   background-color: var(--yd-color-muted);
 }
@@ -721,16 +726,16 @@
 }
 
 .yd-markdown__toc-item--h1 {
-  padding-left: var(--yd-spacing-sm);
+  padding-inline-start: var(--yd-spacing-sm);
 }
 .yd-markdown__toc-item--h2 {
-  padding-left: var(--yd-spacing-lg);
+  padding-inline-start: var(--yd-spacing-lg);
 }
 .yd-markdown__toc-item--h3 {
-  padding-left: var(--yd-spacing-xl);
+  padding-inline-start: var(--yd-spacing-xl);
 }
 .yd-markdown__toc-item--h4 {
-  padding-left: var(--yd-spacing-2xl);
+  padding-inline-start: var(--yd-spacing-2xl);
 }
 
 /* Drag & Drop */
@@ -843,7 +848,7 @@
   }
 
   .yd-markdown__split-editor {
-    border-right: none;
+    border-inline-end: none;
     border-bottom: 1px solid var(--yd-color-border);
     min-height: 150px;
   }

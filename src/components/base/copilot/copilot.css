@@ -9,7 +9,7 @@
 
 .yd-copilot__trigger {
   position: fixed;
-  right: 24px;
+  inset-inline-end: 24px;
   bottom: 24px;
   z-index: var(--yd-z-index-dropdown);
   width: 52px;

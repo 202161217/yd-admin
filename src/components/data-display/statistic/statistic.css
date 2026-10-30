@@ -22,7 +22,7 @@
 /* Alignments */
 .yd-statistic--align-start {
   align-items: flex-start;
-  text-align: left;
+  text-align: start;
 }
 
 .yd-statistic--align-center {
@@ -32,7 +32,7 @@
 
 .yd-statistic--align-end {
   align-items: flex-end;
-  text-align: right;
+  text-align: end;
 }
 
 /* Background decoration */
@@ -43,7 +43,7 @@
 .yd-statistic__bg-decor {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 100%;
   height: 100%;
   background-repeat: no-repeat;

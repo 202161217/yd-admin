@@ -65,7 +65,7 @@
   content: "";
   position: absolute;
   top: -5px;
-  left: -5px;
+  inset-inline-start: -5px;
   border-width: 5px 5px 0 5px;
   border-style: solid;
   border-color: var(--yd-color-bg) transparent transparent transparent;
@@ -83,7 +83,7 @@
   content: "";
   position: absolute;
   top: -3px;
-  left: -5px;
+  inset-inline-start: -5px;
   border-width: 0 5px 5px 5px;
   border-style: solid;
   border-color: transparent transparent var(--yd-color-bg) transparent;

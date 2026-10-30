@@ -52,10 +52,10 @@
   white-space: nowrap;
 }
 .yd-input-number__prefix {
-  margin-right: var(--yd-spacing-xs);
+  margin-inline-end: var(--yd-spacing-xs);
 }
 .yd-input-number__suffix {
-  margin-left: var(--yd-spacing-xs);
+  margin-inline-start: var(--yd-spacing-xs);
 }
 .yd-input-number--mini .yd-input-number__input {
   width: 48px;

@@ -45,7 +45,7 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   color: inherit;
 }
 
@@ -92,7 +92,7 @@
   justify-content: center;
   width: var(--yd-ai-control-sm);
   height: var(--yd-ai-control-sm);
-  margin-right: var(--yd-spacing-xs);
+  margin-inline-end: var(--yd-spacing-xs);
   border: none;
   border-radius: var(--yd-ai-radius-sm);
   background: transparent;

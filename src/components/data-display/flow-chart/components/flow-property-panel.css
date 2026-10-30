@@ -4,12 +4,12 @@
 .yd-flow-chart__property-panel {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 260px;
   max-width: calc(100% - 12px);
   height: 100%;
   background: var(--yd-flow-chart-bg, #fff);
-  border-left: 1px solid var(--yd-flow-chart-border, #e5e6eb);
+  border-inline-start: 1px solid var(--yd-flow-chart-border, #e5e6eb);
   box-shadow: var(--yd-flow-chart-shadow-md, 0 4px 10px rgba(0, 0, 0, 0.08));
   z-index: 20;
   display: flex;
@@ -198,7 +198,7 @@
 .yd-flow-chart__property-toggle-thumb {
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 16px;
   height: 16px;
   background: var(--yd-flow-chart-on-signal, #fff);
@@ -254,7 +254,7 @@
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
   color: var(--yd-flow-chart-text-primary, #1d2129);
   min-width: 36px;
-  text-align: right;
+  text-align: end;
 }
 
 /* Port Groups */
@@ -345,7 +345,7 @@
   transition: all 0.15s ease;
   line-height: 1;
   padding: 0;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .yd-flow-chart__property-remove-btn:hover {

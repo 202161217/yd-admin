@@ -1,5 +1,5 @@
 .yd-tree {
-  padding-left: 0;
+  padding-inline-start: 0;
   overflow: hidden;
   outline: none;
 }
@@ -146,7 +146,7 @@
    `title` 是 flex:1 吃掉剩余宽度，这里必须 flex:none，否则会被压成 0 宽。 */
 .yd-tree-node__loading-text {
   flex: none;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
   white-space: nowrap;
@@ -154,7 +154,7 @@
 
 /* Children */
 .yd-tree-node__children {
-  /* Indentation handled via padding-left on content */
+  /* Indentation handled via padding-inline-start on content */
 }
 
 /* Animation — GPU-accelerated fade (no layout thrashing from max-height) */
@@ -233,7 +233,7 @@
 .yd-tree-node--show-line > .yd-tree-node__content::before {
   content: "";
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   width: 1px;

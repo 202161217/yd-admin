@@ -35,8 +35,8 @@
   overflow: hidden;
   height: 100%;
   transition:
-    margin-left var(--yd-transition-base),
-    margin-right var(--yd-transition-base);
+    margin-inline-start var(--yd-transition-base),
+    margin-inline-end var(--yd-transition-base);
 }
 
 /* 移动端遮罩层 */
@@ -73,8 +73,8 @@ body:has(.yd-layout--fullscreen) {
 }
 
 .yd-layout--fullscreen .yd-layout__main {
-  margin-left: 0 !important;
-  margin-right: 0 !important;
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
   position: fixed;
   top: 0;
   left: 0;

@@ -138,10 +138,10 @@
 .yd-split__collapse-btn--first {
   top: 50%;
   transform: translateY(-50%);
-  right: 24px;
+  inset-inline-end: 24px;
 }
 .yd-split__collapse-btn--second {
   top: 50%;
   transform: translateY(-50%);
-  left: 24px;
+  inset-inline-start: 24px;
 }

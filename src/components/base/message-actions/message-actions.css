@@ -22,9 +22,9 @@
   align-items: center;
   gap: var(--yd-spacing-xs);
   /* 与左侧按钮做视觉分组：细分割线比留白更能说明「这几个是一组」 */
-  margin-left: var(--yd-spacing-xs);
-  padding-left: var(--yd-spacing-xs);
-  border-left: 1px solid var(--yd-color-border);
+  margin-inline-start: var(--yd-spacing-xs);
+  padding-inline-start: var(--yd-spacing-xs);
+  border-inline-start: 1px solid var(--yd-color-border);
 }
 
 .yd-message-actions__version-label {

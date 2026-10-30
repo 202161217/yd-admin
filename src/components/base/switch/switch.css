@@ -23,11 +23,11 @@
 .yd-switch--mini .yd-switch__thumb {
   width: 10px;
   height: 10px;
-  left: 2px;
+  inset-inline-start: 2px;
 }
 
 .yd-switch--mini.yd-switch--active .yd-switch__thumb {
-  left: 12px;
+  inset-inline-start: 12px;
 }
 
 .yd-switch--small {
@@ -38,11 +38,11 @@
 .yd-switch--small .yd-switch__thumb {
   width: 14px;
   height: 14px;
-  left: 2px;
+  inset-inline-start: 2px;
 }
 
 .yd-switch--small.yd-switch--active .yd-switch__thumb {
-  left: 16px;
+  inset-inline-start: 16px;
 }
 
 .yd-switch--medium {
@@ -53,11 +53,11 @@
 .yd-switch--medium .yd-switch__thumb {
   width: 16px;
   height: 16px;
-  left: 2px;
+  inset-inline-start: 2px;
 }
 
 .yd-switch--medium.yd-switch--active .yd-switch__thumb {
-  left: 20px;
+  inset-inline-start: 20px;
 }
 
 .yd-switch--large {
@@ -68,11 +68,11 @@
 .yd-switch--large .yd-switch__thumb {
   width: 20px;
   height: 20px;
-  left: 2px;
+  inset-inline-start: 2px;
 }
 
 .yd-switch--large.yd-switch--active .yd-switch__thumb {
-  left: 24px;
+  inset-inline-start: 24px;
 }
 
 /* Inactive state */

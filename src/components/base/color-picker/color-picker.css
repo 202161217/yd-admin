@@ -12,7 +12,7 @@
 }
 .yd-color-picker__required {
   color: var(--yd-color-error);
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 .yd-color-picker__control {
   position: relative;

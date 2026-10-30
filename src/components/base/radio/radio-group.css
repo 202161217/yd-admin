@@ -43,7 +43,7 @@
   flex: 1;
 }
 .yd-radio-group__root.yd-radio-group--button .yd-radio-group__button:first-child {
-  margin-left: 0;
+  margin-inline-start: 0;
   border-radius: var(--yd-radius-base) 0 0 var(--yd-radius-base);
 }
 .yd-radio-group__root.yd-radio-group--button .yd-radio-group__button:last-child {

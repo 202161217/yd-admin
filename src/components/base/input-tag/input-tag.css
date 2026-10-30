@@ -62,7 +62,7 @@
 }
 
 .yd-input-tag__clear {
-  margin-left: auto;
+  margin-inline-start: auto;
   cursor: pointer;
   color: var(--yd-color-muted-fg);
 }

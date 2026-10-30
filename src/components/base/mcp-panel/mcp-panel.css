@@ -33,7 +33,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: var(--yd-spacing-xs);
   border: none;
   border-radius: var(--yd-ai-radius-sm);
@@ -125,7 +125,7 @@
 .yd-mcp-panel__knob {
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 16px;
   height: 16px;
   border-radius: 50%;

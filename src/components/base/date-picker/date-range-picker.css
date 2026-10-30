@@ -30,7 +30,7 @@
 }
 .yd-date-range__icon {
   position: absolute;
-  right: var(--yd-spacing-sm);
+  inset-inline-end: var(--yd-spacing-sm);
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;

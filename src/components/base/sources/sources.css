@@ -12,7 +12,7 @@
   padding: var(--yd-spacing-md) var(--yd-spacing-base);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background-color: var(--yd-color-bg-tertiary);
   border: none;
   border-radius: var(--yd-radius-lg);
@@ -50,7 +50,7 @@
 }
 
 .yd-sources__expand-icon {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--yd-color-text-tertiary);
   transition: transform var(--yd-motion-duration-standard);
 }

@@ -74,7 +74,7 @@
   color: var(--yd-color-fg);
   cursor: pointer;
   font-size: var(--yd-font-size-xs);
-  margin-left: var(--yd-spacing-sm);
+  margin-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-tour__panel-btn--primary {

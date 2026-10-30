@@ -60,10 +60,10 @@
   pointer-events: none;
 }
 .yd-menu__item--child {
-  padding-left: var(--yd-spacing-2xl);
+  padding-inline-start: var(--yd-spacing-2xl);
 }
 .yd-menu__item--grandchild {
-  padding-left: var(--yd-spacing-3xl);
+  padding-inline-start: var(--yd-spacing-3xl);
   font-size: var(--yd-font-size-xs);
 }
 
@@ -80,7 +80,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .yd-menu__arrow {
   display: inline-flex;
@@ -438,10 +438,10 @@
   width: 14px;
 }
 .yd-menu--mini .yd-menu__item--child {
-  padding-left: 28px;
+  padding-inline-start: 28px;
 }
 .yd-menu--mini .yd-menu__item--grandchild {
-  padding-left: 36px;
+  padding-inline-start: 36px;
   font-size: 10px;
 }
 .yd-menu--mini .yd-menu__submenu-list {
@@ -483,10 +483,10 @@
   width: 16px;
 }
 .yd-menu--small .yd-menu__item--child {
-  padding-left: 30px;
+  padding-inline-start: 30px;
 }
 .yd-menu--small .yd-menu__item--grandchild {
-  padding-left: 38px;
+  padding-inline-start: 38px;
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--small .yd-menu__submenu-list {
@@ -559,10 +559,10 @@
   width: 20px;
 }
 .yd-menu--large .yd-menu__item--child {
-  padding-left: 38px;
+  padding-inline-start: 38px;
 }
 .yd-menu--large .yd-menu__item--grandchild {
-  padding-left: 46px;
+  padding-inline-start: 46px;
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--large .yd-menu__submenu-list {
@@ -709,7 +709,7 @@
 
 /* Badge support */
 .yd-menu__dropdown-grid--image-category .yd-menu__badge {
-  margin-left: var(--yd-spacing-md);
+  margin-inline-start: var(--yd-spacing-md);
 }
 
 /* ========== Elegant style ========== */
@@ -781,7 +781,7 @@
 
 /* Badge support */
 .yd-menu__dropdown-grid--image-elegant .yd-menu__badge {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 
 /* Responsive */

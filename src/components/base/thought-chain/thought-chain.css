@@ -19,9 +19,9 @@
 }
 
 .yd-thought-chain__children {
-  margin-left: 14px;
-  padding-left: 14px;
-  border-left: 1px solid var(--yd-color-border);
+  margin-inline-start: 14px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--yd-color-border);
 }
 
 .yd-thought-chain__item {
@@ -71,7 +71,7 @@
 }
 
 .yd-thought-chain__toggle {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

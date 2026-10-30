@@ -10,7 +10,7 @@
 }
 
 .yd-descriptions__extra {
-  float: right;
+  float: inline-end;
   margin-bottom: var(--yd-spacing-md);
 }
 
@@ -57,7 +57,7 @@
 .yd-descriptions--bordered-root .yd-descriptions__label,
 .yd-descriptions--bordered-root .yd-descriptions__content {
   border-bottom: 1px solid var(--yd-color-border);
-  border-right: 1px solid var(--yd-color-border);
+  border-inline-end: 1px solid var(--yd-color-border);
 }
 
 .yd-descriptions--bordered-root .yd-descriptions__row:last-child .yd-descriptions__label,

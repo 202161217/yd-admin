@@ -10,7 +10,7 @@
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background-color: var(--yd-color-bg-tertiary);
   border: none;
   border-radius: var(--yd-radius-lg);
@@ -62,7 +62,7 @@
 }
 
 .yd-reasoning__duration {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-text-tertiary);
 }
@@ -75,7 +75,7 @@
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background-color: var(--yd-color-bg-tertiary);
   border: none;
   border-radius: var(--yd-radius-lg) var(--yd-radius-lg) 0 0;

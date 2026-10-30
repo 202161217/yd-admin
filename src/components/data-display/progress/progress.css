@@ -30,7 +30,7 @@
 }
 .yd-progress__text {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: -20px;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
