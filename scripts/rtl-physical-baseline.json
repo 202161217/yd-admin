@@ -1,0 +1,10 @@
+{
+  "updated": "2026-10-30",
+  "families": {
+    "inset": 3
+  },
+  "files": {
+    "src/components/base/copilot/copilot.css": 2,
+    "src/components/base/source-panel/source-panel.css": 1
+  }
+}

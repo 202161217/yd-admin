@@ -1,14 +1,14 @@
 {
   "base/chat": {
-    "bytes": 651576,
-    "modules": 17
+    "bytes": 667809,
+    "modules": 18
   },
   "base/index": {
-    "bytes": 986524,
-    "modules": 22
+    "bytes": 1008359,
+    "modules": 23
   },
   "config-provider/index": {
-    "bytes": 62659,
+    "bytes": 63557,
     "modules": 7
   },
   "data-display/chart": {
@@ -16,43 +16,43 @@
     "modules": 10
   },
   "data-display/flow-chart": {
-    "bytes": 582367,
+    "bytes": 582487,
     "modules": 13
   },
   "data-display/index": {
-    "bytes": 1474349,
-    "modules": 26
+    "bytes": 1488988,
+    "modules": 27
   },
   "data-display/table": {
-    "bytes": 472548,
+    "bytes": 473206,
     "modules": 13
   },
   "feedback/index": {
-    "bytes": 366305,
-    "modules": 22
-  },
-  "form/index": {
-    "bytes": 1030676,
+    "bytes": 380922,
     "modules": 23
   },
+  "form/index": {
+    "bytes": 1052511,
+    "modules": 24
+  },
   "index": {
-    "bytes": 2408493,
-    "modules": 38
+    "bytes": 2433294,
+    "modules": 39
   },
   "layout/index": {
-    "bytes": 2265231,
-    "modules": 33
+    "bytes": 2289016,
+    "modules": 34
   },
   "navigation/index": {
-    "bytes": 311885,
-    "modules": 15
+    "bytes": 315700,
+    "modules": 16
   },
   "resolver": {
     "bytes": 542,
     "modules": 1
   },
   "stores/chat": {
-    "bytes": 46599,
+    "bytes": 47086,
     "modules": 5
   }
 }

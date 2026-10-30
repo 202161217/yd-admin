@@ -56,7 +56,7 @@
     "test:related": "vp test related",
     "test:coverage": "vp test --coverage",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-matrix-citations.js && node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-unused-props.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check && node scripts/check-doc-slots-methods.js && node scripts/check-test-inventory.js && node scripts/check-z-index.js",
+    "guard": "node scripts/check-matrix-citations.js && node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-unused-props.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check && node scripts/check-doc-slots-methods.js && node scripts/check-test-inventory.js && node scripts/check-z-index.js && node scripts/check-rtl-physical.js",
     "guard:naming": "node scripts/check-naming.js",
     "guard:contrast": "node scripts/check-contrast.js",
     "guard:prop-drift": "node scripts/check-prop-drift.js",
@@ -96,7 +96,8 @@
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save",
     "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit",
-    "verify:browser:markdown-blocks": "node scripts/browser-verify-markdown-blocks.mjs"
+    "verify:browser:markdown-blocks": "node scripts/browser-verify-markdown-blocks.mjs",
+    "guard:rtl": "node scripts/check-rtl-physical.js"
   },
   "devDependencies": {
     "@oxfmt/binding-win32-x64-msvc": "0.74.0",
