@@ -3,7 +3,9 @@
  */
 import { describe, expect, test, vi, afterEach, beforeEach } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { defineComponent, h } from "vue";
 import YdConfigProvider from "../src/components/config-provider/config-provider.vue";
+import { useConfig } from "../src/composables/use-config";
 
 beforeEach(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -140,5 +142,66 @@ describe("YdConfigProvider", () => {
     const wrapper = mount(YdConfigProvider, { props: { theme: "auto" } });
     wrapper.unmount();
     expect(removeEventListener).toHaveBeenCalled();
+  });
+});
+
+describe("YdConfigProvider — textDirection（RTL）", () => {
+  test("默认 ltr：根元素 dir=ltr，html 不带 dir", () => {
+    const w = mount(YdConfigProvider, { slots: { default: "<div>x</div>" } });
+    expect(w.attributes("dir")).toBe("ltr");
+    expect(document.documentElement.hasAttribute("dir")).toBe(false);
+    w.unmount();
+  });
+
+  test("textDirection=rtl 时根元素 dir=rtl", () => {
+    const w = mount(YdConfigProvider, {
+      props: { textDirection: "rtl" },
+      slots: { default: "<div>x</div>" },
+    });
+    expect(w.attributes("dir")).toBe("rtl");
+    w.unmount();
+  });
+
+  test("rtl 会同步到 <html dir>，卸载后还原", () => {
+    // 为什么必须同步到 html：Teleport 到 body 的浮层在 DOM 上不是 Provider 后代，
+    // `[dir]` 祖先选择器对它们失效（实测 tooltip 弹层 closest('[data-theme=dark]')
+    // 返回 null）。同步到 <html> 后所有浮层都仍是 html 的后代。
+    expect(document.documentElement.hasAttribute("dir")).toBe(false);
+    const w = mount(YdConfigProvider, {
+      props: { textDirection: "rtl" },
+      slots: { default: "<div>x</div>" },
+    });
+    expect(document.documentElement.getAttribute("dir")).toBe("rtl");
+    w.unmount();
+    expect(document.documentElement.hasAttribute("dir")).toBe(false);
+  });
+
+  test("卸载后还原挂载前的 html[dir]，不污染宿主页面", () => {
+    document.documentElement.setAttribute("dir", "ltr");
+    const w = mount(YdConfigProvider, {
+      props: { textDirection: "rtl" },
+      slots: { default: "<div>x</div>" },
+    });
+    expect(document.documentElement.getAttribute("dir")).toBe("rtl");
+    w.unmount();
+    expect(document.documentElement.getAttribute("dir")).toBe("ltr");
+    document.documentElement.removeAttribute("dir");
+  });
+
+  test("provide 出去的 textDirection 供子组件读取", () => {
+    let seen: string | undefined;
+    const Probe = defineComponent({
+      setup() {
+        const { textDirection } = useConfig();
+        seen = textDirection?.value;
+        return () => h("div");
+      },
+    });
+    const w = mount(YdConfigProvider, {
+      props: { textDirection: "rtl" },
+      slots: { default: () => h(Probe) },
+    });
+    expect(seen).toBe("rtl");
+    w.unmount();
   });
 });

@@ -102,6 +102,7 @@ export type {
   ComponentVariant,
   Alignment,
   Direction,
+  TextDirection,
   BaseComponentProps,
   VariantComponentProps,
   EventHandler,

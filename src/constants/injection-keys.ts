@@ -5,7 +5,7 @@
 import type { InjectionKey, ComputedRef, Ref } from "vue";
 import { inject } from "vue";
 
-import type { ComponentSize } from "../types";
+import type { ComponentSize, TextDirection } from "../types";
 import type { ThemeTokens, TableConfig } from "../components/config-provider/types";
 import type { Column } from "../components/data-display/table/types";
 
@@ -16,6 +16,8 @@ export interface ConfigProviderContext {
   locale: ComputedRef<string>;
   size: ComputedRef<ComponentSize>;
   zIndex: ComputedRef<number>;
+  /** 书写方向（RTL 支持）。默认 `"ltr"`，与 `dir` 属性的默认值一致 */
+  textDirection?: ComputedRef<TextDirection>;
   /** 表格全局默认配置（仅在 `YdTable` 对应 prop 未显式传入时生效） */
   table?: ComputedRef<TableConfig | undefined>;
   /** Mutate global theme (single source of truth in ConfigProvider) */

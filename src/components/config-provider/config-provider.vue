@@ -1,5 +1,10 @@
 <template>
-  <div :class="cn('yd-config-provider')" :style="providerStyle" :data-theme="resolvedTheme">
+  <div
+    :class="cn('yd-config-provider')"
+    :style="providerStyle"
+    :data-theme="resolvedTheme"
+    :dir="props.textDirection"
+  >
     <slot />
   </div>
 </template>
@@ -28,6 +33,17 @@ export interface Props {
    * （显式传入的值一律优先，包括显式传 `false`）。
    */
   table?: TableConfig;
+  /**
+   * 书写方向（RTL 支持）。
+   *
+   * 渲染为根元素的 `dir` 属性，CSS 逻辑属性据此自动镜像。
+   *
+   * ⚠️ **Teleport 到 `body` 的浮层拿不到这个祖先**（`dir` 是祖先选择器，
+   * 而 Teleport 出去的节点在 DOM 上不再是本组件的后代）。这类浮层由组件内部
+   * 用 `useDirection()` 读 `provide` 出来的值并显式渲染 `dir` ——
+   * `provide`/`inject` 走的是组件树，不受 Teleport 影响。
+   */
+  textDirection?: import("../../types").TextDirection;
 }
 </script>
 
@@ -48,6 +64,7 @@ const props = withDefaults(defineProps<Props>(), {
   zIndex: Z_INDEX.DROPDOWN,
   persist: false,
   storageKey: "yd-admin-theme",
+  textDirection: "ltr",
 });
 
 const STORAGE_KEY = props.storageKey;
@@ -223,7 +240,48 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopMediaQueryTracking();
+  restoreDocumentDirection();
 });
+
+// ===== 书写方向（RTL）=====
+//
+// 为什么要同步到 `<html dir>`，而不只是渲染在 Provider 根元素上：
+//
+//   **Teleport 到 `body` 的浮层在 DOM 上不是 Provider 的后代**，`[dir]` 这种
+//   祖先选择器对它们完全失效（实测：tooltip 弹层的 `closest('[data-theme="dark"]')`
+//   返回 null，暗色覆盖早就丢了 —— 这是同一个坑，RTL 会原样重演）。
+//
+//   把 `dir` 同步到 `<html>` 后，所有 Teleport 出去的节点仍然是 `<html>` 的后代，
+//   逻辑属性与 `[dir="rtl"]` 选择器都自动生效，无需逐个改 30 处 Teleport 根元素。
+//
+//   这与库内既有做法一致：`changeLocale()` 也是同步 `<html lang>` 而非只改容器
+//   （见 `src/locales/index.ts`）。`provide` 出去的 `textDirection` 仍然保留，
+//   供 JS 侧做方位名映射（`useDirection`）。
+
+/** 记录挂载前的原始值，卸载时还原（避免污染宿主页面） */
+let originalHtmlDir: string | null = null;
+
+function applyDocumentDirection(dir: string | undefined) {
+  if (typeof document === "undefined") return; // SSR 安全
+  const html = document.documentElement;
+  if (originalHtmlDir === null) originalHtmlDir = html.getAttribute("dir");
+  if (dir === "rtl") html.setAttribute("dir", "rtl");
+  else html.removeAttribute("dir");
+}
+
+function restoreDocumentDirection() {
+  if (typeof document === "undefined") return;
+  const html = document.documentElement;
+  if (originalHtmlDir === null) html.removeAttribute("dir");
+  else html.setAttribute("dir", originalHtmlDir);
+  originalHtmlDir = null;
+}
+
+watch(
+  () => props.textDirection,
+  (dir) => applyDocumentDirection(dir),
+  { immediate: true },
+);
 
 /** Merge theme object tokens for downstream consumers */
 const mergedTokens = computed<Partial<ThemeTokens> | undefined>(() => {
@@ -244,6 +302,7 @@ provide(YD_CONFIG_KEY, {
   locale: computed(() => props.locale),
   size: computed(() => props.size),
   zIndex: computed(() => props.zIndex),
+  textDirection: computed(() => props.textDirection),
   table: computed(() => props.table),
 });
 </script>

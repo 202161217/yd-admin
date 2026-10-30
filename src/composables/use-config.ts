@@ -3,7 +3,7 @@
  */
 import { inject, computed, type Ref } from "vue";
 import { YD_CONFIG_KEY } from "../constants/injection-keys";
-import type { ComponentSize } from "../types";
+import type { ComponentSize, TextDirection } from "../types";
 import type { ThemeTokens, TableConfig } from "../components/config-provider/types";
 
 export interface ConfigContext {
@@ -12,6 +12,8 @@ export interface ConfigContext {
   locale: Ref<string>;
   size: Ref<ComponentSize>;
   zIndex: Ref<number>;
+  /** 书写方向（`"ltr" | "rtl"`）。默认 `"ltr"`，与 `dir` 属性的默认值一致 */
+  textDirection?: Ref<TextDirection>;
   /** 表格全局默认配置（仅在 `YdTable` 对应 prop 未显式传入时生效） */
   table?: Ref<TableConfig | undefined>;
   /** Mutate global theme (single source of truth in ConfigProvider) */
@@ -28,6 +30,7 @@ const DEFAULT_THEME = "light";
 const DEFAULT_LOCALE = "zh-CN";
 const DEFAULT_SIZE: ComponentSize = "medium";
 const DEFAULT_Z_INDEX = 1000;
+const DEFAULT_TEXT_DIRECTION: TextDirection = "ltr";
 
 export function useConfig(): ConfigContext {
   const config = inject<ConfigContext | null>(YD_CONFIG_KEY, null);
@@ -37,6 +40,7 @@ export function useConfig(): ConfigContext {
     locale: config?.locale ?? computed(() => DEFAULT_LOCALE),
     size: config?.size ?? computed(() => DEFAULT_SIZE),
     zIndex: config?.zIndex ?? computed(() => DEFAULT_Z_INDEX),
+    textDirection: config?.textDirection ?? computed(() => DEFAULT_TEXT_DIRECTION),
     table: config?.table ?? computed(() => undefined),
     setTheme: config?.setTheme,
     getTheme: config?.getTheme,

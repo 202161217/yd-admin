@@ -5,6 +5,8 @@
 
 export { useNamespace } from "./use-namespace.js";
 export { useConfig } from "./use-config.js";
+export { useDirection, mirrorPlacement } from "./use-direction.js";
+export type { UseDirectionReturn } from "./use-direction.js";
 export { useDropdown } from "./use-dropdown.js";
 export type { UseDropdownOptions, UseDropdownReturn } from "./use-dropdown.js";
 export { useDropdownPosition } from "./use-dropdown-position.js";
