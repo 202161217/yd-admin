@@ -219,6 +219,7 @@ import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import type { TabItem } from "../../../types";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useDirection } from "../../../composables/use-direction";
 import { useTabBarDrag } from "../../../composables/use-tab-bar-drag";
 import { useResizeObserver } from "../../../composables/use-resize-observer";
 import { Z_INDEX } from "../../../styles/tokens";
@@ -230,6 +231,7 @@ defineOptions({ name: "YdTabBar" });
 const { t } = useI18nSafe();
 
 const { e } = useNamespace("yd-tabs");
+const { isRtl, dirSign } = useDirection();
 
 interface Props {
   tabs: TabItem[];
@@ -371,8 +373,18 @@ function runWithTransition(fn: () => void) {
   }, 350);
 }
 
+/**
+ * 滚动位移的**视觉方向**符号。
+ *
+ * `navOffset` 是「内容向左移动多少像素」的绝对量（0 → max）。
+ * LTR 下内容向左移 = `translateX(-offset)`；RTL 下内容要向右移才对，
+ * 即 `translateX(+offset)` —— 所以乘 `dirSign`（LTR=1 / RTL=-1）。
+ *
+ * ⚠️ 只翻**位移符号**，不翻 `navOffset` 本身与 `getMaxNavOffset` 的数学 ——
+ * `offsetLeft` / `clientWidth` 都是物理量，正负号才是方向语义。
+ */
 const navStyle = computed(() => ({
-  transform: `translateX(${-navOffset.value}px)`,
+  transform: `translateX(${-navOffset.value * dirSign.value}px)`,
   transition: enableTransition.value
     ? `transform var(--yd-duration-slow) var(--yd-ease-in-out)`
     : "none",
@@ -381,8 +393,19 @@ const navStyle = computed(() => ({
 const canScroll = ref(false);
 const scrollState = ref({ left: false, right: false });
 
-const showLeftArrow = computed(() => canScroll.value && scrollState.value.left);
-const showRightArrow = computed(() => canScroll.value && scrollState.value.right);
+/**
+ * 箭头显隐。
+ *
+ * `scrollState.left` / `.right` 是**物理**方向（内容还有多少没滚出来），
+ * 而箭头本身渲染在容器起始侧/结束侧（CSS 已用逻辑属性定位）。
+ * 所以箭头显隐也要按方向互换，否则 RTL 下起始侧箭头会一直不出现。
+ */
+const showLeftArrow = computed(
+  () => canScroll.value && (isRtl.value ? scrollState.value.right : scrollState.value.left),
+);
+const showRightArrow = computed(
+  () => canScroll.value && (isRtl.value ? scrollState.value.left : scrollState.value.right),
+);
 
 const isEmpty = computed(() => mergedTabs.value.length === 0);
 

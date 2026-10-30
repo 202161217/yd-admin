@@ -148,8 +148,10 @@ describe("YdTable 固定列 — 表头与表体偏移必须一致", () => {
       { key: "b", title: "B", width: 80, fixed: "left" },
       { key: "c", title: "C", width: 60 },
     ]);
-    expect(styleValue(ths(wrapper)[1]!.attributes("style"), "left")).toBe("100px");
-    expect(styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "left")).toBe("100px");
+    expect(styleValue(ths(wrapper)[1]!.attributes("style"), "inset-inline-start")).toBe("100px");
+    expect(styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "inset-inline-start")).toBe(
+      "100px",
+    );
   });
 
   test("`%` 宽度：两侧都按回落值 100px 累加（历史缺陷：表头按 50px）", async () => {
@@ -158,8 +160,8 @@ describe("YdTable 固定列 — 表头与表体偏移必须一致", () => {
       { key: "b", title: "B", width: 80, fixed: "left" },
       { key: "c", title: "C", width: 60 },
     ]);
-    const thLeft = styleValue(ths(wrapper)[1]!.attributes("style"), "left");
-    const tdLeft = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "left");
+    const thLeft = styleValue(ths(wrapper)[1]!.attributes("style"), "inset-inline-start");
+    const tdLeft = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "inset-inline-start");
     expect(thLeft).toBe("100px");
     expect(tdLeft).toBe("100px");
   });
@@ -170,8 +172,8 @@ describe("YdTable 固定列 — 表头与表体偏移必须一致", () => {
       { key: "b", title: "B", width: 80, fixed: "right" },
       { key: "c", title: "C", width: 50, fixed: "right" },
     ]);
-    const thB = styleValue(ths(wrapper)[1]!.attributes("style"), "right");
-    const tdB = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "right");
+    const thB = styleValue(ths(wrapper)[1]!.attributes("style"), "inset-inline-end");
+    const tdB = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "inset-inline-end");
     expect(thB).toBe("50px");
     expect(tdB).toBe("50px");
   });
@@ -184,8 +186,8 @@ describe("YdTable 固定列 — 表头与表体偏移必须一致", () => {
     ]);
     await dragResize(wrapper, 0, 120); // a: 100 → 220
 
-    const thLeft = styleValue(ths(wrapper)[1]!.attributes("style"), "left");
-    const tdLeft = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "left");
+    const thLeft = styleValue(ths(wrapper)[1]!.attributes("style"), "inset-inline-start");
+    const tdLeft = styleValue(firstRowTds(wrapper)[1]!.attributes("style"), "inset-inline-start");
     // 两侧都按**新宽度** 220 计算（历史缺陷：表体 220 / 表头仍 100，错位 120px）
     expect(thLeft).toBe("220px");
     expect(tdLeft).toBe("220px");
@@ -209,8 +211,8 @@ describe("YdTable 固定列 — 表头与表体偏移必须一致", () => {
     const leafThs = ths(wrapper).filter((t) => t.classes().includes("yd-table__th"));
     const thB = leafThs.find((t) => t.text() === "B")!;
     const tdB = firstRowTds(wrapper)[1]!;
-    expect(styleValue(thB.attributes("style"), "left")).toBe("100px");
-    expect(styleValue(tdB.attributes("style"), "left")).toBe("100px");
+    expect(styleValue(thB.attributes("style"), "inset-inline-start")).toBe("100px");
+    expect(styleValue(tdB.attributes("style"), "inset-inline-start")).toBe("100px");
   });
 });
 
@@ -256,11 +258,11 @@ describe("YdTable 固定列 — 骨架屏 / 汇总行 / 表尾 同样钉住", ()
     const wrapper = await mountTable(FIXED_COLS, { loading: true, skeleton: true });
     const cells = wrapper.findAll(".yd-table__skeleton-cell");
     expect(cells[0]!.classes()).toContain("yd-table__skeleton-cell--fixed-left");
-    expect(styleValue(cells[0]!.attributes("style"), "left")).toBe("0px");
-    expect(styleValue(cells[1]!.attributes("style"), "left")).toBe("100px");
+    expect(styleValue(cells[0]!.attributes("style"), "inset-inline-start")).toBe("0px");
+    expect(styleValue(cells[1]!.attributes("style"), "inset-inline-start")).toBe("100px");
     // 第三列非固定 → 既无类、也无偏移
     expect(cells[2]!.classes()).not.toContain("yd-table__skeleton-cell--fixed-left");
-    expect(styleValue(cells[2]!.attributes("style"), "left")).toBeUndefined();
+    expect(styleValue(cells[2]!.attributes("style"), "inset-inline-start")).toBeUndefined();
   });
 
   test("普通模式汇总行：固定列带 fixed 类与累加偏移", async () => {
@@ -271,8 +273,8 @@ describe("YdTable 固定列 — 骨架屏 / 汇总行 / 表尾 同样钉住", ()
     const cells = wrapper.findAll("tfoot .yd-table__summary-cell");
     expect(cells.length).toBe(3);
     expect(cells[0]!.classes()).toContain("yd-table__summary-cell--fixed-left");
-    expect(styleValue(cells[0]!.attributes("style"), "left")).toBe("0px");
-    expect(styleValue(cells[1]!.attributes("style"), "left")).toBe("100px");
+    expect(styleValue(cells[0]!.attributes("style"), "inset-inline-start")).toBe("0px");
+    expect(styleValue(cells[1]!.attributes("style"), "inset-inline-start")).toBe("100px");
     expect(cells[2]!.classes()).not.toContain("yd-table__summary-cell--fixed-left");
   });
 
@@ -283,8 +285,8 @@ describe("YdTable 固定列 — 骨架屏 / 汇总行 / 表尾 同样钉住", ()
     const cells = wrapper.findAll("tfoot .yd-table__footer-cell");
     expect(cells.length).toBe(3);
     expect(cells[0]!.classes()).toContain("yd-table__footer-cell--fixed-left");
-    expect(styleValue(cells[0]!.attributes("style"), "left")).toBe("0px");
-    expect(styleValue(cells[1]!.attributes("style"), "left")).toBe("100px");
+    expect(styleValue(cells[0]!.attributes("style"), "inset-inline-start")).toBe("0px");
+    expect(styleValue(cells[1]!.attributes("style"), "inset-inline-start")).toBe("100px");
     expect(cells[2]!.classes()).not.toContain("yd-table__footer-cell--fixed-left");
   });
 });

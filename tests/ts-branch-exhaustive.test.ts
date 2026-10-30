@@ -941,8 +941,8 @@ describe("useTableFixed", () => {
       );
     expect(fixedLeftOffsets.value["id"]).toBe(0);
     expect(fixedRightOffsets.value["action"]).toBe(0);
-    expect(getFixedStyle(cols[0]!)).toEqual({ left: "0px" });
-    expect(getFixedStyle(cols[2]!)).toEqual({ right: "0px" });
+    expect(getFixedStyle(cols[0]!)).toEqual({ insetInlineStart: "0px" });
+    expect(getFixedStyle(cols[2]!)).toEqual({ insetInlineEnd: "0px" });
     expect(getFixedStyle(cols[1]!)).toBeUndefined();
     const style = getNormalCellStyle(cols[0]!);
     expect(style).toBeDefined();

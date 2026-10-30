@@ -200,8 +200,12 @@ describe("D-1 列自定义隐藏列的作用面", () => {
     // 对照：不隐藏时 b 的 left = a 的宽度（证明偏移确实按列宽累加，而非恒 0）
     const wPlain = mountTable({ columns, data });
     await nextTick();
-    expect(styleProp(wPlain.find('thead th[data-col-key="b"]').element, "left")).toBe("100px");
-    expect(styleProp(wPlain.find('tbody tr td[data-col-key="b"]').element, "left")).toBe("100px");
+    expect(styleProp(wPlain.find('thead th[data-col-key="b"]').element, "inset-inline-start")).toBe(
+      "100px",
+    );
+    expect(
+      styleProp(wPlain.find('tbody tr td[data-col-key="b"]').element, "inset-inline-start"),
+    ).toBe("100px");
     wPlain.unmount();
 
     // 隐藏 a 后：b 前面没有可见列 ⇒ left 归 0，且表头与表体一致
@@ -211,8 +215,8 @@ describe("D-1 列自定义隐藏列的作用面", () => {
     const tdB = w.find('tbody tr td[data-col-key="b"]');
     expect(thB.exists()).toBe(true);
     expect(tdB.exists()).toBe(true);
-    expect(styleProp(thB.element, "left")).toBe("0px");
-    expect(styleProp(tdB.element, "left")).toBe("0px");
+    expect(styleProp(thB.element, "inset-inline-start")).toBe("0px");
+    expect(styleProp(tdB.element, "inset-inline-start")).toBe("0px");
   });
 
   test("虚拟滚动模式：表头 / 汇总行 / 表尾与表体同列", async () => {

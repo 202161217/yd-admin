@@ -99,7 +99,10 @@ export function useMenuInteractive(
   // ========== State ==========
   const activeSubmenu = ref<string | null>(null);
   const menuRef = ref<HTMLElement>();
-  const submenuPositions = ref<Record<string, { top: number; left: number }>>({});
+  /** RTL 下另有 `rtlRight`（锚点距视口右边缘），消费方按书写方向二选一 */
+  const submenuPositions = ref<Record<string, { top: number; left: number; rtlRight?: number }>>(
+    {},
+  );
 
   // 弹出层定位职责外移（P3.6）：宽度/位置计算与渲染期只读缓存
   const { dropdownStyleCache, getDropdownStyle, computeDropdownStyle, clearStyleCache } =
@@ -399,10 +402,24 @@ export function useMenuInteractive(
     if (!submenuEl) return;
     const titleEl = submenuEl.querySelector(`.${e("submenu-title")}`) as HTMLElement;
     const rect = titleEl ? titleEl.getBoundingClientRect() : submenuEl.getBoundingClientRect();
+    // RTL 下子菜单要向**相反一侧**展开，而物理坐标只能表达"距左边缘多少"。
+    // 因此同时记录 `rtlRight`（距右边缘多少），由消费方按方向二选一。
+    // 这不改任何定位数学 —— 两套坐标都是同一个 rect 的直接换算。
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
     if (props.waterfall && props.mode === "vertical") {
-      submenuPositions.value[key] = { top: rect.top, left: rect.right };
+      // LTR：从父项**右边缘**向右展开；RTL：从父项**左边缘**向左展开
+      submenuPositions.value[key] = {
+        top: rect.top,
+        left: rect.right,
+        rtlRight: viewportWidth - rect.left,
+      };
     } else {
-      submenuPositions.value[key] = { top: rect.bottom, left: rect.left };
+      // LTR：从父项**左边缘**向下展开；RTL：从父项**右边缘**向下展开
+      submenuPositions.value[key] = {
+        top: rect.bottom,
+        left: rect.left,
+        rtlRight: viewportWidth - rect.right,
+      };
     }
     // 计算时机前移：菜单打开（toggleSubmenu/handleSubmenuEnter）与滚动（handleScroll）时，
     // 这里的 DOM 已就绪，一次性算好完整样式并写入缓存；渲染期 getDropdownStyle 直接读缓存，

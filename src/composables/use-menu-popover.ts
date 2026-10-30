@@ -6,6 +6,7 @@
  */
 import { ref, type Ref } from "vue";
 import { Z_INDEX } from "../styles/tokens";
+import { useDirection } from "./use-direction";
 
 /**
  * 弹出层定位样式结构（兼容 Vue 的 CSSProperties：自定义 --* 透传）
@@ -39,8 +40,8 @@ export interface MenuPopoverOptions {
     dropdownMaxWidth?: number;
     dropdownBreakpoints?: Array<{ threshold: number; ratio: number }>;
   };
-  /** 子菜单位置表（key -> top/left） */
-  submenuPositions: Ref<Record<string, { top: number; left: number }>>;
+  /** 子菜单位置表（key -> top/left，RTL 时另有 rtlRight） */
+  submenuPositions: Ref<Record<string, { top: number; left: number; rtlRight?: number }>>;
   /** 菜单根元素 */
   menuRef: Ref<HTMLElement | undefined>;
 }
@@ -49,6 +50,7 @@ export function useMenuPopover(options: MenuPopoverOptions) {
   const { props, submenuPositions, menuRef } = options;
   /** 下拉定位样式缓存（key -> style）：仅在打开/滚动子菜单时一次性计算并写入 */
   const dropdownStyleCache = ref<Record<string, DropdownStyle>>({});
+  const { isRtl } = useDirection();
 
   /** 动态检测滚动条宽度（带缓存） */
   let cachedScrollbarWidth: number | null = null;
@@ -204,13 +206,31 @@ export function useMenuPopover(options: MenuPopoverOptions) {
       }
     }
 
-    // Boundary detection — constrain within layout container
-    if (left + width > boundaryRight - PADDING) {
-      left = boundaryRight - width - PADDING;
+    // ── RTL：把物理 X 换到「行内起始边坐标系」再走同一套边界夹紧 ──
+    //
+    // 为什么这样改：`inset-inline-start` 在 RTL 下量的是**距右边缘**，
+    // 而边界夹紧的全部数学（`left + width > end - PADDING` 之类）在
+    // 「起始边坐标系」里形式完全不变 —— 只要把 left 与两条边界一起换算。
+    //
+    // 反过来做（保留 left、末尾翻符号）不成立：`useFullWidth === false` 时
+    // 弹层宽度由内容决定，JS 不知道真实宽度，`right = 视口宽 − left − 宽度` 算不出来。
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
+    const logicalStart = isRtl.value ? viewportWidth - boundaryRight : boundaryLeft;
+    const logicalEnd = isRtl.value ? viewportWidth - boundaryLeft : boundaryRight;
+    if (isRtl.value) {
+      // 优先用 updateSubmenuPosition 记录好的 rtlRight（距右边缘），它精确对应
+      // 「子菜单该从父项哪一侧展开」；缺失时（如测试直接注入 submenuPositions）
+      // 用 left 做镜像兜底。
+      left = pos.rtlRight ?? viewportWidth - pos.left;
     }
-    if (left < boundaryLeft + PADDING) {
-      left = boundaryLeft + PADDING;
-      width = Math.min(width, boundaryRight - boundaryLeft - PADDING * 2);
+
+    // Boundary detection — constrain within layout container
+    if (left + width > logicalEnd - PADDING) {
+      left = logicalEnd - width - PADDING;
+    }
+    if (left < logicalStart + PADDING) {
+      left = logicalStart + PADDING;
+      width = Math.min(width, logicalEnd - logicalStart - PADDING * 2);
     }
     if (top + height > boundaryBottom - PADDING) {
       height = boundaryBottom - top - PADDING;
@@ -219,11 +239,15 @@ export function useMenuPopover(options: MenuPopoverOptions) {
       top = boundaryTop;
     }
 
+    // LTR 输出 `left`（与历史行为逐字节一致，现有断言全部依赖它）；
+    // RTL 输出 `insetInlineStart` —— 此时 `left` 是**逻辑**坐标，物理 `left` 会错。
+    const xStyle = isRtl.value ? { insetInlineStart: `${left}px` } : { left: `${left}px` };
+
     if (props.waterfall && props.mode === "vertical" && props.popupAlign === "container") {
       return {
         position: "fixed" as const,
         top: `${top}px`,
-        left: `${left}px`,
+        ...xStyle,
         width: useFullWidth ? `${width}px` : undefined,
         height: `${height}px`,
         zIndex: Z_INDEX.DROPDOWN,
@@ -232,7 +256,7 @@ export function useMenuPopover(options: MenuPopoverOptions) {
     return {
       position: "fixed" as const,
       top: `${top}px`,
-      left: `${left}px`,
+      ...xStyle,
       width: useFullWidth ? `${width}px` : undefined,
       zIndex: Z_INDEX.DROPDOWN,
     };

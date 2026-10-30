@@ -5,6 +5,7 @@ import {
   type PopperArrowPlacement,
   type PopperPositionResult,
 } from "./popper-position.js";
+import { useDirection, mirrorPlacement } from "./use-direction.js";
 
 /**
  * 封装 computePopperPosition 的响应式调用模式。
@@ -47,6 +48,7 @@ export function usePopperPosition(options: UsePopperPositionOptions): UsePopperP
   const { triggerRef, repositionKey, params, fallback } = options;
   const fallbackStyle = fallback?.style ?? EMPTY_STYLE;
   const fallbackArrow = fallback?.arrowPlacement ?? "top";
+  const { isRtl } = useDirection();
 
   const position = computed<PopperPositionResult>(() => {
     // 滚动/缩放时触发重算
@@ -57,6 +59,10 @@ export function usePopperPosition(options: UsePopperPositionOptions): UsePopperP
     const rect = triggerRef.value.getBoundingClientRect();
     return computePopperPosition({
       ...params.value,
+      // RTL 下 `placement="left"` 指的是**视觉左侧**，而定位数学吃的是物理方位。
+      // 只镜像方位名，**不动 rect 与坐标计算** —— `getBoundingClientRect().left`
+      // 是物理左边缘，算出来的位置在两种方向下都正确。
+      placement: mirrorPlacement(params.value.placement, isRtl.value),
       rect: {
         top: rect.top,
         left: rect.left,

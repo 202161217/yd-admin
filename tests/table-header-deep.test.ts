@@ -476,7 +476,7 @@ describe("YdTable table-header deep branches", () => {
     await nextTick();
     const nameTh = wrapper.findAll("th").find((th) => th.text().includes("Name"));
     expect(nameTh?.classes()).toContain("yd-table__th--fixed-left");
-    expect(nameTh?.attributes("style")).toContain("left");
+    expect(nameTh?.attributes("style")).toContain("inset-inline-start");
   });
 
   test("clearSort resets sort state", async () => {

@@ -655,7 +655,8 @@ describe("table-header.vue template branches via YdTable", () => {
     const ths = wrapper!.findAll("th");
     expect(ths[0]!.classes()).toContain("yd-table__th--fixed-left");
     const style = styleMap(ths[0]!);
-    expect(style.left).toBe("0px");
+    // 逻辑 inset：fixed:"left" 是「钉在起始侧」的用户意图，RTL 下由浏览器镜像
+    expect(style["inset-inline-start"]).toBe("0px");
   });
 
   test("column with fixed=right", async () => {
@@ -668,7 +669,7 @@ describe("table-header.vue template branches via YdTable", () => {
     const ths = wrapper!.findAll("th");
     expect(ths[1]!.classes()).toContain("yd-table__th--fixed-right");
     const style = styleMap(ths[1]!);
-    expect(style.right).toBe("0px");
+    expect(style["inset-inline-end"]).toBe("0px");
   });
 
   test("multi-level headers via children", async () => {

@@ -44,12 +44,27 @@ export function useTableFixed(
     computeFixedOffsets(columns(), "right", columnWidthProvider),
   );
 
+  /**
+   * 固定列的 sticky 偏移样式。
+   *
+   * ⚠️ **必须用逻辑 inset（`insetInlineStart` / `insetInlineEnd`）而不是 `left` / `right`**：
+   *
+   *   · `Column.fixed` 是**用户意图**（"把这一列钉在起始侧"），不是物理侧 ——
+   *     在 RTL 下 `fixed: "left"` 应该钉在视觉右侧。
+   *   · 偏移量本身（`fixedLeftOffsets` / `fixedRightOffsets`）是**物理**累加值，
+   *     但那正好是「从起始边往内数」的距离，语义与 `inset-inline-start` 一致。
+   *   · 用逻辑 inset 后，**浏览器自己做镜像**，不需要在 JS 里翻符号 ——
+   *     翻符号会与 `position: sticky` 的解析顺序纠缠，实测更容易错。
+   *
+   * LTR 下 `insetInlineStart` 与 `left` 严格等价，所以现有测试断言
+   * （`{ left: "0px" }`）需要同步更新为逻辑键。
+   */
   function getFixedStyle(col: Column): Record<string, string> | undefined {
     if (col.fixed === "left") {
-      return { left: `${fixedLeftOffsets.value[col.key] ?? 0}px` };
+      return { insetInlineStart: `${fixedLeftOffsets.value[col.key] ?? 0}px` };
     }
     if (col.fixed === "right") {
-      return { right: `${fixedRightOffsets.value[col.key] ?? 0}px` };
+      return { insetInlineEnd: `${fixedRightOffsets.value[col.key] ?? 0}px` };
     }
     return undefined;
   }

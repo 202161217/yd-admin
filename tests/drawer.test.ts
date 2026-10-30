@@ -5,7 +5,9 @@
  */
 import { describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { ref } from "vue";
 import YdDrawer from "../src/components/feedback/drawer/drawer.vue";
+import { YD_CONFIG_KEY } from "../src/constants/injection-keys";
 
 describe("YdDrawer", () => {
   test("modelValue=false 隐藏；true 渲染 role=dialog、标题与 aria-modal", async () => {
@@ -89,5 +91,71 @@ describe("YdDrawer", () => {
     });
     expect(w.find(".my-footer-btn").exists()).toBe(true);
     expect(w.findAll(".yd-drawer__footer button")).toHaveLength(1); // 只有插槽那一个
+  });
+});
+
+describe("YdDrawer — textDirection 方位镜像", () => {
+  test("LTR：placement=right 渲染 --right 类", () => {
+    const w = mount(YdDrawer, { props: { modelValue: true, teleport: false, placement: "right" } });
+    expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--right");
+    w.unmount();
+  });
+
+  test("RTL：placement=right 镜像成 --left 类（用户意图是「结束侧」）", () => {
+    // 删掉 drawer.vue 里的 mirrorSide 接线这条就红。
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, teleport: false, placement: "right" },
+      global: {
+        provide: {
+          [YD_CONFIG_KEY as symbol]: {
+            theme: ref("light"),
+            locale: ref("zh-CN"),
+            size: ref("medium"),
+            zIndex: ref(1000),
+            textDirection: ref("rtl"),
+          },
+        },
+      },
+    });
+    expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--left");
+    w.unmount();
+  });
+
+  test("RTL：placement=left 镜像成 --right 类", () => {
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, teleport: false, placement: "left" },
+      global: {
+        provide: {
+          [YD_CONFIG_KEY as symbol]: {
+            theme: ref("light"),
+            locale: ref("zh-CN"),
+            size: ref("medium"),
+            zIndex: ref(1000),
+            textDirection: ref("rtl"),
+          },
+        },
+      },
+    });
+    expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--right");
+    w.unmount();
+  });
+
+  test("RTL：top / bottom 不受影响", () => {
+    const w = mount(YdDrawer, {
+      props: { modelValue: true, teleport: false, placement: "top" },
+      global: {
+        provide: {
+          [YD_CONFIG_KEY as symbol]: {
+            theme: ref("light"),
+            locale: ref("zh-CN"),
+            size: ref("medium"),
+            zIndex: ref(1000),
+            textDirection: ref("rtl"),
+          },
+        },
+      },
+    });
+    expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--top");
+    w.unmount();
   });
 });

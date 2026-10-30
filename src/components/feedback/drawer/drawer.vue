@@ -61,11 +61,13 @@ import { cn } from "../../../utils";
 import { useOverlay } from "../../../composables/use-overlay";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useDirection } from "../../../composables/use-direction";
 import { t } from "../../../locales/index.js";
 import YdIcon from "../../base/icon/icon.vue";
 import YdButton from "../../base/button/button.vue";
 import YdSpin from "../spin/spin.vue";
 const { e } = useNamespace("yd-drawer");
+const { mirrorSide } = useDirection();
 
 defineOptions({
   name: "YdDrawer",
@@ -146,7 +148,22 @@ const {
   { maskClosable: props.maskClosable },
 );
 
-const isVertical = computed(() => props.placement === "top" || props.placement === "bottom");
+/**
+ * 实际生效的方位。
+ *
+ * `placement` 是**用户意图**（"从结束侧滑出"），默认 `"right"` 在 LTR 下
+ * 就是结束侧。RTL 下用户说 `"right"` 仍应得到"结束侧"的语义 ——
+ * 所以这里按方向镜像一次，再拿去选类名。
+ *
+ * ⚠️ CSS 侧 `.yd-drawer--left/--right` 保持**物理**定位与物理 `translateX`
+ * 动画是**正确**的：这两个类描述的是"这一侧的抽屉"，方向已由本计算决定。
+ * 若把它们改成逻辑属性，RTL 下 `--right` 类会跑到左侧，动画却仍从右边滑入。
+ */
+const effectivePlacement = computed(() => mirrorSide(props.placement));
+
+const isVertical = computed(
+  () => effectivePlacement.value === "top" || effectivePlacement.value === "bottom",
+);
 
 const drawerStyle = computed(() => {
   const size = typeof props.width === "number" ? `${props.width}px` : props.width;
@@ -159,7 +176,7 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) handleEscape();
   handleTabKey(e);
 }
-const drawerClasses = computed(() => cn("yd-drawer", `yd-drawer--${props.placement}`));
+const drawerClasses = computed(() => cn("yd-drawer", `yd-drawer--${effectivePlacement.value}`));
 
 /**
  * 处理确认按钮点击

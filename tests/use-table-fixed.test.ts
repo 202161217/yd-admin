@@ -61,14 +61,20 @@ describe("useTableFixed — offsets", () => {
 });
 
 describe("useTableFixed — getFixedStyle", () => {
-  test("returns left/right offsets and undefined otherwise", () => {
+  test("returns logical inset offsets and undefined otherwise", () => {
+    // ⚠️ 键是**逻辑 inset**（insetInlineStart / insetInlineEnd），不是 left / right。
+    // `Column.fixed` 是用户意图（钉在起始侧/结束侧），RTL 下由浏览器镜像。
     const api = setup([
       { title: "a", key: "a", fixed: "left", width: 50 },
       { title: "b", key: "b", fixed: "right", width: 60 },
       { title: "c", key: "c" },
     ]);
-    expect(api.getFixedStyle({ title: "a", key: "a", fixed: "left" })).toEqual({ left: "0px" });
-    expect(api.getFixedStyle({ title: "b", key: "b", fixed: "right" })).toEqual({ right: "0px" });
+    expect(api.getFixedStyle({ title: "a", key: "a", fixed: "left" })).toEqual({
+      insetInlineStart: "0px",
+    });
+    expect(api.getFixedStyle({ title: "b", key: "b", fixed: "right" })).toEqual({
+      insetInlineEnd: "0px",
+    });
     expect(api.getFixedStyle({ title: "c", key: "c" })).toBeUndefined();
   });
 });
@@ -98,7 +104,7 @@ describe("useTableFixed — style helpers", () => {
     expect(api.getNormalCellStyle({ title: "a", key: "a", fixed: "right", width: 50 })).toEqual({
       width: "50px",
       minWidth: "50px",
-      right: "0px",
+      insetInlineEnd: "0px",
     });
   });
 });
@@ -133,7 +139,12 @@ describe("useTableFixed — O4 非 px 宽度语义", () => {
       // 宽度本身仍原样透传给样式：浏览器能正常渲染百分比，只是偏移是近似值
       expect(
         api.getVirtualCellStyle({ title: "b", key: "b", fixed: "left", width: "50%" }),
-      ).toEqual({ width: "50%", minWidth: "50%", flexShrink: "0", left: "100px" });
+      ).toEqual({
+        width: "50%",
+        minWidth: "50%",
+        flexShrink: "0",
+        insetInlineStart: "100px",
+      });
     } finally {
       warn.mockRestore();
     }

@@ -1430,7 +1430,7 @@ describe("use-table-fixed.ts", () => {
       v.getFixedStyle(
         v.fixedLeftOffsets.value ? ({ key: "a", title: "A", fixed: "left" } as any) : ({} as any),
       ),
-    ).toHaveProperty("left");
+    ).toHaveProperty("insetInlineStart");
   });
 
   test("right fixed style (L63)", () => {
@@ -1439,7 +1439,7 @@ describe("use-table-fixed.ts", () => {
       () => "120px",
     );
     const style = v.getFixedStyle({ key: "a", title: "A", fixed: "right" } as any);
-    expect(style).toHaveProperty("right");
+    expect(style).toHaveProperty("insetInlineEnd");
   });
 
   test("virtual cell style carries fixed offset", () => {
@@ -1449,7 +1449,7 @@ describe("use-table-fixed.ts", () => {
     );
     const style = v.getVirtualCellStyle({ key: "a", title: "A", fixed: "left", width: 120 });
     expect(style).toHaveProperty("width");
-    expect(style).toHaveProperty("left");
+    expect(style).toHaveProperty("insetInlineStart");
   });
 });
 

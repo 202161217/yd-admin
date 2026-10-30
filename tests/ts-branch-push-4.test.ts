@@ -772,8 +772,9 @@ describe("use-table-fixed.ts", () => {
       () => [{ key: "a", title: "A", fixed: "right" }],
       () => "120px",
     );
+    // 逻辑 inset：fixed:"right" = 钉在结束侧（RTL 下由浏览器镜像）
     expect(v.getFixedStyle({ key: "a", title: "A", fixed: "right" } as any)).toHaveProperty(
-      "right",
+      "insetInlineEnd",
     );
   });
   test("getNormalCellStyle", () => {
