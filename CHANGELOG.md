@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ RTL（从右到左）支持：CSS 逻辑属性全量迁移 + 方位映射运行时
+
+**策略决策**：采用 **CSS 逻辑属性**，否决「独立 RTL 样式表」——后者对 67 处 JS 物理定位、30 处 Teleport 浮层与运行时 BEM 类名结构性失效，且需与 113 处 `!important` 打特异性战争而不可守卫。
+
+**CSS 层（278 → 3 处物理方向声明）**：
+
+- `margin/padding-left|right` → `inline-start|end`、`border-left|right` → `border-inline-*`、圆角对角 → `border-start-start-radius` 等、`text-align: left|right` → `start|end`、裸 `left:`/`right:` → `inset-inline-*`、`float: right` → `inline-end`。**LTR 下逐像素不变**（全库零 `writing-mode`、零 CSS `direction` 声明，等价性由规范保证而非实测）。
+- 逐条判定保留物理的例外（`scripts/check-rtl-physical.js` 基线 **3 处 / 2 文件**）：`copilot.css` / `source-panel.css` 的滑入面板——锚点必须与 `translateX(±100%)` 同侧，转逻辑属性会让面板从错误一侧飞入。
+- 三类自动豁免（不是欠债）：`left`/`right` **同值**对称块、`left: 50%` 居中块（气泡箭头的 `border-left: none` 是几何不是方向）、显式方向修饰类（`.yd-drawer--left` 等，方向由 prop 决定）。
+- **修掉一个既有缺陷**：代码块此前零双向隔离，RTL 界面下 JS/JSON 会被 bidi 算法重排成错误视觉顺序。`code-block.css` / `markdown.css` 的 `pre` 现强制 `direction: ltr; unicode-bidi: isolate`。
+
+**新增 API（纯新增，非破坏）**：
+
+- `YdConfigProvider` 新增 **`textDirection?: "ltr" | "rtl"`**（默认 `ltr`）。渲染到根元素 `dir` 属性，并**同步到 `<html dir>`**——因为 `<Teleport to="body">` 的浮层拿不到 Provider 祖先关系，仅靠根元素 `dir` 会让全部浮层静默失效（与既有 `changeLocale()` 同步 `<html lang>` 同一做法）。卸载时还原宿主原值。
+- `useDirection()` 返回 `{ textDirection, isRtl, dirSign, mirrorSide }`；`mirrorPlacement(placement, isRtl)` 镜像 12 方位名（`left ⇄ right`、`-start ⇄ -end`）。新类型 `TextDirection`（不复用 `Direction`——后者是横向/纵向，混用会让语义漂移）。
+
+**JS 接线（不碰定位数学，只翻语义）**：
+
+- `usePopperPosition`：placement 进镜像——tooltip / popover / popconfirm / inline-citation 四组件一处生效。
+- `YdDrawer`：`placement` 类名按方向镜像（CSS 侧物理类保持不变，方向已由 JS 决定）。
+- `YdTabBar`：`translateX` 位移符号与左右箭头显隐按方向互换。
+- `YdTable` 固定列：`getFixedStyle` 输出 `insetInlineStart/End`（`Column.fixed` 是「钉在起始侧」的用户意图，RTL 下浏览器自动镜像；偏移累加数学不变）。
+- `YdMenu` 子菜单：`submenuPositions` 增记 `rtlRight`，RTL 下整套定位在行内起始边坐标系计算（边界夹紧数学不变，弹层输出键按方向选择）。
+
+**防漂移**：新增 `scripts/check-rtl-physical.js`（`pnpm guard` 第 **20** 项）：① 债务基线 3 处只许收缩，新增物理方向声明即失败；② 零容忍 CSS `writing-mode` / `direction`（例外逐项写理由）——这两条是逻辑属性 LTR 等价性的前提。真机验证 `pnpm verify:browser:rtl`（8 项几何断言：逻辑属性镜像、开关滑块、固定列、tooltip 方位、代码块 LTR）。
+
+**测试**：新增 `use-direction.test.ts`（12 例，含「删掉接线就红」的端到端断言）；`config-provider` +5 例、`drawer` +4 例（RTL 分支）；表格固定列相关 6 个文件的断言同步为逻辑键。已知限制见 [`docs/guide/rtl.md`](./docs/guide/rtl.md)（表格横向虚拟滚动、canvas 坐标系、11 处无逻辑等价物）。
+
 ### ✨ 消息分片顺序化（L2）：交错渲染「文本 → 工具 → 文本」
 
 `AiChatMessage` 新增 **`parts?: AiMessagePart[]`**——完整到达序列，装 `text` / `image` / `file` / `reasoning` / `tool` / `source` 六类分片。`AiMessagePart` 相应扩三个成员（`AiReasoningPart` / `AiToolPart` / `AiSourcePart`），**纯新增，非破坏**。

@@ -1,5 +1,5 @@
 <template>
-  <YdConfigProvider :size="fontSize" :theme="theme">
+  <YdConfigProvider :size="fontSize" :theme="theme" :text-direction="textDirection">
     <div class="demo-container" :data-theme="theme">
       <!-- Header -->
       <header class="demo-header">
@@ -25,6 +25,13 @@
             <span v-if="theme === 'light'">🌙</span>
             <span v-else-if="theme === 'dark'">☀️</span>
             <span v-else>🏢</span>
+          </button>
+          <button
+            class="theme-toggle"
+            :title="`当前书写方向: ${textDirection}`"
+            @click="toggleDirection"
+          >
+            {{ textDirection === "rtl" ? "RTL" : "LTR" }}
           </button>
         </div>
       </header>
@@ -5998,6 +6005,13 @@ function toggleTheme() {
   const idx = themes.indexOf(theme.value);
   // noUncheckedIndexedAccess：取模索引仍视为可能 undefined，回落到首个主题
   theme.value = themes[(idx + 1) % themes.length] ?? "light";
+}
+
+// 书写方向（RTL 演示）：ConfigProvider 会同步到 <html dir>，
+// 这样 Teleport 到 body 的浮层也能拿到方向。
+const textDirection = ref<"ltr" | "rtl">("ltr");
+function toggleDirection() {
+  textDirection.value = textDirection.value === "rtl" ? "ltr" : "rtl";
 }
 
 const { fontSize, setFontSize } = useFontSize();

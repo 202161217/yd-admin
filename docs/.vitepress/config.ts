@@ -96,6 +96,7 @@ export default defineConfig({
             { text: "Design Token 设计令牌", link: "/guide/design-tokens" },
             { text: "主题定制实战指南", link: "/guide/theme-customization" },
             { text: "按需导入与 tree-shaking", link: "/guide/tree-shaking" },
+            { text: "RTL 从右到左支持", link: "/guide/rtl" },
           ],
         },
       ],

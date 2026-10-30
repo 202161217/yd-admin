@@ -24,13 +24,18 @@ import YdButton from '../../src/components/base/button/button.vue'
 
 ### Props
 
-| 属性   | 类型                           | 默认值    | 说明             |
-| ------ | ------------------------------ | --------- | ---------------- |
-| theme  | `'light' \| 'dark' \| 'auto'`  | `'light'` | 主题模式         |
-| locale | `string`                       | `'zh-CN'` | 语言设置         |
-| size   | `'xs' \| 'sm' \| 'md' \| 'lg'` | `'md'`    | 组件尺寸         |
-| zIndex | `number`                       | `1000`    | 弹层基础 z-index |
-| table  | `TableConfig`                  | —         | 表格全局默认配置 |
+| 属性          | 类型                           | 默认值    | 说明                                                 |
+| ------------- | ------------------------------ | --------- | ---------------------------------------------------- |
+| theme         | `'light' \| 'dark' \| 'auto'`  | `'light'` | 主题模式                                             |
+| locale        | `string`                       | `'zh-CN'` | 语言设置                                             |
+| size          | `'xs' \| 'sm' \| 'md' \| 'lg'` | `'md'`    | 组件尺寸                                             |
+| zIndex        | `number`                       | `1000`    | 弹层基础 z-index                                     |
+| table         | `TableConfig`                  | —         | 表格全局默认配置                                     |
+| textDirection | `'ltr' \| 'rtl'`               | `'ltr'`   | 书写方向（RTL 支持），见 [RTL 指南](../guide/rtl.md) |
+
+> `textDirection` 会同时同步到 `<html dir>` —— 因为 `<Teleport to="body">` 出去的浮层
+> 拿不到 Provider 的祖先关系，仅靠根元素 `dir` 会让浮层静默失效。详见
+> [RTL 指南](../guide/rtl.md#为什么必须同步到-html)。
 
 ### 表格全局默认配置（`table`）
 

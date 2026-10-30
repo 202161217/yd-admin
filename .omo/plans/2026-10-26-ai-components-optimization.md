@@ -416,4 +416,13 @@ guard 19 项 ✅ · `vp check` 0 error · 全量 **498 文件 / 9028 用例全�
   17 项接口耦合与架构倒退。若未来仍要拆分，正确方向是**先让 chat-page 内部状态收敛**
   （把审批/选区/多版本各自抽成 composable），而非把渲染整体下沉
 - UIMessage parts 协议对齐
-- 全库无 RTL 支持（需先定策略：逻辑属性 vs 独立样式表）
+- ~~全库无 RTL 支持（需先定策略：逻辑属性 vs 独立样式表）~~ ——
+  **2026-10-30 已实施**（策略定为逻辑属性，独立样式表被否决）。
+  CSS 物理方向声明 278 → **3**（剩余均为 `translateX` 驱动的滑入面板锚点）；
+  新增 `YdConfigProvider.textDirection` + `useDirection` / `mirrorPlacement`；
+  tooltip/popover/popconfirm/inline-citation/drawer/tab-bar/menu/table-fixed 已接线；
+  代码块补了 `direction: ltr; unicode-bidi: isolate`（RTL 下代码被 bidi 打散的既有缺陷）。
+  新守卫 `check-rtl-physical`（`pnpm guard` 第 20 项）锁债务与等价性前提。
+  完整方案 / 已知限制（表格横向虚拟滚动、canvas 坐标系、11 处无逻辑等价物）
+  见 [`docs/guide/rtl.md`](../../../docs/guide/rtl.md) 与
+  `scripts/browser-verify-rtl.mjs`（真机 8 项断言全绿）。
