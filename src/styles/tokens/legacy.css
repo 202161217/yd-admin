@@ -3,9 +3,18 @@
  * 设计令牌 - 旧版兼容别名
  * ============================================================
  * 兼容旧组件使用的变量名。新组件应使用语义层变量。
+ *
+ * ⚠️⚠️ 级联陷阱（2026-10-31 真机复现，与 ai.css:324 / semantic.css 同款）：
+ * 本层全部是 var() 引用。若只声明在 `:root`，会在 **html 层**按当时的
+ * 语义令牌值**烘焙成字面量**再整体继承进子树 ——「OS 深色 + 显式
+ * [data-theme=light] 子树」下，`--yd-color-text-primary` 等会烘焙成暗色值，
+ * 浅色页面里出现白字白底（PromptInput 输入文本首当其冲）。
+ * 因此改为 **`:root, [data-theme="light"]` + `[data-theme="dark"]` 双块**，
+ * 每个显式主题子树对同名声明重新求值。新增别名两块必须同步。
  */
 
-:root {
+:root,
+[data-theme="light"] {
   --yd-bg-color: var(--yd-color-bg);
   --yd-bg-hover: var(--yd-color-muted);
   --yd-bg-secondary: var(--yd-color-bg-elevated);
@@ -18,6 +27,35 @@
      却渲染成**蓝色实心块** —— 用户反馈的「附件删除按钮全是蓝色看不出图标」
      「审批按钮深蓝背景很奇怪」都是这一个令牌串出来的。
      改为 elevated 表面后：明暗两态各自跟随主题，且这 5 处一次性全部纠正。 */
+  --yd-color-bg-primary: var(--yd-color-bg-elevated);
+  --yd-color-bg-quaternary: var(--yd-color-muted);
+  --yd-color-bg-secondary: var(--yd-color-bg-elevated);
+  --yd-color-bg-tertiary: var(--yd-color-bg-overlay);
+  --yd-text-color: var(--yd-color-fg);
+  --yd-text-color-secondary: var(--yd-color-fg-muted);
+  --yd-color-text-primary: var(--yd-color-fg);
+  --yd-color-text-secondary: var(--yd-color-fg-muted);
+  --yd-color-text-tertiary: var(--yd-color-fg-subtle);
+  --yd-color-text-placeholder: var(--yd-color-fg-subtle);
+  --yd-border-color: var(--yd-color-border);
+  --yd-border-light: var(--yd-color-border-muted);
+  --yd-primary-color: var(--yd-color-primary-500);
+  --yd-color-primary-hover: var(--yd-color-primary-600);
+  --yd-color-primary-alpha-10: rgba(59, 130, 246, 0.1);
+  --yd-color-primary-alpha-15: rgba(59, 130, 246, 0.15);
+  --yd-color-primary-alpha-20: rgba(59, 130, 246, 0.2);
+  --yd-color-primary-alpha-30: rgba(59, 130, 246, 0.3);
+  --yd-color-primary-alpha-50: rgba(59, 130, 246, 0.5);
+  --yd-color-muted-hover: var(--yd-color-neutral-200);
+}
+
+/* 暗色子树重求值：声明与上方 light 块逐字一致（级联陷阱见文件头）。
+   alpha-* 五项是不透明度字面量、主题无关，随块复制只为两块逐字对齐。 */
+[data-theme="dark"] {
+  --yd-bg-color: var(--yd-color-bg);
+  --yd-bg-hover: var(--yd-color-muted);
+  --yd-bg-secondary: var(--yd-color-bg-elevated);
+  --yd-bg-tertiary: var(--yd-color-bg-overlay);
   --yd-color-bg-primary: var(--yd-color-bg-elevated);
   --yd-color-bg-quaternary: var(--yd-color-muted);
   --yd-color-bg-secondary: var(--yd-color-bg-elevated);

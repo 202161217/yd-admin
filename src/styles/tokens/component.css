@@ -216,20 +216,48 @@
      v0.6.2：**圆角改 10px 并建立内外几何关系**（外 10 / 内 6，差一档，
        与 Ant Design v5「容器 radius-lg(8) / 内部按钮 6」的层级法一致）——
        原先外 12 / 内 6 差值过大，内部控件像"贴上去的方块"；
-       聚焦改用**柔和 ring**（半透明主色外扩）而非亮蓝硬描边。 */
+       聚焦改用**柔和 ring**（半透明主色外扩）而非亮蓝硬描边。
+
+     ⚠️ 主题化令牌（引用语义令牌的那批）不在这里声明 —— var() 引用写在 :root
+     会在 html 层按「当时的语义令牌值」烘焙成字面量再整体继承进子树：
+     「OS 深色 + 显式 [data-theme=light] 子树」下会烘焙出深色值，
+     浅色页面里浮出一块深色输入框（2026-10-31 真机复现）。
+     它们移至下方「:root, [data-theme="light"] + [data-theme="dark"]」双块，
+     让每个主题子树重新求值（与 ai.css:324 级联陷阱同款修法）。 */
+  /* v0.6.5：圆角 10 → 12px —— 10 是落在基础层 8 与 12 间隙的非标值，
+     对齐 ai.css 圆角标尺的「大容器/输入框」档（--yd-ai-radius-lg = 12px）。 */
+  --yd-prompt-input-radius: 12px;
+  --yd-prompt-input-radius-inner: 6px;
+}
+
+/* PromptInput 输入器 —— 主题化令牌（见上方 ⚠️ 说明）。
+   圆角两个是主题无关字面量，仍留在 :root。 */
+:root,
+[data-theme="light"] {
   --yd-prompt-input-bg: var(--yd-color-bg-elevated, #ffffff);
   --yd-prompt-input-border: var(--yd-color-border);
   --yd-prompt-input-border-hover: var(--yd-ai-border-strong, #c9d6dc);
-  --yd-prompt-input-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --yd-prompt-input-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.07);
   --yd-prompt-input-shadow-focus:
     0 0 0 3px color-mix(in srgb, var(--yd-color-primary) 14%, transparent),
     0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
-  --yd-prompt-input-radius: 10px;
-  --yd-prompt-input-radius-inner: 6px;
   /* 附件条底色（比容器更深一档的表面，形成"内容附着于输入器"的层级） */
   --yd-prompt-input-attach-bg: var(--yd-color-bg-overlay, #f9fafb);
   /* 文本选中高亮：默认是系统蓝（各端不一致且饱和度过高），
      统一为**主色低饱和底 + 深字**。浅色下用 blue-100 系；暗色覆盖见 themes.css。 */
+  --yd-prompt-input-selection-bg: color-mix(in srgb, var(--yd-color-primary) 20%, transparent);
+  --yd-prompt-input-selection-fg: var(--yd-color-text-primary);
+}
+
+[data-theme="dark"] {
+  --yd-prompt-input-bg: var(--yd-color-bg-elevated, #ffffff);
+  --yd-prompt-input-border: var(--yd-color-border);
+  --yd-prompt-input-border-hover: var(--yd-ai-border-strong, #c9d6dc);
+  --yd-prompt-input-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.07);
+  --yd-prompt-input-shadow-focus:
+    0 0 0 3px color-mix(in srgb, var(--yd-color-primary) 14%, transparent),
+    0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --yd-prompt-input-attach-bg: var(--yd-color-bg-overlay, #f9fafb);
   --yd-prompt-input-selection-bg: color-mix(in srgb, var(--yd-color-primary) 20%, transparent);
   --yd-prompt-input-selection-fg: var(--yd-color-text-primary);
 }

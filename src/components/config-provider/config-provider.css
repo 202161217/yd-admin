@@ -1,3 +1,10 @@
 .yd-config-provider {
   width: 100%;
+  /* 主题子树的**文字基线**（2026-10-31 真机复现）：
+     `color` 是普通继承属性，与自定义属性无关 —— 页面 body 在 OS 深色下取到的
+     暗色前景（#f9fafb）会沿 DOM 一路继承进显式 [data-theme=light] 子树，
+     中间只要没人重设 color，组件里未自声明文字色的节点（如附件 chip 文件名）
+     就白字白底。根元素在此重设一次，让主题子树的文字基线自洽；
+     取 var(--yd-color-fg) 而非字面量，明暗/corporate 各主题自动跟随。 */
+  color: var(--yd-color-fg);
 }
