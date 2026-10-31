@@ -26,10 +26,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--yd-spacing-sm);
-  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm);
+  /* v0.6.5：附件条移入容器内部后**去掉了自绘描边** —— 卡内再来一圈边框是
+     双重描线噪声；层级改由 attach-bg（比容器深一档的表面）单独表达。 */
   background-color: var(--yd-prompt-input-attach-bg, var(--yd-color-bg-overlay, #f9fafb));
-  border: 1px solid var(--yd-color-border);
-  /* v0.6.2：跟随容器几何（外 10 / 内 6 体系） */
+  /* v0.6.2：跟随容器几何（外 12 / 内 6 体系） */
   border-radius: var(--yd-prompt-input-radius-inner, 6px);
 }
 
@@ -39,7 +40,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--yd-spacing-sm);
-  padding: var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-sm) var(--yd-spacing-base);
+  /* v0.6.5：右侧 4 → 8px（md）。发送圆钮 32px 贴着 4px 右缘显得"顶到边"，
+     8px 让主操作与卡缘有一口呼吸；左侧保持 base(12) 对齐文本。
+     顶/底保持 sm(4)：textarea 自身 40px 最小高已在单行上下各留 8px 空气。 */
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md) var(--yd-spacing-sm) var(--yd-spacing-base);
   /* v0.6.0：白卡 + 细描边 + 柔和投影（原为灰底 + 硬边框 + 更重的投影）。
      灰底让人以为输入框"还不可用"；白卡才是现代输入器的默认态。
      v0.6.1：纵向间距 sm(4) 保持不变（太紧会失去分区感），左侧给到 base(12)
@@ -48,10 +52,14 @@
      ② 聚焦态由「亮蓝硬描边」改「柔和 ring」。
      v0.6.3：聚焦特效**整体移除** —— 用户在真机上看过柔和 ring 后仍认为"有聚焦特效"，
      要求彻底去掉。容器恒定走中性描边，键盘聚焦提示下放到 textarea 的
-     `:focus-visible` outline（仅键盘触发，鼠标点击不出现）。 */
+     `:focus-visible` outline（仅键盘触发，鼠标点击不出现）。
+     v0.6.5：① 圆角 10 → 12px（对齐 AI 标尺 --yd-ai-radius-lg「大容器/输入框」档，
+     10px 本是落在基础层 8 与 12 间隙的非标值）；观感更圆润、更"作曲卡"。
+     ② 默认投影加重一档（2px 贴地影 + 12px 漫射影）：原 4%/6% 两层在白底
+     页面上几乎不可见，卡片"画"在页面上而不是"浮"在页面上。 */
+  border-radius: var(--yd-prompt-input-radius, 12px);
   background-color: var(--yd-prompt-input-bg, var(--yd-color-bg-elevated, #ffffff));
   border: 1px solid var(--yd-prompt-input-border, var(--yd-color-border));
-  border-radius: var(--yd-prompt-input-radius, 10px);
   box-shadow: var(--yd-prompt-input-shadow);
   transition: border-color var(--yd-motion-duration-standard);
 }
@@ -253,7 +261,12 @@
    放大 5% 会让相邻元素产生轻微抖动，现代输入器一律用「加深底色」表达悬停。
    v0.6.1：36px → **32px**。虽然 36 在 28/40 之间自成一级，但工具行按钮已统一 28px 后，
    32px 的圆钮仍高出一档且视觉重量明显 —— 主操作靠「实心主色 + 圆形」表达，
-   不需要靠比邻居大一圈来强调。与 --yd-ai-control 对齐。 */
+   不需要靠比邻居大一圈来强调。与 --yd-ai-control 对齐。
+   v0.6.4：① 修复几何回归 —— dc73aff 把 stop 收敛进 YdStopButton 时，本块被替换成
+   只注入尺寸变量，而 submit 是原生 <button>，随即退化成 ~20px 直角方块（与注释里
+   描述的「圆形主按钮」完全不符）。几何必须在 submit 自身显式给出。
+   ② 图标 send 描边纸飞机 → arrowUp 向上箭头（AI 输入器惯例，与流式态的
+   方块停止钮同族；方向中立，RTL 无需镜像）。 */
 .yd-prompt-input__submit,
 /* 停止控制已收敛到 YdStopButton（circle 形态）；此处只注入家族尺寸 */
 .yd-prompt-input__stop {
@@ -261,8 +274,21 @@
 }
 
 .yd-prompt-input__submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
   background-color: var(--yd-color-primary);
   box-shadow: var(--yd-shadow-sm);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    opacity var(--yd-motion-duration-fast);
 }
 
 .yd-prompt-input__submit:hover:not(:disabled) {
@@ -270,11 +296,13 @@
 }
 
 .yd-prompt-input__submit:disabled {
+  /* v0.6.5：去掉 `opacity: 0.7` —— muted 底 + tertiary 箭头已经构成足够的
+     「不可用」信号，再叠一层透明度会把灰色泡得更闷（双重淡化），
+     且禁用态不该有 box-shadow 的"浮起"暗示。 */
   background-color: var(--yd-color-bg-quaternary);
   color: var(--yd-color-text-tertiary);
   box-shadow: none;
   cursor: not-allowed;
-  opacity: 0.7;
 }
 
 .yd-prompt-input__submit .yd-icon {
@@ -314,8 +342,8 @@
   padding: var(--yd-spacing-xs);
   background-color: var(--yd-color-bg-elevated, #ffffff);
   border: 1px solid var(--yd-color-border);
-  /* v0.6.2：命令菜单圆角跟随容器体系 */
-  border-radius: var(--yd-prompt-input-radius, 10px);
+  /* v0.6.2：命令菜单圆角跟随容器体系（v0.6.5 起容器为 12px） */
+  border-radius: var(--yd-prompt-input-radius, 12px);
   box-shadow: var(--yd-shadow-lg, 0 4px 16px rgba(0, 0, 0, 0.12));
 }
 

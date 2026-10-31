@@ -12,18 +12,6 @@
       <span>{{ t("promptInput.dropHint") }}</span>
     </div>
 
-    <!-- Attachments preview：R10 改引 YdAttachmentPreview chip 变体，消灭手写胶囊重复 -->
-    <div v-if="files && files.length > 0" :class="ns.e('attachments')">
-      <YdAttachmentPreview
-        v-for="(file, index) in files"
-        :key="index"
-        variant="chip"
-        :file="file"
-        :aria-label="t('promptInput.removeFile')"
-        @remove="removeAttachment(index)"
-      />
-    </div>
-
     <!-- Command menu -->
     <div
       v-if="showCommands"
@@ -55,6 +43,23 @@
 
     <!-- Input container：上行文本域（全宽）+ 下行操作栏（所有按钮统一排在最底一行） -->
     <div :class="ns.e('container')">
+      <!-- Attachments preview：v0.6.5 移入容器内部 —— 附件是"输入器里的内容"，
+           不是与输入器并列的一张卡；ChatGPT/Claude 的附件 chip 都渲染在作曲卡内部。
+           渲染基准是 localFiles 而非 files prop：父组件未绑定 update:files 时
+           （非受控用法）拖入的文件也能立即显示，否则"拖了附件却看不到"。
+           受控用法不受影响 —— props.files 变化仍经 watch 同步进 localFiles。
+           R10 改引 YdAttachmentPreview chip 变体，消灭手写胶囊重复 -->
+      <div v-if="localFiles.length > 0" :class="ns.e('attachments')">
+        <YdAttachmentPreview
+          v-for="(file, index) in localFiles"
+          :key="index"
+          variant="chip"
+          :file="file"
+          :aria-label="t('promptInput.removeFile')"
+          @remove="removeAttachment(index)"
+        />
+      </div>
+
       <!-- 文本域独占上方全宽 —— 附件等按钮不再侵入输入区 -->
       <div :class="ns.e('main')">
         <textarea
@@ -126,7 +131,7 @@
             :title="t('promptInput.submit')"
             @click="handleSubmit"
           >
-            <YdIcon name="send" :size="16" color="white" />
+            <YdIcon name="arrowUp" :size="16" color="white" />
           </button>
         </div>
       </div>

@@ -89,7 +89,7 @@ const customSvg =
 
 ## 内置图标名
 
-`check` / `close` / `stop` / `arrowLeft` / `arrowRight` / `chevronDown` / `chevronUp` /
+`check` / `close` / `stop` / `arrowLeft` / `arrowRight` / `arrowUp` / `chevronDown` / `chevronUp` /
 `search` / `menu` / `user` / `settings` / `lock` / `eye` / `phone` / `shield` / `key` /
 `plus` / `trash` / `copy` / `refresh` / `send` / `paperclip` / `logout` / `upload` /
 `clipboard` / `minus` / `star` / `spinner` / `file` / `lightbulb` / `sparkles` / `tabs` /

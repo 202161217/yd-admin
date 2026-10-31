@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🎨 AI 输入框美化：主题令牌级联修复（OS 深色 × 显式浅色子树）+ 作曲卡造型
+
+**主题级联修复（`semantic.css` / `legacy.css` / `component.css` / `config-provider.css`）**：CSS 规范下，`var()` 引用声明在 `:root` 时会在 html 层按「当时的语义令牌值」**烘焙成字面量**，再作为已求值的计算值整体继承进子树（即 ai.css:324 已文档化的级联陷阱的**反向案例**）。「OS 深色 + 显式 `[data-theme=light]` 子树」（html 无属性 → `:root:not([data-theme])` 命中暗色值）下：PromptInput 容器烘焙成深色块浮在白卡上、输入文字**白字白底**（`--yd-color-text-primary` 烘焙成暗色 fg）、附件 chip 文件名继承 body 暗色前景不可见 —— CSS 完全符合规范、无任何报错。修复沿用既有双块模式：主题化令牌改 **`:root, [data-theme="light"]` + `[data-theme="dark"]` 双块声明**（semantic 全层、legacy 全层、prompt-input 主题化令牌；圆角等主题无关字面量仍留 `:root`），每个显式主题子树对同名声明重新求值；`YdConfigProvider` 根元素补 `color: var(--yd-color-fg)` 文字基线 —— `color` 是普通继承属性、不随自定义属性重置，body 的暗色前景会一路继承进浅色子树，主题子树必须自带基线。明暗两态渲染值不变，check-contrast 34/34 不变。
+
+**PromptInput v0.6.5 造型**：① 附件 chip 条从「与输入卡并列的另一张卡」移入容器内部（文本域上方、比容器深一档的 `--yd-prompt-input-attach-bg` 底、去掉卡内双重描边）—— 对齐 ChatGPT / Claude 的作曲卡；② 附件渲染基准由 `files` prop 改 `localFiles`：非受控用法（未绑 `update:files`）拖入的附件立即显示（受控用法经 watch 同步不受影响）；③ 容器圆角 10 → 12px，对齐 AI 标尺「大容器/输入框」档（10px 本是落在基础层 8 与 12 间隙的非标值）；④ 默认投影加重一档（`0 1px 2px 5% + 0 4px 12px 7%`，原 4%/6% 在白底页面上几乎不可见）；⑤ 容器右内边距 4 → 8px，发送圆钮不再顶缘；⑥ 禁用发送钮去掉 `opacity: 0.7` 双重淡化（muted 底 + tertiary 箭头已足够）；⑦ 发送图标改加粗 `arrowUp` 向上箭头（icon registry 新增 stroke 2.4 变体，16px 下与 ChatGPT/Claude 的箭头重量一致，方向中立 RTL 无需镜像）。视觉规范同步 `docs/components/prompt-input.md` / `docs/components/icon.md`。
+
 ### 🚀 包体积与闭包治理：barrel 直连改造 + 体积门禁 runtime/dts 拆分
 
 **barrel → 直连（124 文件）**：`cn` / `generateId` / `debounce` / `throttle` / `deepClone` 原先直接定义在 `utils/index.ts` barrel 里，任何 `import { cn } from ".../utils"` 都会把整张 re-export 图（crypto / secure-storage / sanitize-html / chat-export …）拖进调用方模块闭包。现拆至零依赖叶子 `src/utils/core.ts`（barrel 保持全部 re-export，公共 API 不变），全库组件/composables 改从 `utils/core` / `utils/clipboard` / `utils/format-duration` 等叶子直连。效果：composables（52.9）/ use-i18n（60.5）/ use-popper-position（65.4 kB）三个粗粒度共享 chunk 解散并按真实使用集重分组，单分类消费者下载更精准（AI 族 ~525 → ~438 kB）；entry 静态闭包收缩（feedback 358→202 KB、config-provider 61→19、data-display 1440→1282）；TOTAL 持平（−1.6 kB raw / +1.5 kB gz），dts 总量 +54 kB（chunk 细分后类型声明在分类 bundle 间少量重复，仅编译期）。

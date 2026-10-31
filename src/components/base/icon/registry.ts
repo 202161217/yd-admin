@@ -11,6 +11,10 @@ const iconRegistry: Record<string, string> = Object.assign(Object.create(null), 
     '<path d="M19 12H5m0 0l7 7m-7-7l7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   arrowRight:
     '<path d="M5 12h14m0 0l-7-7m7 7l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  // 与 arrowLeft/arrowRight 同族但笔画加粗（2.4）：用于实心主色圆钮（如 PromptInput 发送键），
+  // 16px 下 stroke=2 会显得单薄，加粗后与 ChatGPT/Claude 系 AI 输入器的箭头重量一致。
+  arrowUp:
+    '<path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   chevronDown:
     '<path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   chevronUp:
