@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🚀 包体积与闭包治理：barrel 直连改造 + 体积门禁 runtime/dts 拆分
+
+**barrel → 直连（124 文件）**：`cn` / `generateId` / `debounce` / `throttle` / `deepClone` 原先直接定义在 `utils/index.ts` barrel 里，任何 `import { cn } from ".../utils"` 都会把整张 re-export 图（crypto / secure-storage / sanitize-html / chat-export …）拖进调用方模块闭包。现拆至零依赖叶子 `src/utils/core.ts`（barrel 保持全部 re-export，公共 API 不变），全库组件/composables 改从 `utils/core` / `utils/clipboard` / `utils/format-duration` 等叶子直连。效果：composables（52.9）/ use-i18n（60.5）/ use-popper-position（65.4 kB）三个粗粒度共享 chunk 解散并按真实使用集重分组，单分类消费者下载更精准（AI 族 ~525 → ~438 kB）；entry 静态闭包收缩（feedback 358→202 KB、config-provider 61→19、data-display 1440→1282）；TOTAL 持平（−1.6 kB raw / +1.5 kB gz），dts 总量 +54 kB（chunk 细分后类型声明在分类 bundle 间少量重复，仅编译期）。
+
+**体积门禁拆分（`scripts/size-report.js`）**：报告与基线新增 `runtime / dts` 两条指标线（`runtimeRaw/Gzip`、`dtsRaw/Gzip`），1.1× 天花板门禁不变——`.d.ts` 增长（类型面，仅编译期）从此不再污染运行体积归因。
+
+**z-index 精确迁移（存量 66 → 63）**：table 右键菜单 / layout 全屏加载 → `--yd-z-index-dropdown`（1000），tour → `--yd-z-index-overlay`（2000），渲染值恒等；其余 63 处经值域分析确认全部是组件内**局部堆叠序号**（0/1/2/5/10/20），全局层级 token 家族无对应值，属结构性存量（详见 AGENTS.md）。
+
+**归因修正（AGENTS.md）**：① `dist/chat-message.vue-*.d.ts` 不是 chat 的声明文件——它是**主入口 dts 包**（全部组件 `_default` + composables + utils 的类型闭包），文件名是 rollup 取 chunk 成员模块命名的、随种子漂移；2026-10-31 barrel 剪边实验证实源码侧剪边对它无效，观测位改为 `size-report` 的 `└ dts` 行。② `mention` chunk 289→323.6 kB 的增长来自 chat/markdown 功能增量（消息分片 / 流式回填 / 块级渲染），**不是 RTL 接线**（chunk 探针：`mirrorPlacement` / `VOICE_CHAT` 只存在于 `composables-*` / `use-popper-position-*`）。
+
 ### ✨ RTL（从右到左）支持：CSS 逻辑属性全量迁移 + 方位映射运行时
 
 **策略决策**：采用 **CSS 逻辑属性**，否决「独立 RTL 样式表」——后者对 67 处 JS 物理定位、30 处 Teleport 浮层与运行时 BEM 类名结构性失效，且需与 113 处 `!important` 打特异性战争而不可守卫。

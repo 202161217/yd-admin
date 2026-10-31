@@ -69,6 +69,17 @@ const rows = walk(DIST).map((f) => {
 const totalRaw = rows.reduce((a, r) => a + r.raw, 0);
 const totalGzip = rows.reduce((a, r) => a + r.gzip, 0);
 
+// d.ts / 运行时拆分：`.d.ts` 是类型面（只进 npm 包，消费者打包时不带），
+// 运行时回归要看 runtime 线；dts 增长归因到「公开 API 类型面」而非运行体积。
+const isDts = (r) => r.file.endsWith(".d.ts");
+const sumBy = (arr, k) => arr.reduce((a, r) => a + r[k], 0);
+const dtsRows = rows.filter(isDts);
+const rtRows = rows.filter((r) => !isDts(r));
+const dtsRaw = sumBy(dtsRows, "raw");
+const dtsGzip = sumBy(dtsRows, "gzip");
+const runtimeRaw = sumBy(rtRows, "raw");
+const runtimeGzip = sumBy(rtRows, "gzip");
+
 const kb = (n) => `${(n / 1024).toFixed(2)} kB`;
 rows.sort((a, b) => b.gzip - a.gzip);
 for (const r of rows.slice(0, 12)) {
@@ -76,6 +87,12 @@ for (const r of rows.slice(0, 12)) {
 }
 console.log(
   `${"TOTAL".padEnd(40)} ${kb(totalRaw).padStart(10)} ${kb(totalGzip).padStart(10)} (gz)`,
+);
+console.log(
+  `${"├ runtime (js/css/json)".padEnd(40)} ${kb(runtimeRaw).padStart(10)} ${kb(runtimeGzip).padStart(10)} (gz)`,
+);
+console.log(
+  `${"└ dts (类型面，仅编译期)".padEnd(40)} ${kb(dtsRaw).padStart(10)} ${kb(dtsGzip).padStart(10)} (gz)`,
 );
 console.log(`files: ${rows.length}`);
 
@@ -86,6 +103,10 @@ if (save) {
     files: rows.length,
     raw: totalRaw,
     gzip: totalGzip,
+    runtimeRaw,
+    runtimeGzip,
+    dtsRaw,
+    dtsGzip,
   };
   if (prev) {
     const dRaw = totalRaw - prev.raw;
@@ -93,6 +114,11 @@ if (save) {
     console.log(
       `\nvs ${prev.date}: raw ${dRaw >= 0 ? "+" : ""}${(dRaw / 1024).toFixed(2)} kB, gzip ${dGzip >= 0 ? "+" : ""}${(dGzip / 1024).toFixed(2)} kB`,
     );
+    if (prev.runtimeRaw != null) {
+      console.log(
+        `  runtime: ${(runtimeRaw - prev.runtimeRaw >= 0 ? "+" : "") + ((runtimeRaw - prev.runtimeRaw) / 1024).toFixed(2)} kB, dts: ${(dtsRaw - prev.dtsRaw >= 0 ? "+" : "") + ((dtsRaw - prev.dtsRaw) / 1024).toFixed(2)} kB`,
+      );
+    }
   }
   writeFileSync(BASELINE, `${JSON.stringify(snapshot, null, 2)}\n`);
   console.log("📝 baseline saved");
@@ -114,6 +140,11 @@ if (check) {
     console.log(
       `\nvs baseline ${prev.date}: files ${dFiles >= 0 ? "+" : ""}${dFiles}, raw ${dRaw >= 0 ? "+" : ""}${(dRaw / 1024).toFixed(2)} kB, gzip ${dGzip >= 0 ? "+" : ""}${(dGzip / 1024).toFixed(2)} kB`,
     );
+    if (prev.runtimeRaw != null) {
+      console.log(
+        `  runtime: ${(runtimeRaw - prev.runtimeRaw >= 0 ? "+" : "") + ((runtimeRaw - prev.runtimeRaw) / 1024).toFixed(2)} kB / gz ${(runtimeGzip - prev.runtimeGzip >= 0 ? "+" : "") + ((runtimeGzip - prev.runtimeGzip) / 1024).toFixed(2)} kB · dts: ${(dtsRaw - prev.dtsRaw >= 0 ? "+" : "") + ((dtsRaw - prev.dtsRaw) / 1024).toFixed(2)} kB / gz ${(dtsGzip - prev.dtsGzip >= 0 ? "+" : "") + ((dtsGzip - prev.dtsGzip) / 1024).toFixed(2)} kB`,
+      );
+    }
     if (totalGzip > prev.gzip * GROWTH_LIMIT) {
       failures.push(
         `gzip 总体积 ${kb(totalGzip)} 超过基线 ${kb(prev.gzip)} 的 ${GROWTH_LIMIT}×（+${((totalGzip / prev.gzip - 1) * 100).toFixed(0)}%）`,
