@@ -1,7 +1,7 @@
 .yd-tour {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  z-index: var(--yd-z-index-overlay);
 }
 
 .yd-tour__mask {

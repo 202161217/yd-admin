@@ -986,7 +986,7 @@ table .yd-table__footer-row {
 /* ---- Context menu ---- */
 .yd-table__context-menu {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--yd-z-index-dropdown);
   min-width: 160px;
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
