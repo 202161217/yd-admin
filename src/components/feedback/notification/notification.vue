@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import "./notification.css";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";

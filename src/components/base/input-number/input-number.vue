@@ -45,7 +45,8 @@
 <script setup lang="ts">
 import "./input-number.css";
 import { computed, inject, ref } from "vue";
-import { cn, clamp } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { clamp } from "../../../utils/number";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";

@@ -56,7 +56,8 @@
 <script setup lang="ts">
 import "./time-picker.css";
 import { onUnmounted, ref, nextTick, watch, computed, inject } from "vue";
-import { cn, clamp } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { clamp } from "../../../utils/number";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";

@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import "./layout-content.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 
 defineOptions({ name: "YdLayoutContent" });
 

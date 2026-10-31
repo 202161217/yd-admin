@@ -33,7 +33,8 @@
 <script setup lang="ts">
 import "./ai-usage-panel.css";
 import { computed } from "vue";
-import { cn, formatTokens } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { formatTokens } from "../../../utils/format-duration";
 import { formatTokenCost, type CurrencyCode } from "../../../utils/format-currency";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";

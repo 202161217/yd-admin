@@ -45,7 +45,7 @@
 <script setup lang="ts">
 import "./collapse.css";
 import { computed, ref, watch, onUnmounted } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdEmpty from "../empty/empty.vue";

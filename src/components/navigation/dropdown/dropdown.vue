@@ -143,7 +143,7 @@
 import "./dropdown.css";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { Z_INDEX } from "../../../styles/tokens";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { onEvent } from "../../../utils/event-registry";

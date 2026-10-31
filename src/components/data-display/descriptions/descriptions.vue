@@ -65,8 +65,8 @@
 <script setup lang="ts">
 import "./descriptions.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
-import { useNamespace } from "../../../composables";
+import { cn } from "../../../utils/core";
+import { useNamespace } from "../../../composables/use-namespace";
 import type { DescriptionsItem, DescriptionsProps } from "./types";
 
 defineOptions({

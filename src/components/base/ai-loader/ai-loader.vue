@@ -49,7 +49,7 @@
 <script setup lang="ts">
 import "./ai-loader.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../icon/icon.vue";

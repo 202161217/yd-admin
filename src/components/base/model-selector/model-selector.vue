@@ -108,7 +108,7 @@
 <script setup lang="ts">
 import "./model-selector.css";
 import { ref, computed, watch, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { formatTokenCount, resolveContextWindow } from "../../../utils/context-window.js";
 import {
   DEFAULT_PARAM_STEP,

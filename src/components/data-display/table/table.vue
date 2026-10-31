@@ -488,7 +488,7 @@ import {
   onUnmounted,
   provide,
 } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { TABLE_COLUMN_REGISTRY_KEY, type ColumnRegistry } from "../../../constants/injection-keys";
 import { t } from "../../../locales";
 import { useConfig } from "../../../composables/use-config";

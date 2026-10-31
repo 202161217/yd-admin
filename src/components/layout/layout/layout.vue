@@ -167,7 +167,7 @@
 <script setup lang="ts">
 import "./layout.css";
 import { computed, markRaw, onMounted, onUnmounted, provide, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useBreakpoint } from "../../../composables/use-breakpoint";
 import { FONT_SIZE_MAP } from "../../../composables/use-font-size";

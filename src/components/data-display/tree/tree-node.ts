@@ -9,7 +9,7 @@ import {
   watch,
   type VNode,
 } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ContextMenuItem } from "../../feedback/context-menu";
 import YdIcon from "../../base/icon/icon.vue";
 

@@ -242,7 +242,8 @@ import {
 } from "./create-marked-renderer";
 import { emojiCategories } from "./emoji-data";
 import { logger } from "../../../utils/logger";
-import { cn, copyText, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
+import { copyText } from "../../../utils/clipboard";
 import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import { renderMermaidSvgCached } from "../../../utils/mermaid-render.js";

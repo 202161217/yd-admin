@@ -18,7 +18,7 @@
 <script setup lang="ts">
 import "./ai-action-button.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdIcon from "../icon/icon.vue";
 import type { AiActionButtonProps } from "./types";
 

@@ -145,7 +145,7 @@
 <script setup lang="ts">
 import "./layout-header.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { t } from "../../../locales";
 import YdIcon from "../../base/icon/icon.vue";
 import YdTabs from "../../navigation/tabs/tabs.vue";

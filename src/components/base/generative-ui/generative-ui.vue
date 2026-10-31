@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import "./generative-ui.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import YdToolUi from "./tool-ui.vue";
 import type { GenerativeUiProps } from "./types";

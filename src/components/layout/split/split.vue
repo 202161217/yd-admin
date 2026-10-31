@@ -75,7 +75,8 @@
 <script setup lang="ts">
 import "./split.css";
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { cn, clamp } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { clamp } from "../../../utils/number";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 

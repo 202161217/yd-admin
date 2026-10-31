@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import "./tag.css";
 import { computed, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";

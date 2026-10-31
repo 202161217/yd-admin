@@ -12,7 +12,7 @@
 
 import { computed, inject, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
 import { routerKey } from "vue-router";
-import { cn, debounce } from "../utils";
+import { cn, debounce } from "../utils/core";
 import { onEvent } from "../utils/event-registry";
 import { logger } from "../utils/logger";
 import type { ComponentSize } from "../types";

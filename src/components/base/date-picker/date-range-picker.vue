@@ -101,7 +101,8 @@
 <script setup lang="ts">
 import "./date-range-picker.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn, formatDate } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";

@@ -77,7 +77,8 @@
 import "./reasoning.css";
 import "../ai-dots-loading.css";
 import { ref, computed, watch, useSlots } from "vue";
-import { cn, generateId, formatDuration as formatDurationShared } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
+import { formatDuration as formatDurationShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

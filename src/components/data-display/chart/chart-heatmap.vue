@@ -113,7 +113,7 @@
 import "./chart-heatmap.css";
 import { ref, computed, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
-import { generateId } from "../../../utils";
+import { generateId } from "../../../utils/core";
 import { t } from "../../../locales";
 import {
   useChart,

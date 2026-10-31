@@ -24,7 +24,7 @@
 import "./empty.css";
 import { computed } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../../base/icon/icon.vue";
 import type { EmptyType, EmptySize } from "../../../types";

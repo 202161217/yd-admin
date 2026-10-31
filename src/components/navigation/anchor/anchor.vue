@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import "./anchor.css";
 import { onMounted, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-anchor");
 defineOptions({ name: "YdAnchor" });

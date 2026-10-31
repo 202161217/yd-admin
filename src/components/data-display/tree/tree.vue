@@ -193,7 +193,7 @@
 import "./tree.css";
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
 import YdContextMenu from "../../feedback/context-menu/context-menu.vue";
 // ⚠️ 类型从 `./types` 取，不能从 `.vue` 取 —— `.vue` 里的重复声明已删除（会漂移）。

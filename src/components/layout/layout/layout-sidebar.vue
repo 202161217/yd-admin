@@ -131,7 +131,7 @@
 <script setup lang="ts">
 import "./layout-sidebar.css";
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
 import { t } from "../../../locales";
 import { YdIcon } from "../../base/icon";
 import { YdMenu } from "../../navigation/menu";

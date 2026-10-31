@@ -41,7 +41,7 @@
 <script setup lang="ts">
 import "./voice-input.css";
 import { computed, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

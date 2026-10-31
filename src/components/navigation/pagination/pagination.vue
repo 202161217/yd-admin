@@ -63,7 +63,7 @@
 <script setup lang="ts">
 import "./pagination.css";
 import { computed, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../../base/icon/icon.vue";

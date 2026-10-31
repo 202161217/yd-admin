@@ -29,7 +29,7 @@
 <script setup lang="ts">
 import "./tooltip.css";
 import { computed, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { usePopper } from "../../../composables/use-popper";
 import { usePopperPosition } from "../../../composables/use-popper-position";

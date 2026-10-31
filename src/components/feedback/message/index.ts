@@ -1,6 +1,6 @@
 import { createApp, shallowRef } from "vue";
 import type { App } from "vue";
-import { createNoticeFactory } from "../../../composables";
+import { createNoticeFactory } from "../../../composables/use-notice-factory";
 import YdMessage from "./message.vue";
 
 interface MessageOptions extends Record<string, unknown> {

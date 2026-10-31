@@ -77,7 +77,7 @@ import "./sources.css";
 import "../ai-dots-loading.css";
 import { ref, computed } from "vue";
 import { safeLinkHref } from "../../../utils/safe-href.js";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

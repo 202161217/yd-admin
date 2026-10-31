@@ -31,8 +31,8 @@
 <script setup lang="ts">
 import "./segmented.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
-import { useNamespace } from "../../../composables";
+import { cn } from "../../../utils/core";
+import { useNamespace } from "../../../composables/use-namespace";
 import type { SegmentedEmits, SegmentedProps } from "./types";
 
 defineOptions({

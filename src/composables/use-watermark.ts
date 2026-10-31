@@ -3,7 +3,7 @@
  * 全局水印功能
  */
 import { ref, type Ref } from "vue";
-import { generateId, debounce, THROTTLE_DEFAULTS } from "../utils";
+import { generateId, debounce, THROTTLE_DEFAULTS } from "../utils/core";
 import { logger } from "../utils/logger.js";
 import { onEvent } from "../utils/event-registry";
 import { t } from "../locales/index.js";

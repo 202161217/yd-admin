@@ -53,7 +53,8 @@
 <script setup lang="ts">
 import "./agent-status-bar.css";
 import { computed } from "vue";
-import { cn, formatDuration, formatTokens } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { formatDuration, formatTokens } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

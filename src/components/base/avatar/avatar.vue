@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import "./avatar.css";
 import { computed, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";

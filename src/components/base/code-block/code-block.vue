@@ -71,7 +71,8 @@
 import "./code-block.css";
 import { ref, shallowRef, computed, watch, onMounted, onUpdated, onUnmounted, useSlots } from "vue";
 import { logger } from "../../../utils/logger";
-import { cn, copyText } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { copyText } from "../../../utils/clipboard";
 import { renderShikiHtml } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";

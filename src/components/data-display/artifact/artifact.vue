@@ -109,7 +109,7 @@
 <script setup lang="ts">
 import "./artifact.css";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import YdIcon from "../../base/icon/icon.vue";

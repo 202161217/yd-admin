@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import "./image-preview-group.css";
 import { provide, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import {
   IMAGE_PREVIEW_GROUP_KEY,
   IMAGE_PREVIEW_INDEX_KEY,

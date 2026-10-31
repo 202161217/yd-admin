@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import "./icon.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { getIcon } from "./registry";
 import { useNamespace } from "../../../composables/use-namespace";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";

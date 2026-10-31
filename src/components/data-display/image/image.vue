@@ -61,7 +61,7 @@
 <script setup lang="ts">
 import "./image.css";
 import { computed, inject, ref, type Ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdSpin from "../../feedback/spin/spin.vue";
 import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";

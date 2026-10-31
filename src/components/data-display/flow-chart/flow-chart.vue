@@ -340,7 +340,7 @@
 import "./flow-chart.css";
 import { computed, ref, watch, onMounted, onUnmounted, useSlots, toValue, type Slot } from "vue";
 import { onEvent } from "../../../utils/event-registry";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import {
   animatedTransition,
   getContainerSize,

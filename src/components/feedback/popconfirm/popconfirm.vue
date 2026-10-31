@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import "./popconfirm.css";
 import { computed, nextTick, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdButton from "../../base/button/button.vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { usePopper } from "../../../composables/use-popper";

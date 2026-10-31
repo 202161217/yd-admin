@@ -163,7 +163,7 @@
 
 <script setup lang="ts">
 import { computed, inject, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
 import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
 import YdEmpty from "../../data-display/empty/empty.vue";
 import type { ComponentSize } from "../../../types";

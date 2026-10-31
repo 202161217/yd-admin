@@ -101,7 +101,7 @@
 <script setup lang="ts">
 import "./attachment-preview.css";
 import { ref, computed, onUnmounted, nextTick, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";

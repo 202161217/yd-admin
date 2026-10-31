@@ -18,7 +18,7 @@
 <script setup lang="ts">
 import "./result.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { YdIcon } from "../../base/icon";
 const { e } = useNamespace("yd-result");

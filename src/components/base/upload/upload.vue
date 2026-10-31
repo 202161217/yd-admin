@@ -68,7 +68,7 @@
 <script setup lang="ts">
 import "./upload.css";
 import { onUnmounted, ref } from "vue";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";
 import YdSpin from "../../feedback/spin/spin.vue";

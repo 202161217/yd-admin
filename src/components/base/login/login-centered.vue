@@ -250,7 +250,7 @@
 <script setup lang="ts">
 import "./login-centered.css";
 import { computed, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdCaptcha from "../captcha/captcha.vue";
 import YdInput from "../input/input.vue";
 import YdIcon from "../icon/icon.vue";

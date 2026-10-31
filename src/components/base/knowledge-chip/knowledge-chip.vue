@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import "./knowledge-chip.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import {
   clampPercent,
   contextUsageLevel,

@@ -306,7 +306,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import YdCaptcha from "../captcha/captcha.vue";
 import YdIcon from "../icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";

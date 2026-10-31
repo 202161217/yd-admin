@@ -38,7 +38,7 @@
 <script setup lang="ts">
 import "./captcha.css";
 import { onMounted, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";

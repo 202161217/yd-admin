@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import "./tool-ui.css";
 import { computed, ref } from "vue";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";

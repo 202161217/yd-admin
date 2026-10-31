@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import "./back-top.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { YdIcon } from "../../base/icon";
 import { t } from "../../../locales";

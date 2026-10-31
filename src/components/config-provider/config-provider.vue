@@ -50,7 +50,7 @@ export interface Props {
 <script setup lang="ts">
 import "./config-provider.css";
 import { computed, provide, ref, watch, onMounted, onUnmounted } from "vue";
-import { cn } from "../../utils";
+import { cn } from "../../utils/core";
 import { YD_CONFIG_KEY } from "../../constants/injection-keys";
 import { logger } from "../../utils/logger";
 import { Z_INDEX } from "../../styles/tokens";

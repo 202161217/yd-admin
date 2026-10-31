@@ -170,7 +170,7 @@
 <script setup lang="ts">
 import "./color-picker.css";
 import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useDragSlider } from "../../../composables/use-drag-slider";

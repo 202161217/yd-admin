@@ -119,7 +119,9 @@
 <script setup lang="ts">
 import "./tool-call.css";
 import { ref, computed } from "vue";
-import { cn, generateId, copyText, formatDuration as formatDurationShared } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
+import { copyText } from "../../../utils/clipboard";
+import { formatDuration as formatDurationShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

@@ -160,7 +160,8 @@
 <script setup lang="ts">
 import "./artifacts-panel.css";
 import { computed, nextTick, ref, watch } from "vue";
-import { cn, diffLines, diffSummary } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { diffLines, diffSummary } from "../../../utils/text-diff";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useFocusTrap } from "../../../composables/use-focus-trap";

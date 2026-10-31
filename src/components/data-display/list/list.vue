@@ -118,7 +118,7 @@
 <script setup lang="ts">
 import "./list.css";
 import { computed, ref, watch, onUnmounted } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { t } from "../../../locales";
 import YdEmpty from "../empty/empty.vue";
 import YdSpin from "../../feedback/spin/spin.vue";

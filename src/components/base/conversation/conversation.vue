@@ -28,7 +28,7 @@
 <script setup lang="ts">
 import "./conversation.css";
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";

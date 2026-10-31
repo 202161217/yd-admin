@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import "./drawer.css";
 import { computed, type Ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useOverlay } from "../../../composables/use-overlay";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useNamespace } from "../../../composables/use-namespace";

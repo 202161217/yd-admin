@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import "./space.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { Direction } from "../../../types";
 
 defineOptions({ name: "YdSpace" });

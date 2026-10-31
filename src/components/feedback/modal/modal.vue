@@ -60,7 +60,7 @@
 <script setup lang="ts">
 import "./modal.css";
 import { computed, ref, watch, onBeforeUnmount, type Ref } from "vue";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import { useOverlay } from "../../../composables/use-overlay";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import YdButton from "../../base/button/button.vue";

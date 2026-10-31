@@ -74,7 +74,7 @@
 <script setup lang="ts">
 import "./source-panel.css";
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { safeLinkHref } from "../../../utils/safe-href.js";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";

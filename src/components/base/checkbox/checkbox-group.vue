@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import "./checkbox-group.css";
 import { computed, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { YdCheckbox } from "../checkbox";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";

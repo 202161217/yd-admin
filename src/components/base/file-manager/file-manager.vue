@@ -120,7 +120,7 @@
 <script setup lang="ts">
 import "./file-manager.css";
 import { computed, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import YdIcon from "../icon/icon.vue";

@@ -105,7 +105,8 @@
 <script setup lang="ts">
 import "./date-picker.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn, debounce, formatDate } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
+import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { Z_INDEX } from "../../../styles/tokens";

@@ -52,7 +52,8 @@
 <script setup lang="ts">
 import "./statistic.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { cn, safeHref } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { safeHref } from "../../../utils/safe-href";
 import { useNamespace } from "../../../composables/use-namespace";
 
 defineOptions({ name: "YdStatistic" });

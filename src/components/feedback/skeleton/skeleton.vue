@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import "./skeleton.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-skeleton");
 

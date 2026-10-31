@@ -45,7 +45,7 @@
 <script setup lang="ts">
 import "./tabs.css";
 import { computed, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { TabItem } from "../../../types";
 import { useTabPersistence } from "../../../composables/use-tab-persistence";
 import { useConfig } from "../../../composables/use-config";

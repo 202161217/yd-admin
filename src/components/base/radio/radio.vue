@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import "./radio.css";
 import { computed, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";

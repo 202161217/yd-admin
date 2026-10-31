@@ -8,7 +8,7 @@
 
 import { ref, onUnmounted } from "vue";
 import type { Ref } from "vue";
-import { throttle } from "../utils";
+import { throttle } from "../utils/core";
 import type { Column } from "../components/data-display/table/types.js";
 
 export interface UseTableTooltipReturn {

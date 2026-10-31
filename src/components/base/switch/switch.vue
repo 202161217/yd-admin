@@ -14,7 +14,7 @@
 <script setup lang="ts">
 import "./switch.css";
 import { computed, inject } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { BaseComponentProps } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";

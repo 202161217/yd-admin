@@ -36,7 +36,7 @@
 <script setup lang="ts">
 import "./stepper.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import YdIcon from "../../base/icon/icon.vue";

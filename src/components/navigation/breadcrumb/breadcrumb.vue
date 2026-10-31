@@ -26,7 +26,7 @@
 <script setup lang="ts">
 import "./breadcrumb.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
 const { e } = useNamespace("yd-breadcrumb");

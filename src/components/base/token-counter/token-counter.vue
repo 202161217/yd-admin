@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import "./token-counter.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import {
   contextUsageLevel,
   contextUsagePercent,

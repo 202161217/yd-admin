@@ -59,7 +59,7 @@
 import "./inline-citation.css";
 import { computed, ref } from "vue";
 import { safeLinkHref } from "../../../utils/safe-href.js";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { usePopper } from "../../../composables/use-popper";

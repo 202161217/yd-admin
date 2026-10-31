@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import "./form.css";
 import { computed, nextTick, provide, ref, toRef } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { FormRules, FormInstance } from "../types";
 import type { ComponentSize } from "../../../types";
 import { useFormValidate } from "../../../composables/use-form-validate";

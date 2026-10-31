@@ -79,7 +79,7 @@
 <script setup lang="ts">
 import "./copilot.css";
 import { computed, nextTick, ref, useSlots, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useFocusTrap } from "../../../composables/use-focus-trap";

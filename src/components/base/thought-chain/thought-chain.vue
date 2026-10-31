@@ -10,7 +10,7 @@
 <script setup lang="ts">
 import "./thought-chain.css";
 import { computed } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import ThoughtItem from "./thought-item.vue";
 import type { ThoughtChainProps } from "./types";

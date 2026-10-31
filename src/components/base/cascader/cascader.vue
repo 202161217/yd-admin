@@ -132,7 +132,7 @@
 <script setup lang="ts">
 import "./cascader.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useDropdown } from "../../../composables/use-dropdown";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";

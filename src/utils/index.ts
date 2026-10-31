@@ -1,191 +1,27 @@
 /**
  * Utility functions
  * 工具函数集合
+ *
+ * 核心工具（cn / generateId / debounce / throttle / deepClone 及其配置常量）
+ * 已拆至零依赖叶子模块 `./core.ts`：原先它们直接定义在本 barrel 文件里，
+ * 任何 `import { cn } from ".../utils"` 都会把整张 re-export 图
+ * （crypto / secure-storage / sanitize-html / chat-export …）连进调用方的
+ * 模块闭包，运行时 chunk 与 d.ts 打包随之膨胀。高频调用方应直接从
+ * `./core` / `./clipboard` / `./format-duration` 等叶子模块导入；
+ * 本 barrel 的公共导出保持不变。
  */
 
-// 标准化节流/防抖配置
-export const THROTTLE_DEFAULTS = {
-  // 常用场景的节流时间 (ms)
-  default: 300,
-  tooltip: 50,
-  scroll: 100,
-  resize: 200,
-  input: 150,
-};
-
-export const DEBOUNCE_DEFAULTS = {
-  // 常用场景的防抖时间 (ms)
-  default: 300,
-  search: 400,
-  resize: 300,
-  form: 500,
-};
-
-/**
- * 合并 class 名称
- * 支持字符串、对象、数组和 falsy 值（类似 clsx）
- */
-export type ClassValue =
-  | string
-  | number
-  | boolean
-  | undefined
-  | null
-  | ClassValue[]
-  | Record<string, boolean | undefined | null>;
-
-export function cn(...inputs: ClassValue[]): string {
-  const classes: string[] = [];
-  for (const input of inputs) {
-    if (!input) continue;
-    if (typeof input === "string" || typeof input === "number") {
-      classes.push(String(input));
-    } else if (Array.isArray(input)) {
-      const inner = cn(...input);
-      if (inner) classes.push(inner);
-    } else if (typeof input === "object") {
-      for (const [key, value] of Object.entries(input)) {
-        if (value) classes.push(key);
-      }
-    }
-  }
-  return classes.join(" ");
-}
-
-/**
- * 生成唯一 ID
- * 使用 crypto.getRandomValues() 替代 Math.random()，碰撞概率更低
- */
-export function generateId(prefix = "yd"): string {
-  const randomPart = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =>
-    b.toString(36).padStart(2, "0"),
-  ).join("");
-  return `${prefix}-${randomPart}`;
-}
-
-/**
- * 防抖函数
- * 返回的函数附带 cancel() 和 flush() 方法
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function debounce<T extends (...args: any[]) => any>(
-  fn: T,
-  delay: number = DEBOUNCE_DEFAULTS.default,
-): ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void } {
-  let timer: ReturnType<typeof setTimeout>;
-  let lastArgs: Parameters<T> | null = null;
-
-  const debounced = function (this: unknown, ...args: Parameters<T>) {
-    lastArgs = args;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      lastArgs = null;
-      fn.apply(this, args);
-    }, delay);
-  };
-
-  debounced.cancel = () => {
-    clearTimeout(timer);
-    lastArgs = null;
-  };
-
-  debounced.flush = function (this: unknown) {
-    clearTimeout(timer);
-    if (lastArgs) {
-      fn.apply(this, lastArgs);
-      lastArgs = null;
-    }
-  };
-
-  return debounced;
-}
-
-/**
- * 节流函数
- */
-export function throttle<T extends (...args: unknown[]) => unknown>(
-  fn: T,
-  limit: number = THROTTLE_DEFAULTS.default,
-): (...args: Parameters<T>) => void {
-  let inThrottle: boolean;
-  return function (this: unknown, ...args: Parameters<T>) {
-    if (!inThrottle) {
-      fn.apply(this, args);
-      inThrottle = true;
-      setTimeout(() => {
-        inThrottle = false;
-      }, limit);
-    }
-  };
-}
-
-/**
- * 深拷贝
- * 使用原生 structuredClone (如果可用) 以获得最佳性能
- * 支持循环引用检测
- */
-export function deepClone<T>(obj: T): T {
-  // 基础类型直接返回
-  if (obj === null || typeof obj !== "object") return obj;
-
-  // 尝试使用原生 API (性能最佳，原生支持循环引用)
-  if (typeof structuredClone === "function") {
-    try {
-      return structuredClone(obj);
-    } catch {
-      // structuredClone 不支持某些类型，回退到手动实现
-    }
-  }
-
-  // 手动实现回退方案，使用 WeakSet 检测循环引用
-  const seen = new WeakSet<object>();
-
-  function clone(value: unknown): unknown {
-    if (value === null || typeof value !== "object") return value;
-
-    if (value instanceof Date) return new Date(value.getTime());
-    if (value instanceof RegExp) return new RegExp(value.source, value.flags);
-
-    if (seen.has(value)) {
-      throw new Error("[deepClone] Circular reference detected");
-    }
-    seen.add(value);
-
-    if (value instanceof Array) {
-      const arr = value.map((item) => clone(item));
-      seen.delete(value as object);
-      return arr;
-    }
-
-    if (value instanceof Map) {
-      const map = new Map(Array.from(value, ([k, v]) => [clone(k), clone(v)]));
-      seen.delete(value as object);
-      return map;
-    }
-
-    if (value instanceof Set) {
-      const set = new Set(Array.from(value, (v) => clone(v)));
-      seen.delete(value as object);
-      return set;
-    }
-
-    const cloned: Record<string | symbol, unknown> = {};
-    for (const key of Reflect.ownKeys(value)) {
-      cloned[key] = clone((value as Record<string | symbol, unknown>)[key]);
-    }
-    seen.delete(value);
-    return cloned;
-  }
-
-  return clone(obj) as T;
-}
-
-/**
- * 判断是否为空对象
- */
-export function isEmptyObject(obj: Record<string, unknown>): boolean {
-  return Object.keys(obj).length === 0;
-}
+export {
+  THROTTLE_DEFAULTS,
+  DEBOUNCE_DEFAULTS,
+  type ClassValue,
+  cn,
+  generateId,
+  debounce,
+  throttle,
+  deepClone,
+  isEmptyObject,
+} from "./core.js";
 
 // Re-export crypto utilities
 export { encrypt, decrypt, generateSessionKey, clearKeyCache } from "./crypto.js";

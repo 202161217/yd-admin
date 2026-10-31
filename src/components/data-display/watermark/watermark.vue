@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import "./watermark.css";
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { debounce } from "../../../utils";
+import { debounce } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { onEvent } from "../../../utils/event-registry";
 import { useI18nSafe } from "../../../composables/use-i18n.js";

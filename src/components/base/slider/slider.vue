@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import "./slider.css";
 import { computed, inject, onBeforeUnmount, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";

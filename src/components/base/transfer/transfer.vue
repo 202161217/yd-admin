@@ -181,7 +181,7 @@
 <script setup lang="ts">
 import "./transfer.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";

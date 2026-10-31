@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import "./input-tag.css";
 import { computed, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
 import YdIcon from "../icon/icon.vue";

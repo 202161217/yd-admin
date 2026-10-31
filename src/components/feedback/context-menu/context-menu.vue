@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import "./context-menu.css";
 import { computed, nextTick, onUnmounted, ref } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { Z_INDEX } from "../../../styles/tokens";
 import YdIcon from "../../base/icon/icon.vue";

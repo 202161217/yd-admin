@@ -5,7 +5,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useChatKeymap } from "../../../composables/use-chat-keymap";
 import { useChatScrollVirtual } from "../../../composables/use-chat-scroll-virtual";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { AiChatMessage } from "../../../composables/use-chat";
 import {

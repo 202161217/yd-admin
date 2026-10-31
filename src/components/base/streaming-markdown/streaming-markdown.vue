@@ -31,7 +31,8 @@
 <script setup lang="ts">
 import "./streaming-markdown.css";
 import { ref, computed, watch, onUnmounted, nextTick } from "vue";
-import { cn, copyText } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { copyText } from "../../../utils/clipboard";
 import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import { useConfig } from "../../../composables/use-config";

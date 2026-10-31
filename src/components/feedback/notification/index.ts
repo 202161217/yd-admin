@@ -1,5 +1,5 @@
 import { createApp, h, ref, TransitionGroup } from "vue";
-import { createNoticeFactory } from "../../../composables";
+import { createNoticeFactory } from "../../../composables/use-notice-factory";
 import { Z_INDEX } from "../../../styles/tokens";
 import YdNotification from "./notification.vue";
 

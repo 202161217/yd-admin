@@ -55,7 +55,7 @@
 <script setup lang="ts">
 import "./mermaid.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { cn } from "../../../utils";
+import { cn } from "../../../utils/core";
 import { renderMermaidSvg } from "../../../utils/mermaid-render.js";
 import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
 import { useNamespace } from "../../../composables/use-namespace";

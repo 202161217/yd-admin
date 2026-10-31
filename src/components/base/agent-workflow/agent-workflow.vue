@@ -253,7 +253,8 @@
 <script setup lang="ts">
 import "./agent-workflow.css";
 import { ref, computed, watch } from "vue";
-import { cn, formatDuration, formatTokens as formatTokensShared } from "../../../utils";
+import { cn } from "../../../utils/core";
+import { formatDuration, formatTokens as formatTokensShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";

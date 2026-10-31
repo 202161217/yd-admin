@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import "./form-item.css";
 import { computed, inject, onMounted, onUnmounted, ref } from "vue";
-import { cn, generateId } from "../../../utils";
+import { cn, generateId } from "../../../utils/core";
 import type { FormItemInstance, FormContext, FormRule } from "../types";
 import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";

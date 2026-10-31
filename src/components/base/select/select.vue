@@ -166,7 +166,7 @@ import "./select.css";
 import { computed, inject, nextTick, onUnmounted, ref, useId, watch } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
-import { cn, debounce } from "../../../utils";
+import { cn, debounce } from "../../../utils/core";
 import YdEmpty from "../../data-display/empty/empty.vue";
 import YdIcon from "../../base/icon/icon.vue";
 import type { BaseComponentProps, SelectGroup, SelectOption } from "../../../types";
