@@ -39,11 +39,7 @@
   border-bottom: 1px solid var(--yd-color-border);
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.yd-md-toolbar::-webkit-scrollbar {
-  display: none;
+  /* 滚动条隐藏走全局 .yd-scrollbar--none utility（组件模板已挂该类） */
 }
 
 .yd-md-toolbar__group {

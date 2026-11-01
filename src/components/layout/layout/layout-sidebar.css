@@ -124,7 +124,14 @@
   font-size: var(--yd-font-size-sm);
 }
 
-/* 菜单区域 - 滚动条默认隐藏，hover 时显示（折叠状态下 hover 仍隐藏） */
+/* 菜单区域 - 滚动条轨道常驻占位、thumb 默认透明，hover 时显色
+   （折叠状态下 hover 仍隐藏）。
+   ⚠️ 不能用「hover 才设 scrollbar-width/::-webkit-scrollbar width」的
+   切换式实现：滚动条出现/消失会增减布局宽度，鼠标停在右缘时会形成
+   「显示 → 内容位移 → 鼠标离开 → 隐藏」的抖动循环；常驻轨道无此问题。
+   颜色取 sidebar 变体各自重定义的 --yd-layout-sidebar-fg-muted
+   （default / dark / elegant 均适配自己的底色），无变体定义处回退到
+   通用滚动条语义 token；暗色主题经语义层自动翻转。 */
 .yd-layout-sidebar__menu-wrapper {
   flex: 1;
   overflow-y: auto;
@@ -134,25 +141,18 @@
   padding-inline-start: var(--yd-spacing-xs);
   padding-inline-end: var(--yd-spacing-xs);
 
-  /* Firefox: hidden by default */
-  scrollbar-width: none;
-  /* IE/Edge legacy */
-  -ms-overflow-style: none;
+  /* Firefox: 轨道占位（thin），thumb 透明，hover 显色 */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
 
-/* Firefox: hidden (always, keep scroll functionality) */
 .yd-layout-sidebar__menu-wrapper:hover {
-  scrollbar-width: none;
+  scrollbar-color: var(--yd-layout-sidebar-fg-muted, var(--yd-scrollbar-thumb)) transparent;
 }
 
-/* WebKit: hidden by default */
+/* WebKit: 轨道常驻，thumb 透明 */
 .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar {
-  width: 0;
-}
-
-/* WebKit: keep hidden on hover too */
-.yd-layout-sidebar__menu-wrapper:hover::-webkit-scrollbar {
-  width: 0;
+  width: var(--yd-scrollbar-width);
 }
 
 .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar-track {
@@ -160,21 +160,23 @@
 }
 
 .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
+  background: transparent;
+  border-radius: var(--yd-radius-full);
 }
 
-.yd-layout-sidebar__menu-wrapper::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.2);
+.yd-layout-sidebar__menu-wrapper:hover::-webkit-scrollbar-thumb {
+  background: var(--yd-layout-sidebar-fg-muted, var(--yd-scrollbar-thumb));
 }
 
-/* Dark theme: lighter colors */
-.yd-layout-sidebar--dark .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+/* 折叠状态下 hover 仍隐藏（不占轨道空间） */
+.yd-layout-sidebar--collapsed .yd-layout-sidebar__menu-wrapper,
+.yd-layout-sidebar--collapsed .yd-layout-sidebar__menu-wrapper:hover {
+  scrollbar-width: none;
 }
 
-.yd-layout-sidebar--dark .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+.yd-layout-sidebar--collapsed .yd-layout-sidebar__menu-wrapper::-webkit-scrollbar,
+.yd-layout-sidebar--collapsed .yd-layout-sidebar__menu-wrapper:hover::-webkit-scrollbar {
+  width: 0;
 }
 
 .yd-layout-sidebar__menu {

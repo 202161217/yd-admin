@@ -402,7 +402,7 @@ const emit = defineEmits<{
 
 const ns = useNamespace("yd-md-toolbar");
 
-const classes = computed(() => ns.b());
+const classes = computed(() => [ns.b(), "yd-scrollbar--none"]);
 
 function isVisible(name: string): boolean {
   return props.toolbars.includes(name);

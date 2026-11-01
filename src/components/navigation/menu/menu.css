@@ -138,18 +138,23 @@
   overflow-y: auto;
   border-radius: 0 var(--yd-radius-md) var(--yd-radius-md) 0;
 }
+/* 细滚动条：引用滚动条语义 token（暗色自动翻转），并补 Firefox 标准属性 */
+.yd-menu__dropdown {
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
+}
 .yd-menu__dropdown::-webkit-scrollbar {
-  width: 6px;
+  width: var(--yd-scrollbar-width);
 }
 .yd-menu__dropdown::-webkit-scrollbar-track {
   background: transparent;
 }
 .yd-menu__dropdown::-webkit-scrollbar-thumb {
-  background: var(--yd-color-border);
+  background: var(--yd-scrollbar-thumb);
   border-radius: var(--yd-radius-full);
 }
 .yd-menu__dropdown::-webkit-scrollbar-thumb:hover {
-  background: var(--yd-color-muted-fg);
+  background: var(--yd-scrollbar-thumb-hover);
 }
 .yd-menu__dropdown-grid {
   display: grid;
@@ -969,9 +974,13 @@
   background: transparent;
 }
 
-/* Elegant theme scrollbar style */
+/* Elegant theme scrollbar style（金色为 elegant 变体身份色，不并入通用 token） */
+.yd-menu--elegant .yd-menu__dropdown {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.3) rgba(255, 255, 255, 0.02);
+}
 .yd-menu--elegant .yd-menu__dropdown::-webkit-scrollbar {
-  width: 6px;
+  width: var(--yd-scrollbar-width);
 }
 
 .yd-menu--elegant .yd-menu__dropdown::-webkit-scrollbar-track {

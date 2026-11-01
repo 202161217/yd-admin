@@ -16,6 +16,12 @@
  * ============================================================ */
 :root,
 [data-theme="light"] {
+  /* UA 原生部件（原生滚动条、表单控件默认外观）跟随亮色主题。
+     注意 [data-theme] 渲染在 YdConfigProvider 根元素上，页面级视口
+     滚动条跟随的是这里的 :root 声明；消费者如需整页暗色，应在 html
+     上自行设置 data-theme="dark" 或 color-scheme。 */
+  color-scheme: light;
+
   --yd-color-bg: #ffffff;
   --yd-color-bg-elevated: #ffffff;
   --yd-color-bg-overlay: #f9fafb;
@@ -97,6 +103,10 @@
  * 暗色主题
  * ============================================================ */
 [data-theme="dark"] {
+  /* 暗色子树内：原生滚动条与 UA 默认控件（select 弹层、checkbox 等）
+     自动切换为暗色外观，与 token 层的主题切换保持一致。 */
+  color-scheme: dark;
+
   --yd-overlay-bg: rgba(0, 0, 0, 0.65);
   --yd-modal-overlay: rgba(0, 0, 0, 0.65);
 
@@ -217,6 +227,9 @@
  * ============================================================ */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
+    /* html 级暗色（auto 模式 / 未使用 ConfigProvider）：视口滚动条随 OS 变暗 */
+    color-scheme: dark;
+
     --yd-overlay-bg: rgba(0, 0, 0, 0.65);
     --yd-modal-overlay: rgba(0, 0, 0, 0.65);
 

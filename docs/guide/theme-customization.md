@@ -282,6 +282,60 @@ function toggleTheme() {
 }
 ```
 
+## 场景四：滚动条统一定制
+
+库内滚动容器（下拉、弹层、表格体、聊天流等）默认使用统一的细滚动条，
+颜色绑定在 4 个滚动条语义 token 上，暗色主题自动翻转。
+
+### 全局调整颜色 / 宽度
+
+```vue
+<script setup>
+// ThemeTokens 滚动条字段（等价于覆盖对应 CSS 变量）
+const theme = {
+  scrollbarThumb: "#94a3b8",
+  scrollbarThumbHover: "#64748b",
+  scrollbarWidth: "8px", // 数字按 px 处理
+};
+</script>
+
+<template>
+  <YdConfigProvider :theme="theme">
+    <App />
+  </YdConfigProvider>
+</template>
+```
+
+### 应用自有滚动区域
+
+给业务侧的滚动容器挂工具类即可获得与组件库一致的滚动条：
+
+```html
+<!-- 细滚动条（与库内滚动容器同款） -->
+<div class="my-list yd-scrollbar">…</div>
+
+<!-- 隐藏滚动条但保留滚动（横向工具条等收窄场景） -->
+<div class="my-tabs yd-scrollbar--none">…</div>
+
+<!-- 文本省略 -->
+<span class="yd-ellipsis">超长文本…</span>
+<div class="yd-line-clamp">多行截断（默认 2 行）…</div>
+```
+
+### 单独覆盖某个 token
+
+```css
+/* 只调本应用的滚动条颜色，其他保持库默认 */
+:root {
+  --yd-scrollbar-thumb: #cbd5e1;
+  --yd-scrollbar-thumb-hover: #94a3b8;
+}
+```
+
+> 原生部件（含滚动条）会随主题的 `color-scheme` 自动切换亮暗外观；
+> 页面级视口滚动条跟随 `<html>`，需整页暗色时在 html 上设置
+> `data-theme="dark"` 或 `color-scheme: dark`。
+
 ## Token 覆盖优先级
 
 yd-admin 的 CSS 变量遵循以下优先级（从高到低）：

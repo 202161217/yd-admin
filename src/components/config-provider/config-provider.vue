@@ -151,6 +151,14 @@ function applyTokens(style: Record<string, string>, tokens: Partial<ThemeTokens>
   if (tokens.borderRadius)
     style["--yd-radius-base"] =
       typeof tokens.borderRadius === "number" ? `${tokens.borderRadius}px` : tokens.borderRadius;
+  if (tokens.scrollbarThumb) style["--yd-scrollbar-thumb"] = tokens.scrollbarThumb;
+  if (tokens.scrollbarThumbHover) style["--yd-scrollbar-thumb-hover"] = tokens.scrollbarThumbHover;
+  if (tokens.scrollbarTrack) style["--yd-scrollbar-track"] = tokens.scrollbarTrack;
+  if (tokens.scrollbarWidth)
+    style["--yd-scrollbar-width"] =
+      typeof tokens.scrollbarWidth === "number"
+        ? `${tokens.scrollbarWidth}px`
+        : tokens.scrollbarWidth;
 
   // Pass through any additional custom CSS variables (keys starting with --)
   for (const [key, value] of Object.entries(tokens)) {
@@ -220,7 +228,16 @@ onMounted(() => {
 
   // DEV 模式下校验 theme token 命名规范
   if (import.meta.env.DEV) {
-    const validTokenPrefixes = ["color", "sidebar", "header", "font", "line", "border", "radius"];
+    const validTokenPrefixes = [
+      "color",
+      "sidebar",
+      "header",
+      "font",
+      "line",
+      "border",
+      "radius",
+      "scrollbar",
+    ];
     const devLogger = logger.create("config-provider");
     const checkTokens = (tokens: Record<string, unknown> | undefined, label: string) => {
       if (!tokens) return;

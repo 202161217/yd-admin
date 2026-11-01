@@ -51,6 +51,14 @@ export interface ThemeTokens {
   lineHeight?: string | number;
   /** Border radius / 圆角 */
   borderRadius?: string | number;
+  /** Scrollbar thumb color / 滚动条滑块颜色 */
+  scrollbarThumb?: string;
+  /** Scrollbar thumb hover color / 滚动条滑块悬浮颜色 */
+  scrollbarThumbHover?: string;
+  /** Scrollbar track color / 滚动条轨道颜色 */
+  scrollbarTrack?: string;
+  /** Scrollbar width (number → px) / 滚动条宽度（数字按 px 处理） */
+  scrollbarWidth?: string | number;
   /** Additional custom CSS variables / 额外自定义 CSS 变量 */
   [key: string]: string | number | undefined;
 }

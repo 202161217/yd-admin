@@ -134,6 +134,8 @@ ConfigProvider 接受对象形式的 `theme` 属性，支持细粒度覆盖：
       sidebarBg: '#0f1419',
       sidebarFg: '#ffffff',
       borderRadius: 8,
+      scrollbarThumb: '#94a3b8',
+      scrollbarThumbHover: '#64748b',
     }"
   >
     <App />
@@ -141,4 +143,4 @@ ConfigProvider 接受对象形式的 `theme` 属性，支持细粒度覆盖：
 </template>
 ```
 
-支持的 Token 列表见 [Design Token 完整参考](/guide/design-tokens#完整-token-列表)。
+支持的 Token 列表（含滚动条字段 `scrollbarThumb` / `scrollbarThumbHover` / `scrollbarTrack` / `scrollbarWidth`）见 [Design Token 完整参考](/guide/design-tokens#完整-token-列表)。

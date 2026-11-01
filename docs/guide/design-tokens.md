@@ -220,6 +220,21 @@ yd-admin 部分组件使用 `<Teleport to="body">` 将 dropdown、context menu �
 | `--yd-layout-sidebar-bg`         | `var(--yd-surface-default)` | 侧边栏背景 |
 | `--yd-layout-sidebar-fg`         | `var(--yd-text-default)`    | 侧边栏文字 |
 
+### 滚动条
+
+统一库内滚动容器的细滚动条样式；引用语义色，暗色主题自动翻转。
+
+| Token                        | 默认值                     | 说明         |
+| ---------------------------- | -------------------------- | ------------ |
+| `--yd-scrollbar-width`       | `6px`                      | 滚动条宽度   |
+| `--yd-scrollbar-thumb`       | `var(--yd-color-border)`   | 滑块颜色     |
+| `--yd-scrollbar-thumb-hover` | `var(--yd-color-muted-fg)` | 滑块悬停颜色 |
+| `--yd-scrollbar-track`       | `transparent`              | 轨道颜色     |
+
+配套工具类（见 [theme-customization](./theme-customization) 的滚动条配方）：
+`.yd-scrollbar`（细滚动条）、`.yd-scrollbar--none`（隐藏滚动条保留滚动）、
+`.yd-ellipsis`（单行省略）、`.yd-line-clamp`（多行截断）。
+
 ### 标签 (Tag)
 
 | Token                    | 默认值                        | 说明         |
@@ -275,24 +290,28 @@ yd-admin 内置多套主题，通过 `data-theme` 属性切换：
 
 所有支持通过 ConfigProvider 覆盖的 token：
 
-| 属性名            | CSS 变量                        | 类型               |
-| ----------------- | ------------------------------- | ------------------ |
-| `colorPrimary`    | `--yd-color-primary`            | `string`           |
-| `colorSuccess`    | `--yd-color-success`            | `string`           |
-| `colorWarning`    | `--yd-color-warning`            | `string`           |
-| `colorError`      | `--yd-color-error`              | `string`           |
-| `colorInfo`       | `--yd-color-info`               | `string`           |
-| `colorBg`         | `--yd-color-bg`                 | `string`           |
-| `colorBorder`     | `--yd-color-border`             | `string`           |
-| `colorFg`         | `--yd-color-fg`                 | `string`           |
-| `sidebarBg`       | `--yd-layout-sidebar-bg`        | `string`           |
-| `sidebarFg`       | `--yd-layout-sidebar-fg`        | `string`           |
-| `sidebarHoverBg`  | `--yd-layout-sidebar-hover-bg`  | `string`           |
-| `sidebarActiveBg` | `--yd-layout-sidebar-active-bg` | `string`           |
-| `headerBg`        | `--yd-layout-header-bg`         | `string`           |
-| `headerBorder`    | `--yd-layout-header-border`     | `string`           |
-| `fontSize`        | `--yd-font-size-base`           | `string \| number` |
-| `borderRadius`    | `--yd-radius-base`              | `string \| number` |
+| 属性名                | CSS 变量                        | 类型               |
+| --------------------- | ------------------------------- | ------------------ |
+| `colorPrimary`        | `--yd-color-primary`            | `string`           |
+| `colorSuccess`        | `--yd-color-success`            | `string`           |
+| `colorWarning`        | `--yd-color-warning`            | `string`           |
+| `colorError`          | `--yd-color-error`              | `string`           |
+| `colorInfo`           | `--yd-color-info`               | `string`           |
+| `colorBg`             | `--yd-color-bg`                 | `string`           |
+| `colorBorder`         | `--yd-color-border`             | `string`           |
+| `colorFg`             | `--yd-color-fg`                 | `string`           |
+| `sidebarBg`           | `--yd-layout-sidebar-bg`        | `string`           |
+| `sidebarFg`           | `--yd-layout-sidebar-fg`        | `string`           |
+| `sidebarHoverBg`      | `--yd-layout-sidebar-hover-bg`  | `string`           |
+| `sidebarActiveBg`     | `--yd-layout-sidebar-active-bg` | `string`           |
+| `headerBg`            | `--yd-layout-header-bg`         | `string`           |
+| `headerBorder`        | `--yd-layout-header-border`     | `string`           |
+| `fontSize`            | `--yd-font-size-base`           | `string \| number` |
+| `borderRadius`        | `--yd-radius-base`              | `string \| number` |
+| `scrollbarThumb`      | `--yd-scrollbar-thumb`          | `string`           |
+| `scrollbarThumbHover` | `--yd-scrollbar-thumb-hover`    | `string`           |
+| `scrollbarTrack`      | `--yd-scrollbar-track`          | `string`           |
+| `scrollbarWidth`      | `--yd-scrollbar-width`          | `string \| number` |
 
 此外，任何以 `--` 开头的自定义属性名也会被透传为 CSS 变量。
 
@@ -311,6 +330,12 @@ ConfigProvider 支持 `theme="auto"`，自动跟随系统偏好：
 ### 自行检测
 
 通过 `window.matchMedia('(prefers-color-scheme: dark)')` 检测后动态设置 `data-theme` 属性。
+
+### 原生部件跟随主题
+
+主题层（`themes.css`）同时声明了 `color-scheme`（light 块 `light`，dark / OS 级暗色块 `dark`），因此**原生滚动条与 UA 默认控件**（select 弹层、checkbox 等）在暗色子树内自动切换为暗色外观，无需额外配置。
+
+⚠️ `data-theme` 属性渲染在 `YdConfigProvider` 根元素上而非 `<html>`，页面级视口滚动条跟随的是 `:root` 的 `color-scheme: light`；如需整页（含视口滚动条）暗色，请在 `<html>` 上自行设置 `data-theme="dark"` 或 `color-scheme: dark`。
 
 ## 主题定制三路径
 

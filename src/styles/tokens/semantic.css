@@ -107,6 +107,13 @@
   --yd-font-family: var(--yd-font-sans);
   --yd-font-family-code: var(--yd-font-mono);
   --yd-font-family-mono: var(--yd-font-mono);
+
+  /* 滚动条（引用语义色，暗色随 [data-theme="dark"] 自动翻转；
+     命名避开 *-fg / *-bg 成对模式，见 check-contrast 自动配对规则） */
+  --yd-scrollbar-width: 6px;
+  --yd-scrollbar-thumb: var(--yd-color-border);
+  --yd-scrollbar-thumb-hover: var(--yd-color-muted-fg);
+  --yd-scrollbar-track: transparent;
 }
 
 /* 暗色子树重求值：声明与上方 light 块逐字一致 —— 变的不是别名本身，
@@ -193,4 +200,10 @@
   --yd-font-family: var(--yd-font-sans);
   --yd-font-family-code: var(--yd-font-mono);
   --yd-font-family-mono: var(--yd-font-mono);
+
+  /* 滚动条（声明与 light 块逐字一致 —— 翻转来自引用的语义令牌） */
+  --yd-scrollbar-width: 6px;
+  --yd-scrollbar-thumb: var(--yd-color-border);
+  --yd-scrollbar-thumb-hover: var(--yd-color-muted-fg);
+  --yd-scrollbar-track: transparent;
 }

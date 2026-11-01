@@ -1,0 +1,64 @@
+/**
+ * Design Tokens - Utility Classes
+ * 工具类
+ * ============================================================
+ * 补齐 AUDIT_2026-10-24 §3.3 提出的 utilities 层：滚动条 / 省略号 /
+ * 多行截断。全部只引用语义 token（暗色随主题自动翻转），不含主题相关
+ * 字面量；仅使用逻辑安全属性（overflow / text-overflow / scrollbar-*），
+ * 不涉及方向与层级，天然通过 check-rtl-physical / check-z-index。
+ *
+ * 供组件内部与消费者（应用自定义滚动区域）共同复用；组件内滚动容器的
+ * 统一接入见各组件 co-located CSS 的 `scrollbar-width/color` 声明。
+ */
+
+/* 细滚动条：标准属性优先（scrollbar-width/color 已 Baseline：
+   Chrome 121+ / Firefox / Safari 18.2+），::-webkit-scrollbar 伪元素
+   仅作老 WebKit 兜底 —— 新 Chrome 里设置了标准属性后伪元素自动失效，
+   两套共存互不干扰。 */
+.yd-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
+}
+
+.yd-scrollbar::-webkit-scrollbar {
+  width: var(--yd-scrollbar-width);
+  height: var(--yd-scrollbar-width);
+}
+
+.yd-scrollbar::-webkit-scrollbar-track {
+  background: var(--yd-scrollbar-track);
+}
+
+.yd-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--yd-scrollbar-thumb);
+  border-radius: var(--yd-radius-full);
+}
+
+.yd-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--yd-scrollbar-thumb-hover);
+}
+
+/* 隐藏滚动条（保留滚动能力）：markdown 工具条等横向收窄场景 */
+.yd-scrollbar--none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.yd-scrollbar--none::-webkit-scrollbar {
+  display: none;
+}
+
+/* 单行省略 */
+.yd-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 多行截断（line 默认 2，按需用 -webkit-line-clamp 覆盖） */
+.yd-line-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

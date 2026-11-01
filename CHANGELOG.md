@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🎨 滚动条样式统一：语义 token + utilities 层 + color-scheme + ConfigProvider 类型化配置
+
+**现状问题**：库内 52 个滚动容器中 49 个用浏览器默认滚动条；仅有的 3 处自定义（menu / layout-sidebar / markdown 工具条）写法互不一致——menu 走 token 但缺 Firefox 标准属性，sidebar「hover 显示滚动条」的注释意图从未实现（默认与 hover 均锁 `width: 0`，其后 4 条 thumb 颜色规则为死代码且硬编码 rgba），markdown 工具条隐藏模式无复用类；全库未设 `color-scheme`，暗色主题下原生滚动条与 UA 默认控件仍是亮色（`AUDIT_2026-10-24.md` §3.3 早已立项 utilities 层）。
+
+**新增滚动条语义 token（`semantic.css` 亮/暗双块同步）**：`--yd-scrollbar-width: 6px`、`--yd-scrollbar-thumb: var(--yd-color-border)`、`--yd-scrollbar-thumb-hover: var(--yd-color-muted-fg)`、`--yd-scrollbar-track: transparent`——引用语义色，暗色随 `[data-theme="dark"]` 自动翻转，零特例。
+
+**新增 utilities 层（`src/styles/utilities.css`，经 `tokens.css` @import 进 `dist/style.css`）**：`.yd-scrollbar`（`scrollbar-width: thin` + `scrollbar-color` 标准属性已 Baseline：Chrome 121+ / Firefox / Safari 18.2+；`::-webkit-scrollbar` 伪元素仅作老 WebKit 兜底，新 Chrome 里标准属性生效后伪元素自动失效）、`.yd-scrollbar--none`（隐藏滚动条保留滚动）、`.yd-ellipsis` / `.yd-line-clamp`（补齐审计 §3.3）。
+
+**`color-scheme` 暗色修复（`themes.css` 三块）**：light 块 `light`、`[data-theme="dark"]` 块与 OS 级暗色媒体块 `dark`——原生滚动条、select 弹层、checkbox 等 UA 默认部件在暗色子树内自动切换暗色外观。注意 `data-theme` 渲染在 `YdConfigProvider` 根元素上，页面级视口滚动条跟随 `:root` 系声明；整页暗色需在 `<html>` 上自设（文档已说明）。
+
+**存量收编**：menu 默认下拉 thumb 改引滚动条 token 并补 Firefox 声明（elegant 变体保留金色身份、仅补 FF）；sidebar 滚动条块按注释声明的设计意图重写为「轨道常驻占位 + thumb 默认透明、hover 显色」（切换式 `scrollbar-width` 实现会引发 hover 抖动循环；thumb 取各 sidebar 变体重定义的 `--yd-layout-sidebar-fg-muted`，折叠态保持隐藏）；markdown 工具条改挂 `.yd-scrollbar--none`。
+
+**ConfigProvider 类型化配置**：`ThemeTokens` 新增 `scrollbarThumb` / `scrollbarThumbHover` / `scrollbarTrack` / `scrollbarWidth`（数字按 px），`applyTokens` 映射到同名 CSS 变量，DEV token 前缀校验放行 `scrollbar*`。
+
+**明暗两态渲染值不变**（menu/thumb/hidden 三处行为等价或按注释意图修复）；新增 `tests/scrollbar-styles.test.ts`（13 项：双块 token 同步、utility 内容、三主题块 `color-scheme`、ConfigProvider 接线）。文档同步 `docs/guide/design-tokens.md` / `docs/guide/theme-customization.md`（场景四）/ `docs/components/config-provider.md`。
+
 ### 🎨 AI 输入框美化：主题令牌级联修复（OS 深色 × 显式浅色子树）+ 作曲卡造型
 
 **主题级联修复（`semantic.css` / `legacy.css` / `component.css` / `config-provider.css`）**：CSS 规范下，`var()` 引用声明在 `:root` 时会在 html 层按「当时的语义令牌值」**烘焙成字面量**，再作为已求值的计算值整体继承进子树（即 ai.css:324 已文档化的级联陷阱的**反向案例**）。「OS 深色 + 显式 `[data-theme=light]` 子树」（html 无属性 → `:root:not([data-theme])` 命中暗色值）下：PromptInput 容器烘焙成深色块浮在白卡上、输入文字**白字白底**（`--yd-color-text-primary` 烘焙成暗色 fg）、附件 chip 文件名继承 body 暗色前景不可见 —— CSS 完全符合规范、无任何报错。修复沿用既有双块模式：主题化令牌改 **`:root, [data-theme="light"]` + `[data-theme="dark"]` 双块声明**（semantic 全层、legacy 全层、prompt-input 主题化令牌；圆角等主题无关字面量仍留 `:root`），每个显式主题子树对同名声明重新求值；`YdConfigProvider` 根元素补 `color: var(--yd-color-fg)` 文字基线 —— `color` 是普通继承属性、不随自定义属性重置，body 的暗色前景会一路继承进浅色子树，主题子树必须自带基线。明暗两态渲染值不变，check-contrast 34/34 不变。
