@@ -108,11 +108,14 @@
   --yd-font-family-code: var(--yd-font-mono);
   --yd-font-family-mono: var(--yd-font-mono);
 
-  /* 滚动条（引用语义色，暗色随 [data-theme="dark"] 自动翻转；
-     命名避开 *-fg / *-bg 成对模式，见 check-contrast 自动配对规则） */
-  --yd-scrollbar-width: 6px;
-  --yd-scrollbar-thumb: var(--yd-color-border);
-  --yd-scrollbar-thumb-hover: var(--yd-color-muted-fg);
+  /* 滚动条 —— 低 alpha 轻量化（对齐主流：Element Plus 自绘条 thumb 用
+     opacity 0.3/hover 0.5 的「若隐若现」策略）。thumb 从 fg 以 color-mix
+     派生：亮暗随 fg 翻转，百分比按感知亮度分主题定值（暗底上低 alpha
+     更难察觉，故暗色档位高于亮色），两块声明名同步、alpha 值分主题。
+     命名避开 *-fg / *-bg 成对模式，见 check-contrast 自动配对规则。 */
+  --yd-scrollbar-width: 5px;
+  --yd-scrollbar-thumb: color-mix(in srgb, var(--yd-color-fg) 7%, transparent);
+  --yd-scrollbar-thumb-hover: color-mix(in srgb, var(--yd-color-fg) 20%, transparent);
   --yd-scrollbar-track: transparent;
 }
 
@@ -201,9 +204,10 @@
   --yd-font-family-code: var(--yd-font-mono);
   --yd-font-family-mono: var(--yd-font-mono);
 
-  /* 滚动条（声明与 light 块逐字一致 —— 翻转来自引用的语义令牌） */
-  --yd-scrollbar-width: 6px;
-  --yd-scrollbar-thumb: var(--yd-color-border);
-  --yd-scrollbar-thumb-hover: var(--yd-color-muted-fg);
+  /* 滚动条（与 light 块声明名同步；alpha 分主题定值 —— 暗底上低 alpha
+     更难察觉，档位高于亮色，见上方 light 块注释） */
+  --yd-scrollbar-width: 5px;
+  --yd-scrollbar-thumb: color-mix(in srgb, var(--yd-color-fg) 12%, transparent);
+  --yd-scrollbar-thumb-hover: color-mix(in srgb, var(--yd-color-fg) 30%, transparent);
   --yd-scrollbar-track: transparent;
 }

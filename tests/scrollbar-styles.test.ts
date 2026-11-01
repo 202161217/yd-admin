@@ -65,9 +65,25 @@ describe("scrollbar semantic tokens (semantic.css dual-block discipline)", () =>
     }
   });
 
-  test("thumb tokens derive from theme-aware semantic colors", () => {
-    expect(css).toContain("--yd-scrollbar-thumb: var(--yd-color-border)");
-    expect(css).toContain("--yd-scrollbar-thumb-hover: var(--yd-color-muted-fg)");
+  test("thumb tokens derive from fg via color-mix (low-alpha, theme-flipping)", () => {
+    // 轻量化策略：thumb = fg @ 低 alpha（对齐 Element Plus 的 opacity 0.3/hover 0.5 观感），
+    // 亮暗分主题定百分比（暗底感知更弱，暗色档位更高），但都以 var(--yd-color-fg) 为源。
+    expect(css).toContain(
+      "--yd-scrollbar-thumb: color-mix(in srgb, var(--yd-color-fg) 7%, transparent)",
+    );
+    expect(css).toContain(
+      "--yd-scrollbar-thumb-hover: color-mix(in srgb, var(--yd-color-fg) 20%, transparent)",
+    );
+    expect(css).toContain(
+      "--yd-scrollbar-thumb: color-mix(in srgb, var(--yd-color-fg) 12%, transparent)",
+    );
+    expect(css).toContain(
+      "--yd-scrollbar-thumb-hover: color-mix(in srgb, var(--yd-color-fg) 30%, transparent)",
+    );
+  });
+
+  test("scrollbar width token is 5px in both theme blocks", () => {
+    expect(css.match(/--yd-scrollbar-width:\s*5px/g)?.length).toBe(2);
   });
 });
 
