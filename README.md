@@ -249,21 +249,21 @@ await initSecureStorage();
 
 ### 反馈组件 (Feedback)
 
-| 组件             | 说明       |
-| ---------------- | ---------- |
-| `YdModal`        | 对话框     |
-| `YdDrawer`       | 抽屉       |
-| `YdMessage`      | 消息提示   |
-| `YdNotification` | 通知提醒   |
-| `YdTooltip`      | 文字提示   |
-| `YdSpin`         | 加载中     |
-| `YdSkeleton`     | 骨架屏     |
-| `YdPopconfirm`   | 气泡确认框 |
-| `YdPopover`      | 弹出框     |
-| `YdResult`       | 结果页     |
-| `YdContextMenu`  | 右键菜单   |
-| `YdLoadingBar`   | 加载进度条 |
-| `YdTour`         | 引导漫游   |
+| 组件                      | 说明                   |
+| ------------------------- | ---------------------- |
+| `YdModal`                 | 对话框                 |
+| `YdDrawer`                | 抽屉                   |
+| `Message`                 | 消息提示（命令式服务） |
+| `Notification` / `Notice` | 通知提醒（命令式服务） |
+| `YdTooltip`               | 文字提示               |
+| `YdSpin`                  | 加载中                 |
+| `YdSkeleton`              | 骨架屏                 |
+| `YdPopconfirm`            | 气泡确认框             |
+| `YdPopover`               | 弹出框                 |
+| `YdResult`                | 结果页                 |
+| `YdContextMenu`           | 右键菜单               |
+| `YdLoadingBar`            | 加载进度条             |
+| `YdTour`                  | 引导漫游               |
 
 ### 配置组件 (Config)
 
@@ -327,13 +327,12 @@ const cloned = deepClone(obj);
 
 所有组件支持统一尺寸配置：
 
-| 尺寸 | 说明       |
-| ---- | ---------- |
-| `xs` | 超小       |
-| `sm` | 小         |
-| `md` | 中（默认） |
-| `lg` | 大         |
-| `xl` | 特大       |
+| 尺寸     | 说明       |
+| -------- | ---------- |
+| `mini`   | 超小       |
+| `small`  | 小         |
+| `medium` | 中（默认） |
+| `large`  | 大         |
 
 ## 🌐 开发
 
@@ -388,7 +387,7 @@ vp test
 - ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
 - ✅ Oxlint 代码检查（源码 `src/**`，0 error）
 - ✅ 格式化检查（oxlint / oxfmt）
-- ✅ 单元 + 组件测试与 19 项 guard 门禁全绿——**最新规模以 [AGENTS.md](./AGENTS.md) 为准**
+- ✅ 单元 + 组件测试与 `pnpm guard` 守卫门禁全绿——**guard 清单与最新规模以 [AGENTS.md](./AGENTS.md) 为准**
 
 ## 📊 Bundle 信息
 
@@ -400,7 +399,7 @@ vp test
 
 - 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.5.0）
 - 表格综合审计结案（P0×2 / P1×9 / P2×13 全清）；事件审计补齐「文档承诺但未发射」的死事件
-- `pnpm guard` 门禁扩展至 19 项检查（属性漂移、死事件、z-index 分层、测试清单等）
+- `pnpm guard` 守卫门禁持续扩展（属性漂移、死事件、z-index 分层、测试清单等）——当前清单见 [AGENTS.md](./AGENTS.md)
 - 文档侧新增三套 `vue-tsc` 类型门禁（src / demo / docs）与组件属性表全量覆盖
 
 ## 🔗 相关链接
