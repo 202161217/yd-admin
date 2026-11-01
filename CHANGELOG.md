@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 三个 picker 接入 `useDropdownPosition`：补上「下方空间不足自动上翻」
+
+`date-picker` / `date-range-picker` / `time-picker` 各自手写浮层定位，而 `useDropdownPosition` 早已为它们写好（该 composable 的文档注释里明确点名 date-picker），select / cascader / tree-select / auto-complete 四个组件都已接入。
+
+**移除的手写实现**：
+
+- `date-picker`：`positionKey` 计数器 hack（滚动时 `positionKey++` 强制 computed 重算）+ `debounce(handleScroll, 100)` + 手工 scroll 订阅
+- `date-range-picker`：computed 直读 `getBoundingClientRect()`（滚动时关闭面板的既有语义保持不变）
+- `time-picker`：`startPositionTracking()` / `stopPositionTracking()` 手工管理 scroll+resize 订阅（每个开关周期重新订阅、卸载再兜底停止）
+
+**顺带修复的功能缺陷**：三者此前都**没有翻转逻辑** —— 触发器靠近视口底部时面板被裁掉、选项不可达。`useDropdownPosition` 内置 `spaceBelow < maxHeight && spaceAbove > spaceBelow` 的上翻判断，接入后自动获得。
+
 ### 🐛 `YdSchemaForm`：重置失效与条件默认值
 
 两处缺陷均由测试假绿清理暴露（此前被 `try/catch` 吞掉，长期绿着）：

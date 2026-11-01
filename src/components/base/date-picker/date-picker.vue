@@ -105,10 +105,11 @@
 <script setup lang="ts">
 import "./date-picker.css";
 import { computed, inject, onUnmounted, ref } from "vue";
-import { cn, debounce } from "../../../utils/core";
+import { cn } from "../../../utils/core";
 import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
+import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { Z_INDEX } from "../../../styles/tokens";
 import { useCalendarGrid } from "../../../composables/use-calendar-grid";
 import { onEvent } from "../../../utils/event-registry";
@@ -162,7 +163,6 @@ const visible = ref(false);
 const triggerRef = ref<HTMLElement>();
 const view = ref<"date" | "month" | "year">("date");
 const focusedDate = ref(0); // Index of focused day in calendarDays
-const positionKey = ref(0); // Used to force panelStyle recomputation on scroll
 const now = new Date();
 const currentYear = ref(now.getFullYear());
 const currentMonth = ref(now.getMonth());
@@ -181,17 +181,18 @@ const displayValue = computed(() => {
   return props.modelValue;
 });
 
-const panelStyle = computed(() => {
-  if (!triggerRef.value) return {};
-  // positionKey ensures recomputation on scroll
-  void positionKey.value;
-  const rect = triggerRef.value.getBoundingClientRect();
-  return {
-    position: "fixed" as const,
-    top: `${rect.bottom + 4}px`,
-    left: `${rect.left}px`,
-    zIndex: Z_INDEX.OVERLAY,
-  };
+// 浮层定位统一走 useDropdownPosition（2026-11-02）。
+//
+// 此前是手写：`panelStyle` computed 读 `getBoundingClientRect()` + 一个
+// `positionKey` 计数器 hack（滚动时 `positionKey++` 强制重算），并且**没有
+// 「下方空间不足自动上翻」**能力 —— 面板在视口底部会被裁掉。
+// useDropdownPosition 已内置翻转逻辑与 scroll/resize 订阅（select/cascader/
+// tree-select/auto-complete 四个组件都在用），这里直接复用。
+const { style: panelStyle } = useDropdownPosition({
+  targetRef: triggerRef,
+  visibleRef: visible,
+  offset: 4,
+  zIndex: Z_INDEX.OVERLAY,
 });
 
 const selectedDate = computed(() => {
@@ -376,22 +377,10 @@ function cancelBlur() {
   }
 }
 
-// Reposition panel on scroll
-function handleScroll() {
-  if (visible.value) {
-    positionKey.value++;
-  }
-}
-
-const debouncedScrollHandler = debounce(handleScroll, 100);
-
 const unsubscribeClick = onEvent("click", (e) => handleClickOutside(e as MouseEvent));
-const unsubscribeScroll = onEvent("scroll", debouncedScrollHandler, true);
 
 onUnmounted(() => {
   unsubscribeClick();
-  unsubscribeScroll();
-  debouncedScrollHandler.cancel();
 });
 
 defineExpose({

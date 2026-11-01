@@ -105,6 +105,7 @@ import { cn } from "../../../utils/core";
 import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
+import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { onEvent } from "../../../utils/event-registry";
 import { Z_INDEX } from "../../../styles/tokens";
 import type { ComponentSize } from "../../../types";
@@ -180,15 +181,17 @@ const displayValue = computed(() => {
   return "";
 });
 
-const panelStyle = computed(() => {
-  if (!triggerRef.value) return {};
-  const rect = triggerRef.value.getBoundingClientRect();
-  return {
-    position: "fixed" as const,
-    top: `${rect.bottom + 4}px`,
-    left: `${rect.left}px`,
-    zIndex: Z_INDEX.OVERLAY,
-  };
+// 浮层定位统一走 useDropdownPosition（2026-11-02），补上「下方空间不足自动上翻」。
+//
+// ⚠️ 与 date-picker 的差异：本组件在**滚动时直接关闭面板**（下方 `unsubscribeScroll`），
+//    因为区间选择面板较宽，跟随滚动重定位的体验不如关闭。这个语义保持不变；
+//    useDropdownPosition 的 scroll 监听只负责翻转判断，面板关闭后其 updatePosition
+//    会因 `visibleRef` 为 false 而早退，两者不冲突。
+const { style: panelStyle } = useDropdownPosition({
+  targetRef: triggerRef,
+  visibleRef: visible,
+  offset: 4,
+  zIndex: Z_INDEX.OVERLAY,
 });
 
 function parseDate(s: string) {

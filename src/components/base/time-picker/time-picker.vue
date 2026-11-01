@@ -61,6 +61,7 @@ import { clamp } from "../../../utils/number";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";
+import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { Z_INDEX } from "../../../styles/tokens";
 import { t } from "../../../locales";
 import type { ComponentSize } from "../../../types";
@@ -161,54 +162,23 @@ function parseTime(value: string) {
 // 外部传入的 modelValue 必须回填到面板，否则面板恒从 00:00:00 起选（静默错值）
 watch(() => props.modelValue, parseTime, { immediate: true });
 
-const panelStyle = ref<Record<string, string | number>>({});
-
-function updatePanelPosition() {
-  if (!triggerRef.value) return;
-  const rect = triggerRef.value.getBoundingClientRect();
-  panelStyle.value = {
-    position: "fixed",
-    top: `${rect.bottom + 4}px`,
-    left: `${rect.left}px`,
-    zIndex: Z_INDEX.OVERLAY,
-  };
-}
-
-// Update panel position on scroll/resize when visible
-let unsubscribeScroll: (() => void) | null = null;
-let unsubscribeResize: (() => void) | null = null;
-
-function startPositionTracking() {
-  unsubscribeScroll = onEvent(
-    "scroll",
-    () => {
-      if (visible.value) updatePanelPosition();
-    },
-    true,
-  );
-  unsubscribeResize = onEvent("resize", () => {
-    if (visible.value) updatePanelPosition();
-  });
-}
-
-function stopPositionTracking() {
-  unsubscribeScroll?.();
-  unsubscribeScroll = null;
-  unsubscribeResize?.();
-  unsubscribeResize = null;
-}
-
-watch(visible, (v) => {
-  if (v) {
-    nextTick(updatePanelPosition);
-    startPositionTracking();
-  } else {
-    stopPositionTracking();
-  }
+// 浮层定位统一走 useDropdownPosition（2026-11-02）。
+//
+// 此前是手写三件套：`updatePanelPosition()` + `startPositionTracking()` /
+// `stopPositionTracking()` 手工管理 scroll/resize 订阅（每个开关周期重新订阅、
+// 卸载时再兜底停止），且**没有「下方空间不足自动上翻」**能力。
+// useDropdownPosition 内部用 onEvent 注册一次、onUnmounted 自动清理，
+// 并在 visibleRef 为 false 时早退 —— 与这里「面板隐藏就不必重算」的语义一致。
+const { style: panelStyle, updatePosition } = useDropdownPosition({
+  targetRef: triggerRef,
+  visibleRef: visible,
+  offset: 4,
+  zIndex: Z_INDEX.OVERLAY,
 });
 
-onUnmounted(() => {
-  stopPositionTracking();
+// 打开面板后首帧补一次定位（此时 triggerRef 已挂载、visible 已为 true）
+watch(visible, (v) => {
+  if (v) nextTick(updatePosition);
 });
 
 function togglePanel() {
