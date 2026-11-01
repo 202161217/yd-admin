@@ -157,6 +157,8 @@
 .yd-chat-page__messages {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-lg);
   background: var(--yd-ai-surface-elevated);
 }

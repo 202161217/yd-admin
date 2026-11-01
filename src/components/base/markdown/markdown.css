@@ -504,6 +504,8 @@
   flex: 1;
   padding: var(--yd-spacing-lg);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 /* Size variants */
@@ -647,6 +649,8 @@
   padding: var(--yd-spacing-xs);
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-markdown__emoji-item {
@@ -684,6 +688,8 @@
    用子选择器限定，分屏模式下 content 由 `.yd-markdown__split-preview` 统一滚动。 */
 .yd-markdown__preview-wrap > .yd-markdown__content {
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-markdown__toc {
@@ -692,6 +698,8 @@
   padding: var(--yd-spacing-sm);
   border-inline-end: 1px solid var(--yd-color-border);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background-color: var(--yd-color-muted);
 }
 
@@ -890,6 +898,8 @@
    与 YdMermaid 保持同一口径（详见 mermaid.css 顶部注释）。 */
 .yd-md-mermaid__svg {
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-base, 12px);
   background: var(--yd-ai-code-block-bg, var(--yd-color-bg-overlay, #f6f8fa));
   border: 1px solid var(--yd-color-border);

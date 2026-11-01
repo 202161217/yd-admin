@@ -100,6 +100,8 @@
 .yd-source-panel__body {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-base);
   display: flex;
   flex-direction: column;

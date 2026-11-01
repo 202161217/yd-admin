@@ -28,6 +28,8 @@
   border-inline-end: 1px solid var(--yd-color-border);
   padding: 8px;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background: var(--yd-color-bg-elevated);
 }
 
@@ -81,6 +83,8 @@
   padding: 12px;
   align-content: start;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-file-manager__card {

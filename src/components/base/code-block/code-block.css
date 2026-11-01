@@ -191,6 +191,8 @@
 .yd-code-block__body--collapsed {
   max-height: 240px;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-code-block--fullscreen {
@@ -203,6 +205,8 @@
 .yd-code-block--fullscreen .yd-code-block__pre {
   height: calc(100vh - 45px);
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 /* default slot 源容器：仅取文本不进视觉层 */

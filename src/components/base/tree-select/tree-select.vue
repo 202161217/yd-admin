@@ -901,6 +901,8 @@ onUnmounted(() => {
   padding: var(--yd-spacing-xs) 0;
   max-height: v-bind(dropdownHeight + "px");
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-tree-select__node {
   display: flex;

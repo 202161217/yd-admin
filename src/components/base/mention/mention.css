@@ -33,6 +33,8 @@
   min-width: 180px;
   max-height: 220px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-base);

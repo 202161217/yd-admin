@@ -19,6 +19,8 @@
   box-shadow: var(--yd-shadow-lg);
   max-height: 300px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-cascader__panels {
   display: flex;
@@ -27,6 +29,8 @@
   width: 180px;
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   border-inline-end: 1px solid var(--yd-color-border);
   padding: var(--yd-spacing-xs) 0;
 }
@@ -64,6 +68,8 @@
   padding: var(--yd-spacing-xs) 0;
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-cascader__separator {
   color: var(--yd-color-muted-fg);

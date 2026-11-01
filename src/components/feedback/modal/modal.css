@@ -106,6 +106,8 @@
 .yd-drawer__body {
   padding: var(--yd-spacing-xl);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   flex: 1;
   min-height: 0;
 }

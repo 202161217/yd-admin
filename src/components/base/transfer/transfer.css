@@ -69,6 +69,8 @@
 .yd-transfer__panel-body {
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-xs) 0;
 }
 .yd-transfer__loading {

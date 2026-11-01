@@ -8,6 +8,8 @@
   z-index: var(--yd-z-index-dropdown);
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-md);

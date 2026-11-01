@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **明暗两态渲染值不变**（menu/thumb/hidden 三处行为等价或按注释意图修复）；新增 `tests/scrollbar-styles.test.ts`（13 项：双块 token 同步、utility 内容、三主题块 `color-scheme`、ConfigProvider 接线）。文档同步 `docs/guide/design-tokens.md` / `docs/guide/theme-customization.md`（场景四）/ `docs/components/config-provider.md`。
 
+**滚动容器统一接入（38 处 / 28 文件）**：按「内容/列表/文本类表面」原则，在 select / auto-complete / cascader / mention / time-picker / tree-select 下拉，modal / drawer / popover，table / tree / transfer / code-block / artifacts-panel，chat-page / conversation / copilot / file-manager / prompt-input / source-panel / mermaid 预览，crud-page / layout-content / login 等既有滚动容器的 co-located CSS 块内追加 `scrollbar-width: thin; scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track)` 两行（drawer/modal 只加在后置的 Shared Body 块，避免同元素重复声明）。**画布/图形编辑表面不接入**（`flow-node.css` / `stencil-panel.css` / `knowledge-graph.css`），保留系统粗滚动条便于拖拽定位。浏览器实测：亮/暗两态下下拉、表体、聊天流、布局内容区计算样式均为 `thin` + 主题对应 token 值。
+
 ### 🎨 AI 输入框美化：主题令牌级联修复（OS 深色 × 显式浅色子树）+ 作曲卡造型
 
 **主题级联修复（`semantic.css` / `legacy.css` / `component.css` / `config-provider.css`）**：CSS 规范下，`var()` 引用声明在 `:root` 时会在 html 层按「当时的语义令牌值」**烘焙成字面量**，再作为已求值的计算值整体继承进子树（即 ai.css:324 已文档化的级联陷阱的**反向案例**）。「OS 深色 + 显式 `[data-theme=light]` 子树」（html 无属性 → `:root:not([data-theme])` 命中暗色值）下：PromptInput 容器烘焙成深色块浮在白卡上、输入文字**白字白底**（`--yd-color-text-primary` 烘焙成暗色 fg）、附件 chip 文件名继承 body 暗色前景不可见 —— CSS 完全符合规范、无任何报错。修复沿用既有双块模式：主题化令牌改 **`:root, [data-theme="light"]` + `[data-theme="dark"]` 双块声明**（semantic 全层、legacy 全层、prompt-input 主题化令牌；圆角等主题无关字面量仍留 `:root`），每个显式主题子树对同名声明重新求值；`YdConfigProvider` 根元素补 `color: var(--yd-color-fg)` 文字基线 —— `color` 是普通继承属性、不随自定义属性重置，body 的暗色前景会一路继承进浅色子树，主题子树必须自带基线。明暗两态渲染值不变，check-contrast 34/34 不变。

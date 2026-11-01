@@ -41,6 +41,8 @@
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg, 12px);
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   /* 高图（长流程 / 时序图）不再让容器无限拉长把消息流撑爆；
      这里给的是**视口相关的软上限**，图本身按比例完整缩放，不裁切。
      ⚠️ 旧实现是给 `svg` 硬 `max-height: 560px` + 容器 `overflow:auto`
@@ -90,6 +92,8 @@
   border-radius: 0;
   max-height: none;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background: var(--yd-color-bg-elevated, #fff);
 }
 

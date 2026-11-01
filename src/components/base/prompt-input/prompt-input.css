@@ -339,6 +339,8 @@
   z-index: 10;
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-xs);
   background-color: var(--yd-color-bg-elevated, #ffffff);
   border: 1px solid var(--yd-color-border);

@@ -73,6 +73,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding-top: var(--yd-spacing-sm, 8px);
 }
 

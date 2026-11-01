@@ -75,6 +75,8 @@
 .yd-flow-chart__shortcut-help-body {
   padding: 16px 20px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;

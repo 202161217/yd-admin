@@ -128,6 +128,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 /* 内置组合里 YdChatPage 自带滚动容器，避免双层滚动条 */

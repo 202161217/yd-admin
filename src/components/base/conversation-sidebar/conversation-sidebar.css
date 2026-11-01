@@ -13,6 +13,8 @@
 .yd-conversation-sidebar__list {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-xs);
   display: flex;
   flex-direction: column;

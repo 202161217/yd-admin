@@ -76,6 +76,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-artifacts-panel__empty {
@@ -175,6 +177,8 @@
 .yd-artifacts-panel__diff-body {
   flex: 1 1 auto;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: 8px 0;
   font-family: var(--yd-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;

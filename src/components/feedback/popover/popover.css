@@ -10,6 +10,8 @@
   min-width: 120px;
   max-width: 360px;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
 .yd-popover__title {

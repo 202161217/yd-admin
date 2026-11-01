@@ -2,6 +2,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   background: var(--yd-color-bg);
   /* 确保内容区也紧靠侧边栏 */
   padding-inline-start: 0;

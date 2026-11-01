@@ -7,6 +7,8 @@
 .yd-table-wrapper {
   position: relative;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-table-wrapper--bordered {
   border: 1px solid var(--yd-color-border);
@@ -49,6 +51,8 @@
 
 .yd-table__wrapper {
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-table__table {
   width: 100%;

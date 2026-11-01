@@ -1,6 +1,8 @@
 .yd-conversation {
   position: relative;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   overflow-x: hidden;
 }
 

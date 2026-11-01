@@ -577,6 +577,8 @@ defineExpose({
   background: var(--yd-color-muted);
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 .yd-login__bg {
   position: absolute;
