@@ -431,6 +431,34 @@ describe("chat store / 持久化开启与加密落盘", () => {
     expect(raw).not.toContain("secret-session-id-9f3a");
   });
 
+  test("持久化监听的是变更序号，不是深层遍历（2026-11-02 改造）", async () => {
+    const s = setupStore();
+    await s.enablePersistence({ restore: false, debounce: 0 });
+    const session = s.createSession({ id: "dirty-1" });
+    await waitForPersisted();
+    // ⚠️ 先取基线，且要等 appendMessages 的那次写入**真正落盘**（密文变化），
+    //    不能用 waitForPersisted —— 它只等「非 null」，第二次调用会立刻返回旧值。
+    const beforeMethod = storedRaw();
+
+    // 契约①：走 store 方法 → 触发保存
+    s.appendMessages(session.id, [msg({ content: "method-write" })]);
+    await waitFor(() => storedRaw() !== beforeMethod);
+    const afterMethod = storedRaw();
+    expect(afterMethod).not.toBe(beforeMethod);
+
+    // 契约②：绕过方法直接改深层属性 → **不**触发保存（这是 deep watch 改计数器的
+    // 明确取舍：以 store 方法为唯一写路径，避免流式期间每个 chunk 都全量遍历）
+    const live = s.findSession(session.id)!;
+    live.messages.push(msg({ content: "bypass-write" }));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(storedRaw()).toBe(afterMethod);
+
+    // 契约③：touch() 是手动信号出口 —— 绕过方法改完调它，保存恢复
+    s.touch(session.id);
+    await waitFor(() => storedRaw() !== afterMethod);
+    expect(storedRaw()).not.toBe(afterMethod);
+  });
+
   test("落盘数据可被 restoreFromStorage 还原（往返）", async () => {
     const s = setupStore();
     await s.enablePersistence({ restore: false, debounce: 0 });

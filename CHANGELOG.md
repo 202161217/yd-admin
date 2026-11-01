@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⚡ `useChatStore` 持久化：deep watch 改为变更序号（流式输出不再全量遍历）
+
+**问题**：`watch([sessions, activeId], …, { deep: true })` 监听的是 `ref<AiChatSession[]>`（深度响应式，每个会话挂全部 messages）。流式输出时每个 chunk 都替换一次 `session.messages`，deep watch 每次触发都要**重新遍历全部会话 × 全部消息**重建依赖 —— 防抖只挡住了序列化，挡不住遍历。长历史（多会话 × 几百条消息）下是可感知的主线程开销。
+
+**修复**：新增 `persistVersion` 计数器 + `markDirty()`，watch 改为 `watch(persistVersion, …)`（O(1)）。所有写路径（create/delete/rename/setActive/setMessages/appendMessages/updateSession/clearAll/importSessions/touch）在改完后递增计数。`restoreFromStorage` 刻意**不**递增——恢复不该触发回写。
+
+**明确的取舍**：绕过 store 方法直接改对象属性不再触发保存。store 的设计本就以方法为唯一写路径（`findSession` 的注释已写明「改了记得 `touch()`」），`touch()` 提供手动信号出口。新增测试钉住三条契约：方法写入→保存、绕过方法→不保存、`touch()`→恢复保存。
+
 ### ✨ `YdTransfer` 虚拟滚动：5000 条选项不再渲染 1 万个 DOM 节点
 
 **问题**：双栏此前直接 `v-for` 全量渲染。5000 条数据 = 约 1 万个 option 节点（每项还含一个 `YdCheckbox`），挂载与「全选」明显卡顿。`YdSelect` 早有虚拟滚动（默认超 100 条自动开启），transfer 一直没有。

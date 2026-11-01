@@ -112,7 +112,32 @@ export const useChatStore = defineStore("yd-chat", () => {
     const session = findSession(id);
     if (!session) return false;
     session.updatedAt = Date.now();
+    markDirty();
     return true;
+  }
+
+  /* ────────────────────────────────────────────────────────────────────────
+   * 变更信号（持久化用）
+   *
+   * ⚠️ 为什么不用 `watch([sessions, activeId], …, { deep: true })`（2026-11-02 改造）：
+   *   `sessions` 是 `ref<AiChatSession[]>` 深度响应式，每个会话挂全部 messages。
+   *   流式输出时每个 chunk 都替换一次 `session.messages`，deep watch 每次触发都会
+   *   **重新遍历全部会话 × 全部消息**去重建依赖 —— 防抖只挡住了序列化，挡不住遍历。
+   *   长历史（多会话 × 几百条消息）下这是可感知的主线程开销。
+   *
+   *   现在改为**显式版本计数器**：所有写路径（CRUD / setMessages / appendMessages /
+   *   updateSession / 清空 / 导入恢复）在改完后调 `markDirty()`，watch 只监听这个
+   *   数字（O(1)）。代价是「绕过 store 方法直接改对象不会触发保存」—— 但 store 的
+   *   设计本就以方法为唯一写路径（见 `findSession` 的注释），且 `touch()` 提供了
+   *   手动信号出口。
+   * ──────────────────────────────────────────────────────────────────────── */
+
+  /** 变更序号：任何会改变待持久化内容的操作都应递增它 */
+  const persistVersion = ref(0);
+
+  /** 标记「数据已变更，需要持久化」 */
+  function markDirty(): void {
+    persistVersion.value++;
   }
 
   /* ────────────────────────────────────────────────────────────────────────
@@ -129,6 +154,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     const session = sessions.value[sessions.value.length - 1];
     if (!session) return createChatSession(overrides);
     activeId.value = session.id;
+    markDirty();
     return session;
   }
 
@@ -148,6 +174,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     if (activeId.value === id) {
       activeId.value = sessions.value[index]?.id ?? sessions.value[index - 1]?.id ?? "";
     }
+    markDirty();
     return true;
   }
 
@@ -157,6 +184,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     if (!session) return false;
     session.title = title;
     session.updatedAt = Date.now();
+    markDirty();
     return true;
   }
 
@@ -164,6 +192,7 @@ export const useChatStore = defineStore("yd-chat", () => {
   function setActiveSession(id: string): boolean {
     if (id !== "" && !findSession(id)) return false;
     activeId.value = id;
+    markDirty();
     return true;
   }
 
@@ -179,6 +208,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     session.messages = messages;
     session.updatedAt = Date.now();
     if (!session.title) session.title = deriveSessionTitle(messages);
+    markDirty();
     return true;
   }
 
@@ -189,6 +219,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     session.messages.push(...messages);
     session.updatedAt = Date.now();
     if (!session.title) session.title = deriveSessionTitle(session.messages);
+    markDirty();
     return true;
   }
 
@@ -200,6 +231,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     const session = findSession(id);
     if (!session) return false;
     Object.assign(session, patch);
+    markDirty();
     return true;
   }
 
@@ -207,6 +239,7 @@ export const useChatStore = defineStore("yd-chat", () => {
   function clearAll(): void {
     sessions.value = [];
     activeId.value = "";
+    markDirty();
   }
 
   /* ────────────────────────────────────────────────────────────────────────
@@ -297,7 +330,9 @@ export const useChatStore = defineStore("yd-chat", () => {
       restored = await restoreFromStorage();
     }
 
-    stopPersistence = watch([sessions, activeId], () => scheduleSave(), { deep: true });
+    // 只监听变更序号（O(1)），不再 deep watch 整个会话库 ——
+    // 见文件上方 `persistVersion` / `markDirty()` 的说明。
+    stopPersistence = watch(persistVersion, () => scheduleSave());
     return restored;
   }
 
@@ -381,6 +416,7 @@ export const useChatStore = defineStore("yd-chat", () => {
     }
 
     // 导入是显式动作，不等防抖——用户点了「导入」就该立刻落盘
+    markDirty();
     await saveNow();
     return { ok: true, imported: result.sessions.length };
   }
