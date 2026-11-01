@@ -63,3 +63,4 @@ import { YdButton } from "yd-admin";
   <YdButton variant="primary">主要按钮</YdButton>
 </template>
 ```
+
