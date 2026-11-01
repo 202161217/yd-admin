@@ -23,7 +23,9 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./dist/style.css"
+    "./dist/style.css",
+    "./dist/tokens.css",
+    "./dist/styles/*"
   ],
   "types": "./dist/index.d.ts",
   "exports": {
@@ -43,14 +45,16 @@
     "./navigation": "./dist/navigation/index.js",
     "./resolver": "./dist/resolver.js",
     "./stores/chat": "./dist/stores/chat.js",
-    "./package.json": "./package.json",
-    "./style.css": "./dist/style.css"
+    "./style.css": "./dist/style.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./styles/*.css": "./dist/styles/*.css",
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
+    "build": "vp pack && node scripts/build-styles.mjs",
     "dev": "vp pack --watch",
     "test": "vp test",
     "test:related": "vp test related",
@@ -73,7 +77,7 @@
     "guard:z-index": "node scripts/check-z-index.js",
     "guard:z-index:update": "node scripts/check-z-index.js --update-baseline",
     "guard:naming:update": "node scripts/check-naming.js --update-baseline",
-    "prepublishOnly": "vp pack --clean",
+    "prepublishOnly": "vp pack --clean && node scripts/build-styles.mjs",
     "prepare": "vp config",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
@@ -83,6 +87,7 @@
     "validate:types:demo": "vue-tsc -p apps/demo/tsconfig.json --noEmit",
     "validate:size": "node scripts/size-report.js --check",
     "validate:entry-closure": "node scripts/check-entry-closure.js",
+    "styles:build": "node scripts/build-styles.mjs",
     "verify:browser": "node scripts/browser-verify.mjs",
     "verify:browser:tree-line": "node scripts/browser-verify-tree-line.mjs",
     "verify:browser:table-fixed": "node scripts/browser-verify-table-fixed.mjs",

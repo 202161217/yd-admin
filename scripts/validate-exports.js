@@ -1,11 +1,23 @@
 import { readFileSync, existsSync, readdirSync } from "fs";
-import { resolve, join } from "path";
+import { resolve, join, dirname } from "path";
 
 const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf-8"));
 
 console.log("Validating package exports...");
 
 let hasError = false;
+
+/** 从 exports 目标（字符串或条件对象）中取出含 `*` 的那一条 */
+function targetStar(config) {
+  if (typeof config === "string") return config.includes("*") ? config : null;
+  if (config && typeof config === "object") {
+    for (const v of Object.values(config)) {
+      const hit = targetStar(v);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 // Check main field (optional when using exports map)
 if (pkg.main && !existsSync(resolve(pkg.main))) {
@@ -25,6 +37,33 @@ if (!pkg.exports) {
   hasError = true;
 } else {
   for (const [path, config] of Object.entries(pkg.exports)) {
+    // 通配符子路径（如 "./styles/*.css" → "./dist/styles/*.css"）：
+    // 校验静态前缀目录存在且至少有一个匹配后缀的文件（精确逐文件由 dist 清单保证）
+    if (path.includes("*")) {
+      const star = targetStar(config);
+      if (!star) {
+        console.error(
+          `❌ Wildcard export '${path}' target must also contain '*': ${JSON.stringify(config)}`,
+        );
+        hasError = true;
+        continue;
+      }
+      const prefix = star.slice(0, star.indexOf("*"));
+      const dir = resolve(prefix.endsWith("/") || prefix === "" ? prefix : dirname(prefix));
+      const suffix = star.slice(star.indexOf("*") + 1);
+      if (!existsSync(dir)) {
+        console.error(`❌ Wildcard export '${path}' directory does not exist: ${prefix}`);
+        hasError = true;
+        continue;
+      }
+      const ext = suffix.startsWith(".") ? suffix : "";
+      const hasMatch = readdirSync(dir).some((f) => !ext || f.endsWith(ext));
+      if (!hasMatch) {
+        console.error(`❌ Wildcard export '${path}' matches no file in ${prefix}`);
+        hasError = true;
+      }
+      continue;
+    }
     if (typeof config === "string") {
       if (!existsSync(resolve(config))) {
         console.error(`❌ Export '${path}' points to non-existent file: ${config}`);

@@ -12,7 +12,15 @@
  *   resolvers: [YdAdminResolver()]
  * })
  * ```
+ *
+ * 样式按需（CSS 拆分，审计 #1）：
+ *   - `yd-admin/tokens.css` —— 设计令牌，所有组件共享；同一说明符被 bundler 去重
+ *   - `yd-admin/styles/<x>.css` —— 组件自有样式；依赖组件的样式由
+ *     STYLE_MAP 的闭包清单以独立模块一并列出（零内联重复）
+ *   清单由 scripts/build-styles.mjs 生成，check-registration.js 检查项 5 把关新鲜度。
  */
+
+import { STYLE_ALIASES, STYLE_MAP } from "./style-map.generated";
 
 // 定义解析器结果类型 (对齐 unplugin-vue-components 标准接口)
 interface ResolverResult {
@@ -24,8 +32,17 @@ interface ResolverResult {
 // 定义解析器函数类型
 type ComponentResolverFunc = (componentName: string) => ResolverResult | undefined;
 
-// 需要引入样式的组件前缀
-const STYLE_IMPORT = "yd-admin/style.css";
+// 设计令牌 —— 每个组件解析结果都带，bundler 对同一说明符只打包一份
+const TOKENS_IMPORT = "yd-admin/tokens.css";
+
+/**
+ * 组件名 → 该组件需要的样式模块列表。
+ * 有清单条目：令牌 + 依赖闭包各文件；无条目（零样式组件）：仅令牌。
+ */
+function styleSideEffects(componentName: string): string[] {
+  const files = STYLE_MAP[componentName];
+  return files ? [TOKENS_IMPORT, ...files.map((f) => `yd-admin/styles/${f}`)] : [TOKENS_IMPORT];
+}
 
 /**
  * YdAdmin 组件库解析器
@@ -38,16 +55,17 @@ export function YdAdminResolver(): ComponentResolverFunc {
       return {
         importName: componentName,
         from: "yd-admin",
-        sideEffects: [STYLE_IMPORT],
+        sideEffects: styleSideEffects(componentName),
       };
     }
 
-    // 处理全局组件: Message, Notification
-    if (componentName === "Message" || componentName === "Notification") {
+    // 处理全局组件: Message, Notification, Notice（命令式服务 → 承载样式的组件）
+    const carrier = STYLE_ALIASES[componentName];
+    if (carrier) {
       return {
         importName: componentName,
         from: "yd-admin",
-        sideEffects: [STYLE_IMPORT],
+        sideEffects: styleSideEffects(carrier),
       };
     }
 

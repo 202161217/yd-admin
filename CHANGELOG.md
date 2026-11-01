@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### ✨ 样式按需拆分：`YdAdminResolver` 不再为单个组件拉全量样式
+
+**现状问题**：`vp pack` 会把组件图里的全部 CSS 汇入唯一的 `dist/style.css`（544 kB raw / 65 kB gz），而 resolver 的 `sideEffects` 只能挂这一张全量表 —— unplugin 按需导入哪怕只用一个 `YdButton`，也会把 74 个组件的样式全拉进消费者 bundle。JS 侧精心做的直连改造与入口拆分在 CSS 侧完全对不上（探针实测：新增 CSS 入口不产生独立产物，`style.css` 字节级不变）。
+
+**方案（`scripts/build-styles.mjs`，pack 之后运行）**：
+
+- `dist/tokens.css` —— 设计令牌（按 `src/styles/tokens.css` 的 `@import` 序列原样拼接）
+- `dist/styles/<kebab>.css` —— 每个有自有样式的组件（公开 + 内部件，共 155 个）一份，**只含自有样式**
+- `src/resolver/style-map.generated.ts` —— 组件名 → 依赖闭包产物清单；resolver 据此把依赖样式以**独立模块**列出，由 bundler 按说明符去重（选「清单列依赖」而非「文件内联依赖」的原因：内联会让 table 族每个文件都带一份 button.css）
+
+**消费侧实测（2026-11-02）**：`YdButton` 544.8 → **81.9 kB** raw（gzip ~65 → ~10.6 kB，**−84%**）；`YdTable` → 120.3 kB（−78%）；`YdSchemaForm` → 130.2 kB（−76%）；`YdLayout` → 157.4 kB（−71%）；最重的 `YdChatPage` → 233.3 kB（−57%）。全量 `style.css` 仍保留，供「几乎用到大半组件」的后台系统一键引入。
+
+**新增守卫**：`check-registration` 第 5 项「样式清单新鲜度」—— 用与生成器**相同**的扫描逻辑（`scripts/lib/style-map-core.mjs`）重算依赖闭包并逐键比对，组件新增内部依赖却忘记重跑生成器时直接失败。组件发现逻辑抽到 `scripts/lib/component-registry.mjs`，守卫与生成器共用同一实现防漂移。
+
+**⚠️ 构建约束（踩坑记录）**：① `pack.exports: true` 会在每次构建时**完整重写** `package.json` 的 `exports` 字段（手写的 `./tokens.css` / `./styles/*.css` 被静默抹掉，而 `sideEffects`/`scripts` 存活），因此 CSS 子路径由生成器在 pack 后注入；② 生成文件必须交由 oxfmt 格式化（生成器写完后自动调 `vp fmt`）—— 手写模板无法复现其换行/引号策略，否则 `vp check` 永远报格式化问题。
+
+### 🧹 死代码清理
+
+- 删除 `knowledge-graph/utils.ts` 的 `getEntityBounds`（全仓库零引用，命中检测处已内联同款 AABB 计算）
+- 删除 `ai-message.ts` 的 `getMessage{Reasoning,Tool,Source}Parts`（零引用且未进 types barrel；其上方注释误标为「唯一换算入口」，实际由 `getMessageToolCalls` / `getMessageSources` / `getMessageReasoningText` 承担）
+
+### 📝 文档
+
+- README 反馈组件表：`YdMessage` / `YdNotification`（不存在的组件）→ 实际导出的命令式服务 `Message` / `Notification` / `Notice`
+- README 组件尺寸表：`xs/sm/md/lg/xl` → 真实值域 `mini/small/medium/large`
+- README 两处硬编码「19 项 guard」改为指向 `AGENTS.md`（单源规则）
+- `docs/guide/tree-shaking.md` 补按需样式的两种引法与实测体积对照表
+
 ## [0.5.0] - 2026-11-01
 
 ### 🐛 Menu 瀑布流弹窗布局修复：右侧留白 / 列数口径分裂 / masonry 三处静默失效

@@ -67,8 +67,24 @@ tree-shaking 无法证明「哪些成员没被用到」，等于全量加载。
 **② 不要从 `yd-admin/data-display` 导入图表或流程图组件。** 它们有独立子路径；
 从主入口进会让 `data-display` 的闭包从 1440 KB 变成必须解析 flow-chart 的 405 KB chunk。
 
-**③ 样式单独引入一次即可。** `yd-admin/style.css` 是全量样式表；`sideEffects` 只豁免它，
-JS 侧才能安全剪枝。
+**③ 样式有两种引法，按需导入请用组件级 CSS。**
+
+- `yd-admin/style.css` —— **全量**样式表（544 kB raw），适合「几乎用到大半组件」的后台系统；
+- `yd-admin/tokens.css` + `yd-admin/styles/<component>.css` —— **按需**样式，只含该组件及其
+  依赖组件的样式。`YdAdminResolver` 自动使用这一路线，无需手工导入。
+
+按需样式的实测体积（2026-11-02，均含共享令牌 61 kB）：
+
+| 组件           | 按需 CSS                  | 对比全量 style.css |
+| -------------- | ------------------------- | ------------------ |
+| `YdButton`     | 81.9 kB（gzip ~10.6 kB）  | −85%               |
+| `YdTable`      | 120.3 kB（gzip ~15.6 kB） | −78%               |
+| `YdSchemaForm` | 130.2 kB（gzip ~16.9 kB） | −76%               |
+| `YdLayout`     | 157.4 kB（gzip ~20.5 kB） | −71%               |
+| `YdChatPage`   | 233.3 kB（gzip ~30.3 kB） | −57%               |
+
+组件间共享的依赖样式（如 `button.css`、`icon.css`）以**独立模块**列出，由 bundler
+按说明符去重 —— 同时用多个组件时不会重复打包。
 
 ## 全局注册 vs 按需导入
 
@@ -77,7 +93,13 @@ JS 侧才能安全剪枝。
 
 ```ts
 import { YdButton } from "yd-admin/base";
+// 全量样式（简单，但体积大）
 import "yd-admin/style.css";
+
+// 或按需样式（体积小，按组件列出；resolver 会自动做这件事）
+import "yd-admin/tokens.css";
+import "yd-admin/styles/icon.css";
+import "yd-admin/styles/button.css";
 ```
 
 也可以配合 [`unplugin-vue-components`](https://github.com/unplugin/unplugin-vue-components)

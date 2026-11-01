@@ -26,7 +26,11 @@ describe("YdAdminResolver", () => {
     expect(result).toBeDefined();
     expect(result!.importName).toBe("YdButton");
     expect(result!.from).toBe("yd-admin");
-    expect(result!.sideEffects).toContain("yd-admin/style.css");
+    // 按需样式（2026-11-02 CSS 拆分）：令牌 + 该组件的样式闭包，不再挂全量 style.css。
+    // 详见 tests/resolver-style-map.test.ts。
+    expect(result!.sideEffects).toContain("yd-admin/tokens.css");
+    expect(result!.sideEffects).toContain("yd-admin/styles/button.css");
+    expect(result!.sideEffects).not.toContain("yd-admin/style.css");
   });
 
   test("returns component data for global components", async () => {

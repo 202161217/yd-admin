@@ -15,12 +15,25 @@
  *      **一个组件目录若压根没被写进 barrel，就不在检查集合里** —— 新增组件忘加
  *      `index.ts` 导出时，本守卫（以及 `validate:exports` 的产物校验）都会静默放过。
  *      本项从「文件系统」出发反向比对，覆盖这个盲区。
+ *   5. 样式清单新鲜度（CSS 按需拆分，审计 #1）：`src/resolver/style-map.generated.ts`
+ *      必须与「模板扫描重算的依赖闭包」一致 —— 组件新增了内部 `<YdXxx>` 依赖却没重跑
+ *      `pnpm styles:build` 时，消费者会拿到缺样式的组件（静默视觉破损）。
+ *
+ * 组件发现逻辑（resolveModule / findDeclaringFile / collectExportedNames 等）
+ * 在 scripts/lib/component-registry.mjs —— 守卫与 build-styles.mjs 共用同一实现。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "fs";
-import { dirname, join, relative, resolve } from "path";
+import { join, relative } from "path";
+import {
+  COMP_ROOT,
+  ROOT,
+  collectExportedNames,
+  collectReachableVue,
+  findDeclaringFile,
+  isComponentName,
+  resolveModule,
+} from "./lib/component-registry.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
-const COMP_ROOT = join(ROOT, "src", "components");
 const PLUGIN = join(ROOT, "src", "plugin.ts");
 
 /** 有意不全局注册的组件（内部基件 / 需业务显式引入的宿主型组件） */
@@ -49,89 +62,8 @@ const NON_COMPONENT_MODULES_BY_DESIGN = new Set([
   "ai-feedback-panel",
 ]);
 
-// ── 工具 ─────────────────────────────────────────────────────────────
-const isComponentName = (n) => /^Yd[A-Z][A-Za-z0-9]*$/.test(n);
-
-/** 解析模块说明符到真实文件（.ts / .vue / .js / <dir>/index.ts） */
-function resolveModule(fromFile, spec) {
-  const base = resolve(dirname(fromFile), spec);
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.vue`,
-    `${base}.js`,
-    join(base, "index.ts"),
-    join(base, "index.js"),
-  ];
-  for (const c of candidates) if (existsSync(c) && statSync(c).isFile()) return c;
-  return null;
-}
-
-/**
- * 从 barrel 出发，找到「声明」目标导出名的那份源文件。
- * 会穿透 `export { X } from "..."` 与 `export * from "..."`。
- */
-function findDeclaringFile(file, name, seen = new Set()) {
-  if (!file || seen.has(file)) return null;
-  seen.add(file);
-  if (file.endsWith(".vue")) return file;
-  const src = readFileSync(file, "utf-8");
-
-  // export { default as YdX, YdY } from "./rel"
-  for (const m of src.matchAll(/export\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
-    for (const spec of m[1].split(",")) {
-      const parts = spec
-        .trim()
-        .split(/\s+as\s+/)
-        .map((s) => s.trim());
-      const exported = parts[1] ?? parts[0];
-      if (exported !== name) continue;
-      const target = resolveModule(file, m[2]);
-      return findDeclaringFile(target, name, seen) ?? target;
-    }
-  }
-
-  // export * from "./rel"
-  for (const m of src.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
-    const hit = findDeclaringFile(resolveModule(file, m[1]), name, seen);
-    if (hit) return hit;
-  }
-
-  // 就地声明（tree-node.ts 这类 defineComponent）
-  return file;
-}
-
 // ── 1. 收集类别 barrel 导出的组件名 ──────────────────────────────────
-const exportedNames = new Set();
-for (const cat of readdirSync(COMP_ROOT, { withFileTypes: true })) {
-  if (!cat.isDirectory()) continue;
-  const barrel = join(COMP_ROOT, cat.name, "index.ts");
-  if (!existsSync(barrel)) continue;
-  const src = readFileSync(barrel, "utf-8");
-
-  for (const m of src.matchAll(/export\s*\{\s*default\s+as\s+(Yd[A-Za-z0-9_]+)/g)) {
-    exportedNames.add(m[1]);
-  }
-  for (const m of src.matchAll(/export\s*\{([^}]+)\}/g)) {
-    for (const spec of m[1].split(",")) {
-      const parts = spec
-        .trim()
-        .split(/\s+as\s+/)
-        .map((s) => s.trim());
-      const n = parts[1] ?? parts[0];
-      if (n && isComponentName(n)) exportedNames.add(n);
-    }
-  }
-  // export * from "./x" —— 穿透子 barrel（flow-chart / knowledge-graph）
-  for (const m of src.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
-    const target = resolveModule(barrel, m[1]);
-    if (!target) continue;
-    const sub = readFileSync(target, "utf-8");
-    for (const n of sub.matchAll(/export\s*\{\s*default\s+as\s+(Yd[A-Za-z0-9_]+)/g)) {
-      exportedNames.add(n[1]);
-    }
-  }
-}
+const exportedNames = collectExportedNames();
 
 // ── 2. 解析 plugin.ts：import 映射 + components 数组 ─────────────────
 const pluginSrc = readFileSync(PLUGIN, "utf-8");
@@ -210,60 +142,8 @@ for (const name of [...importMap.keys()].sort((a, b) => a.localeCompare(b))) {
 // `validate:exports` 也查不出来（它校验的是 `package.json` exports 声明的
 // 子路径是否存在，而 `./base` 这类聚合入口永远存在）。
 //
-// 本项从文件系统反向核对：`<分类>/<目录>/<目录>.vue` 这类「顶层组件文件」
+// 本项从文件系统反向核对：`<分类>/<目录>/<同名>.vue` 这类「顶层组件文件」
 // 必须能在对应分类 barrel 里被间接解析到。
-
-/**
- * 解析模块说明符到真实文件。
- *
- * ⚠️ 必须处理 **TS 的 ESM 风格 `.js` 说明符**：本项目在源码里写
- * `export ... from "./filter-criteria/index.js"`，但磁盘上是 `index.ts`
- * （`verbatimModuleSyntax` 下的标准写法）。若只按原样拼接扩展名，
- * `./x/index.js` 会拼成 `x/index.js.ts` 而永远解析失败
- * —— 表现为「明明导出了却被判未导出」的**假阳性**（本轮实测踩到）。
- */
-function resolveSpec(fromFile, spec) {
-  const base = resolve(dirname(fromFile), spec);
-  // 去掉末尾 `.js`/`.mjs` 再试 TS 变体（保留原样也一并尝试，兼容真实 .js 产物）
-  const stripped = base.replace(/\.(mjs|js)$/, "");
-  const candidates = [base, `${base}.ts`, `${base}.vue`, `${base}.js`, join(base, "index.ts")];
-  if (stripped !== base) {
-    candidates.push(
-      `${stripped}.ts`,
-      `${stripped}.tsx`,
-      `${stripped}.vue`,
-      stripped,
-      join(stripped, "index.ts"),
-    );
-  }
-  for (const c of candidates) {
-    if (existsSync(c) && statSync(c).isFile()) return c;
-  }
-  return null;
-}
-
-/** 从任意入口出发，收集所有可达的 `.vue` 文件（穿透 re-export / export *） */
-function collectReachableVue(entry, seen = new Set(), out = new Set()) {
-  if (!entry || seen.has(entry)) return out;
-  seen.add(entry);
-  if (entry.endsWith(".vue")) {
-    out.add(entry.replace(/\\/g, "/"));
-    return out;
-  }
-  let src;
-  try {
-    src = readFileSync(entry, "utf-8");
-  } catch {
-    return out;
-  }
-  for (const m of src.matchAll(/export\s*\{[^}]*\}\s*from\s*["']([^"']+)["']/g)) {
-    collectReachableVue(resolveSpec(entry, m[1]), seen, out);
-  }
-  for (const m of src.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
-    collectReachableVue(resolveSpec(entry, m[1]), seen, out);
-  }
-  return out;
-}
 
 const reachableVue = new Set();
 for (const cat of readdirSync(COMP_ROOT, { withFileTypes: true })) {
@@ -299,6 +179,14 @@ for (const cat of readdirSync(COMP_ROOT, { withFileTypes: true })) {
   }
 }
 
+// ── 5. 样式清单新鲜度（CSS 按需拆分）─────────────────────────────────
+// build-styles.mjs 生成 `dist/styles/<x>.css`（组件自有样式，依赖由 resolver 按
+// style-map 以独立模块导入）与 `src/resolver/style-map.generated.ts`（名称 →
+// 依赖闭包文件清单）。本项用**同一套扫描逻辑**重算闭包并逐键比对 —— 生成器与
+// 守卫共用 lib，扫描规则若漂移会在这里暴露。
+const { verifyStyleMap } = await import("./lib/style-map-core.mjs");
+const styleMapProblems = verifyStyleMap();
+
 for (const p of problems.missing) {
   console.error(`❌ [registration] ${p} 已导出但未注册到 plugin.ts 的 components 数组`);
   failed = true;
@@ -318,11 +206,16 @@ for (const p of unexported) {
   );
   failed = true;
 }
+for (const p of styleMapProblems) {
+  console.error(`❌ [registration] ${p}`);
+  failed = true;
+}
 
 console.log(
   `Registration guard: ${exportedNames.size} exported, ${registered.size} registered, ` +
     `${UNREGISTERED_BY_DESIGN.size} by-design internal, ` +
-    `${reachableVue.size} reachable .vue, ${unexported.length} unexported top-level`,
+    `${reachableVue.size} reachable .vue, ${unexported.length} unexported top-level` +
+    `${styleMapProblems.length === 0 ? `, style map fresh` : `, style map ${styleMapProblems.length} drift(s)`}`,
 );
 if (failed) {
   console.error(`\n❌ 组件注册不完整：漏注册或缺少 name 会导致 <YdXxx> 运行时无法解析。`);
