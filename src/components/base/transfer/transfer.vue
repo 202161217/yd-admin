@@ -42,32 +42,44 @@
         </button>
       </div>
       <div
+        ref="sourceBodyRef"
         :class="e('panel-body')"
         :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
         role="listbox"
         :aria-label="t('transfer.sourceTitle')"
         aria-multiselectable="true"
         @keydown="handleKeydown($event, 'source')"
+        @scroll="sourceVirtual.onScroll()"
       >
+        <!-- 虚拟滚动（2026-11-02）：大数据集只渲染视口内的条目。
+             总高度撑开滚动条，可见区用 translateY 定位。
+             `index` 是**原始索引** —— id 属性与键盘导航都依赖它。 -->
         <div
-          v-for="(option, index) in filteredSourceOptions"
-          :key="option.value"
-          :id="`yd-transfer-source-${index}`"
-          role="option"
-          :aria-selected="sourceSelectedSet.has(option.value)"
-          :aria-disabled="option.disabled"
-          :class="[e('item'), { [e('item--selected')]: sourceSelectedSet.has(option.value) }]"
-          @click="!option.disabled && toggleSelect('source', option.value)"
+          :class="e('virtual-spacer')"
+          :style="{ height: `${sourceVirtual.totalHeight.value}px`, position: 'relative' }"
         >
-          <YdCheckbox
-            :model-value="sourceSelectedSet.has(option.value)"
-            :disabled="option.disabled"
-            @change="toggleSelect('source', option.value)"
-          >
-            <slot name="item" :option="option" :selected="sourceSelectedSet.has(option.value)">
-              {{ option.label }}
-            </slot>
-          </YdCheckbox>
+          <div :style="{ transform: `translateY(${sourceVirtual.offsetY.value}px)` }">
+            <div
+              v-for="{ item: option, index } in sourceVirtual.visibleItems.value"
+              :key="option.value"
+              :id="`yd-transfer-source-${index}`"
+              role="option"
+              :aria-selected="sourceSelectedSet.has(option.value)"
+              :aria-disabled="option.disabled"
+              :class="[e('item'), { [e('item--selected')]: sourceSelectedSet.has(option.value) }]"
+              @click="!option.disabled && toggleSelect('source', option.value)"
+            >
+              <YdCheckbox
+                :model-value="sourceSelectedSet.has(option.value)"
+                :disabled="option.disabled"
+                @change="toggleSelect('source', option.value)"
+              >
+                <slot name="item" :option="option" :selected="sourceSelectedSet.has(option.value)">
+                  {{ option.label }}
+                </slot>
+              </YdCheckbox>
+            </div>
+          </div>
         </div>
         <div v-if="props.loading" :class="e('loading')">
           <YdIcon name="refresh" :size="16" spin />
@@ -138,32 +150,41 @@
         </button>
       </div>
       <div
+        ref="targetBodyRef"
         :class="e('panel-body')"
         :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
         role="listbox"
         :aria-label="t('transfer.targetTitle')"
         aria-multiselectable="true"
         @keydown="handleKeydown($event, 'target')"
+        @scroll="targetVirtual.onScroll()"
       >
         <div
-          v-for="(option, index) in filteredTargetOptions"
-          :key="option.value"
-          :id="`yd-transfer-target-${index}`"
-          role="option"
-          :aria-selected="targetSelectedSet.has(option.value)"
-          :aria-disabled="option.disabled"
-          :class="[e('item'), { [e('item--selected')]: targetSelectedSet.has(option.value) }]"
-          @click="!option.disabled && toggleSelect('target', option.value)"
+          :class="e('virtual-spacer')"
+          :style="{ height: `${targetVirtual.totalHeight.value}px`, position: 'relative' }"
         >
-          <YdCheckbox
-            :model-value="targetSelectedSet.has(option.value)"
-            :disabled="option.disabled"
-            @change="toggleSelect('target', option.value)"
-          >
-            <slot name="item" :option="option" :selected="targetSelectedSet.has(option.value)">
-              {{ option.label }}
-            </slot>
-          </YdCheckbox>
+          <div :style="{ transform: `translateY(${targetVirtual.offsetY.value}px)` }">
+            <div
+              v-for="{ item: option, index } in targetVirtual.visibleItems.value"
+              :key="option.value"
+              :id="`yd-transfer-target-${index}`"
+              role="option"
+              :aria-selected="targetSelectedSet.has(option.value)"
+              :aria-disabled="option.disabled"
+              :class="[e('item'), { [e('item--selected')]: targetSelectedSet.has(option.value) }]"
+              @click="!option.disabled && toggleSelect('target', option.value)"
+            >
+              <YdCheckbox
+                :model-value="targetSelectedSet.has(option.value)"
+                :disabled="option.disabled"
+                @change="toggleSelect('target', option.value)"
+              >
+                <slot name="item" :option="option" :selected="targetSelectedSet.has(option.value)">
+                  {{ option.label }}
+                </slot>
+              </YdCheckbox>
+            </div>
+          </div>
         </div>
         <div v-if="props.loading" :class="e('loading')">
           <YdIcon name="refresh" :size="16" spin />
@@ -180,7 +201,8 @@
 
 <script setup lang="ts">
 import "./transfer.css";
-import { computed, inject, onUnmounted, ref } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, watchEffect } from "vue";
+import { useVirtualList } from "../../../composables/use-virtual-list";
 import { cn, debounce } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
@@ -294,6 +316,36 @@ const filteredTargetOptions = computed(() => {
   return targetOptions.value.filter((o) => o.label.toLowerCase().includes(q));
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 虚拟滚动（2026-11-02）
+//
+// 此前双栏直接 `v-for` 全量渲染：5k 选项 = 约 1 万个 DOM 节点，挂载与全选明显卡顿。
+// select 早有虚拟滚动（默认超 100 条自动开启），transfer 没有 —— 这里补齐。
+//
+// 行高固定 32px（与 transfer.css 的 `.yd-transfer__item` 一致）。若改 CSS 行高，
+// 必须同步改这里，否则可见区计算会漂移（`virtual-row-height` 守卫可兜底）。
+// ─────────────────────────────────────────────────────────────────────────────
+const VIRTUAL_ROW_HEIGHT = 32;
+const sourceBodyRef = ref<HTMLElement | null>(null);
+const targetBodyRef = ref<HTMLElement | null>(null);
+
+const sourceVirtual = useVirtualList({
+  items: filteredSourceOptions,
+  itemHeight: VIRTUAL_ROW_HEIGHT,
+  buffer: 4,
+});
+const targetVirtual = useVirtualList({
+  items: filteredTargetOptions,
+  itemHeight: VIRTUAL_ROW_HEIGHT,
+  buffer: 4,
+});
+
+// 把内部 containerRef 接到模板的 DOM ref 上（composable 内部用它读 scrollTop/clientHeight）
+watchEffect(() => {
+  sourceVirtual.containerRef.value = sourceBodyRef.value;
+  targetVirtual.containerRef.value = targetBodyRef.value;
+});
+
 const isAllSourceSelected = computed(
   () =>
     sourceOptions.value.length > 0 &&
@@ -330,7 +382,7 @@ function clearTargetSearch() {
 // Keyboard navigation
 const focusedIndex = ref<{ source: number; target: number }>({ source: -1, target: -1 });
 
-function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
+async function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
   if (props.disabled) return;
 
   const options = panel === "source" ? filteredSourceOptions.value : filteredTargetOptions.value;
@@ -372,10 +424,17 @@ function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
 
   focusedIndex.value[panel] = nextIndex;
 
-  // Scroll into view
+  // 滚动到目标项（2026-11-02 虚拟滚动改造）。
+  //
+  // ⚠️ 顺序很重要：虚拟滚动下**视口外的条目根本不在 DOM 里**，直接
+  // `getElementById` 会拿到 null。必须先让虚拟列表把该索引滚进视野，
+  // 等下一帧渲染出来再取元素。
+  const virt = panel === "source" ? sourceVirtual : targetVirtual;
+  virt.scrollToIndex(nextIndex);
+
+  await nextTick();
   const element = document.getElementById(`yd-transfer-${panel}-${nextIndex}`);
   if (element) {
-    element.scrollIntoView({ block: "nearest" });
     element.focus();
   }
 }

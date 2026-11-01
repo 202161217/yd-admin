@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ `YdTransfer` 虚拟滚动：5000 条选项不再渲染 1 万个 DOM 节点
+
+**问题**：双栏此前直接 `v-for` 全量渲染。5000 条数据 = 约 1 万个 option 节点（每项还含一个 `YdCheckbox`），挂载与「全选」明显卡顿。`YdSelect` 早有虚拟滚动（默认超 100 条自动开启），transfer 一直没有。
+
+**新增 `useVirtualList` composable**（`src/composables/use-virtual-list.ts`）：
+
+- 固定行高 + 滚动窗口 + 上下 overscan，纯算术无副作用
+- 与 `use-table-virtual` 的分工：后者服务表格（行列双向、动态行高、合并单元格），本 composable 只做单列等高列表，几十行即可复用
+- **视口高度为 0 时退化为全量渲染**（未挂载 / happy-dom 无布局）—— 宁多勿缺，避免「什么都看不见」
+
+**transfer 接入**：双栏各自虚拟化，`index` 保持**原始索引**（`id` 属性与键盘导航依赖它）。键盘导航改为「先 `scrollToIndex` 让目标进入视口 → `nextTick` 后取元素 focus」——虚拟滚动下视口外条目根本不在 DOM 里，原来的 `getElementById` 会拿到 null。
+
+**测试**：新增 `use-virtual-list.test.ts`（7 例，含空列表/退化/滚动窗口/数据骤减收敛）与 `transfer-virtual-scroll.test.ts`（3 例，注入真实 `clientHeight` 验证渲染节点数从 10000 降到百级、占位层高度正确）。后者是必要的——happy-dom 无布局时虚拟化会退化，不注入尺寸等于没测到。
+
 ### 🐛 三个 picker 接入 `useDropdownPosition`：补上「下方空间不足自动上翻」
 
 `date-picker` / `date-range-picker` / `time-picker` 各自手写浮层定位，而 `useDropdownPosition` 早已为它们写好（该 composable 的文档注释里明确点名 date-picker），select / cascader / tree-select / auto-complete 四个组件都已接入。
