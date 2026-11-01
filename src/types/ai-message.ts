@@ -264,37 +264,6 @@ export function getMessageFileParts(
   return content.filter((part): part is AiFilePart => part.type === "file");
 }
 
-/* ────────────────────────────────────────────────────────────────────────────
- * L2：顺序化分片的投影
- *
- * 这三个函数是「分片 ↔ 扁平字段」的**唯一换算入口**。共存期里两套表示必须
- * 逐字段相等，等价性由 `tests/chat-message-parts-sync.test.ts` 断言。
- * ──────────────────────────────────────────────────────────────────────────── */
-
-/** 投影出推理分片（按序） */
-export function getMessageReasoningParts(
-  content: AiChatMessageContent | null | undefined,
-): AiReasoningPart[] {
-  if (!content || typeof content === "string") return [];
-  return content.filter((part): part is AiReasoningPart => part.type === "reasoning");
-}
-
-/** 投影出工具调用分片（按序） */
-export function getMessageToolParts(
-  content: AiChatMessageContent | null | undefined,
-): AiToolPart[] {
-  if (!content || typeof content === "string") return [];
-  return content.filter((part): part is AiToolPart => part.type === "tool");
-}
-
-/** 投影出来源分片（按序） */
-export function getMessageSourceParts(
-  content: AiChatMessageContent | null | undefined,
-): AiSourcePart[] {
-  if (!content || typeof content === "string") return [];
-  return content.filter((part): part is AiSourcePart => part.type === "source");
-}
-
 /**
  * 从分片投影出**推理全文**（所有 reasoning 分片按序拼接）。
  *

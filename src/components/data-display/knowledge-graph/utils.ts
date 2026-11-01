@@ -154,21 +154,6 @@ export function entitiesInRect(
   return hit;
 }
 
-/** 实体包围盒（基于半径），用于搜索查询与命中检测 */
-export function getEntityBounds(
-  entity: KgEntity,
-  position: KgPoint,
-  size: number,
-): { x: number; y: number; width: number; height: number } {
-  const r = size / 2;
-  return {
-    x: position.x - r,
-    y: position.y - r,
-    width: size,
-    height: size,
-  };
-}
-
 /**
  * 边聚合（LOD）：把同类型对之间的边按 (sourceType → targetType) 归并，
  * 用两端的质心连线表示，线宽 ∝ 边数。用于大图缩小时降低 clutter 与绘制开销。
