@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-11-01
 
 ### 🐛 Menu 瀑布流弹窗布局修复：右侧留白 / 列数口径分裂 / masonry 三处静默失效
 
@@ -356,9 +356,39 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 `> .yd-markdown__block:last-child > p:last-child`（同时修掉了 `reasoning` 对
 `YdStreamingMarkdown` 长期存在的同类问题）。
 
-## [0.5.0] - 2026-10-29
+### ✨ `YdTaskQueue` 任务队列组件（I9）
 
-### ⚠️ Breaking：代码高亮引擎统一切换为 Shiki，移除 highlight.js
+新增 AI 族组件：任务清单管理（排队态 / 取消 / 失败重试 / 进度），与 `YdAgentWorkflow` 的只读执行展示分工互补。门控：仅 `queued|running` 可取消、仅 `failed` 可重试；`progress` 仅 `running` 渲染且夹紧 0~100；待处理计数 = queued + running。三处注册 + 三语言 locales（含嵌套 status 五键）+ 文档页与侧边栏。
+
+### ✨ `YdPromptLibrary` 提示词模板库（I8）
+
+新增 AI 族组件：分类 tab（自动推导 / 显式传入）、搜索（标题 + 描述）、`{var}` 按 `variables[].default` 单次代入（无 default 保留原样）、`empty` 插槽。同批为 `YdFileManager` 新增可选上传入口（`uploadable`，默认 `false` 零行为变更）：emit `upload(files, target)`，`target` 为当前所在文件夹（复用 I6 路径栈）。三处注册 + 三语言 locales + 文档页与侧边栏。
+
+### ✨ 录音波形包络端到端 + 会话列表长列表截断（I7）
+
+`useVoiceChat` 的 `VoiceChatResult` 新增 `waveform`：录音期逐帧累积振幅（相邻重复帧不入栈，上限 600 帧），收尾压平为 0~1 包络；降级环境为空数组。补齐「录音 → `YdAudioMessage` 真实回放」链路（此前 `waveform` prop 无数据可喂）。`YdConversationSidebar` 新增 `maxCount` 截断，缺省不截断。
+
+### ⚡ Markdown edit 模式跳过预览渲染（I10）
+
+`mode=edit` 时预览区虽被 `v-else-if` 排除不渲染，但 `watch(localValue)` 仍无条件全量 parse + 消毒 + 四路水合（mermaid / codeBlock / katex / shiki）——而 `mode` 默认值就是 edit ⇒ 纯编辑每次输入都在为不可见 DOM 做完整渲染。新增 `needsPreviewRender` 门控：不需要时不解析不消毒不水合，只置 `previewDirty`；切回 preview / split 时等一次 `nextTick` 再补渲染（容器刚创建时 `containerRef` 未赋值会导致水合静默跳过）。
+
+### 🐛 零小数币种取整 + file-manager 目录导航与选中态（I6）
+
+`formatTokenCost` 按 ISO 4217 声明小数位：JPY 取整，最小显示值为该币种最小货币单位（¥1 而非 ¥0.01）；USD/CNY/EUR 输出逐字符不变。`YdFileManager` 新增路径栈 + 面包屑（根 / 层级 / 返回上级，`aria-current`）、卡片与树节点选中态（`is-selected` + `aria-pressed`），返回上级保留刚离开的项；folder caret 的 aria-label 从裸英文改为 `fileManager.collapse` / `expand`。
+
+### 🐛 tool 角色显示名与默认样式（I5）
+
+`ChatMessageRole` 补 `"tool"`（与 `BubbleRole` 对齐）；`YdChatBubble` 修两处真实缺陷：`displayName` 把 tool 显示成「你」、`--tool` 只有 compact 变体样式而默认变体是裸气泡；`chatBubble.tool` 三语言新增。README 两处规模数字（测试数 / 体积）改为链接 AGENTS.md，恢复单源规则。
+
+### ♻️ 统一 maxCount 约定（I11）
+
+`YdConversationSidebar` 的 `maxCount` 默认值由 `undefined` 改为 `0`，与 `YdSources` 的既有约定（`0` = 不截断，有文档）一致；实现本就兼容两种语义，零行为变更。
+
+### 早期主体（2026-10-24 → 10-29 战役，随本版一同首发）
+
+> 以下内容原拟随 2026-10-29 的版本单独发布；因该版本从未发布到 npm，并入本次 0.5.0 一同首发。
+
+#### ⚠️ Breaking：代码高亮引擎统一切换为 Shiki，移除 highlight.js
 
 - **`YdMarkdown` / `YdStreamingMarkdown` / `YdCodeBlock` 的代码高亮统一由 Shiki 驱动**
   （TextMate 语法级精度，与 VS Code 同源），`highlight.js` 从依赖与代码中完全移除。
@@ -380,7 +410,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - 消毒链路不变：产物走独立 DOMPurify 白名单（`pre/code/span` +
   `class/style/tabindex`），组件主消毒配置未放宽。
 
-### ⚠️ Breaking：废弃 API 按期移除（`@deprecated` 批次收口）
+#### ⚠️ Breaking：废弃 API 按期移除（`@deprecated` 批次收口）
 
 以下成员此前均以 `@deprecated` 标注并给了多个版本的迁移窗口，本版本移除。
 迁移后请以 `vue-tsc` 做闸门——五处在类型层 100% 可检出：
@@ -395,14 +425,14 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - **移除 `useLocale`**：该函数从未提供翻译（仅将 path 包成 ref 返回），
   无功能损失；真 i18n 走库内 `use-i18n`（vue-i18n 集成）。
 
-### 新增（公共 API）
+#### 新增（公共 API）
 
 - **`isClickOutside` 原语转正为公开导出**（`import { isClickOutside } from "yd-admin"`）：
   点击外部判定的底层函数，库内由 `useDropdown` / `usePopper` 共用。作为已废弃的
   `v-click-outside` 指令在自定义场景下的迁移入口——指令删除后，
   页面级消费者可用它 + 自有 `document` 监听实现同等行为。纯增量导出，无行为变更。
 
-### 新增（AI 组件 · 公共 API）
+#### 新增（AI 组件 · 公共 API）
 
 - **`YdMcpPanel` MCP 工具面板**：工具发现 / 启用开关（`v-model` 为已启用工具名数组），
   配 `useMcp` 的 `tools` / `status` 直接可用；`tool` 插槽可替换默认开关，`refresh` 事件接
@@ -424,13 +454,13 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - `YdStopButton` 新增 `shape="circle"`（输入器并排 submit 的家族形态，尺寸经
   `--yd-stop-button-size` 注入）；`YdAudioMessage` 新增 `waveform?: number[]`。
 
-### 行为变更（非破坏）
+#### 行为变更（非破坏）
 
 - `YdSuggestion` 的 `size` 默认值由 `"medium"` 改为 `undefined`：此前默认值把
   `ConfigProvider` 的全局尺寸**完全挡住**，`configSize` 对它从未生效。显式传 `size` 的调用方
   行为不变。
 
-### 性能（AI 组件热路径 · 2026-10-27）
+#### 性能（AI 组件热路径 · 2026-10-27）
 
 - **flow-chart 拖拽 / 缩放 / 旋转 rAF 合帧**（latest-wins）：原每次 `mousemove` 全量 map +
   `flush: "sync"` 逐帧 emit。键盘微调保持同步——相对位移合帧会吞掉同帧连续按键的分量。
@@ -443,14 +473,14 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - **shiki 渲染缓存与 streaming blockCache 改 LRU**：命中续期、满员逐出最久未用，替代「满 100 整体清空」。
 - **markdown emoji 数据提为模块级**：~250 项常量从 `<script setup>` 移出，每实例复制 → 全库单例。
 
-### 重构（AI 组件架构收敛 · 2026-10-28）
+#### 重构（AI 组件架构收敛 · 2026-10-28）
 
 - **markdown / streaming-markdown 渲染器单源**：新建 `create-marked-renderer.ts`，renderer 工厂 +
   DOMPurify 白名单单源；code 围栏策略经 `renderCode` 参数注入（markdown 读 props 实时值、
   streaming 走 second-pass 闸门），`data-yd-code-lang` 由 `markdown.vue` 参数化附加。
   streaming 侧此前的本地 `getImportedModules` 副本删除。
 
-### 修复（AI 组件静默失效）
+#### 修复（AI 组件静默失效）
 
 - **source-panel 点击列表项后详情 / 高亮不跟随**：`selectedIndex` 曾是纯 `computed(props)`，
   `handleSelect` 只 emit 不改内部状态。
@@ -462,7 +492,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - **file-manager 卡片纯 `div` 不可键盘达**：补焦点与操作钮 `focus-visible`。
 - **tool-ui 状态裸枚举未走 i18n**：改 `t()` 映射，三语言同步。
 
-### 一致性（AI 组件设计令牌与浮层 · 2026-10-27）
+#### 一致性（AI 组件设计令牌与浮层 · 2026-10-27）
 
 - AI 相关 z-index 10 处转 `var(--yd-z-index-*)`，基线 76 → 66（组件内部 stacking 小值保留）。
 - 8 个 AI css 清除 85 处浅色 hex 兜底、语义 rgba 归 token；新增 `ai-dark-tokens` 静态守卫
@@ -472,7 +502,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - 5 处浮层（code-block 全屏 / markdown 全屏 / copilot / attachment 预览 / source-panel）接
   `useBodyScrollLock`；source-panel 自写焦点圈闭收敛到 `use-focus-trap`。
 
-### 文档与门禁（AI 组件战役 · 2026-10-26 → 10-29）
+#### 文档与门禁（AI 组件战役 · 2026-10-26 → 10-29）
 
 - 新增 `McpPanel` / `AiUsagePanel` 组件页 + sidebar 条目 + 三语言 locales；`docs/ai` 指南补录
   两个新组件与 `useChatTools` 接法（含「执行器返回值即工具输出通道」的警示）。
@@ -482,7 +512,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
   任何门禁都不检查，0.5.0 已删除的 `highlighter` 因此在两个 demo 里静默存活）；
   `docs/tsconfig.demos.json` 纳入 `ai/demos/**/*.vue`。同时更正三处仍在教 `highlighter` 的文案。
 
-### 依赖与工具链升级
+#### 依赖与工具链升级
 
 - vite-plus `1.3.0` → `1.4.0` 全家联动：catalog（`vite-plus` / `vite` core 别名）、
   `@voidzero-dev/vite-plus-win32-x64-msvc` 1.4.0；oxlint / oxfmt 的 win32 绑定
@@ -503,14 +533,14 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - `apps/demo`：锁文件 specifier 对齐 `^32.1.0`；`packageManager` 由 `pnpm@10.33.0`
   统一到 `pnpm@11.16.0`，与根工程一致。
 
-### 修复（`pnpm validate:types:demo` 两处报错）
+#### 修复（`pnpm validate:types:demo` 两处报错）
 
 - `AIComponentsDemo.vue` 的 `citations` 补 `as const`：根 tsconfig 开着
   `noUncheckedIndexedAccess`，数组下标访问被判 `possibly undefined`（8 处 TS2532）。
 - `TableResizeDemo.vue` 删掉从未被读取的 `tableRef`（含模板上的 `ref="tableRef"`），
   消掉 `noUnusedLocals` 的 TS6133 —— 该 demo 只用 `column-resize` 回调，不需要组件实例。
 
-### 性能（结构可持续性优化战役 · 2026-10-24/25）
+#### 性能（结构可持续性优化战役 · 2026-10-24/25）
 
 - 🚀 **locale 按需装载**：语言包不再全量打入入口——仅默认语言 `zh-CN` 急切装载，
   其余语言切换时经动态 import 懒注册（`ensureLocalePack` 幂等去重 +
@@ -522,7 +552,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
   146.3KB，与 `yd-admin/base` 子路径完全一致、无 AI 组件链混入——树摇健康，
   base 分类拆分失去性能理由（探针留档可复跑）。
 
-### 新增守卫（`pnpm guard` 17 → 19 项）
+#### 新增守卫（`pnpm guard` 17 → 19 项）
 
 - **test-inventory**：冻结 17 个无领域语义的覆盖率冲刺期测试文件（`branch-push-*`
   系列，24,164 行），只允许收缩；新测试必须用领域语义命名。
@@ -533,7 +563,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - `pnpm test:related` 增量测试入口（`vp test related`，实测 avatar.vue 命中
   35/439 文件 / ~2.5 分钟；提交前全量 `pnpm test` 仍是唯一门禁）。
 
-### 重构
+#### 重构
 
 - **useCalendarGrid 双实现合并**：删除 `calendar/` 下 222 行重复实现，统一补零
   `day.key`（唯一契约变更，date-picker 无程序化依赖已核）；修复 min/max 逐日
@@ -548,7 +578,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
 - **utils 补 `clamp` / `formatDate` / `parseDate` / `isSameDay` / `isWeekend` /
   `getWeekNumber`**，替换组件内同构私有实现；markdown 手写防抖换 `utils.debounce`。
 
-### 测试与文档
+#### 测试与文档
 
 - 测试盲区补齐 3 文件 22 用例（`YdFolder` 此前零覆盖；`YdPopconfirm` / `YdPopover`）
   - 第二批 4 文件 22 用例（`YdResult` / `YdStepper` / `YdSteps` / `YdBreadcrumb` /
@@ -562,7 +592,7 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
   `calendar.md` 示例与自定义渲染槽 `time` 改为 `startTime`；demo 日历示例数据同步。
   运行时别名与 fallback 兼容不变（v0.5.0 才移除）。
 
-### 修复（Table）
+#### 修复（Table）
 
 - 🐛 **`keyboardConfig` 已真正接线**（组件页警示同步归档）：0.4.9 时
   `useTableKeyboard` 的 `handleKeydown` 未绑定任何 DOM 事件，`enabled` / `loop` /
@@ -3637,6 +3667,8 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
 - ✨ **对比度守卫扩至 18 对 + 新增「令牌语义」断言**：见上文 Fixed 首条与 Changed。守卫现覆盖用户气泡（明暗）、审批按钮（明暗）、Copilot 悬浮球、工具状态胶囊（5 态 × 明暗）。守卫扫描器补读 `legacy.css`（否则兼容别名会被误报为"无法解析"）。
 
 ## [0.5.0] - 2026-09-27
+
+> ⚠️ **此版本从未发布到 npm**（内部迭代号；紧随其后的 0.6.0–0.6.4 系列同样未发布，版本号随后回退到 0.4.x 线继续）。实际发布的 0.5.0 见本文件顶部 [0.5.0] - 2026-11-01。
 
 ### Added
 
