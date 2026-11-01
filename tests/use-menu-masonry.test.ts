@@ -1,7 +1,8 @@
 /**
- * useMenuMasonry 测试 — 最短列放置、列宽/列高计算、列数 ref/数字、容器缺失与清理。
+ * useMenuMasonry 测试 — 最短列放置、列宽/列高计算、列数 ref/数字、容器缺失与清理、
+ * 两遍布局（复测重排）、reset 清位、RO 观察目标跟随（2026-11 重构）。
  */
-import { describe, test, expect, afterEach } from "vite-plus/test";
+import { describe, test, expect, afterEach, vi } from "vite-plus/test";
 import { defineComponent, h, nextTick, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 
@@ -51,6 +52,7 @@ function mountMasonry(options: {
       slot.positions = api.positions;
       slot.height = api.containerHeight;
       slot.recalc = api.recalculate;
+      slot.reset = api.reset;
       slot.itemCount = itemCount;
       return () => h("div");
     },
@@ -137,5 +139,100 @@ describe("useMenuMasonry", () => {
     await nextTick();
     expect(slot.positions.value[2].left).toBe(192 + 16);
     expect(slot.positions.value[2].top).toBe(66);
+  });
+});
+
+describe("useMenuMasonry — 两遍布局 / reset / RO 观察目标（2026-11 重构）", () => {
+  test("复测轮捕获应用定位后的高度漂移并以新输入重排", async () => {
+    // 手动捕获 rAF 回调：布局应用后的「第二遍复测」由测试显式触发
+    const rafCallbacks: Array<() => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: (time: number) => void) => {
+      rafCallbacks.push(() => cb(0));
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    try {
+      const { container, items } = makeContainer(400, [100, 100, 100]);
+      const { slot } = mountMasonry({
+        container,
+        columnCount: 2,
+        columnGap: 16,
+        rowGap: 16,
+        itemCount: 3,
+      });
+      await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+      // 首遍：i2 并列最短落 c0（tie → 左列）
+      expect(slot.positions.value[2].left).toBe(0);
+      expect(slot.positions.value[2].top).toBe(116);
+      expect(rafCallbacks.length).toBeGreaterThan(0);
+
+      // 卡片应用列宽后真实高度变化（模拟测量时机差）
+      Object.defineProperty(items[0]!, "offsetHeight", { value: 300, configurable: true });
+      rafCallbacks.splice(0).forEach((cb) => cb());
+      await nextTick();
+      // 漂移被捕获并以新高度重排：i2 改落 c1
+      expect(slot.positions.value[2].left).toBe(192 + 16);
+      expect(slot.positions.value[2].top).toBe(116);
+      expect(slot.height.value).toBe(316);
+
+      // 第二遍复测无进一步漂移 → 停止排队（防振荡）
+      rafCallbacks.splice(0).forEach((cb) => cb());
+      expect(rafCallbacks.length).toBe(0);
+      expect(slot.positions.value[2].left).toBe(192 + 16);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("reset 清空定位与高度（弹层关闭场景）", async () => {
+    const { container } = makeContainer(400, [100, 100]);
+    const { slot } = mountMasonry({ container, columnCount: 2, itemCount: 2 });
+    await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+    expect(slot.positions.value).toHaveLength(2);
+    expect(slot.height.value).toBeGreaterThan(0);
+    slot.reset();
+    expect(slot.positions.value).toEqual([]);
+    expect(slot.height.value).toBe(0);
+  });
+
+  test("ResizeObserver 观察目标跟随当前弹层容器（重挂后改挂新元素）", async () => {
+    const observed: Element[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    class RORecorder {
+      constructor(_cb: ResizeObserverCallback) {}
+      observe(el: Element) {
+        observed.push(el);
+      }
+      disconnect() {}
+      unobserve() {}
+    }
+    (globalThis as Record<string, unknown>).ResizeObserver = RORecorder;
+    try {
+      const a = makeContainer(400, [100]);
+      const b = makeContainer(400, [100]);
+      const containerRef = ref<HTMLElement | null>(a.container);
+      const slot = {} as Record<string, unknown>;
+      const Comp = defineComponent({
+        setup() {
+          const api = useMenuMasonry({ containerRef, columnCount: 2, itemCount: ref(1) });
+          slot.positions = api.positions;
+          slot.recalc = api.recalculate;
+          return () => h("div");
+        },
+      });
+      const wrapper = mount(Comp);
+      wrappers.push(wrapper);
+      await setupObserverSafe(wrapper);
+      expect(observed).toEqual([a.container]);
+
+      // 弹层重挂：容器元素更换 → 下一次布局把观察改挂到新元素
+      containerRef.value = b.container;
+      (slot.recalc as () => void)();
+      await nextTick();
+      expect(observed.at(-1)).toBe(b.container);
+      expect(observed).toHaveLength(2);
+    } finally {
+      (globalThis as Record<string, unknown>).ResizeObserver = OriginalResizeObserver;
+    }
   });
 });

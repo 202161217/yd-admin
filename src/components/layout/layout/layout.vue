@@ -26,6 +26,7 @@
         :is-mobile="isMobileMode"
         :waterfall="internalWaterfall"
         :popup-align="internalPopupAlign"
+        :layout="props.layout"
         :image-style="props.imageStyle"
         :popup-offset-x="popupOffsetX"
         :popup-offset-y="popupOffsetY"
@@ -262,6 +263,8 @@ interface Props {
   waterfall?: boolean;
   /** 弹窗对齐方式: 'trigger' 对齐触发项, 'container' 对齐整个菜单容器 */
   popupAlign?: "trigger" | "container";
+  /** 瀑布流布局算法: auto-自适应网格, classic-经典多列, masonry-智能分配(列间等高) */
+  layout?: "auto" | "classic" | "masonry";
   /** 菜单图片风格: default-传统, category-紧凑(瀑布流), elegant-优雅 */
   imageStyle?: "default" | "category" | "elegant";
   /** 侧边栏底部支持文字 */
@@ -378,6 +381,7 @@ const props = withDefaults(defineProps<Props>(), {
   hasContent: true,
   waterfall: true,
   popupAlign: "container",
+  layout: "auto",
   imageStyle: "category",
   footerText: "",
   headerFixed: false,
@@ -403,8 +407,8 @@ const props = withDefaults(defineProps<Props>(), {
   popupOffsetX: 0,
   popupOffsetY: 4,
   popupHeightOffset: 0,
-  dropdownPadding: 16,
-  dropdownGap: 16,
+  dropdownPadding: 12,
+  dropdownGap: 12,
   dropdownMinColWidth: 140,
   dropdownMinPopupWidth: 200,
   dropdownMaxWidth: 800,

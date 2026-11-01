@@ -3204,6 +3204,17 @@
                       layout="classic"
                     />
                   </div>
+                  <div class="demo-grid-item">
+                    <label class="demo-label">Masonry 风格（最短列智能分配，列间等高）</label>
+                    <YdMenu
+                      v-model="menuActive"
+                      :items="menuItemsWithSub"
+                      mode="vertical"
+                      :waterfall="true"
+                      popup-align="container"
+                      layout="masonry"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -7323,6 +7334,26 @@ const menuItemsWithSub = [
       { label: "转化分析", key: "analytics-convert" },
       { label: "报表导出", key: "analytics-report" },
       { label: "实时监控", key: "analytics-monitor" },
+    ],
+  },
+  {
+    label: "外观设置",
+    key: "appearance",
+    icon: "🎨",
+    children: [
+      {
+        label: "主题设置",
+        key: "appearance-theme",
+        children: [
+          { label: "主题色", key: "appearance-theme-color" },
+          { label: "圆角风格", key: "appearance-theme-radius" },
+        ],
+      },
+      {
+        label: "快捷键设置",
+        key: "appearance-shortcut",
+        children: [{ label: "全局快捷键", key: "appearance-shortcut-global" }],
+      },
     ],
   },
   { label: "消息中心", key: "message", icon: "💬" },

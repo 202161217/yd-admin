@@ -119,8 +119,8 @@ const threeLevelMenuItems = [
 | popup-offset-y           | `number`                                 | `4`        | 弹窗垂直偏移量（px）                    |
 | popup-fixed-top          | `number`                                 | -          | 弹出层固定顶部位置（px）                |
 | popup-height-offset      | `number`                                 | `0`        | 弹窗底部偏移量（px）                    |
-| dropdown-padding         | `number`                                 | `16`       | 弹窗内边距（px）                        |
-| dropdown-gap             | `number`                                 | `16`       | 列间距（px）                            |
+| dropdown-padding         | `number`                                 | `12`       | 弹窗内边距（px），与 CSS 默认值一致     |
+| dropdown-gap             | `number`                                 | `12`       | 列间距（px），与 CSS 默认值一致         |
 | dropdown-min-col-width   | `number`                                 | `140`      | 列最小宽度（px）                        |
 | dropdown-min-popup-width | `number`                                 | `200`      | 弹窗最小宽度（px）                      |
 | dropdown-max-width       | `number`                                 | `800`      | 弹窗最大宽度（px）                      |
@@ -136,7 +136,7 @@ const threeLevelMenuItems = [
 ::: tip layout 布局算法选择
 `layout` 属性控制瀑布流弹窗的布局算法：
 
-- `auto`（默认）：CSS Grid 自适应列数，响应式布局。适合大多数场景。
+- `auto`（默认）：CSS Grid 自适应列数，响应式布局。适合大多数场景。注意 `image-style="category"`（默认）下 auto 实际渲染为 CSS 多栏平衡布局：多栏列宽固定（column-width: 160px）不随容器拉伸，组高差异大时末列、组数少于列数时右侧都可能出现留白——此类场景建议改用 `masonry`。
 - `classic`：CSS Multi-column 固定 4 列布局，性能优先。适合传统瀑布流。
 - `masonry`：JS 智能分配布局，每个组放入最矮的列，列间高度更均匀。适合组数量多（>6）或组高差异大的场景。
 

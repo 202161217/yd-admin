@@ -50,14 +50,15 @@ const sidebarItems = [
 | footerText            | `string`                                 | `""`         | 底部支持文字                       |
 | size                  | `ComponentSize`                          | 全局配置     | 菜单尺寸                           |
 | waterfall             | `boolean`                                | `false`      | 瀑布流模式（子菜单横向展开为网格） |
+| layout                | `'auto'                                  | 'classic'    | 'masonry'`                         | `auto` | 瀑布流布局算法（组高差异大推荐 `masonry`） |
 | popupAlign            | `"trigger" \| "container"`               | `"trigger"`  | 弹窗对齐方式                       |
 | imageStyle            | `"default" \| "category" \| "elegant"`   | `"category"` | 菜单图片风格                       |
 | popupOffsetX          | `number`                                 | `0`          | 弹窗水平偏移量（px）               |
 | popupOffsetY          | `number`                                 | `4`          | 弹窗垂直偏移量（px）               |
 | popupFixedTop         | `number`                                 | -            | 弹出层固定顶部位置（px）           |
 | popupHeightOffset     | `number`                                 | `0`          | 弹窗底部偏移量（px）               |
-| dropdownPadding       | `number`                                 | `16`         | 弹窗内边距（px）                   |
-| dropdownGap           | `number`                                 | `16`         | 列间距（px）                       |
+| dropdownPadding       | `number`                                 | `12`         | 弹窗内边距（px）                   |
+| dropdownGap           | `number`                                 | `12`         | 列间距（px）                       |
 | dropdownMinColWidth   | `number`                                 | `140`        | 列最小宽度（px）                   |
 | dropdownMinPopupWidth | `number`                                 | `200`        | 弹窗最小宽度（px）                 |
 | dropdownMaxWidth      | `number`                                 | `800`        | 弹窗最大宽度（px）                 |

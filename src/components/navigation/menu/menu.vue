@@ -70,7 +70,7 @@
                   e('dropdown--container-mode'),
               ]"
               role="menu"
-              :style="getDropdownStyle(item.key)"
+              :style="[getDropdownStyle(item.key), dropdownCssVars]"
               @mouseenter="handleSubmenuEnter(item.key)"
               @mouseleave="handleSubmenuLeave(item.key)"
             >
@@ -237,7 +237,7 @@
               v-if="activeSubmenu === item.key"
               :class="[e('dropdown'), e(`dropdown--${dropdownTheme}`)]"
               role="menu"
-              :style="getDropdownStyle(item.key)"
+              :style="[getDropdownStyle(item.key), dropdownCssVars]"
               @mouseenter="handleSubmenuEnter(item.key)"
               @mouseleave="handleSubmenuLeave(item.key)"
             >
@@ -530,4 +530,15 @@ const {
 } = useMenuInteractive(props, emit, e, () => computedItems.value);
 void menuRef.value;
 void dropdownContainerRef.value;
+
+/**
+ * 弹窗布局参数透传为 CSS 变量：auto 网格的列宽/gap 与 JS 宽度公式共用同一口径。
+ * 此前 dropdown-gap / dropdown-min-col-width 只进 JS 宽度公式，CSS 端是硬编码值，
+ * 用户按文档传 prop 不生效；默认值与 CSS 原值一致（12px / 140px）——不传 prop 视觉零变化。
+ */
+const dropdownCssVars = computed(() => ({
+  "--yd-menu-dropdown-gap": `${props.dropdownGap ?? 12}px`,
+  "--yd-menu-dropdown-col-min": `${props.dropdownMinColWidth ?? 140}px`,
+  "--yd-menu-dropdown-padding": `${props.dropdownPadding ?? 12}px`,
+}));
 </script>

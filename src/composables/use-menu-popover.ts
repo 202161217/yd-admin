@@ -44,6 +44,11 @@ export interface MenuPopoverOptions {
   submenuPositions: Ref<Record<string, { top: number; left: number; rtlRight?: number }>>;
   /** 菜单根元素 */
   menuRef: Ref<HTMLElement | undefined>;
+  /**
+   * 读取指定子菜单的二级分组数（宽度列数钳制用）。
+   * 缺省时弹窗宽度只受视口比例与最大宽度约束（旧行为）。
+   */
+  getGroupCount?: (key: string) => number;
 }
 
 export function useMenuPopover(options: MenuPopoverOptions) {
@@ -88,8 +93,10 @@ export function useMenuPopover(options: MenuPopoverOptions) {
     const MIN_COL_WIDTH = props.dropdownMinColWidth ?? 140;
     const CLASSIC_DROPDOWN_WIDTH = 400;
     const PADDING = 16;
-    const GAP = props.dropdownGap ?? 16;
-    const DROPDOWN_PAD = props.dropdownPadding ?? 16;
+    // 默认对齐 CSS 实际值：`.yd-menu__dropdown` padding 与 grid gap 均为 --yd-spacing-base（12px）。
+    // 此前 JS 公式假设 16，而 CSS 用 12 —— 弹窗宽度设计与实际排列口径不一致。
+    const GAP = props.dropdownGap ?? 12;
+    const DROPDOWN_PAD = props.dropdownPadding ?? 12;
     const HEADER_POPUP_GAP = 2;
     const CARD_BORDER = props.dropdownCardBorder ?? 2;
     const DROPDOWN_BORDER = 2;
@@ -142,10 +149,13 @@ export function useMenuPopover(options: MenuPopoverOptions) {
     }
 
     /**
-     * 计算弹窗宽度（方案B — 一致模式：基于最大可用列数）
+     * 计算弹窗宽度（方案B' — 一致模式 + 组数钳制）
      * 1. 根据屏幕宽度选择渐进式比例
      * 2. 基于目标宽度计算最多可用列数
-     * 3. 应用最小/最大宽度限制
+     * 3. **列数受当前子菜单分组数钳制** —— 分组数少于可容纳列数时收窄弹窗，
+     *    宽度 = 真实列数 × 列宽，消除「宽弹窗只填半栏、右侧大片留白」
+     *    （此前 cols 被丢弃、宽度恒被 max-width 钳到 800，是右列空白的成因之一）
+     * 4. 应用最小/最大宽度限制
      */
     function calculatePopupWidth(availableWidth: number): { width: number; cols: number } {
       const screenWidth = window.innerWidth;
@@ -154,7 +164,14 @@ export function useMenuPopover(options: MenuPopoverOptions) {
 
       // 基于目标宽度计算最多可用列数
       const colWithGap = MIN_COL_WIDTH + GAP;
-      const maxCols = Math.max(1, Math.floor((targetWidth + GAP - DROPDOWN_PAD * 2) / colWithGap));
+      let maxCols = Math.max(1, Math.floor((targetWidth + GAP - DROPDOWN_PAD * 2) / colWithGap));
+
+      // 组数钳制：异步 children 未解析（groupCount=0）时不钳制，
+      // 解析后由 activeGroupCount 的 watcher 重算定位缓存
+      const groupCount = options.getGroupCount?.(key);
+      if (groupCount != null && groupCount > 0) {
+        maxCols = Math.min(maxCols, groupCount);
+      }
 
       // 计算该列数对应的内容宽度
       const contentWidth = calculateContentWidth(maxCols);

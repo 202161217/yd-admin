@@ -125,7 +125,11 @@
   min-width: 300px;
   max-width: 90vw;
   max-height: 70vh;
-  padding: var(--yd-spacing-base);
+  /* 恒定预留滚动条槽位：内容超高与否不再改变内容区宽度，
+     消除「滚动条出现 → 容器变窄 → 列数翻转」的抖动（Safari<18.2 回退旧行为） */
+  scrollbar-gutter: stable;
+  /* 布局参数由 menu.vue 内联注入 CSS 变量（与 JS 宽度公式同口径）；默认值与原视觉一致 */
+  padding: var(--yd-menu-dropdown-padding, var(--yd-spacing-base));
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-md);
@@ -158,9 +162,10 @@
 }
 .yd-menu__dropdown-grid {
   display: grid;
-  /* Auto-fit will create as many columns as fit within the container width */
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--yd-spacing-base);
+  /* Auto-fit will create as many columns as fit within the container width.
+     列最小宽 / gap 经 CSS 变量与 dropdownMinColWidth / dropdownGap prop 同口径（默认 140px / 12px 不变） */
+  grid-template-columns: repeat(auto-fit, minmax(var(--yd-menu-dropdown-col-min, 140px), 1fr));
+  gap: var(--yd-menu-dropdown-gap, var(--yd-spacing-base));
 }
 /* Classic style - original column layout */
 .yd-menu__dropdown-grid--classic {
@@ -189,6 +194,13 @@
 }
 .yd-menu__dropdown-grid--masonry .yd-menu__dropdown-group {
   margin-bottom: 0;
+}
+/* masonry 由 JS 按列宽精确指定每张卡的 width；image 变体的组级 max-width（category
+   180px / elegant 200px）在 CSS 中恒优先于内联 width，列宽超过上限时卡片被压窄、
+   右侧留死空 —— masonry 模式下解除组级上限（组内 title/item 的 max-width 不受影响） */
+.yd-menu__dropdown-grid--masonry.yd-menu__dropdown-grid--image-category .yd-menu__dropdown-group,
+.yd-menu__dropdown-grid--masonry.yd-menu__dropdown-grid--image-elegant .yd-menu__dropdown-group {
+  max-width: none;
 }
 .yd-menu__dropdown-group {
   display: flex;

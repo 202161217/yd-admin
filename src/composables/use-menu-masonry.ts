@@ -32,6 +32,18 @@ export interface MasonryPosition {
  * Calculates optimal positions for items to minimize column height differences.
  * Each item is placed in the shortest column, resulting in balanced column heights.
  *
+ * 布局可靠性三件套（2026-11 重构）：
+ * 1. **RO 观察目标跟随当前弹层容器** —— observe 是单目标替换语义，每次布局成功后
+ *    对当前 container 补挂观察（弹层随 v-if 反复挂卸，此前只在菜单 setup 时 observe 过一次，
+ *    目标永远为 null，观察从未生效）。
+ * 2. **两遍布局** —— 首遍测量发生在卡片仍是「容器全宽」的静态流布局下，应用
+ *    position/width 后下一帧复测真实列高，漂移超阈值则以新输入重排（轮数有上限防振荡）。
+ * 3. **reset()** —— 弹层关闭时清空定位与快照，杜绝切换子菜单时首帧串用上一菜单的布局。
+ *
+ * ⚠️ containerRef 的实参来自 menu.vue 顶层 `v-for` 内的模板 ref —— Vue 会把它绑定成
+ * **元素数组**（v-for ref 语义），调用方必须先归一化（见 use-menu-interactive 的
+ * masonryContainer），否则 clientWidth 为 undefined、列宽为 NaN，布局静默失效。
+ *
  * @example
  * ```vue
  * <script setup>
@@ -73,9 +85,112 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   // State
   const positions = ref<MasonryPosition[]>([]);
   const containerHeight = ref(0);
+
+  // ResizeObserver：容器尺寸变化（滚动条出现/消失、外部改宽）时走复测重排
   const resizeObserver = useResizeObserver(() => {
-    calculatePositions();
+    requestLayoutPass();
   });
+
+  /** RO 当前观察的元素：仅在目标变化时调用 observe，避免反复断开/重建 observer 实例 */
+  let observedElement: Element | null = null;
+  /** 两遍布局复测的 rAF 句柄 */
+  let verifyFrame: number | null = null;
+  /** 复测已执行轮数（外部触发布局时归零；上限防止测量↔重排振荡死循环） */
+  let verifyRounds = 0;
+  const VERIFY_MAX_ROUNDS = 2;
+  /** 最近一次布局的输入快照，复测时用于判断漂移 */
+  let lastHeights: number[] = [];
+  let lastContainerWidth = 0;
+
+  function ensureObserved(container: Element): void {
+    if (observedElement === container) return;
+    resizeObserver.observe(container);
+    observedElement = container;
+  }
+
+  function cancelVerify(): void {
+    if (verifyFrame !== null) {
+      if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(verifyFrame);
+      }
+      verifyFrame = null;
+    }
+  }
+
+  function scheduleVerify(): void {
+    if (typeof requestAnimationFrame !== "function") return;
+    if (verifyFrame !== null) return; // 已有待执行的复测
+    verifyFrame = requestAnimationFrame(() => {
+      verifyFrame = null;
+      verifyLayout();
+    });
+  }
+
+  /**
+   * 纯函数：给定各项高度，按最短列优先放置并计算容器总高。
+   * 列宽永远铺满容器宽（columns stretch），不存在右侧空列。
+   */
+  function computeLayout(
+    itemHeights: number[],
+    cols: number,
+    containerWidth: number,
+  ): { positions: MasonryPosition[]; height: number } {
+    if (cols <= 0 || itemHeights.length === 0) return { positions: [], height: 0 };
+    const availableWidth = containerWidth - (cols - 1) * columnGap;
+    const columnWidth = Math.floor(availableWidth / cols);
+    const columnHeights = Array.from({ length: cols }).fill(0) as number[];
+    const result: MasonryPosition[] = [];
+    for (const itemHeight of itemHeights) {
+      const minHeight = Math.min(...columnHeights);
+      const shortestColumnIndex = columnHeights.indexOf(minHeight);
+      result.push({
+        top: minHeight,
+        left: shortestColumnIndex * (columnWidth + columnGap),
+        width: columnWidth,
+      });
+      columnHeights[shortestColumnIndex] = minHeight + itemHeight + rowGap;
+    }
+    return { positions: result, height: Math.max(...columnHeights) };
+  }
+
+  /**
+   * 两遍布局的第二遍：首遍测量时卡片还处于静态流布局（容器全宽），
+   * 应用 position/width 后同一帧内高度可能变化，下一帧复测真实列高；
+   * 高度/容器宽/列数任一漂移则以新输入重排。
+   */
+  function verifyLayout(): void {
+    const container = containerRef.value;
+    if (!container || itemCount.value === 0 || positions.value.length === 0) return;
+    const items = Array.from(container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group"));
+    // 结构变化（组数与已布位置数不符）交给 watch(itemCount) 走完整重算，这里不处理
+    if (items.length !== positions.value.length) return;
+
+    const cols = getColumnCount();
+    const containerWidth = container.clientWidth;
+    const freshHeights = items.map((el) => el.offsetHeight);
+    const drifted =
+      freshHeights.length !== lastHeights.length ||
+      freshHeights.some((h, i) => Math.abs(h - (lastHeights[i] ?? 0)) > 1) ||
+      containerWidth !== lastContainerWidth;
+    lastHeights = freshHeights;
+    lastContainerWidth = containerWidth;
+
+    if (drifted) {
+      const layout = computeLayout(freshHeights, cols, containerWidth);
+      positions.value = layout.positions;
+      containerHeight.value = layout.height;
+      if (verifyRounds < VERIFY_MAX_ROUNDS - 1) {
+        verifyRounds += 1;
+        scheduleVerify();
+      }
+    }
+  }
+
+  /** 外部触发布局：归零复测轮数后安排一次复测 */
+  function requestLayoutPass(): void {
+    verifyRounds = 0;
+    scheduleVerify();
+  }
 
   /**
    * Calculate masonry positions based on item heights
@@ -89,7 +204,7 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
     }
 
     // Get all masonry items
-    const items = container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group");
+    const items = Array.from(container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group"));
     if (items.length === 0) {
       positions.value = [];
       containerHeight.value = 0;
@@ -99,42 +214,17 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
     // Calculate column width
     const cols = getColumnCount();
     const containerWidth = container.clientWidth;
-    const availableWidth = containerWidth - (cols - 1) * columnGap;
-    const columnWidth = Math.floor(availableWidth / cols);
 
-    // Initialize column heights
-    const columnHeights = Array.from({ length: cols }).fill(0) as number[];
+    // 首遍测量：记录输入快照后放置
+    lastHeights = items.map((el) => el.offsetHeight);
+    lastContainerWidth = containerWidth;
+    const layout = computeLayout(lastHeights, cols, containerWidth);
+    positions.value = layout.positions;
+    containerHeight.value = layout.height;
 
-    // Calculate positions
-    const newPositions: MasonryPosition[] = [];
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (!item) continue;
-
-      // Find the shortest column
-      const minHeight = Math.min(...columnHeights);
-      const shortestColumnIndex = columnHeights.indexOf(minHeight);
-
-      // Calculate position
-      const top = minHeight;
-      const left = shortestColumnIndex * (columnWidth + columnGap);
-
-      // Update column height
-      const currentHeight = columnHeights[shortestColumnIndex];
-      if (currentHeight !== undefined) {
-        columnHeights[shortestColumnIndex] = currentHeight + item.offsetHeight + rowGap;
-      }
-
-      newPositions.push({
-        top,
-        left,
-        width: columnWidth,
-      });
-    }
-
-    positions.value = newPositions;
-    containerHeight.value = Math.max(...columnHeights);
+    // 观察目标跟随当前弹层容器（弹层随 v-if 反复挂卸，元素每次都是新的）
+    ensureObserved(container);
+    requestLayoutPass();
   }
 
   /**
@@ -147,19 +237,16 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   }
 
   /**
-   * Setup ResizeObserver
+   * Reset layout state（弹层关闭时调用）：
+   * 清空定位/高度与测量快照，取消待执行复测，杜绝下一菜单首帧串用旧布局。
    */
-  function setupObserver(): void {
-    const container = containerRef.value;
-    if (!container) return;
-    resizeObserver.observe(container);
-  }
-
-  /**
-   * Cleanup
-   */
-  function cleanup(): void {
-    resizeObserver.disconnect();
+  function reset(): void {
+    cancelVerify();
+    verifyRounds = 0;
+    lastHeights = [];
+    lastContainerWidth = 0;
+    positions.value = [];
+    containerHeight.value = 0;
   }
 
   // Watch for item count changes
@@ -169,15 +256,16 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
     });
   });
 
-  // Setup observer on mount
+  // Setup initial calculation on mount（此时弹层容器通常尚不存在，真正挂接在每次布局时完成）
   void nextTick(() => {
-    setupObserver();
     calculatePositions();
   });
 
   // Cleanup on unmount
   onUnmounted(() => {
-    cleanup();
+    cancelVerify();
+    observedElement = null;
+    resizeObserver.disconnect();
   });
 
   return {
@@ -187,5 +275,7 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
     containerHeight,
     /** Manually trigger recalculation */
     recalculate,
+    /** Clear layout state (call when the popup closes) */
+    reset,
   };
 }

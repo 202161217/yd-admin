@@ -3,7 +3,7 @@
  * 异步子菜单、悬停定时、点击外部、下拉定位与瀑布流样式。
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vite-plus/test";
-import { defineComponent, h, ref, reactive } from "vue";
+import { defineComponent, h, nextTick, ref, reactive } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import { routerKey } from "vue-router";
 import { useMenuInteractive } from "../src/composables/use-menu-interactive";
@@ -297,6 +297,69 @@ describe("useMenuInteractive — helpers", () => {
     const { api } = setup();
     expect(api.findItemByKey("guide")?.label).toBe("Guide");
     expect(api.findItemByKey("nope")).toBeUndefined();
+  });
+});
+
+describe("useMenuInteractive — 瀑布流宽度口径（方案 B'：列数受分组数钳制）", () => {
+  test("弹窗宽度跟随分组数收窄（组数少于可容纳列数时不再恒为全宽）", () => {
+    const { api } = setup({ props: { layout: "masonry" } });
+    api.submenuPositions.value["docs"] = { top: 40, left: 30 };
+    // docs 只有 1 个二级分组 → 列数钳到 1 → contentWidth(1)=166 → 钳到最小弹窗宽 200
+    const style = api.getDropdownStyle("docs");
+    expect(style.width).toBe("200px");
+  });
+
+  test("异步 children 解析后重算定位缓存，宽度同步收窄", async () => {
+    // 独立数据：共享 ITEMS 常量会被 loadAsyncChildren 用例原地替换 children，造成串染
+    const { api } = setup({
+      props: { layout: "masonry" },
+      items: [{ label: "Async", key: "async", children: async () => [{ label: "L", key: "l" }] }],
+    });
+    // 固定视口宽度，使「可容纳列数」可预期（happy-dom 默认值随环境浮动）
+    const originalWidth = window.innerWidth;
+    window.innerWidth = 1024;
+    try {
+      api.submenuPositions.value["async"] = { top: 40, left: 30 };
+      // 打开前缓存未填充（组数 0）→ 不钳制 → 按可容纳列数给全宽
+      const before = api.getDropdownStyle("async");
+      const beforeWidth = Number.parseInt(String(before.width), 10);
+      expect(beforeWidth).toBeGreaterThan(200);
+
+      api.toggleSubmenu("async");
+      await flushPromises();
+      // 组数 0→1 触发宽度缓存重算 → 钳到最小弹窗宽
+      const after = api.getDropdownStyle("async");
+      expect(Number.parseInt(String(after.width), 10)).toBe(200);
+      expect(Number.parseInt(String(after.width), 10)).toBeLessThan(beforeWidth);
+    } finally {
+      window.innerWidth = originalWidth;
+    }
+  });
+
+  test("关闭弹层后 masonry 布局状态清空（切换子菜单不串用旧定位）", async () => {
+    const { api } = setup({ props: { layout: "masonry" } });
+    // 种入真实容器与两张卡，让打开→关闭的全链路可观测
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientWidth", { value: 400, configurable: true });
+    for (const height of [100, 100]) {
+      const group = document.createElement("div");
+      group.className = "yd-menu__dropdown-group";
+      Object.defineProperty(group, "offsetHeight", { value: height, configurable: true });
+      container.appendChild(group);
+    }
+    document.body.appendChild(container);
+    api.dropdownContainerRef.value = container;
+
+    api.toggleSubmenu("docs");
+    await flushPromises();
+    await nextTick();
+    expect(api.activeSubmenu.value).toBe("docs");
+    expect(api.masonryContainerHeight.value).toBeGreaterThan(0);
+
+    api.toggleSubmenu("docs"); // 再次触发 → 关闭 → reset
+    await nextTick();
+    expect(api.activeSubmenu.value).toBeNull();
+    expect(api.masonryContainerHeight.value).toBe(0);
   });
 });
 

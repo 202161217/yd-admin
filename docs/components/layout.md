@@ -162,6 +162,7 @@ const menuItems = [
 | hasFooter             | `boolean`                                                                                                       | `false`        | 是否渲染底部                                            |
 | isMobile              | `boolean`                                                                                                       | 自动检测       | 强制移动端模式                                          |
 | waterfall             | `boolean`                                                                                                       | `true`         | 侧边栏菜单瀑布流模式                                    |
+| layout                | `'auto'                                                                                                         | 'classic'      | 'masonry'`                                              | `auto` | 瀑布流布局算法（透传给侧边栏菜单） |
 | popupAlign            | `'trigger' \| 'container'`                                                                                      | `'container'`  | 菜单弹层对齐方式（`v-model:popup-align`）               |
 | imageStyle            | `'default' \| 'category' \| 'elegant'`                                                                          | `'category'`   | 菜单图片风格                                            |
 | footerText            | `string`                                                                                                        | `''`           | 底部文字                                                |
@@ -194,8 +195,8 @@ const menuItems = [
 | popupOffsetY          | `number`                                                                                                        | `4`            | 弹层垂直偏移（px）                                      |
 | popupFixedTop         | `number`                                                                                                        | `headerHeight` | 弹层固定顶部位置；不传时对齐 Header 底部                |
 | popupHeightOffset     | `number`                                                                                                        | `0`            | 弹层底部偏移（px，正值减小高度）                        |
-| dropdownPadding       | `number`                                                                                                        | `16`           | 弹层内边距（px）                                        |
-| dropdownGap           | `number`                                                                                                        | `16`           | 弹层列间距（px）                                        |
+| dropdownPadding       | `number`                                                                                                        | `12`           | 弹层内边距（px）                                        |
+| dropdownGap           | `number`                                                                                                        | `12`           | 弹层列间距（px）                                        |
 | dropdownMinColWidth   | `number`                                                                                                        | `140`          | 弹层列最小宽度（px）                                    |
 | dropdownMinPopupWidth | `number`                                                                                                        | `200`          | 弹层最小宽度（px）                                      |
 | dropdownMaxWidth      | `number`                                                                                                        | `800`          | 弹层最大宽度（px）                                      |

@@ -104,34 +104,58 @@ export function useMenuInteractive(
     {},
   );
 
-  // 弹出层定位职责外移（P3.6）：宽度/位置计算与渲染期只读缓存
-  const { dropdownStyleCache, getDropdownStyle, computeDropdownStyle, clearStyleCache } =
-    useMenuPopover({ props, submenuPositions, menuRef });
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   const focusedIndex = shallowRef(-1);
   const asyncChildrenCache = ref<Record<string, MenuItem[]>>({});
   const asyncChildrenLoading = ref<Record<string, boolean>>({});
   const dropdownContainerRef = ref<HTMLElement | null>(null);
-  const masonryGroupCount = ref(0);
+
+  /**
+   * 指定子菜单的二级分组数（弹窗宽度列数钳制用，与渲染数据同源）。
+   */
+  function getGroupCount(key: string): number {
+    const topItem = getItems().find((item) => item.key === key);
+    return topItem ? getItemChildren(topItem).length : 0;
+  }
+
+  /**
+   * 当前激活子菜单的二级分组数 —— masonry 列数与弹窗宽度列数钳制的**同源口径**。
+   * 依赖 asyncChildrenCache（经 getItemChildren 读取）：异步 children 解析完成后自动更新，
+   * 驱动弹窗宽度重算与瀑布流重排（此前异步场景组数被冻结在打开瞬间的 0，布局静默失效）。
+   */
+  const activeGroupCount = computed(() =>
+    activeSubmenu.value ? getGroupCount(activeSubmenu.value) : 0,
+  );
+
+  // 弹出层定位职责外移（P3.6）：宽度/位置计算与渲染期只读缓存
+  const { dropdownStyleCache, getDropdownStyle, computeDropdownStyle, clearStyleCache } =
+    useMenuPopover({ props, submenuPositions, menuRef, getGroupCount });
 
   // ========== Masonry Layout ==========
-  const masonryColumnCount = computed(() => {
-    const topItem = getItems().find((item) => item.key === activeSubmenu.value);
-    if (!topItem) return 4;
-    const groupCount = getItemChildren(topItem).length;
-    return Math.min(4, Math.max(1, groupCount));
+  const masonryColumnCount = computed(() => Math.min(4, Math.max(1, activeGroupCount.value || 1)));
+
+  /**
+   * v-for 内模板 ref 归一化：menu.vue 的 dropdownContainerRef 挂在顶层菜单项 v-for 里，
+   * Vue 会把它绑定成**元素数组**（单弹层场景恒为 [el] 或 null）。不归一化则
+   * container.clientWidth 为 undefined、列宽 NaN，masonry 布局静默失效（实测缺陷，2026-11 修复）。
+   */
+  const masonryContainer = computed<HTMLElement | null>(() => {
+    const raw = dropdownContainerRef.value as unknown;
+    if (Array.isArray(raw)) return (raw[0] as HTMLElement) ?? null;
+    return (raw as HTMLElement) ?? null;
   });
 
   const {
     positions: masonryPositions,
     containerHeight: masonryContainerHeight,
     recalculate: recalculateMasonry,
+    reset: resetMasonry,
   } = useMenuMasonry({
-    containerRef: dropdownContainerRef,
+    containerRef: masonryContainer,
     columnCount: masonryColumnCount,
-    columnGap: props.dropdownGap ?? 16,
-    rowGap: props.dropdownGap ?? 16,
-    itemCount: masonryGroupCount,
+    columnGap: props.dropdownGap ?? 12,
+    rowGap: props.dropdownGap ?? 12,
+    itemCount: activeGroupCount,
   });
 
   /**
@@ -323,15 +347,24 @@ export function useMenuInteractive(
   watch(activeSubmenu, (newKey) => {
     if (props.layout !== "masonry") return;
     if (!newKey) {
-      masonryGroupCount.value = 0;
+      // 弹层关闭：清空布局状态，杜绝再次打开（含切换到其他子菜单）时首帧串用旧定位
+      resetMasonry();
       return;
     }
-    const topItem = getItems().find((item) => item.key === newKey);
-    if (topItem) {
-      masonryGroupCount.value = getItemChildren(topItem).length;
-      void nextTick(() => {
-        recalculateMasonry();
-      });
+    // 组数已经由 activeGroupCount 响应式流动；这里显式重排一次，
+    // 覆盖「切换前后组数相同、itemCount 的 watch 不触发」的场景
+    void nextTick(() => {
+      recalculateMasonry();
+    });
+  });
+
+  // 组数变化（异步 children 解析、外部数据更新）时重算该弹窗的定位样式缓存：
+  // 弹窗宽度口径依赖组数（方案 B'），缓存不同步会出现「组已变、宽未变」的陈旧弹窗
+  watch(activeGroupCount, (count, prev) => {
+    const key = activeSubmenu.value;
+    if (!key || count === prev) return;
+    if (submenuPositions.value[key]) {
+      dropdownStyleCache.value[key] = computeDropdownStyle(key);
     }
   });
 
@@ -472,6 +505,10 @@ export function useMenuInteractive(
     clearStyleCache();
     const openMenus = Object.keys(submenuPositions.value);
     openMenus.forEach((key) => updateSubmenuPosition(key));
+    // 瀑布流定位基于容器宽度测量，窗口尺寸变化后需要重排
+    if (props.layout === "masonry" && activeSubmenu.value) {
+      recalculateMasonry();
+    }
   }
 
   // ========== Lifecycle ==========
@@ -521,5 +558,6 @@ export function useMenuInteractive(
     dropdownContainerRef,
     getMasonryItemStyle,
     recalculateMasonry,
+    masonryContainerHeight,
   };
 }

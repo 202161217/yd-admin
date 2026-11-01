@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 Menu 瀑布流弹窗布局修复：右侧留白 / 列数口径分裂 / masonry 三处静默失效
+
+**现状问题**：侧边栏二级菜单弹窗的"瀑布流"出现两态——组数少时弹窗恒为 800px 只填半栏（右侧大片留白）；组多时默认引擎（`image-style="category"` 下的 CSS 多栏平衡布局）受 `break-inside: avoid` 异构卡片影响，末列经常空虚、卡片堆积在中间列。审计另发现三处静默失效：① `dropdownContainerRef` 挂在顶层菜单项 `v-for` 内，Vue 将其绑定成**元素数组**，masonry 的 `container.clientWidth` 恒为 `undefined`、列宽恒为 `NaN`——**JS 瀑布流在生产环境从未真正生效**；② `useMenuMasonry` 的 ResizeObserver 只在菜单 setup 后第一个 tick 挂接一次（此时弹层容器尚不存在），观察从未建立，测量后的任何宽度漂移（滚动条出现/图片加载/字体换字）永不重排；③ 异步 `children` 打开瞬间组数为 0 且后续无人重算，masonry 对异步子菜单静默失效。
+
+**修复（`use-menu-masonry.ts` 重构 + 接线）**：容器 ref 归一化（数组 → 元素）；RO 观察目标跟随当前弹层容器（observe 为单目标替换语义，每次布局成功后补挂）；**两遍布局**——首遍在静态流布局下测量，应用定位后下一帧复测真实列高，漂移超阈值以新输入重排（上限 2 轮防振荡）；新增 `reset()`，弹层关闭时清空定位与测量快照，杜绝切换子菜单首帧串用上一菜单布局；窗口 resize 时重排已打开弹窗。
+
+**修复（弹窗宽度口径，`use-menu-popover.ts`）**：`calculatePopupWidth` 的列数现在受当前子菜单分组数钳制——弹窗宽度 = min(视口比例口径, 真实列数 × 列宽)，组少时弹窗自动收窄，"宽弹窗只填半栏"消失（此前公式算出的 `cols` 被丢弃、宽度恒被 `dropdownMaxWidth` 钳到 800）。异步 children 解析后经 `activeGroupCount` 同源 computed 自动重算宽度缓存。此为对既有「方案B 一致模式（不依赖组数）」决策的有意识演进。
+
+**修复（CSS 口径统一 + 冲突解除，`menu.css` / `menu.vue`）**：`dropdownGap` / `dropdownMinColWidth` / `dropdownPadding` 经内联 CSS 变量（`--yd-menu-dropdown-gap` / `-col-min` / `-padding`）透传到 CSS 端——此前文档承诺「通过 dropdown-gap 属性调整间距」但 prop 只进 JS 宽度公式、CSS 硬编码，传了不生效；JS 默认值对齐 CSS 实际值（16→12，`dropdownGap` / `dropdownPadding`，视觉零变化）；`.yd-menu__dropdown` 增加 `scrollbar-gutter: stable`（Safari < 18.2 回退旧行为），滚动条出现与否不再改变内容区宽度；masonry 模式下解除 image 变体的组级 `max-width`（category 180px / elegant 200px 恒优先于 JS 指定的列宽，列宽超限时卡片被压窄右侧留死空）。
+
+**新增**：`YdLayoutSidebar` / `YdLayout` 透传 `layout` prop（`auto` | `classic` | `masonry`，默认 `auto` 不变）——此前 `layout` 只存在于 `YdMenu`，标准侧边栏无法启用 JS 瀑布流。
+
+**⚠️ 行为变更**：`dropdownGap` / `dropdownPadding` 默认值 16 → 12（与 CSS 视觉原值一致，auto 网格无视觉变化；masonry 模式列间距 16→12）；`layout="auto|classic"` 弹窗在分组数少于可容纳列数时宽度收窄。
+
+**基线刷新（`scripts/entry-closure-baseline.json`）**：根入口 39 → 42 模块的增量经 stash 对照构建证实**来自本次改动之前的既有提交**（该次提交未跑全链）；本次改动自身仅 +4 KB / +0 模块（masonry 重构代码），基线统一记至当前构建（index 2379 KB / 42 模块），供后续只许收缩。
+
 ### 🎨 滚动条样式统一：语义 token + utilities 层 + color-scheme + ConfigProvider 类型化配置
 
 **现状问题**：库内 52 个滚动容器中 49 个用浏览器默认滚动条；仅有的 3 处自定义（menu / layout-sidebar / markdown 工具条）写法互不一致——menu 走 token 但缺 Firefox 标准属性，sidebar「hover 显示滚动条」的注释意图从未实现（默认与 hover 均锁 `width: 0`，其后 4 条 thumb 颜色规则为死代码且硬编码 rgba），markdown 工具条隐藏模式无复用类；全库未设 `color-scheme`，暗色主题下原生滚动条与 UA 默认控件仍是亮色（`AUDIT_2026-10-24.md` §3.3 早已立项 utilities 层）。

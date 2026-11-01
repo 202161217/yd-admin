@@ -87,6 +87,7 @@
           :mode="'vertical'"
           :collapsed="collapsed"
           :waterfall="waterfall"
+          :layout="layout"
           :popup-align="popupAlign"
           :image-style="imageStyle"
           :reserve-icon-space="reserveIconSpace"
@@ -171,6 +172,8 @@ interface Props {
   isMobile?: boolean;
   /** 菜单瀑布流模式 - 子菜单横向展开为网格 */
   waterfall?: boolean;
+  /** 瀑布流布局算法: auto-自适应网格, classic-经典多列, masonry-智能分配(列间等高) */
+  layout?: "auto" | "classic" | "masonry";
   /** 弹窗对齐方式: 'trigger' 对齐触发项, 'container' 对齐整个菜单容器 */
   popupAlign?: "trigger" | "container";
   /** 菜单图片风格: default-传统, category-紧凑(瀑布流), elegant-优雅 */
@@ -230,6 +233,7 @@ const props = withDefaults(defineProps<Props>(), {
   maxWidth: 480,
   resizable: true,
   waterfall: false,
+  layout: "auto",
   popupAlign: "trigger",
   imageStyle: "category",
   footerText: "",
