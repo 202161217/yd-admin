@@ -89,6 +89,7 @@
     "verify:browser:virtual-x": "node scripts/browser-verify-virtual-x.mjs",
     "verify:browser:row-height": "node scripts/browser-verify-row-height.mjs",
     "verify:browser:auto-width": "node scripts/browser-verify-auto-width.mjs",
+    "verify:browser:rtl": "node scripts/browser-verify-rtl.mjs",
     "audit:sanitize-allowlist": "node scripts/audit-sanitize-allowlist.mjs",
     "audit:foreignobject-impact": "node scripts/audit-foreignobject-impact.mjs",
     "audit:profile-tightening": "node scripts/audit-profile-tightening.mjs",
