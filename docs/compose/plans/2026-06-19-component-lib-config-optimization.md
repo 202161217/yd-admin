@@ -85,8 +85,7 @@ Update package.json with proper module field, enhanced exports, and repository m
 }
 ```
 
-
-- [ ] **Step 5: Run `vp check` to verify no lint/type errors**
+- [ ] **Step 4: Run `vp check` to verify no lint/type errors**
 
 ---
 
