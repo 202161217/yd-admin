@@ -1,6 +1,58 @@
 export { default as YdCard } from "./card/card.vue";
-export { default as YdTable } from "./table/table.vue";
-export { default as YdTableColumn } from "./table/table-column.vue";
+// table 的**公开组件**（YdTable / YdTableColumn）与消费者类型都经 table/index.ts 转发。
+// ⚠️ 不要在这里写 `export * from "./table"` —— table/index.ts 还导出内部件
+// YdTableHeader / YdTableBody（它们不注册全局、不进公共 API），全量转发会让
+// check-registration 报「已导出但未注册」。
+export { YdTable, YdTableColumn } from "./table";
+export type {
+  Column,
+  ColumnType,
+  ColumnFilterType,
+  CheckboxConfig,
+  RadioConfig,
+  FormatterFunction,
+  FilterMethod,
+  RowClassNameFunction,
+  CellClassNameFunction,
+  HeaderClassNameFunction,
+  RowStyleFunction,
+  HeaderStyleFunction,
+  SortState,
+  SortConfig,
+  SortMethod,
+  DefaultSort,
+  FilterState,
+  FooterData,
+  SpanResult,
+  SpanMethodFunction,
+  MergeCell,
+  MergeFooterItem,
+  EditConfig,
+  EditRules,
+  ValidationRule,
+  ValidationError,
+  ModifiedRecord,
+  TableEditRecords,
+  TreeConfig,
+  TreeExpandChangeParams,
+  VirtualXConfig,
+  MenuConfig,
+  ToolbarButton,
+  ToolbarConfig,
+  ImportOptions,
+  KeyboardConfig,
+  RowDragConfig,
+  RowDragEndParams,
+  RowKeyGetter,
+  CustomConfig,
+  ColumnVisibleState,
+  ProxyConfig,
+  ProxyQueryParams,
+  ProxyQueryResult,
+  TableSize,
+  TableContextMenuItem,
+  TableTreeNode,
+} from "./table";
 export { default as YdProgress } from "./progress/progress.vue";
 export { default as YdStatistic } from "./statistic/statistic.vue";
 export { default as YdCollapse } from "./collapse/collapse.vue";

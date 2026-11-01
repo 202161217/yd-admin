@@ -48,7 +48,11 @@ export type {
   NodeValidationRuleType,
   ConnectionValidationRuleType,
   GraphValidationRuleType,
-  ValidationRule,
+  // ⚠️ 别名：table/types.ts 也定义了 `ValidationRule`（表单校验规则，语义完全不同）。
+  // 两者都经 data-display/index.ts 的 `export *` 汇入根 barrel，同名会让类型
+  // **静默不可用**（TS 不报错）。flow-chart 是较新的一方，按 AGENTS.md 指引改名；
+  // 内部 `flow-chart.vue` 仍用原名，不受影响。
+  ValidationRule as FlowValidationRule,
   ValidationIssue,
   ValidationResult,
   FlowAnimationConfig,

@@ -347,6 +347,7 @@ export const STYLE_MAP: Readonly<Record<string, readonly string[]>> = {
     "table-pagination.css",
     "table.css",
   ],
+  YdTableBody: ["icon.css", "spin.css", "table-body.css"],
   YdTableColumn: [
     "spin.css",
     "icon.css",
@@ -356,6 +357,7 @@ export const STYLE_MAP: Readonly<Record<string, readonly string[]>> = {
     "table-pagination.css",
     "table.css",
   ],
+  YdTableHeader: ["icon.css", "table-header.css"],
   YdTabs: ["icon.css", "empty.css", "tab-context-menu.css", "tabs.css"],
   YdTag: ["icon.css", "tag.css"],
   YdTaskQueue: ["icon.css", "task-queue.css"],

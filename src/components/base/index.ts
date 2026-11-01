@@ -55,6 +55,8 @@ export type { ConversationSidebarItem } from "./conversation-sidebar/conversatio
 export { default as YdChatWelcome } from "./chat-welcome/chat-welcome.vue";
 export type { ChatWelcomeProps } from "./chat-welcome/types";
 export { default as YdSuggestion } from "./suggestion/suggestion.vue";
+// 同上：定义在 .vue script 块内，docs/components/suggestion.md 以它为 props/事件参数类型
+export type { SuggestionItem } from "./suggestion/suggestion.vue";
 
 // 【表达】输入、附件、提及、语音
 export { default as YdPromptInput } from "./prompt-input/prompt-input.vue";
@@ -109,6 +111,9 @@ export type { ToolRenderFn, ToolUiContext } from "./generative-ui/register-tool"
 export { default as YdCopilot } from "./copilot/copilot.vue";
 export type { CopilotProps } from "./copilot/types";
 export { default as YdModelSelector } from "./model-selector/model-selector.vue";
+// 定义在 .vue 的 <script> 块内 —— 必须手工 re-export，否则消费者 `import type` 失败
+// （docs/components/model-selector.md 明确教用户从 "yd-admin" 导入这两个类型）。
+export type { ModelMeta, ModelOption } from "./model-selector/model-selector.vue";
 export { default as YdMcpPanel } from "./mcp-panel/mcp-panel.vue";
 export { default as YdPromptLibrary } from "./prompt-library/prompt-library.vue";
 export { default as YdTaskQueue } from "./task-queue/task-queue.vue";

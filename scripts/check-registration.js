@@ -41,6 +41,10 @@ const UNREGISTERED_BY_DESIGN = new Set([
   // R11-2 抽出的内部基件：只服务于 feedback-buttons / message-actions，不进公共 API
   "YdAiActionButton",
   "YdAiFeedbackPanel",
+  // table 的内部渲染件：由 table/index.ts 导出（供 `yd-admin/data-display/table`
+  // 子路径直接组合使用），但不注册全局、不进主 barrel 的公共组件面。
+  "YdTableHeader",
+  "YdTableBody",
 ]);
 
 /**

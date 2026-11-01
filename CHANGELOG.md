@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 公共类型导出面补齐：文档承诺可导入的类型现在真的能导入
+
+**现状问题**：三类历史事故叠加，消费者照文档写代码会直接得到 TS2614。
+① **table 的 49 个类型一个都没导出** —— `Column` / `EditConfig` / `ProxyConfig` / `SortConfig` 等是写列定义、编辑、代理查询的必需品，而 `docs/components/table.md` 通篇以 `Column` 为核心（63 处引用）；
+② **定义在 `.vue` 的 `<script>` 块内的类型从未 re-export** —— `ModelMeta` / `ModelOption`（`model-selector.md` 明确教用户 `import type` 它们）、`SuggestionItem`（`suggestion.md` 三处以它为参数类型）；
+③ **跨分类同名类型在根 barrel 上静默不可用**（TS 不报错）—— `ValidationRule` 同时定义于 `table/types.ts`（表单校验）与 `flow-chart/types.ts`（图校验），语义完全不同。
+
+**修复**：
+
+- `data-display/table/index.ts` 显式列举消费者 API 类型（刻意不用 `export *`，避免把内部件的 `TableHeaderProps` / `TableBodyProps` 也带出去）；冲突项按 AGENTS.md 指引用别名：`ContextMenuItem → TableContextMenuItem`、`TreeNode → TableTreeNode`
+- `data-display/index.ts` 改为经 `table/index.ts` 转发（此前直接引 `.vue`，子 barrel 新增的类型传不上去）
+- `base/index.ts` 补 `ModelMeta` / `ModelOption` / `SuggestionItem` 的 re-export
+- flow-chart 的 `ValidationRule` 改名 `FlowValidationRule`（较新的一方改名；内部 `flow-chart.vue` 不受影响）
+
+**新增守卫 `check-doc-types`（第 21 项）**：① 校验 `docs/**` 里每个 `import type { X } from "yd-admin"` 都能从根导出闭包解析到；② 反向检测根入口同名类型冲突 —— **沿 re-export 链追到最终定义文件**，以区分「同符号转发（合法，如 `composables` 转发 `types`）」与「不同定义撞名（真冲突）」。无基线、纯事实比对。首次运行即抓出 `ValidationRule` 真冲突。
+
+**验证**：重建后用独立 TypeScript 消费者工程导入全部新类型，`vue-tsc --noEmit` 零错误（源码可见 ≠ 产物可见，故必须在 `dist/` 上验证）。
+
 ### ✨ 样式按需拆分：`YdAdminResolver` 不再为单个组件拉全量样式
 
 **现状问题**：`vp pack` 会把组件图里的全部 CSS 汇入唯一的 `dist/style.css`（544 kB raw / 65 kB gz），而 resolver 的 `sideEffects` 只能挂这一张全量表 —— unplugin 按需导入哪怕只用一个 `YdButton`，也会把 74 个组件的样式全拉进消费者 bundle。JS 侧精心做的直连改造与入口拆分在 CSS 侧完全对不上（探针实测：新增 CSS 入口不产生独立产物，`style.css` 字节级不变）。
