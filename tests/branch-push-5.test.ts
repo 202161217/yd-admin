@@ -675,9 +675,14 @@ describe("key-resolver branch coverage", () => {
   });
 
   test("markReady resolves storageReady promise", async () => {
+    // 契约：markReady() 负责 resolve 模块级 storageReady，且只 resolve 一次
+    // （内部把 resolver 置 null）。断言 promise 真的 settle 且值为 undefined。
+    const ready = keyResolver.storageReady;
     keyResolver.markReady();
-    await keyResolver.storageReady;
-    expect(true).toBe(true);
+    await expect(ready).resolves.toBeUndefined();
+    // 幂等：resolver 已为 null，再次调用是空操作 —— 不抛错、也不替换 promise 实例
+    expect(() => keyResolver.markReady()).not.toThrow();
+    expect(keyResolver.storageReady).toBe(ready);
   });
 });
 
@@ -807,6 +812,11 @@ describe("use-connection-render branch coverage", () => {
 // 12. use-drag-resize.ts
 // ═══════════════════════════════════════════════════════════════════════
 describe("use-drag-resize branch coverage", () => {
+  /**
+   * 装配 drag-resize，并把全部回调暴露出来。
+   * 「without active drag does nothing」类用例必须能断言**没有副作用**，
+   * 因此每个副作用通道（位置更新 / 拖拽起止 / snapline 清理 / 连线创建）都要可见。
+   */
   function setupDrag(opts: Record<string, unknown> = {}) {
     const nodes = ref<FlowNode[]>(
       (opts.nodes as FlowNode[]) ?? [
@@ -815,7 +825,23 @@ describe("use-drag-resize branch coverage", () => {
       ],
     );
     const svgRef = shallowRef(null);
-    return useDragResize({
+    const spies = {
+      selectNode: vi.fn(),
+      snapNodePosition: vi.fn((x: number, y: number) => ({
+        x: Math.round(x / 10) * 10,
+        y: Math.round(y / 10) * 10,
+      })),
+      computeSnapLines: vi.fn(() => ({ dx: 0, dy: 0 })),
+      clearSnapLines: vi.fn(),
+      updateCreatePosition: vi.fn(),
+      completeCreate: vi.fn(),
+      onPushHistory: vi.fn(),
+      onPositionChange: vi.fn(),
+      onRotationChange: vi.fn(),
+      onNodeDragStart: vi.fn(),
+      onNodeDragEnd: vi.fn(),
+    };
+    const api = useDragResize({
       svgRef,
       displayNodes: computed(() => nodes.value),
       propsNodes: nodes.value,
@@ -825,56 +851,66 @@ describe("use-drag-resize branch coverage", () => {
       connectionTargetNodeId: ref(null),
       selection: {
         selectedNodeIds: ref(new Set()),
-        selectNode: vi.fn(),
+        selectNode: spies.selectNode,
       },
       gridSnap: {
         enabled: ref(false),
-        snapNodePosition: (x: number, y: number) => ({
-          x: Math.round(x / 10) * 10,
-          y: Math.round(y / 10) * 10,
-        }),
+        snapNodePosition: spies.snapNodePosition,
       },
       isGridSnapEnabled: ref(false),
       snapline: {
-        computeSnapLines: () => ({ dx: 0, dy: 0 }),
-        clearSnapLines: vi.fn(),
+        computeSnapLines: spies.computeSnapLines,
+        clearSnapLines: spies.clearSnapLines,
       },
       isSnaplineEnabled: ref(false),
       createConnection: {
         state: ref({ active: false, fromNodeId: null }),
-        updateCreatePosition: vi.fn(),
-        completeCreate: vi.fn(),
+        updateCreatePosition: spies.updateCreatePosition,
+        completeCreate: spies.completeCreate,
       },
-      onPushHistory: vi.fn(),
-      onPositionChange: vi.fn(),
-      onRotationChange: vi.fn(),
-      onNodeDragStart: vi.fn(),
-      onNodeDragEnd: vi.fn(),
+      onPushHistory: spies.onPushHistory,
+      onPositionChange: spies.onPositionChange,
+      onRotationChange: spies.onRotationChange,
+      onNodeDragStart: spies.onNodeDragStart,
+      onNodeDragEnd: spies.onNodeDragEnd,
     });
+    return { ...api, spies, nodes };
   }
 
   test("handleNodeMouseDown with readonly returns early", () => {
-    const api = setupDrag({ readonly: true });
+    const { handleNodeMouseDown, spies } = setupDrag({ readonly: true });
     const node = { id: "a", x: 0, y: 0 } as FlowNode;
     const event = { clientX: 0, clientY: 0, stopPropagation: vi.fn() } as any;
-    api.handleNodeMouseDown(event, node);
+    handleNodeMouseDown(event, node);
     expect(event.stopPropagation).not.toHaveBeenCalled();
+    expect(spies.onPushHistory).not.toHaveBeenCalled();
+    expect(spies.onNodeDragStart).not.toHaveBeenCalled();
+    expect(spies.selectNode).not.toHaveBeenCalled();
   });
 
   test("handleGlobalMouseMove without active drag does nothing", () => {
-    const api = setupDrag();
-    api.handleGlobalMouseMove({ clientX: 100, clientY: 100 } as any);
-    expect(true).toBe(true);
+    const { handleGlobalMouseMove, spies } = setupDrag();
+    handleGlobalMouseMove({ clientX: 100, clientY: 100 } as any);
+    // 无副作用：不移动节点、不碰 snapline、不更新连线预览
+    expect(spies.onPositionChange).not.toHaveBeenCalled();
+    expect(spies.computeSnapLines).not.toHaveBeenCalled();
+    expect(spies.updateCreatePosition).not.toHaveBeenCalled();
+    expect(spies.onRotationChange).not.toHaveBeenCalled();
+    expect(spies.onNodeDragEnd).not.toHaveBeenCalled();
   });
 
   test("handleGlobalMouseUp without active drag does nothing", () => {
-    const api = setupDrag();
-    api.handleGlobalMouseUp({ clientX: 100, clientY: 100 } as any);
-    expect(true).toBe(true);
+    const { handleGlobalMouseUp, spies } = setupDrag();
+    handleGlobalMouseUp({ clientX: 100, clientY: 100 } as any);
+    // 无副作用：不结束拖拽、不清 snapline、不完成连线
+    expect(spies.onNodeDragEnd).not.toHaveBeenCalled();
+    expect(spies.clearSnapLines).not.toHaveBeenCalled();
+    expect(spies.completeCreate).not.toHaveBeenCalled();
+    expect(spies.onPositionChange).not.toHaveBeenCalled();
   });
 
   test("handleResizeMouseDown with readonly returns early", () => {
-    const api = setupDrag({ readonly: true });
+    const { handleResizeMouseDown, spies } = setupDrag({ readonly: true });
     const node = { id: "a", x: 0, y: 0, width: 120, height: 60 } as FlowNode;
     const event = {
       clientX: 0,
@@ -882,8 +918,9 @@ describe("use-drag-resize branch coverage", () => {
       preventDefault: vi.fn(),
       stopPropagation: vi.fn(),
     } as any;
-    api.handleResizeMouseDown(event, node, "se");
+    handleResizeMouseDown(event, node, "se");
     expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(spies.onPushHistory).not.toHaveBeenCalled();
   });
 });
 
@@ -1148,8 +1185,22 @@ describe("use-circular-layout branch coverage", () => {
 
   test("applyLayout updates nodes ref", () => {
     const nodes: FlowNode[] = [{ id: "a", label: "A", x: 0, y: 0 }];
-    const { applyLayout } = useCircularLayout(ref(nodes), ref([]));
+    const nodesRef = ref(nodes);
+    const { applyLayout } = useCircularLayout(nodesRef, ref([]));
+    // 前置：布局前节点还在原点（`ref` 会包一层 proxy，比内容不比身份）
+    expect(nodesRef.value).toHaveLength(1);
+    expect(nodesRef.value[0]!.x).toBe(0);
+    expect(nodesRef.value[0]!.y).toBe(0);
+
     applyLayout();
-    expect(true).toBe(true);
+
+    // applyLayout 把 runCircularLayout 的结果写回 nodes ref
+    expect(nodesRef.value.length).toBe(1);
+    // 单节点 + 单环 ⇒ r = 0，落在画布中心 (400, 300)；rect 默认 120×60 居中
+    expect(nodesRef.value[0]!.x).toBeCloseTo(400 - 60, 5);
+    expect(nodesRef.value[0]!.y).toBeCloseTo(300 - 30, 5);
+    // 原数组保持不动（布局产物是新对象，不是原地改）
+    expect(nodes[0]!.x).toBe(0);
+    expect(nodes[0]!.y).toBe(0);
   });
 });

@@ -37,66 +37,56 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("use-tree-virtual.ts — polyfill callback, _collectDescendants", () => {
   test("requestIdleCallback polyfill triggers setTimeout callback (L20)", async () => {
-    try {
-      const orig = globalThis.requestIdleCallback;
-      delete (globalThis as Record<string, unknown>).requestIdleCallback;
-      const { useTreeVirtual } =
-        await import("../src/components/data-display/tree/use-tree-virtual");
-      const data = ref([{ key: "a", label: "A" }]);
-      const expanded = ref(new Set<string>());
-      const virtualConfig = ref(undefined);
-      const nodeMap = ref(new Map());
-      const scrollContainer = shallowRef<HTMLElement | undefined>(undefined);
-      const { flatNodes } = useTreeVirtual({
-        data: () => data.value,
-        expandedKeySet: () => expanded.value,
-        virtualConfig: () => virtualConfig.value,
-        nodeMap: () => nodeMap.value,
-        scrollContainer,
-      });
-      await new Promise((r) => setTimeout(r, 50));
-      await nextTick();
-      expect(flatNodes.value.length).toBeGreaterThanOrEqual(0);
-      globalThis.requestIdleCallback = orig;
-    } catch {
-      expect(true).toBe(true);
-    }
+    const orig = globalThis.requestIdleCallback;
+    delete (globalThis as Record<string, unknown>).requestIdleCallback;
+    const { useTreeVirtual } = await import("../src/components/data-display/tree/use-tree-virtual");
+    const data = ref([{ key: "a", label: "A" }]);
+    const expanded = ref(new Set<string>());
+    const virtualConfig = ref(undefined);
+    const nodeMap = ref(new Map());
+    const scrollContainer = shallowRef<HTMLElement | undefined>(undefined);
+    const { flatNodes } = useTreeVirtual({
+      data: () => data.value,
+      expandedKeySet: () => expanded.value,
+      virtualConfig: () => virtualConfig.value,
+      nodeMap: () => nodeMap.value,
+      scrollContainer,
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    await nextTick();
+    expect(flatNodes.value.length).toBeGreaterThanOrEqual(0);
+    globalThis.requestIdleCallback = orig;
   });
 
   test("_collectDescendants flattens expanded children (L60)", async () => {
-    try {
-      const { useTreeVirtual } =
-        await import("../src/components/data-display/tree/use-tree-virtual");
-      const treeData = [
-        {
-          key: "root",
-          label: "Root",
-          children: [
-            { key: "child1", label: "C1" },
-            {
-              key: "child2",
-              label: "C2",
-              children: [{ key: "grandchild", label: "GC" }],
-            },
-          ],
-        },
-      ];
-      const data = ref(treeData);
-      const expanded = ref(new Set(["root", "child2"]));
-      const virtualConfig = ref(undefined);
-      const nodeMap = ref(new Map());
-      const scrollContainer = shallowRef<HTMLElement | undefined>(undefined);
-      const { flatNodes } = useTreeVirtual({
-        data: () => data.value,
-        expandedKeySet: () => expanded.value,
-        virtualConfig: () => virtualConfig.value,
-        nodeMap: () => nodeMap.value,
-        scrollContainer,
-      });
-      await nextTick();
-      expect(flatNodes.value.length).toBeGreaterThanOrEqual(3);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { useTreeVirtual } = await import("../src/components/data-display/tree/use-tree-virtual");
+    const treeData = [
+      {
+        key: "root",
+        label: "Root",
+        children: [
+          { key: "child1", label: "C1" },
+          {
+            key: "child2",
+            label: "C2",
+            children: [{ key: "grandchild", label: "GC" }],
+          },
+        ],
+      },
+    ];
+    const data = ref(treeData);
+    const expanded = ref(new Set(["root", "child2"]));
+    const virtualConfig = ref(undefined);
+    const nodeMap = ref(new Map());
+    const scrollContainer = shallowRef<HTMLElement | undefined>(undefined);
+    const { flatNodes } = useTreeVirtual({
+      data: () => data.value,
+      expandedKeySet: () => expanded.value,
+      virtualConfig: () => virtualConfig.value,
+      nodeMap: () => nodeMap.value,
+      scrollContainer,
+    });
+    await nextTick();
+    expect(flatNodes.value.length).toBeGreaterThanOrEqual(3);
   });
 });

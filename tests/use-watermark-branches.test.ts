@@ -37,45 +37,37 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("use-watermark.ts — tiled forEach, debounce resize", () => {
   test("tiled mode creates and appends watermark items (L119)", async () => {
-    try {
-      const { createWatermark } = await import("../src/composables/use-watermark");
-      const container = document.createElement("div");
-      container.style.width = "400px";
-      container.style.height = "300px";
-      document.body.appendChild(container);
-      const wm = createWatermark(container, {
-        content: "Tiled WM",
-        mode: "tiled",
-      });
-      const el = container.querySelector(".yd-watermark-global");
-      expect(el).toBeTruthy();
-      wm.update();
-      await nextTick();
-      wm.remove();
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { createWatermark } = await import("../src/composables/use-watermark");
+    const container = document.createElement("div");
+    container.style.width = "400px";
+    container.style.height = "300px";
+    document.body.appendChild(container);
+    const wm = createWatermark(container, {
+      content: "Tiled WM",
+      mode: "tiled",
+    });
+    const el = container.querySelector(".yd-watermark-global");
+    expect(el).toBeTruthy();
+    wm.update();
+    await nextTick();
+    wm.remove();
   });
 
   test("debounce resize handler triggers update for tiled mode (L266)", async () => {
-    try {
-      const { createWatermark } = await import("../src/composables/use-watermark");
-      const container = document.createElement("div");
-      container.style.width = "600px";
-      container.style.height = "400px";
-      document.body.appendChild(container);
-      const wm = createWatermark(container, {
-        content: "Resize WM",
-        mode: "tiled",
-      });
-      const el = container.querySelector(".yd-watermark-global");
-      expect(el).toBeTruthy();
-      window.dispatchEvent(new Event("resize"));
-      await new Promise((r) => setTimeout(r, 200));
-      await nextTick();
-      wm.cleanup();
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { createWatermark } = await import("../src/composables/use-watermark");
+    const container = document.createElement("div");
+    container.style.width = "600px";
+    container.style.height = "400px";
+    document.body.appendChild(container);
+    const wm = createWatermark(container, {
+      content: "Resize WM",
+      mode: "tiled",
+    });
+    const el = container.querySelector(".yd-watermark-global");
+    expect(el).toBeTruthy();
+    window.dispatchEvent(new Event("resize"));
+    await new Promise((r) => setTimeout(r, 200));
+    await nextTick();
+    wm.cleanup();
   });
 });

@@ -36,24 +36,19 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("use-chart.ts — drawLegend hitArea click handler", () => {
   test("drawLegend with onToggle covers hitArea click (L557)", async () => {
-    try {
-      const { useChart } =
-        await import("../src/components/data-display/chart/composables/use-chart");
-      const svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      document.body.appendChild(svgEl);
-      const svgRef = shallowRef<SVGSVGElement | null>(svgEl);
-      const tooltipRef = shallowRef<HTMLDivElement | null>(null);
-      const { drawLegend, initLegend } = useChart(svgRef, tooltipRef);
-      const items = initLegend(["Series A", "Series B"]);
-      const onToggle = vi.fn();
-      drawLegend(svgEl, items, onToggle);
-      const hitAreas = svgEl.querySelectorAll("rect[fill='transparent']");
-      if (hitAreas.length > 0) {
-        hitAreas[0]!.dispatchEvent(new Event("click"));
-        expect(onToggle).toHaveBeenCalled();
-      }
-    } catch {
-      expect(true).toBe(true);
+    const { useChart } = await import("../src/components/data-display/chart/composables/use-chart");
+    const svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    document.body.appendChild(svgEl);
+    const svgRef = shallowRef<SVGSVGElement | null>(svgEl);
+    const tooltipRef = shallowRef<HTMLDivElement | null>(null);
+    const { drawLegend, initLegend } = useChart(svgRef, tooltipRef);
+    const items = initLegend(["Series A", "Series B"]);
+    const onToggle = vi.fn();
+    drawLegend(svgEl, items, onToggle);
+    const hitAreas = svgEl.querySelectorAll("rect[fill='transparent']");
+    if (hitAreas.length > 0) {
+      hitAreas[0]!.dispatchEvent(new Event("click"));
+      expect(onToggle).toHaveBeenCalled();
     }
   });
 });

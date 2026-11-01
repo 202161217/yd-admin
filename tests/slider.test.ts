@@ -159,7 +159,23 @@ describe("YdSlider", () => {
       configurable: true,
     });
     await handle.trigger("mousedown");
+
+    // 前置：拖拽已生效 —— 文档级 mousemove 会算出新值并 emit（100/200 ⇒ 50）
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 100 }));
+    const updates = wrapper.emitted("update:modelValue")!;
+    const changes = wrapper.emitted("change");
+    expect(updates).toEqual([[50]]);
+
     wrapper.unmount();
-    expect(true).toBe(true);
+
+    // ⚠️ `wrapper.emitted()` 在 unmount 后会被清空（VTU 的 removeEventHistory），
+    //    因此上面先取到数组引用，用它观察卸载后的行为。
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 160 }));
+    document.dispatchEvent(new MouseEvent("mouseup", { clientX: 160 }));
+
+    // 监听器已移除：没有任何新增 emit
+    expect(updates).toHaveLength(1);
+    // 尤其不能触发 change —— 那会让宿主持久化一个已销毁组件的值
+    expect(changes ?? []).toHaveLength(0);
   });
 });

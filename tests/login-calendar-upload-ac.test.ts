@@ -6,7 +6,7 @@ import YdCalendar from "../src/components/base/calendar/calendar.vue";
 import YdUpload from "../src/components/base/upload/upload.vue";
 import YdAutoComplete from "../src/components/base/auto-complete/auto-complete.vue";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

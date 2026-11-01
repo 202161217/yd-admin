@@ -165,9 +165,13 @@ describe("YdMessage", () => {
   test("unmount clears the pending close timer", async () => {
     vi.useFakeTimers();
     const wrapper = mount(YdMessage, { props: { duration: 1000 } });
+    // 挂载时确实排了一个关闭定时器（否则本用例无意义）
+    expect(vi.getTimerCount()).toBe(1);
     wrapper.unmount();
+    // onUnmounted 里 clearTimeout 掉它：定时器队列清空，跑过原定时点也不会再触发 destroy
+    expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(true).toBe(true);
+    expect(wrapper.emitted("destroy")).toBeFalsy();
   });
 });
 
@@ -212,8 +216,12 @@ describe("YdNotification", () => {
   test("unmount clears the pending close timer", async () => {
     vi.useFakeTimers();
     const wrapper = mount(YdNotification, { props: { duration: 1000 } });
+    // 挂载时确实排了一个关闭定时器（否则本用例无意义）
+    expect(vi.getTimerCount()).toBe(1);
     wrapper.unmount();
+    // onUnmounted 里 clearTimeout 掉它：定时器队列清空，跑过原定时点也不会再触发 destroy
+    expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(true).toBe(true);
+    expect(wrapper.emitted("destroy")).toBeFalsy();
   });
 });

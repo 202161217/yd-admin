@@ -70,11 +70,33 @@ describe("YdPinInput", () => {
   });
 
   test("arrow keys trigger without error", async () => {
-    const wrapper = mount(YdPinInput, { props: { length: 3 } });
+    // 必须挂到 document 上：焦点移动断言依赖真实 document.activeElement
+    const wrapper = mount(YdPinInput, {
+      props: { length: 3 },
+      attachTo: document.body,
+    });
     const inputs = wrapper.findAll(".yd-pin-input__input");
-    await inputs[1].trigger("keydown", { key: "ArrowLeft" });
-    await inputs[1].trigger("keydown", { key: "ArrowRight" });
-    expect(true).toBe(true);
+    (inputs[1]!.element as HTMLInputElement).focus();
+    expect(document.activeElement).toBe(inputs[1]!.element);
+
+    await inputs[1]!.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(inputs[0]!.element);
+
+    await inputs[1]!.trigger("keydown", { key: "ArrowRight" });
+    expect(document.activeElement).toBe(inputs[2]!.element);
+
+    // 边界：第一格 ArrowLeft / 最后一格 ArrowRight 不越界（焦点留在原处）
+    (inputs[0]!.element as HTMLInputElement).focus();
+    await inputs[0]!.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(inputs[0]!.element);
+
+    (inputs[2]!.element as HTMLInputElement).focus();
+    await inputs[2]!.trigger("keydown", { key: "ArrowRight" });
+    expect(document.activeElement).toBe(inputs[2]!.element);
+
+    // 方向键只移动焦点，不该改动值或 emit
+    expect(wrapper.emitted("update:modelValue")).toBeFalsy();
+    wrapper.unmount();
   });
 
   test("paste fills digits and emits update", async () => {

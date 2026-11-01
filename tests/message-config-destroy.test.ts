@@ -36,15 +36,11 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("message — config and destroy", () => {
   test("Message.config sets global top and duration", async () => {
-    try {
-      const { default: Message } = await import("../src/components/feedback/message/index");
-      (Message as Record<string, unknown>).config({ top: 100, duration: 500 });
-      const msg = Message.success({ content: "config-test" });
-      expect(msg).toHaveProperty("id");
-      await new Promise((r) => setTimeout(r, 50));
-      (Message as Record<string, unknown>).destroy?.call(null);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { default: Message } = await import("../src/components/feedback/message/index");
+    (Message as Record<string, unknown>).config({ top: 100, duration: 500 });
+    const msg = Message.success({ content: "config-test" });
+    expect(msg).toHaveProperty("id");
+    await new Promise((r) => setTimeout(r, 50));
+    (Message as Record<string, unknown>).destroy?.call(null);
   });
 });

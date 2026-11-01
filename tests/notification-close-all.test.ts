@@ -33,16 +33,12 @@ afterEach(() => {
 
 describe("notification — closeAll and destroy paths", () => {
   test("Notification.closeAll clears all instances", async () => {
-    try {
-      const { Notification } = await import("../src/components/feedback/notification/index");
-      Notification.info({ message: "n1", duration: 60000 });
-      Notification.success({ message: "n2", duration: 60000 });
-      await nextTick();
-      (Notification as Record<string, unknown>).closeAll?.call(null);
-      const { Notice } = await import("../src/components/feedback/notification/index");
-      (Notice as Record<string, unknown>).destroy?.call(null);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Notification } = await import("../src/components/feedback/notification/index");
+    Notification.info({ message: "n1", duration: 60000 });
+    Notification.success({ message: "n2", duration: 60000 });
+    await nextTick();
+    (Notification as Record<string, unknown>).closeAll?.call(null);
+    const { Notice } = await import("../src/components/feedback/notification/index");
+    (Notice as Record<string, unknown>).destroy?.call(null);
   });
 });

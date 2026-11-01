@@ -17,7 +17,7 @@ import type { FormSchema } from "../src/components/form/types";
 import type { TreeNodeType } from "../src/components/data-display/tree/tree-node";
 import type { MenuItem } from "../src/components/navigation/menu/use-menu-renderer";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

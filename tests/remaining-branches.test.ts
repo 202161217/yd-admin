@@ -12,7 +12,7 @@ import YdLoadingBar from "../src/components/feedback/loading-bar/loading-bar.vue
 import YdSplit from "../src/components/layout/split/split.vue";
 import YdPagination from "../src/components/navigation/pagination/pagination.vue";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
-import { mount } from "@vue/test-utils";
-import { nextTick } from "vue";
+import { mount, flushPromises } from "@vue/test-utils";
+import { h, nextTick } from "vue";
 import YdForm from "../src/components/form/form/form.vue";
 import YdFormItem from "../src/components/form/form-item/form-item.vue";
 import { YD_FORM_KEY } from "../src/constants/injection-keys";
@@ -96,15 +96,35 @@ describe("YdForm deep", () => {
   });
 
   test("resetFields clears form", async () => {
-    wrapper = mountForm(
-      { modelValue: { name: "hello" } },
-      { default: '<div class="slot-content">inner</div>' },
-    );
+    // 用真实的 YdFormItem 子节点（不是字符串 slot），resetFields 才有东西可重置：
+    // 它会遍历已注册 item 逐个 resetField() ⇒ 值回到 initialValue、错误清空。
+    wrapper = mount(YdForm, {
+      props: {
+        modelValue: { name: "hello" },
+        rules: { name: { required: true, message: "Name is required" } },
+      },
+      slots: {
+        default: () =>
+          h(YdFormItem, { prop: "name", label: "Name" }, () => h("input", { class: "name-input" })),
+      },
+      attachTo: document.body,
+    });
     const vm = wrapper.vm as any;
     expect(typeof vm.resetFields).toBe("function");
+
+    // 先制造一个错误态：required 规则 + 空值 ⇒ 提交后 item 上出现错误文案
+    await wrapper.setProps({ modelValue: { name: "" } });
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find(".yd-form-item__error").text()).toBe("Name is required");
+    expect(wrapper.find(".yd-form-item").classes()).toContain("yd-form-item--error");
+
     vm.resetFields();
     await nextTick();
-    expect(true).toBe(true);
+
+    // 重置后：错误文案与错误类消失（resetField 里 errorMessage = ""）
+    expect(wrapper.find(".yd-form-item__error").exists()).toBe(false);
+    expect(wrapper.find(".yd-form-item").classes()).not.toContain("yd-form-item--error");
   });
 
   test("scrollToField scrolls", () => {

@@ -7,7 +7,7 @@ import { describe, test, expect, vi, afterEach } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

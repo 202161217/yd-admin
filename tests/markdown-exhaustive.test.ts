@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, afterEach } from "vite-plus/test";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdMarkdown from "../src/components/base/markdown/markdown.vue";
 
@@ -72,7 +72,7 @@ vi.mock("marked", () => ({
   },
 }));
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 
@@ -225,7 +225,7 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
 
   test("8: handleContentClick with copy button sets copied text", async () => {
     vi.useFakeTimers();
-    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     wrapper = mountMarkdown({ modelValue: "" });
     await nextTick();
     await vi.advanceTimersByTimeAsync(300);
@@ -244,8 +244,12 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
     const event = new MouseEvent("click", { bubbles: true });
     Object.defineProperty(event, "target", { value: copyBtn });
     wrapper.element.dispatchEvent(event);
-    await nextTick();
-    expect(true).toBe(true);
+    await flushPromises();
+
+    // 复制的是代码文本本身（不是整个 .hljs-pre 的 innerText）
+    expect(writeText).toHaveBeenCalledWith("copied code");
+    // 成功后按钮文案切到「已复制」（2s 后回落到「复制」）
+    expect(copyBtn.textContent).toBe("已复制");
     vi.restoreAllMocks();
   });
 
@@ -256,8 +260,11 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
     await vi.advanceTimersByTimeAsync(300);
     const textarea = wrapper.find("textarea");
     expect(textarea.exists()).toBe(true);
-    await textarea.trigger("paste");
-    expect(true).toBe(true);
+    // YdMarkdown 的 textarea 不接管 paste（无 @paste 处理器，粘贴走浏览器默认 + v-model）。
+    // 真实契约：粘一个空事件不抛错、不改值、不 emit。
+    await expect(textarea.trigger("paste")).resolves.toBeUndefined();
+    expect((wrapper.vm as any).getValue()).toBe("test");
+    expect(wrapper.emitted("update:modelValue")).toBeFalsy();
   });
 
   test("10: handleFind / handleFindNext / handleFindPrev", async () => {
@@ -387,12 +394,18 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
 
   test("18: handleContentClick on non-copy element is no-op", async () => {
     vi.useFakeTimers();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     wrapper = mountMarkdown({ modelValue: "text" });
     await nextTick();
     await vi.advanceTimersByTimeAsync(300);
     const container = wrapper.find(".yd-markdown");
     await container.trigger("click");
-    expect(true).toBe(true);
+    await flushPromises();
+    // 点击非复制按钮 ⇒ 不触发剪贴板写入（事件委托里 btn 为 null 直接 return）
+    expect(writeText).not.toHaveBeenCalled();
+    // 也不改变编辑器内容
+    expect((wrapper.vm as any).getValue()).toBe("text");
+    vi.restoreAllMocks();
   });
 
   test("19: handleContentClick on code block copy button", async () => {

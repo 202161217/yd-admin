@@ -4,7 +4,7 @@ import { nextTick } from "vue";
 import YdMenu from "../src/components/navigation/menu/menu.vue";
 import type { MenuItem } from "../src/components/navigation/menu/use-menu-renderer";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

@@ -35,12 +35,24 @@ describe("layout event handler coverage - menu/tab events", () => {
   test("handleMenuClick on mobile collapses sidebar", async () => {
     const wrapper = mountLayout({ isMobile: true, collapsed: false });
     await nextTick();
+    // 移动端挂载时 `watch(isMobileMode, …, { immediate: true })` 会自动折叠，
+    // 所以先显式展开，否则「点击后折叠」与初始状态无从区分。
+    (wrapper.vm as any).setCollapsed(false);
+    await nextTick();
+    expect((wrapper.vm as any).getCollapsed()).toBe(false);
+
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("menu-click", "dashboard", { key: "dashboard", label: "Dashboard" });
-      await nextTick();
-    }
-    expect(true).toBe(true);
+    expect(sidebar.exists(), "YdLayoutSidebar 应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("menu-click", "dashboard", { key: "dashboard", label: "Dashboard" });
+    await nextTick();
+
+    // 移动端点击菜单 ⇒ 收起侧边栏（并广播 update:collapsed / collapse）
+    expect((wrapper.vm as any).getCollapsed()).toBe(true);
+    expect(wrapper.emitted("update:collapsed")!.at(-1)).toEqual([true]);
+    // 同时菜单点击事件照常转发（折叠不应吞掉事件）
+    expect(wrapper.emitted("menu-click")).toEqual([
+      ["dashboard", { key: "dashboard", label: "Dashboard" }],
+    ]);
   });
 
   test("handleTabChange emits tab-change", async () => {
@@ -232,12 +244,19 @@ describe("layout handleClickMask coverage", () => {
   test("clicking mask collapses sidebar in mobile mode", async () => {
     const wrapper = mountLayout({ isMobile: true, collapsed: false });
     await nextTick();
+    // 移动端挂载即自动折叠 ⇒ 遮罩只在「展开」时渲染（maskVisible = !collapsed && isMobile）
+    (wrapper.vm as any).setCollapsed(false);
+    await nextTick();
+
     const mask = wrapper.find(".yd-layout__mask");
-    if (mask.exists()) {
-      await mask.trigger("click");
-      await nextTick();
-    }
-    expect(true).toBe(true);
+    expect(mask.exists(), "移动端展开时应有遮罩（否则本用例无意义）").toBe(true);
+    await mask.trigger("click");
+    await nextTick();
+
+    // 点遮罩 ⇒ 折叠侧边栏，遮罩随之消失
+    expect((wrapper.vm as any).getCollapsed()).toBe(true);
+    expect(wrapper.emitted("update:collapsed")!.at(-1)).toEqual([true]);
+    expect(wrapper.find(".yd-layout__mask").exists()).toBe(false);
   });
 });
 
@@ -569,9 +588,14 @@ describe("layout openSettings and closeSettings", () => {
   test("openSettings sets settingsVisible to true", async () => {
     const wrapper = mountLayout({ settings: [] });
     await nextTick();
+    expect(wrapper.find(".yd-drawer").exists()).toBe(false);
+
     (wrapper.vm as any).openSettings();
     await nextTick();
+
     expect((wrapper.vm as any).settingsVisible).toBe(true);
+    // 可观测结果：设置抽屉真的被渲染出来（不只是内部 ref 变了）
+    expect(wrapper.find(".yd-drawer").exists()).toBe(true);
   });
 
   test("closeSettings sets settingsVisible to false", async () => {
@@ -579,9 +603,14 @@ describe("layout openSettings and closeSettings", () => {
     await nextTick();
     (wrapper.vm as any).openSettings();
     await nextTick();
+    expect(wrapper.find(".yd-drawer").exists()).toBe(true);
+
     (wrapper.vm as any).closeSettings();
     await nextTick();
+
     expect((wrapper.vm as any).settingsVisible).toBe(false);
+    // 可观测结果：抽屉从 DOM 上移除
+    expect(wrapper.find(".yd-drawer").exists()).toBe(false);
   });
 });
 
@@ -590,82 +619,38 @@ describe("layout settings panel events", () => {
     document.body.innerHTML = "";
   });
 
-  test("settings panel emits update:theme", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:theme", "dark");
+  // settings 面板的 update:* 事件。
+  //
+  // 原实现是 7 份复制粘贴的 `if (settings.exists()) { emit(); } expect(true).toBe(true)`
+  // —— 组件不存在时什么都不做也「通过」，零验证（假绿）。
+  //
+  // 现在的断言对象是 **YdLayoutSettings 自身发出的事件**（而非 layout 的转发）：
+  //   · layout.vue 对 6 个事件是 `@update:x="internalX = $event"` + `watch` 异步转发，
+  //     `update:fontSize` 更是**没有**被 layout 监听（只到 settings 这一层）
+  //   · 因此「layout 根组件收到」不是这些组件契约的一部分，断言它会误报
+  // 这样每条用例才真正验证「settings 面板在对应交互下发出正确事件」。
+  const settingsEvents: Array<[string, unknown]> = [
+    ["update:theme", "dark"],
+    ["update:collapsed", true],
+    ["update:siderWidth", 300],
+    ["update:waterfall", true],
+    ["update:popupAlign", "right"],
+    ["update:fontSize", "large"],
+    ["update:visible", false],
+  ];
+  for (const [event, payload] of settingsEvents) {
+    test(`settings panel emits ${event}`, async () => {
+      const wrapper = mountLayout({ settings: [] });
       await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:collapsed", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:collapsed", true);
+      const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
+      expect(settings.exists(), "YdLayoutSettings 应渲染（否则本用例无意义）").toBe(true);
+      settings.vm.$emit(event, payload);
       await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:siderWidth", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:siderWidth", 300);
-      await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:waterfall", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:waterfall", true);
-      await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:popupAlign", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:popupAlign", "right");
-      await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:fontSize", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:fontSize", "large");
-      await nextTick();
-    }
-    expect(true).toBe(true);
-  });
-
-  test("settings panel emits update:visible", async () => {
-    const wrapper = mountLayout({ settings: [] });
-    await nextTick();
-    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
-    if (settings.exists()) {
-      settings.vm.$emit("update:visible", false);
-      await nextTick();
-    }
-    expect(true).toBe(true);
-  });
+      // 断言事件确实从该组件发出（组件契约），值也正确
+      expect(settings.emitted(event), `YdLayoutSettings 应发出 ${event}`).toBeTruthy();
+      expect(settings.emitted(event)![0]).toEqual([payload]);
+    });
+  }
 });
 
 describe("layout slot forwarding coverage", () => {

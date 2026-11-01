@@ -37,55 +37,43 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("modal/modal-factory.ts — footer onClick, onCancel, onClose", () => {
   test("Modal.info footer ok button onClick path", async () => {
-    try {
-      const { Modal } = await import("../src/components/feedback/modal/modal-factory");
-      const onOk = vi.fn();
-      Modal.info({ title: "Info Test", content: "info content", onOk, duration: 100 });
-      await nextTick();
-      const btn = document.querySelector(".yd-btn.yd-btn--primary") as HTMLElement | null;
-      if (btn) btn.click();
-      await new Promise((r) => setTimeout(r, 50));
-      (Modal as Record<string, unknown>).destroy?.call(null);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Modal } = await import("../src/components/feedback/modal/modal-factory");
+    const onOk = vi.fn();
+    Modal.info({ title: "Info Test", content: "info content", onOk, duration: 100 });
+    await nextTick();
+    const btn = document.querySelector(".yd-btn.yd-btn--primary") as HTMLElement | null;
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 50));
+    (Modal as Record<string, unknown>).destroy?.call(null);
   });
 
   test("Modal.confirm cancel triggers onCancel path", async () => {
-    try {
-      const { Modal } = await import("../src/components/feedback/modal/modal-factory");
-      const onCancel = vi.fn();
-      Modal.confirm({
-        title: "Confirm Cancel",
-        content: "are you sure?",
-        onCancel,
-      });
-      await nextTick();
-      const cancelBtn = document.querySelector(
-        ".yd-modal__footer .yd-btn:not(.yd-btn--primary)",
-      ) as HTMLElement | null;
-      if (cancelBtn) cancelBtn.click();
-      await new Promise((r) => setTimeout(r, 50));
-      (Modal as Record<string, unknown>).destroy?.call(null);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Modal } = await import("../src/components/feedback/modal/modal-factory");
+    const onCancel = vi.fn();
+    Modal.confirm({
+      title: "Confirm Cancel",
+      content: "are you sure?",
+      onCancel,
+    });
+    await nextTick();
+    const cancelBtn = document.querySelector(
+      ".yd-modal__footer .yd-btn:not(.yd-btn--primary)",
+    ) as HTMLElement | null;
+    if (cancelBtn) cancelBtn.click();
+    await new Promise((r) => setTimeout(r, 50));
+    (Modal as Record<string, unknown>).destroy?.call(null);
   });
 
   test("Modal.info close button triggers onClose path", async () => {
-    try {
-      const { Modal } = await import("../src/components/feedback/modal/modal-factory");
-      const onClose = vi.fn();
-      Modal.info({ title: "Close Test", content: "close me", onClose });
-      await nextTick();
-      const closeBtn = document.querySelector(
-        ".yd-modal__header .yd-modal__close",
-      ) as HTMLElement | null;
-      if (closeBtn) closeBtn.click();
-      await new Promise((r) => setTimeout(r, 50));
-      (Modal as Record<string, unknown>).destroy?.call(null);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Modal } = await import("../src/components/feedback/modal/modal-factory");
+    const onClose = vi.fn();
+    Modal.info({ title: "Close Test", content: "close me", onClose });
+    await nextTick();
+    const closeBtn = document.querySelector(
+      ".yd-modal__header .yd-modal__close",
+    ) as HTMLElement | null;
+    if (closeBtn) closeBtn.click();
+    await new Promise((r) => setTimeout(r, 50));
+    (Modal as Record<string, unknown>).destroy?.call(null);
   });
 });

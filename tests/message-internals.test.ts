@@ -33,16 +33,12 @@ afterEach(() => {
 
 describe("message/index.ts — recalculateOffsets, onDestroy, findIndex, forEach", () => {
   test("creating and auto-destroying messages triggers recalculateOffsets chain", async () => {
-    try {
-      const { default: Message } = await import("../src/components/feedback/message/index");
-      const msg1 = Message.info({ content: "test-a", duration: 1 });
-      const msg2 = Message.info({ content: "test-b", duration: 1 });
-      expect(msg1).toHaveProperty("id");
-      expect(msg2).toHaveProperty("id");
-      await new Promise((r) => setTimeout(r, 120));
-      await nextTick();
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { default: Message } = await import("../src/components/feedback/message/index");
+    const msg1 = Message.info({ content: "test-a", duration: 1 });
+    const msg2 = Message.info({ content: "test-b", duration: 1 });
+    expect(msg1).toHaveProperty("id");
+    expect(msg2).toHaveProperty("id");
+    await new Promise((r) => setTimeout(r, 120));
+    await nextTick();
   });
 });

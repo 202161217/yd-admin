@@ -3,13 +3,35 @@ import { ref, nextTick } from "vue";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
 });
 
 describe("clearKeyCache", () => {
   test("calls clearKeyCache from crypto", async () => {
-    const { clearKeyCache } = await import("../src/utils/crypto");
-    clearKeyCache();
-    expect(true).toBe(true);
+    // clearKeyCache 的可观测效果：清空 keyCache 后，同一密码必须重新派生密钥。
+    // 用 spy 包住 deriveKey 计数（真实 PBKDF2 600k 次太慢，返回一次性生成的 key 即可）。
+    vi.resetModules();
+    const cryptoMod = await import("../src/utils/crypto");
+    cryptoMod.setServerSalt("six-more-functions-salt");
+
+    const subtle = globalThis.crypto.subtle;
+    const dummyKey = (await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+      "encrypt",
+      "decrypt",
+    ])) as CryptoKey;
+    const deriveSpy = vi.spyOn(subtle, "deriveKey").mockResolvedValue(dummyKey);
+
+    await cryptoMod.encrypt("a", "same-password");
+    expect(deriveSpy).toHaveBeenCalledTimes(1);
+    // 缓存命中：同密码第二次加密不再派生
+    await cryptoMod.encrypt("b", "same-password");
+    expect(deriveSpy).toHaveBeenCalledTimes(1);
+
+    cryptoMod.clearKeyCache();
+
+    // 缓存已清空 ⇒ 必须重新派生
+    await cryptoMod.encrypt("c", "same-password");
+    expect(deriveSpy).toHaveBeenCalledTimes(2);
   });
 });
 

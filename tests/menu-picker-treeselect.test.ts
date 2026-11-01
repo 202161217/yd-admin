@@ -7,7 +7,7 @@ import YdTreeSelect from "../src/components/base/tree-select/tree-select.vue";
 import type { MenuItem } from "../src/components/navigation/menu/use-menu-renderer";
 import type { TreeNode } from "../src/composables/use-tree-data";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 
@@ -80,12 +80,22 @@ describe("Menu - uncovered branches", () => {
   });
 
   test("keyboard Escape on menubar does not throw", async () => {
+    // ⚠️ 原用例没传 keyboardNavigation（默认 false），handleKeydown 第一行就 return，
+    //    因此只可能「不抛错」，Escape 分支根本没被执行 —— 这也是它当初只能写
+    //    `expect(true).toBe(true)` 的原因。开启键盘导航才是这条用例想验证的契约。
     wrapper = mount(YdMenu, {
-      props: { items: subMenuItems, mode: "vertical" },
+      props: { items: subMenuItems, mode: "vertical", keyboardNavigation: true },
     });
+    // 先展开一个子菜单，Escape 才有东西可关（否则「没抛错」仍是空验证）
+    await wrapper.find("[data-submenu=users]").find("[role=button]").trigger("click");
+    await nextTick();
+    expect(wrapper.find("[data-submenu=users]").attributes("aria-expanded")).toBe("true");
+
     await wrapper.find("[role=menubar]").trigger("keydown", { key: "Escape" });
     await nextTick();
-    expect(true).toBe(true);
+
+    // Escape ⇒ activeSubmenu 清空，子菜单收起
+    expect(wrapper.find("[data-submenu=users]").attributes("aria-expanded")).toBe("false");
   });
 
   test("keyboardNavigation disabled ignores keydown", async () => {
@@ -274,17 +284,16 @@ describe("TreeSelect - uncovered branches", () => {
     const c1 = Array.from(treeItems).find((el) => el.textContent?.includes("Child 1")) as
       | HTMLElement
       | undefined;
-    if (c1) {
-      c1.click();
-      await nextTick();
-    }
+    // ⚠️ 原实现把点击包在 `if (c1)` 里、把断言包在 `if (emitted)` 里，else 分支是
+    //    `expect(true).toBe(true)` —— 节点找不到或事件没发时静默通过（假绿）。
+    //    这里无条件断言：目标节点必须渲染出来，取消选中必须 emit 且不含 c1。
+    expect(c1, "Child 1 节点应渲染（否则本用例无意义）").toBeDefined();
+    c1!.click();
+    await nextTick();
     const emitted = wrapper.emitted("update:modelValue");
-    if (emitted) {
-      const lastVal = emitted[emitted.length - 1]![0];
-      expect((lastVal as string[]).includes("c1")).toBe(false);
-    } else {
-      expect(true).toBe(true);
-    }
+    expect(emitted, "取消选中应 emit update:modelValue").toBeTruthy();
+    const lastVal = emitted![emitted!.length - 1]![0];
+    expect((lastVal as string[]).includes("c1")).toBe(false);
   });
 
   test("virtualScroll mode renders tree", async () => {

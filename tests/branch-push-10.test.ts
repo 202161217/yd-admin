@@ -18,7 +18,7 @@ import YdDatePicker from "../src/components/base/date-picker/date-picker.vue";
 import YdDateRangePicker from "../src/components/base/date-picker/date-range-picker.vue";
 import YdUpload from "../src/components/base/upload/upload.vue";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

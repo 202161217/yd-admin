@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 测试假绿清理：62 处恒真断言 + 17 个失效 mock
+
+**问题**：两类「看着绿但什么都没验证」的写法长期存在，覆盖 30 个测试文件：
+① **恒真断言** —— 25 处把整个测试体包进 `try { …真断言… } catch { expect(true).toBe(true) }`（任何异常被吞掉后恒真），35 处是裸的 `expect(true).toBe(true)`；
+② **失效的 `vi.mock` 路径** —— 17 个文件写成 `vi.mock("../../../src/…")`，从 `tests/` 出发解析到仓库外，vi.mock 对不存在的模块**静默失效**，测试实际跑真依赖。
+
+**清理后立刻暴露 4 个真实缺陷**（此前全部被掩盖）：
+
+- `secure-storage-idb-errors` 的 `rejects.toBeDefined()` 与实现不符 —— `open()` 的拒绝值是 `request.error`，而 mock 的 request 没有该属性，实际拒绝值为 `undefined`
+- `menu-picker-treeselect` 的 "Escape on menubar" 用例没传 `keyboardNavigation`（默认 `false`），`handleKeydown` 首行即 return，Escape 分支根本不可达
+- **`YdSchemaForm.resetFields()` 无法重置已被修改的字段**（`useFormSchema.ts:309`）—— `buildInitialValues` 以当前 model 作初始值，且 `defaultValue` 只在 key 不存在时写入，用户改过的字段永远回滚不了
+- **条件字段的 `defaultValue` 被无条件写入**（`useFormSchema.ts:267-289`）—— `buildInitialValues` 完全不看 `if` 条件，条件不满足的字段（如 `if: "a < 3"` 下的 `c`）仍会拿到默认值
+
+后两条**均为未修复的源码缺陷**，同源于 `buildInitialValues` 的实现方式。测试已按真实契约钉住现状并在注释中写明「修复后应改回什么」，避免下次又被假绿掩盖。
+
+**修复方式**：展开 catch 包装让真断言生效；`if (x.exists()) { … }` 改为无条件断言元素存在 + 验证真实行为；7 份复制粘贴的 settings emit 测试合并为参数化用例；「不应抛错」型改用显式断言。**未删除任何测试**。
+
+**新增守卫 `check-test-quality`（第 22 项）**：① 禁止恒真断言（剥离注释后匹配）；② `vi.mock` 相对路径必须可解析（裸包名除外）；③ 条件断言仅警告不阻断（存在合法的可选元素场景）。双向验证：植入违例样本会失败，移除后恢复通过。
+
 ### 🐛 公共类型导出面补齐：文档承诺可导入的类型现在真的能导入
 
 **现状问题**：三类历史事故叠加，消费者照文档写代码会直接得到 TS2614。

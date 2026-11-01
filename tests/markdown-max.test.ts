@@ -147,11 +147,32 @@ describe("YdMarkdown-max", () => {
   });
 
   test("undo/redo exposed", async () => {
-    w = mount(YdMarkdown, { props: { editable: true } });
+    vi.useFakeTimers();
+    w = mount(YdMarkdown, { props: { editable: true, modelValue: "a" } });
     await nextTick();
-    w.vm.undo();
-    w.vm.redo();
-    expect(true).toBe(true);
+    const vm = w.vm as any;
+
+    // 空白历史（只有初始一条）：undo 与 redo 都是 no-op —— 不 emit、值不变
+    vm.undo();
+    vm.redo();
+    await nextTick();
+    expect(vm.getValue()).toBe("a");
+    expect(w.emitted("update:modelValue")).toBeFalsy();
+
+    // 造出两条历史（>300ms 间隔，避免被 batch 合并成一条）
+    await vi.advanceTimersByTimeAsync(400);
+    vm.setValue("b");
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(400);
+
+    vm.undo();
+    await nextTick();
+    expect(vm.getValue()).toBe("a");
+    vm.redo();
+    await nextTick();
+    expect(vm.getValue()).toBe("b");
+    // undo/redo 都经由 onUpdate 回写，因此都会 emit update:modelValue
+    expect(w.emitted("update:modelValue")!.map((args) => args[0])).toEqual(["b", "a", "b"]);
   });
 
   test("printPreview exposed", async () => {

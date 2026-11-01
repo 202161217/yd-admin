@@ -37,31 +37,27 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("use-data-validation.ts — getConnectionSeverity info path", () => {
   test("getConnectionSeverity returns 'info' for info-level issue", async () => {
-    try {
-      const { useDataValidation } =
-        await import("../src/components/data-display/flow-chart/use-data-validation");
-      const nodes = ref([
-        { id: "n1", label: "Node 1", x: 100, y: 100, width: 120, height: 60, type: "rect" },
-        { id: "n2", label: "Node 2", x: 300, y: 100, width: 120, height: 60, type: "rect" },
-      ]);
-      const connections = ref([{ id: "c1", from: "n1", to: "n2", fromPort: "out", toPort: "in" }]);
-      const { getConnectionSeverity } = useDataValidation(nodes, connections, {
-        rules: ref([
-          {
-            id: "test-info",
-            name: "Info Rule",
-            target: "connection" as const,
-            ruleType: "custom" as const,
-            severity: "info" as const,
-            validate: () => false,
-          },
-        ]),
-      });
-      await nextTick();
-      const sev = getConnectionSeverity("c1");
-      expect(sev).toBe("info");
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { useDataValidation } =
+      await import("../src/components/data-display/flow-chart/use-data-validation");
+    const nodes = ref([
+      { id: "n1", label: "Node 1", x: 100, y: 100, width: 120, height: 60, type: "rect" },
+      { id: "n2", label: "Node 2", x: 300, y: 100, width: 120, height: 60, type: "rect" },
+    ]);
+    const connections = ref([{ id: "c1", from: "n1", to: "n2", fromPort: "out", toPort: "in" }]);
+    const { getConnectionSeverity } = useDataValidation(nodes, connections, {
+      rules: ref([
+        {
+          id: "test-info",
+          name: "Info Rule",
+          target: "connection" as const,
+          ruleType: "custom" as const,
+          severity: "info" as const,
+          validate: () => false,
+        },
+      ]),
+    });
+    await nextTick();
+    const sev = getConnectionSeverity("c1");
+    expect(sev).toBe("info");
   });
 });

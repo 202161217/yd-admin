@@ -11,7 +11,7 @@ import YdCascader from "../src/components/base/cascader/cascader.vue";
 import YdContextMenu from "../src/components/feedback/context-menu/context-menu.vue";
 import { getChartGridColor } from "../src/components/data-display/chart/composables/use-chart";
 
-vi.mock("../../../src/utils/sanitize-html.js", () => ({
+vi.mock("../src/utils/sanitize-html.js", () => ({
   sanitizeHtml: (s: string) => s,
 }));
 

@@ -37,35 +37,23 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe("notification/index.ts — warning, close, onDestroy", () => {
   test("Notification.warning creates a warning notification", async () => {
-    try {
-      const { Notification } = await import("../src/components/feedback/notification/index");
-      const result = Notification.warning({ message: "warn-test", duration: 100 });
-      expect(result).toHaveProperty("id");
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Notification } = await import("../src/components/feedback/notification/index");
+    const result = Notification.warning({ message: "warn-test", duration: 100 });
+    expect(result).toHaveProperty("id");
   });
 
   test("Notice.close removes a specific notification", async () => {
-    try {
-      const { Notice } = await import("../src/components/feedback/notification/index");
-      const result = Notice.info({ message: "close-test", duration: 60000 });
-      const id = (result as { id: string }).id;
-      expect(typeof id).toBe("string");
-      (Notice as Record<string, unknown>).close(id);
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Notice } = await import("../src/components/feedback/notification/index");
+    const result = Notice.info({ message: "close-test", duration: 60000 });
+    const id = (result as { id: string }).id;
+    expect(typeof id).toBe("string");
+    (Notice as Record<string, unknown>).close(id);
   });
 
   test("notification auto-destroy triggers manager onDestroy path", async () => {
-    try {
-      const { Notification } = await import("../src/components/feedback/notification/index");
-      Notification.info({ message: "auto-destroy-test", duration: 1 });
-      await new Promise((r) => setTimeout(r, 120));
-      await nextTick();
-    } catch {
-      expect(true).toBe(true);
-    }
+    const { Notification } = await import("../src/components/feedback/notification/index");
+    Notification.info({ message: "auto-destroy-test", duration: 1 });
+    await new Promise((r) => setTimeout(r, 120));
+    await nextTick();
   });
 });

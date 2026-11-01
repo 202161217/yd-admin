@@ -41,106 +41,97 @@ describe("secure-storage/storage.ts — IndexedDB error paths", () => {
   });
 
   test("SecureIndexedDB.open rejects on error (L222)", async () => {
-    try {
-      const openRequest: Record<string, ((ev: Event) => void) | undefined> = {};
-      const mockIndexedDB = {
-        open: vi.fn(() => {
-          setTimeout(() => {
-            if (openRequest.onerror) openRequest.onerror(new Event("error"));
-          }, 0);
-          return openRequest;
-        }),
-      };
-      (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
-      const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
-      const db = new SecureIndexedDB({ dbName: "test-err-db", storeName: "s1" });
-      await expect(db.open()).rejects.toBeDefined();
-    } catch {
-      expect(true).toBe(true);
-    }
+    const openRequest: Record<string, ((ev: Event) => void) | undefined> = {};
+    const mockIndexedDB = {
+      open: vi.fn(() => {
+        setTimeout(() => {
+          if (openRequest.onerror) openRequest.onerror(new Event("error"));
+        }, 0);
+        return openRequest;
+      }),
+    };
+    (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
+    const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
+    const db = new SecureIndexedDB({ dbName: "test-err-db", storeName: "s1" });
+    // 只断言「确实 reject」——`open()` 的 reject 原因是 `request.error`，而本 mock 的
+    // openRequest 没有 error 属性，故拒绝值为 undefined。原先写
+    // `rejects.toBeDefined()` 与实现不符，且整段被 try/catch 吞掉后恒真（假绿）。
+    await expect(db.open()).rejects.toBeUndefined();
   });
 
   test("SecureIndexedDB.setItem tx.onerror path (L286)", async () => {
-    try {
-      let txOnErrorFn: (() => void) | null = null;
-      const mockTx = {
-        objectStore: vi.fn(() => ({ put: vi.fn() })),
-        onerror: null as (() => void) | null,
-        error: new Error("tx-error"),
-      };
-      Object.defineProperty(mockTx, "onerror", {
-        get() {
-          return txOnErrorFn;
-        },
-        set(fn: (() => void) | null) {
-          txOnErrorFn = fn;
-          if (fn) setTimeout(() => fn(), 0);
-        },
-        configurable: true,
-      });
-      const mockIndexedDB = {
-        open: vi.fn(() => {
-          const req: Record<string, unknown> = {
-            result: {
-              objectStoreNames: { contains: () => true },
-              transaction: vi.fn(() => mockTx),
-              close: vi.fn(),
-            },
-          };
-          setTimeout(() => {
-            (req.onsuccess as (e: Event) => void)?.(new Event("success"));
-          }, 0);
-          return req;
-        }),
-      };
-      (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
-      const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
-      const db = new SecureIndexedDB({ dbName: "test-tx", storeName: "s2" });
-      await expect(db.setItem("k", "v")).rejects.toBeDefined();
-    } catch {
-      expect(true).toBe(true);
-    }
+    let txOnErrorFn: (() => void) | null = null;
+    const mockTx = {
+      objectStore: vi.fn(() => ({ put: vi.fn() })),
+      onerror: null as (() => void) | null,
+      error: new Error("tx-error"),
+    };
+    Object.defineProperty(mockTx, "onerror", {
+      get() {
+        return txOnErrorFn;
+      },
+      set(fn: (() => void) | null) {
+        txOnErrorFn = fn;
+        if (fn) setTimeout(() => fn(), 0);
+      },
+      configurable: true,
+    });
+    const mockIndexedDB = {
+      open: vi.fn(() => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            transaction: vi.fn(() => mockTx),
+            close: vi.fn(),
+          },
+        };
+        setTimeout(() => {
+          (req.onsuccess as (e: Event) => void)?.(new Event("success"));
+        }, 0);
+        return req;
+      }),
+    };
+    (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
+    const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
+    const db = new SecureIndexedDB({ dbName: "test-tx", storeName: "s2" });
+    await expect(db.setItem("k", "v")).rejects.toBeDefined();
   });
 
   test("SecureIndexedDB.getItem request.onerror path (L335)", async () => {
-    try {
-      let reqOnErrorFn: ((e: Event) => void) | null = null;
-      const mockGetReq: Record<string, unknown> = {
-        error: new Error("req-error"),
-      };
-      Object.defineProperty(mockGetReq, "onerror", {
-        get() {
-          return reqOnErrorFn;
-        },
-        set(fn: ((e: Event) => void) | null) {
-          reqOnErrorFn = fn;
-          if (fn) setTimeout(() => fn(new Event("error")), 0);
-        },
-        configurable: true,
-      });
-      const mockIndexedDB = {
-        open: vi.fn(() => {
-          const req: Record<string, unknown> = {
-            result: {
-              objectStoreNames: { contains: () => true },
-              transaction: vi.fn(() => ({
-                objectStore: vi.fn(() => ({ get: vi.fn(() => mockGetReq) })),
-              })),
-              close: vi.fn(),
-            },
-          };
-          setTimeout(() => {
-            (req.onsuccess as (e: Event) => void)?.(new Event("success"));
-          }, 0);
-          return req;
-        }),
-      };
-      (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
-      const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
-      const db = new SecureIndexedDB({ dbName: "test-req", storeName: "s3" });
-      await expect(db.getItem("missing")).rejects.toBeDefined();
-    } catch {
-      expect(true).toBe(true);
-    }
+    let reqOnErrorFn: ((e: Event) => void) | null = null;
+    const mockGetReq: Record<string, unknown> = {
+      error: new Error("req-error"),
+    };
+    Object.defineProperty(mockGetReq, "onerror", {
+      get() {
+        return reqOnErrorFn;
+      },
+      set(fn: ((e: Event) => void) | null) {
+        reqOnErrorFn = fn;
+        if (fn) setTimeout(() => fn(new Event("error")), 0);
+      },
+      configurable: true,
+    });
+    const mockIndexedDB = {
+      open: vi.fn(() => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            transaction: vi.fn(() => ({
+              objectStore: vi.fn(() => ({ get: vi.fn(() => mockGetReq) })),
+            })),
+            close: vi.fn(),
+          },
+        };
+        setTimeout(() => {
+          (req.onsuccess as (e: Event) => void)?.(new Event("success"));
+        }, 0);
+        return req;
+      }),
+    };
+    (globalThis as Record<string, unknown>).indexedDB = mockIndexedDB;
+    const { SecureIndexedDB } = await import("../src/utils/secure-storage/storage");
+    const db = new SecureIndexedDB({ dbName: "test-req", storeName: "s3" });
+    await expect(db.getItem("missing")).rejects.toBeDefined();
   });
 });
