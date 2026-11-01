@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 `YdSchemaForm`：重置失效与条件默认值
+
+两处缺陷均由测试假绿清理暴露（此前被 `try/catch` 吞掉，长期绿着）：
+
+**① `resetFields()` 无法重置已被修改的字段**
+
+- 根因有三层：`useFormSchema` 的 `initialValues` 是**参数引用**（调用方传的 `props.modelValue`，编辑后它本身就变了）；`schema-form.vue` 的 `localModel` 是 `computed({ get: () => props.modelValue })`，**没有本地存储**，只重置内部 model 模板仍渲染旧值；`modelValue` 的默认值 `() => ({})` 每次访问返回新对象。
+- 修复：`useFormSchema` 在创建时**浅拷贝冻结 baseline**，`resetFields` 永远回到它；`localModel` 改为组件内部持有的 `ref`（初始化从 props 拷贝、props 变化时同步、resetFields 时回灌 + emit）。
+
+**② 条件字段的 `defaultValue` 被无条件写入**
+
+- 根因：`buildInitialValues` 完全不看 `if`，`if: "a < 3"` 不满足时字段 `c` 仍拿到默认值 3。
+- 修复：按 schema 声明顺序单遍求值，边写边用已写入的值判定后续字段条件；条件不满足不注入默认值。依赖字段需先声明（与 `filterFields` 的既有假设一致），引用未出现字段时按 `undefined` 保守处理。
+
+**语义变更提示**：`localModel` 由 `props.modelValue` 的引用改为内部副本，模板改用 `v-model="localModel[field.name]"`（顶层 ref 自动解包）。副作用是组件不再就地修改父组件数据（此前违反单向数据流）。`handleChange` 的就地写入现在是安全的。
+
 ### 🐛 测试假绿清理：62 处恒真断言 + 17 个失效 mock
 
 **问题**：两类「看着绿但什么都没验证」的写法长期存在，覆盖 30 个测试文件：
@@ -20,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`YdSchemaForm.resetFields()` 无法重置已被修改的字段**（`useFormSchema.ts:309`）—— `buildInitialValues` 以当前 model 作初始值，且 `defaultValue` 只在 key 不存在时写入，用户改过的字段永远回滚不了
 - **条件字段的 `defaultValue` 被无条件写入**（`useFormSchema.ts:267-289`）—— `buildInitialValues` 完全不看 `if` 条件，条件不满足的字段（如 `if: "a < 3"` 下的 `c`）仍会拿到默认值
 
-后两条**均为未修复的源码缺陷**，同源于 `buildInitialValues` 的实现方式。测试已按真实契约钉住现状并在注释中写明「修复后应改回什么」，避免下次又被假绿掩盖。
+后两条同源于 `buildInitialValues` 的实现方式，**已随后修复**（见下方「`YdSchemaForm` 重置与条件默认值」条目）。
 
 **修复方式**：展开 catch 包装让真断言生效；`if (x.exists()) { … }` 改为无条件断言元素存在 + 验证真实行为；7 份复制粘贴的 settings emit 测试合并为参数化用例；「不应抛错」型改用显式断言。**未删除任何测试**。
 

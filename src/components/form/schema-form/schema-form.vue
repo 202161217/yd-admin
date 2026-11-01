@@ -247,12 +247,36 @@ const emit = defineEmits<Emits>();
 
 const formRef = ref();
 
-// Local model — directly reference props.modelValue, avoid spread-creation of new objects
-// on every read that triggers unnecessary child component re-renders.
-const localModel = computed({
-  get: () => props.modelValue,
-  set: (val) => emit("update:modelValue", val),
-});
+// Local model —— 内部持有、与 props 双向同步（2026-11-02 修复 resetFields）。
+//
+// 原实现是 `get: () => props.modelValue`，直接引用 props。问题有三：
+//   ① 模板用 `v-model="localModel[field.name]"` 直接改对象属性 —— 改的是
+//      `props.modelValue` 引用的那个对象（违反单向数据流），且不触发 computed setter；
+//   ② `modelValue` 的默认值是 `() => ({})`，每次访问都返回**新对象**，写入即丢失；
+//   ③ `resetFields()` 只重置内部 model，模板仍渲染 props 里的旧值。
+//
+// 现在内部持有一份 ref：初始化时从 props 拷贝，props 变化时同步进来（外部控制），
+// 内部修改后 emit 出去（既有同步语义不变）。
+const localModel = ref<Record<string, unknown>>({ ...(props.modelValue ?? {}) });
+
+// 外部 modelValue 变化 → 同步进内部（仅在确有差异时，避免无谓重建）
+watch(
+  () => props.modelValue,
+  (val) => {
+    if (!val) return;
+    const cur = localModel.value;
+    const keys = new Set([...Object.keys(cur), ...Object.keys(val)]);
+    let changed = false;
+    for (const k of keys) {
+      if (cur[k] !== val[k]) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) localModel.value = { ...val };
+  },
+  { deep: true },
+);
 
 // useFormSchema hook
 const {
@@ -459,10 +483,12 @@ function hasRequiredRule(field: FieldSchema) {
   return field.rules?.some((r) => r.required);
 }
 
-// 注意：这里直接修改 localModel.value（即 props.modelValue 的引用）而非 spread 创建新对象，
+// 注意：这里直接修改 localModel.value 的字段（就地写），而非 spread 创建新对象，
 // 是有意的性能取舍。SchemaForm 可能有 10+ 字段，每次 change 都 spread 会触发所有子组件重渲染。
-// ⚠️ 之所以能这么做，是因为 `YdForm` **只接收 `model-value`、不发射 `update:modelValue`**
-//   （它是「单向 prop + 语义事件」组件，见 docs/components/form.md）。
+// localModel 自 2026-11-02 起是组件内部持有的 ref（不再是 props.modelValue 的引用），
+// 因此就地修改是安全的 —— 不会越权改父组件数据。
+// ⚠️ `YdForm` **只接收 `model-value`、不发射 `update:modelValue`**
+//   （它是「单向 prop + 语义事件」组件，见 docs/components/form.md），
 //   因此上面写的是 `:model-value` 而非 `v-model` —— 后者会挂一个永不触发的监听器。
 function handleChange(name: string, value: unknown) {
   if (typeof localModel.value === "object" && localModel.value !== null) {
@@ -481,8 +507,15 @@ defineExpose({
   validate: actions.validate,
   // ⚠️ `reset` 事件此前只声明、从未 emit（Emits 里有、运行时永远收不到）。
   //    这里把它接到公开的 resetFields 上，保证「声明了的事件确实会触发」。
+  //
+  // resetFields 的三步（2026-11-02 修复后语义）：
+  //   ① `actions.resetFields()` 把 useFormSchema 内部 model 恢复到创建时的 baseline
+  //   ② 把重置结果写回 localModel（模板绑定的那一份），否则界面仍显示旧值
+  //   ③ emit 出去，让受控用法下的父组件同步
   resetFields: () => {
     actions.resetFields();
+    localModel.value = { ...internalModel };
+    emit("update:modelValue", { ...internalModel });
     emit("reset");
   },
   scrollToField: (name: string) => {

@@ -132,12 +132,10 @@ describe("YdSchemaForm", () => {
   });
 
   test("resetFields resets form values", async () => {
-    // ⚠️ 这里钉住的是一个**真实缺陷**（不改源码，只让测试说真话）：
-    //    `actions.resetFields()` 以 `buildInitialValues(schema, props.modelValue)` 作为初始值来源，
-    //    而 `props.modelValue` 就是**当前值**；`buildInitialValues` 又只在
-    //    `!(field.name in values)` 时才写入 `defaultValue`。于是用户改过的字段永远无法回滚，
-    //    `defaultValue` 也不会回写外部 model —— 唯一可观测的契约只剩 `reset` 事件。
-    //    修复后：把最后一条断言改成 `expect(input.value).toBe("init")`。
+    // `resetFields()` 必须回到**创建时冻结的初始值基线**（2026-11-02 修复）。
+    // 此前它用 `buildInitialValues(schema, props.modelValue)`，而 props.modelValue
+    // 就是当前值 —— 用户改过的字段永远回滚不了（该用例曾包在 try/catch 里假绿）。
+    // 现在 useFormSchema 在创建时浅拷贝一份 baseline，resetFields 永远回到它。
     const wrapper = mountForm({
       schema: [{ name: "name", label: "Name", component: "Input", defaultValue: "init" }],
     });
@@ -150,10 +148,10 @@ describe("YdSchemaForm", () => {
     (wrapper.vm as any).resetFields();
     await wrapper.vm.$nextTick();
 
-    // 真实契约①：公开的 resetFields 会 emit reset（此前只声明、从不触发）
+    // 公开契约：resetFields 会 emit reset
     expect(wrapper.emitted("reset")).toHaveLength(1);
-    // 真实契约②（缺陷现状）：值没有回到 defaultValue
-    expect(input().value).toBe("typed");
+    // 核心契约：值回到 defaultValue
+    expect(input().value).toBe("init");
   });
 
   test("exposed validate is a function", () => {

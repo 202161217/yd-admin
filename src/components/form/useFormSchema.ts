@@ -263,6 +263,15 @@ export function filterFields(schema: FormSchema[], values: Record<string, unknow
 
 /**
  * 构建默认初始值
+ *
+ * ⚠️ **必须尊重 `if` 条件**（2026-11-02 修复）：条件不满足的字段不应拿到
+ * `defaultValue`，否则隐藏字段会带着值参与提交/校验。此前无脑写入所有
+ * `defaultValue`，导致 `if: "a < 3"` 不满足时 `c` 仍是 3。
+ *
+ * 求值顺序：按 schema 声明顺序**单遍**遍历，边写边用已写入的值判定后续字段的
+ * 条件。因此「依赖字段必须先声明」是前提（与 `filterFields` 的假设一致）。
+ * 条件引用了尚未出现的字段时按 undefined 处理（条件为 false → 不写默认值），
+ * 这是保守选择：宁可少给默认值，也不给错值。
  */
 function buildInitialValues(
   schema: FormSchema[],
@@ -279,7 +288,12 @@ function buildInitialValues(
       if (isSlotSchema(item)) continue;
 
       const field = item;
-      if (field.name && field.defaultValue !== undefined && !(field.name in values)) {
+      if (!field.name) continue;
+      // 已有值（来自 initialValues）优先，不再用 defaultValue 覆盖
+      if (field.name in values) continue;
+      // 条件不满足的字段不注入默认值
+      if (field.if !== undefined && !evalCondition(field.if, values)) continue;
+      if (field.defaultValue !== undefined) {
         values[field.name] = field.defaultValue;
       }
     }
@@ -296,7 +310,15 @@ export function useFormSchema(
   schema: FormSchema[],
   initialValues?: Record<string, unknown>,
 ): UseFormSchemaReturn {
-  const modelValue: Record<string, unknown> = reactive(buildInitialValues(schema, initialValues));
+  // ⚠️ **初始值必须在创建时快照冻结**（2026-11-02 修复 resetFields）。
+  //
+  // 调用方传的通常是 `props.modelValue` —— 一个响应式对象，用户编辑后它本身就变了。
+  // 若 resetFields 时重新读 `initialValues`，等于「重置到当前值」，已修改的字段
+  // 永远回滚不了（此前测试被 try/catch 吞掉，长期假绿）。
+  // 这里浅拷贝一份基线，resetFields 永远回到它。
+  const baseline: Record<string, unknown> = { ...(initialValues ?? {}) };
+
+  const modelValue: Record<string, unknown> = reactive(buildInitialValues(schema, baseline));
   const filteredSchema: Ref<FormSchema[]> = ref(filterFields(schema, modelValue));
 
   const actions: FormActionType = {
@@ -307,7 +329,8 @@ export function useFormSchema(
     },
 
     resetFields: () => {
-      const newValues = buildInitialValues(schema, initialValues);
+      // 用冻结的 baseline 重算（而非可能已被外部改写的 initialValues）
+      const newValues = buildInitialValues(schema, baseline);
       Object.keys(modelValue).forEach((key) => {
         if (key in newValues) {
           modelValue[key] = newValues[key];

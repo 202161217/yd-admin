@@ -36,17 +36,9 @@ afterEach(() => {
 //        uncovered: L122 (onIconError method), L139 (string→component render)
 // ═══════════════════════════════════════════════════════════════════════════
 describe("useFormSchema.ts — < and <= operators", () => {
-  // ⚠️ 已知源码缺陷（2026-11-02 由假绿清理暴露，未修复）：
-  //    `buildInitialValues()`（useFormSchema.ts:267-289）**完全不看 `if` 条件**，
-  //    只要 schema 项有 `defaultValue` 就无条件写进 modelValue。
-  //    因此条件不满足的字段（下面的 `c` / `z`）仍会拿到默认值。
-  //
-  //    这两条用例原先包在 `try { … } catch { expect(true).toBe(true) }` 里，
-  //    断言失败被吞掉 → 长期假绿。现按**真实契约**钉住现状：断言条件字段的
-  //    defaultValue 存在（记录缺陷），并断言条件求值本身没崩。
-  //
-  //    修复该缺陷时：应让 buildInitialValues 按依赖顺序求值 `if`，条件不满足
-  //    的字段不写默认值；届时把下面两条 `toBe(defaultValue)` 改回 `toBeUndefined()`。
+  // 条件字段的 defaultValue 只在 `if` 满足时写入（2026-11-02 修复）。
+  // 此前 buildInitialValues 完全不看 `if`，条件不满足的字段也会拿到默认值；
+  // 这两条用例曾包在 try/catch 里被吞掉，长期假绿。
   test("condition with < operator evaluates correctly (L66)", async () => {
     const { useFormSchema } = await import("../src/components/form/useFormSchema");
     const { modelValue, actions } = useFormSchema([
@@ -56,12 +48,10 @@ describe("useFormSchema.ts — < and <= operators", () => {
     ]);
     await nextTick();
     expect(modelValue.a).toBe(5);
-    expect(modelValue.b).toBe(10);
-    // 缺陷：条件 `a < 3` 不满足，但 defaultValue 仍被写入（应为 undefined）
-    expect(modelValue.c).toBe(3);
+    expect(modelValue.b).toBe(10); // a=5 < 10 → 条件满足
+    expect(modelValue.c).toBeUndefined(); // a=5 不 < 3 → 不写默认值
     actions.setFieldValue("a", 2);
     await nextTick();
-    // 条件求值本身可用：改 a 后不应抛错，值仍保留
     expect(modelValue.a).toBe(2);
   });
 
@@ -74,8 +64,7 @@ describe("useFormSchema.ts — < and <= operators", () => {
     ]);
     await nextTick();
     expect(modelValue.x).toBe(10);
-    expect(modelValue.y).toBe(20);
-    // 同上缺陷：条件 `x <= 5` 不满足，defaultValue 仍被写入（应为 undefined）
-    expect(modelValue.z).toBe(30);
+    expect(modelValue.y).toBe(20); // x=10 <= 10 → 条件满足
+    expect(modelValue.z).toBeUndefined(); // x=10 不 <= 5 → 不写默认值
   });
 });
