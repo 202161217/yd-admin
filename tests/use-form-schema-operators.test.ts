@@ -68,3 +68,45 @@ describe("useFormSchema.ts — < and <= operators", () => {
     expect(modelValue.z).toBeUndefined(); // x=10 不 <= 5 → 不写默认值
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 条件字段的默认值注入**不应依赖 schema 声明顺序**（2026-11-02 二次修复）。
+//
+// 第一版修复按声明顺序单遍「边写边判」，导致 `if` 引用的字段声明在后面时
+// 读不到值 → 本该有默认值的字段被跳过（实测 `[{b, if:"a<10"}, {a, defaultValue:5}]`
+// 只得到 `{a:5}`）。现在改为两遍：先铺全部无条件默认值，再判条件。
+// ─────────────────────────────────────────────────────────────────────────────
+describe("buildInitialValues — 声明顺序无关", () => {
+  test("依赖字段声明在后，条件字段仍拿到默认值", async () => {
+    const { useFormSchema } = await import("../src/components/form/useFormSchema");
+    const { modelValue } = useFormSchema([
+      { name: "b", label: "B", defaultValue: 10, if: "a < 10" },
+      { name: "a", label: "A", defaultValue: 5 },
+    ]);
+    await nextTick();
+    // a 在 b 之后声明，但两遍法保证 b 的条件能读到 a=5
+    expect(modelValue.a).toBe(5);
+    expect(modelValue.b).toBe(10);
+  });
+
+  test("依赖字段声明在前，行为不变", async () => {
+    const { useFormSchema } = await import("../src/components/form/useFormSchema");
+    const { modelValue } = useFormSchema([
+      { name: "a", label: "A", defaultValue: 5 },
+      { name: "b", label: "B", defaultValue: 10, if: "a < 10" },
+    ]);
+    await nextTick();
+    expect(modelValue).toEqual({ a: 5, b: 10 });
+  });
+
+  test("条件不满足时仍不注入默认值（不因两遍法而放宽）", async () => {
+    const { useFormSchema } = await import("../src/components/form/useFormSchema");
+    const { modelValue } = useFormSchema([
+      { name: "c", label: "C", defaultValue: 3, if: "a < 3" },
+      { name: "a", label: "A", defaultValue: 5 },
+    ]);
+    await nextTick();
+    expect(modelValue.a).toBe(5);
+    expect(modelValue.c).toBeUndefined();
+  });
+});

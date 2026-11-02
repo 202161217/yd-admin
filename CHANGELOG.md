@@ -74,7 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **② 条件字段的 `defaultValue` 被无条件写入**
 
 - 根因：`buildInitialValues` 完全不看 `if`，`if: "a < 3"` 不满足时字段 `c` 仍拿到默认值 3。
-- 修复：按 schema 声明顺序单遍求值，边写边用已写入的值判定后续字段条件；条件不满足不注入默认值。依赖字段需先声明（与 `filterFields` 的既有假设一致），引用未出现字段时按 `undefined` 保守处理。
+- 修复：**两遍求值** —— ① 先写入所有**无 `if` 条件**的 `defaultValue`（它们构成条件求值的完整上下文）；② 再按条件判定补默认值。
+- **为什么不是「按声明顺序单遍边写边判」**：那样 `if` 引用的字段声明在后面时会读不到值。实测 `[{b, if:"a<10"}, {a, defaultValue:5}]` 只得到 `{a:5}`，丢失 `b` 的默认值 10 —— 这是第一版修复引入的顺序依赖，两遍法消除它。
+- 残留限制：链式条件（`if` 引用另一个带 `if` 的字段）仍需先声明被依赖方，但链式条件在表单里罕见。
 
 **语义变更提示**：`localModel` 由 `props.modelValue` 的引用改为内部副本，模板改用 `v-model="localModel[field.name]"`（顶层 ref 自动解包）。副作用是组件不再就地修改父组件数据（此前违反单向数据流）。`handleChange` 的就地写入现在是安全的。
 

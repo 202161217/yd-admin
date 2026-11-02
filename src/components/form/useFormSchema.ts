@@ -268,10 +268,18 @@ export function filterFields(schema: FormSchema[], values: Record<string, unknow
  * `defaultValue`，否则隐藏字段会带着值参与提交/校验。此前无脑写入所有
  * `defaultValue`，导致 `if: "a < 3"` 不满足时 `c` 仍是 3。
  *
- * 求值顺序：按 schema 声明顺序**单遍**遍历，边写边用已写入的值判定后续字段的
- * 条件。因此「依赖字段必须先声明」是前提（与 `filterFields` 的假设一致）。
- * 条件引用了尚未出现的字段时按 undefined 处理（条件为 false → 不写默认值），
- * 这是保守选择：宁可少给默认值，也不给错值。
+ * **两遍求值，消除声明顺序依赖**（2026-11-02 二次修复）：
+ *   ① 先写入**所有无 `if` 条件**的 `defaultValue` —— 这些是「无条件存在」的字段，
+ *      它们构成条件求值的完整上下文；
+ *   ② 再按条件判定，为满足 `if` 的字段补默认值。
+ *
+ * 为什么不按声明顺序单遍边写边判：那样 `if` 引用的字段**声明在后面**时会读不到值，
+ * 导致本该有默认值的字段被跳过（实测：`[{b, if:"a<10"}, {a, defaultValue:5}]`
+ * 得到 `{a:5}`，丢失 `b`）。第一版修复正是这个缺陷，两遍法解决它。
+ *
+ * 残留限制：若某字段的 `if` 引用了**另一个带 `if` 的字段**（链式条件），第二遍仍按
+ * 声明顺序处理，链式依赖需先声明被依赖方。这比「所有依赖都必须先声明」窄得多，
+ * 且链式条件在表单里罕见。
  */
 function buildInitialValues(
   schema: FormSchema[],
@@ -279,27 +287,36 @@ function buildInitialValues(
 ): Record<string, unknown> {
   const values: Record<string, unknown> = { ...initialValues };
 
-  function traverse(items: FormSchema[]) {
+  /** 收集全部字段（穿透 group / row，跳过 slot 与无名字段） */
+  function collect(items: FormSchema[], out: FieldSchema[] = []): FieldSchema[] {
     for (const item of items) {
       if (isGroupSchema(item) || isRowSchema(item)) {
-        traverse(item.children);
+        collect(item.children, out);
         continue;
       }
       if (isSlotSchema(item)) continue;
-
-      const field = item;
-      if (!field.name) continue;
-      // 已有值（来自 initialValues）优先，不再用 defaultValue 覆盖
-      if (field.name in values) continue;
-      // 条件不满足的字段不注入默认值
-      if (field.if !== undefined && !evalCondition(field.if, values)) continue;
-      if (field.defaultValue !== undefined) {
-        values[field.name] = field.defaultValue;
-      }
+      if (item.name) out.push(item);
     }
+    return out;
   }
 
-  traverse(schema);
+  const fields = collect(schema);
+
+  // ① 无条件字段：先把它们全部铺好，作为条件求值的上下文
+  for (const field of fields) {
+    if (field.name in values) continue; // 外部传入优先
+    if (field.if !== undefined) continue;
+    if (field.defaultValue !== undefined) values[field.name] = field.defaultValue;
+  }
+
+  // ② 条件字段：此时上下文已完整，按声明顺序补默认值
+  for (const field of fields) {
+    if (field.name in values) continue;
+    if (field.if === undefined) continue;
+    if (!evalCondition(field.if, values)) continue;
+    if (field.defaultValue !== undefined) values[field.name] = field.defaultValue;
+  }
+
   return values;
 }
 
