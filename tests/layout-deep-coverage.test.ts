@@ -112,7 +112,9 @@ describe("YdLayout deep coverage", () => {
       global: { stubs: { teleport: true } },
     });
     const style = wrapper.find(".yd-layout").attributes("style");
-    expect(style).toContain("--yd-layout-sider-width");
+    // ⚠️ 折叠宽度必须写 tokens 里真实被消费的名字（layout-sidebar.css:23 引用），
+    // 旧名 `--yd-layout-sider-collapsed-width` 无任何消费方，siderCollapsedWidth 形同虚设
+    expect(style).toContain("--yd-layout-sidebar-width-collapsed");
     expect(style).toContain("--yd-layout-header-height");
     expect(style).toContain("--yd-font-size-base");
   });

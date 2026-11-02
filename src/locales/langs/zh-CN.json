@@ -525,7 +525,8 @@
       "noMatch": "无匹配结果",
       "clearSearch": "清空搜索",
       "expand": "展开侧边栏",
-      "collapse": "收起侧边栏"
+      "collapse": "收起侧边栏",
+      "resizeHandle": "调整侧边栏宽度"
     },
     "footerText": "由中台技术支持"
   },

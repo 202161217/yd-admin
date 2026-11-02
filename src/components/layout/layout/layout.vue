@@ -172,6 +172,7 @@ import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useBreakpoint } from "../../../composables/use-breakpoint";
 import { FONT_SIZE_MAP } from "../../../composables/use-font-size";
+import { Z_INDEX } from "../../../styles/tokens";
 
 import { useSyncedProp } from "../../../composables/use-synced-prop";
 import { useConfig } from "../../../composables/use-config";
@@ -188,13 +189,7 @@ import YdLayoutContent from "./layout-content.vue";
 import YdLayoutFooter from "./layout-footer.vue";
 import YdLayoutSettings from "./layout-settings.vue";
 import YdWatermark from "../../data-display/watermark/watermark.vue";
-import {
-  DEFAULT_LAYOUT_SIZE,
-  DEFAULT_SETTINGS,
-  MENU_PRESETS,
-  TABS_PRESETS,
-  LAYOUT_CONTEXT_KEY,
-} from "./types";
+import { DEFAULT_LAYOUT_SIZE, MENU_PRESETS, TABS_PRESETS, LAYOUT_CONTEXT_KEY } from "./types";
 import type {
   LayoutTheme,
   MenuItem,
@@ -363,7 +358,8 @@ const props = withDefaults(defineProps<Props>(), {
   siderWidth: DEFAULT_LAYOUT_SIZE.siderWidth,
   siderCollapsedWidth: DEFAULT_LAYOUT_SIZE.siderCollapsedWidth,
   headerHeight: DEFAULT_LAYOUT_SIZE.headerHeight,
-  theme: "light",
+  // 必须保持 undefined：theme 缺省时回落到 ConfigProvider 的全局主题（见 resolvedConfigTheme）
+  theme: undefined,
   fontSize: "medium",
   logo: "",
   title: "Admin",
@@ -388,7 +384,11 @@ const props = withDefaults(defineProps<Props>(), {
   siderResizable: true,
   watermark: undefined,
   showSettings: true,
-  settings: () => DEFAULT_SETTINGS,
+  // ⚠️ 默认必须是空数组而不是 DEFAULT_SETTINGS —— useLayoutSettings 以
+  // 「settings 非空」为最高优先级，若默认塞满列表，settingsPreset / preset
+  // 将永远不生效（menuItems / tabs 默认空数组所以没这个问题）。
+  // 空数组时由 resolvedSettings 回落到 DEFAULT_SETTINGS，默认外观不变。
+  settings: () => [],
   searchable: false,
   roles: () => [] as string[],
   showCollapseTrigger: false,
@@ -484,11 +484,21 @@ const { isFullscreen, fullscreenTabKey, enterFullscreen, exitFullscreen } = useT
 // 内部状态优先于 props：用户在设置抽屉中的操作会实时生效
 // useSyncedProp 自动同步 props → 内部状态（确保 v-model 双向绑定正常工作）
 const config = useConfig();
-// 桥接：ConfigProvider 的 theme 作为默认值，设置抽屉可本地覆盖并反向同步全局
+// 桥接：ConfigProvider 的 theme 作为默认值，设置抽屉可本地覆盖并反向同步全局。
+// ⚠️ props.theme 的默认值必须是 undefined —— 若默认 "light"，`??` 右侧的
+// ConfigProvider 回落永不生效（withDefaults 的值永远非空），桥接沦为死代码。
+// ThemeTokens（对象形式）不携带明暗语义，统一回落 light；"auto" 按
+// ConfigProvider 同源的系统偏好即时解析（一次性读取，不追踪系统切换）。
+const resolvedConfigTheme = computed<LayoutTheme>(() => {
+  const t = config.theme.value;
+  if (t === "dark" || t === "corporate") return t;
+  if (t === "auto" && typeof window !== "undefined") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  return "light";
+});
 const internalTheme = useSyncedProp(
-  () =>
-    props.theme ??
-    (config.theme.value !== "light" ? (config.theme.value as LayoutTheme) : undefined),
+  () => props.theme ?? resolvedConfigTheme.value,
   (v) => v !== undefined,
 );
 const internalCollapsed = useSyncedProp(() => props.collapsed);
@@ -619,7 +629,8 @@ const watermarkWrapper = computed(() => {
   if (props.watermark) {
     return {
       component: markRaw(YdWatermark) as typeof YdWatermark | string,
-      props: { ...props.watermark, zIndex: 9999, style: { height: "100%" } },
+      // zIndex 用全局最高层 token（原硬编码 9999，与 --yd-z-index-maximum 同值）
+      props: { ...props.watermark, zIndex: Z_INDEX.MAXIMUM, style: { height: "100%" } },
     };
   }
   return { component: (props.tag || "div") as string, props: {} };
@@ -640,8 +651,11 @@ const layoutStyle = computed(() => {
   const basePx = parseInt(FONT_SIZE_MAP[internalFontSize.value]) || 14;
   const scale = basePx / 14;
   return {
-    "--yd-layout-sider-width": `${internalSiderWidth.value}px`,
-    "--yd-layout-sider-collapsed-width": `${props.siderCollapsedWidth}px`,
+    // ⚠️ 折叠宽度必须写 tokens 里真实被消费的变量名
+    // （`--yd-layout-sidebar-width-collapsed`，layout-sidebar.css:23 引用）。
+    // 此前写的是 `--yd-layout-sider-collapsed-width` —— 无任何消费方，
+    // 折叠宽度实际一直靠 CSS 里的兜底值 48px 生效，siderCollapsedWidth 形同虚设。
+    "--yd-layout-sidebar-width-collapsed": `${props.siderCollapsedWidth}px`,
     "--yd-layout-header-height": `${internalHeaderHeight.value}px`,
     "--yd-font-size-xs": `${12 * scale}px`,
     "--yd-font-size-sm": `${14 * scale}px`,
@@ -664,18 +678,15 @@ const siderCurrentWidth = computed(() => {
 });
 
 const contentStyle = computed(() => {
-  const style: Record<string, string> = {
-    padding:
-      typeof props.contentPadding === "number" ? `${props.contentPadding}px` : props.contentPadding,
-  };
+  const padding =
+    typeof props.contentPadding === "number" ? `${props.contentPadding}px` : props.contentPadding;
+  const style: Record<string, string> = { padding };
 
-  // 如果 Header 固定定位，内容区需要 padding-top 避免被遮挡
+  // 如果 Header 固定定位，内容区需要 padding-top 避免被遮挡。
+  // 用 calc 叠加：数字与字符串（rem / % 等）内边距都成立，
+  // 避免 `parseInt("1rem") = 1` 式的单位混算。
   if (props.headerFixed) {
-    style.paddingTop = `${
-      typeof props.contentPadding === "number"
-        ? props.contentPadding + internalHeaderHeight.value
-        : internalHeaderHeight.value + (parseInt(String(props.contentPadding)) || 16)
-    }px`;
+    style.paddingTop = `calc(${internalHeaderHeight.value}px + ${padding})`;
   }
 
   return style;
@@ -751,8 +762,11 @@ function handleUserCommand(command: string) {
 }
 
 function handleSiderWidthChange(width: number) {
+  // 只写内部态，不直接 emit —— `update:siderWidth` 由下方
+  // `watch(internalSiderWidth, ...)` 统一转发（此处直发会造成同一次变更双发射：
+  // 拖拽时每次 mousemove 消费者收到两次事件）。watch 同时覆盖设置抽屉
+  // （`@update:sider-width="internalSiderWidth = $event"`）与 `setSiderWidth` 暴露方法两条路径。
   internalSiderWidth.value = width;
-  emit("update:siderWidth", width);
 }
 
 // 断点变化处理

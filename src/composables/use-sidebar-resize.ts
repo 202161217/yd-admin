@@ -34,10 +34,21 @@ export function useSidebarResize(options: {
     draggable.value = false;
   }
 
+  /** 键盘调整宽度（a11y：拖拽手柄可聚焦，←/→ 步进，Home/End 到边界） */
+  function nudgeWidth(delta: number) {
+    const newWidth = Math.max(
+      options.minWidth(),
+      Math.min(options.maxWidth(), localWidth.value + delta),
+    );
+    if (newWidth === localWidth.value) return;
+    localWidth.value = newWidth;
+    options.onWidthChange?.(newWidth);
+  }
+
   onUnmounted(() => {
     unsubscribeMove();
     unsubscribeUp();
   });
 
-  return { draggable, localWidth, handleDragStart };
+  return { draggable, localWidth, handleDragStart, nudgeWidth };
 }

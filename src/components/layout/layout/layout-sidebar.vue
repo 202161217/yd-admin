@@ -22,6 +22,8 @@
       :class="el('logo')"
       role="button"
       tabindex="0"
+      :aria-label="collapsed ? t('layout.sidebar.expand') : t('layout.sidebar.collapse')"
+      :aria-expanded="!collapsed"
       @click="$emit('collapse', !collapsed)"
       @keydown.enter="$emit('collapse', !collapsed)"
       @keydown.space.prevent="$emit('collapse', !collapsed)"
@@ -63,13 +65,17 @@
         type="text"
         :class="el('search-input')"
         :placeholder="t('layout.sidebar.searchPlaceholder')"
+        :aria-label="t('layout.sidebar.searchPlaceholder')"
       />
       <span
         v-if="searchQuery"
         :class="el('search-clear')"
         role="button"
+        tabindex="0"
         :aria-label="t('layout.sidebar.clearSearch')"
         @click="clearSearch"
+        @keydown.enter="clearSearch"
+        @keydown.space.prevent="clearSearch"
         >×</span
       >
     </div>
@@ -120,11 +126,22 @@
       </slot>
     </div>
 
-    <!-- 拖拽调整手柄 -->
+    <!-- 拖拽调整手柄（键盘可用：←/→ 每次 ±16px，Home 回最小、End 到最大） -->
     <div
       v-if="resizable && !collapsed && !isMobile"
       :class="el('resize-handle')"
+      role="separator"
+      tabindex="0"
+      aria-orientation="vertical"
+      :aria-label="t('layout.sidebar.resizeHandle')"
+      :aria-valuenow="localWidth"
+      :aria-valuemin="minWidth"
+      :aria-valuemax="maxWidth"
       @mousedown="handleDragStart"
+      @keydown.left.prevent="nudgeWidth(-16)"
+      @keydown.right.prevent="nudgeWidth(16)"
+      @keydown.home.prevent="nudgeWidth(minWidth - localWidth)"
+      @keydown.end.prevent="nudgeWidth(maxWidth - localWidth)"
     />
   </aside>
 </template>
@@ -140,8 +157,14 @@ import { YdSkeleton } from "../../feedback/skeleton";
 import type { LayoutTheme, MenuItem, Breakpoint } from "./types";
 import type { ComponentSize } from "../../../types/base";
 import { BREAKPOINT_VALUES } from "./types";
-import { findMenuPath, findMenuItem, searchMenuItems } from "../../../composables/use-menu";
+import {
+  findMenuPath,
+  findMenuItem,
+  searchMenuItems,
+  filterMenuItems,
+} from "../../../composables/use-menu";
 import { useSidebarResize } from "../../../composables/use-sidebar-resize";
+import { Z_INDEX } from "../../../styles/tokens";
 
 defineOptions({ name: "YdLayoutSidebar" });
 
@@ -260,7 +283,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 // 拖拽调整宽度 — useSidebarResize composable
-const { localWidth, handleDragStart } = useSidebarResize({
+const { localWidth, handleDragStart, nudgeWidth } = useSidebarResize({
   initialWidth: props.expandedWidth,
   minWidth: () => props.minWidth,
   maxWidth: () => props.maxWidth,
@@ -308,48 +331,19 @@ function clearSearch() {
   searchQuery.value = "";
 }
 
-// 权限过滤辅助函数
-function filterItemsByRole(items: MenuItem[], roles: string[]): MenuItem[] {
-  if (!items || roles.length === 0) return items;
-
-  const roleSet = new Set(roles);
-  const result: MenuItem[] = [];
-  for (const item of items) {
-    // 跳过隐藏菜单
-    if (item.hidden) continue;
-
-    // 检查角色权限
-    if (item.roles && item.roles.length > 0) {
-      const hasAccess = item.roles.some((r) => roleSet.has(r));
-      if (!hasAccess) continue;
-    }
-
-    // 递归处理子菜单
-    const filteredChildren = Array.isArray(item.children)
-      ? filterItemsByRole(item.children, roles)
-      : undefined;
-
-    // 如果没有子菜单，或者有子菜单但过滤后不为空，则添加
-    if (!item.children || (filteredChildren && filteredChildren.length > 0)) {
-      result.push({
-        ...item,
-        children: filteredChildren,
-      });
-    }
-  }
-  return result;
-}
-
-// 根据搜索词和权限过滤菜单
+// 根据搜索词、hidden 与角色过滤菜单。
+// 统一走 use-menu 的 filterMenuItems（单一实现），修复两点：
+// ① 旧本地实现在 roles 为空时提前返回，`hidden: true` 的菜单项被照常渲染
+//   （YdMenu 自身不消费 hidden）；② 异步 children（`() => Promise<MenuItem[]>`）
+//   不是数组，被旧实现当作「过滤后为空的父级」整项丢弃。
 const displayMenuItems = computed(() => {
-  let items = props.menuItems || [];
-
-  // 权限过滤
   const userRoles = props.roles;
-  if (userRoles && (Array.isArray(userRoles) ? userRoles.length > 0 : userRoles)) {
-    const roleArray = Array.isArray(userRoles) ? userRoles : [userRoles];
-    items = filterItemsByRole(items, roleArray);
-  }
+  const roleArray = Array.isArray(userRoles) ? userRoles : userRoles ? [userRoles] : [];
+  // roles 未配置时只做 hidden 过滤；配置后叠加角色过滤（不启用 permission 维度）
+  let items = filterMenuItems(
+    props.menuItems || [],
+    roleArray.length > 0 ? { roles: roleArray } : undefined,
+  );
 
   // 搜索过滤
   if (!searchQuery.value || !searchQuery.value.trim()) {
@@ -410,7 +404,9 @@ const sidebarStyle = computed(() => {
     style.left = "0";
     style.top = "0";
     style.height = "100%";
-    style.zIndex = "1000";
+    // 全局层级 token（原硬编码 1000 = dropdown，此处语义上属于「浮层抽屉」，
+    // 仍取 dropdown 以保持与既有渲染完全一致；高于遮罩 999 才能盖住它）
+    style.zIndex = String(Z_INDEX.DROPDOWN);
   }
 
   return style;

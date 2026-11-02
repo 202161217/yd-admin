@@ -105,10 +105,14 @@ describe("YdLayout", () => {
     expect(w.find(".yd-layout").exists()).toBe(true);
   });
 
-  test("sidebar width prop", async () => {
+  test("siderWidth drives the sidebar width (via inline style, not a dead var)", async () => {
     w = mount(YdLayout, { props: { siderWidth: 300 }, slots: { default: "c" } });
     await nextTick();
-    expect(w.attributes("style") || "").toContain("--yd-layout-sider-width: 300px");
+    // 旧断言查 `--yd-layout-sider-width` —— 该变量无任何消费方，属死变量。
+    // 真实生效路径是 layout-sidebar.vue 的 inline width / flex-basis。
+    const sidebar = w.find(".yd-layout-sidebar");
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    expect(sidebar.attributes("style") || "").toContain("width: 300px");
   });
 
   test("content padding prop", async () => {

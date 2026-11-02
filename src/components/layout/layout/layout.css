@@ -26,6 +26,16 @@
   flex-direction: row-reverse;
 }
 
+/* ⚠️ 侧边栏是 position: absolute（脱离 flex 流），row-reverse 对它无效 ——
+   必须显式锚到 inline-end，否则 direction="right" 时侧边栏仍钉在左侧、
+   只有 main 的 margin 在右侧生效（内容右移、侧边栏悬左）。
+   !important 用于压过移动端展开时 layout-sidebar.vue 内联的
+   inset-inline-start: 0（fixed 覆盖层也走同一规则锚到右侧）。 */
+.yd-layout--direction-right .yd-layout-sidebar {
+  inset-inline-start: auto !important;
+  inset-inline-end: 0 !important;
+}
+
 .yd-layout__main {
   position: relative;
   flex: 1;
@@ -60,15 +70,15 @@ body:has(.yd-layout--fullscreen) {
   overflow: hidden !important;
 }
 
-.yd-layout--fullscreen .yd-layout__sidebar {
+/* ⚠️ 侧边栏根类名是 .yd-layout-sidebar（独立 BEM block，layout-sidebar.vue
+   未走 useNamespace），不是 .yd-layout__layout 系的 __sidebar ——
+   选择器必须与真实类名一致，否则全屏时侧边栏只是被 main 的
+   fixed + z-index「巧合」盖住，规则本身是死的。 */
+.yd-layout--fullscreen .yd-layout-sidebar {
   display: none !important;
 }
 
 .yd-layout--fullscreen .yd-layout-header {
-  display: none !important;
-}
-
-.yd-layout--fullscreen .yd-tabs {
   display: none !important;
 }
 

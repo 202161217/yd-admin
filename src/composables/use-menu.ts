@@ -39,7 +39,7 @@ function hasRole(menuRoles: MenuItem["roles"], userPermissions: UserPermissions)
 }
 
 /**
- * 过滤菜单项（根据权限和隐藏状态）
+ * 过滤菜单项（根据隐藏状态 + 权限/角色）
  */
 export function filterMenuItems(items: MenuItem[], userPermissions?: UserPermissions): MenuItem[] {
   if (!items) return [];
@@ -47,22 +47,25 @@ export function filterMenuItems(items: MenuItem[], userPermissions?: UserPermiss
   const result: MenuItem[] = [];
 
   for (const item of items) {
-    // 跳过隐藏菜单
+    // 跳过隐藏菜单（无条件过滤 —— hidden 的语义就是「不显示但保留路径」）
     if (item.hidden) continue;
 
-    // 检查权限
+    // 检查权限/角色 —— 仅当调用方**声明**了对应维度才启用该维度过滤：
+    // 只传 { roles } 的调用方（如 layout-sidebar）没有 permissions 数据源，
+    // 若此时仍用空集校验 permission，会把声明了 permission 的菜单项静默清空。
     if (userPermissions) {
-      if (!hasPermission(item.permission, userPermissions)) continue;
-      if (!hasRole(item.roles, userPermissions)) continue;
+      if (userPermissions.permissions && !hasPermission(item.permission, userPermissions)) continue;
+      if (userPermissions.roles && !hasRole(item.roles, userPermissions)) continue;
     }
 
-    // 递归处理子菜单
+    // 递归处理子菜单；异步加载函数（() => Promise<MenuItem[]>）不是数组，
+    // 原样保留 —— 同步阶段无从过滤，也不得据此把整项丢弃
     const filteredChildren = Array.isArray(item.children)
       ? filterMenuItems(item.children, userPermissions)
-      : undefined;
+      : item.children;
 
     // 如果没有子菜单，或者有子菜单但过滤后不为空，则添加
-    if (!item.children || (filteredChildren && filteredChildren.length > 0)) {
+    if (!item.children || (Array.isArray(filteredChildren) ? filteredChildren.length > 0 : true)) {
       result.push({
         ...item,
         children: filteredChildren,
@@ -265,9 +268,10 @@ export function searchMenuItems(
     // 检查是否匹配搜索词
     const labelMatch = item.label.toLowerCase().includes(searchTerm);
 
-    // 递归搜索子菜单
-    const matchedChildren = item.children
-      ? searchMenuItems(item.children as MenuItem[], query, userPermissions)
+    // 递归搜索子菜单；异步加载函数（() => Promise<MenuItem[]>）不是数组，
+    // 不能展开搜索（否则 for...of 抛 TypeError）—— 按无匹配处理并原样保留
+    const matchedChildren = Array.isArray(item.children)
+      ? searchMenuItems(item.children, query, userPermissions)
       : [];
 
     // 如果当前项匹配或子菜单有匹配项，则添加

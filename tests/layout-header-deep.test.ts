@@ -164,6 +164,27 @@ describe("YdLayoutHeader deep coverage", () => {
     expect(emitted[0].key).toBe("a");
   });
 
+  test("handleModelTabsUpdate preserves non-whitelisted TabItem fields", async () => {
+    // ⚠️ 回传必须原样透传：path / closable / reload / contextMenu 是 TabItem 的
+    // 消费者字段，按字段白名单重建会让一次拖拽重排把它们全部剥掉。
+    wrapper = createWrapper();
+    const tabs = [
+      {
+        key: "a",
+        label: "A",
+        path: "/a",
+        closable: false,
+        reload: true,
+        contextMenu: ["refresh" as const, "close" as const],
+      },
+    ];
+    wrapper.vm.handleModelTabsUpdate(tabs);
+    await nextTick();
+    const emitted = wrapper.emitted("update:modelTabs")![0][0] as Array<Record<string, unknown>>;
+    expect(emitted[0]).toEqual(tabs[0]);
+    expect(emitted[0]).not.toBe(tabs[0]); // 浅拷贝，不与内部数组共享引用
+  });
+
   test("handleContextMenu emits context-menu with action and item", async () => {
     wrapper = createWrapper();
     const item = { key: "t1", label: "Tab 1" };
@@ -246,12 +267,17 @@ describe("YdLayoutHeader deep coverage", () => {
     expect(wrapper.vm.resolvedUserInfo.name).toBe("");
   });
 
-  test("headerStyle fixed with siderWidth applies absolute positioning", async () => {
+  test("headerStyle fixed applies absolute positioning without sider offset", async () => {
+    // ⚠️ Header 渲染在 .yd-layout__main 内部，main 已有 margin-inline-start 避开侧边栏，
+    // absolute 的包含块是 main —— 不得再按 siderWidth 偏移 left / 收窄 width（双重偏移）。
     wrapper = createWrapper({ fixed: true, siderWidth: 220 });
     await nextTick();
     const style = wrapper.attributes("style");
     expect(style).toContain("position: absolute");
-    expect(style).toContain("left: 220px");
+    expect(style).toContain("width: 100%");
+    expect(style).not.toContain("left:");
+    // siderWidth 仍以内联 CSS 变量形式暴露给消费者自定义样式
+    expect(style).toContain("--yd-layout-header-sider-width: 220px");
   });
 
   test("headerStyle not fixed omits position", async () => {
@@ -292,6 +318,25 @@ describe("YdLayoutHeader deep coverage", () => {
     await nextTick();
     expect(wrapper.findComponent({ name: "YdAvatar" }).exists()).toBe(true);
     expect(wrapper.findComponent({ name: "YdDropdown" }).exists()).toBe(true);
+  });
+
+  test("isMobile prop forces mobile branch on desktop viewport", async () => {
+    // ⚠️ isMobile prop 优先于内部 useBreakpoint —— 此前该 prop 未声明，
+    // YdLayout 传入的 :is-mobile 只落成 <header> 上的 fallthrough 属性，
+    // layout 侧的移动端覆盖（如用户手动 :is-mobile="true"）对 header 无效。
+    wrapper = createWrapper({ isMobile: true }, false); // 断点视口为桌面（1920）
+    await nextTick();
+    expect(wrapper.find(".yd-layout-header__toggle").exists()).toBe(true);
+    expect(wrapper.find(".yd-layout-header__tabs").exists()).toBe(false);
+    expect(wrapper.find(".yd-layout-header__actions").exists()).toBe(false);
+  });
+
+  test("isMobile false keeps desktop branch on mobile viewport", async () => {
+    wrapper = createWrapper({ isMobile: false }, true); // 断点视口为移动端（375）
+    await nextTick();
+    expect(wrapper.find(".yd-layout-header__toggle").exists()).toBe(false);
+    expect(wrapper.find(".yd-layout-header__tabs").exists()).toBe(true);
+    expect(wrapper.find(".yd-layout-header__actions").exists()).toBe(true);
   });
 
   test("normalizedTabs adds disabled false to all tabs", async () => {

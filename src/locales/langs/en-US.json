@@ -525,7 +525,8 @@
       "noMatch": "No matching results",
       "clearSearch": "Clear search",
       "expand": "Expand sidebar",
-      "collapse": "Collapse sidebar"
+      "collapse": "Collapse sidebar",
+      "resizeHandle": "Resize sidebar"
     },
     "footerText": "Powered by YD Admin"
   },

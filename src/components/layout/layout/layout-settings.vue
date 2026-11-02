@@ -114,6 +114,7 @@
 
 <script setup lang="ts">
 import "./layout-settings.css";
+import { computed } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
 import YdDrawer from "../../feedback/drawer/drawer.vue";
@@ -149,32 +150,35 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 
-const themeOptions = [
+// ⚠️ 这些选项表必须是 computed 而非模块级常量：`t()` 只在渲染期读取
+// localeVersion 才建立响应依赖，模块级调用会在首次求值后永久冻结，
+// 切换语言时设置面板文字不更新（与 layout.vue 的 useI18nSafe 语义不一致）。
+const themeOptions = computed(() => [
   { value: "light" as const, label: t("layout.settings.themeLight") },
   { value: "dark" as const, label: t("layout.settings.themeDark") },
   { value: "corporate" as const, label: t("layout.settings.themeCorporate") },
-];
-const siderWidthOptions = [
+]);
+const siderWidthOptions = computed(() => [
   { value: 160 as const, label: t("layout.settings.widthNarrow") },
   { value: 200 as const, label: t("layout.settings.widthMedium") },
   { value: 240 as const, label: t("layout.settings.widthWide") },
-];
-const fontSizeOptions = [
+]);
+const fontSizeOptions = computed(() => [
   { value: "mini" as const, label: t("layout.settings.fontSizeMini") },
   { value: "small" as const, label: t("layout.settings.fontSizeSmall") },
   { value: "medium" as const, label: t("layout.settings.fontSizeMedium") },
   { value: "large" as const, label: t("layout.settings.fontSizeLarge") },
-];
+]);
 
-const settingLabelMap: Record<string, string> = {
+const settingLabelMap = computed<Record<string, string>>(() => ({
   theme: t("layout.settings.themeLabel"),
   fontSize: t("layout.settings.fontSizeLabel"),
   siderWidth: t("layout.settings.siderWidthLabel"),
   collapsed: t("layout.settings.collapsedLabel"),
   waterfall: t("layout.settings.waterfallLabel"),
-};
+}));
 
 function resolveLabel(item: SettingItem): string {
-  return settingLabelMap[item.key] || item.label;
+  return settingLabelMap.value[item.key] || item.label;
 }
 </script>

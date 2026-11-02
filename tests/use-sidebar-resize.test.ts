@@ -28,6 +28,7 @@ function setup(
   const wrapper = mount(Comp);
   const api = slot.api as {
     handleDragStart: (e: MouseEvent) => void;
+    nudgeWidth: (delta: number) => void;
     localWidth: { value: number };
     draggable: { value: boolean };
   };
@@ -102,5 +103,29 @@ describe("useSidebarResize", () => {
     api.handleDragStart(dragStart(0));
     wrapper.unmount();
     expect(() => document.dispatchEvent(dragMove(20))).not.toThrow();
+  });
+
+  test("nudgeWidth steps width and clamps to bounds", () => {
+    // 键盘 a11y 路径：←/→ 步进 ±16px，Home/End 直接到边界
+    const { api, onWidthChange, wrapper } = setup({ initialWidth: 200 });
+    api.nudgeWidth(16);
+    expect(api.localWidth.value).toBe(216);
+    expect(onWidthChange).toHaveBeenCalledWith(216);
+    api.nudgeWidth(-32);
+    expect(api.localWidth.value).toBe(184);
+    wrapper.unmount();
+  });
+
+  test("nudgeWidth clamps at min/max and stays silent when unchanged", () => {
+    const { api, onWidthChange, wrapper } = setup({ initialWidth: 200 });
+    // 一步跨到远超上界 → 钳制到 400
+    api.nudgeWidth(10000);
+    expect(api.localWidth.value).toBe(400);
+    // 已在边界上再推一次 → 宽度不变，不应触发回调
+    onWidthChange.mockClear();
+    api.nudgeWidth(16);
+    expect(api.localWidth.value).toBe(400);
+    expect(onWidthChange).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 });

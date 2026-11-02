@@ -93,6 +93,46 @@ describe("filterMenuItems", () => {
     const result = filterMenuItems(items, { permissions: [] });
     expect(result.map((i) => i.key)).toEqual(["open"]);
   });
+
+  test("keeps async-children items (function is not treated as an empty parent)", () => {
+    // ⚠️ 回归锚点：children 可以是异步加载函数（MenuItem 类型明示的联合分支）。
+    // 旧实现对函数 children 走 Array.isArray → false → filteredChildren undefined
+    // → 「过滤后为空的父级」分支，整项被静默丢弃。
+    const loader = (): Promise<MenuItem[]> => Promise.resolve([{ key: "lazy", label: "懒加载" }]);
+    const items: MenuItem[] = [
+      { key: "lazy-menu", label: "懒加载菜单", children: loader },
+      { key: "normal", label: "普通", children: [{ key: "child", label: "子级" }] },
+    ];
+    const kept = filterMenuItems(items);
+    expect(kept.map((i) => i.key)).toEqual(["lazy-menu", "normal"]);
+    expect(kept[0].children).toBe(loader); // 函数原样保留，交给 YdMenu 异步装载
+    const keptWithPerms = filterMenuItems(items, { roles: ["admin"] });
+    expect(keptWithPerms.map((i) => i.key)).toEqual(["lazy-menu", "normal"]);
+  });
+
+  test("role-only filtering does not drop permission-gated items", () => {
+    // 调用方只声明 roles 维度（如 layout-sidebar 没有 permissions 数据源）时，
+    // 不得用空集校验 permission —— 否则声明了 permission 的项被静默清空
+    const items: MenuItem[] = [
+      { key: "a", label: "A", permission: "system:user" },
+      { key: "b", label: "B", roles: ["admin"] },
+    ];
+    const result = filterMenuItems(items, { roles: ["admin"] });
+    expect(result.map((i) => i.key)).toEqual(["a", "b"]);
+    // 显式声明 permissions 维度后校验恢复
+    const strict = filterMenuItems(items, { roles: ["admin"], permissions: [] });
+    expect(strict.map((i) => i.key)).toEqual(["b"]);
+  });
+
+  test("search keeps async children and does not throw on them", () => {
+    // ⚠️ 回归锚点：旧实现把函数 children 直接递归进 searchMenuItems，
+    // for...of 对函数抛 TypeError —— 搜索栏一输入就崩。
+    const loader = (): Promise<MenuItem[]> => Promise.resolve([{ key: "lazy", label: "懒加载" }]);
+    const items: MenuItem[] = [{ key: "lazy-menu", label: "仪表", children: loader }];
+    const result = searchMenuItems(items, "仪表");
+    expect(result.map((i) => i.key)).toEqual(["lazy-menu"]);
+    expect(result[0].children).toBe(loader);
+  });
 });
 
 describe("mapMenuItems", () => {

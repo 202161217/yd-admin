@@ -2,7 +2,7 @@
   <header :class="headerClasses" :style="headerStyle">
     <!-- 移动端菜单切换按钮 -->
     <div
-      v-if="isMobile"
+      v-if="isMobileMode"
       :class="el('toggle')"
       role="button"
       tabindex="0"
@@ -15,7 +15,7 @@
     </div>
 
     <!-- 左侧标签页 -->
-    <div v-if="!isMobile" :class="el('tabs')">
+    <div v-if="!isMobileMode" :class="el('tabs')">
       <slot name="breadcrumb" />
       <slot name="prefix" />
       <slot name="tabs">
@@ -47,7 +47,7 @@
     </div>
 
     <!-- 右侧工具栏 -->
-    <div v-if="!isMobile" :class="el('actions')">
+    <div v-if="!isMobileMode" :class="el('actions')">
       <!-- 自定义操作按钮区域 -->
       <slot name="actions" />
       <!-- 语言切换 -->
@@ -163,6 +163,8 @@ defineOptions({ name: "YdLayoutHeader" });
 interface Props {
   /** 主题 */
   theme?: LayoutTheme;
+  /** 是否移动端模式（可选，不传则自动检测；与 YdLayout 的 isMobile 判定对齐） */
+  isMobile?: boolean;
   /** 标签页数据 */
   tabs?: TabItem[];
   /** 标签页双向绑定（支持拖拽排序） */
@@ -216,6 +218,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   theme: "light",
+  isMobile: undefined,
   tabs: () => [],
   modelTabs: () => [],
   activeTab: "",
@@ -263,8 +266,12 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 
-// 是否移动端（响应式断点 — useBreakpoint composable，自动 resize 监听）
-const { isMobile } = useBreakpoint();
+// 是否移动端（响应式断点 — useBreakpoint composable，自动 resize 监听）。
+// ⚠️ isMobile prop 优先：YdLayout 会把自己的移动端判定（含用户的 isMobile 覆盖）
+// 传下来；此前该 prop 未声明，:is-mobile 只能落成 <header> 上的 fallthrough
+// 属性，且 layout 侧的覆盖对本组件完全不生效。
+const { isMobile: autoIsMobile } = useBreakpoint();
+const isMobileMode = computed(() => props.isMobile ?? autoIsMobile.value);
 
 // 获取用户信息字段映射（合并默认值和自定义值）
 const userMapping = computed<Required<UserInfoFieldMapping>>(() => ({
@@ -357,17 +364,15 @@ const headerStyle = computed(() => {
     "--yd-layout-header-height": `${props.headerHeight}px`,
   };
 
-  // 使用 absolute 定位以保持在容器内
+  // 使用 absolute 定位以保持在容器内。
+  // ⚠️ Header 渲染在 .yd-layout__main 内部，而 main 已通过
+  // margin-inline-start 避开侧边栏 —— absolute 的包含块是 main，
+  // 若再按 siderWidth 偏移 left / 收窄 width 会双重偏移（左缘 2×sider、宽度少一截）。
   if (props.fixed) {
     style.position = "absolute";
     style.top = "0";
     style.zIndex = "50";
-    style.width = "calc(100% - var(--yd-layout-header-sider-width, 240px))";
-  }
-
-  // 如果传入了侧边栏宽度，left 需要偏移侧边栏宽度
-  if (props.siderWidth > 0 && props.fixed) {
-    style.left = `${props.siderWidth}px`;
+    style.width = "100%";
   }
 
   return style;
@@ -403,24 +408,14 @@ function handleDragEnd(payload: { from: number; to: number; success: boolean }) 
 }
 
 // 处理 modelTabs 更新（双向绑定）
-function handleModelTabsUpdate(
-  tabs: Array<{
-    key: string;
-    label: string;
-    icon?: string;
-    description?: string;
-    disabled?: boolean;
-  }>,
-) {
-  // 将标准化后的数据转换回原始格式
-  const rawTabs: TabItem[] = tabs.map((tab) => ({
-    key: tab.key,
-    label: tab.label,
-    icon: tab.icon,
-    description: tab.description,
-    disabled: tab.disabled,
-  }));
-  emit("update:modelTabs", rawTabs);
+// ⚠️ 必须原样透传（浅拷贝即可），不能按字段白名单重建 ——
+// TabItem 上的 path / closable / reload / contextMenu / tooltip* 等字段
+// 一旦在重建时被剥掉，消费者 v-model:modelTabs 一次拖拽重排后就全部丢失。
+function handleModelTabsUpdate(tabs: TabItem[]) {
+  emit(
+    "update:modelTabs",
+    tabs.map((tab) => ({ ...tab })),
+  );
 }
 
 // 处理右键菜单事件

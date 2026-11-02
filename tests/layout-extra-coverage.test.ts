@@ -1,7 +1,8 @@
-import { describe, test, expect, afterEach } from "vite-plus/test";
+import { describe, test, expect, afterEach, beforeEach, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
-import { nextTick } from "vue";
+import { h, nextTick } from "vue";
 import YdLayout from "../src/components/layout/layout/layout.vue";
+import YdConfigProvider from "../src/components/config-provider/config-provider.vue";
 import { LAYOUT_CONTEXT_KEY } from "../src/components/layout/layout/types";
 
 const mountLayout = (props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) => {
@@ -265,47 +266,60 @@ describe("layout contentStyle with string padding", () => {
     document.body.innerHTML = "";
   });
 
-  test("headerFixed with string contentPadding adds paddingTop", async () => {
+  // ⚠️ 精确断言（替代旧版「只查 style 含 padding」的空验证）：
+  // headerFixed 时 paddingTop 必须 = headerHeight + contentPadding 的 **calc 叠加**，
+  // 数字与字符串单位（rem/%）都成立 —— 旧实现 `parseInt("1rem") = 1` 会把
+  // 1rem 当 1px 与 headerHeight 相加，属于单位混算。
+  // 用 element.style 属性访问器断言而非字符串匹配：happy-dom 会把内联样式
+  // 重新序列化成简写形态（padding-top 被并入 `padding: X Y Z`），字符串断言脆弱。
+  test("headerFixed with string contentPadding adds paddingTop via calc", async () => {
     const wrapper = mountLayout({
       headerFixed: true,
       contentPadding: "20px",
       headerHeight: 64,
     });
     await nextTick();
-    const layout = wrapper.find(".yd-layout");
-    expect(layout.exists()).toBe(true);
     const content = wrapper.find(".yd-layout-content");
-    if (content.exists()) {
-      const style = content.attributes("style") || "";
-      expect(style).toContain("padding");
-    }
+    expect(content.exists(), "YdLayoutContent 应渲染（否则本用例无意义）").toBe(true);
+    const el = content.element;
+    expect(el.style.paddingTop).toBe("calc(64px + 20px)");
+    expect(el.style.paddingRight).toBe("20px");
+    expect(el.style.paddingBottom).toBe("20px");
   });
 
-  test("headerFixed with number contentPadding adds paddingTop", async () => {
+  test("headerFixed with number contentPadding adds paddingTop via calc", async () => {
     const wrapper = mountLayout({
       headerFixed: true,
       contentPadding: 20,
       headerHeight: 64,
     });
     await nextTick();
-    const layout = wrapper.find(".yd-layout");
-    expect(layout.exists()).toBe(true);
     const content = wrapper.find(".yd-layout-content");
-    if (content.exists()) {
-      const style = content.attributes("style") || "";
-      expect(style).toContain("padding");
-    }
+    expect(content.exists(), "YdLayoutContent 应渲染（否则本用例无意义）").toBe(true);
+    expect(content.element.style.paddingTop).toBe("calc(64px + 20px)");
   });
 
-  test("headerFixed with non-numeric string contentPadding uses fallback 16", async () => {
+  test("headerFixed with rem contentPadding keeps its unit (no parseInt coercion)", async () => {
     const wrapper = mountLayout({
       headerFixed: true,
-      contentPadding: "auto",
+      contentPadding: "1rem",
       headerHeight: 64,
     });
     await nextTick();
-    const main = wrapper.find(".yd-layout__main");
-    expect(main.exists()).toBe(true);
+    const content = wrapper.find(".yd-layout-content");
+    expect(content.exists(), "YdLayoutContent 应渲染（否则本用例无意义）").toBe(true);
+    // 回归锚点：旧实现产出 `padding-top: 65px`（64 + parseInt("1rem")=1）
+    expect(content.element.style.paddingTop).toBe("calc(64px + 1rem)");
+  });
+
+  test("headerFixed false keeps plain shorthand padding (no calc overlay)", async () => {
+    const wrapper = mountLayout({ headerFixed: false, contentPadding: 20, headerHeight: 64 });
+    await nextTick();
+    const content = wrapper.find(".yd-layout-content");
+    expect(content.exists(), "YdLayoutContent 应渲染（否则本用例无意义）").toBe(true);
+    // 简写 `padding: 20px` 本身展开覆盖 padding-top —— 与 fixed 用例的
+    // `calc(64px + 20px)` 形成对照，钉住「calc 只在 headerFixed 时叠加」
+    expect(content.element.style.paddingTop).toBe("20px");
   });
 });
 
@@ -700,5 +714,102 @@ describe("layout slot forwarding coverage", () => {
     );
     await nextTick();
     expect(wrapper.find(".test-footer").exists()).toBe(true);
+  });
+});
+
+describe("layout settings preset resolution", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  function settingsList(wrapper: ReturnType<typeof mount>): unknown[] {
+    const settings = wrapper.findComponent({ name: "YdLayoutSettings" });
+    expect(settings.exists(), "YdLayoutSettings 应渲染（否则本用例无意义）").toBe(true);
+    return settings.props("settingsList") as unknown[];
+  }
+
+  test("default (no settings props) still renders the 5 DEFAULT_SETTINGS blocks", () => {
+    // ⚠️ 回归锚点：settings 默认值改为 [] 后，resolvedSettings 必须回落
+    // DEFAULT_SETTINGS —— 默认外观不得变化，否则设置抽屉凭空变空。
+    const wrapper = mountLayout({});
+    expect(settingsList(wrapper)).toHaveLength(5);
+  });
+
+  test("settingsPreset 'none' yields an empty settings list", () => {
+    // ⚠️ 回归锚点：旧实现 settings 默认塞满 DEFAULT_SETTINGS，「settings 非空」
+    // 恒成立，settingsPreset / preset 永远不生效。
+    const wrapper = mountLayout({ settingsPreset: "none" });
+    expect(settingsList(wrapper)).toHaveLength(0);
+  });
+
+  test("settingsPreset 'minimal' yields only the theme block", () => {
+    const wrapper = mountLayout({ settingsPreset: "minimal" });
+    const list = settingsList(wrapper);
+    expect(list).toHaveLength(1);
+    expect((list[0] as { type: string }).type).toBe("theme");
+  });
+
+  test("preset 'none' also applies to settings", () => {
+    const wrapper = mountLayout({ preset: "none" });
+    expect(settingsList(wrapper)).toHaveLength(0);
+  });
+});
+
+describe("layout theme bridge with ConfigProvider", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("dark"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      })),
+    });
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  test("follows ConfigProvider dark theme when theme prop is omitted", () => {
+    // ⚠️ 回归锚点：旧实现 props.theme 默认 "light"，`?? config` 回落永不生效，
+    // ConfigProvider 的全局主题对布局完全无效（死桥接）。
+    const wrapper = mount(YdConfigProvider, {
+      props: { theme: "dark" },
+      slots: { default: YdLayout },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.exists(), "YdLayout 应渲染（否则本用例无意义）").toBe(true);
+    expect(layout.classes()).toContain("yd-layout--dark");
+  });
+
+  test("explicit light prop wins over ConfigProvider dark", () => {
+    const wrapper = mount(YdConfigProvider, {
+      props: { theme: "dark" },
+      slots: { default: h(YdLayout, { theme: "light" }) },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.classes()).toContain("yd-layout--light");
+    expect(layout.classes()).not.toContain("yd-layout--dark");
+  });
+
+  test("auto theme resolves dark via system preference", () => {
+    // matchMedia mock：dark 查询命中（见 beforeEach 的 matches 实现）
+    const wrapper = mount(YdConfigProvider, {
+      props: { theme: "auto" },
+      slots: { default: YdLayout },
+    });
+    expect(wrapper.find(".yd-layout").classes()).toContain("yd-layout--dark");
+  });
+
+  test("ThemeTokens object falls back to light", () => {
+    const wrapper = mount(YdConfigProvider, {
+      props: { theme: { colorPrimary: "#123456" } },
+      slots: { default: YdLayout },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.classes()).toContain("yd-layout--light");
   });
 });
