@@ -1,21 +1,3 @@
 {
-  "files": [
-    "branch-push-1.test.ts",
-    "branch-push-10.test.ts",
-    "branch-push-11.test.ts",
-    "branch-push-2.test.ts",
-    "branch-push-3.test.ts",
-    "branch-push-4.test.ts",
-    "branch-push-5.test.ts",
-    "branch-push-6.test.ts",
-    "branch-push-7.test.ts",
-    "branch-push-8.test.ts",
-    "branch-push-9.test.ts",
-    "branch-ts-push.test.ts",
-    "ts-branch-exhaustive.test.ts",
-    "ts-branch-push-2.test.ts",
-    "ts-branch-push-3.test.ts",
-    "ts-branch-push-4.test.ts",
-    "ts-branch-push-5.test.ts"
-  ]
+  "files": []
 }

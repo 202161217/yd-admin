@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdFlowChart from "../src/components/data-display/flow-chart/flow-chart.vue";
+import YdFlowPropertyPanel from "../src/components/data-display/flow-chart/components/flow-property-panel.vue";
 import type { FlowNode, FlowConnection } from "../src/components/data-display/flow-chart/types";
 
 const nodes: FlowNode[] = [
@@ -280,5 +281,45 @@ describe("FlowPropertyPanel branches", () => {
     await nextTick();
     const panel = wrapper.findComponent({ name: "YdFlowPropertyPanel" });
     expect(panel.emitted("update:selectedNode")).toBeTruthy();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 从 branch-push-7.test.ts 迁入（2026-11-02 legacy 收缩）。
+// 该用例是 bp7 里唯一**无领域覆盖**的：验证 validationIssues prop 渲染出
+// 校验区域与对应条目数。上面各 describe 通过 YdFlowChart 间接测面板，
+// 未触及这条路径。
+// ─────────────────────────────────────────────────────────────────────────────
+describe("FlowPropertyPanel — validationIssues 渲染", () => {
+  test("validation issues display", () => {
+    const issues = [
+      {
+        ruleId: "r1",
+        severity: "error" as const,
+        message: "Missing label",
+        target: "node" as const,
+      },
+      { ruleId: "r2", severity: "warning" as const, message: "Too wide", target: "node" as const },
+    ];
+    const wrapper = mount(YdFlowPropertyPanel, {
+      props: {
+        selectedNode: {
+          id: "n1",
+          label: "Start",
+          type: "rect",
+          x: 100,
+          y: 100,
+          width: 120,
+          height: 60,
+          color: "#ff0000",
+          borderColor: "#00ff00",
+        },
+        selectedConnection: null,
+        validationIssues: issues,
+      },
+    });
+    expect(wrapper.find(".yd-flow-chart__property-validation").exists()).toBe(true);
+    const items = wrapper.findAll(".yd-flow-chart__property-validation-item");
+    expect(items.length).toBe(2);
   });
 });

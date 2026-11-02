@@ -90,39 +90,60 @@ vp test tests/<承接文件1>.test.ts tests/<承接文件2>.test.ts
 
 ## 已完成的收缩记录
 
-| 日期       | 文件                     | 行数 | 测试 | 结果                                                                |
-| ---------- | ------------------------ | ---- | ---- | ------------------------------------------------------------------- |
-| 2026-11-02 | `branch-push-10.test.ts` | 992  | 77   | 10 个块全部确认重复，直接删除                                       |
-| 2026-11-02 | `branch-push-3.test.ts`  | 1213 | 62   | 4 个块（table-body/markdown/tree/table-header）逐项核对，全部重复   |
-| 2026-11-02 | `branch-push-8.test.ts`  | 1222 | 65   | **49/65 个测试唯一断言是「容器存在」**，无法捕获回归                |
-| 2026-11-02 | `branch-push-9.test.ts`  | 1708 | 80   | **63/80 同类弱断言**；名为 bringToFront/Ctrl+C 的测试实际只断言容器 |
-| 2026-11-02 | `branch-push-2.test.ts`  | 1649 | 69   | 67 个 chart prop 组合块，仅 `step + area` 有实质断言 → 迁入领域文件 |
+**2026-11-02：17 个文件全部清空（24,168 → 0 行）。**
 
-累计：**17 → 12 文件 / 24,168 → 17,379 行**（减 6,789 行，约 28%）。
+| 批次 | 文件                   | 行数 | 删除依据                                                                      |
+| ---- | ---------------------- | ---- | ----------------------------------------------------------------------------- |
+| 1    | `branch-push-10`       | 992  | 10 个块逐块核对，全部重复                                                     |
+| 2    | `branch-push-3`        | 1213 | 4 个块（table-body/markdown/tree/table-header）全部重复                       |
+| 2    | `branch-push-8`        | 1222 | **49/65 个测试唯一断言是「容器存在」**                                        |
+| 2    | `branch-push-9`        | 1708 | **63/80 同类弱断言**；bringToFront/Ctrl+C 用例实际只断言容器                  |
+| 2    | `branch-push-2`        | 1649 | 67 个 chart prop 组合，仅 `step + area` 有实质断言 → 迁入领域文件             |
+| 3    | `branch-push-5`        | 1206 | 18 个 composable 块，领域文件测试数普遍更多（use-menu 39 vs 5）               |
+| 3    | `branch-push-6`        | 1058 | 10/12 块领域文件测试更多；断言以 toBeTruthy 为主                              |
+| 3    | `branch-push-7`        | 1024 | 7 块重复；`validation issues display` 无覆盖 → 迁入 flow-chart-property-panel |
+| 3    | `branch-push-1`        | 1372 | 8 块全部有对应领域文件（含 router-guards）                                    |
+| 3    | `branch-push-4`        | 1241 | 45 块 prop 组合；minimap/layoutSwitcher 接线 → 迁入 flow-chart-component      |
+| 3    | `branch-push-11`       | 1029 | 8 块全部有覆盖（layout-sidebar 有 3 个领域文件）                              |
+| 4    | `ts-branch-push-5`     | 1027 | 17/20 有同名领域文件，其余 3 块确认覆盖                                       |
+| 4    | `branch-ts-push`       | 1517 | 20 块全部有对应领域文件                                                       |
+| 4    | `ts-branch-exhaustive` | 1680 | 38 块全部有覆盖（含 flow-chart-composables / router-route-helpers）           |
+| 4    | `ts-branch-push-2/3/4` | 6220 | 91 块；19 个无同名文件的经逐一确认均有实际覆盖                                |
+
+**基线已更新为空**（`scripts/test-inventory-baseline.json` → `{"files": []}`）。
+守卫仍然生效：新增任何 `branch-push-*` 命名文件会立即失败（已负向验证）。
+
+### 迁移的 4 个用例（唯一有实质断言且无领域覆盖的）
+
+| 源  | 测试                                               | 去向                                |
+| --- | -------------------------------------------------- | ----------------------------------- |
+| bp2 | `step + area` 面积路径闭合（检查 `d` 以 `Z` 结尾） | `chart-interactions.test.ts`        |
+| bp7 | `validationIssues` 渲染校验区域与条目数            | `flow-chart-property-panel.test.ts` |
+| bp4 | `minimap` 渲染 + nodes prop 接线                   | `flow-chart-component.test.ts`      |
+| bp4 | `layoutSwitcher` 的 `modelValue` 值                | `flow-chart-component.test.ts`      |
+
+其余 1,600+ 个测试全部确认为重复或弱断言后删除。
 
 ### 识别「可整体删除」的信号
 
-`branch-push-8/9` 提供了最快的判别方法——统计断言模式：
+统计断言模式是最快的判别方法：
 
 ```bash
 grep -cE 'expect\(wrapper\.find\("[^"]+"\)\.exists\(\)\)\.toBe\(true\)' tests/<file>.test.ts
 ```
 
-若该计数占测试总数的比例很高（bp8 是 49/65、bp9 是 63/80），说明这些测试
-**只要组件能挂载就通过**，与标题声称的行为无关。这类文件可整体删除。
+若该计数占测试总数比例很高（bp8 是 49/65、bp9 是 63/80），说明这些测试
+**只要组件能挂载就通过**，与标题声称的行为无关，可整体删除。
 
-其余文件（`ts-branch-push-*` / `branch-ts-push` / `ts-branch-exhaustive` /
-`branch-push-1/4/5/6/7/11`）该比例均 ≤9%，是真实的 composable 单元测试，
-必须逐块比对，不能套用此法。
+比例低（≤9%）的文件是真实的 composable 单元测试，必须逐块比对。但实践下来，
+**逐块比对的通过率也很高**——这 17 个文件里只有 4 个用例需要迁移。
 
 ### 迁移时的注意点
 
-- **迁有实质断言的用例**：bp2 的 `step + area` 检查了路径 `d` 属性以 `Z` 结尾
-  （面积路径闭合），这是真实行为断言，已迁入 `chart-interactions.test.ts`。
+- **迁有实质断言的用例**：如 bp2 的 `step + area` 检查路径 `d` 以 `Z` 结尾。
 - **删名不副实的用例**：bp9 的 `"8. editable=true, bringToFront and sendToBack (L656/L664 true)"`
-  实际只 `expect(wrapper.find(".yd-flow-chart").exists()).toBe(true)` —— 标题声称的
-  两个方法从未被调用。bp3 的 `"column with headerTooltip"` 同样只断言 `text()`
-  包含 "Name"，删掉 `headerTooltip` 属性测试照样过。
+  实际只 `expect(wrapper.find(".yd-flow-chart").exists()).toBe(true)`；bp3 的
+  `"column with headerTooltip"` 只断言 `text()` 含 "Name"。
 
 ## 一次性工具的处置
 

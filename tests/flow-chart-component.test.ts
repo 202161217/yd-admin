@@ -483,3 +483,35 @@ describe("YdFlowChart - Snapshot", () => {
     expect(wrapper.find(".yd-flow-chart__stencil").exists()).toBe(true);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 从 branch-push-4.test.ts 迁入（2026-11-02 legacy 收缩）。
+// 这两条验证的是**子组件接线**：minimap / layoutSwitcher 是否真的被渲染并
+// 收到正确 props。bp4 其余 45 个块是 prop 组合的存在性断言，已随原文件删除。
+// ─────────────────────────────────────────────────────────────────────────────
+describe("YdFlowChart — 子组件接线", () => {
+  const wiringNodes: FlowNode[] = [
+    { id: "n1", type: "rect", x: 0, y: 0, width: 120, height: 60, label: "Start" },
+    { id: "n2", type: "rect", x: 300, y: 0, width: 120, height: 60, label: "Process" },
+  ];
+
+  const mountChart = (props: Record<string, unknown> = {}) =>
+    mount(YdFlowChart, {
+      props: { nodes: wiringNodes, width: 800, height: 600, ...props },
+      global: { stubs: { teleport: true } },
+    });
+
+  test("minimap=true renders minimap with nodes prop", () => {
+    const wrapper = mountChart({ minimap: true });
+    const mm = wrapper.findComponent({ name: "YdFlowMinimap" });
+    expect(mm.exists()).toBe(true);
+    expect(Array.isArray(mm.props("nodes"))).toBe(true);
+  });
+
+  test("autoLayout=true + editable=true shows layout switcher", () => {
+    const wrapper = mountChart({ autoLayout: true, editable: true });
+    const sw = wrapper.findComponent({ name: "YdFlowLayoutSwitcher" });
+    expect(sw.exists()).toBe(true);
+    expect(sw.props("modelValue")).toBe("tree");
+  });
+});
