@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⬆️ vitepress `2.0.0-alpha.20` → `2.0.0-alpha.21`
+
+docs 工具链跟到最新 alpha。验证项：
+
+- `pnpm docs:build` 成功（74.5s，升级前基线 88.7s）
+- `pnpm validate:types:docs` 通过
+- `check-docs-sidebar` 通过（134 页面 / 134 链接 / 0 孤儿 / 0 死链）
+- 全量测试通过
+
+**关于 vite 版本要求**：alpha.21 把 `vite` 依赖从 `^8.2.1` 提到 `^8.3.4`，而本仓库的 `vite` 被
+`pnpm-workspace.yaml` 的 `overrides` 强制指向 catalog（`@voidzero-dev/vite-plus-core@1.4.0`，
+版本号非 8.x）。实际构建不受影响——该 override 在 alpha.20 时已存在且工作正常，说明
+vitepress 对 vite 的用法与 vite-plus-core 提供的 API 兼容。
+
+**既有警告（非本次引入）**：`Some chunks are larger than 500 kB after minification` ——
+对比 alpha.20 基线同样存在 1 处，是 docs 站点自身的 chunk 划分问题，与升级无关。
+
 ### 🔒 安全：DEV 下不再用空密钥加密 + 补上供应链冷静期
 
 **① `secure-storage` 在 DEV 无配置时用空字符串密钥加密**
