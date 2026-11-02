@@ -36,6 +36,8 @@ async function mockCustomRequest() {
 | file-list      | `UploadFile[]`                                             | `[]`    | 文件列表（`v-model:file-list`）                                                                             |
 | multiple       | `boolean`                                                  | `false` | 多文件选择                                                                                                  |
 | accept         | `string`                                                   | -       | 允许的文件类型                                                                                              |
+| disabled       | `boolean`                                                  | `false` | 禁用上传（选择与删除均不可用）                                                                              |
+| tip            | `string`                                                   | `""`    | 提示文案（显示在选择区下方）                                                                                |
 | max-size       | `number`                                                   | `10`    | 单文件大小上限（MB，客户端校验，服务端应再次校验）                                                          |
 | max-count      | `number`                                                   | `9`     | 文件数量上限                                                                                                |
 | custom-request | `(file: File) => Promise<{ url?: string }>`                | -       | 自定义上传函数（唯一的真实上传通道）                                                                        |

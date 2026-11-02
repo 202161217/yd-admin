@@ -16,8 +16,9 @@
  * 这正是本仓的「第六类」缺陷（同一能力两份实现，收敛时只改了一份），只不过发生在**验证工具**里：
  * 永久红的审计 = 失效的审计（报警疲劳 → 真回归被淹没）。提取不出来时**直接报错**，不许猜。
  *
- * ⚠️ 内容保全（「剥了 foreignObject 会不会丢边标签」）由 `audit-foreignobject-impact.mjs` 负责，
- * 两者分工：本脚本管**危险向量**，那个管**内容不丢**。
+ * ⚠️ 内容保全（「剥了 foreignObject 会不会丢边标签」）曾由 `audit-foreignobject-impact.mjs`
+ * 负责，该脚本已于 2026-11-02 退役（结论已落地：`sanitizeMermaidSvg` 用 svg 档 +
+ * `ADD_ATTR: ["role"]`）。本脚本保留，管**危险向量**的持续回归。
  *
  * ⚠️ 必须在真实浏览器跑 —— happy-dom 下 DOMPurify 对 SVG 的 on* 与 javascript: URI 不生效。
  *

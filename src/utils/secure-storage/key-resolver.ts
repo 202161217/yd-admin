@@ -136,10 +136,22 @@ async function resolveLocalKey(
   }
   if (import.meta.env.VITE_STORAGE_KEY)
     return { key: import.meta.env.VITE_STORAGE_KEY, source: "env" };
+  // ⚠️ DEV 无配置时返回 "dynamic"（由调用方生成随机密钥），**不能**返回空串。
+  //
+  // 2026-11-02 修复：此前这里先 warn "Using dynamic key" 然后
+  // `return { key: getEnvKey(), source: "default" }` —— 但 DEV 下 `getEnvKey()`
+  // 返回 `""`，于是：
+  //   ① 若 VITE_CRYPTO_SALT 也缺失，`setItem` 静默丢弃写入（storage.ts 的 catch 只 warn）；
+  //   ② 若 salt 存在，则以**空密码**派生 AES 密钥落盘 —— 任何读到代码的人都能解密。
+  // 警告文案与行为相反，掩盖了这个问题。session 侧一直是对的（source: "dynamic"
+  // → initSecureStorage 里真正调 generateSessionKey()），local 侧对齐即可。
+  // PROD 走 getEnvKey() 会直接抛错（见其实现），不受影响。
   if (import.meta.env.DEV) {
     console.warn(
-      "[yd-admin] No local storage key configured. Using dynamic key. Set VITE_STORAGE_KEY in .env for stable encryption.",
+      "[yd-admin] No local storage key configured. Using a per-session random key " +
+        "(data will NOT be readable after reload). Set VITE_STORAGE_KEY in .env for stable encryption.",
     );
+    return { key: "", source: "dynamic" };
   }
   return { key: getEnvKey(), source: "default" };
 }
@@ -175,7 +187,15 @@ export async function initSecureStorage(config?: SecureStorageConfig): Promise<v
   if (config?.debug !== undefined) setDebug(config.debug);
 
   const localResolved = await resolveLocalKey(config);
-  localStorageKey = localResolved.key;
+  if (localResolved.source === "dynamic") {
+    // DEV 无配置：生成**随机字符串密钥**（local 走 deriveKey 的字符串路径）。
+    // 用 crypto.randomUUID 足够——它只在本进程生命周期内有效，用于避免「空密码
+    // 派生密钥」这种可被任何人解密的情况。代价是刷新后旧数据读不出来，
+    // 这在 DEV 下是正确取舍（宁可读不到，也不要假加密）。
+    localStorageKey = `dev-${crypto.randomUUID()}`;
+  } else {
+    localStorageKey = localResolved.key;
+  }
   localKeySource = localResolved.source;
 
   const sessionResolved = await resolveSessionKey(config);

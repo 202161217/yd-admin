@@ -179,8 +179,11 @@ describe("key-resolver — initSecureStorage 密钥来源", () => {
     vi.stubEnv("VITE_STORAGE_KEY", "");
     const [kr] = await freshModules();
     await kr.initSecureStorage();
-    expect(kr.localStorageKey).toBe("");
-    expect(kr.getKeySource("local")).toBe("default");
+    // 2026-11-02 修复：DEV 无配置时必须是**随机密钥**（source: "dynamic"），
+    // 不能再是空串 —— 空串意味着「空密码派生 AES 密钥」，任何人都能解密。
+    expect(kr.localStorageKey).not.toBe("");
+    expect(kr.localStorageKey.startsWith("dev-")).toBe(true);
+    expect(kr.getKeySource("local")).toBe("dynamic");
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("No local storage key configured"),
     );
@@ -194,7 +197,7 @@ describe("key-resolver — initSecureStorage 密钥来源", () => {
     expect(kr.getKeySource("session")).toBe("dynamic");
     expect(kr.sessionKey).not.toBeNull();
     expect(kr.sessionKeyIsString).toBe(false);
-    expect(kr.getKeySource("local")).toBe("default");
+    expect(kr.getKeySource("local")).toBe("dynamic");
   });
 
   test("session env source stores the string key", async () => {

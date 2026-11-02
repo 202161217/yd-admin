@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🔒 安全：DEV 下不再用空密钥加密 + 补上供应链冷静期
+
+**① `secure-storage` 在 DEV 无配置时用空字符串密钥加密**
+
+- 根因：`resolveLocalKey` 先 `console.warn("Using dynamic key")` 然后返回 `{ key: getEnvKey(), source: "default" }` —— 但 DEV 下 `getEnvKey()` 返回 `""`。后果：若 `VITE_CRYPTO_SALT` 也缺失则 `setItem` 静默丢弃写入；若 salt 存在则以**空密码**派生 AES 密钥落盘，任何读到代码的人都能解密。**警告文案与行为相反**，掩盖了问题。
+- 修复：DEV 无配置时返回 `source: "dynamic"`，`initSecureStorage` 生成随机密钥（`dev-<uuid>`）。代价是刷新后旧数据读不出——这在 DEV 下是正确取舍（宁可读不到，也不要假加密）。PROD 走 `getEnvKey()` 会直接抛错，不受影响。
+- 测试：两条用例原本断言「空串 / source 为 default」（即旧缺陷行为），已改为断言随机密钥与 `dynamic`。
+
+**② `minimumReleaseAgeExclude` 是死配置**
+
+- `pnpm-workspace.yaml` 里有排除列表，但 `minimumReleaseAge` 本身从未设置 —— 排除项无从生效，意图中的「新发布版本延迟安装」供应链防线根本不存在。而被排除的恰是 `dompurify`（消毒库）与 `marked`（markdown 解析器）两个安全敏感包。
+- 修复：显式设 `minimumReleaseAge: 1440`（24 小时冷静期），两个排除项保留（安全敏感依赖需及时跟进修复）。`pnpm config get minimumReleaseAge` 现返回 `1440`，lockfile 仍合规。
+
+### 🧹 退役 3 个一次性 audit 脚本
+
+`audit-foreignobject-impact.mjs` / `audit-profile-tightening.mjs` / `audit-allowlist-role-fix.mjs` 是 mermaid 消毒决策链的真机核验（结论已落地为 `sanitizeMermaidSvg` 的 svg 档 + `ADD_ATTR: ["role"]`），按「问题已答即删」惯例退役，npm scripts 同步摘除。保留 `audit-sanitize-allowlist.mjs`（危险向量的持续回归）与共享 lib。
+
+### 📝 文档
+
+- `docs/components/upload.md` 补上已实现但未记录的 `disabled`、`tip` 两个 props
+
 ### ⚡ `useChatStore` 持久化：deep watch 改为变更序号（流式输出不再全量遍历）
 
 **问题**：`watch([sessions, activeId], …, { deep: true })` 监听的是 `ref<AiChatSession[]>`（深度响应式，每个会话挂全部 messages）。流式输出时每个 chunk 都替换一次 `session.messages`，deep watch 每次触发都要**重新遍历全部会话 × 全部消息**重建依赖 —— 防抖只挡住了序列化，挡不住遍历。长历史（多会话 × 几百条消息）下是可感知的主线程开销。

@@ -1,5 +1,13 @@
 allowBuilds:
   vue-demi: true
+# 供应链延迟安装（分钟）：新发布的包要「冷静」一段时间才允许装，
+# 挡住「刚发布的恶意版本」这类攻击窗口。
+#
+# ⚠️ 2026-11-02 修复：此前只有 `minimumReleaseAgeExclude` 而没有
+# `minimumReleaseAge` 本身 —— 排除列表是死配置，防线根本不存在。
+# 下面两个排除项是**有意**的：dompurify（消毒库）与 marked（markdown 解析器）
+# 是本库的安全敏感依赖，需要及时跟进安全修复，不能被冷静期挡住。
+minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - dompurify@3.4.17
   - marked@18.1.1
