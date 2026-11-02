@@ -66,7 +66,13 @@
   /* 侧边栏深蓝色（企业品牌色） */
   --yd-layout-sidebar-bg: #0060ab;
   --yd-layout-sidebar-fg: #ffffff;
-  --yd-layout-sidebar-fg-muted: rgba(255, 255, 255, 0.65);
+  /* ⚠️ 2026-11-03：0.65 → 0.82。本变量用于搜索 placeholder / 搜索空态 /
+     footer 文字 / 折叠触发器，以及菜单项次要文字（menu-item-content.css）。
+     0.65 在 #0060ab 上合成 rgb(166,199,226)，实测仅 **3.65:1**，低于 AA 4.5
+     —— 企业主题下这些文字一直不达标。0.80 是最小达标值（4.71:1），
+     取 0.82（**4.86:1**）留一点余量，防未来背景色微调跌破。
+     check-contrast 的「侧边栏次要文字（企业）」项已覆盖本对配色。 */
+  --yd-layout-sidebar-fg-muted: rgba(255, 255, 255, 0.82);
   --yd-layout-sidebar-hover-bg: rgba(255, 255, 255, 0.1);
   /* ⚠️ 2026-09-29：本组改动有连带影响 —— 它改的**正是**下面 `check-contrast`
      新纳入检查的「侧边栏激活项」那对配色。原文注释称本主题
@@ -80,9 +86,10 @@
      正解 = 用**更深的品牌色实心块**（`#004d8a` 显式压暗一档）+ 白字 → **8.65:1**。
      视觉上「激活项比常态更深」与左侧主色条配合，语义依然清晰。
 
-     ⚠️ 本主题**未纳入** `check-contrast` 的自动扫描范围（守卫只判 root/dark，
-     见 scripts/check-contrast.js 的主题态判定），故此处改动靠人工核算，
-     未进守卫。若后续要把 corporate 纳入，需在守卫里加第三种主题态。 */
+     ⚠️ 2026-11-03 更新：本主题**已纳入** `check-contrast` 的自动扫描
+     （守卫新增 corporate 第三个主题态，覆盖侧边栏常态 / 次要文字 / 激活项
+     三对配色）。此前注释称「未纳入、靠人工核算」——正是那段人工核算的空窗
+     让 `--yd-layout-sidebar-fg-muted` 的 3.65:1 缺陷长期存活。 */
   --yd-layout-sidebar-active-bg: #004d8a;
   --yd-layout-sidebar-active-fg: #ffffff;
   --yd-layout-sidebar-border: rgba(255, 255, 255, 0.15);

@@ -21,7 +21,13 @@
  * 检查项：
  *   1. 用户消息气泡：文字色 vs 气泡底色（渐变时取**最亮停靠点**作为最坏情形）。
  *   2. 发送按钮 / 主按钮：白字 vs 强调色底。
- *   3. 令牌存在性：若某令牌在 :root 与 [data-theme="dark"] 均无法解析为颜色，报错。
+ *   3. 令牌存在性：若某令牌在对应主题作用域（root / dark / corporate）
+ *      无法解析为颜色，报错。
+ *
+ * 主题态：root（浅色）/ dark（暗色）/ **corporate（企业）** 三态并行检查。
+ *   corporate 于 2026-11-03 纳入 —— 此前被跳过（理由「只改侧边栏，正文同 light」），
+ *   但侧边栏正是它改的部分，跳过等于对这块零覆盖；纳入后立刻抓出
+ *   `--yd-layout-sidebar-fg-muted` 3.65:1 的既有缺陷。
  */
 import { existsSync, readFileSync } from "fs";
 import { join, resolve } from "path";
@@ -116,6 +122,7 @@ function loadTokenScopes() {
   /** scopes[bucket][token] = 原始值字符串 */
   const root = new Map();
   const dark = new Map();
+  const corporate = new Map();
 
   for (const f of files) {
     let text;
@@ -140,20 +147,28 @@ function loadTokenScopes() {
        *      导致浅色侧算出 1.31:1（实际 4.79）这类完全错误的结论。
        *   ③ 显式浅色 / 根：`:root`、`[data-theme="light"]`、`:root, [data-theme="light"]`
        *      → root
-       *   （corporate 主题不在检查范围：它只改侧边栏，正文区同 light）
+       *   ④ 企业主题：`[data-theme="corporate"]` → corporate
+       *      ⚠️ 2026-11-03 起纳入检查。此前注释称「corporate 只改侧边栏，
+       *      正文区同 light」故跳过 —— 但**侧边栏正是它改的部分**，跳过等于
+       *      对这块零覆盖。实测立刻抓出 muted 文字 3.65:1（低于 AA 4.5）。
+       *      corporate 是「侧边栏深色 + 正文浅色」的混合主题，因此其 bucket
+       *      需要回落 root 来解析正文区令牌（与 dark 回落 root 同理）。
        */
       const isExplicitDark = /\[data-theme=["']?dark["']?\]/.test(sel);
+      const isCorporate = /\[data-theme=["']?corporate["']?\]/.test(sel);
       const isOsDark = /:root\s*:not\(\s*\[data-theme\]\s*\)/.test(sel);
       const isRoot = /:root|\[data-theme=["']?light["']?\]/.test(sel);
-      if (!isExplicitDark && !isOsDark && !isRoot) continue;
+      // corporate 判定必须排在 isRoot 之前 —— 它的选择器不含 :root/light，
+      // 但保持显式顺序便于日后维护
+      if (!isExplicitDark && !isCorporate && !isOsDark && !isRoot) continue;
 
-      const bucket = isExplicitDark || isOsDark ? dark : root;
+      const bucket = isCorporate ? corporate : isExplicitDark || isOsDark ? dark : root;
       for (const d of body.matchAll(/(--yd-[a-z0-9-]+)\s*:\s*([^;]+)/g)) {
         bucket.set(d[1], d[2].trim());
       }
     }
   }
-  return { root, dark };
+  return { root, dark, corporate };
 }
 
 const scopes = loadTokenScopes();
@@ -435,6 +450,40 @@ const CHECKS = [
     min: 4.5,
   },
   {
+    // 企业主题侧边栏：深蓝 #0060ab + 白字（实测 6.44:1）。
+    // 注意 corporate 的 --yd-layout-sidebar-bg 是**不透明**的 #0060ab，
+    // 与 dark 的深灰底不同源，故必须单独列一条（不能复用浅色/暗色项）。
+    label: "侧边栏（企业）",
+    fg: ["--yd-layout-sidebar-fg"],
+    bg: ["--yd-layout-sidebar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 企业主题侧边栏**次要文字**：placeholder / 搜索空态 / footer / 折叠触发器
+    // 以及菜单项次要文字（menu-item-content.css 消费同一变量）。
+    // ⚠️ 2026-11-03 本项首次加入时实测 rgba(255,255,255,0.65) on #0060ab
+    //   = 3.65:1，低于 AA 4.5 —— 也就是说企业主题下这些文字一直不达标，
+    //   而当时守卫只查 fg/bg 不查 fg-muted，缺陷静默存活。
+    //   修法：alpha 提到 0.82（白字更实，底不变），实测 4.86:1。
+    //   0.80 是最小达标值（4.71:1），取 0.82 留一点余量防未来背景色微调跌破。
+    label: "侧边栏次要文字（企业）",
+    fg: ["--yd-layout-sidebar-fg-muted"],
+    bg: ["--yd-layout-sidebar-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
+    // 企业主题侧边栏**激活项**：与上面「侧边栏次要文字（企业）」是两组不同配色。
+    // corporate 显式覆盖了 active-bg(#004d8a) / active-fg(#ffffff)，
+    // 白字压深蓝实测 8.65:1（themes.css 注释记录的历史人工核算值，此处由守卫复核）。
+    label: "侧边栏激活项（企业）",
+    fg: ["--yd-layout-sidebar-active-fg"],
+    bg: ["--yd-layout-sidebar-active-bg"],
+    kind: "plain",
+    min: 4.5,
+  },
+  {
     // 自动发现：--yd-chat-assistant-avatar。AI 头像缩写的字 vs 头像底。
     // ⚠️ 2026-09-29 修正：本条注释原写「浅色 #2563eb on #eff6ff 实测 4.75」，
     //   **是错的** —— 那组值来自 component.css，但 ai.css 的别名层加载更晚
@@ -518,17 +567,28 @@ const CHECKS = [
 const problems = [];
 let checked = 0;
 
-/** 主题基色：半透明底色的最终落地色（浅色=白卡片，暗色=暗卡片） */
-const THEME_BASE = { root: parseColor("#ffffff"), dark: parseColor("#1f2937") };
+/** 主题基色：半透明底色的最终落地色（浅色=白卡片，暗色=暗卡片，企业=正文浅色） */
+const THEME_BASE = {
+  root: parseColor("#ffffff"),
+  dark: parseColor("#1f2937"),
+  // corporate = 侧边栏深蓝 + 正文浅色（themes.css 注释：「内容区域与 light 主题一致」），
+  // 故正文区基色与 root 同为白；侧边栏自身的半透明色由检查项显式给出不透明底解析。
+  corporate: parseColor("#ffffff"),
+};
 
 for (const check of CHECKS) {
-  const isDark = check.label.includes("暗色");
-  const bucket = isDark ? scopes.dark : scopes.root;
-  // dark 作用域回落 root：主题无关令牌（--yd-ai-on-accent）与
+  // 主题判定从 label 推导 —— 三种主题必须显式可区分。
+  // ⚠️ 判据顺序有意义：「暗色」与「企业」都是非浅色桶，但基底不同
+  // （dark 基底 #1f2937 / corporate 基底 #ffffff —— corporate 正文区同 light）。
+  const isCorporate = check.label.includes("企业");
+  const isDark = !isCorporate && check.label.includes("暗色");
+  const bucket = isCorporate ? scopes.corporate : isDark ? scopes.dark : scopes.root;
+  // dark / corporate 作用域回落 root：主题无关令牌（--yd-ai-on-accent）与
   // 「只在根定义、靠指向的底层令牌随主题变」的语义令牌（--yd-tool-status-*）
   // 都只在 :root 定义。缺了这条回落会把「主题无关」误判成「缺失」。
-  const fallback = isDark ? scopes.root : null;
-  const bucketName = isDark ? "dark" : "root";
+  // corporate 尤其需要回落：它只覆盖侧边栏那 8 个变量，其余全部继承 light。
+  const fallback = isCorporate || isDark ? scopes.root : null;
+  const bucketName = isCorporate ? "corporate" : isDark ? "dark" : "root";
   const base = THEME_BASE[bucketName];
 
   const pick = (names) => {
