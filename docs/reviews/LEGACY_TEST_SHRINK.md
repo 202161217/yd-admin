@@ -90,9 +90,39 @@ vp test tests/<承接文件1>.test.ts tests/<承接文件2>.test.ts
 
 ## 已完成的收缩记录
 
-| 日期       | 文件                     | 行数 | 测试 | 结果                                                 |
-| ---------- | ------------------------ | ---- | ---- | ---------------------------------------------------- |
-| 2026-11-02 | `branch-push-10.test.ts` | 992  | 77   | 10 个块全部确认重复，直接删除；承接文件 253 测试全绿 |
+| 日期       | 文件                     | 行数 | 测试 | 结果                                                                |
+| ---------- | ------------------------ | ---- | ---- | ------------------------------------------------------------------- |
+| 2026-11-02 | `branch-push-10.test.ts` | 992  | 77   | 10 个块全部确认重复，直接删除                                       |
+| 2026-11-02 | `branch-push-3.test.ts`  | 1213 | 62   | 4 个块（table-body/markdown/tree/table-header）逐项核对，全部重复   |
+| 2026-11-02 | `branch-push-8.test.ts`  | 1222 | 65   | **49/65 个测试唯一断言是「容器存在」**，无法捕获回归                |
+| 2026-11-02 | `branch-push-9.test.ts`  | 1708 | 80   | **63/80 同类弱断言**；名为 bringToFront/Ctrl+C 的测试实际只断言容器 |
+| 2026-11-02 | `branch-push-2.test.ts`  | 1649 | 69   | 67 个 chart prop 组合块，仅 `step + area` 有实质断言 → 迁入领域文件 |
+
+累计：**17 → 12 文件 / 24,168 → 17,379 行**（减 6,789 行，约 28%）。
+
+### 识别「可整体删除」的信号
+
+`branch-push-8/9` 提供了最快的判别方法——统计断言模式：
+
+```bash
+grep -cE 'expect\(wrapper\.find\("[^"]+"\)\.exists\(\)\)\.toBe\(true\)' tests/<file>.test.ts
+```
+
+若该计数占测试总数的比例很高（bp8 是 49/65、bp9 是 63/80），说明这些测试
+**只要组件能挂载就通过**，与标题声称的行为无关。这类文件可整体删除。
+
+其余文件（`ts-branch-push-*` / `branch-ts-push` / `ts-branch-exhaustive` /
+`branch-push-1/4/5/6/7/11`）该比例均 ≤9%，是真实的 composable 单元测试，
+必须逐块比对，不能套用此法。
+
+### 迁移时的注意点
+
+- **迁有实质断言的用例**：bp2 的 `step + area` 检查了路径 `d` 属性以 `Z` 结尾
+  （面积路径闭合），这是真实行为断言，已迁入 `chart-interactions.test.ts`。
+- **删名不副实的用例**：bp9 的 `"8. editable=true, bringToFront and sendToBack (L656/L664 true)"`
+  实际只 `expect(wrapper.find(".yd-flow-chart").exists()).toBe(true)` —— 标题声称的
+  两个方法从未被调用。bp3 的 `"column with headerTooltip"` 同样只断言 `text()`
+  包含 "Name"，删掉 `headerTooltip` 属性测试照样过。
 
 ## 一次性工具的处置
 

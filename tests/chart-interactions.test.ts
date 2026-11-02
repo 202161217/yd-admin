@@ -252,3 +252,28 @@ describe("YdChartLine interactions", () => {
     expect(path.attributes("stroke")).toBe("#00ff00");
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 从 branch-push-2.test.ts 迁入（2026-11-02 legacy 收缩）。
+// 该用例是 bp2 里少数**有实质断言**的：验证 step + area 组合下的面积路径
+// （顶部折线 + 回落到基线的 L 段 + 闭合 Z），其余 60+ 个 prop 组合测试
+// 均为「只断言容器存在」的弱断言，已随原文件删除。
+// ─────────────────────────────────────────────────────────────────────────────
+describe("YdChartLine — step + area 组合", () => {
+  test("renders step path with area", async () => {
+    const wrapper = mount(YdChartLine, {
+      props: {
+        categories: ["A", "B", "C"],
+        series: [{ name: "s1", data: [10, 20, 15] }],
+        step: true,
+        area: true,
+      },
+    });
+    await nextTick();
+    expect(wrapper.findAll(".yd-chart-line__path").length).toBe(1);
+    // 面积路径 = step 顶部 + 回落到基线的 L 段 + 闭合 Z
+    const areaPath = wrapper.findAll("path").find((p) => (p.attributes("d") ?? "").endsWith("Z"));
+    expect(areaPath).toBeDefined();
+    expect(areaPath!.attributes("d")).toContain("Z");
+  });
+});
