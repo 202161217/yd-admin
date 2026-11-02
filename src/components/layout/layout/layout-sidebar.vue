@@ -148,8 +148,8 @@
 
 <script setup lang="ts">
 import "./layout-sidebar.css";
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { cn, debounce } from "../../../utils/core";
+import { computed, ref, watch } from "vue";
+import { cn } from "../../../utils/core";
 import { t } from "../../../locales";
 import { YdIcon } from "../../base/icon";
 import { YdMenu } from "../../navigation/menu";
@@ -157,6 +157,7 @@ import { YdSkeleton } from "../../feedback/skeleton";
 import type { LayoutTheme, MenuItem, Breakpoint } from "./types";
 import type { ComponentSize } from "../../../types/base";
 import { BREAKPOINT_VALUES } from "./types";
+import { useBreakpoint } from "../../../composables/use-breakpoint";
 import {
   findMenuPath,
   findMenuItem,
@@ -290,29 +291,22 @@ const { localWidth, handleDragStart, nudgeWidth } = useSidebarResize({
   onWidthChange: (width) => emit("width-change", width),
 });
 
-// 断点检测
-onMounted(() => {
-  if (props.breakpoint) {
-    handleBreakpoint();
-    window.addEventListener("resize", debouncedHandleBreakpoint);
-  }
+// 断点检测 — 复用 useBreakpoint（全库唯一的 resize 监听来源），
+// 不再手写 window.addEventListener("resize") + debounce(150)。
+// ⚠️ 此前是第三套独立监听：layout.vue 一套（100ms）、header 一套（100ms）、
+// 侧边栏一套（150ms），三者的判定阈值与节流时机都不一致，同一个视口变化
+// 可能触发不同结论的 breakpoint 事件。
+const { width: viewportWidth } = useBreakpoint();
+const isBelowBreakpoint = computed(() => {
+  if (!props.breakpoint) return false;
+  return viewportWidth.value < BREAKPOINT_VALUES[props.breakpoint];
 });
 
-// 清理断点监听器
-onUnmounted(() => {
-  if (props.breakpoint) {
-    window.removeEventListener("resize", debouncedHandleBreakpoint);
-  }
-});
-
-// 响应式断点检测
-function handleBreakpoint() {
+// 仅在「跨过阈值」时发事件（而非每次 resize 都发），避免抖动
+watch(isBelowBreakpoint, (broken) => {
   if (!props.breakpoint) return;
-  const threshold = BREAKPOINT_VALUES[props.breakpoint];
-  const broken = window.innerWidth < threshold;
   emit("breakpoint", broken);
-}
-const debouncedHandleBreakpoint = debounce(handleBreakpoint, 150);
+});
 
 // 监听外部宽度变化
 watch(

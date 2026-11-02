@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach, beforeEach, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
-import { h, nextTick } from "vue";
+import { defineComponent, h, inject, nextTick } from "vue";
 import YdLayout from "../src/components/layout/layout/layout.vue";
 import YdConfigProvider from "../src/components/config-provider/config-provider.vue";
 import { LAYOUT_CONTEXT_KEY } from "../src/components/layout/layout/types";
@@ -218,11 +218,34 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout();
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("breakpoint", true);
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("breakpoint", true);
+    await nextTick();
     expect(wrapper.emitted("breakpoint-change")).toBeTruthy();
+  });
+
+  test("breakpoint-change is de-duplicated across both emit channels", async () => {
+    // ⚠️ 两条通道可能在同一视口变化中给出相同结论：
+    //   ① layout.vue 的 watch(isMobileMode)（固定 md 阈值）
+    //   ② sidebar 的 @breakpoint（用户配置的 breakpoint prop）
+    // 重复值不应重复发事件（旧实现每次 mousemove/resize 都发）。
+    const wrapper = mountLayout();
+    await nextTick();
+    const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+
+    sidebar.vm.$emit("breakpoint", true);
+    await nextTick();
+    sidebar.vm.$emit("breakpoint", true); // 同值重复
+    await nextTick();
+    const events = wrapper.emitted("breakpoint-change")!;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual([true]);
+
+    // 值变化时必须照常发出
+    sidebar.vm.$emit("breakpoint", false);
+    await nextTick();
+    expect(wrapper.emitted("breakpoint-change")).toHaveLength(2);
   });
 
   test("handlePathChange emits path-change", async () => {
@@ -475,32 +498,38 @@ describe("layout layoutContext coverage", () => {
     document.body.innerHTML = "";
   });
 
-  test("layoutContext exposes toggleCollapsed and setCollapsed", async () => {
-    const ChildComponent = {
-      inject: [LAYOUT_CONTEXT_KEY],
-      template: "<div></div>",
-      mounted() {
-        const ctx = (this as any)[LAYOUT_CONTEXT_KEY];
-        if (ctx) {
-          ctx.toggleCollapsed();
-          ctx.setCollapsed(true);
-          ctx.setCollapsed(false);
-        }
-      },
-    };
-    const wrapper = mount(YdLayout, {
-      props: {
-        collapsed: false,
-      },
-      slots: {
-        default: ChildComponent,
-      },
-      global: {
-        stubs: { teleport: true },
+  test("layoutContext is a ComputedRef whose value exposes the API", async () => {
+    // ⚠️ provide 的是 computed，不是裸对象 —— key 的类型必须是
+    // InjectionKey<ComputedRef<LayoutContext>>，否则消费者按 LayoutContext
+    // 使用会读到 ref 对象本身，`.collapsed` 恒为 undefined。
+    // 旧用例用 `if (ctx) { ctx.toggleCollapsed() }` 直接当对象调用，
+    // 一旦 provide 形态变化就整块跳过（空验证），掩盖了类型谎言。
+    let captured: unknown;
+    const ChildComponent = defineComponent({
+      setup() {
+        captured = inject(LAYOUT_CONTEXT_KEY);
+        return () => h("div");
       },
     });
+    const wrapper = mount(YdLayout, {
+      props: { collapsed: false },
+      slots: { default: () => h(ChildComponent) },
+      global: { stubs: { teleport: true } },
+    });
     await nextTick();
-    expect(wrapper.find(".yd-layout").exists()).toBe(true);
+
+    expect(captured, "子组件必须能 inject 到布局上下文").toBeTruthy();
+    // 是 ref（有 .value），不是裸对象
+    expect(captured).toHaveProperty("value");
+    const ctx = (captured as { value: Record<string, unknown> }).value;
+    expect(ctx.collapsed).toBe(false);
+    expect(typeof ctx.toggleCollapsed).toBe("function");
+    expect(typeof ctx.setCollapsed).toBe("function");
+
+    // 调用必须真实生效（而非仅存在）
+    (ctx.toggleCollapsed as () => void)();
+    await nextTick();
+    expect(wrapper.emitted("update:collapsed")!.at(-1)).toEqual([true]);
   });
 });
 

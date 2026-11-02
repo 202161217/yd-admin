@@ -371,6 +371,10 @@ const headerStyle = computed(() => {
   if (props.fixed) {
     style.position = "absolute";
     style.top = "0";
+    // z-index 50 是**局部堆叠序号**（main 内只需盖住无 z-index 的内容区），
+    // 不是全局层级 —— 全局 token 家族（dropdown 1000 / sticky 1020 / ...）
+    // 都远高于此，映射过去会让 header 盖住下拉菜单。与 sidebar 的 10 也不同层
+    // （sidebar 在 main 之外）。check-z-index 只扫 CSS 文件，此处保留字面量是刻意的。
     style.zIndex = "50";
     style.width = "100%";
   }

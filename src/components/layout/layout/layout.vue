@@ -550,11 +550,23 @@ const isMobileMode = computed(() => {
   return autoIsMobile.value;
 });
 
+// breakpoint-change 的**去重状态**。两条通道（自动移动端判定 + 用户配置的
+// breakpoint prop）可能在同一视口变化中给出相同结论，重复发事件是纯噪音。
+// 状态提前声明在此，避免 watch 回调与下方函数之间出现 TDZ 隐患。
+let lastEmittedBreakpoint: boolean | undefined;
+function emitBreakpointChange(broken: boolean) {
+  if (broken === lastEmittedBreakpoint) return;
+  lastEmittedBreakpoint = broken;
+  emit("breakpoint-change", broken);
+}
+
 // 监听移动端状态变化 → 触发 breakpoint-change 事件
-watch(autoIsMobile, (val, oldVal) => {
-  if (oldVal !== undefined) {
-    emit("breakpoint-change", val);
-  }
+// ⚠️ 监听 isMobileMode 而非 autoIsMobile：后者是纯自动检测，当用户传入
+// isMobile prop 覆盖时它仍在变（只是被忽略），会发出与实际显示不符的事件。
+// 原实现的 `if (oldVal !== undefined)` 守卫是死代码 —— 非 immediate 的 watch
+// 首次触发时 oldVal 必为旧值，永不为 undefined。
+watch(isMobileMode, (val) => {
+  emitBreakpointChange(val);
 });
 
 // 移动端自动折叠
@@ -769,9 +781,15 @@ function handleSiderWidthChange(width: number) {
   internalSiderWidth.value = width;
 }
 
-// 断点变化处理
+// 断点变化处理（来自 sidebar，仅在用户配置了 `breakpoint` prop 时触发）
+//
+// ⚠️ 与上面 watch(isMobileMode) 的自动发射是**两条独立通道**，语义不同：
+//   ① watch(isMobileMode)：基于固定 md 阈值（768px），是组件内部的移动端判定
+//   ② 本函数：基于用户配置的 `breakpoint` prop（可设 xs/sm/lg/xl/xxl）
+// 二者可能同时变化并各自发事件 —— 这是**刻意保留**的：①反映组件行为，
+// ②反映用户显式 opt-in 的断点。重复值由 emitBreakpointChange 去重。
 function handleBreakpoint(broken: boolean) {
-  emit("breakpoint-change", broken);
+  emitBreakpointChange(broken);
 }
 
 // 路径变化处理

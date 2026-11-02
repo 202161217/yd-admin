@@ -1,3 +1,5 @@
+import type { ComputedRef, InjectionKey } from "vue";
+
 /**
  * 响应式断点类型
  * - xs: <576px 手机
@@ -171,7 +173,11 @@ export interface LayoutContext {
 }
 
 /** Layout context injection key */
-export const LAYOUT_CONTEXT_KEY = Symbol("layoutContext");
+// ⚠️ 类型必须是 `InjectionKey<ComputedRef<LayoutContext>>` —— layout.vue provide 的
+// 是一个 computed（响应式），不是裸对象。此前只写 `Symbol("layoutContext")`，
+// TS 推断成 `symbol`，消费者 `inject()` 拿到 `unknown` 或按 LayoutContext 使用，
+// 运行时读到的是 ref 对象本身，`.collapsed` 恒为 undefined。
+export const LAYOUT_CONTEXT_KEY: InjectionKey<ComputedRef<LayoutContext>> = Symbol("layoutContext");
 
 /** 水印配置 */
 export interface WatermarkConfig {
