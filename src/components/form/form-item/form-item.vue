@@ -1,5 +1,5 @@
 <template>
-  <div :class="formItemClasses" :data-prop="prop || undefined" :data-input-id="inputId">
+  <div :class="formItemClasses" :style="rootStyle" :data-prop="prop || undefined" :data-input-id="inputId">
     <label
       v-if="showTitle"
       :for="inputId"
@@ -160,7 +160,6 @@ const formItemClasses = computed(() =>
   cn(
     "yd-form-item",
     errorMessage.value && "yd-form-item--error",
-    props.span && `yd-form-item--span-${props.span}`,
     props.labelBackground && "yd-form-item--label-bg",
     props.labelBold && "yd-form-item--label-bold",
     effectiveLabelOverflow.value && `yd-form-item--label-${effectiveLabelOverflow.value}`,
@@ -281,6 +280,15 @@ const contentStyle = computed(() => {
     Object.assign(style, props.contentStyle);
   }
   return style;
+});
+
+/** 根元素样式：span 栅格宽度（替代 24 条硬编码 CSS 类） */
+const rootStyle = computed<Record<string, string> | undefined>(() => {
+  if (!props.span) return undefined;
+  return {
+    flexBasis: `calc(${props.span} * 100% / 24)`,
+    maxWidth: "100%",
+  };
 });
 
 // Merge per-field rules with form-level rules (per-field takes priority)

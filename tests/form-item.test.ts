@@ -140,9 +140,10 @@ describe("YdFormItem", () => {
     expect(wrapper.classes()).toContain("yd-form-item--error");
   });
 
-  test("span class applied", () => {
+  test("span style applied", () => {
     const wrapper = mount(YdFormItem, { props: { span: 12 } });
-    expect(wrapper.classes()).toContain("yd-form-item--span-12");
+    expect((wrapper.element as HTMLElement).style.flexBasis).toBe("calc(12 * 100% / 24)");
+    expect((wrapper.element as HTMLElement).style.maxWidth).toBe("100%");
   });
 
   test("vertical layout class", () => {
