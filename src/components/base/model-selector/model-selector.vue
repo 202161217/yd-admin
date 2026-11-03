@@ -6,7 +6,8 @@
       :options="localOptions"
       :placeholder="placeholder || t('modelSelector.placeholder')"
       :size="size"
-      :disabled="disabled"
+      :id="mergedId"
+      :disabled="isDisabled"
       :clearable="clearable"
       @change="handleChange"
     >
@@ -107,7 +108,7 @@
 
 <script setup lang="ts">
 import "./model-selector.css";
-import { ref, computed, watch, inject } from "vue";
+import { ref, computed, watch, inject, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { formatTokenCount, resolveContextWindow } from "../../../utils/context-window.js";
 import {
@@ -125,7 +126,8 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdSelect from "../../base/select/select.vue";
 import YdInputNumber from "../../base/input-number/input-number.vue";
 import YdSwitch from "../../base/switch/switch.vue";
@@ -219,6 +221,13 @@ const ns = useNamespace("yd-model-selector");
 const { t } = useI18nSafe();
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const localModel = ref(props.modelValue);
 
 interface SelectGroupOption {

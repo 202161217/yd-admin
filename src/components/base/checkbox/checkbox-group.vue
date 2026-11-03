@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div :class="cn('yd-checkbox-group')" role="group" :aria-label="ariaLabel || undefined">
     <YdCheckbox
       v-for="option in options"
@@ -7,7 +7,7 @@
       :label="option.label"
       :value="option.value"
       :size="resolvedSize"
-      :disabled="option.disabled || disabled"
+      :disabled="option.disabled || isDisabled"
       @change="(val: boolean) => handleOptionChange(option.value, val)"
     />
     <slot />
@@ -55,6 +55,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 

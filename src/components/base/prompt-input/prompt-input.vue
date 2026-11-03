@@ -65,10 +65,11 @@
         <textarea
           ref="textareaRef"
           v-model="inputValue"
+          :id="mergedId"
           :class="textareaClasses"
           :placeholder="placeholder || t('promptInput.placeholder')"
           :aria-label="t('promptInput.placeholder')"
-          :disabled="disabled"
+          :disabled="isDisabled"
           :rows="1"
           @input="handleInput"
           @keydown="handleKeydown"
@@ -97,7 +98,7 @@
             v-if="allowAttachments"
             type="button"
             :class="ns.e('action')"
-            :disabled="disabled"
+            :disabled="isDisabled"
             :aria-label="t('promptInput.attachFile')"
             :title="t('promptInput.attachFile')"
             @click="triggerFileInput"
@@ -115,7 +116,7 @@
             v-if="streaming && showStop"
             class="yd-prompt-input__stop"
             shape="circle"
-            :disabled="disabled"
+            :disabled="isDisabled"
             :aria-label="stopLabel"
             :title="stopLabel"
             @stop="handleStop"
@@ -126,7 +127,7 @@
             v-else-if="!streaming && showSubmit"
             type="button"
             :class="ns.e('submit')"
-            :disabled="disabled || !canSubmit"
+            :disabled="isDisabled || !canSubmit"
             :aria-label="t('promptInput.submit')"
             :title="t('promptInput.submit')"
             @click="handleSubmit"
@@ -140,6 +141,7 @@
     <!-- Hidden file input -->
     <input
       ref="fileInputRef"
+      :id="mergedId"
       type="file"
       :multiple="allowMultipleFiles"
       :accept="fileTypes"
@@ -151,7 +153,7 @@
 
 <script setup lang="ts">
 import "./prompt-input.css";
-import { ref, computed, watch, nextTick, inject } from "vue";
+import { ref, computed, watch, nextTick, inject, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -161,7 +163,8 @@ import YdAttachmentPreview from "../attachment-preview/attachment-preview.vue";
 import YdStopButton from "../stop-button/stop-button.vue";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { matchPromptCommands } from "./prompt-command";
 import type { PromptCommand } from "./prompt-command";
 
@@ -237,6 +240,13 @@ const emit = defineEmits<{
 const ns = useNamespace("yd-prompt-input");
 const { t } = useI18nSafe();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const { size: configSize } = useConfig();
 const textareaRef = ref<HTMLTextAreaElement>();
 const fileInputRef = ref<HTMLInputElement>();
@@ -256,7 +266,7 @@ const classes = computed(() =>
   cn(
     "yd-prompt-input",
     `yd-prompt-input--${resolvedSize.value}`,
-    props.disabled && "yd-prompt-input--disabled",
+    isDisabled.value && "yd-prompt-input--disabled",
     props.streaming && "yd-prompt-input--streaming",
   ),
 );
@@ -265,7 +275,7 @@ const textareaClasses = computed(() =>
   cn("yd-prompt-input__textarea", `yd-prompt-input__textarea--${resolvedSize.value}`),
 );
 
-const showSubmit = computed(() => !props.disabled);
+const showSubmit = computed(() => !isDisabled.value);
 const canSubmit = computed(() => inputValue.value.trim().length > 0 || localFiles.value.length > 0);
 const stopLabel = computed(() => props.stopLabel || t("promptInput.stop"));
 
@@ -276,7 +286,7 @@ const commandList = computed(() => commandMatches.value?.commands ?? []);
 const showCommands = computed(
   () =>
     isFocused.value &&
-    !props.disabled &&
+    !isDisabled.value &&
     !props.streaming &&
     !commandsDismissed.value &&
     commandList.value.length > 0,
@@ -368,7 +378,7 @@ function handleBlur(event: FocusEvent) {
 }
 
 function handleSubmit() {
-  if (props.streaming || !canSubmit.value || props.disabled) return;
+  if (props.streaming || !canSubmit.value || isDisabled.value) return;
   emit("submit", inputValue.value, [...localFiles.value]);
   // 缩略图 object URL 由 YdAttachmentPreview 自行在卸载时回收
   inputValue.value = "";
@@ -407,7 +417,7 @@ function selectCommand(command: PromptCommand) {
 }
 
 function triggerFileInput() {
-  if (!props.disabled) {
+  if (!isDisabled.value) {
     fileInputRef.value?.click();
   }
 }
@@ -429,7 +439,7 @@ function addFiles(files: File[]) {
 }
 
 function handleDragEnter() {
-  if (props.disabled || !props.allowAttachments) return;
+  if (isDisabled.value || !props.allowAttachments) return;
   dragDepth += 1;
   isDragging.value = true;
 }
@@ -442,7 +452,7 @@ function handleDragLeave() {
 function handleDrop(event: DragEvent) {
   dragDepth = 0;
   isDragging.value = false;
-  if (props.disabled || !props.allowAttachments) return;
+  if (isDisabled.value || !props.allowAttachments) return;
   const items = event.dataTransfer?.files;
   if (items && items.length > 0) {
     addFiles(Array.from(items));

@@ -8,6 +8,7 @@
         v-for="i in length"
         :key="i"
         ref="inputRefs"
+        :id="mergedId"
         :class="[
           e('input'),
           { [e('input--focused')]: focusedIndex === i - 1 },
@@ -18,7 +19,7 @@
         inputmode="numeric"
         maxlength="1"
         :value="mask && pins[i - 1] ? '•' : pins[i - 1] || ''"
-        :disabled="disabled"
+        :disabled="isDisabled"
         @input="handleInput($event, i - 1)"
         @keydown="handleKeydown($event, i - 1)"
         @focus="focusedIndex = i - 1"
@@ -32,13 +33,14 @@
 
 <script setup lang="ts">
 import "./pin-input.css";
-import { ref, watchEffect, computed, inject, onMounted } from "vue";
+import { ref, watchEffect, computed, inject, onMounted, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-pin-input");
 
 defineOptions({ name: "YdPinInput" });
@@ -75,6 +77,13 @@ const emit = defineEmits<Emits>();
 
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const pins = ref<string[]>([]);
@@ -87,7 +96,7 @@ const inputRefs = ref<HTMLInputElement[]>([]);
 // ⚠️ 只聚焦第一个格子（`inputRefs.value[0]`）—— 「自动聚焦」的语义是让用户马上能输入，
 //    聚焦到「第一个空格」会跳过已填内容，反而打断回填场景。
 onMounted(() => {
-  if (props.autoFocus && !props.disabled) {
+  if (props.autoFocus && !isDisabled.value) {
     inputRefs.value[0]?.focus();
   }
 });

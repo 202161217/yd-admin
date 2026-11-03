@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div :class="wrapperClasses" role="radiogroup" :aria-label="ariaLabel || undefined">
     <template v-if="type === 'button'">
       <label v-for="option in options" :key="String(option.value)" :class="buttonClasses(option)">
@@ -83,6 +83,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -94,7 +95,7 @@ provide(
     currentValue,
     name: computed(() => props.name),
     size: resolvedSize,
-    disabled: computed(() => props.disabled),
+    disabled: isDisabled,
     type: computed(() => props.type),
     buttonStyle: computed(() => props.buttonStyle),
     change: handleOptionChange,
@@ -115,7 +116,7 @@ function buttonClasses(option: RadioOption) {
   return cn(
     "yd-radio-group__button",
     props.modelValue === option.value && "yd-radio-group__button--checked",
-    (option.disabled || props.disabled) && "yd-radio-group__button--disabled",
+    (option.disabled || isDisabled.value) && "yd-radio-group__button--disabled",
     `yd-radio-group__button--${props.buttonStyle}`,
   );
 }
