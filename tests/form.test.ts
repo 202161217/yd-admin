@@ -28,6 +28,17 @@ describe("YdForm", () => {
     }
   });
 
+  test("requiredMarkPosition defaults to left", () => {
+    const wrapper = mount(YdForm);
+    // 默认值通过 provide 传递，这里只验证 prop 可正常设置
+    expect(wrapper.props("requiredMarkPosition")).toBe("left");
+  });
+
+  test("requiredMarkPosition can be set to right", () => {
+    const wrapper = mount(YdForm, { props: { requiredMarkPosition: "right" } });
+    expect(wrapper.props("requiredMarkPosition")).toBe("right");
+  });
+
   test("applies disabled class when disabled", () => {
     const wrapper = mount(YdForm, { props: { disabled: true } });
     expect(wrapper.classes()).toContain("yd-form--disabled");

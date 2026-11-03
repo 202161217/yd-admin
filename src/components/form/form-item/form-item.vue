@@ -1,13 +1,27 @@
 <template>
-  <div :class="formItemClasses" :data-prop="prop || undefined">
-    <label v-if="showTitle" :class="cn(e('label'), titleClassName)" :style="labelStyle">
+  <div :class="formItemClasses" :data-prop="prop || undefined" :data-input-id="inputId">
+    <label
+      v-if="showTitle"
+      :for="inputId"
+      :class="cn(e('label'), titleClassName)"
+      :style="labelStyle"
+    >
+      <!-- 必填星号：左侧位置（默认，与 Ant Design 一致） -->
+      <span v-if="showAsterisk && effectiveRequiredMarkPosition === 'left'" :class="e('required')"
+        >*</span
+      >
       <span v-if="labelPrefix" :class="e('label-prefix')">
         <i v-if="labelPrefix.icon" :class="labelPrefix.icon" />
         <span v-if="labelPrefix.content">{{ labelPrefix.content }}</span>
       </span>
       {{ label }}
       <span v-if="showLabelColon" :class="e('label-colon')">:</span>
-      <span v-if="required" :class="e('required')">*</span>
+      <!-- 必填星号：右侧位置（与 Element Plus 默认一致） -->
+      <span v-if="showAsterisk && effectiveRequiredMarkPosition === 'right'" :class="e('required')"
+        >*</span
+      >
+      <!-- 选填项"（可选）"提示 -->
+      <span v-if="showOptionalMark" :class="e('optional')">（可选）</span>
       <span v-if="labelSuffix" :class="e('label-suffix')">
         <i v-if="labelSuffix.icon" :class="labelSuffix.icon" />
         <span v-if="labelSuffix.content">{{ labelSuffix.content }}</span>
@@ -23,7 +37,7 @@
       <slot />
     </div>
 
-    <div v-if="errorMessage" :id="errorId" :class="e('error')">
+    <div v-if="errorMessage" :id="errorId" role="alert" aria-live="polite" :class="e('error')">
       {{ errorMessage }}
     </div>
     <div v-else-if="extra" :class="e('extra')">
@@ -34,10 +48,10 @@
 
 <script setup lang="ts">
 import "./form-item.css";
-import { computed, inject, onMounted, onUnmounted, ref } from "vue";
+import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref } from "vue";
 import { cn, generateId } from "../../../utils/core";
 import type { FormItemInstance, FormContext, FormRule } from "../types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-form-item");
 
@@ -60,12 +74,20 @@ interface Props {
   labelAlign?: "left" | "center" | "right";
   /** 是否显示标签冒号（覆盖 Form 级 labelColon） */
   labelColon?: boolean;
+  /** 必填星号位置（覆盖 Form 级 requiredMarkPosition） */
+  requiredMarkPosition?: "left" | "right";
+  /** 必填/选填标记策略（覆盖 Form 级 requiredMark） */
+  requiredMark?: "asterisk" | "optional" | false;
+  /** 是否显示必填星号（⚠️ 兼容旧用法：false 等价 requiredMark=false） */
+  showRequiredMark?: boolean;
   /** 标签背景 */
   labelBackground?: boolean;
   /** 标签加粗 */
   labelBold?: boolean;
   /** 标签溢出处理 */
   labelOverflow?: "ellipsis" | "clip" | "wrap";
+  /** 快捷开关：允许标签换行（等价于 labelOverflow="wrap"，优先级低于显式 labelOverflow） */
+  labelWrap?: boolean;
   /** 标签前缀 */
   labelPrefix?: { icon?: string; content?: string };
   /** 标签后缀 */
@@ -99,9 +121,13 @@ const props = withDefaults(defineProps<Props>(), {
   labelWidth: undefined,
   labelAlign: undefined,
   labelColon: undefined,
+  requiredMarkPosition: undefined,
+  requiredMark: undefined,
+  showRequiredMark: undefined,
   labelBackground: undefined,
   labelBold: undefined,
   labelOverflow: undefined,
+  labelWrap: undefined,
   labelPrefix: undefined,
   labelSuffix: undefined,
   contentAlign: undefined,
@@ -116,7 +142,16 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+/** 检测是否嵌套在另一个 FormItem 内（内层 FormItem 自动 labelWidth=0 + 隐藏 label） */
+const parentFormItem = inject<import("../../../constants/injection-keys").FormItemContext | null>(
+  YD_FORM_ITEM_KEY,
+  null,
+);
+const isNested = computed(() => parentFormItem !== null);
+
 const errorId = `yd-form-error-${generateId()}`;
+const inputId = props.prop ? `yd-form-input-${props.prop}` : `yd-form-input-${generateId()}`;
+provide(YD_FORM_ITEM_KEY, { inputId, prop: props.prop || undefined });
 const errorMessage = ref("");
 const modelValue = ref<unknown>("");
 const initialValue = ref<unknown>("");
@@ -128,7 +163,9 @@ const formItemClasses = computed(() =>
     props.span && `yd-form-item--span-${props.span}`,
     props.labelBackground && "yd-form-item--label-bg",
     props.labelBold && "yd-form-item--label-bold",
-    props.labelOverflow && `yd-form-item--label-${props.labelOverflow}`,
+    effectiveLabelOverflow.value && `yd-form-item--label-${effectiveLabelOverflow.value}`,
+    `yd-form-item--required-${effectiveRequiredMarkPosition.value}`,
+    isNested.value && "yd-form-item--nested",
     props.vertical !== undefined &&
       (props.vertical ? "yd-form-item--vertical" : "yd-form-item--horizontal"),
     props.padding !== undefined &&
@@ -140,11 +177,29 @@ const labelStyle = computed(() => {
   if (!formContext) return {};
   const style: Record<string, string> = {};
 
-  // Label width (item level overrides form level)
-  const width = props.labelWidth || formContext.labelWidth?.value;
-  if (width) {
-    style.width = width;
-    style.minWidth = width;
+  // 嵌套 FormItem 自动 labelWidth=0（不占 label 列宽度）
+  if (isNested.value) {
+    style.width = "0";
+    style.minWidth = "0";
+    return style;
+  }
+
+  // auto labelWidth：用 Form 根上注入的 CSS 变量
+  if (formContext.isAutoLabelWidth?.value) {
+    style.width = "var(--yd-form-label-auto-width, auto)";
+    style.minWidth = "var(--yd-form-label-auto-width, auto)";
+    // 注意：item 级显式 labelWidth 仍优先
+    if (props.labelWidth) {
+      style.width = props.labelWidth;
+      style.minWidth = props.labelWidth;
+    }
+  } else {
+    // 常规 labelWidth（item 级覆盖 form 级）
+    const width = props.labelWidth || formContext.labelWidth?.value;
+    if (width) {
+      style.width = width;
+      style.minWidth = width;
+    }
   }
 
   // Label align (item level overrides form level)
@@ -167,8 +222,51 @@ const showLabelColon = computed(() => {
   return formContext?.labelColon?.value ?? false;
 });
 
+// Computed required mark position（item 级覆盖 form 级，默认 left）
+const effectiveRequiredMarkPosition = computed<"left" | "right">(() => {
+  if (props.requiredMarkPosition !== undefined) return props.requiredMarkPosition;
+  return formContext?.requiredMarkPosition?.value ?? "left";
+});
+
+// Computed required mark 策略 — 合并 item / form 的 requiredMark + 兼容旧 showRequiredMark
+// 优先级：item.requiredMark 显式值 > item.showRequiredMark 显式值 > form.requiredMark > 默认 "asterisk"
+const effectiveRequiredMark = computed<"asterisk" | "optional" | false>(() => {
+  if (props.requiredMark !== undefined) return props.requiredMark;
+  if (props.showRequiredMark !== undefined) return props.showRequiredMark ? "asterisk" : false;
+  if (formContext?.requiredMark?.value !== undefined) return formContext.requiredMark.value;
+  return "asterisk";
+});
+
+// 是否显示必填星号（effectiveRequiredMark !== false 且 item 是 required）
+const showAsterisk = computed<boolean>(() => {
+  if (!props.required) return false;
+  return effectiveRequiredMark.value !== false;
+});
+
+// 是否显示选填项的"（可选）"提示
+const showOptionalMark = computed<boolean>(() => {
+  if (props.required) return false;
+  return effectiveRequiredMark.value === "optional";
+});
+
+// Computed effective label overflow — 合并 item / form 的溢出配置
+// 优先级：item.labelOverflow > item.labelWrap > form.labelOverflow > form.labelWrap
+const effectiveLabelOverflow = computed<"ellipsis" | "clip" | "wrap" | undefined>(() => {
+  // 1. item 级显式 labelOverflow 最高优先
+  if (props.labelOverflow !== undefined) return props.labelOverflow;
+  // 2. item 级 labelWrap 快捷开关
+  if (props.labelWrap === true) return "wrap";
+  // 3. Form 级显式 labelOverflow
+  if (formContext?.labelOverflow?.value !== undefined) return formContext.labelOverflow.value;
+  // 4. Form 级 labelWrap 快捷开关
+  if (formContext?.labelWrap?.value === true) return "wrap";
+  return undefined;
+});
+
 // Computed show title
 const showTitle = computed(() => {
+  // 嵌套 FormItem 自动隐藏 label（零宽度 + 零渲染），除非显式 showTitle 覆盖
+  if (isNested.value && props.showTitle === undefined) return false;
   return props.showTitle && props.label;
 });
 
@@ -237,10 +335,25 @@ const instance: FormItemInstance = {
     modelValue.value = initialValue.value;
     errorMessage.value = "";
   },
+  /** 清空字段值（与 resetField 区别：reset 恢复初始值，clear 置空） */
+  clearField: () => {
+    // 根据 initialValue 类型选择合适的空值
+    if (Array.isArray(initialValue.value)) {
+      modelValue.value = [];
+    } else if (typeof initialValue.value === "number") {
+      modelValue.value = undefined;
+    } else {
+      modelValue.value = "";
+    }
+    errorMessage.value = "";
+  },
   clearValidate: () => {
     errorMessage.value = "";
   },
 };
+
+/** auto labelWidth cleanup 函数 */
+let autoLabelCleanup: (() => void) | null = null;
 
 onMounted(() => {
   formContext?.registerItem?.(instance);
@@ -249,9 +362,21 @@ onMounted(() => {
     initialValue.value = formContext.model.value[props.prop];
     initialValueCaptured = true;
   }
+  // auto labelWidth：mounted 后上报 label 宽度
+  if (formContext?.isAutoLabelWidth?.value && formContext.reportLabelWidth && showTitle.value) {
+    nextTick(() => {
+      const labelEl = document.querySelector(
+        `[data-input-id="${inputId}"] .yd-form-item__label`,
+      ) as HTMLElement | null;
+      if (labelEl) {
+        autoLabelCleanup = formContext.reportLabelWidth!(labelEl.scrollWidth);
+      }
+    });
+  }
 });
 
 onUnmounted(() => {
   formContext?.unregisterItem?.(instance);
+  autoLabelCleanup?.();
 });
 </script>

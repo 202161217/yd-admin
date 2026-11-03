@@ -1,10 +1,11 @@
-<template>
+﻿<template>
   <label :class="wrapperClasses">
     <input
+      :id="mergedId"
       type="checkbox"
       :class="e('input')"
       :checked="modelValue"
-      :disabled="disabled"
+      :disabled="isDisabled"
       :value="value"
       :aria-checked="indeterminate ? 'mixed' : undefined"
       @change="handleChange"
@@ -41,7 +42,8 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-checkbox");
 
 defineOptions({
@@ -80,6 +82,9 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const mergedId = computed(() => formItemContext?.inputId);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -87,7 +92,7 @@ const wrapperClasses = computed(() =>
   cn(
     "yd-checkbox-wrapper",
     `yd-checkbox-wrapper--${resolvedSize.value}`,
-    props.disabled && "yd-checkbox-wrapper--disabled",
+    isDisabled.value && "yd-checkbox-wrapper--disabled",
   ),
 );
 

@@ -1,10 +1,11 @@
-<template>
+﻿<template>
   <div :class="cn('yd-date-picker', `yd-date-picker--${resolvedSize}`)" ref="triggerRef">
     <input
+      :id="mergedId"
       :class="e('input')"
       :value="displayValue"
       :placeholder="placeholder || t('datePicker.placeholder')"
-      :disabled="disabled"
+      :disabled="isDisabled"
       readonly
       tabindex="0"
       role="combobox"
@@ -104,7 +105,7 @@
 
 <script setup lang="ts">
 import "./date-picker.css";
-import { computed, inject, onUnmounted, ref } from "vue";
+import { computed, inject, onUnmounted, ref, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -116,7 +117,8 @@ import { onEvent } from "../../../utils/event-registry";
 import { t } from "../../../locales";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 const { e } = useNamespace("yd-date-picker");
 
@@ -141,6 +143,20 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+
+// —— 消费 Form disabled ——
+const isDisabled = computed(
+  () => props.disabled || formContext?.disabled?.value || false,
+);
+
+// —— 自动绑定 FormItem 的 inputId ——
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
+
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -214,7 +230,7 @@ const { calendarDays } = useCalendarGrid({
 });
 
 function togglePicker() {
-  if (!props.disabled) {
+  if (!isDisabled.value) {
     visible.value = !visible.value;
     if (visible.value) {
       view.value = props.type === "year" ? "year" : props.type === "month" ? "month" : "date";
@@ -247,7 +263,7 @@ function togglePicker() {
 
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   if (!visible.value) {
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {

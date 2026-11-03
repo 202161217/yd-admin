@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div :class="wrapperClasses" role="radiogroup" :aria-label="ariaLabel || undefined">
     <template v-if="type === 'button'">
       <label v-for="option in options" :key="String(option.value)" :class="buttonClasses(option)">

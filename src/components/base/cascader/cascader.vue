@@ -5,17 +5,18 @@
         'yd-cascader',
         `yd-cascader--${resolvedSize}`,
         `yd-cascader--${variant === 'default' ? 'outlined' : variant}`,
-        disabled && 'yd-cascader--disabled',
+        isDisabled && 'yd-cascader--disabled',
         props.clearable && hasValue && 'yd-cascader--clearable',
       )
     "
     ref="triggerRef"
   >
     <input
+      :id="mergedId"
       :class="e('input')"
       :value="displayValue"
       :placeholder="placeholder || t('select.placeholder', { label: '' })"
-      :disabled="disabled"
+      :disabled="isDisabled"
       :readonly="!filterable"
       role="combobox"
       :aria-expanded="visible"
@@ -28,7 +29,7 @@
       @keydown="handleKeydown"
     />
     <span
-      v-if="props.clearable && hasValue && !props.disabled"
+      v-if="props.clearable && hasValue && !isDisabled"
       :class="e('clear')"
       role="button"
       tabindex="0"
@@ -131,7 +132,7 @@
 
 <script setup lang="ts">
 import "./cascader.css";
-import { computed, inject, onUnmounted, ref } from "vue";
+import { computed, inject, onUnmounted, ref, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useDropdown } from "../../../composables/use-dropdown";
@@ -140,7 +141,8 @@ import { useConfig } from "../../../composables/use-config";
 import { t } from "../../../locales";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdEmpty from "../../data-display/empty/empty.vue";
 const { e } = useNamespace("yd-cascader");
 
@@ -187,6 +189,13 @@ const emit = defineEmits<Emits>();
 const triggerRef = ref<HTMLElement>();
 const dropdownRef = ref<HTMLElement>();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 const activePath = ref<CascaderOption[]>([]);
@@ -197,7 +206,7 @@ const searchResults = ref<{ path: CascaderOption[] }[]>([]);
 const dropdown = useDropdown({
   targetRef: triggerRef,
   menuRef: dropdownRef,
-  disabled: computed(() => props.disabled),
+  disabled: isDisabled,
 });
 const visible = dropdown.visible;
 
@@ -218,7 +227,7 @@ function getCurrentOptions(): CascaderOption[] {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   if (!visible.value) {
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
@@ -406,7 +415,7 @@ function handleSearchResultClick(item: { path: CascaderOption[] }) {
 }
 
 function toggleDropdown() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   // When filterable, don't toggle on click - let focus/blur handle it
   if (props.filterable) {
     if (!visible.value) {
@@ -493,7 +502,7 @@ onUnmounted(() => {
 });
 
 function handleClear() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   emit("update:modelValue", []);
   emit("change", []);
   emit("clear");

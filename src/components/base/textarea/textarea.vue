@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div :class="wrapperClasses">
     <textarea
       ref="textareaRef"
@@ -9,7 +9,7 @@
       :readonly="readonly"
       :rows="autosize ? undefined : rows"
       :maxlength="maxlength"
-      v-bind="$attrs"
+      v-bind="mergedAttrs"
       @input="handleInput"
       @change="handleChange"
       @focus="handleFocus"
@@ -26,13 +26,14 @@
 
 <script setup lang="ts">
 import "./textarea.css";
-import { computed, inject, nextTick, ref, watch } from "vue";
+import { computed, inject, nextTick, ref, useAttrs, watch } from "vue";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useFormField } from "../../../composables/use-form-field";
 import { useConfig } from "../../../composables/use-config";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const ns = useNamespace("yd-textarea");
 const { e } = ns;
 
@@ -82,6 +83,14 @@ const emit = defineEmits<Emits>();
 const textareaRef = ref<HTMLTextAreaElement>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+
+// —— 自动绑定 FormItem 的 inputId ——
+const mergedAttrs = computed(() => {
+  if (!formItemContext || attrs.id !== undefined) return attrs;
+  return { ...attrs, id: formItemContext.inputId };
+});
 
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

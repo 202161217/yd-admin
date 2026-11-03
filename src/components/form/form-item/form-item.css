@@ -14,7 +14,24 @@
 
 .yd-form-item__required {
   color: var(--yd-color-error);
+}
+
+/* 星号在左侧时，与右侧 label 文本保持间距 */
+.yd-form-item--required-left .yd-form-item__required {
+  margin-inline-end: 2px;
+}
+
+/* 星号在右侧时，与左侧 label 文本保持间距 */
+.yd-form-item--required-right .yd-form-item__required {
   margin-inline-start: 2px;
+}
+
+/* 选填项"（可选）"提示 */
+.yd-form-item__optional {
+  color: var(--yd-color-text-tertiary);
+  font-size: var(--yd-font-size-xs, 12px);
+  font-weight: var(--yd-font-weight-normal);
+  margin-inline-start: 4px;
 }
 
 .yd-form-item__label-colon {
@@ -88,78 +105,102 @@
   word-break: break-word;
 }
 
-/* Span variants for grid layout */
+/* Span variants for 24-column grid layout（用 flex-basis 兼容 flex 容器） */
 .yd-form-item--span-1 {
-  width: calc(100% / 24);
+  flex-basis: calc(100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-2 {
-  width: calc(2 * 100% / 24);
+  flex-basis: calc(2 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-3 {
-  width: calc(3 * 100% / 24);
+  flex-basis: calc(3 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-4 {
-  width: calc(4 * 100% / 24);
+  flex-basis: calc(4 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-5 {
-  width: calc(5 * 100% / 24);
+  flex-basis: calc(5 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-6 {
-  width: calc(6 * 100% / 24);
+  flex-basis: calc(6 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-7 {
-  width: calc(7 * 100% / 24);
+  flex-basis: calc(7 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-8 {
-  width: calc(8 * 100% / 24);
+  flex-basis: calc(8 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-9 {
-  width: calc(9 * 100% / 24);
+  flex-basis: calc(9 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-10 {
-  width: calc(10 * 100% / 24);
+  flex-basis: calc(10 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-11 {
-  width: calc(11 * 100% / 24);
+  flex-basis: calc(11 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-12 {
-  width: calc(12 * 100% / 24);
+  flex-basis: calc(12 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-13 {
-  width: calc(13 * 100% / 24);
+  flex-basis: calc(13 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-14 {
-  width: calc(14 * 100% / 24);
+  flex-basis: calc(14 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-15 {
-  width: calc(15 * 100% / 24);
+  flex-basis: calc(15 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-16 {
-  width: calc(16 * 100% / 24);
+  flex-basis: calc(16 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-17 {
-  width: calc(17 * 100% / 24);
+  flex-basis: calc(17 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-18 {
-  width: calc(18 * 100% / 24);
+  flex-basis: calc(18 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-19 {
-  width: calc(19 * 100% / 24);
+  flex-basis: calc(19 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-20 {
-  width: calc(20 * 100% / 24);
+  flex-basis: calc(20 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-21 {
-  width: calc(21 * 100% / 24);
+  flex-basis: calc(21 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-22 {
-  width: calc(22 * 100% / 24);
+  flex-basis: calc(22 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-23 {
-  width: calc(23 * 100% / 24);
+  flex-basis: calc(23 * 100% / 24);
+  max-width: 100%;
 }
 .yd-form-item--span-24 {
-  width: 100%;
+  flex-basis: 100%;
+  max-width: 100%;
 }
 
 /* Vertical layout override */
@@ -171,6 +212,7 @@
 .yd-form-item--horizontal {
   flex-direction: row;
   align-items: flex-start;
+  gap: var(--yd-form-label-gap, var(--yd-spacing-md));
 }
 
 .yd-form-item--horizontal .yd-form-item__label {

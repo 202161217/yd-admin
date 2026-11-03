@@ -20,17 +20,18 @@
       <!-- Input -->
       <input
         v-if="editable"
+        :id="mergedId"
         :class="e('input')"
         :value="modelValue"
         :placeholder="placeholder"
-        :disabled="disabled"
+        :disabled="isDisabled"
         @input="handleInput"
         @focus="handleFocus"
         @blur="handleBlur"
       />
       <!-- Clear button -->
       <span
-        v-if="clearable && modelValue && !disabled"
+        v-if="clearable && modelValue && !isDisabled"
         :class="e('clear')"
         role="button"
         :aria-label="t('colorPicker.clear')"
@@ -169,14 +170,15 @@
 
 <script setup lang="ts">
 import "./color-picker.css";
-import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, useAttrs, watch } from "vue";
 import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import { useDragSlider } from "../../../composables/use-drag-slider";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 import { Z_INDEX } from "../../../styles/tokens";
 import { onEvent } from "../../../utils/event-registry";
@@ -447,6 +449,13 @@ function handleWindowResize() {
 }
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -457,7 +466,7 @@ const wrapperClasses = computed(() => {
     "yd-color-picker-wrapper",
     `yd-color-picker-wrapper--${resolvedSize.value}`,
     `yd-color-picker-wrapper--${resolvedVariant}`,
-    props.disabled && "yd-color-picker-wrapper--disabled",
+    isDisabled.value && "yd-color-picker-wrapper--disabled",
     props.error && "yd-color-picker-wrapper--error",
   );
 });
@@ -535,7 +544,7 @@ function handleClear() {
 }
 
 function togglePicker() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   visible.value = !visible.value;
   if (visible.value) {
     nextTick(() => updateDropdownPosition());

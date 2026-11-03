@@ -65,7 +65,9 @@
 
   /* 布局组件变量 */
   --yd-layout-header-height: 40px;
-  --yd-layout-header-sider-width: 200px;
+  /* ⚠️ --yd-layout-header-sider-width 已于 2026-11-03 P0-2 重构移除：
+     此前是 header.vue 的死 CSS var（无消费方），siderWidth 也不再是 header prop，
+     侧边栏宽度统一通过根元素 --yd-layout-sidebar-width 变量链路传递。 */
   --yd-layout-sidebar-bg: var(--yd-surface-default);
   --yd-layout-sidebar-fg: var(--yd-text-default);
   --yd-layout-sidebar-fg-muted: var(--yd-text-muted);

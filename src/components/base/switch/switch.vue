@@ -4,7 +4,7 @@
     :aria-checked="modelValue"
     :aria-label="ariaLabel || undefined"
     :class="switchClasses"
-    :disabled="disabled"
+    :disabled="isDisabled"
     @click="toggle"
   >
     <span :class="e('thumb')" />
@@ -46,6 +46,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -54,12 +55,12 @@ const switchClasses = computed(() =>
     "yd-switch",
     `yd-switch--${resolvedSize.value}`,
     props.modelValue && "yd-switch--active",
-    props.disabled && "yd-switch--disabled",
+    isDisabled.value && "yd-switch--disabled",
   ),
 );
 
 function toggle() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const newValue = !props.modelValue;
   emit("update:modelValue", newValue);
   emit("change", newValue);

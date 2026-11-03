@@ -11,7 +11,7 @@
         :class="e('input')"
         :value="searchText"
         :placeholder="displayPlaceholder"
-        :disabled="disabled"
+        :disabled="isDisabled"
         tabindex="0"
         role="combobox"
         :aria-expanded="visible"
@@ -33,7 +33,7 @@
         {{ selectedTitle || placeholder }}
       </div>
       <span
-        v-if="clearable && hasValue && !disabled"
+        v-if="clearable && hasValue && !isDisabled"
         :class="e('clear')"
         role="button"
         :aria-label="t('treeSelect.clear')"
@@ -280,7 +280,7 @@ const { flatNodes, filteredNodes, hasChildren } = useTreeData(
 
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   const nodes = filteredNodes.value;
   if (!nodes.length) return;
@@ -456,6 +456,7 @@ function handleScroll(e: Event) {
 const virtualHeight = computed(() => `${props.dropdownHeight}px`);
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -466,7 +467,7 @@ const wrapperClasses = computed(() => {
     b(),
     m(resolvedSize.value),
     m(resolvedVariant),
-    props.disabled && m("disabled"),
+    isDisabled.value && m("disabled"),
     props.error && m("error"),
   );
 });
@@ -657,7 +658,7 @@ function handleClear() {
 }
 
 function toggleDropdown() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   visible.value = !visible.value;
   if (visible.value) {
     searchText.value = "";

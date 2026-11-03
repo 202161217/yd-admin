@@ -38,7 +38,7 @@ export function useFormValidate(
   items: Ref<FormItemInstance[]>;
   validate: () => Promise<ValidateResult>;
   validateField: (prop: string) => Promise<ValidateError | null>;
-  resetFields: () => void;
+  resetFields: (resetType?: "initial" | "empty") => void;
   clearValidate: (fields?: string[]) => void;
   registerItem: (item: FormItemInstance) => void;
   unregisterItem: (item: FormItemInstance) => void;
@@ -98,9 +98,14 @@ export function useFormValidate(
 
   /**
    * 重置所有字段
+   * @param resetType "initial"（默认）=恢复创建时初始值；"empty"=清空字段值
    */
-  function resetFields(): void {
-    items.value.forEach((item) => item.resetField());
+  function resetFields(resetType: "initial" | "empty" = "initial"): void {
+    if (resetType === "empty") {
+      items.value.forEach((item) => item.clearField());
+    } else {
+      items.value.forEach((item) => item.resetField());
+    }
   }
 
   /**

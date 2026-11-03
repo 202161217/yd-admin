@@ -1,10 +1,11 @@
 <template>
   <label :class="wrapperClasses">
     <input
+      :id="mergedId"
       type="radio"
       :class="e('input')"
       :checked="checked"
-      :disabled="disabled"
+      :disabled="isDisabled"
       :value="realValue"
       :name="name"
       @change="handleChange"
@@ -26,7 +27,8 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-radio");
 
 defineOptions({
@@ -71,8 +73,11 @@ interface RadioGroupContext {
 }
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const group = inject<RadioGroupContext | null>("YdRadioGroup", null);
 const isGroup = computed(() => !!group);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || (group?.disabled ?? false));
+const mergedId = computed(() => formItemContext?.inputId);
 
 const { size: configSize } = useConfig();
 const resolvedSize = computed(
@@ -94,7 +99,7 @@ const wrapperClasses = computed(() =>
   cn(
     "yd-radio-wrapper",
     `yd-radio-wrapper--${resolvedSize.value}`,
-    props.disabled && "yd-radio-wrapper--disabled",
+    isDisabled.value && "yd-radio-wrapper--disabled",
     props.bordered && "yd-radio-wrapper--border",
     checked.value && "yd-radio-wrapper--checked",
     isButtonMode.value && "yd-radio-wrapper--button",
@@ -102,7 +107,7 @@ const wrapperClasses = computed(() =>
 );
 
 function handleChange() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   if (isGroup.value && group) {
     group.change(realValue.value);
   } else {

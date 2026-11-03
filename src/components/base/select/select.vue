@@ -25,7 +25,7 @@
         :class="e('input')"
         :value="searchText"
         :placeholder="displayPlaceholder"
-        :disabled="disabled"
+        :disabled="isDisabled"
         tabindex="0"
         role="combobox"
         :aria-expanded="visible"
@@ -272,11 +272,13 @@ const emit = defineEmits<Emits>();
 const selectRef = ref<HTMLElement>();
 const dropdownRef = ref<HTMLElement>();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+// —— 消费 Form disabled ——
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 const dropdown = useDropdown({
   targetRef: selectRef,
-  disabled: computed(() => props.disabled),
+  disabled: isDisabled,
 });
 const visible = dropdown.visible;
 const searchText = ref("");
@@ -308,7 +310,7 @@ const wrapperClasses = computed(() => {
     "yd-select-wrapper",
     `yd-select-wrapper--${resolvedSize.value}`,
     `yd-select-wrapper--${resolvedVariant}`,
-    props.disabled && "yd-select-wrapper--disabled",
+    isDisabled.value && "yd-select-wrapper--disabled",
     props.error && "yd-select-wrapper--error",
   );
 });
@@ -450,7 +452,7 @@ watch(displayItems, () => {
 
 // Keyboard navigation — operates on displayItems indices (skips group headers)
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   const items = displayItems.value;
   if (!items.length) {

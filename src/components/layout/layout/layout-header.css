@@ -12,9 +12,11 @@
     border-color var(--yd-transition-base);
 }
 
-/* 移动端菜单切换按钮 */
+/* 移动端菜单切换按钮 —— 显示隐藏由 JS 层 useBreakpoint composable
+   + template v-if="isMobileMode" 统一控制，CSS 媒体查询是冗余的第二套真源，
+   已全部移除。此处只保留按钮样式本身。 */
 .yd-layout-header__toggle {
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: 32px;
@@ -30,28 +32,10 @@
   background: var(--yd-color-muted);
 }
 
-@media (max-width: 767px) {
-  .yd-layout-header__toggle {
-    display: flex;
-  }
-
-  /* 移动端隐藏桌面版元素 */
-  .yd-layout-header__tabs,
-  .yd-layout-header__actions {
-    display: none;
-  }
-
-  /* 移动端显示用户头像 */
-  .yd-layout-header__user {
-    display: flex;
-  }
-}
-
-@media (min-width: 768px) {
-  .yd-layout-header__user {
-    display: none;
-  }
-}
+/* ⚠️ 响应式断点 —— 原 @media (max-width: 767px) / (min-width: 768px) 硬编码已删除。
+   布局元素的显示隐藏已全部由 JS 层 composable（useBreakpoint + header.vue v-if）
+   统一驱动，避免 CSS/JS 双轨同值漂移（且 MD=768px 与 BREAKPOINT_VALUES.md
+   是同值，但未来改断点只改 constants 一处即可，不会出现 CSS 漏改）。 */
 
 .yd-layout-header--dark {
   --yd-layout-header-bg: var(--yd-color-neutral-900);

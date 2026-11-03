@@ -1,6 +1,6 @@
 <template>
   <div
-    :class="cn('yd-transfer', e(`--${resolvedSize}`), props.disabled && 'yd-transfer--disabled')"
+    :class="cn('yd-transfer', e(`--${resolvedSize}`), isDisabled && 'yd-transfer--disabled')"
   >
     <!-- Source Panel -->
     <div
@@ -28,7 +28,7 @@
           type="text"
           :placeholder="props.searchPlaceholder || t('transfer.searchPlaceholder')"
           :aria-label="t('transfer.sourceTitle')"
-          :disabled="props.disabled"
+          :disabled="isDisabled"
           @input="handleSourceSearch"
         />
         <button
@@ -136,7 +136,7 @@
           type="text"
           :placeholder="props.searchPlaceholder || t('transfer.searchPlaceholder')"
           :aria-label="t('transfer.targetTitle')"
-          :disabled="props.disabled"
+          :disabled="isDisabled"
           @input="handleTargetSearch"
         />
         <button
@@ -264,6 +264,7 @@ const emit = defineEmits<Emits>();
 
 const { e } = useNamespace("yd-transfer");
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -383,7 +384,7 @@ function clearTargetSearch() {
 const focusedIndex = ref<{ source: number; target: number }>({ source: -1, target: -1 });
 
 async function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   const options = panel === "source" ? filteredSourceOptions.value : filteredTargetOptions.value;
   if (!options.length) return;
@@ -440,7 +441,7 @@ async function handleKeydown(e: KeyboardEvent, panel: "source" | "target") {
 }
 
 function toggleSelect(panel: "source" | "target", value: string | number) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const selected = panel === "source" ? sourceSelected : targetSelected;
   const idx = selected.value.indexOf(value);
   if (idx > -1) selected.value.splice(idx, 1);
@@ -449,7 +450,7 @@ function toggleSelect(panel: "source" | "target", value: string | number) {
 }
 
 function toggleSelectAll(panel: "source" | "target") {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const options = panel === "source" ? sourceOptions.value : targetOptions.value;
   const selected = panel === "source" ? sourceSelected : targetSelected;
   const isAll = panel === "source" ? isAllSourceSelected.value : isAllTargetSelected.value;
@@ -457,7 +458,7 @@ function toggleSelectAll(panel: "source" | "target") {
 }
 
 function moveToTarget() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const newTarget = [...props.modelValue, ...sourceSelected.value];
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
@@ -465,7 +466,7 @@ function moveToTarget() {
 }
 
 function moveToSource() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const newTarget = props.modelValue.filter((v) => !targetSelectedSet.value.has(v));
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
@@ -473,7 +474,7 @@ function moveToSource() {
 }
 
 function moveAllToTarget() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const movableValues = sourceOptions.value.filter((o) => !o.disabled).map((o) => o.value);
   const newTarget = [...props.modelValue, ...movableValues];
   emit("update:modelValue", newTarget);
@@ -482,7 +483,7 @@ function moveAllToTarget() {
 }
 
 function moveAllToSource() {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const removableValues = new Set(
     targetOptions.value.filter((o) => !o.disabled).map((o) => o.value),
   );

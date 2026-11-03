@@ -1,10 +1,11 @@
 <template>
   <div :class="cn('yd-time-picker', `yd-time-picker--${resolvedSize}`)" ref="triggerRef">
     <input
+      :id="mergedId"
       :class="e('input')"
       :value="modelValue"
       :placeholder="placeholder || t('timePicker.placeholder')"
-      :disabled="disabled"
+      :disabled="isDisabled"
       readonly
       tabindex="0"
       role="combobox"
@@ -55,7 +56,7 @@
 
 <script setup lang="ts">
 import "./time-picker.css";
-import { onUnmounted, ref, nextTick, watch, computed, inject } from "vue";
+import { onUnmounted, ref, nextTick, watch, computed, inject, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { clamp } from "../../../utils/number";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -66,7 +67,8 @@ import { Z_INDEX } from "../../../styles/tokens";
 import { t } from "../../../locales";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-time-picker");
 defineOptions({ name: "YdTimePicker" });
 interface Props {
@@ -98,6 +100,13 @@ const selectedSecond = ref(0);
 const activeColumn = ref(0); // 0=hour, 1=minute, 2=second
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -182,12 +191,12 @@ watch(visible, (v) => {
 });
 
 function togglePanel() {
-  if (!props.disabled) visible.value = !visible.value;
+  if (!isDisabled.value) visible.value = !visible.value;
 }
 
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   if (!visible.value) {
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {

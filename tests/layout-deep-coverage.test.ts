@@ -119,26 +119,37 @@ describe("YdLayout deep coverage", () => {
     expect(style).toContain("--yd-font-size-base");
   });
 
-  test("mainStyle uses marginLeft when direction is left", () => {
+  // ⚠️ P0-2 2026-11-03 重构：margin 统一由根元素 --yd-layout-sidebar-width
+  // CSS var + .yd-layout__main 消费实现，main 不再有 inline style。
+  // 此处验证根元素写入了正确的侧边栏有效宽度值。
+  test("layoutStyle writes --yd-layout-sidebar-width with sider width", () => {
+    wrapper = mount(YdLayout, {
+      props: { direction: "left", collapsed: false, siderWidth: 220 },
+      global: { stubs: { teleport: true } },
+    });
+    const style = wrapper.attributes("style");
+    expect(style).toContain("--yd-layout-sidebar-width: 220px");
+  });
+
+  test("layoutStyle writes --yd-layout-sidebar-width with collapsed width", () => {
+    wrapper = mount(YdLayout, {
+      props: { direction: "right", collapsed: true, siderCollapsedWidth: 64 },
+      global: { stubs: { teleport: true } },
+    });
+    const style = wrapper.attributes("style");
+    expect(style).toContain("--yd-layout-sidebar-width: 64px");
+  });
+
+  test("main element has no inline margin — handled by CSS var in .yd-layout__main rule", () => {
     wrapper = mount(YdLayout, {
       props: { direction: "left", collapsed: false, siderWidth: 220 },
       global: { stubs: { teleport: true } },
     });
     const mainEl = wrapper.find(".yd-layout__main");
     expect(mainEl.exists()).toBe(true);
+    // main 元素不再有 inline style，margin 通过 .yd-layout__main CSS 规则消费 var()
     const style = mainEl.attributes("style");
-    expect(style).toContain("margin-left");
-  });
-
-  test("mainStyle uses marginRight when direction is right", () => {
-    wrapper = mount(YdLayout, {
-      props: { direction: "right", collapsed: false, siderWidth: 220 },
-      global: { stubs: { teleport: true } },
-    });
-    const mainEl = wrapper.find(".yd-layout__main");
-    expect(mainEl.exists()).toBe(true);
-    const style = mainEl.attributes("style");
-    expect(style).toContain("margin-right");
+    expect(style).toBeUndefined();
   });
 
   test("siderCurrentWidth returns 0 when mobile and not collapsed", () => {
@@ -281,5 +292,39 @@ describe("YdLayout deep coverage", () => {
     wrapper.vm.closeSettings();
     await nextTick();
     expect(wrapper.vm.settingsVisible).toBe(false);
+  });
+
+  // ⚠️ P0-2 2026-11-03 关键验证：CSS var 链路正确性
+  // happy-dom 最小化测试（手动注入 <style>）里已确认 margin-inline-start: var(...)
+  // 能正确响应 CSS var 变化；但 Vitest 环境下组件 import 的 layout.css 不会
+  // 被 happy-dom 自动注入，getComputedStyle 读不到组件 CSS 规则。
+  // 此处仅验证：组件 mount 后 --yd-layout-sidebar-width CSS var 正确写入根元素，
+  // 且折叠/展开时正确更新 — 真实浏览器里 margin 消费由同一 CSS var 驱动。
+  test("--yd-layout-sidebar-width CSS var correctly reflects collapse state", async () => {
+    wrapper = mount(YdLayout, {
+      props: {
+        collapsed: false,
+        siderWidth: 240,
+        siderCollapsedWidth: 56,
+        hasSider: true,
+      },
+      global: { stubs: { teleport: true } },
+      attachTo: document.body,
+    });
+
+    const root = wrapper.element;
+
+    // 初始态：var=240px
+    expect(root.style.getPropertyValue("--yd-layout-sidebar-width")).toBe("240px");
+
+    // 切换折叠 → 应变为 56px
+    await wrapper.setProps({ collapsed: true });
+    await nextTick();
+    expect(root.style.getPropertyValue("--yd-layout-sidebar-width")).toBe("56px");
+
+    // 再切回来 → 恢复 240px
+    await wrapper.setProps({ collapsed: false });
+    await nextTick();
+    expect(root.style.getPropertyValue("--yd-layout-sidebar-width")).toBe("240px");
   });
 });

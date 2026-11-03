@@ -36,6 +36,68 @@ describe("YdFormItem", () => {
     expect(wrapper.find(".yd-form-item__required").text()).toBe("*");
   });
 
+  test("requiredMarkPosition default is left — asterisk renders before label text", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true },
+    });
+    const html = wrapper.find("label").html();
+    const requiredIdx = html.indexOf("yd-form-item__required");
+    // label 文本在纯文本节点里，紧挨着星号
+    expect(requiredIdx).toBeGreaterThan(-1);
+    // 默认 left → required span 是 label 内第一个元素
+    expect(wrapper.classes()).toContain("yd-form-item--required-left");
+  });
+
+  test("requiredMarkPosition=right — asterisk renders after label text", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true, requiredMarkPosition: "right" },
+    });
+    const html = wrapper.find("label").html();
+    const requiredIdx = html.indexOf("yd-form-item__required");
+    expect(requiredIdx).toBeGreaterThan(-1);
+    expect(wrapper.classes()).toContain("yd-form-item--required-right");
+    // right 位置时，required span 出现在 label 文本 "Name" 之后
+    const nameIdx = html.indexOf("Name");
+    expect(requiredIdx).toBeGreaterThan(nameIdx);
+  });
+
+  test("requiredMarkPosition inherits from Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: {
+            requiredMarkPosition: { value: "right" },
+          },
+        },
+      },
+    });
+    expect(wrapper.classes()).toContain("yd-form-item--required-right");
+    const html = wrapper.find("label").html();
+    const requiredIdx = html.indexOf("yd-form-item__required");
+    const nameIdx = html.indexOf("Name");
+    expect(requiredIdx).toBeGreaterThan(nameIdx);
+  });
+
+  test("item-level requiredMarkPosition overrides Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true, requiredMarkPosition: "left" },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: {
+            requiredMarkPosition: { value: "right" },
+          },
+        },
+      },
+    });
+    expect(wrapper.classes()).toContain("yd-form-item--required-left");
+    // left 模式 required 在 Name 之前
+    const html = wrapper.find("label").html();
+    const requiredIdx = html.indexOf("yd-form-item__required");
+    const nameIdx = html.indexOf("Name");
+    expect(requiredIdx).toBeLessThan(nameIdx);
+  });
+
   test("labelColon prop", () => {
     const wrapper = mount(YdFormItem, {
       props: { label: "Name", labelColon: true },
@@ -205,5 +267,156 @@ describe("YdFormItem", () => {
   test("data-prop attribute", () => {
     const wrapper = mount(YdFormItem, { props: { prop: "email" } });
     expect(wrapper.attributes("data-prop")).toBe("email");
+  });
+
+  // ——— showRequiredMark 相关 ———
+
+  test("showRequiredMark default true shows asterisk on required item", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(true);
+  });
+
+  test("showRequiredMark=false hides asterisk on required item", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true, showRequiredMark: false },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+  });
+
+  test("showRequiredMark=false inherits from Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: { requiredMark: { value: false } },
+        },
+      },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+  });
+
+  test("item-level showRequiredMark overrides Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Name", required: true, showRequiredMark: true },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: { requiredMark: { value: false } },
+        },
+      },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(true);
+  });
+
+  // ——— requiredMark optional 模式 ———
+
+  test("requiredMark=asterisk (default) hides optional mark on non-required item", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Nickname" },
+    });
+    expect(wrapper.find(".yd-form-item__optional").exists()).toBe(false);
+  });
+
+  test("requiredMark=optional shows (可选) on non-required item", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Nickname", requiredMark: "optional" },
+    });
+    expect(wrapper.find(".yd-form-item__optional").exists()).toBe(true);
+    expect(wrapper.find(".yd-form-item__optional").text()).toBe("（可选）");
+  });
+
+  test("requiredMark=optional still shows asterisk on required item", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Username", required: true, requiredMark: "optional" },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(true);
+    expect(wrapper.find(".yd-form-item__optional").exists()).toBe(false);
+  });
+
+  test("requiredMark=false hides both asterisk and optional mark", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Username", required: true, requiredMark: false },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+  });
+
+  test("requiredMark inherits from Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Nickname" },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: { requiredMark: { value: "optional" } },
+        },
+      },
+    });
+    expect(wrapper.find(".yd-form-item__optional").exists()).toBe(true);
+  });
+
+  test("item-level requiredMark overrides Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "X", requiredMark: false, required: true },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: { requiredMark: { value: "optional" } },
+        },
+      },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+  });
+
+  test("requiredMark=false via old showRequiredMark compat", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "X", required: true, showRequiredMark: false },
+    });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+  });
+
+  // ——— labelWrap 相关 ———
+
+  test("labelWrap=true applies label-wrap class", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "A very long label", labelWrap: true },
+    });
+    expect(wrapper.classes()).toContain("yd-form-item--label-wrap");
+  });
+
+  test("labelWrap=true inherits from Form context", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "X" },
+      global: {
+        provide: {
+          [YD_FORM_KEY]: { labelWrap: { value: true } },
+        },
+      },
+    });
+    expect(wrapper.classes()).toContain("yd-form-item--label-wrap");
+  });
+
+  test("labelOverflow explicit takes priority over labelWrap", () => {
+    // item 级显式 labelOverflow=ellipsis 应优先于 item 级 labelWrap
+    const wrapper = mount(YdFormItem, {
+      props: { label: "X", labelOverflow: "ellipsis", labelWrap: true },
+    });
+    expect(wrapper.classes()).toContain("yd-form-item--label-ellipsis");
+    expect(wrapper.classes()).not.toContain("yd-form-item--label-wrap");
+  });
+
+  // ——— label for 关联（无障碍） ———
+
+  test("label has for attribute bound to inputId", () => {
+    const wrapper = mount(YdFormItem, { props: { label: "Name" } });
+    const inputId = wrapper.attributes("data-input-id");
+    expect(inputId).toBeTruthy();
+    expect(wrapper.find("label").attributes("for")).toBe(inputId);
+  });
+
+  test("inputId uses prop in name when prop is set", () => {
+    const wrapper = mount(YdFormItem, {
+      props: { label: "Email", prop: "user_email" },
+    });
+    const inputId = wrapper.attributes("data-input-id");
+    expect(inputId).toBe("yd-form-input-user_email");
+    expect(wrapper.find("label").attributes("for")).toBe("yd-form-input-user_email");
   });
 });

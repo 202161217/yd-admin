@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div :class="wrapperClasses">
     <span v-if="prefix" :class="e('prefix')">{{ prefix }}</span>
     <!--
@@ -10,18 +10,19 @@
         type="button"
         :class="e('btn')"
         :aria-label="t('inputNumber.decrease')"
-        :disabled="disabled || modelValue <= min"
+        :disabled="isDisabled || modelValue <= min"
         @click="handleDecrease"
       >
         <YdIcon name="minus" :size="14" aria-hidden="true" />
       </button>
       <input
         ref="inputRef"
+        :id="mergedId"
         :class="e('input')"
         type="text"
         inputmode="decimal"
         :value="displayValue"
-        :disabled="disabled"
+        :disabled="isDisabled"
         :aria-label="ariaLabel || undefined"
         @input="handleInput"
         @change="handleChange"
@@ -32,7 +33,7 @@
         type="button"
         :class="e('btn')"
         :aria-label="t('inputNumber.increase')"
-        :disabled="disabled || modelValue >= max"
+        :disabled="isDisabled || modelValue >= max"
         @click="handleIncrease"
       >
         <YdIcon name="plus" :size="14" aria-hidden="true" />
@@ -44,15 +45,16 @@
 
 <script setup lang="ts">
 import "./input-number.css";
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, useAttrs } from "vue";
 import { cn } from "../../../utils/core";
 import { clamp } from "../../../utils/number";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 const { e } = useNamespace("yd-input-number");
 
@@ -102,6 +104,14 @@ const inputRef = ref<HTMLInputElement>();
 const userInput = ref<string | null>(null);
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+// 自动绑定 FormItem 的 inputId —— 优先使用外部显式传入的 id
+const mergedId = computed<string | undefined>(() => {
+  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
+  return formItemContext?.inputId;
+});
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -115,7 +125,7 @@ const wrapperClasses = computed(() =>
   cn(
     "yd-input-number",
     `yd-input-number--${resolvedSize.value}`,
-    props.disabled && "yd-input-number--disabled",
+    isDisabled.value && "yd-input-number--disabled",
   ),
 );
 

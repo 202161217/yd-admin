@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div :class="wrapperClasses">
     <div v-if="$slots.prefix || prefixIcon" :class="e('prefix')">
       <slot name="prefix">
@@ -8,7 +8,7 @@
 
     <input
       ref="inputRef"
-      v-bind="$attrs"
+      v-bind="mergedAttrs"
       :class="inputClasses"
       :type="computedType"
       :value="modelValue"
@@ -92,14 +92,15 @@ import "./input.css";
  * <YdInput v-model="bio" maxlength="200" show-word-limit />
  * ```
  */
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, useAttrs } from "vue";
 import YdIcon from "../../base/icon/icon.vue";
 import type { BaseComponentProps } from "../../../types";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useFormField } from "../../../composables/use-form-field";
 import { useConfig } from "../../../composables/use-config";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { t } from "../../../locales";
 const ns = useNamespace("yd-input");
 const { e } = ns;
@@ -179,6 +180,15 @@ const inputRef = ref<HTMLInputElement>();
 const passwordVisible = ref(false);
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const attrs = useAttrs();
+
+// —— 自动绑定 FormItem 的 inputId ——
+// 如果 $attrs 没有 id 但 FormItem 提供了 inputId，自动透传
+const mergedAttrs = computed(() => {
+  if (!formItemContext || attrs.id !== undefined) return attrs;
+  return { ...attrs, id: formItemContext.inputId };
+});
 
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

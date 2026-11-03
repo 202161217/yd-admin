@@ -268,16 +268,19 @@ describe("YdLayoutHeader deep coverage", () => {
   });
 
   test("headerStyle fixed applies absolute positioning without sider offset", async () => {
-    // ⚠️ Header 渲染在 .yd-layout__main 内部，main 已有 margin-inline-start 避开侧边栏，
-    // absolute 的包含块是 main —— 不得再按 siderWidth 偏移 left / 收窄 width（双重偏移）。
-    wrapper = createWrapper({ fixed: true, siderWidth: 220 });
+    // ⚠️ Header 渲染在 .yd-layout__main 内部，main 已有 --yd-layout-sidebar-width CSS var
+    // 避开侧边栏，absolute 的包含块是 main —— 不得再按 siderWidth 偏移 left / 收窄 width（双重偏移）。
+    // P0-2 2026-11-03 移除了 --yd-layout-header-sider-width（无消费方的死 CSS var），
+    // siderWidth 也不再是 header 的 prop —— 宽度统一由根元素的 CSS var 链路传递。
+    wrapper = createWrapper({ fixed: true });
     await nextTick();
     const style = wrapper.attributes("style");
     expect(style).toContain("position: absolute");
     expect(style).toContain("width: 100%");
     expect(style).not.toContain("left:");
-    // siderWidth 仍以内联 CSS 变量形式暴露给消费者自定义样式
-    expect(style).toContain("--yd-layout-header-sider-width: 220px");
+    expect(style).toContain("--yd-layout-header-height");
+    // siderWidth 不再作为 header 的 prop —— 无 --yd-layout-header-sider-width 暴露
+    expect(style).not.toContain("--yd-layout-header-sider-width");
   });
 
   test("headerStyle not fixed omits position", async () => {

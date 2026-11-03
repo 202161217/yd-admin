@@ -216,7 +216,7 @@ yd-admin 部分组件使用 `<Teleport to="body">` 将 dropdown、context menu �
 | Token                            | 默认值                      | 说明       |
 | -------------------------------- | --------------------------- | ---------- |
 | `--yd-layout-header-height`      | `40px`                      | 头部高度   |
-| `--yd-layout-header-sider-width` | `200px`                     | 侧边栏宽度 |
+| `--yd-layout-sidebar-width`      | `240px`                     | 侧边栏有效宽度（含折叠态） |
 | `--yd-layout-sidebar-bg`         | `var(--yd-surface-default)` | 侧边栏背景 |
 | `--yd-layout-sidebar-fg`         | `var(--yd-text-default)`    | 侧边栏文字 |
 

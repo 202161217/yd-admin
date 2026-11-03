@@ -14,7 +14,7 @@
         role="radio"
         :aria-checked="i <= modelValue"
         :aria-label="`${i} star${i > 1 ? 's' : ''}`"
-        :tabindex="disabled ? -1 : 0"
+        :tabindex="isDisabled ? -1 : 0"
         @click="handleClick(i, $event)"
         @mouseenter="handleHover(i)"
         @mouseleave="handleHover(0)"
@@ -75,6 +75,7 @@ const hoverValue = ref(0);
 
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const ICON_SIZE_MAP: Record<ComponentSize, number> = {
@@ -86,11 +87,11 @@ const ICON_SIZE_MAP: Record<ComponentSize, number> = {
 const iconSize = computed(() => ICON_SIZE_MAP[resolvedSize.value]);
 
 const rateClasses = computed(() =>
-  cn("yd-rate", `yd-rate--${resolvedSize.value}`, props.disabled && "yd-rate--disabled"),
+  cn("yd-rate", `yd-rate--${resolvedSize.value}`, isDisabled.value && "yd-rate--disabled"),
 );
 
 function handleClick(index: number, event: MouseEvent | KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   let value = index;
   if (props.allowHalf && event instanceof MouseEvent) {
     const starEl = event.currentTarget as HTMLElement;
@@ -103,6 +104,6 @@ function handleClick(index: number, event: MouseEvent | KeyboardEvent) {
 }
 
 function handleHover(index: number) {
-  if (!props.disabled) hoverValue.value = index;
+  if (!isDisabled.value) hoverValue.value = index;
 }
 </script>

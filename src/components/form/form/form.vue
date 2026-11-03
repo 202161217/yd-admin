@@ -12,7 +12,7 @@
 
 <script setup lang="ts">
 import "./form.css";
-import { computed, nextTick, provide, ref, toRef } from "vue";
+import { computed, nextTick, provide, reactive, ref, toRef, watch } from "vue";
 import { cn } from "../../../utils/core";
 import type { FormRules, FormInstance } from "../types";
 import type { ComponentSize } from "../../../types";
@@ -33,7 +33,19 @@ interface Props {
   labelColon?: boolean;
   disabled?: boolean;
   size?: ComponentSize;
-  scrollToFirstError?: boolean;
+  scrollToFirstError?: boolean | "smooth" | "auto";
+  /** 必填星号位置：left=label 文本左侧，right=label 文本右侧 */
+  requiredMarkPosition?: "left" | "right";
+  /** 必填/选填标记策略：asterisk=仅必填显示红星号；optional=必填星号+选填显示(可选)；false=全部隐藏 */
+  requiredMark?: "asterisk" | "optional" | false;
+  /** resetFields 行为：initial=恢复创建时初始值；empty=清空字段值 */
+  resetType?: "initial" | "empty";
+  /** 是否显示必填字段的红色星号（⚠️ 推荐用 requiredMark，此 prop 兼容旧用法：false 等价 requiredMark=false） */
+  showRequiredMark?: boolean;
+  /** 标签溢出处理（Form 级全局控制，默认 undefined 不干涉） */
+  labelOverflow?: "ellipsis" | "clip" | "wrap";
+  /** 长标签是否允许换行（Form 级快捷开关，等价于 labelOverflow="wrap"） */
+  labelWrap?: boolean;
   /** 表单项之间的间距（覆盖默认 gap） */
   gap?: string | number;
 }
@@ -49,6 +61,9 @@ const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   size: "medium",
   scrollToFirstError: false,
+  requiredMarkPosition: "left",
+  requiredMark: "asterisk",
+  showRequiredMark: undefined,
   gap: undefined,
 });
 
@@ -58,6 +73,14 @@ interface Emits {
 }
 
 const emit = defineEmits<Emits>();
+
+// 合并 requiredMark 与旧 showRequiredMark 的优先级
+// requiredMark 显式值 > showRequiredMark=false → requiredMark=false > 默认 "asterisk"
+const effectiveRequiredMark = computed<"asterisk" | "optional" | false>(() => {
+  if (props.requiredMark !== undefined) return props.requiredMark;
+  if (props.showRequiredMark === false) return false;
+  return "asterisk";
+});
 
 const formRef = ref<HTMLFormElement>();
 
@@ -72,10 +95,55 @@ const formClasses = computed(() =>
 );
 
 const formStyle = computed(() => {
-  if (props.gap === undefined) return {};
-  const gapValue = typeof props.gap === "number" ? `${props.gap}px` : props.gap;
-  return { gap: gapValue };
+  const style: Record<string, string> = {};
+  if (props.gap !== undefined) {
+    const gapValue = typeof props.gap === "number" ? `${props.gap}px` : props.gap;
+    style.gap = gapValue;
+  }
+  // auto labelWidth：把计算好的最大宽度注入 CSS 变量
+  if (isAutoLabelWidth.value && autoLabelWidthPx.value > 0) {
+    style["--yd-form-label-auto-width"] = `${autoLabelWidthPx.value}px`;
+  }
+  return style;
 });
+
+// ——— labelWidth="auto" 实现 ———
+const isAutoLabelWidth = computed(() => props.labelWidth === "auto");
+/** 所有 FormItem 上报的 label 宽度收集 */
+const labelWidths = reactive<Map<string, number>>(new Map());
+/** 当前最大 label 宽度（px） */
+const autoLabelWidthPx = ref(0);
+let labelCounter = 0;
+
+/** FormItem mounted 后上报 label 宽度 */
+function reportLabelWidth(width: number): () => void {
+  const id = `item-${++labelCounter}`;
+  labelWidths.set(id, width);
+  recomputeMaxLabelWidth();
+  // 返回 cleanup 函数，FormItem unmounted 时调用
+  return () => {
+    labelWidths.delete(id);
+    recomputeMaxLabelWidth();
+  };
+}
+
+function recomputeMaxLabelWidth() {
+  let max = 0;
+  for (const w of labelWidths.values()) {
+    if (w > max) max = w;
+  }
+  autoLabelWidthPx.value = max;
+}
+
+// labelWidth 切换时重新计算
+watch(
+  () => props.labelWidth,
+  () => {
+    if (isAutoLabelWidth.value) {
+      nextTick(recomputeMaxLabelWidth);
+    }
+  },
+);
 
 const {
   errors,
@@ -90,7 +158,7 @@ const {
 const formInstance: FormInstance = {
   validate,
   validateField,
-  resetFields,
+  resetFields: (resetType) => resetFields(resetType ?? props.resetType ?? "initial"),
   clearValidate,
 };
 
@@ -100,6 +168,10 @@ provide(YD_FORM_KEY, {
   labelPosition: computed(() => props.labelPosition),
   labelAlign: computed(() => props.labelAlign),
   labelColon: computed(() => props.labelColon),
+  requiredMarkPosition: computed(() => props.requiredMarkPosition),
+  requiredMark: effectiveRequiredMark,
+  labelOverflow: computed(() => props.labelOverflow),
+  labelWrap: computed(() => props.labelWrap),
   disabled: computed(() => props.disabled),
   size: computed(() => props.size),
   model: toRef(props, "modelValue"),
@@ -108,6 +180,9 @@ provide(YD_FORM_KEY, {
   validateField,
   registerItem,
   unregisterItem,
+  // auto labelWidth 支持
+  isAutoLabelWidth,
+  reportLabelWidth,
 });
 
 async function handleSubmit() {
@@ -122,7 +197,11 @@ async function handleSubmit() {
       const firstField = result.errors[0]?.field;
       if (!firstField) return;
       const el = formRef.value?.querySelector(`[data-prop="${firstField}"]`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!el) return;
+      // prop 为 boolean 时默认 smooth；为字符串时直接用
+      const behavior =
+        typeof props.scrollToFirstError === "string" ? props.scrollToFirstError : "smooth";
+      el.scrollIntoView({ behavior, block: "center" });
     }
   } catch (err) {
     emit("validate", { valid: false, errors: [err] });

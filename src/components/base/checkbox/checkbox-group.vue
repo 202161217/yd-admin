@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div :class="cn('yd-checkbox-group')" role="group" :aria-label="ariaLabel || undefined">
     <YdCheckbox
       v-for="option in options"

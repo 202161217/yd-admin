@@ -63,7 +63,7 @@ export interface ValidateResult {
 export interface FormInstance {
   validate: () => Promise<ValidateResult>;
   validateField: (prop: string) => Promise<ValidateError | null>;
-  resetFields: () => void;
+  resetFields: (resetType?: "initial" | "empty") => void;
   clearValidate: (fields?: string[]) => void;
 }
 
@@ -76,6 +76,11 @@ export interface FormContext {
   labelPosition: { value: "left" | "right" | "top" };
   labelAlign: { value: "left" | "center" | "right" };
   labelColon: { value: boolean };
+  requiredMarkPosition: { value: "left" | "right" };
+  /** 必填/选填标记策略（合并 Form + 旧 showRequiredMark 兼容后的最终值） */
+  requiredMark: { value: "asterisk" | "optional" | false };
+  labelOverflow: { value?: "ellipsis" | "clip" | "wrap" };
+  labelWrap: { value?: boolean };
   disabled: { value: boolean };
   size: { value: ComponentSize };
   model: { value: Record<string, unknown> };
@@ -84,6 +89,10 @@ export interface FormContext {
   registerItem: (instance: FormItemInstance) => void;
   unregisterItem: (instance: FormItemInstance) => void;
   validateField?: (prop: string) => Promise<ValidateError | null>;
+  /** 是否启用 auto labelWidth 模式 */
+  isAutoLabelWidth?: { value: boolean };
+  /** 上报 label 宽度（FormItem 在 mounted 后调用） */
+  reportLabelWidth?: (width: number) => () => void;
 }
 
 /**
@@ -92,6 +101,8 @@ export interface FormContext {
 export interface FormItemInstance {
   validate: (value: unknown) => Promise<ValidateError | null>;
   resetField: () => void;
+  /** 清空字段值（与 resetField 区别：reset 恢复初始值，clear 置空） */
+  clearField: () => void;
   clearValidate: () => void;
   prop: string;
   modelValue: unknown;
@@ -164,6 +175,12 @@ export interface BaseFieldSchema {
   labelAlign?: "left" | "center" | "right";
   /** 是否显示标签冒号 */
   labelColon?: boolean;
+  /** 必填星号位置（覆盖 Form 级 requiredMarkPosition） */
+  requiredMarkPosition?: "left" | "right";
+  /** 必填/选填标记策略（覆盖 Form 级 requiredMark） */
+  requiredMark?: "asterisk" | "optional" | false;
+  /** 是否显示必填星号（⚠️ 兼容旧用法：false 等价 requiredMark=false） */
+  showRequiredMark?: boolean;
   /** 标签背景 */
   labelBackground?: boolean;
   /** 标签加粗 */

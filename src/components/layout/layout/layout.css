@@ -44,9 +44,23 @@
   min-width: 0;
   overflow: hidden;
   height: 100%;
+  /* 侧边栏 offset 统一收口：由 layout.vue 在根元素上写入
+     --yd-layout-sidebar-width（含折叠态 0 / 移动端全屏展开 0），
+     避免三处独立 inline style 维护 marginLeft / paddingTop。 */
+  margin-inline-start: var(--yd-layout-sidebar-width, 0px);
   transition:
     margin-inline-start var(--yd-transition-base),
-    margin-inline-end var(--yd-transition-base);
+    margin-inline-end var(--yd-transition-base),
+    top var(--yd-transition-base),
+    left var(--yd-transition-base),
+    right var(--yd-transition-base),
+    bottom var(--yd-transition-base);
+}
+
+/* direction="right" 时侧边栏在右边，margin 改到 inline-end */
+.yd-layout--direction-right .yd-layout__main {
+  margin-inline-start: 0;
+  margin-inline-end: var(--yd-layout-sidebar-width, 0px);
 }
 
 /* 移动端遮罩层 */
@@ -95,7 +109,18 @@ body:has(.yd-layout--fullscreen) {
   z-index: var(--yd-z-index-dropdown);
   background: var(--yd-color-bg);
   overflow: hidden;
-  transition: all 300ms ease;
+  /* ⚠️ 显式列出过渡属性 —— 不能用 transition: all：
+     all 会让 transition 引擎遍历每个变更属性（top/left/right/bottom/
+     width/height/background/overflow...），全屏切换时掉帧。
+     同时复用 --yd-transition-base 统一时长，避免 300ms 硬编码漂移。 */
+  transition:
+    margin-inline-start var(--yd-transition-base),
+    margin-inline-end var(--yd-transition-base),
+    top var(--yd-transition-base),
+    left var(--yd-transition-base),
+    right var(--yd-transition-base),
+    bottom var(--yd-transition-base),
+    background var(--yd-transition-base);
 }
 
 /* 全屏模式下内容区填满主容器 */

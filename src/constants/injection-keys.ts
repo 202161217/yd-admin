@@ -30,6 +30,15 @@ export const YD_CONFIG_KEY: InjectionKey<ConfigProviderContext> = Symbol("ydConf
 /** Form 上下文注入键 (类型在 inject 侧断言，因表单上下文在运行时通过 mixin 扩展) */
 export const YD_FORM_KEY: InjectionKey<unknown> = Symbol("ydForm");
 
+/** FormItem 级注入键 — 向子组件（slot 中的 input 等）暴露 label 的 for 关联 id */
+export interface FormItemContext {
+  /** label 绑定的 input id，子组件可 inject 后给自己的 <input> 绑定 */
+  inputId: string;
+  /** 该 FormItem 的 prop（若有） */
+  prop?: string;
+}
+export const YD_FORM_ITEM_KEY: InjectionKey<FormItemContext> = Symbol("ydFormItem");
+
 /** ImagePreviewGroup 注入键 */
 export const IMAGE_PREVIEW_GROUP_KEY: InjectionKey<string[]> = Symbol("imagePreviewGroup");
 export const IMAGE_PREVIEW_INDEX_KEY: InjectionKey<Ref<number>> = Symbol("imagePreviewIndex");

@@ -175,8 +175,6 @@ interface Props {
   userInfo?: UserInfo;
   /** 用户信息字段映射（当后端字段名不是 name/avatar 时使用） */
   userInfoMapping?: UserInfoFieldMapping;
-  /** 侧边栏宽度（用于计算 margin） */
-  siderWidth?: number;
   /** 通知数量 */
   notificationCount?: number;
   /** 当前语言 */
@@ -222,7 +220,6 @@ const props = withDefaults(defineProps<Props>(), {
   tabs: () => [],
   modelTabs: () => [],
   activeTab: "",
-  siderWidth: 240,
   tabsEditable: true,
   notificationCount: 0,
   currentLanguage: "zh",
@@ -360,13 +357,12 @@ function el(name: string) {
 // 样式 - 支持固定定位
 const headerStyle = computed(() => {
   const style: Record<string, string> = {
-    "--yd-layout-header-sider-width": `${props.siderWidth}px`,
     "--yd-layout-header-height": `${props.headerHeight}px`,
   };
 
   // 使用 absolute 定位以保持在容器内。
   // ⚠️ Header 渲染在 .yd-layout__main 内部，而 main 已通过
-  // margin-inline-start 避开侧边栏 —— absolute 的包含块是 main，
+  // --yd-layout-sidebar-width CSS var 避开侧边栏 —— absolute 的包含块是 main，
   // 若再按 siderWidth 偏移 left / 收窄 width 会双重偏移（左缘 2×sider、宽度少一截）。
   if (props.fixed) {
     style.position = "absolute";

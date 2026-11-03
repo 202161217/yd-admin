@@ -68,7 +68,7 @@
     <slot name="between-sidebar-and-header" />
 
     <!-- 主内容区 -->
-    <div :class="mainClasses" :style="mainStyle">
+    <div :class="mainClasses">
       <!-- 头部 -->
       <slot
         name="header-wrapper"
@@ -84,7 +84,6 @@
           :active-tab="activeTab"
           :user-info="simple ? undefined : userInfo"
           :user-info-mapping="userInfoMapping"
-          :sider-width="internalCollapsed ? siderCollapsedWidth : internalSiderWidth"
           :header-height="headerHeight"
           :is-mobile="isMobileMode"
           :fixed="headerFixed"
@@ -648,15 +647,9 @@ const watermarkWrapper = computed(() => {
   return { component: (props.tag || "div") as string, props: {} };
 });
 
-// 主内容区类名和样式 - 需要 margin 来避开固定的侧边栏
+// 主内容区类名 —— margin 通过 --yd-layout-sidebar-width CSS var 统一设置（见 layout.css），
+// 由 layoutStyle 写入根元素，彻底消除此前 mainStyle inline style 的分散维护。
 const mainClasses = computed(() => ns.e("main"));
-
-const mainStyle = computed(() => {
-  const marginKey = props.direction === "right" ? "marginRight" : "marginLeft";
-  return {
-    [marginKey]: `${siderCurrentWidth.value}px`,
-  };
-});
 
 // 样式
 const layoutStyle = computed(() => {
@@ -668,6 +661,10 @@ const layoutStyle = computed(() => {
     // 此前写的是 `--yd-layout-sider-collapsed-width` —— 无任何消费方，
     // 折叠宽度实际一直靠 CSS 里的兜底值 48px 生效，siderCollapsedWidth 形同虚设。
     "--yd-layout-sidebar-width-collapsed": `${props.siderCollapsedWidth}px`,
+    // ⚠️ 侧边栏当前有效宽度（含折叠态 / 移动端展开覆盖时的 0）。
+    // 统一收口到根元素，.yd-layout__main 通过 margin-inline-start: var(...) 消费，
+    // 彻底消除此前 mainStyle inline margin 的「第二处 offset 逻辑」。
+    "--yd-layout-sidebar-width": `${siderCurrentWidth.value}px`,
     "--yd-layout-header-height": `${internalHeaderHeight.value}px`,
     "--yd-font-size-xs": `${12 * scale}px`,
     "--yd-font-size-sm": `${14 * scale}px`,

@@ -2,6 +2,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--yd-spacing-lg);
+  /** horizontal 布局下 label 与 content 的间距，独立于表单项垂直 gap */
+  --yd-form-label-gap: var(--yd-spacing-md);
+  /** 响应式断点容器：horizontal 布局在 <575px 自动切 vertical */
+  container-type: inline-size;
+  container-name: form;
 }
 
 .yd-form--inline {
@@ -20,15 +25,16 @@
   flex-direction: column;
 }
 
-/* Label position: left */
+/* Label position: left（label 在输入框左侧，label 文本右对齐，靠近输入框） */
 .yd-form--label-left .yd-form-item {
   flex-direction: row;
   align-items: flex-start;
+  gap: var(--yd-form-label-gap);
 }
 
 .yd-form--label-left .yd-form-item__label {
   flex-shrink: 0;
-  justify-content: flex-end;
+  text-align: right;
 }
 
 .yd-form--label-left .yd-form-item__content {
@@ -36,15 +42,16 @@
   min-width: 0;
 }
 
-/* Label position: right */
+/* Label position: right（label 在输入框右侧，label 文本左对齐） */
 .yd-form--label-right .yd-form-item {
   flex-direction: row-reverse;
   align-items: flex-start;
+  gap: var(--yd-form-label-gap);
 }
 
 .yd-form--label-right .yd-form-item__label {
   flex-shrink: 0;
-  justify-content: flex-end;
+  text-align: left;
 }
 
 .yd-form--label-right .yd-form-item__content {
@@ -88,4 +95,27 @@
   --yd-form-label-font-size: var(--yd-font-size-lg);
   --yd-form-label-padding: var(--yd-spacing-lg) var(--yd-spacing-md);
   --yd-form-content-padding: var(--yd-spacing-lg);
+}
+
+/* ——— 响应式断点：horizontal 布局在窄屏自动切 vertical ——— */
+/* 断点参考 Ant Design Vue（<575px 视为窄屏）*/
+@container form (max-width: 575px) {
+  .yd-form--label-left .yd-form-item,
+  .yd-form--label-right .yd-form-item {
+    flex-direction: column;
+    gap: var(--yd-spacing-xs);
+  }
+
+  .yd-form--label-left .yd-form-item__label,
+  .yd-form--label-right .yd-form-item__label {
+    text-align: left;
+    width: auto !important;
+    min-width: 0 !important;
+    padding-block: var(--yd-spacing-xs);
+  }
+
+  .yd-form--inline {
+    flex-direction: column;
+    gap: var(--yd-spacing-sm);
+  }
 }

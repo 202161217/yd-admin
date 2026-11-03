@@ -6,7 +6,7 @@
     :aria-valuemin="min"
     :aria-valuemax="max"
     :aria-valuetext="`${modelValue}`"
-    :aria-disabled="disabled"
+    :aria-disabled="isDisabled"
     :aria-label="ariaLabel || undefined"
     tabindex="0"
     @keydown="handleKeydown"
@@ -67,13 +67,14 @@ let cleanupDrag: (() => void) | null = null;
 
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const percent = computed(() =>
   props.max === props.min ? 0 : ((props.modelValue - props.min) / (props.max - props.min)) * 100,
 );
 const sliderClasses = computed(() =>
-  cn(b(), m(resolvedSize.value), props.disabled && m("disabled")),
+  cn(b(), m(resolvedSize.value), isDisabled.value && m("disabled")),
 );
 
 function getValueFromPosition(x: number, rect: DOMRect): number {
@@ -84,7 +85,7 @@ function getValueFromPosition(x: number, rect: DOMRect): number {
 }
 
 function handleRailClick(event: MouseEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const value = getValueFromPosition(event.clientX, rect);
   emit("update:modelValue", value);
@@ -92,7 +93,7 @@ function handleRailClick(event: MouseEvent) {
 }
 
 function handleDragStart(event: MouseEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   isDragging.value = true;
   const rail = (event.target as HTMLElement).parentElement;
   if (!rail) return;
@@ -122,7 +123,7 @@ function handleDragStart(event: MouseEvent) {
 
 // Keyboard navigation
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled) return;
+  if (isDisabled.value) return;
 
   switch (e.key) {
     case "ArrowLeft":
