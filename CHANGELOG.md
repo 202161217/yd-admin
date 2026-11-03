@@ -7,6 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 Layout 全族审计修复（21 项缺陷 + 死代码清理）
+
+对 `layout` / `layout-sidebar` / `layout-header` / `layout-settings` 及配套
+`use-menu` / `use-sidebar-resize` 做通读审计，修复 21 项问题。
+
+**视觉/行为缺陷**
+
+- `direction="right"` 侧边栏定位失效：侧边栏是 `position: absolute`（脱离 flex 流），
+  `row-reverse` 对它无效 —— 只有 main 的 margin 在右侧生效，侧边栏仍钉在左侧。
+  新增 `--direction-right` 下显式锚到 `inline-end`。
+- `headerFixed` 双重偏移：Header 渲染在 `.yd-layout__main` 内部，main 已有 margin
+  避开侧边栏，absolute 包含块是 main；再按 `siderWidth` 偏移 `left` 并收窄 `width`
+  会左缘偏移 2×sider、宽度少一截。改为 `width: 100%`。
+- 全屏死选择器：`.yd-layout--fullscreen .yd-layout__sidebar` 永不命中（真实类名是
+  `.yd-layout-sidebar`）；全屏时侧边栏只是被 main 的 fixed + z-index 巧合盖住。
+- 全屏 `.yd-tabs` 全局泄漏：无条件 `display: none` 会误杀内容区里消费者自己的
+  `YdTabs`（header 内 tabs 已随 `.yd-layout-header` 一起隐藏）。
+- `update:siderWidth` 双发射：`handleSiderWidthChange` 直发 + `watch` 转发，
+  拖拽时每次 `mousemove` 消费者收到两次事件。收口到 watch。
+- 拖拽重排丢字段：`handleModelTabsUpdate` 按白名单重建 `TabItem`，一次拖拽后
+  `path` / `closable` / `reload` / `contextMenu` / `tooltip*` 全部丢失。
+- `contentPadding` 单位混算：字符串内边距走 `parseInt("1rem") = 1`，与 `headerHeight`
+  相加得出 `65px`。改用 `calc` 叠加。
+
+**语义修复**
+
+- `hidden` 菜单项过滤失效：本地 `filterItemsByRole` 在 `roles` 为空时提前 return，
+  `hidden` 项照常渲染（`YdMenu` 不消费 `hidden`）。统一改用 `use-menu` 的
+  `filterMenuItems`。
+- 异步 children 被丢弃：`children` 可为 `() => Promise<MenuItem[]>`，非数组时旧实现
+  按「过滤后为空的父级」整项丢弃 —— 开启角色过滤后懒加载菜单全部消失。
+- `searchMenuItems` 崩溃：函数 children 直接递归进 `for...of` 抛 `TypeError`，
+  搜索栏一输入就崩。
+- 权限维度按声明启用：只传 `{ roles }` 的调用方不再用空 `permissions` 集校验
+  `permission`，避免静默清空声明了权限点的菜单项。
+- `settingsPreset` / `preset` 失效：`settings` 默认值塞满 `DEFAULT_SETTINGS`，
+  `useLayoutSettings` 的「settings 非空」分支恒成立，preset 永不生效。默认改 `[]`，
+  回落 `DEFAULT_SETTINGS` 保证默认外观不变。
+- ConfigProvider 主题桥接是死代码：`props.theme` 默认 `"light"` 使 `??` 回落永不可达。
+  默认改 `undefined`，新增 `resolvedConfigTheme` 处理 `dark`/`corporate` 直通、
+  `auto` 按系统偏好解析、`ThemeTokens` 回落 light。
+- `is-mobile` prop 漂移：`YdLayoutHeader` 未声明 `isMobile`，`:is-mobile` 只落成
+  `<header>` 上的 fallthrough 属性，layout 侧覆盖对 header 无效。
+
+**清理与 a11y**
+
+- `layout-sidebar.css` 538 → 288 行（−46%）：删除 `__menu-item` 族、`__menu-icon` /
+  `__menu-arrow` / `__menu` / `__collapse-btn`，以及 `--minimal` / `--elegant`
+  两套不可达主题变体（`LayoutTheme` 只有 `light | dark | corporate`）。
+- 死 CSS 变量修正：`--yd-layout-sider-collapsed-width` 无任何消费方，折叠宽度实际
+  一直靠 CSS 兜底 48px —— `siderCollapsedWidth` prop 形同虚设。改写为 tokens 里
+  真实被引用的 `--yd-layout-sidebar-width-collapsed`。
+- inline z-index 改用 `Z_INDEX` token（sidebar `DROPDOWN` / watermark `MAXIMUM`）。
+  header 的 `50` 保留为局部堆叠序号 —— 全局 token 家族无对应值，强映射会改变渲染。
+- `layout-settings` i18n 响应式：模块级 `t()` 调用改为 `computed`，切语言即时更新。
+- a11y：logo 补 `aria-label` / `aria-expanded`；搜索框补 `aria-label`、清除按钮补
+  `tabindex` + Enter/Space；拖拽手柄补 `role="separator"` + `aria-orientation` /
+  `aria-valuenow|min|max` + ←/→ 步进 ±16px、Home/End 到边界。
+- 统一断点监听源：侧边栏不再手写 `window.addEventListener("resize")`（第三套独立
+  监听），改为复用 `useBreakpoint()`（走 `event-registry` 单例，多消费者共享一个
+  全局 listener）；断点事件从「每次 resize 都发」改为「仅在跨过阈值时发」。
+- `LAYOUT_CONTEXT_KEY` 类型修正：`provide` 的是 `ComputedRef<LayoutContext>`，
+  但 key 推断成 `symbol`，消费者 `inject()` 拿到 ref 对象本身、`.collapsed`
+  恒为 `undefined`。改为 `InjectionKey<ComputedRef<LayoutContext>>`。
+- `breakpoint-change` 去重：两条发射通道（自动移动端判定 + 用户配置的 `breakpoint`
+  prop）语义不同都保留，但相同值不再重复 emit。
+
+**主题可访问性**
+
+- `corporate` 主题纳入 `check-contrast` 守卫（此前被显式排除，理由「只改侧边栏，
+  正文区同 light」——但侧边栏正是它唯一改的部分，等于零覆盖）。纳入后立刻抓出
+  `--yd-layout-sidebar-fg-muted: rgba(255,255,255,0.65)` 在 `#0060ab` 上仅
+  **3.65:1**（低于 AA 4.5），影响搜索 placeholder / 搜索空态 / footer 文字 /
+  折叠触发器 / 菜单项次要文字。修为 `0.82`（**4.87:1**）。
+  浅色与暗色主题未触碰，修复前后实测值逐项一致。
+
+### 📏 入口闭包基线更新（`resolver` 542 B → 12 KB）
+
+`scripts/entry-closure-baseline.json` 建立于 2026-10-30，但 `resolver` 一项记录的
+**542 bytes / 1 module 是 `style-map.generated.ts` 尚不存在时的测量值**。
+2026-11-02 的 CSS 按需拆分生成了该文件（386 行样式清单），resolver 入口闭包
+自然从 1 个模块变为 2 个、体积 542 B → 12 KB —— 这是**架构演进的预期结果**，
+不是回归。
+
+其余入口的 +3 ~ +18 KB 同样是该期间多个提交（vitepress 升级、schema-form 修复、
+katex/shiki peer 收紧等）累积所致，与本次 layout 改动无关（本次仅 `Z_INDEX`
+常量带来 +1 KB）。
+
+已跑 `--update-baseline` 收录（14 个入口）。**负向验证**：人为把 `layout/index`
+基线压低 10 KB 后守卫立即报红，确认更新基线未削弱其能力。
+
 ### ⬆️ vitepress `2.0.0-alpha.20` → `2.0.0-alpha.21`
 
 docs 工具链跟到最新 alpha。验证项：

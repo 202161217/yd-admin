@@ -1,0 +1,43 @@
+# 统一换行符策略
+#
+# 背景：本仓库在 Windows 上开发（core.autocrlf=true 是默认值），而格式化器
+# （oxfmt，经 `vp fmt` / `vp check --fix`）输出 **LF**。两者叠加导致一个
+# 持续出现的假象：`vp fmt` 跑完后 `git status` 满屏 modified，但
+# `git diff` 是**空的** —— 文件内容没变，只有工作区 EOL 与索引不同。
+#
+# 这会让 `vp check` 反复报 "Formatting issues found"（它读工作区文件，
+# 读到的是 CRLF），而 `git checkout -- <file>` 又把它转回 CRLF，形成死循环。
+# 实测每次提交前都要手动甄别「哪些是真改动、哪些是 EOL 噪声」。
+#
+# 解法：仓库内统一用 LF（`text=auto eol=lf`），与 oxfmt 输出一致。
+# Windows 侧无需改 core.autocrlf —— .gitattributes 优先级高于全局配置。
+#
+# ⚠️ 首次生效需要 renormalize（会让所有文本文件在 git 侧重写一次 EOL）：
+#     git add --renormalize .
+#     git commit -m "chore: 统一换行符为 LF"
+# 本次未执行 renormalize —— 它会产生一个覆盖全仓的大提交，应由维护者决定时机。
+# 在此之前的过渡期：`git diff --numstat` 为空的条目即为纯 EOL 噪声，可忽略。
+
+* text=auto eol=lf
+
+# 二进制文件：不做任何换行符转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.pdf binary
+*.zip binary
+
+# 锁文件：保持原样（pnpm 自己管理格式）
+pnpm-lock.yaml -text
+
+# Windows 脚本需要 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
