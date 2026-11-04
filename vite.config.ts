@@ -207,7 +207,7 @@ export default defineConfig({
     },
     // ⚠️ lint 只覆盖**出库的库源码**（`src/**`），与既有守卫的边界一致
     //    （`check-naming` 等只扫 `src/components` + `docs/components`）。
-    //    `tests/**` / `apps/**` / `docs/**` / `scripts/**` 在配置生效前积累了
+    //    `tests/**` / `docs/**` / `scripts/**` 在配置生效前积累了
     //    大量 `no-explicit-any`（实测 1427 处，占全库 error 的 78%）——
     //    一次性清理会把「启用 lint」变成全库重构，风险与收益不匹配。
     //    如需纳入，应作为独立任务先清账再放开。
@@ -217,7 +217,6 @@ export default defineConfig({
       "**/*.min.js",
       ".vitepress/**",
       "tests/**",
-      "apps/**",
       "docs/**",
       "scripts/**",
       ".workbuddy-ai/**",

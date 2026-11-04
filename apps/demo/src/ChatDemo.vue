@@ -534,22 +534,22 @@ function handleReject(_messageId: string, toolCallId: string) {
 
 // Demo: 停止 agent 运行（示例中仅演示交互）
 function stopAgent() {
-  console.log("Agent execution stopped");
+  console.debug("Agent execution stopped");
 }
 
 function handlePermissions() {
-  console.log("open permissions");
+  console.debug("open permissions");
 }
 function handleUsage() {
-  console.log("open usage");
+  console.debug("open usage");
 }
 function handleSettings() {
   showUserMenu.value = false;
-  console.log("open settings");
+  console.debug("open settings");
 }
 function handleLogout() {
   showUserMenu.value = false;
-  console.log("logout");
+  console.debug("logout");
 }
 
 // 多选：批量删除所选消息

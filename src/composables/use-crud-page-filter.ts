@@ -5,9 +5,10 @@
  * 提供 filterValues 响应式状态、Query/重置等方法。
  * 支持每个 filter 的 checkbox 启用/禁用切换。
  */
-import { computed, reactive, watch, type ComputedRef, type Ref } from "vue";
+import { computed, onUnmounted, reactive, ref, watch, type ComputedRef, type Ref } from "vue";
 import type { CrudPageFilter, CrudPageButtonConfig } from "../components/layout/crud-page/types.js";
 import type { ComponentSize, ComponentVariant } from "../types";
+import { debounce } from "../utils/core";
 import { t } from "../locales/index.js";
 
 /**
@@ -22,6 +23,8 @@ export interface UseCrudPageFilterProps {
   showResetButton?: boolean;
   size?: ComponentSize;
   pageSize: number;
+  /** 查询防抖延时（毫秒），默认 300ms。设为 0 则禁用防抖 */
+  queryDebounceMs?: number;
 }
 
 /**
@@ -207,7 +210,11 @@ export function useCrudPageFilter(
     return active;
   }
 
-  function handleQuery() {
+  // ===========================================================================
+  // Debounced Query
+  // ===========================================================================
+
+  function executeQuery() {
     const pageSize = props.pageSize ?? 20;
     const activeFilterValues = getActiveFilterValues();
     const params = { page: 1, pageSize, ...activeFilterValues };
@@ -218,7 +225,38 @@ export function useCrudPageFilter(
     internalPage.value = 1;
   }
 
+  // 防抖函数实例，queryDebounceMs 变化时重建
+  const debouncedQueryFn = ref<((...args: unknown[]) => void) & { cancel?: () => void; flush?: () => void }>(executeQuery);
+
+  function rebuildDebouncedQuery() {
+    const ms = props.queryDebounceMs ?? 300;
+    const current = debouncedQueryFn.value;
+    if (current !== executeQuery) {
+      current.cancel?.();
+    }
+    debouncedQueryFn.value = ms <= 0 ? executeQuery : debounce(executeQuery, ms);
+  }
+
+  rebuildDebouncedQuery();
+
+  watch(
+    () => props.queryDebounceMs,
+    () => {
+      rebuildDebouncedQuery();
+    },
+  );
+
+  function handleQuery() {
+    debouncedQueryFn.value();
+  }
+
   function handleReset() {
+    // 取消防抖，避免重置后仍触发上一次查询
+    const current = debouncedQueryFn.value;
+    if (current !== executeQuery) {
+      current.cancel?.();
+    }
+
     Object.keys(filterValues).forEach((key) => {
       filterValues[key] = undefined;
     });
@@ -232,8 +270,16 @@ export function useCrudPageFilter(
 
     emit("update:modelValue", { ...filterValues });
     emit("reset");
-    handleQuery();
+    executeQuery();
   }
+
+  // 组件卸载时取消防抖
+  onUnmounted(() => {
+    const current = debouncedQueryFn.value;
+    if (current !== executeQuery) {
+      current.cancel?.();
+    }
+  });
 
   // ===========================================================================
   // Watchers

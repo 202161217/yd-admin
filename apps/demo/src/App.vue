@@ -6450,8 +6450,8 @@ const autoColumnsTableColumns = ref([
 ]);
 
 watch(headerAlignMode, (val) => {
-  console.log("[headerAlign] header mode changed to:", val);
-  console.log(
+  console.debug("[headerAlign] header mode changed to:", val);
+  console.debug(
     "[headerAlign] columns:",
     headerAlignColumns.value.map((c) => ({
       key: c.key,
@@ -6461,7 +6461,7 @@ watch(headerAlignMode, (val) => {
   );
 });
 watch(contentAlignMode, (val) => {
-  console.log("[headerAlign] content mode changed to:", val);
+  console.debug("[headerAlign] content mode changed to:", val);
 });
 
 // Table edit demo data
@@ -9757,7 +9757,7 @@ function handleSearchableMenuClick(key: string) {
   // YdLayoutSidebar 是「单向 prop + 语义事件」组件（无 update:activeKey 通道），
   // 想实现双向效果必须像这里一样在事件里回写 ref。
   searchableActiveKey.value = key;
-  console.log("Searchable menu click:", key);
+  console.debug("Searchable menu click:", key);
 }
 
 // Sidebar Advanced Features - Permission
@@ -9788,7 +9788,7 @@ const permissionMenuItems = [
   { key: "settings", label: "系统设置", icon: "⚙️", roles: ["admin"] },
 ];
 function handlePermMenuClick(key: string) {
-  console.log("Permission menu click:", key);
+  console.debug("Permission menu click:", key);
 }
 function toggleUserRole() {
   const roles: Array<"admin" | "editor" | "viewer"> = ["admin", "editor", "viewer"];

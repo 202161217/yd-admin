@@ -16,7 +16,7 @@
               :size="action.size || size"
               v-bind="action.props"
               :disabled="resolveActionDisabled(action)"
-              @click="action.onClick"
+              @click="action.onClick?.(selectedKeys, selectedRows)"
             >
               {{ action.text }}
             </YdButton>
@@ -41,7 +41,7 @@
             {{ resetButtonProps.text }}
           </YdButton>
         </slot>
-        <!-- 筛选条件折叠/展开按钮（图标按钮，最右侧） -->
+        <!-- 筛选条件折叠/展开按钮（文本+图标，最右侧） -->
         <YdButton
           v-if="hasFilters && showFilterToggle"
           variant="text"
@@ -50,7 +50,10 @@
           :aria-expanded="!filtersCollapsed"
           @click="toggleFiltersCollapsed"
         >
-          <YdIcon :name="filtersCollapsed ? 'chevronDown' : 'chevronUp'" :size="16" />
+          <template #default>
+            <YdIcon :name="filtersCollapsed ? 'chevronDown' : 'chevronUp'" :size="16" />
+            {{ filtersCollapsed ? t("common.showSearchPanel") : t("common.hideSearchPanel") }}
+          </template>
         </YdButton>
       </div>
       <!-- 右侧插槽 -->
@@ -119,7 +122,11 @@
             :bordered="bordered"
             :size="size"
             :row-key="rowKey"
+            :selected-keys="selectedKeys"
+            :checkbox-config="checkboxConfig"
+            :show-selection="showSelection"
             v-bind="tableProps"
+            @selection-change="handleSelectionChange"
           >
             <template v-for="name in forwardedTableSlots" :key="name" #[name]="slotData">
               <slot :name="name" v-bind="slotData" />
@@ -155,6 +162,7 @@ import type { Component } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useCrudPagePagination } from "../../../composables/use-crud-page-pagination";
 import { useCrudPageFilter } from "../../../composables/use-crud-page-filter";
+import { t } from "../../../locales/index.js";
 import type { ComponentSize, TableRow } from "../../../types";
 import type { Column } from "../../data-display/table/types";
 import type { CrudPageFilter, CrudPageButtonConfig, CrudPageAction } from "./types.js";
@@ -225,6 +233,12 @@ interface Props {
   defaultFiltersCollapsed?: boolean;
   /** 受控折叠状态（v-model:filters-collapsed）；不传则组件内部自管理 */
   filtersCollapsed?: boolean;
+  /** 查询防抖延时（毫秒），默认 300ms。设为 0 则禁用防抖 */
+  queryDebounceMs?: number;
+  /** 是否显示行多选框列（默认 false） */
+  showSelection?: boolean;
+  /** 多选框列配置，透传给 YdTable checkboxConfig */
+  selectionConfig?: Record<string, unknown>;
 }
 
 interface Emits {
@@ -237,6 +251,7 @@ interface Emits {
   (e: "update:filtersCollapsed", value: boolean): void;
   (e: "filter-change", params: { field: string; value: unknown }): void;
   (e: "filter-toggle", params: { field: string; enabled: boolean }): void;
+  (e: "selection-change", keys: (string | number)[], rows: Record<string, unknown>[]): void;
 }
 
 // ===========================================================================
@@ -274,6 +289,8 @@ const props = withDefaults(defineProps<Props>(), {
   defaultFiltersCollapsed: false,
   // 显式 undefined：阻止 Vue 对 Boolean prop 的缺席转 false，保证"未传 = 非受控"语义
   filtersCollapsed: undefined,
+  showSelection: false,
+  selectionConfig: undefined,
 });
 
 const emit = defineEmits<Emits>();
@@ -333,6 +350,27 @@ function toggleFiltersCollapsed() {
 }
 
 // ===========================================================================
+// Selection (多选行)
+// ===========================================================================
+
+const selectedKeys = ref<(string | number)[]>([]);
+const selectedRows = ref<Record<string, unknown>[]>([]);
+
+const checkboxConfig = computed(() => ({
+  ...props.selectionConfig,
+  showAll: props.selectionConfig?.showAll !== false,
+}));
+
+function handleSelectionChange(keys: (string | number)[]) {
+  selectedKeys.value = keys;
+  // 从当前 data 中重建 selectedRows
+  selectedRows.value = props.data.filter((row) =>
+    keys.includes((row as Record<string, unknown>)[props.rowKey] as string | number),
+  );
+  emit("selection-change", keys, selectedRows.value);
+}
+
+// ===========================================================================
 // Actions (Layer 1)
 // ===========================================================================
 
@@ -371,7 +409,7 @@ const resolvedActions = computed(() => {
  */
 function resolveActionDisabled(action: CrudPageAction): boolean {
   if (action.disabled === undefined) return false;
-  if (typeof action.disabled === "function") return action.disabled();
+  if (typeof action.disabled === "function") return action.disabled(selectedKeys.value, selectedRows.value);
   return action.disabled;
 }
 
