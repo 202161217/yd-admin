@@ -115,6 +115,14 @@
           <template v-if="$slots.header" #header>
             <slot name="header" />
           </template>
+          <template #breadcrumb>
+            <!-- 只有 showBreadcrumb 为 true 且 breadcrumbItems 有数据时才渲染 -->
+            <YdBreadcrumb
+              v-if="props.showBreadcrumb && breadcrumbItems.length > 0"
+              :items="breadcrumbItems"
+              :separator="props.breadcrumbSeparator"
+            />
+          </template>
           <template #prefix>
             <slot name="header-prefix" />
           </template>
@@ -166,7 +174,7 @@
 
 <script setup lang="ts">
 import "./layout.css";
-import { computed, markRaw, onMounted, onUnmounted, provide, watch } from "vue";
+import { computed, markRaw, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useBreakpoint } from "../../../composables/use-breakpoint";
@@ -188,6 +196,7 @@ import YdLayoutContent from "./layout-content.vue";
 import YdLayoutFooter from "./layout-footer.vue";
 import YdLayoutSettings from "./layout-settings.vue";
 import YdWatermark from "../../data-display/watermark/watermark.vue";
+import YdBreadcrumb from "../../navigation/breadcrumb/breadcrumb.vue";
 import { DEFAULT_LAYOUT_SIZE, MENU_PRESETS, TABS_PRESETS, LAYOUT_CONTEXT_KEY } from "./types";
 import type {
   LayoutTheme,
@@ -309,6 +318,10 @@ interface Props {
   tag?: string;
   // 注意：alias props（width/height/collapsible/showSider/showHeader/showContent）已被移除
   // 请使用主属性名: siderWidth, headerHeight, showCollapseTrigger, hasSider, hasHeader, hasContent
+  /** 是否显示面包屑（需要菜单项有 path 字段） */
+  showBreadcrumb?: boolean;
+  /** 面包屑分隔符，默认 '/' */
+  breadcrumbSeparator?: string;
   /** 自动同步 Menu 和 Tabs 激活状态与路由 */
   syncWithRouter?: boolean;
   /** 标签页是否可编辑（显示加号按钮），默认 true，设为 false 则隐藏加号 */
@@ -402,6 +415,8 @@ const props = withDefaults(defineProps<Props>(), {
   hasFooter: false,
   simple: false,
   syncWithRouter: false,
+  showBreadcrumb: true,
+  breadcrumbSeparator: "/",
   tabsEditable: true,
   popupOffsetX: 0,
   popupOffsetY: 4,
@@ -790,7 +805,13 @@ function handleBreakpoint(broken: boolean) {
 }
 
 // 路径变化处理
+const breadcrumbItems = ref<Array<{ label: string; to?: string }>>([]);
+
 function handlePathChange(path: string[]) {
+  // 只有 showBreadcrumb 为 true 时才计算面包屑数据
+  if (props.showBreadcrumb) {
+    breadcrumbItems.value = path.map((label) => ({ label }));
+  }
   emit("path-change", path);
 }
 

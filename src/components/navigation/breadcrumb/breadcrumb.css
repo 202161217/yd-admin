@@ -1,5 +1,6 @@
 .yd-breadcrumb__nav {
-  display: inline-block;
+  display: flex;
+  align-items: center;
 }
 .yd-breadcrumb {
   display: flex;

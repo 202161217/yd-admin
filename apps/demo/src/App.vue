@@ -1,6 +1,6 @@
 <template>
   <YdConfigProvider :size="fontSize" :theme="theme" :text-direction="textDirection">
-    <div class="demo-container" :data-theme="theme">
+    <div class="demo-container">
       <!-- Header -->
       <header class="demo-header">
         <div class="header-content">
@@ -6018,6 +6018,11 @@ function toggleTheme() {
   theme.value = themes[(idx + 1) % themes.length] ?? "light";
 }
 
+// 同步 data-theme 到 <html>，使 body 背景色随主题切换
+watch(theme, (val) => {
+  document.documentElement.setAttribute("data-theme", val);
+});
+
 // 书写方向（RTL 演示）：ConfigProvider 会同步到 <html dir>，
 // 这样 Teleport 到 body 的浮层也能拿到方向。
 const textDirection = ref<"ltr" | "rtl">("ltr");
@@ -9847,6 +9852,8 @@ function handleMarkAllRead() {
 
 // Smooth scroll to section when clicking nav links
 onMounted(() => {
+  // 初始化：同步当前 theme 到 <html>
+  document.documentElement.setAttribute("data-theme", theme.value);
   document.querySelector(".component-nav")?.addEventListener("click", (e) => {
     const link = (e.target as HTMLElement).closest("a");
     if (link) {

@@ -53,6 +53,12 @@
   height: 100%;
 }
 
+/* breadcrumb 插槽在 __tabs 内的第一个子元素（YdBreadcrumb），
+   需要垂直居中对齐，与右侧 Tabs/操作区文字保持在同一水平线。 */
+.yd-layout-header__tabs > :first-child {
+  align-self: center;
+}
+
 /* Header 中 tabs 不弹性填充，以真实内容宽度显示。
    注释掉 flex: 1 让 YdTabs 取 max-content（即 tabs 内容总宽度），
    使 nav（width: max-content）能溢出 header 触发滚动箭头显示。 */
