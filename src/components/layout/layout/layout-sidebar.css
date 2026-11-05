@@ -212,7 +212,9 @@
 
 .yd-layout-slide-enter-active,
 .yd-layout-slide-leave-active {
-  transition: all var(--yd-transition-base);
+  transition:
+    transform var(--yd-transition-base),
+    width var(--yd-transition-base);
 }
 
 .yd-layout-slide-enter-from,
@@ -279,7 +281,9 @@
   border-radius: var(--yd-radius-sm);
   cursor: pointer;
   color: var(--yd-layout-sidebar-fg-muted, var(--yd-color-muted-fg));
-  transition: all var(--yd-transition-fast);
+  transition:
+    color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
 }
 
 .yd-layout-sidebar__collapse-trigger:hover {

@@ -19,7 +19,8 @@ function setup(
       | "queryButton"
       | "resetButton"
       | "pageSize"
-      | "size",
+      | "size"
+      | "queryDebounceMs",
       unknown
     >
   >,
@@ -36,6 +37,7 @@ function setup(
     resetButton: overrides?.resetButton as CrudPageButtonConfig | undefined,
     size: (overrides?.size as string | undefined) ?? undefined,
     pageSize: (overrides?.pageSize as number | undefined) ?? 20,
+    queryDebounceMs: (overrides?.queryDebounceMs as number | undefined) ?? 0,
   });
   const api = useCrudPageFilter(props, emit, internalPage);
   return { ...api, events, props, internalPage };

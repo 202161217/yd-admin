@@ -65,7 +65,10 @@
   border: 2px dashed var(--yd-color-border);
   border-radius: var(--yd-radius-md);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast);
   background: var(--yd-color-bg);
 }
 .yd-upload__trigger:hover {

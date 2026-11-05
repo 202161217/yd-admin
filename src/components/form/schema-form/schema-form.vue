@@ -257,7 +257,7 @@ const formRef = ref();
 //
 // 现在内部持有一份 ref：初始化时从 props 拷贝，props 变化时同步进来（外部控制），
 // 内部修改后 emit 出去（既有同步语义不变）。
-const localModel = ref<Record<string, unknown>>({ ...(props.modelValue ?? {}) });
+const localModel = ref<Record<string, unknown>>({ ...props.modelValue });
 
 // 外部 modelValue 变化 → 同步进内部（仅在确有差异时，避免无谓重建）
 watch(

@@ -61,7 +61,9 @@
 
 .yd-notification-enter-active,
 .yd-notification-leave-active {
-  transition: all var(--yd-transition-slow);
+  transition:
+    opacity var(--yd-transition-slow),
+    transform var(--yd-transition-slow);
 }
 .yd-notification-enter-from,
 .yd-notification-leave-to {

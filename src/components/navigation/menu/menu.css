@@ -172,18 +172,21 @@
   display: block;
   column-count: 4;
   column-gap: var(--yd-spacing-sm);
+  /* 容器查询：dropdown grid 的列数响应自身宽度而非 viewport 宽度 */
+  container-type: inline-size;
+  container-name: menu-grid;
 }
-@media (max-width: 1024px) {
+@container menu-grid (max-width: 1024px) {
   .yd-menu__dropdown-grid--classic {
     column-count: 3;
   }
 }
-@media (max-width: 768px) {
+@container menu-grid (max-width: 768px) {
   .yd-menu__dropdown-grid--classic {
     column-count: 2;
   }
 }
-@media (max-width: 480px) {
+@container menu-grid (max-width: 480px) {
   .yd-menu__dropdown-grid--classic {
     column-count: 1;
   }
@@ -391,7 +394,9 @@
 
 .yd-menu-expand-enter-active,
 .yd-menu-expand-leave-active {
-  transition: all var(--yd-transition-base);
+  transition:
+    opacity var(--yd-transition-base),
+    max-height var(--yd-transition-base);
   overflow: hidden;
 }
 .yd-menu-expand-enter-from,
@@ -617,6 +622,9 @@
   padding: var(--yd-spacing-sm);
   /* Light background */
   background: var(--yd-color-bg);
+  /* 容器查询：image grid 的 padding / card size 响应自身宽度 */
+  container-type: inline-size;
+  container-name: menu-grid;
 }
 
 /* Each card container - tight inner spacing, constrained max-width */
@@ -700,8 +708,8 @@
   color: var(--yd-color-primary-200);
 }
 
-/* Responsive - small screen */
-@media (max-width: 640px) {
+/* Responsive - small container */
+@container menu-grid (max-width: 640px) {
   .yd-menu__dropdown-grid--image-category {
     padding: var(--yd-spacing-base);
   }
@@ -740,6 +748,9 @@
   padding: var(--yd-spacing-lg);
   /* Light background */
   background: var(--yd-color-bg);
+  /* 容器查询：elegant grid 同 category，响应自身宽度 */
+  container-type: inline-size;
+  container-name: menu-grid;
 }
 
 /* Card container */
@@ -801,8 +812,8 @@
   margin-inline-start: 6px;
 }
 
-/* Responsive */
-@media (max-width: 640px) {
+/* Responsive — container query, not viewport query */
+@container menu-grid (max-width: 640px) {
   .yd-menu__dropdown-grid--image-elegant {
     padding: var(--yd-spacing-base);
   }
@@ -1008,11 +1019,15 @@
   background: rgba(212, 175, 55, 0.5);
 }
 .yd-menu--minimal .yd-menu__dropdown-enter-active {
-  transition: all var(--yd-transition-base);
+  transition:
+    opacity var(--yd-transition-base),
+    transform var(--yd-transition-base);
 }
 
 .yd-menu--minimal .yd-menu__dropdown-leave-active {
-  transition: all var(--yd-transition-fast);
+  transition:
+    opacity var(--yd-transition-fast),
+    transform var(--yd-transition-fast);
 }
 
 .yd-menu--minimal .yd-menu__dropdown-enter-from {
@@ -1027,11 +1042,15 @@
 
 /* Elegant theme animation */
 .yd-menu--elegant .yd-menu__dropdown-enter-active {
-  transition: all var(--yd-transition-slow);
+  transition:
+    opacity var(--yd-transition-slow),
+    transform var(--yd-transition-slow);
 }
 
 .yd-menu--elegant .yd-menu__dropdown-leave-active {
-  transition: all var(--yd-transition-base);
+  transition:
+    opacity var(--yd-transition-base),
+    transform var(--yd-transition-base);
 }
 
 .yd-menu--elegant .yd-menu__dropdown-enter-from {

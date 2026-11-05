@@ -42,10 +42,9 @@ describe("YdTabBar – overflow scroll arrows", () => {
     await nextTick();
     await nextTick();
     const rightArrow = wrapper.find(".yd-tabs__arrow--right");
-    if (rightArrow.exists()) {
-      await rightArrow.trigger("click");
-      await nextTick();
-    }
+    expect(rightArrow.exists(), "rightArrow 应渲染（否则本用例无意义）").toBe(true);
+    await rightArrow.trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
@@ -57,10 +56,9 @@ describe("YdTabBar – overflow scroll arrows", () => {
     await nextTick();
     await nextTick();
     const leftArrow = wrapper.find(".yd-tabs__arrow--left");
-    if (leftArrow.exists()) {
-      await leftArrow.trigger("click");
-      await nextTick();
-    }
+    expect(leftArrow.exists(), "leftArrow 应渲染（否则本用例无意义）").toBe(true);
+    await leftArrow.trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 });
@@ -365,10 +363,9 @@ describe("YdTabBar – wheel scroll", () => {
     await nextTick();
     await nextTick();
     const header = wrapper.find(".yd-tabs__header");
-    if (header.exists()) {
-      await header.trigger("wheel", { deltaY: 200 });
-      await nextTick();
-    }
+    expect(header.exists(), "header 应渲染（否则本用例无意义）").toBe(true);
+    await header.trigger("wheel", { deltaY: 200 });
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
@@ -380,10 +377,9 @@ describe("YdTabBar – wheel scroll", () => {
     await nextTick();
     await nextTick();
     const header = wrapper.find(".yd-tabs__header");
-    if (header.exists()) {
-      await header.trigger("wheel", { deltaY: -200 });
-      await nextTick();
-    }
+    expect(header.exists(), "header 应渲染（否则本用例无意义）").toBe(true);
+    await header.trigger("wheel", { deltaY: -200 });
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 });

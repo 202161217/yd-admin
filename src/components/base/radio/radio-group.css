@@ -34,7 +34,10 @@
   color: var(--yd-color-fg);
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
   user-select: none;
   font-size: var(--yd-font-size-base);
   white-space: nowrap;
@@ -83,11 +86,11 @@
 /* Solid button style */
 .yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--checked {
   background: var(--yd-color-primary-500);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-primary-500);
 }
 .yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--checked:hover {
-  color: #fff;
+  color: var(--yd-text-inverse);
 }
 .yd-radio-group__root.yd-radio-group--button-solid .yd-radio-group__button--disabled {
   background: var(--yd-color-muted);

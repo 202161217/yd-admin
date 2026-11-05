@@ -333,7 +333,7 @@ export function useFormSchema(
   // 若 resetFields 时重新读 `initialValues`，等于「重置到当前值」，已修改的字段
   // 永远回滚不了（此前测试被 try/catch 吞掉，长期假绿）。
   // 这里浅拷贝一份基线，resetFields 永远回到它。
-  const baseline: Record<string, unknown> = { ...(initialValues ?? {}) };
+  const baseline: Record<string, unknown> = { ...initialValues };
 
   const modelValue: Record<string, unknown> = reactive(buildInitialValues(schema, baseline));
   const filteredSchema: Ref<FormSchema[]> = ref(filterFields(schema, modelValue));

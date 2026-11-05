@@ -180,10 +180,9 @@ describe("YdLoginCentered", () => {
   test("forgot password link emits event", async () => {
     wrapper = mount(YdLoginCentered);
     const link = wrapper.find(".yd-login-centered__forgot-link");
-    if (link.exists()) {
-      await link.trigger("click");
-      expect(wrapper.emitted("forgot-password")).toBeTruthy();
-    }
+    expect(link.exists(), "link 应渲染（否则本用例无意义）").toBe(true);
+    await link.trigger("click");
+    expect(wrapper.emitted("forgot-password")).toBeTruthy();
   });
 
   test("form submit validates and emits on valid input", async () => {
@@ -235,10 +234,9 @@ describe("YdLoginCentered", () => {
   test("social-login emits", async () => {
     wrapper = mount(YdLoginCentered, { props: { showSocial: true } });
     const socialBtn = wrapper.find(".yd-login-centered__social-icon");
-    if (socialBtn.exists()) {
-      await socialBtn.trigger("click");
-      expect(wrapper.emitted("social-login")).toBeTruthy();
-    }
+    expect(socialBtn.exists(), "socialBtn 应渲染（否则本用例无意义）").toBe(true);
+    await socialBtn.trigger("click");
+    expect(wrapper.emitted("social-login")).toBeTruthy();
   });
 
   test("resetForm exposed method exists", () => {

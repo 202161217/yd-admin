@@ -26,10 +26,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout({ isMobile: false });
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("menu-click", "dashboard", { key: "dashboard", label: "Dashboard" });
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("menu-click", "dashboard", { key: "dashboard", label: "Dashboard" });
+    await nextTick();
     expect(wrapper.emitted("menu-click")).toBeTruthy();
   });
 
@@ -65,10 +64,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("tab-change", "tab1");
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("tab-change", "tab1");
+    await nextTick();
     expect(wrapper.emitted("tab-change")).toBeTruthy();
   });
 
@@ -81,10 +79,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("tab-close", "tab1");
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("tab-close", "tab1");
+    await nextTick();
     expect(wrapper.emitted("tab-close")).toBeTruthy();
   });
 
@@ -94,10 +91,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("tab-add");
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("tab-add");
+    await nextTick();
     expect(wrapper.emitted("tab-add")).toBeTruthy();
   });
 
@@ -109,10 +105,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout({ tabs });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("tab-reorder", { from: 0, to: 1, tabs, tab: tabs[0] });
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("tab-reorder", { from: 0, to: 1, tabs, tab: tabs[0] });
+    await nextTick();
     expect(wrapper.emitted("tab-reorder")).toBeTruthy();
   });
 
@@ -122,10 +117,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("update:modelTabs", []);
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("update:modelTabs", []);
+    await nextTick();
     expect(wrapper.emitted("update:modelTabs")).toBeTruthy();
   });
 
@@ -135,10 +129,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("context-menu", "close", { key: "tab1", label: "Tab 1" });
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("context-menu", "close", { key: "tab1", label: "Tab 1" });
+    await nextTick();
     expect(wrapper.emitted("context-menu")).toBeTruthy();
   });
 
@@ -148,10 +141,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("refresh", { key: "tab1", label: "Tab 1" });
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("refresh", { key: "tab1", label: "Tab 1" });
+    await nextTick();
     expect(wrapper.emitted("refresh")).toBeTruthy();
   });
 
@@ -161,10 +153,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("drag-start", 0, { key: "tab1", label: "Tab 1" });
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("drag-start", 0, { key: "tab1", label: "Tab 1" });
+    await nextTick();
     expect(wrapper.emitted("drag-start")).toBeTruthy();
   });
 
@@ -174,10 +165,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("drag-end", { from: 0, to: 1, success: true });
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("drag-end", { from: 0, to: 1, success: true });
+    await nextTick();
     expect(wrapper.emitted("drag-end")).toBeTruthy();
   });
 
@@ -185,10 +175,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout({ showLanguageSwitch: true });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("language-change", "en-US");
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("language-change", "en-US");
+    await nextTick();
     expect(wrapper.emitted("language-change")).toBeTruthy();
   });
 
@@ -196,10 +185,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout({ showUser: true });
     await nextTick();
     const header = wrapper.findComponent({ name: "YdLayoutHeader" });
-    if (header.exists()) {
-      header.vm.$emit("user-command", "logout");
-      await nextTick();
-    }
+    expect(header.exists(), "YdLayoutHeader 应渲染（否则本用例无意义）").toBe(true);
+    header.vm.$emit("user-command", "logout");
+    await nextTick();
     expect(wrapper.emitted("user-command")).toBeTruthy();
   });
 
@@ -207,10 +195,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout({ siderResizable: true });
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("width-change", 300);
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("width-change", 300);
+    await nextTick();
     expect(wrapper.emitted("update:siderWidth")).toBeTruthy();
   });
 
@@ -252,10 +239,9 @@ describe("layout event handler coverage - menu/tab events", () => {
     const wrapper = mountLayout();
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("path-change", ["dashboard", "settings"]);
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("path-change", ["dashboard", "settings"]);
+    await nextTick();
     expect(wrapper.emitted("path-change")).toBeTruthy();
   });
 });
@@ -542,10 +528,9 @@ describe("layout collapsed toggle coverage", () => {
     const wrapper = mountLayout({ collapsed: false });
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("collapse", true);
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("collapse", true);
+    await nextTick();
     expect(wrapper.emitted("collapse")).toBeTruthy();
   });
 
@@ -553,10 +538,9 @@ describe("layout collapsed toggle coverage", () => {
     const wrapper = mountLayout({ collapsed: true });
     await nextTick();
     const sidebar = wrapper.findComponent({ name: "YdLayoutSidebar" });
-    if (sidebar.exists()) {
-      sidebar.vm.$emit("collapse", false);
-      await nextTick();
-    }
+    expect(sidebar.exists(), "侧边栏应渲染（否则本用例无意义）").toBe(true);
+    sidebar.vm.$emit("collapse", false);
+    await nextTick();
     expect(wrapper.emitted("collapse")).toBeTruthy();
   });
 });

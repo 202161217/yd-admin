@@ -22,7 +22,10 @@
   background: var(--yd-ai-gradient);
   color: var(--yd-ai-text-inverse);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    background-color var(--yd-motion-duration-fast) ease,
+    color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-audio-message__toggle:hover {

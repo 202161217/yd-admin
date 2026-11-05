@@ -60,12 +60,11 @@ describe("YdMenu - extra", () => {
     await wrapper.find("[data-submenu=dash] [role=button]").trigger("click");
     await nextTick();
     const childItem = wrapper.find(".yd-menu__submenu-list .yd-menu__item--child");
-    if (childItem.exists()) {
-      await childItem.trigger("click");
-      await nextTick();
-      expect(wrapper.emitted("update:modelValue")).toBeTruthy();
-      expect(wrapper.emitted("select")).toBeTruthy();
-    }
+    expect(childItem.exists(), "childItem 应渲染（否则本用例无意义）").toBe(true);
+    await childItem.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("update:modelValue")).toBeTruthy();
+    expect(wrapper.emitted("select")).toBeTruthy();
   });
 
   test("expandedKeys controlled", async () => {

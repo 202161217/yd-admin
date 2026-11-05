@@ -17,7 +17,10 @@
   border-radius: var(--yd-radius-md);
   background: var(--yd-color-bg);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast),
+    color var(--yd-transition-fast);
   outline: none;
 }
 .yd-pin-input__input:focus {

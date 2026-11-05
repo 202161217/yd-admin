@@ -32,10 +32,9 @@ describe("YdTabs – context menu actions", () => {
       props: { items: [...sampleTabs], modelValue: "tab1" },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
     expect(wrapper.find(".yd-tabs").exists()).toBe(true);
   });
 
@@ -48,18 +47,16 @@ describe("YdTabs – context menu actions", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-      const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
-      if (ctxMenu.exists()) {
-        await ctxMenu.vm.$emit("select", "close");
-        await nextTick();
-        const editEvents = wrapper.emitted("edit");
-        expect(editEvents).toBeTruthy();
-        expect(editEvents![0][0]).toBe("remove");
-      }
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
+    const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
+    expect(ctxMenu.exists(), "ctxMenu 应渲染（emit context-menu 后）").toBe(true);
+    await ctxMenu.vm.$emit("select", "close");
+    await nextTick();
+    const editEvents = wrapper.emitted("edit");
+    expect(editEvents).toBeTruthy();
+    expect(editEvents![0][0]).toBe("remove");
   });
 
   test("context menu closeRight action", async () => {
@@ -71,17 +68,15 @@ describe("YdTabs – context menu actions", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-      const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
-      if (ctxMenu.exists()) {
-        await ctxMenu.vm.$emit("select", "closeRight");
-        await nextTick();
-        const editEvents = wrapper.emitted("edit") || [];
-        expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
-      }
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
+    const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
+    expect(ctxMenu.exists(), "ctxMenu 应渲染（emit context-menu 后）").toBe(true);
+    await ctxMenu.vm.$emit("select", "closeRight");
+    await nextTick();
+    const editEvents = wrapper.emitted("edit") || [];
+    expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
   });
 
   test("context menu closeOthers action", async () => {
@@ -93,17 +88,15 @@ describe("YdTabs – context menu actions", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-      const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
-      if (ctxMenu.exists()) {
-        await ctxMenu.vm.$emit("select", "closeOthers");
-        await nextTick();
-        const editEvents = wrapper.emitted("edit") || [];
-        expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
-      }
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
+    const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
+    expect(ctxMenu.exists(), "ctxMenu 应渲染（emit context-menu 后）").toBe(true);
+    await ctxMenu.vm.$emit("select", "closeOthers");
+    await nextTick();
+    const editEvents = wrapper.emitted("edit") || [];
+    expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
   });
 
   test("context menu closeAll action", async () => {
@@ -115,17 +108,15 @@ describe("YdTabs – context menu actions", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-      const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
-      if (ctxMenu.exists()) {
-        await ctxMenu.vm.$emit("select", "closeAll");
-        await nextTick();
-        const editEvents = wrapper.emitted("edit") || [];
-        expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
-      }
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
+    const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
+    expect(ctxMenu.exists(), "ctxMenu 应渲染（emit context-menu 后）").toBe(true);
+    await ctxMenu.vm.$emit("select", "closeAll");
+    await nextTick();
+    const editEvents = wrapper.emitted("edit") || [];
+    expect(editEvents.some((e) => e[0] === "remove")).toBe(true);
   });
 
   test("context menu refresh action emits refresh", async () => {
@@ -137,16 +128,14 @@ describe("YdTabs – context menu actions", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
-      await nextTick();
-      const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
-      if (ctxMenu.exists()) {
-        await ctxMenu.vm.$emit("select", "refresh");
-        await nextTick();
-        expect(wrapper.emitted("refresh")).toBeTruthy();
-      }
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 100, clientY: 200 }, sampleTabs[0]);
+    await nextTick();
+    const ctxMenu = wrapper.findComponent({ name: "YdTabContextMenu" });
+    expect(ctxMenu.exists(), "ctxMenu 应渲染（emit context-menu 后）").toBe(true);
+    await ctxMenu.vm.$emit("select", "refresh");
+    await nextTick();
+    expect(wrapper.emitted("refresh")).toBeTruthy();
   });
 });
 
@@ -344,18 +333,17 @@ describe("YdTabs – modelTabs path", () => {
       props: { modelTabs: [...sampleTabs], modelValue: "tab1" },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      const reordered = [sampleTabs[1], sampleTabs[0], sampleTabs[2], sampleTabs[3]];
-      await tabBar.vm.$emit("reorder", {
-        from: 0,
-        to: 1,
-        tabs: reordered,
-        tab: sampleTabs[0],
-      });
-      await nextTick();
-      expect(wrapper.emitted("update:modelTabs")).toBeTruthy();
-      expect(wrapper.emitted("reorder")).toBeTruthy();
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    const reordered = [sampleTabs[1], sampleTabs[0], sampleTabs[2], sampleTabs[3]];
+    await tabBar.vm.$emit("reorder", {
+      from: 0,
+      to: 1,
+      tabs: reordered,
+      tab: sampleTabs[0],
+    });
+    await nextTick();
+    expect(wrapper.emitted("update:modelTabs")).toBeTruthy();
+    expect(wrapper.emitted("reorder")).toBeTruthy();
   });
 
   test("handleReorder without modelTabs updates internalTabs", async () => {
@@ -363,17 +351,16 @@ describe("YdTabs – modelTabs path", () => {
       props: { items: [...sampleTabs], modelValue: "tab1" },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      const reordered = [sampleTabs[1], sampleTabs[0], sampleTabs[2], sampleTabs[3]];
-      await tabBar.vm.$emit("reorder", {
-        from: 0,
-        to: 1,
-        tabs: reordered,
-        tab: sampleTabs[0],
-      });
-      await nextTick();
-      expect(wrapper.emitted("reorder")).toBeTruthy();
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    const reordered = [sampleTabs[1], sampleTabs[0], sampleTabs[2], sampleTabs[3]];
+    await tabBar.vm.$emit("reorder", {
+      from: 0,
+      to: 1,
+      tabs: reordered,
+      tab: sampleTabs[0],
+    });
+    await nextTick();
+    expect(wrapper.emitted("reorder")).toBeTruthy();
   });
 });
 
@@ -622,11 +609,10 @@ describe("YdTabs – contextMenuItems per-tab override", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      await tabBar.vm.$emit("context-menu", { clientX: 50, clientY: 50 }, tabsWithCtx[0]);
-      await nextTick();
-      expect(wrapper.find(".yd-tabs").exists()).toBe(true);
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    await tabBar.vm.$emit("context-menu", { clientX: 50, clientY: 50 }, tabsWithCtx[0]);
+    await nextTick();
+    expect(wrapper.find(".yd-tabs").exists()).toBe(true);
   });
 });
 
@@ -685,9 +671,8 @@ describe("YdTabs – tooltipRefresh and tooltipClose props", () => {
       },
     });
     const tabBar = wrapper.findComponent({ name: "YdTabBar" });
-    if (tabBar.exists()) {
-      expect(tabBar.props("tooltipRefresh")).toBe(true);
-      expect(tabBar.props("tooltipClose")).toBe(true);
-    }
+    expect(tabBar.exists(), "tabBar 应渲染（否则本用例无意义）").toBe(true);
+    expect(tabBar.props("tooltipRefresh")).toBe(true);
+    expect(tabBar.props("tooltipClose")).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 allowBuilds:
+  simple-git-hooks: true
   vue-demi: true
 # 供应链延迟安装（分钟）：新发布的包要「冷静」一段时间才允许装，
 # 挡住「刚发布的恶意版本」这类攻击窗口。
@@ -12,18 +13,18 @@ minimumReleaseAgeExclude:
   - dompurify@3.4.17
   - marked@18.1.1
   - vite-plus
-  - '@voidzero-dev/*'
+  - "@voidzero-dev/*"
   - oxlint
-  - '@oxlint/*'
+  - "@oxlint/*"
   - oxlint-tsgolint
-  - '@oxlint-tsgolint/*'
+  - "@oxlint-tsgolint/*"
   - oxfmt
-  - '@oxfmt/*'
+  - "@oxfmt/*"
   - vitest
-  - '@vitest/*'
+  - "@vitest/*"
 overrides:
-  vite@*: 'catalog:'
-  vitest@*: 'catalog:'
+  vite@*: "catalog:"
+  vitest@*: "catalog:"
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@1.5.0
   # vite-plus 1.4.0 内部仍按 =5.0.5 锁定 vitest 与 @vitest/* 全家桶（1.3.0 同）；
@@ -38,5 +39,5 @@ peerDependencyRules:
     - vite
     - vitest
   allowedVersions:
-    vite: '*'
-    vitest: '*'
+    vite: "*"
+    vitest: "*"

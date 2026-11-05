@@ -160,7 +160,9 @@
   border-radius: 50%;
   cursor: pointer;
   opacity: 0;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    opacity var(--yd-motion-duration-fast),
+    transform var(--yd-motion-duration-fast);
   box-shadow: var(--yd-shadow-sm);
 }
 

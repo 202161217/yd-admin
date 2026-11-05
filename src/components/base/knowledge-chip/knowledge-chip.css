@@ -24,7 +24,10 @@
 
 .yd-knowledge-chip--clickable {
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    border-color var(--yd-motion-duration-fast) ease,
+    background-color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-knowledge-chip--clickable:hover {

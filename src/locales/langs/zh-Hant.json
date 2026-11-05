@@ -45,7 +45,8 @@
     "number": "請輸入數字",
     "min": "值不能小於{min}",
     "max": "值不能大於{max}",
-    "range": "值應在{min}至{max}之間"
+    "range": "值應在{min}至{max}之間",
+    "optional": "（可選）"
   },
   "validate": {
     "email": "郵箱格式不正確",

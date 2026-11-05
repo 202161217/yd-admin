@@ -18,6 +18,19 @@
   --yd-flow-chart-primary-light: color-mix(in srgb, var(--yd-color-primary-500) 12%, transparent);
   --yd-flow-chart-primary-border: color-mix(in srgb, var(--yd-color-primary-500) 30%, transparent);
   --yd-flow-chart-color-danger: var(--yd-color-danger-500);
+  --yd-flow-chart-color-danger-soft: var(--yd-color-danger-50);
+  --yd-flow-chart-color-danger-text: var(--yd-color-danger-600);
+  --yd-flow-chart-color-warning: var(--yd-color-warning-500);
+  --yd-flow-chart-color-warning-soft: var(--yd-color-warning-50);
+  --yd-flow-chart-color-warning-text: var(--yd-color-warning-600);
+  --yd-flow-chart-color-success: var(--yd-color-success-500);
+  --yd-flow-chart-color-success-soft: var(--yd-color-success-50);
+  --yd-flow-chart-color-success-text: var(--yd-color-success-600);
+  --yd-flow-chart-color-info: var(--yd-color-info-500);
+  --yd-flow-chart-color-info-soft: var(--yd-color-info-50);
+  --yd-flow-chart-color-info-text: var(--yd-color-info-600);
+  --yd-flow-chart-surface-inverse: var(--yd-color-fg);
+  --yd-flow-chart-surface-overlay: var(--yd-color-bg);
   /* 彩色信号底（校验 badge / toast / 开关旋钮）上的恒白前景，亮暗主题同值 */
   --yd-flow-chart-on-signal: #ffffff;
   --yd-flow-chart-shadow-sm: var(--yd-shadow-sm);

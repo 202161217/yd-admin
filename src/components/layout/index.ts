@@ -4,14 +4,14 @@ export { default as YdDivider } from "./divider/divider.vue";
 export { default as YdSplit } from "./split/split.vue";
 export { default as YdCrudPage } from "./crud-page/crud-page.vue";
 
-// Layout system
-export { default as YdLayout } from "./layout/layout.vue";
-export { default as YdLayoutSidebar } from "./layout/layout-sidebar.vue";
-export { default as YdLayoutHeader } from "./layout/layout-header.vue";
-export { default as YdLayoutContent } from "./layout/layout-content.vue";
-export { default as YdLayoutFooter } from "./layout/layout-footer.vue";
-
-// Types
+// Layout system — 统一经 layout/layout/ barrel 导出
+export {
+  YdLayout,
+  YdLayoutSidebar,
+  YdLayoutHeader,
+  YdLayoutContent,
+  YdLayoutFooter,
+} from "./layout/index.js";
 export type {
   LayoutTheme,
   LayoutSize,
@@ -26,7 +26,7 @@ export type {
   SettingsPreset,
   TabsPreset,
   TabItem,
-} from "./layout/types.js";
+} from "./layout/index.js";
 export {
   DEFAULT_LAYOUT_SIZE,
   DEFAULT_SETTINGS,
@@ -40,5 +40,5 @@ export {
   MINIMAL_TABS,
   BREAKPOINT_VALUES,
   LAYOUT_CONTEXT_KEY,
-} from "./layout/types.js";
+} from "./layout/index.js";
 export type { CrudPageFilter, CrudPageButtonConfig, CrudPageAction } from "./crud-page/types.js";

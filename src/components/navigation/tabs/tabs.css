@@ -66,7 +66,9 @@
   font-size: var(--yd-font-size-sm);
   color: var(--yd-text-muted);
   border-bottom: 2px solid transparent;
-  transition: all var(--yd-transition-fast);
+  transition:
+    color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
   user-select: none;
   position: relative;
   flex-shrink: 0;
@@ -150,7 +152,9 @@
   margin-inline-start: var(--yd-spacing-xs);
   margin-inline-end: var(--yd-spacing-xs);
   flex-shrink: 0;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-tabs__add:hover {
   color: var(--yd-color-primary);
@@ -258,7 +262,10 @@
   border-radius: var(--yd-radius-sm);
   box-shadow: var(--yd-shadow-sm);
   z-index: 2;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-tabs__arrow:hover {
   color: var(--yd-color-primary);
@@ -313,8 +320,8 @@
   pointer-events: auto;
 }
 .yd-tabs__tooltip--dark {
-  background: #2a2a2e;
-  border-color: #3a3a3e;
+  background: var(--yd-tooltip-bg, #2a2a2e);
+  border-color: var(--yd-color-neutral-700, #3a3a3e);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 .yd-tabs__tooltip-title {

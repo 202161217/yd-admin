@@ -56,10 +56,9 @@ describe("YdTabBar – uncovered branches", () => {
     await nextTick();
     await nextTick();
     const right = wrapper.find(".yd-tabs__arrow--right");
-    if (right.exists()) {
-      await right.trigger("click");
-      await nextTick();
-    }
+    expect(right.exists(), "right 应渲染（否则本用例无意义）").toBe(true);
+    await right.trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
@@ -71,10 +70,9 @@ describe("YdTabBar – uncovered branches", () => {
     await nextTick();
     await nextTick();
     const right = wrapper.find(".yd-tabs__arrow--right");
-    if (right.exists()) {
-      await right.trigger("click");
-      await nextTick();
-    }
+    expect(right.exists(), "right 应渲染（否则本用例无意义）").toBe(true);
+    await right.trigger("click");
+    await nextTick();
     const tabEls = wrapper.findAll("[role='tab']");
     if (tabEls.length > 2) {
       await tabEls[2]!.trigger("click");
@@ -91,10 +89,9 @@ describe("YdTabBar – uncovered branches", () => {
     await nextTick();
     await nextTick();
     const left = wrapper.find(".yd-tabs__arrow--left");
-    if (left.exists()) {
-      await left.trigger("click");
-      await nextTick();
-    }
+    expect(left.exists(), "left 应渲染（否则本用例无意义）").toBe(true);
+    await left.trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
@@ -106,12 +103,11 @@ describe("YdTabBar – uncovered branches", () => {
     await nextTick();
     await nextTick();
     const right = wrapper.find(".yd-tabs__arrow--right");
-    if (right.exists()) {
-      await right.trigger("click");
-      await nextTick();
-      await right.trigger("click");
-      await nextTick();
-    }
+    expect(right.exists(), "right 应渲染（否则本用例无意义）").toBe(true);
+    await right.trigger("click");
+    await nextTick();
+    await right.trigger("click");
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 

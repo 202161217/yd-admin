@@ -95,18 +95,25 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 
 ## 属性
 
-| 属性名                | 类型      | 默认值     | 说明                                     |
-| --------------------- | --------- | ---------- | ---------------------------------------- |
-| modelValue            | `object`  | -          | 表单数据（`v-model`）                    |
-| rules                 | `object`  | -          | 校验规则                                 |
-| layout                | `string`  | `vertical` | 布局方式：horizontal / vertical / inline |
-| label-width           | `string`  | `100px`    | 标签宽度                                 |
-| label-position        | `string`  | `top`      | 标签位置：left / right / top             |
-| label-align           | `string`  | `right`    | 标签对齐：left / center / right          |
-| label-colon           | `boolean` | `false`    | 是否显示标签冒号                         |
-| disabled              | `boolean` | `false`    | 是否禁用                                 |
-| size                  | `string`  | `medium`   | 尺寸：mini / small / medium / large      |
-| scroll-to-first-error | `boolean` | `false`    | 是否滚动到第一个错误                     |
+| 属性名                 | 类型                | 默认值     | 说明                                                                                         |
+| ---------------------- | ------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| modelValue             | `object`            | -          | 表单数据（`v-model`）                                                                        |
+| rules                  | `object`            | -          | 校验规则                                                                                     |
+| layout                 | `string`            | `vertical` | 布局方式：horizontal / vertical / inline                                                     |
+| label-width            | `string`            | `100px`    | 标签宽度，传 `'auto'` 自适应最长 label                                                       |
+| label-position         | `string`            | `top`      | 标签位置：left / right / top                                                                 |
+| label-align            | `string`            | `right`    | 标签对齐：left / center / right                                                              |
+| label-colon            | `boolean`           | `false`    | 是否显示标签冒号                                                                             |
+| label-overflow         | `string`            | -          | Form 级标签溢出策略：ellipsis / clip / wrap                                                  |
+| label-wrap             | `boolean`           | -          | Form 级标签换行快捷开关（等价 `label-overflow="wrap"`）                                      |
+| required-mark-position | `string`            | `left`     | 必填星号位置：left（标签前）/ right（标签后）                                                |
+| required-mark          | `string \| false`   | `asterisk` | 必填/选填标记策略：asterisk（必填星号）/ optional（非必填显示"可选"）/ false（隐藏所有标记） |
+| show-required-mark     | `boolean`           | -          | 是否显示必填星号（兼容旧用法：`false` 等价 `required-mark=false`）                           |
+| reset-type             | `string`            | `initial`  | `resetFields()` 默认行为：initial（恢复初始值）/ empty（清空字段）                           |
+| disabled               | `boolean`           | `false`    | 是否禁用（全局禁用所有子输入组件）                                                           |
+| size                   | `string`            | `medium`   | 尺寸：mini / small / medium / large                                                          |
+| gap                    | `string \| number`  | -          | 表单项之间的间距（覆盖默认值）                                                               |
+| scroll-to-first-error  | `boolean \| string` | `false`    | 校验失败时滚动到第一个错误：true/false 或 `'smooth'` / `'auto'`                              |
 
 ## 事件
 

@@ -163,11 +163,10 @@ describe("SchemaForm", () => {
     const schema: FormSchema[] = [{ name: "name", label: "Name", component: "Input" }];
     wrapper = mountSchema(schema, { modelValue: { name: "" } });
     const input = wrapper.find("input");
-    if (input.exists()) {
-      await input.setValue("hello");
-      await nextTick();
-      expect(wrapper.emitted("change")).toBeTruthy();
-    }
+    expect(input.exists(), "input 应渲染（否则本用例无意义）").toBe(true);
+    await input.setValue("hello");
+    await nextTick();
+    expect(wrapper.emitted("change")).toBeTruthy();
   });
 
   test("submit emits via form submit event", async () => {

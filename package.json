@@ -78,7 +78,7 @@
     "guard:z-index:update": "node scripts/check-z-index.js --update-baseline",
     "guard:naming:update": "node scripts/check-naming.js --update-baseline",
     "prepublishOnly": "vp pack --clean && node scripts/build-styles.mjs",
-    "prepare": "vp config",
+    "prepare": "vp config && simple-git-hooks",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
@@ -100,7 +100,9 @@
     "size-report:save": "node scripts/size-report.js --save",
     "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit",
     "verify:browser:markdown-blocks": "node scripts/browser-verify-markdown-blocks.mjs",
-    "guard:rtl": "node scripts/check-rtl-physical.js"
+    "guard:rtl": "node scripts/check-rtl-physical.js",
+    "git-hooks:install": "simple-git-hooks",
+    "git-hooks:clean": "simple-git-hooks --clean"
   },
   "devDependencies": {
     "@oxfmt/binding-win32-x64-msvc": "0.74.0",
@@ -117,10 +119,12 @@
     "dompurify": "^3.4.17",
     "happy-dom": "^21.0.4",
     "katex": "^0.19.1",
+    "lint-staged": "^17.6.0",
     "marked": "^18.1.1",
     "mermaid": "^11.0.0",
     "pinia": "^4.1.0",
     "shiki": "^4.5.0",
+    "simple-git-hooks": "^2.14.0",
     "typescript": "^6.0.3",
     "unplugin-vue": "^8.0.0",
     "unplugin-vue-components": "^32.1.0",
@@ -164,6 +168,15 @@
     "mermaid": {
       "optional": true
     }
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm check && pnpm guard && pnpm validate:types && pnpm test",
+    "commit-msg": "vp check"
+  },
+  "lint-staged": {
+    "*.{ts,vue,js,css,md}": [
+      "vp fmt"
+    ]
   },
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"

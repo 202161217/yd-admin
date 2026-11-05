@@ -94,13 +94,12 @@ describe("StencilPanel internals", () => {
     mountChart({ showStencil: true, stencilGroups });
     await nextTick();
     const input = wrapper!.find(".yd-flow-chart__stencil-search");
-    if (input.exists()) {
-      await input.setValue("diamond");
-      await nextTick();
-      const filteredNodes = wrapper!.findAll(".yd-flow-chart__stencil-node-label");
-      const texts = filteredNodes.map((n) => n.text());
-      expect(texts.some((t) => t.toLowerCase().includes("diamond"))).toBe(true);
-    }
+    expect(input.exists(), "input 应渲染（否则本用例无意义）").toBe(true);
+    await input.setValue("diamond");
+    await nextTick();
+    const filteredNodes = wrapper!.findAll(".yd-flow-chart__stencil-node-label");
+    const texts = filteredNodes.map((n) => n.text());
+    expect(texts.some((t) => t.toLowerCase().includes("diamond"))).toBe(true);
   });
 
   // 18. drag start emits
@@ -108,12 +107,11 @@ describe("StencilPanel internals", () => {
     mountChart({ showStencil: true, stencilGroups });
     await nextTick();
     const node = wrapper!.find(".yd-flow-chart__stencil-node");
-    if (node.exists()) {
-      const dragEvent = new DragEvent("dragstart", { bubbles: true, cancelable: true });
-      Object.defineProperty(dragEvent, "dataTransfer", { value: { setData: vi.fn() } });
-      node.element.dispatchEvent(dragEvent);
-      await nextTick();
-    }
+    expect(node.exists(), "node 应渲染（否则本用例无意义）").toBe(true);
+    const dragEvent = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+    Object.defineProperty(dragEvent, "dataTransfer", { value: { setData: vi.fn() } });
+    node.element.dispatchEvent(dragEvent);
+    await nextTick();
     expect(wrapper!.find(".yd-flow-chart__stencil").exists()).toBe(true);
   });
 

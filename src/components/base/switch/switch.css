@@ -5,7 +5,9 @@
   border: none;
   cursor: pointer;
   border-radius: var(--yd-radius-full);
-  transition: all var(--yd-transition-base);
+  transition:
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
   padding: 0;
 }
 
@@ -100,7 +102,9 @@
   transform: translateY(-50%);
   background: var(--yd-color-bg);
   border-radius: 50%;
-  transition: all var(--yd-transition-base);
+  transition:
+    transform var(--yd-transition-base),
+    background-color var(--yd-transition-base);
   box-shadow: var(--yd-shadow-sm);
 }
 

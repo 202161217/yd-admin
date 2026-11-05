@@ -91,7 +91,9 @@
   border-radius: var(--yd-radius-md);
   cursor: pointer;
   color: var(--yd-color-muted-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 
 .yd-layout-header__action-btn > * {

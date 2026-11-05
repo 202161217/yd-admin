@@ -45,7 +45,10 @@
   border-radius: var(--yd-flow-chart-radius-sm, 4px);
   color: var(--yd-flow-chart-text-tertiary, #86909c);
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .yd-flow-chart__property-panel-close:hover {
@@ -278,7 +281,10 @@
   color: var(--yd-flow-chart-text-secondary, #86909c);
   font-size: var(--yd-flow-chart-font-size-md, 14px);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
   line-height: 1;
   padding: 0;
 }
@@ -344,7 +350,10 @@
   color: var(--yd-flow-chart-text-secondary, #86909c);
   font-size: var(--yd-flow-chart-font-size-md, 14px);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
   line-height: 1;
   padding: 0;
   margin-inline-start: auto;
@@ -390,18 +399,18 @@
 }
 
 .yd-flow-chart__property-validation-item--error {
-  background: var(--yd-color-danger-50, #fff2f0);
-  color: var(--yd-color-danger-600, #cb2634);
+  background: var(--yd-flow-chart-color-danger-soft);
+  color: var(--yd-flow-chart-color-danger-text);
 }
 
 .yd-flow-chart__property-validation-item--warning {
-  background: var(--yd-color-warning-50, #fff7e8);
-  color: var(--yd-color-warning-600, #d25f00);
+  background: var(--yd-flow-chart-color-warning-soft);
+  color: var(--yd-flow-chart-color-warning-text);
 }
 
 .yd-flow-chart__property-validation-item--info {
-  background: var(--yd-color-info-50, #e8f3ff);
-  color: var(--yd-color-info-600, #0e42d2);
+  background: var(--yd-flow-chart-color-info-soft);
+  color: var(--yd-flow-chart-color-info-text);
 }
 
 .yd-flow-chart__property-validation-icon {
@@ -418,15 +427,15 @@
 }
 
 .yd-flow-chart__property-validation-item--error .yd-flow-chart__property-validation-icon {
-  background: var(--yd-color-danger-500, #f53f3f);
+  background: var(--yd-flow-chart-color-danger);
 }
 
 .yd-flow-chart__property-validation-item--warning .yd-flow-chart__property-validation-icon {
-  background: var(--yd-color-warning-500, #ff7d00);
+  background: var(--yd-flow-chart-color-warning);
 }
 
 .yd-flow-chart__property-validation-item--info .yd-flow-chart__property-validation-icon {
-  background: var(--yd-color-info-500, #3b82f6);
+  background: var(--yd-flow-chart-color-info);
 }
 
 .yd-flow-chart__property-validation-message {

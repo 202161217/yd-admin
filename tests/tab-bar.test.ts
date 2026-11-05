@@ -91,11 +91,10 @@ describe("YdTabBar", () => {
       props: { tabs, modelValue: "tab1", editable: true },
     });
     const addBtn = wrapper.find(".yd-tabs__add");
-    if (addBtn.exists()) {
-      await addBtn.trigger("click");
-      await nextTick();
-      expect(wrapper.emitted("add")).toBeTruthy();
-    }
+    expect(addBtn.exists(), "addBtn 应渲染（否则本用例无意义）").toBe(true);
+    await addBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("add")).toBeTruthy();
   });
 
   test("type prop renders", () => {
@@ -150,10 +149,9 @@ describe("YdTabBar", () => {
       props: { tabs, modelValue: "tab1" },
     });
     const header = wrapper.find(".yd-tabs__header");
-    if (header.exists()) {
-      await header.trigger("wheel", { deltaY: 100 });
-      await nextTick();
-    }
+    expect(header.exists(), "header 应渲染（否则本用例无意义）").toBe(true);
+    await header.trigger("wheel", { deltaY: 100 });
+    await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
@@ -162,11 +160,10 @@ describe("YdTabBar", () => {
       props: { tabs, modelValue: "tab1" },
     });
     const tab = wrapper.find(".yd-tabs__item");
-    if (tab.exists()) {
-      await tab.trigger("contextmenu");
-      await nextTick();
-      expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
-    }
+    expect(tab.exists(), "tab 应渲染（否则本用例无意义）").toBe(true);
+    await tab.trigger("contextmenu");
+    await nextTick();
+    expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
   });
 
   test("virtualScroll renders", () => {
@@ -194,10 +191,9 @@ describe("YdTabBar", () => {
       props: { tabs: closableTabs, modelValue: "t1" },
     });
     const closeBtn = wrapper.find(".yd-tabs__close");
-    if (closeBtn.exists()) {
-      await closeBtn.trigger("click");
-      await nextTick();
-      expect(wrapper.emitted("tab-close")).toBeTruthy();
-    }
+    expect(closeBtn.exists(), "closeBtn 应渲染（否则本用例无意义）").toBe(true);
+    await closeBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("tab-close")).toBeTruthy();
   });
 });

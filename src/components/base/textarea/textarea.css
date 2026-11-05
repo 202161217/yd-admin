@@ -11,7 +11,11 @@
   background: transparent;
   font-family: var(--yd-font-sans);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-base);
+  transition:
+    border-color var(--yd-transition-base),
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base),
+    color var(--yd-transition-base);
   resize: vertical;
 }
 .yd-textarea::placeholder {

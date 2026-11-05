@@ -90,7 +90,9 @@
   border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
 }
 .yd-date-picker__day:hover:not(:disabled) {
   background: var(--yd-color-muted);
@@ -133,7 +135,9 @@
   border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
 }
 .yd-date-picker__year:hover,
 .yd-date-picker__month:hover {

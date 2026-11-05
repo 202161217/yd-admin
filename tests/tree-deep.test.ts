@@ -37,11 +37,10 @@ describe("YdTree - deeper branches", () => {
       },
     });
     const toggle = wrapper.find(".yd-tree-node__toggle");
-    if (toggle.exists()) {
-      await toggle.trigger("click");
-      await nextTick();
-      expect(wrapper.emitted("expand")).toBeFalsy();
-    }
+    expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
+    await toggle.trigger("click");
+    await nextTick();
+    expect(wrapper.emitted("expand")).toBeFalsy();
   });
 
   test("checkStrictly allows independent checks", async () => {

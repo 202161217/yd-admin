@@ -41,7 +41,10 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-code-muted);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
 }
 
 .yd-code-block__copy:hover {
@@ -180,7 +183,10 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-code-muted);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
 }
 
 .yd-code-block__action:hover {

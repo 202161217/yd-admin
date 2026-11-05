@@ -1,5 +1,10 @@
 <template>
-  <div :class="formItemClasses" :style="rootStyle" :data-prop="prop || undefined" :data-input-id="inputId">
+  <div
+    :class="formItemClasses"
+    :style="rootStyle"
+    :data-prop="prop || undefined"
+    :data-input-id="inputId"
+  >
     <label
       v-if="showTitle"
       :for="inputId"
@@ -21,7 +26,7 @@
         >*</span
       >
       <!-- 选填项"（可选）"提示 -->
-      <span v-if="showOptionalMark" :class="e('optional')">（可选）</span>
+      <span v-if="showOptionalMark" :class="e('optional')">{{ t("form.optional") }}</span>
       <span v-if="labelSuffix" :class="e('label-suffix')">
         <i v-if="labelSuffix.icon" :class="labelSuffix.icon" />
         <span v-if="labelSuffix.content">{{ labelSuffix.content }}</span>
@@ -53,6 +58,7 @@ import { cn, generateId } from "../../../utils/core";
 import type { FormItemInstance, FormContext, FormRule } from "../types";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales/index.js";
 const { e } = useNamespace("yd-form-item");
 
 defineOptions({

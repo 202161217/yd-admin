@@ -212,12 +212,11 @@ describe("YdTable body – row drag and drop", () => {
     });
     await nextTick();
     const firstRow = wrapper.find("tbody tr");
-    if (firstRow.exists()) {
-      await firstRow.trigger("dragstart");
-      await nextTick();
-      await firstRow.trigger("dragend");
-      await nextTick();
-    }
+    expect(firstRow.exists(), "firstRow 应渲染（否则本用例无意义）").toBe(true);
+    await firstRow.trigger("dragstart");
+    await nextTick();
+    await firstRow.trigger("dragend");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
 });
@@ -261,10 +260,9 @@ describe("YdTable body – editConfig modes", () => {
     });
     await nextTick();
     const firstRow = wrapper.find("tbody tr");
-    if (firstRow.exists()) {
-      await firstRow.trigger("click");
-      await nextTick();
-    }
+    expect(firstRow.exists(), "firstRow 应渲染（否则本用例无意义）").toBe(true);
+    await firstRow.trigger("click");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
 
@@ -278,10 +276,9 @@ describe("YdTable body – editConfig modes", () => {
     });
     await nextTick();
     const firstRow = wrapper.find("tbody tr");
-    if (firstRow.exists()) {
-      await firstRow.trigger("click");
-      await nextTick();
-    }
+    expect(firstRow.exists(), "firstRow 应渲染（否则本用例无意义）").toBe(true);
+    await firstRow.trigger("click");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
 });
@@ -299,10 +296,9 @@ describe("YdTable body – contextMenu events", () => {
     });
     await nextTick();
     const firstRow = wrapper.find("tbody tr");
-    if (firstRow.exists()) {
-      await firstRow.trigger("contextmenu");
-      await nextTick();
-    }
+    expect(firstRow.exists(), "firstRow 应渲染（否则本用例无意义）").toBe(true);
+    await firstRow.trigger("contextmenu");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
 });

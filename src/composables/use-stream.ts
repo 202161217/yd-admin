@@ -145,7 +145,16 @@ function createDefaultMapper(): StreamMapper {
     return out;
   }
 
-  function accumulateToolCall(tc: any): void {
+  /** OpenAI streaming delta tool_call chunk — 只取本函数会读的字段，避免 any */
+  type ToolCallChunk = {
+    index?: number;
+    id?: string;
+    name?: string;
+    arguments?: string | unknown;
+    function?: { name?: string; arguments?: string | unknown };
+  };
+
+  function accumulateToolCall(tc: ToolCallChunk | null | undefined): void {
     if (!tc || typeof tc !== "object") return;
     const index = typeof tc.index === "number" ? tc.index : 0;
     let acc = pending.get(index);

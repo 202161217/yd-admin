@@ -147,9 +147,7 @@ const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const attrs = useAttrs();
 
 // —— 消费 Form disabled ——
-const isDisabled = computed(
-  () => props.disabled || formContext?.disabled?.value || false,
-);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 
 // —— 自动绑定 FormItem 的 inputId ——
 const mergedId = computed<string | undefined>(() => {

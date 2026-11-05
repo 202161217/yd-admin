@@ -164,7 +164,10 @@
   color: var(--yd-color-text-tertiary);
   border-radius: var(--yd-radius-base);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast),
+    border-color var(--yd-motion-duration-fast);
 }
 
 .yd-tool-call__copy-btn:hover {
@@ -213,7 +216,10 @@
   font-size: var(--yd-font-size-xs);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast),
+    border-color var(--yd-motion-duration-fast);
 }
 
 /* ⚠️ 原实现底色写的是 `var(--yd-color-bg-primary)` —— 这个令牌名有歧义：

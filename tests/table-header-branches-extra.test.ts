@@ -243,10 +243,9 @@ describe("YdTable header – expandable toggle", () => {
     });
     await nextTick();
     const btn = wrapper.find(".yd-table__expand-all");
-    if (btn.exists()) {
-      await btn.trigger("click");
-      await nextTick();
-    }
+    expect(btn.exists(), "btn 应渲染（否则本用例无意义）").toBe(true);
+    await btn.trigger("click");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
   test("expand-all keyboard enter", async () => {
@@ -255,10 +254,9 @@ describe("YdTable header – expandable toggle", () => {
     });
     await nextTick();
     const btn = wrapper.find(".yd-table__expand-all");
-    if (btn.exists()) {
-      await btn.trigger("keydown.enter");
-      await nextTick();
-    }
+    expect(btn.exists(), "btn 应渲染（否则本用例无意义）").toBe(true);
+    await btn.trigger("keydown.enter");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
   test("expand-all keyboard space", async () => {
@@ -267,10 +265,9 @@ describe("YdTable header – expandable toggle", () => {
     });
     await nextTick();
     const btn = wrapper.find(".yd-table__expand-all");
-    if (btn.exists()) {
-      await btn.trigger("keydown.space");
-      await nextTick();
-    }
+    expect(btn.exists(), "btn 应渲染（否则本用例无意义）").toBe(true);
+    await btn.trigger("keydown.space");
+    await nextTick();
     expect(wrapper.html()).not.toBe("");
   });
 });

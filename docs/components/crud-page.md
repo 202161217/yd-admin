@@ -59,6 +59,9 @@
 | paginationShowSizeChanger | `boolean`                         | —                   | 分页是否显示每页条数切换                                              |
 | paginationShowQuickJumper | `boolean`                         | —                   | 分页是否显示快速跳转                                                  |
 | filtersCollapsed          | `boolean`                         | —                   | 筛选区受控折叠状态（v-model:filters-collapsed），不传则组件内部自管理 |
+| queryDebounceMs           | `number`                          | `300`               | 查询防抖延时（毫秒），设为 0 禁用防抖                                 |
+| showSelection             | `boolean`                         | `false`             | 是否显示行多选框列                                                    |
+| selectionConfig           | `Record<string, unknown>`         | —                   | 多选框列配置，透传给 YdTable `checkboxConfig`                         |
 | tableProps                | `Record<string, any>`             | `{}`                | 透传给 YdTable 的额外属性                                             |
 
 ### CrudPageFilter
@@ -84,8 +87,8 @@
 | type     | `LegacyButtonVariant`（`@deprecated`，含 `"danger"`）                                                                | —           | 遗留别名，经 `toButtonVariant()` 归一化后映射到 `variant` |
 | size     | `ComponentSize`                                                                                                      | —           | 按钮尺寸                                                  |
 | icon     | `string`                                                                                                             | —           | 图标名称                                                  |
-| onClick  | `() => void`                                                                                                         | —           | 点击事件                                                  |
-| disabled | `boolean \| (() => boolean)`                                                                                         | `false`     | 是否禁用                                                  |
+| onClick  | `(selectedKeys?: (string \| number)[], selectedRows?: Record<string, unknown>[]) => void`                            | —           | 点击事件（批量操作时接收当前选中行）                      |
+| disabled | `boolean \| ((selectedKeys?: (string \| number)[], selectedRows?: Record<string, unknown>[]) => boolean)`            | `false`     | 是否禁用（可根据选中行动态判断）                          |
 | show     | `boolean \| (() => boolean)`                                                                                         | `true`      | 是否显示                                                  |
 | props    | `Record<string, any>`                                                                                                | —           | 透传给 YdButton 的属性                                    |
 
@@ -100,17 +103,18 @@
 
 ## 事件
 
-| 事件名                  | 参数                            | 说明                                       |
-| ----------------------- | ------------------------------- | ------------------------------------------ |
-| query                   | `(params: Record<string, any>)` | 点击查询或执行查询时触发，参数包含过滤条件 |
-| reset                   | `()`                            | 点击重置按钮时触发                         |
-| change                  | `({ page, pageSize })`          | 分页变更时触发                             |
-| update:modelValue       | `(value: Record<string, any>)`  | 筛选值变化时触发                           |
-| update:page             | `(page: number)`                | 页码变化时触发                             |
-| update:pageSize         | `(pageSize: number)`            | 每页条数变化时触发                         |
-| update:filtersCollapsed | `(collapsed: boolean)`          | 筛选区折叠状态变化时触发                   |
-| filter-change           | `(field: string, value: any)`   | 单个筛选条件变化时触发                     |
-| filter-toggle           | -                               | 点击筛选展开 / 收起按钮时触发              |
+| 事件名                  | 参数                                                            | 说明                                         |
+| ----------------------- | --------------------------------------------------------------- | -------------------------------------------- |
+| query                   | `(params: Record<string, any>)`                                 | 点击查询或执行查询时触发，参数包含过滤条件   |
+| reset                   | `()`                                                            | 点击重置按钮时触发                           |
+| change                  | `({ page, pageSize })`                                          | 分页变更时触发                               |
+| update:modelValue       | `(value: Record<string, any>)`                                  | 筛选值变化时触发                             |
+| update:page             | `(page: number)`                                                | 页码变化时触发                               |
+| update:pageSize         | `(pageSize: number)`                                            | 每页条数变化时触发                           |
+| update:filtersCollapsed | `(collapsed: boolean)`                                          | 筛选区折叠状态变化时触发                     |
+| filter-change           | `(field: string, value: any)`                                   | 单个筛选条件变化时触发                       |
+| filter-toggle           | -                                                               | 点击筛选展开 / 收起按钮时触发                |
+| selection-change        | `(keys: (string \| number)[], rows: Record<string, unknown>[])` | 行多选变更时触发（`show-selection=true` 时） |
 
 ## 插槽
 

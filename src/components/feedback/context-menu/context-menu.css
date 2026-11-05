@@ -20,7 +20,9 @@
   cursor: pointer;
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
   position: relative;
 }
 .yd-context-menu__item:hover:not(.yd-context-menu__item--disabled) {

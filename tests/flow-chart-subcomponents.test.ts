@@ -95,7 +95,9 @@ describe("FlowChart subcomponents deep", () => {
     await nextTick();
     const toolbar = wrapper.findComponent({ name: "YdFlowToolbar" });
     const dropdownBtn = toolbar.find("button[class*='primary']");
-    if (!dropdownBtn.exists()) {
+    expect(dropdownBtn.exists(), "dropdownBtn 应渲染").toBe(true);
+    if (false) {
+      // 原 !exists() 逻辑，已强制断言
       const allBtns = toolbar.findAll("button");
       const exportBtn = allBtns.find((b) => b.classes().some((c) => c.includes("primary")));
       expect(exportBtn).toBeTruthy();

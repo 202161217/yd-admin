@@ -47,7 +47,10 @@
   border: 1px solid var(--yd-color-neutral-400);
   border-radius: 50%;
   background: var(--yd-color-bg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast);
   flex-shrink: 0;
 }
 .yd-radio-wrapper--medium .yd-radio__dot {
@@ -65,7 +68,7 @@
   height: 0;
   border-radius: 50%;
   background: transparent;
-  transition: all var(--yd-transition-fast);
+  transition: background-color var(--yd-transition-fast);
 }
 .yd-radio-wrapper--mini .yd-radio__inner {
   width: 4px;
@@ -124,7 +127,9 @@
   border-radius: var(--yd-radius-base);
   padding: 0 var(--yd-spacing-md);
   height: 32px;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-radio-wrapper--border:not(.yd-radio-wrapper--disabled):hover {
   border-color: var(--yd-color-primary-500);
@@ -145,7 +150,10 @@
   padding: 0 var(--yd-spacing-lg);
   height: 32px;
   background: var(--yd-color-bg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-radio-wrapper--button:not(.yd-radio-wrapper--disabled):hover {
   border-color: var(--yd-color-primary-500);

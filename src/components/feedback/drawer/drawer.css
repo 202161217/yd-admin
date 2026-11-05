@@ -158,7 +158,9 @@
   cursor: pointer;
   color: var(--yd-color-muted-fg);
   border-radius: var(--yd-radius-sm);
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 
 .yd-modal__close:hover,

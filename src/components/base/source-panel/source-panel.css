@@ -84,7 +84,10 @@
   background: transparent;
   color: var(--yd-ai-text-muted);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    background-color var(--yd-motion-duration-fast) ease,
+    color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-source-panel__close:hover {
@@ -126,7 +129,10 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    background-color var(--yd-motion-duration-fast) ease,
+    color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-source-panel__item:hover {

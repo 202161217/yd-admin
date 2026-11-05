@@ -209,11 +209,10 @@ describe("YdMarkdown-max", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await nextTick();
     const ta = w.find("textarea");
-    if (ta.exists()) {
-      await ta.setValue("changed");
-      await nextTick();
-      expect(w.emitted("change")).toBeTruthy();
-    }
+    expect(ta.exists(), "ta 应渲染（否则本用例无意义）").toBe(true);
+    await ta.setValue("changed");
+    await nextTick();
+    expect(w.emitted("change")).toBeTruthy();
   });
 
   test("showToc=true with headings click", async () => {

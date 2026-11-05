@@ -93,7 +93,9 @@
   border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
   position: relative;
   z-index: 1;
 }

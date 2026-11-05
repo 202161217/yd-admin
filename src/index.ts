@@ -4,39 +4,39 @@
  */
 
 // Components
-export * from "./components/index.ts";
+export * from "./components/index.js";
 
 // Composables
-export * from "./composables/index.ts";
+export * from "./composables/index.js";
 
 // Utils
-export * from "./utils/index.ts";
+export * from "./utils/index.js";
 
 // Types
-export * from "./types/index.ts";
+export * from "./types/index.js";
 
 // Styles
-export * from "./styles/index.ts";
+export * from "./styles/index.js";
 
 // Constants
-export * from "./constants/index.ts";
+export * from "./constants/index.js";
 
 // Stores
-export * from "./stores/index.ts";
+export * from "./stores/index.js";
 
 // Locales
-export * from "./locales/index.ts";
+export * from "./locales/index.js";
 
 // Resolver (for unplugin-vue-components)
-export { YdAdminResolver } from "./resolver/index.ts";
+export { YdAdminResolver } from "./resolver/index.js";
 
 // Router (路由模块) - 使用命名空间避免冲突
 import * as YdRouter from "./router/index.js";
 export { YdRouter };
 
 // Plugin (Vue Plugin default export)
-export { default as YdAdmin } from "./plugin.ts";
-export type { YdAdminPluginOptions } from "./plugin.ts";
+export { default as YdAdmin } from "./plugin.js";
+export type { YdAdminPluginOptions } from "./plugin.js";
 
 // Default export for app.use(YdAdmin)
-export { default } from "./plugin.ts";
+export { default } from "./plugin.js";

@@ -224,6 +224,7 @@ export const STYLE_MAP: Readonly<Record<string, readonly string[]>> = {
     "badge.css",
     "avatar.css",
     "layout-header.css",
+    "breadcrumb.css",
     "layout-content.css",
     "layout-footer.css",
     "spin.css",

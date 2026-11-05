@@ -19,7 +19,10 @@
   white-space: nowrap;
   vertical-align: middle;
   overflow: hidden;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 
 /* ===========================================================================
@@ -68,31 +71,31 @@
 
 .yd-tag--primary {
   background: var(--yd-color-primary-500);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-primary-500);
 }
 
 .yd-tag--success {
   background: var(--yd-color-success);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-success);
 }
 
 .yd-tag--warning {
   background: var(--yd-color-warning);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-warning);
 }
 
 .yd-tag--error {
   background: var(--yd-color-error);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-error);
 }
 
 .yd-tag--info {
   background: var(--yd-color-info);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-info);
 }
 
@@ -298,7 +301,7 @@
 /* Checkable 未选中状态 */
 .yd-tag--checkable.yd-tag--checked {
   background: var(--yd-color-primary-500);
-  color: #fff;
+  color: var(--yd-text-inverse);
   border-color: var(--yd-color-primary-500);
 }
 

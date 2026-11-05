@@ -40,7 +40,10 @@
   line-height: 1.4;
   text-align: center;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .yd-layout-settings__option:hover {

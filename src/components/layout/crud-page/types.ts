@@ -62,7 +62,9 @@ export interface CrudPageAction {
   /** 点击事件处理（接收选中行 key 数组和行数据数组） */
   onClick?: (selectedKeys: (string | number)[], selectedRows: Record<string, unknown>[]) => void;
   /** 是否禁用（支持函数，接收选中行 key 数组和行数据数组） */
-  disabled?: boolean | ((selectedKeys: (string | number)[], selectedRows: Record<string, unknown>[]) => boolean);
+  disabled?:
+    | boolean
+    | ((selectedKeys: (string | number)[], selectedRows: Record<string, unknown>[]) => boolean);
   /** 是否显示 */
   show?: boolean | (() => boolean);
   /** 额外的按钮属性 */

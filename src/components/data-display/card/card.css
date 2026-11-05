@@ -1,7 +1,9 @@
 .yd-card {
   background: var(--yd-color-bg);
   border-radius: var(--yd-radius-lg);
-  transition: all var(--yd-transition-base);
+  transition:
+    box-shadow var(--yd-transition-base),
+    transform var(--yd-transition-base);
 }
 
 .yd-card--bordered {

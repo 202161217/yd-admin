@@ -117,27 +117,31 @@ import YdInput from '../../src/components/base/input/input.vue'
 
 ## 属性
 
-| 属性名             | 类型      | 默认值  | 说明                             |
-| ------------------ | --------- | ------- | -------------------------------- |
-| label              | `string`  | -       | 标签文本                         |
-| prop               | `string`  | -       | 字段名                           |
-| required           | `boolean` | `false` | 是否必填                         |
-| extra              | `string`  | -       | 提示信息                         |
-| rules              | `object`  | -       | 字段级校验规则                   |
-| label-width        | `string`  | -       | 标签宽度（覆盖 Form 级）         |
-| label-align        | `string`  | -       | 标签对齐：left / center / right  |
-| label-colon        | `boolean` | -       | 是否显示标签冒号                 |
-| label-background   | `boolean` | `false` | 标签背景                         |
-| label-bold         | `boolean` | `false` | 标签加粗                         |
-| label-overflow     | `string`  | -       | 标签溢出：ellipsis / clip / wrap |
-| label-prefix       | `object`  | -       | 标签前缀 { icon, content }       |
-| label-suffix       | `object`  | -       | 标签后缀 { icon, content }       |
-| content-align      | `string`  | -       | 内容对齐：left / center / right  |
-| content-class-name | `string`  | -       | 内容区域自定义类名               |
-| content-style      | `object`  | -       | 内容区域自定义样式               |
-| title-class-name   | `string`  | -       | 标签区域自定义类名               |
-| title-style        | `object`  | -       | 标签区域自定义样式               |
-| span               | `number`  | -       | 栅格占位数（24列）               |
-| show-title         | `boolean` | `true`  | 是否显示标签                     |
-| vertical           | `boolean` | -       | 是否使用垂直布局                 |
-| padding            | `boolean` | -       | 是否有内边距                     |
+| 属性名                 | 类型              | 默认值  | 说明                                                           |
+| ---------------------- | ----------------- | ------- | -------------------------------------------------------------- |
+| label                  | `string`          | -       | 标签文本                                                       |
+| prop                   | `string`          | -       | 字段名                                                         |
+| required               | `boolean`         | `false` | 是否必填                                                       |
+| required-mark-position | `string`          | -       | 必填星号位置（覆盖 Form 级）：left / right                     |
+| required-mark          | `string \| false` | -       | 必填/选填标记策略（覆盖 Form 级）：asterisk / optional / false |
+| show-required-mark     | `boolean`         | -       | 是否显示必填星号（兼容旧用法）                                 |
+| extra                  | `string`          | -       | 提示信息                                                       |
+| rules                  | `object`          | -       | 字段级校验规则                                                 |
+| label-width            | `string`          | -       | 标签宽度（覆盖 Form 级）                                       |
+| label-align            | `string`          | -       | 标签对齐：left / center / right                                |
+| label-colon            | `boolean`         | -       | 是否显示标签冒号                                               |
+| label-background       | `boolean`         | `false` | 标签背景                                                       |
+| label-bold             | `boolean`         | `false` | 标签加粗                                                       |
+| label-wrap             | `boolean`         | -       | 标签是否允许换行                                               |
+| label-overflow         | `string`          | -       | 标签溢出：ellipsis / clip / wrap                               |
+| label-prefix           | `object`          | -       | 标签前缀 { icon, content }                                     |
+| label-suffix           | `object`          | -       | 标签后缀 { icon, content }                                     |
+| content-align          | `string`          | -       | 内容对齐：left / center / right                                |
+| content-class-name     | `string`          | -       | 内容区域自定义类名                                             |
+| content-style          | `object`          | -       | 内容区域自定义样式                                             |
+| title-class-name       | `string`          | -       | 标签区域自定义类名                                             |
+| title-style            | `object`          | -       | 标签区域自定义样式                                             |
+| span                   | `number`          | -       | 栅格占位数（24列）                                             |
+| show-title             | `boolean`         | `true`  | 是否显示标签                                                   |
+| vertical               | `boolean`         | -       | 是否使用垂直布局                                               |
+| padding                | `boolean`         | -       | 是否有内边距                                                   |

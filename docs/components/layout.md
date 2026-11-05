@@ -202,6 +202,8 @@ const menuItems = [
 | dropdownMaxWidth      | `number`                                                                                                        | `800`                                     | 弹层最大宽度（px）                                      |
 | dropdownCardBorder    | `number`                                                                                                        | `2`                                       | 弹层卡片边框宽度（px）                                  |
 | dropdownBreakpoints   | `Array<{ threshold, ratio }>`                                                                                   | 内置渐进式                                | 自定义断点比例，覆盖默认值                              |
+| showBreadcrumb        | `boolean`                                                                                                       | `false`                                   | 是否显示面包屑（需菜单项有 path 字段）                  |
+| breadcrumbSeparator   | `string`                                                                                                        | `'/'`                                     | 面包屑分隔符                                            |
 
 > ⚠️ 历史版本文档里有 9 个**并不存在**的属性：`header` / `sidebar` / `show-footer` /
 > `show-fullscreen` / `show-user-dropdown` / `user-name` / `user-avatar` / `logo-text` /

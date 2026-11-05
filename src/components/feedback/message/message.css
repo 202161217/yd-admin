@@ -68,7 +68,9 @@
 /* Transitions */
 .yd-message-enter-active,
 .yd-message-leave-active {
-  transition: all var(--yd-transition-slow);
+  transition:
+    opacity var(--yd-transition-slow),
+    transform var(--yd-transition-slow);
 }
 
 .yd-message-enter-from,

@@ -17,7 +17,10 @@
   align-items: center;
   width: 100%;
   position: relative;
-  transition: all var(--yd-transition-base);
+  transition:
+    border-color var(--yd-transition-base),
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
 
 .yd-input {
@@ -27,7 +30,7 @@
   background: transparent;
   font-family: var(--yd-font-sans);
   color: var(--yd-color-fg);
-  transition: all var(--yd-transition-base);
+  transition: color var(--yd-transition-base);
 }
 
 .yd-input::placeholder {

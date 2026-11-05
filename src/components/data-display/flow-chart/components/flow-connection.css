@@ -78,11 +78,11 @@
 }
 
 .yd-flow-chart__connection--validation-error .yd-flow-chart__connection-path {
-  stroke: var(--yd-color-danger-500, #f53f3f) !important;
+  stroke: var(--yd-flow-chart-color-danger) !important;
   stroke-width: 2.5 !important;
 }
 
 .yd-flow-chart__connection--validation-warning .yd-flow-chart__connection-path {
-  stroke: var(--yd-color-warning-500, #ff7d00) !important;
+  stroke: var(--yd-flow-chart-color-warning) !important;
   stroke-width: 2.5 !important;
 }

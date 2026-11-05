@@ -7,7 +7,9 @@
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-base);
   overflow: hidden;
-  transition: all var(--yd-transition-base);
+  transition:
+    border-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
 .yd-input-number__btn {
   display: inline-flex;
@@ -19,7 +21,9 @@
   background: var(--yd-color-muted);
   cursor: pointer;
   color: var(--yd-color-muted-fg);
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-input-number__btn:hover:not(:disabled) {
   background: var(--yd-color-primary-50);

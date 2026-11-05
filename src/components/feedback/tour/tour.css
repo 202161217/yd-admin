@@ -14,7 +14,9 @@
   position: absolute;
   border-radius: var(--yd-radius-base);
   box-shadow: 0 0 0 10000px rgba(0, 0, 0, 0.5);
-  transition: all var(--yd-transition-base);
+  transition:
+    box-shadow var(--yd-transition-base),
+    border-radius var(--yd-transition-base);
   pointer-events: none;
 }
 

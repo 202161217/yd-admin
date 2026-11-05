@@ -50,8 +50,12 @@ Output a one-line summary of each item's current state before proceeding.
 
 ```css
 /* form.css */
-.yd-form--label-left .yd-form-item__label { text-align: right; }
-.yd-form--label-right .yd-form-item__label { text-align: left; }
+.yd-form--label-left .yd-form-item__label {
+  text-align: right;
+}
+.yd-form--label-right .yd-form-item__label {
+  text-align: left;
+}
 ```
 
 #### 1b. Required mark position化
@@ -61,7 +65,11 @@ Add `requiredMarkPosition: "left" | "right"` prop to both Form and FormItem. Def
 Template pattern for FormItem label:
 
 ```html
-<label :for="inputId" :class="[titleClassName, `yd-form-item--required-${pos}`]" :style="labelStyle">
+<label
+  :for="inputId"
+  :class="[titleClassName, `yd-form-item--required-${pos}`]"
+  :style="labelStyle"
+>
   <!-- left-positioned asterisk (before label text) -->
   <span v-if="required && showAsterisk && pos==='left'" class="yd-form-item__required">*</span>
   <span v-if="labelPrefix" class="yd-form-item__label-prefix">...</span>
@@ -75,10 +83,19 @@ Template pattern for FormItem label:
 ```
 
 CSS class applies 2px margin to space the asterisk:
+
 ```css
-.yd-form-item--required-left  .yd-form-item__required { margin-inline-end: 2px; }
-.yd-form-item--required-right .yd-form-item__required { margin-inline-start: 2px; }
-.yd-form-item__optional { color: var(--yd-color-text-tertiary); font-size: var(--yd-font-size-xs); margin-inline-start: 4px; }
+.yd-form-item--required-left .yd-form-item__required {
+  margin-inline-end: 2px;
+}
+.yd-form-item--required-right .yd-form-item__required {
+  margin-inline-start: 2px;
+}
+.yd-form-item__optional {
+  color: var(--yd-color-text-tertiary);
+  font-size: var(--yd-font-size-xs);
+  margin-inline-start: 4px;
+}
 ```
 
 #### 1c. Add --yd-form-label-gap CSS variable
@@ -106,22 +123,25 @@ requiredMark?: "asterisk" | "optional" | false;  // default "asterisk"
 ```
 
 Merge priority chain:
+
 ```
 item.requiredMark  >  item.showRequiredMark  >  form.requiredMark  >  default "asterisk"
 ```
 
 Effect mapping:
-| requiredMark | required item | non-required item |
-|---|---|---|
-| `"asterisk"` | `*` label | no mark |
-| `"optional"` | `*` label | `（可选）` after label |
-| `false` | no mark | no mark |
+
+| requiredMark | required item | non-required item      |
+| ------------ | ------------- | ---------------------- |
+| `"asterisk"` | `*` label     | no mark                |
+| `"optional"` | `*` label     | `（可选）` after label |
+| `false`      | no mark       | no mark                |
 
 #### 2b. labelWrap / labelOverflow
 
 Add Form-level `labelWrap: boolean` (quick switch) and `labelOverflow: "ellipsis" | "clip" | "wrap"` (explicit override). FormItem-level props override Form-level.
 
 Merge priority:
+
 ```
 item.labelOverflow  >  item.labelWrap  >  form.labelOverflow  >  form.labelWrap  >  undefined
 ```
@@ -133,6 +153,7 @@ CSS uses the resolved class `yd-form-item--label-<value>` to apply `white-space`
 Form root collects label widths from all FormItems via context reporting.
 
 In Form.vue:
+
 ```ts
 const isAutoLabelWidth = computed(() => props.labelWidth === "auto");
 const labelWidths = reactive(new Map<string, number>());
@@ -142,9 +163,14 @@ function reportLabelWidth(width: number) {
   const id = `item-${++counter}`;
   labelWidths.set(id, width);
   recompute();
-  return () => { labelWidths.delete(id); recompute(); };
+  return () => {
+    labelWidths.delete(id);
+    recompute();
+  };
 }
-function recompute() { autoLabelWidthPx.value = Math.max(0, ...labelWidths.values()); }
+function recompute() {
+  autoLabelWidthPx.value = Math.max(0, ...labelWidths.values());
+}
 // Provide isAutoLabelWidth + reportLabelWidth in YD_FORM_KEY context
 ```
 
@@ -160,11 +186,15 @@ Add a second injection key for FormItem-level context:
 
 ```ts
 // injection-keys.ts
-export interface FormItemContext { inputId: string; prop?: string; }
+export interface FormItemContext {
+  inputId: string;
+  prop?: string;
+}
 export const YD_FORM_ITEM_KEY: InjectionKey<FormItemContext> = Symbol("ydFormItem");
 ```
 
 In FormItem:
+
 ```ts
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const parentItem = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
@@ -198,6 +228,7 @@ If span grid uses `width: calc(X * 100% / 24)` on a flex container, change to `f
 For each input component (Input / Textarea / InputNumber / Radio / Checkbox / DatePicker), inject `YD_FORM_ITEM_KEY` and merge FormItem's `inputId` into the native `<input>` element's `id`.
 
 Template-safe pattern:
+
 ```ts
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const attrs = useAttrs();
@@ -210,6 +241,7 @@ const mergedAttrs = computed(() => {
 ```
 
 For Radio/Checkbox (each component has a wrapper `<label>` around its own `<input>`):
+
 ```ts
 const mergedId = computed(() => formItemContext?.inputId);
 // Template: <input :id="mergedId" type="radio">
@@ -218,15 +250,29 @@ const mergedId = computed(() => formItemContext?.inputId);
 #### 3f. Responsive breakpoint with CSS container query
 
 Add to form root:
+
 ```css
-.yd-form { container-type: inline-size; container-name: form; }
+.yd-form {
+  container-type: inline-size;
+  container-name: form;
+}
 
 @container form (max-width: 575px) {
   .yd-form--label-left .yd-form-item,
-  .yd-form--label-right .yd-form-item { flex-direction: column; gap: var(--yd-spacing-xs); }
+  .yd-form--label-right .yd-form-item {
+    flex-direction: column;
+    gap: var(--yd-spacing-xs);
+  }
   .yd-form--label-left .yd-form-item__label,
-  .yd-form--label-right .yd-form-item__label { text-align: left; width: auto !important; min-width: 0 !important; }
-  .yd-form--inline { flex-direction: column; gap: var(--yd-spacing-sm); }
+  .yd-form--label-right .yd-form-item__label {
+    text-align: left;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .yd-form--inline {
+    flex-direction: column;
+    gap: var(--yd-spacing-sm);
+  }
 }
 ```
 
@@ -238,21 +284,21 @@ Pure CSS, zero JS, inherits parent container's actual rendered width (not viewpo
 
 ### Form props
 
-| Prop | Type | Default | Note |
-|------|------|---------|------|
-| `layout` | `"horizontal" \| "vertical" \| "inline"` | `"vertical"` | |
-| `labelPosition` | `"left" \| "right" \| "top"` | `"top"` | |
-| `labelWidth` | `string \| "auto"` | `"100px"` | `"auto"` = max label scrollWidth |
-| `labelAlign` | `"left" \| "center" \| "right"` | `"right"` | Only when `labelPosition` is left/right |
-| `labelColon` | `boolean` | `false` | |
-| `labelWrap` | `boolean` | `false` | Shortcut for `labelOverflow="wrap"` |
-| `labelOverflow` | `"ellipsis" \| "clip" \| "wrap"` | — | |
-| `requiredMarkPosition` | `"left" \| "right"` | `"left"` | |
-| `requiredMark` | `"asterisk" \| "optional" \| false` | `"asterisk"` | |
-| `showRequiredMark` | `boolean` | — | ⚠️ Legacy compat: `false` → `requiredMark=false` |
-| `resetType` | `"initial" \| "empty"` | `"initial"` | |
-| `scrollToFirstError` | `boolean \| "smooth" \| "auto"` | `false` | |
-| `gap` | `string \| number` | — | Overrides default form-item gap |
+| Prop                   | Type                                     | Default      | Note                                             |
+| ---------------------- | ---------------------------------------- | ------------ | ------------------------------------------------ |
+| `layout`               | `"horizontal" \| "vertical" \| "inline"` | `"vertical"` |                                                  |
+| `labelPosition`        | `"left" \| "right" \| "top"`             | `"top"`      |                                                  |
+| `labelWidth`           | `string \| "auto"`                       | `"100px"`    | `"auto"` = max label scrollWidth                 |
+| `labelAlign`           | `"left" \| "center" \| "right"`          | `"right"`    | Only when `labelPosition` is left/right          |
+| `labelColon`           | `boolean`                                | `false`      |                                                  |
+| `labelWrap`            | `boolean`                                | `false`      | Shortcut for `labelOverflow="wrap"`              |
+| `labelOverflow`        | `"ellipsis" \| "clip" \| "wrap"`         | —            |                                                  |
+| `requiredMarkPosition` | `"left" \| "right"`                      | `"left"`     |                                                  |
+| `requiredMark`         | `"asterisk" \| "optional" \| false`      | `"asterisk"` |                                                  |
+| `showRequiredMark`     | `boolean`                                | —            | ⚠️ Legacy compat: `false` → `requiredMark=false` |
+| `resetType`            | `"initial" \| "empty"`                   | `"initial"`  |                                                  |
+| `scrollToFirstError`   | `boolean \| "smooth" \| "auto"`          | `false`      |                                                  |
+| `gap`                  | `string \| number`                       | —            | Overrides default form-item gap                  |
 
 ### Form methods
 
@@ -268,6 +314,7 @@ formRef.value.clearValidate();
 Every Form-level prop above can be set on a single FormItem to override Form-level defaults. All props are optional — fallback chain is `item > form > default`.
 
 Automatic behaviors (no props needed):
+
 - **Nested FormItem**: inject parent `YD_FORM_ITEM_KEY` → `labelWidth=0`, `.yd-form-item--nested` class
 - **inputId**: auto-generated from prop name or counter → `provide(YD_FORM_ITEM_KEY, { inputId })`
 
@@ -296,13 +343,13 @@ After ALL phases pass, confirm:
 
 ## Cross-Reference: How Major Component Libraries Compare
 
-| Library | label-width auto | required mark position | optional hint | responsive |
-|---------|------------------|----------------------|---------------|------------|
-| Element Plus | ✅ JS compute | ✅ left/right | ❌ | ❌ viewport only |
-| Ant Design Vue | ❌ (use span) | ✅ left | ✅ (span "optional") | ✅ <575px auto |
-| Vxe PC UI | ✅ flex max-content | ✅ CSS ::before | ❌ | ✅ auto flex |
-| TDesign | ❌ | ✅ left/right | ❌ | ✅ viewport breakpoints |
-| **This skill** | ✅ JS + CSS var | ✅ left/right | ✅ `（可选）` | ✅ container query |
+| Library        | label-width auto    | required mark position | optional hint        | responsive              |
+| -------------- | ------------------- | ---------------------- | -------------------- | ----------------------- |
+| Element Plus   | ✅ JS compute       | ✅ left/right          | ❌                   | ❌ viewport only        |
+| Ant Design Vue | ❌ (use span)       | ✅ left                | ✅ (span "optional") | ✅ <575px auto          |
+| Vxe PC UI      | ✅ flex max-content | ✅ CSS ::before        | ❌                   | ✅ auto flex            |
+| TDesign        | ❌                  | ✅ left/right          | ❌                   | ✅ viewport breakpoints |
+| **This skill** | ✅ JS + CSS var     | ✅ left/right          | ✅ `（可选）`        | ✅ container query      |
 
 ---
 

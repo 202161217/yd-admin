@@ -71,7 +71,10 @@
   font-size: 0.8em;
   color: var(--yd-color-fg, #606266);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-standard);
+  transition:
+    border-color var(--yd-motion-duration-standard),
+    background-color var(--yd-motion-duration-standard),
+    box-shadow var(--yd-motion-duration-standard);
 }
 
 .yd-streaming-markdown__content .hljs-copy:hover {

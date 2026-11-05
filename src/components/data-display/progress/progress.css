@@ -16,7 +16,7 @@
 .yd-progress__track {
   position: relative;
   border-radius: var(--yd-radius-full);
-  transition: all var(--yd-transition-base);
+  transition: width var(--yd-transition-base);
   overflow: hidden;
 }
 .yd-progress--line .yd-progress__track {

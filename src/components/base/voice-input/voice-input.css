@@ -17,7 +17,10 @@
   background: var(--yd-ai-surface-elevated);
   color: var(--yd-ai-text-muted);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    background-color var(--yd-motion-duration-fast) ease,
+    color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-voice-input__btn:hover:not(:disabled) {
@@ -105,7 +108,10 @@
   background: var(--yd-ai-status-error-bg);
   color: var(--yd-ai-status-error);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    background-color var(--yd-motion-duration-fast) ease,
+    color var(--yd-motion-duration-fast) ease,
+    box-shadow var(--yd-motion-duration-fast) ease;
 }
 
 .yd-voice-input__cancel:hover {

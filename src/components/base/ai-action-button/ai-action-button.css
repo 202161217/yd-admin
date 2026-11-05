@@ -18,7 +18,7 @@
   color: var(--yd-color-text-tertiary);
   border-radius: var(--yd-ai-action-button-radius, var(--yd-radius-base));
   cursor: pointer;
-  /* 不声明缓动函数：与原实现（transition: all <fast>）一致，走 CSS 默认 ease */
+  /* 不声明缓动函数：与原实现（显式属性）一致，走 CSS 默认 ease */
   transition:
     background-color var(--yd-motion-duration-fast),
     color var(--yd-motion-duration-fast);

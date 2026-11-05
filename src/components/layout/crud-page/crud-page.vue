@@ -46,7 +46,7 @@
           v-if="hasFilters && showFilterToggle"
           variant="text"
           :size="size"
-          :aria-label="filtersCollapsed ? 'Show filters' : 'Hide filters'"
+          :aria-label="filtersCollapsed ? t('common.showSearchPanel') : t('common.hideSearchPanel')"
           :aria-expanded="!filtersCollapsed"
           @click="toggleFiltersCollapsed"
         >
@@ -409,7 +409,8 @@ const resolvedActions = computed(() => {
  */
 function resolveActionDisabled(action: CrudPageAction): boolean {
   if (action.disabled === undefined) return false;
-  if (typeof action.disabled === "function") return action.disabled(selectedKeys.value, selectedRows.value);
+  if (typeof action.disabled === "function")
+    return action.disabled(selectedKeys.value, selectedRows.value);
   return action.disabled;
 }
 

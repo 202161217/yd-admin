@@ -153,17 +153,18 @@ describe("App 外壳（顶栏路由与全局主题/尺寸）", () => {
   test("主题按钮在 light → dark → corporate 间循环并更新 data-theme", async () => {
     const w = mountApp();
     await nextTick();
-    const container = w.find(".demo-container");
-    expect(container.attributes("data-theme")).toBe("light");
+    // data-theme 在 YdConfigProvider 包裹层上（App 根元素），不在 .demo-container
+    const root = w.element as HTMLElement;
+    expect(root.getAttribute("data-theme")).toBe("light");
 
     await w.find(".theme-toggle").trigger("click");
-    expect(w.find(".demo-container").attributes("data-theme")).toBe("dark");
+    expect(root.getAttribute("data-theme")).toBe("dark");
 
     await w.find(".theme-toggle").trigger("click");
-    expect(w.find(".demo-container").attributes("data-theme")).toBe("corporate");
+    expect(root.getAttribute("data-theme")).toBe("corporate");
 
     await w.find(".theme-toggle").trigger("click");
-    expect(w.find(".demo-container").attributes("data-theme")).toBe("light");
+    expect(root.getAttribute("data-theme")).toBe("light");
   }, 60000);
 
   test("尺寸按钮循环切换字号标签", async () => {

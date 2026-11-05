@@ -151,18 +151,16 @@ describe("YdCrudPage", () => {
   });
 
   test("query and reset buttons emit events", async () => {
-    const wrapper = mountCrud({ showQueryButton: true, showResetButton: true });
+    const wrapper = mountCrud({ showQueryButton: true, showResetButton: true, queryDebounceMs: 0 });
     const buttons = wrapper.findAll(".yd-btn-stub");
     const queryBtn = buttons.find((b) => b.text() === "查询");
     const resetBtn = buttons.find((b) => b.text() === "重置");
-    if (queryBtn) {
-      await queryBtn.trigger("click");
-      expect(wrapper.emitted("query")).toBeTruthy();
-    }
-    if (resetBtn) {
-      await resetBtn.trigger("click");
-      expect(wrapper.emitted("reset")).toBeTruthy();
-    }
+    expect(queryBtn).toBeDefined();
+    expect(resetBtn).toBeDefined();
+    await queryBtn!.trigger("click");
+    expect(wrapper.emitted("query")).toBeTruthy();
+    await resetBtn!.trigger("click");
+    expect(wrapper.emitted("reset")).toBeTruthy();
   });
 
   test("columns and data passed to table stub", async () => {

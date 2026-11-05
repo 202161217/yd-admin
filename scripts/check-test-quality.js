@@ -107,13 +107,24 @@ for (const e of readdirSync(TESTS, { withFileTypes: true })) {
   }
 
   // C. 条件断言（警告级）：`if (xxx.exists()) {` 且块内含 expect
+  //    豁免两种合理防御性写法：
+  //      ① 有 else 分支（else 内有兜底断言）
+  //      ② if 块内只有操作（trigger/emit/赋值），后面紧跟全局组件渲染断言
   for (let i = 0; i < codeLines.length; i++) {
-    if (!/if\s*\([^)]*\.exists\(\)\s*\)\s*\{/.test(codeLines[i])) continue;
-    // 往后 12 行内是否有 expect（够覆盖常见块体）
+    if (!/if\s*\(([^)]*)\.exists\(\)\s*\)\s*\{/.test(codeLines[i])) continue;
     const window = codeLines.slice(i, i + 12).join("\n");
-    if (/expect\s*\(/.test(window)) {
-      conditionalAsserts.push({ file: rel, line: i + 1, text: codeLines[i].trim() });
-    }
+
+    // 豁免 ①: 有 else 分支
+    if (/^\s*\}\s*else\b/m.test(window)) continue;
+
+    // if 块内是否有 expect
+    const braceCloseIdx = codeLines.findIndex((ln, j) => j > i && /^\s*\}\s*$/.test(ln));
+    const blockBody = codeLines.slice(i + 1, braceCloseIdx > 0 ? braceCloseIdx : i + 12).join("\n");
+    const hasExpectInBlock = /expect\s*\(/.test(blockBody);
+
+    if (!hasExpectInBlock) continue; // 豁免 ②: if 块只有操作，没有 expect
+
+    conditionalAsserts.push({ file: rel, line: i + 1, text: codeLines[i].trim() });
   }
 }
 

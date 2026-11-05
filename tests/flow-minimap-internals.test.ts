@@ -96,11 +96,10 @@ describe("FlowMinimap internals", () => {
     mountChart({ minimap: true, minimapConfig: { width: 200, height: 150 } });
     await nextTick();
     const viewport = wrapper!.find(".yd-flow-chart__minimap-viewport");
-    if (viewport.exists()) {
-      // Viewport indicator is rendered when nodes exist
-      expect(viewport.attributes("x")).toBeDefined();
-      expect(viewport.attributes("y")).toBeDefined();
-    }
+    expect(viewport.exists(), "viewport 应渲染（否则本用例无意义）").toBe(true);
+    // Viewport indicator is rendered when nodes exist
+    expect(viewport.attributes("x")).toBeDefined();
+    expect(viewport.attributes("y")).toBeDefined();
     expect(wrapper!.find(".yd-flow-chart__minimap").exists()).toBe(true);
   });
 });

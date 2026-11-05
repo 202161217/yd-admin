@@ -158,12 +158,11 @@ describe("YdTree - lazy loading", () => {
       },
     });
     const toggle = wrapper.find(".yd-tree-node__toggle");
-    if (toggle.exists()) {
-      await toggle.trigger("click");
-      await nextTick();
-      await nextTick();
-      expect(loadFn).toHaveBeenCalled();
-    }
+    expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
+    await toggle.trigger("click");
+    await nextTick();
+    await nextTick();
+    expect(loadFn).toHaveBeenCalled();
   });
 
   test("loadMethod shows loading spinner during load", async () => {
@@ -181,13 +180,12 @@ describe("YdTree - lazy loading", () => {
       },
     });
     const toggle = wrapper.find(".yd-tree-node__toggle");
-    if (toggle.exists()) {
-      await toggle.trigger("click");
-      await nextTick();
-      expect(loadFn).toHaveBeenCalled();
-      resolve([{ key: "loaded", title: "Loaded" }]);
-      await nextTick();
-    }
+    expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
+    await toggle.trigger("click");
+    await nextTick();
+    expect(loadFn).toHaveBeenCalled();
+    resolve([{ key: "loaded", title: "Loaded" }]);
+    await nextTick();
   });
 });
 

@@ -62,10 +62,9 @@ describe("YdTabBar", () => {
     });
     await nextTick();
     const header = wrapper.find(".yd-tabs__header");
-    if (header.exists()) {
-      await header.trigger("wheel", { deltaY: 100 });
-      await nextTick();
-    }
+    expect(header.exists(), "header 应渲染（否则本用例无意义）").toBe(true);
+    await header.trigger("wheel", { deltaY: 100 });
+    await nextTick();
     expect(wrapper.findAll('[role="tab"]').length).toBe(30);
   });
 
@@ -88,15 +87,13 @@ describe("YdTabBar", () => {
     });
     await nextTick();
     const rightArrow = wrapper.find(`[aria-label="${t("tabs.scrollRight")}"]`);
-    if (rightArrow.exists()) {
-      await rightArrow.trigger("click");
-      await nextTick();
-    }
+    expect(rightArrow.exists(), "rightArrow 应渲染").toBe(true);
+    await rightArrow.trigger("click");
+    await nextTick();
     const leftArrow = wrapper.find(`[aria-label="${t("tabs.scrollLeft")}"]`);
-    if (leftArrow.exists()) {
-      await leftArrow.trigger("click");
-      await nextTick();
-    }
+    expect(leftArrow.exists(), "leftArrow 应渲染").toBe(true);
+    await leftArrow.trigger("click");
+    await nextTick();
     expect(wrapper.findAll('[role="tab"]').length).toBe(30);
   });
 
@@ -146,10 +143,9 @@ describe("YdTabBar", () => {
     });
     await nextTick();
     const addBtn = wrapper.find(".yd-tabs__add");
-    if (addBtn.exists()) {
-      await addBtn.trigger("click");
-      expect(wrapper.emitted("add")).toBeTruthy();
-    }
+    expect(addBtn.exists(), "addBtn 应渲染（否则本用例无意义）").toBe(true);
+    await addBtn.trigger("click");
+    expect(wrapper.emitted("add")).toBeTruthy();
   });
 });
 

@@ -98,11 +98,10 @@ describe("YdMarkdown components", () => {
     await nextTick();
     expect(wrapper.find(".yd-markdown__find-replace").exists()).toBe(false);
     const findBtn = wrapper.find("[title='Find']");
-    if (findBtn.exists()) {
-      await findBtn.trigger("click");
-      await nextTick();
-      expect(wrapper.find(".yd-markdown__find-replace").exists()).toBe(true);
-    }
+    expect(findBtn.exists(), "findBtn 应渲染（否则本用例无意义）").toBe(true);
+    await findBtn.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".yd-markdown__find-replace").exists()).toBe(true);
   });
 
   test("toc panel renders heading links", async () => {

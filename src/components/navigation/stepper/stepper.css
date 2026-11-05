@@ -26,7 +26,12 @@
   background: var(--yd-color-bg);
   z-index: 1;
   flex-shrink: 0;
-  transition: all var(--yd-transition-base);
+  transition:
+    background-color var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base),
+    transform var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
 .yd-stepper--horizontal .yd-stepper__line {
   position: absolute;
@@ -73,7 +78,12 @@
   background: var(--yd-color-bg);
   z-index: 1;
   flex-shrink: 0;
-  transition: all var(--yd-transition-base);
+  transition:
+    background-color var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base),
+    transform var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
 .yd-stepper--vertical .yd-stepper__line {
   position: absolute;

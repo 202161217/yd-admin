@@ -45,7 +45,8 @@
     "number": "Please enter a number",
     "min": "Value cannot be less than {min}",
     "max": "Value cannot be greater than {max}",
-    "range": "Value should be between {min} and {max}"
+    "range": "Value should be between {min} and {max}",
+    "optional": " (optional)"
   },
   "validate": {
     "email": "Invalid email format",

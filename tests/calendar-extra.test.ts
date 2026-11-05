@@ -110,11 +110,10 @@ describe("YdCalendar (extra)", () => {
     expect(wrapper.emitted("event-click")).toBeTruthy();
 
     const more = wrapper.find(".yd-calendar__more-events");
-    if (more.exists()) {
-      await more.trigger("click");
-      await wrapper.vm.$nextTick();
-      expect(wrapper.emitted("show-more")).toBeTruthy();
-    }
+    expect(more.exists(), "more 应渲染（否则本用例无意义）").toBe(true);
+    await more.trigger("click");
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("show-more")).toBeTruthy();
   });
 
   test("goToToday button resets to today", async () => {

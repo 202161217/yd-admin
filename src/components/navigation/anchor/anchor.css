@@ -14,7 +14,9 @@
   text-decoration: none;
   border-inline-start: 2px solid transparent;
   margin-inline-start: -2px;
-  transition: all var(--yd-transition-fast);
+  transition:
+    border-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 .yd-anchor__title--active {
   color: var(--yd-color-primary-600);

@@ -3,7 +3,10 @@
    ══════════════════════════════════════════════════════════════════════ */
 .yd-flow-chart__node-shape {
   stroke-width: 1.5;
-  transition: all 0.2s ease;
+  transition:
+    stroke 0.2s ease,
+    stroke-width 0.2s ease,
+    fill 0.2s ease;
 }
 
 .yd-flow-chart__node-text {
@@ -44,13 +47,13 @@
 
 /* Search match highlight */
 .yd-flow-chart__node--search-match .yd-flow-chart__node-shape {
-  stroke: var(--yd-color-warning-600);
+  stroke: var(--yd-flow-chart-color-warning-text);
   stroke-width: 2;
 }
 
 /* Active search match (current result) — 去脉冲，用危险信号色 */
 .yd-flow-chart__node--search-active .yd-flow-chart__node-shape {
-  stroke: var(--yd-color-danger-500);
+  stroke: var(--yd-flow-chart-color-danger);
   stroke-width: 2.5;
 }
 
@@ -81,7 +84,10 @@
 .yd-flow-chart__port {
   pointer-events: all;
   cursor: crosshair;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .yd-flow-chart__port:hover {
@@ -169,12 +175,12 @@
 /* ─── Validation Indicators ──────────────────────────────────────── */
 
 .yd-flow-chart__node--validation-error .yd-flow-chart__node-shape {
-  stroke: var(--yd-color-danger-500, #f53f3f) !important;
+  stroke: var(--yd-flow-chart-color-danger) !important;
   stroke-width: 2 !important;
 }
 
 .yd-flow-chart__node--validation-warning .yd-flow-chart__node-shape {
-  stroke: var(--yd-color-warning-500, #ff7d00) !important;
+  stroke: var(--yd-flow-chart-color-warning) !important;
   stroke-width: 2 !important;
 }
 

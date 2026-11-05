@@ -226,7 +226,9 @@ export function useCrudPageFilter(
   }
 
   // 防抖函数实例，queryDebounceMs 变化时重建
-  const debouncedQueryFn = ref<((...args: unknown[]) => void) & { cancel?: () => void; flush?: () => void }>(executeQuery);
+  const debouncedQueryFn = ref<
+    ((...args: unknown[]) => void) & { cancel?: () => void; flush?: () => void }
+  >(executeQuery);
 
   function rebuildDebouncedQuery() {
     const ms = props.queryDebounceMs ?? 300;

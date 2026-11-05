@@ -56,16 +56,15 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true, modelValue: "abc abc" } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("find-replace");
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("find-replace");
+    await nextTick();
+    expect(w.find(".yd-markdown__find-replace").exists()).toBe(true);
+    const input = w.find(".yd-markdown__find-replace-input");
+    if (input.exists()) {
+      await input.trigger("keydown.esc");
       await nextTick();
-      expect(w.find(".yd-markdown__find-replace").exists()).toBe(true);
-      const input = w.find(".yd-markdown__find-replace-input");
-      if (input.exists()) {
-        await input.trigger("keydown.esc");
-        await nextTick();
-      }
     }
   });
 
@@ -74,21 +73,20 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("emoji");
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("emoji");
+    await nextTick();
+    expect(w.find(".yd-markdown__emoji-picker").exists()).toBe(true);
+    const catBtns = w.findAll(".yd-markdown__emoji-cat-btn");
+    if (catBtns.length > 1) {
+      await catBtns[1].trigger("click");
       await nextTick();
-      expect(w.find(".yd-markdown__emoji-picker").exists()).toBe(true);
-      const catBtns = w.findAll(".yd-markdown__emoji-cat-btn");
-      if (catBtns.length > 1) {
-        await catBtns[1].trigger("click");
-        await nextTick();
-      }
-      const emojiBtns = w.findAll(".yd-markdown__emoji-item");
-      if (emojiBtns.length > 0) {
-        await emojiBtns[0].trigger("click");
-        await nextTick();
-      }
+    }
+    const emojiBtns = w.findAll(".yd-markdown__emoji-item");
+    if (emojiBtns.length > 0) {
+      await emojiBtns[0].trigger("click");
+      await nextTick();
     }
   });
 
@@ -135,13 +133,12 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("update:theme", "dark");
-      await nextTick();
-      await toolbar.vm.$emit("update:theme", "auto");
-      await nextTick();
-    }
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("update:theme", "dark");
+    await nextTick();
+    await toolbar.vm.$emit("update:theme", "auto");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 
@@ -149,11 +146,10 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("update:theme", "light");
-      await nextTick();
-    }
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("update:theme", "light");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 
@@ -161,11 +157,10 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("update:theme", "light");
-      await nextTick();
-    }
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("update:theme", "light");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 
@@ -244,11 +239,10 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true, modelValue: "# Heading" } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
-    if (toolbar.exists()) {
-      await toolbar.vm.$emit("toc");
-      await nextTick();
-    }
+    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
+    await toolbar.vm.$emit("toc");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 
@@ -258,10 +252,9 @@ describe("YdMarkdown – deep branch coverage", () => {
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
     const content = w.find(".yd-markdown");
-    if (content.exists()) {
-      await content.trigger("click");
-      await nextTick();
-    }
+    expect(content.exists(), "content 应渲染（否则本用例无意义）").toBe(true);
+    await content.trigger("click");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 
@@ -336,10 +329,9 @@ describe("YdMarkdown – deep branch coverage", () => {
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
     const tocItem = w.find(".yd-markdown__toc-item");
-    if (tocItem.exists()) {
-      await tocItem.trigger("click");
-      await nextTick();
-    }
+    expect(tocItem.exists(), "tocItem 应渲染（否则本用例无意义）").toBe(true);
+    await tocItem.trigger("click");
+    await nextTick();
     expect(w.find(".yd-markdown").exists()).toBe(true);
   });
 

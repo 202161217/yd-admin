@@ -76,7 +76,9 @@ const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const group = inject<RadioGroupContext | null>("YdRadioGroup", null);
 const isGroup = computed(() => !!group);
-const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || (group?.disabled ?? false));
+const isDisabled = computed(
+  () => props.disabled || formContext?.disabled?.value || (group?.disabled ?? false),
+);
 const mergedId = computed(() => formItemContext?.inputId);
 
 const { size: configSize } = useConfig();

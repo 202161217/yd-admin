@@ -10,6 +10,9 @@
   background-color: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-lg);
+  /* 容器查询：toolbar / split / toc 等内部布局响应组件自身宽度而非 viewport */
+  container-type: inline-size;
+  container-name: markdown;
 }
 
 /* Fullscreen mode */
@@ -159,7 +162,7 @@
 
 .yd-md-toolbar__mode-btn--active {
   background-color: var(--yd-color-primary-500);
-  color: #fff;
+  color: var(--yd-text-inverse);
 }
 
 .yd-md-toolbar__mode-btn--active:hover {
@@ -244,7 +247,10 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
 }
 
 .yd-markdown__tool:hover {
@@ -254,7 +260,7 @@
 .yd-markdown__tool--active {
   background-color: var(--yd-color-primary-500);
   border-color: var(--yd-color-primary-500);
-  color: #fff;
+  color: var(--yd-text-inverse);
 }
 
 .yd-markdown__content {
@@ -384,12 +390,15 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
 }
 
 .hljs-copy:hover {
   background-color: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  color: var(--yd-text-inverse);
 }
 
 .hljs-pre pre {
@@ -718,7 +727,10 @@
   color: var(--yd-color-muted-fg);
   cursor: pointer;
   border-radius: var(--yd-radius-base);
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -796,8 +808,8 @@
   }
 }
 
-/* Responsive styles */
-@media (max-width: 768px) {
+/* Responsive styles — 响应组件自身宽度而非 viewport */
+@container markdown (max-width: 768px) {
   .yd-md-toolbar {
     flex-wrap: wrap;
     gap: 2px;
@@ -862,7 +874,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@container markdown (max-width: 480px) {
   .yd-md-toolbar__group {
     gap: 0;
   }

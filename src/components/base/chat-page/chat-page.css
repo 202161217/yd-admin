@@ -3,6 +3,9 @@
   flex-direction: column;
   height: 100%;
   background: var(--yd-ai-surface-elevated);
+  /* 容器查询：workspace 侧栏显隐响应组件自身宽度而非 viewport */
+  container-type: inline-size;
+  container-name: chat-page;
 }
 
 .yd-chat-page__header {
@@ -254,7 +257,10 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-neutral-500);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
 }
 
 .yd-chat-page__toolbar-btn:hover {
@@ -298,7 +304,7 @@
   overflow: hidden;
 }
 
-@media (max-width: 1024px) {
+@container chat-page (max-width: 1024px) {
   .yd-chat-page--workspace .yd-chat-page__main {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -352,7 +358,10 @@
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-neutral-700);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
 }
 
 .yd-chat-page__selection-btn:hover {
@@ -406,7 +415,10 @@
   border-radius: var(--yd-radius-sm);
   color: var(--yd-color-neutral-500);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
 }
 
 .yd-chat-page__header-btn:hover,
@@ -515,7 +527,10 @@
   border-radius: var(--yd-ai-radius-sm);
   color: var(--yd-color-neutral-400);
   cursor: pointer;
-  transition: all var(--yd-transition-fast);
+  transition:
+    background-color var(--yd-transition-fast),
+    color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
 }
 
 .yd-chat-page__edit-trigger:hover,

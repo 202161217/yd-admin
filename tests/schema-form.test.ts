@@ -92,12 +92,11 @@ describe("YdSchemaForm", () => {
       schema: [{ name: "name", label: "Name", component: "Input" }],
     });
     const input = wrapper.find("input");
-    if (input.exists()) {
-      await input.setValue("new");
-      await wrapper.vm.$nextTick();
-      const emitted = wrapper.emitted("change");
-      expect(emitted).toBeTruthy();
-    }
+    expect(input.exists(), "input 应渲染（否则本用例无意义）").toBe(true);
+    await input.setValue("new");
+    await wrapper.vm.$nextTick();
+    const emitted = wrapper.emitted("change");
+    expect(emitted).toBeTruthy();
   });
 
   test("change event emits", async () => {
@@ -105,12 +104,11 @@ describe("YdSchemaForm", () => {
       schema: [{ name: "name", label: "Name", component: "Input" }],
     });
     const input = wrapper.find("input");
-    if (input.exists()) {
-      await input.setValue("test");
-      await wrapper.vm.$nextTick();
-      const emitted = wrapper.emitted("change");
-      expect(emitted).toBeTruthy();
-    }
+    expect(input.exists(), "input 应渲染（否则本用例无意义）").toBe(true);
+    await input.setValue("test");
+    await wrapper.vm.$nextTick();
+    const emitted = wrapper.emitted("change");
+    expect(emitted).toBeTruthy();
   });
 
   test("validate exposed method returns result", async () => {

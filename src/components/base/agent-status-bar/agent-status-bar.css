@@ -168,7 +168,9 @@
   color: var(--yd-ai-status-error);
   cursor: pointer;
   flex-shrink: 0;
-  transition: all var(--yd-motion-duration-fast) ease;
+  transition:
+    opacity var(--yd-motion-duration-fast) ease,
+    transform var(--yd-motion-duration-fast) ease;
 }
 
 .yd-agent-status-bar__stop:hover {

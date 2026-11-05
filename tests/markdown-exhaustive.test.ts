@@ -416,12 +416,11 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
     await nextTick();
     await vi.advanceTimersByTimeAsync(300);
     const copyBtn = wrapper.find("[data-yd-copy]");
-    if (copyBtn.exists()) {
-      const pre = copyBtn.closest(".hljs-pre");
-      expect(pre).toBeTruthy();
-      await copyBtn.trigger("click");
-      await nextTick();
-    }
+    expect(copyBtn.exists(), "copyBtn 应渲染（否则本用例无意义）").toBe(true);
+    const pre = copyBtn.closest(".hljs-pre");
+    expect(pre).toBeTruthy();
+    await copyBtn.trigger("click");
+    await nextTick();
   });
 
   test("20: toggleFullscreen emits update:fullscreen", async () => {

@@ -1,7 +1,5 @@
 <template>
-  <div
-    :class="cn('yd-transfer', e(`--${resolvedSize}`), isDisabled && 'yd-transfer--disabled')"
-  >
+  <div :class="cn('yd-transfer', e(`--${resolvedSize}`), isDisabled && 'yd-transfer--disabled')">
     <!-- Source Panel -->
     <div
       :class="e('panel')"

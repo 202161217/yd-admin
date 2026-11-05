@@ -3,10 +3,10 @@
  * 组件库统一导出
  */
 
-export * from "./base/index.ts";
-export * from "./form/index.ts";
-export * from "./layout/index.ts";
-export * from "./data-display/index.ts";
-export * from "./navigation/index.ts";
-export * from "./feedback/index.ts";
-export * from "./config-provider/index.ts";
+export * from "./base/index.js";
+export * from "./form/index.js";
+export * from "./layout/index.js";
+export * from "./data-display/index.js";
+export * from "./navigation/index.js";
+export * from "./feedback/index.js";
+export * from "./config-provider/index.js";

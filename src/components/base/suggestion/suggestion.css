@@ -29,7 +29,10 @@
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-fg);
   cursor: pointer;
-  transition: all var(--yd-motion-duration-fast);
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    border-color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
 }
 
 .yd-suggestion__item:hover:not(:disabled) {
