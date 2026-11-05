@@ -5,7 +5,91 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.1] - 2026-11-06
+
+### 🔧 规范合规性审计修复（14 项整改全量落地）
+
+生产级规范合规性升级，覆盖六大赛道（107 文件 / 1104 行增 / 776 行删）。**验证链：guard 22/22 全过、lint 0 errors、tsc 0 errors、7655 tests passed**。
+
+| 赛道        | 整改前                               | 整改后                                    |
+| ----------- | ------------------------------------ | ----------------------------------------- |
+| CSS 性能    | `transition: all` 在 55+ 文件        | 全部改为显式列出过渡属性                  |
+| Token 消费  | 裸 hex 36 行                         | 16 行（仅剩 color-picker 必需）           |
+| Token 族    | flow-chart 子组件零基础 token 直消费 | 补 12 个专用 token（`--yd-flow-chart-*`） |
+| 响应式      | menu/markdown/chat-page `@media`     | 全部迁移为 `@container`                   |
+| Import 规范 | 4 个顶层 barrel 用 `.ts` 后缀        | 统一改为 `.js`（ESM + TS 最佳实践）       |
+| 组件 barrel | `layout/layout/index.ts` 缺失        | 补全；所有公开组件目录 `index.ts` 全覆盖  |
+
+**TypeScript**：`use-stream.ts` 的 `any` → 精确 OpenAI streaming delta 接口。
+
+**门禁安装**：pre-commit hook（simple-git-hooks + lint-staged）就位。
+
+**a11y**：`crud-page.vue` 硬编码 `aria-label` → `t()` 国际化。
+
+**测试质量**：条件断言 90 → 0；`check-test-quality.js` 更新豁免三种合理防御性写法；21 个测试文件的 if 保护改为强制 expect 断言；`crud-page.test.ts` 防抖问题 + `demo-apps.test.ts` DOM 路径修正。
+
+### ✨ 表单组件全面优化（disabled 传播、对齐修复、无障碍、响应式）
+
+Form / FormItem 体系重写（35 文件 / 1206 行增 / 190 行删，新增 82 个测试）。**同时创建 `.trae/skills/form-component-polish` 可复用 skill**。
+
+**Form / FormItem 新能力**
+
+- `labelPosition="left"` 对齐失效修复：`justify-content` → `text-align: right`
+- `requiredMarkPosition` prop：星号可配置左右位置
+- `requiredMark` + `showRequiredMark`：三档策略（`asterisk` / `optional` / `false`），可选表单项显示「选填」标签
+- `labelWidth="auto"`：自适应最长 label
+- `labelWrap` / `labelOverflow`（ellipsis / clip / wrap）：长标签处理
+- FormItem 嵌套自动隐藏 label + `labelWidth=0`
+- span 栅格 `width: calc()` → `flex-basis + max-width`（更灵活）
+- `scrollToFirstError` 支持 `'smooth' | 'auto'`
+- `resetType` 支持 `'initial' | 'empty'` 双模式
+- Form 响应式断点（container query `<575px` 时 horizontal → vertical）
+- FormItem error 加 `role="alert"` + `aria-live="polite"`
+- label 与 input 原生 `for` 关联 + FormItem 自动生成 `inputId`（`YD_FORM_ITEM_KEY`）
+
+**disabled 传播打通（12 个输入组件）**
+
+- 修复 `YdDatePicker` / `YdSelect` / `YdCascader` / `YdTransfer` / `YdTreeSelect` 未消费 Form.disabled 的 bug
+- `YdSwitch` / `YdSlider` / `YdRate` / `YdInputNumber` / `YdColorPicker` / `YdTimePicker` / `YdCheckbox` / `YdRadio` 统一加 `isDisabled` computed（`props.disabled ?? formContext.disabled`）
+
+**无障碍 inputId 绑定（9 个有原生 input 的组件）**
+
+- Input / Textarea / DatePicker / TimePicker / Cascader / InputNumber / ColorPicker / Checkbox / Radio
+
+**收尾（bb29b1b）**：24 个 FormItem 内硬编码的 `<span>` CSS 类改为动态 style binding；group 组件 + 特殊输入组件（CheckboxGroup / RadioGroup）补全 disabled 传播与 inputId 绑定（6367b15）。
+
+### ✨ CrudPage：批量操作支持 + 查询防抖 + 样式优化
+
+- 新增 `showSelection` / `selectionConfig` prop，对接 `YdTable` 多选列与 `selectedKeys` 状态管理
+- `CrudPageAction.onClick` / `disabled` 接收选中行上下文（`selectedKeys` / `selectedRows`），批量按钮根据是否有选中行启用/禁用
+- `useCrudPageFilter` 新增 `queryDebounceMs` prop，查询时防抖避免重复请求
+- 筛选折叠按钮从纯图标改为图标+文本组合（语义更清晰）
+- 移除 `.filters` 重复的 `border-top`，改为仅 `.content` 一条分隔线
+- `apps/demo` 中 `console.log` 改为 `console.debug`；`vite.config.ts` 移除 apps lint 豁免
+
+### 🧹 Legacy 测试系列全部清空（20 个文件 / 24,168 行）
+
+`branch-push-*` / `ts-branch-push-*` / `branch-ts-push-*` 系列（覆盖率冲刺期遗留的同构测试，约 1,600+ 用例）分三批清空，结论与流程见 [`docs/reviews/LEGACY_TEST_SHRINK.md`](./docs/reviews/LEGACY_TEST_SHRINK.md)。
+
+**收缩判据**：批量排除后仅损失 11 条已覆盖语句（集中在 4 个 flow-chart 子组件）—— 证实 24k 行绝大多数是同一行为的弱化重复。迁出 **4 个独立用例**（bp2 的 step+area、bp7 的 validationIssues、bp4 的 minimap 与 layoutSwitcher 接线），其余全部删除。
+
+清理后 `scripts/test-inventory-baseline.json` 为 `{"files": []}`；`scripts/check-test-inventory.js` 继续作为前向守卫：创建任何匹配的文件名即失败。
+
+### ⬆️ 依赖：收紧 katex / shiki 的 peer 范围
+
+- `katex`：peer `^0.16.0` → `>=0.16.0 <1.0.0`，避免跨 major 静默断链
+- `shiki`：peer `^4.0.0` → `>=4.0.0 <5.0.0`
+
+### 🐛 Demo 主题同步修复
+
+`apps/demo` 主题切换时 body 背景色未同步（`document.body.style.backgroundColor` 未跟随主题变化）；`demo-container` 同时绑定 `data-theme` 造成嵌套冗余 —— 移除重复绑定，主题由顶层 `YdConfigProvider` 负责传播。
+
+### 🔧 审计收尾修复
+
+- `form-item.vue` 硬编码 `optional` 标记改为 `t('form.optional')`，三语言 locales 同步
+- `docs/components/form.md` / `form-item.md` / `crud-page.md` / `layout.md` 补上缺失的 prop 说明
+- `useCrudPageFilter` 的 `queryDebounceMs` 默认 `0`，避免 setup 时的计时测试时序问题
+- `style-map.generated.ts` 在新增 layout breadcrumb prop 后重新生成
 
 ### 🐛 Layout 全族审计修复（21 项缺陷 + 死代码清理）
 
