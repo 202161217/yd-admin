@@ -84,7 +84,6 @@
     "docs:preview": "vitepress preview docs",
     "validate:exports": "node scripts/validate-exports.js",
     "validate:types": "vue-tsc --noEmit",
-    "validate:types:demo": "vue-tsc -p apps/demo/tsconfig.json --noEmit",
     "validate:size": "node scripts/size-report.js --check",
     "validate:entry-closure": "node scripts/check-entry-closure.js",
     "styles:build": "node scripts/build-styles.mjs",
