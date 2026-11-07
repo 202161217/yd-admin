@@ -4,7 +4,7 @@
   justify-content: center;
   gap: var(--yd-spacing-sm);
   padding: 0 var(--yd-spacing-base);
-  height: 32px;
+  height: var(--yd-control-height-md); /* 32px，与 Input 默认档对齐 */
   font-size: var(--yd-font-size-base);
   font-weight: var(--yd-font-weight-medium);
   line-height: 1;
@@ -21,7 +21,7 @@
 }
 
 .yd-button:focus-visible {
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) rgba(59, 130, 246, 0.2);
   position: relative;
   z-index: 2;
 }
@@ -271,20 +271,20 @@
 
 /* Shape styles */
 .yd-button--round {
-  border-radius: 16px;
+  border-radius: var(--yd-radius-full); /* 原 16px → full，pill 形态统一 */
 }
 
 .yd-button--circle {
   border-radius: 50%;
   padding: 0;
-  width: 32px;
-  height: 32px;
+  width: var(--yd-control-height-md);
+  height: var(--yd-control-height-md);
 }
 
 /* Size styles */
 .yd-button--mini {
   padding: 0 8px;
-  height: 24px;
+  height: 24px; /* 紧凑档，比 control-height-sm(28) 小 4px，有意设计 */
   font-size: var(--yd-font-size-sm);
   border-radius: var(--yd-radius-sm);
 }
@@ -295,26 +295,26 @@
 
 .yd-button--small {
   padding: 0 10px;
-  height: 28px;
-  font-size: 13px;
+  height: var(--yd-control-height-sm); /* 28px */
+  font-size: 13px; /* 注：非 typography token，是 12/14 之间的中间档，仅 Button 使用 */
   border-radius: var(--yd-radius-sm);
 }
 .yd-button--small.yd-button--circle {
-  width: 28px;
-  height: 28px;
+  width: var(--yd-control-height-sm);
+  height: var(--yd-control-height-sm);
 }
 
-/* medium is the default (32px) */
+/* medium is the default (var(--yd-control-height-md)) */
 
 .yd-button--large {
   padding: 0 16px;
-  height: 40px;
+  height: var(--yd-control-height-lg); /* 40px */
   font-size: var(--yd-font-size-lg);
   border-radius: var(--yd-radius-md);
 }
 .yd-button--large.yd-button--circle {
-  width: 40px;
-  height: 40px;
+  width: var(--yd-control-height-lg);
+  height: var(--yd-control-height-lg);
 }
 
 /* Loading state */

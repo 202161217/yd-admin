@@ -17,11 +17,17 @@
   --yd-spacing-3xl: 32px;
   --yd-spacing-4xl: 40px;
 
-  /* 圆角 */
+  /* 圆角
+     ====================================================
+     2026-11-06 收敛：合并 radius-sm(3px) 与 radius-base(4px)。
+     原值只差 1px 且消费方数量接近（86 vs 90），视觉不可区分。
+     统一到 4px（更常用的基础控件圆角），radius-base 保留为 alias 以
+     兼容存量消费方。xs=2px 保留给 placeholder indicator 等极窄场景。
+     ==================================================== */
   --yd-radius-none: 0px;
   --yd-radius-xs: 2px;
-  --yd-radius-sm: 3px;
-  --yd-radius-base: 4px;
+  --yd-radius-sm: 4px;
+  --yd-radius-base: var(--yd-radius-sm); /* alias，值 4px，兼容存量 */
   --yd-radius-md: 6px;
   --yd-radius-lg: 8px;
   --yd-radius-xl: 12px;

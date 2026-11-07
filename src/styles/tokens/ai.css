@@ -140,17 +140,21 @@
   /* ============================================================
    * AI 圆角
    * ------------------------------------------------------------
-   * ⚠️ 必须落在**基础层标尺**上（spacing.css 的 --yd-radius-*），
-   * 否则 AI 组件会比库内其它组件「圆一圈」而脱离体系。
-   * 原值 6/10/14 中，10 落在基础层 8 与 12 的间隙、14 无对应项，
-   * 故对齐为 6/8/12/16（xs/sm/base/lg）。
+   * 2026-11-06 收敛：全部指向基础层 spacing.css 的 --yd-radius-*，
+   * 让 AI 家族不再维护独立标尺。层级差策略：AI 最小控件用
+   * --yd-radius-md(6px)，比基础控件 --yd-radius-sm(4px) 大 2px，
+   * 表达「AI 面板是容器级子系统」的层级关系，避免完全扁平化。
+   *
+   * xl = 16px 保留为字面量：气泡圆角需要比 --yd-radius-xl(12px)
+   * 更饱满才能呈现 IM 感，且消费方仅 chat-bubble 一处，
+   * 不值得在基础层新增一档。
    * ============================================================ */
-  --yd-ai-radius-xs: 6px; /* = --yd-radius-md，小控件（Tag / 徽标） */
-  --yd-ai-radius-sm: 6px; /* = --yd-radius-md，按钮 / 行内元素 */
-  --yd-ai-radius: 8px; /* = --yd-radius-lg，卡片 / 面板（原 10px 非标） */
-  --yd-ai-radius-lg: 12px; /* = --yd-radius-xl，大容器 / 输入框（原 14px 非标） */
-  --yd-ai-radius-xl: 16px; /* IM 观感的气泡圆角（基础层无对应，独立一档） */
-  --yd-ai-radius-pill: 999px;
+  --yd-ai-radius-xs: var(--yd-radius-md); /* 6px，小控件（Tag / 徽标） */
+  --yd-ai-radius-sm: var(--yd-radius-md); /* 6px，按钮 / 行内元素，与 xs 合并 */
+  --yd-ai-radius: var(--yd-radius-lg); /* 8px，卡片 / 面板 */
+  --yd-ai-radius-lg: var(--yd-radius-xl); /* 12px，大容器 / 输入框 */
+  --yd-ai-radius-xl: 16px; /* 气泡专用，基础层无此档，保留字面量 */
+  --yd-ai-radius-pill: var(--yd-radius-full);
 
   /* ============================================================
    * AI 尺寸阶梯

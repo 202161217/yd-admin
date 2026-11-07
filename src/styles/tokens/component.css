@@ -102,7 +102,35 @@
   --yd-filter-criteria-toolbar-padding: 0 0 12px;
   --yd-filter-criteria-filters-padding: 0;
 
-  /* 表单输入组件 padding */
+  /* ============================================================
+   * 控制高度（2026-11-06 新增）
+   * ------------------------------------------------------------
+   * Button / Input / Select 共享的控件高度标尺，4px 基数阶梯。
+   * 解决此前 Button 直接 height:32px 而 Input 靠 padding-y
+   * 推导高度（~36px）导致同排控件不对齐的问题。
+   *
+   * 使用规则：
+   *   Button  → height: var(--yd-control-height-md)（直接用）
+   *   Input   → height: var(--yd-input-height-md)（box-sizing: border-box
+   *              后 padding 自动纳入，与 Button 精确等高）
+   *   Select  → 同 Input
+   *
+   * ⚠️ 仅 token 定义，消费方改造留到 Phase 2。
+   * ============================================================ */
+  --yd-control-height-sm: 28px;
+  --yd-control-height-md: 32px;
+  --yd-control-height-lg: 40px;
+
+  /* Input 直接高度（与 control-height 对齐，消除 padding 推导误差） */
+  --yd-input-height-sm: var(--yd-control-height-sm);
+  --yd-input-height-md: var(--yd-control-height-md);
+  --yd-input-height-lg: var(--yd-control-height-lg);
+
+  /* Focus ring（宽度统一，颜色在各组件内按状态自定义） */
+  --yd-focus-ring-width: 2px;
+  --yd-focus-ring-offset: 1px;
+
+  /* 表单输入组件 padding（旧值保留至 Phase 2 消费方改造） */
   --yd-input-padding-y-mini: 6px;
   --yd-input-padding-y-small: 8px;
   --yd-input-padding-y-medium: 10px;

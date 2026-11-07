@@ -73,11 +73,11 @@
 
 .yd-input--outlined:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 
 [data-theme="dark"] .yd-input--outlined:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 /* Variant: bordered */
@@ -88,11 +88,11 @@
 
 .yd-input--bordered:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 
 [data-theme="dark"] .yd-input--bordered:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 /* Variant: filled */
@@ -103,11 +103,11 @@
 
 .yd-input--filled:focus {
   background: var(--yd-color-bg);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 
 [data-theme="dark"] .yd-input--filled:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 /* Variant: underlined */
@@ -188,7 +188,7 @@
 .yd-input-wrapper--error .yd-input--outlined:focus,
 .yd-input-wrapper--error .yd-input--bordered:focus {
   border-color: var(--yd-color-error);
-  box-shadow: 0 0 0 2px var(--yd-color-error-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-error-100);
 }
 
 .yd-input-wrapper--error .yd-input--filled {

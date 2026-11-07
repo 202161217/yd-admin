@@ -35,7 +35,7 @@
 .yd-streaming-markdown__content code {
   padding: 0.2em 0.4em;
   background: var(--yd-color-bg-overlay, #f5f7fa);
-  border-radius: 3px;
+  border-radius: var(--yd-radius-sm);
   font-size: 0.9em;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
