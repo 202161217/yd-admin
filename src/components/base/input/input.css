@@ -1,3 +1,17 @@
+/* ============================================================
+ * YdInput — 输入框组件样式
+ * ------------------------------------------------------------
+ * 2026-11-07 重构：wrapper 成为几何真源（box-sizing + height + border），
+ * input 简化为纯内容容器（flex:1 + 无 border）。
+ * 这样 Input 高度 = wrapper height token，与 Button/Select 精确等高。
+ * 四种变体共享同一个 wrapper height，variant 差异只在颜色和边框位置。
+ *
+ * 盒模型三件套（每次改 Input 都要确认）：
+ *   1. 参照容器：.yd-input-wrapper（唯一 height 定义点）
+ *   2. 盒模型：wrapper 和 input 都是 box-sizing: border-box
+ *   3. 垂直对齐：wrapper align-items: center 自动居中 input + prefix/suffix
+ * ============================================================ */
+
 @keyframes yd-autofill-detected {
   from {
     opacity: 1;
@@ -12,24 +26,34 @@
   animation-duration: 50ms;
 }
 
+/* ============================ Wrapper（几何真源） ============================ */
 .yd-input-wrapper {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   width: 100%;
   position: relative;
+  height: var(--yd-input-height-md); /* 32px，对齐 Button 默认档 */
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+  padding: 0; /* 内部元素靠 flex gap/margin 控制 */
   transition:
     border-color var(--yd-transition-base),
     background-color var(--yd-transition-base),
     box-shadow var(--yd-transition-base);
 }
 
+/* ============================ Input（纯内容） ============================ */
 .yd-input {
-  width: 100%;
-  border: none;
+  flex: 1;
+  box-sizing: border-box;
+  border: none; /* 边框已迁移到 wrapper */
   outline: none;
   background: transparent;
   font-family: var(--yd-font-sans);
   color: var(--yd-color-fg);
+  padding: 0 var(--yd-spacing-sm); /* 只留水平内边距（4px = spacing-sm） */
+  height: 100%; /* 撑满 wrapper，文字垂直居中靠 line-height + box-sizing */
   transition: color var(--yd-transition-base);
 }
 
@@ -42,85 +66,100 @@
   opacity: 0.6;
 }
 
-/* Size variants */
-.yd-input--mini,
-.yd-input-wrapper--mini .yd-input__prefix,
-.yd-input-wrapper--mini .yd-input__suffix {
+/* ============================ 尺寸变体（只有 size 差异） ============================ */
+.yd-input-wrapper--mini {
+  height: var(--yd-input-height-sm); /* 28px */
+}
+.yd-input--mini {
   font-size: var(--yd-font-size-xs);
-  padding: var(--yd-input-padding-y-mini) var(--yd-input-padding-x-mini);
 }
 
+.yd-input-wrapper--small {
+  height: var(--yd-input-height-sm); /* 28px */
+}
 .yd-input--small {
   font-size: var(--yd-font-size-sm);
-  padding: var(--yd-input-padding-y-small) var(--yd-input-padding-x-small);
 }
 
+/* medium is the default (32px) */
 .yd-input--medium {
   font-size: var(--yd-font-size-base);
-  padding: var(--yd-input-padding-y-medium) var(--yd-input-padding-x-medium);
 }
 
+.yd-input-wrapper--large {
+  height: var(--yd-input-height-lg); /* 40px */
+}
 .yd-input--large {
   font-size: var(--yd-font-size-lg);
-  padding: var(--yd-input-padding-y-large) var(--yd-input-padding-x-large);
+  padding-inline-start: var(--yd-spacing-base); /* 8px，大号输入框水平 padding 也略增 */
+  padding-inline-end: var(--yd-spacing-base);
 }
 
-/* Variant: outlined (default - full border) */
-.yd-input--outlined {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+/* ============================ 变体（颜色差异，高度不变） ============================ */
+
+/* outlined — 默认，完整边框 */
+.yd-input-wrapper--outlined {
+  border-color: var(--yd-color-border);
 }
 
-.yd-input--outlined:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+/* bordered — 同 outlined，颜色略有差异（向后兼容保留） */
+.yd-input-wrapper--bordered {
+  border-color: var(--yd-color-border);
 }
 
-[data-theme="dark"] .yd-input--outlined:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
-}
-
-/* Variant: bordered */
-.yd-input--bordered {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
-}
-
-.yd-input--bordered:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
-}
-
-[data-theme="dark"] .yd-input--bordered:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
-}
-
-/* Variant: filled */
-.yd-input--filled {
+/* filled — 填充背景 */
+.yd-input-wrapper--filled {
+  border-color: transparent;
   background: var(--yd-color-muted);
-  border-radius: var(--yd-radius-base);
 }
 
-.yd-input--filled:focus {
-  background: var(--yd-color-bg);
+/* underlined — 仅底部边框（wrapper 上覆盖四边为 none，只留 border-bottom） */
+.yd-input-wrapper--underlined {
+  border-top: none;
+  border-inline-start: none;
+  border-inline-end: none;
+  border-bottom: 2px solid var(--yd-color-border);
+  border-radius: 0; /* 下划线模式不需要圆角 */
+  background: transparent;
+}
+
+/* ============================ 焦点态（wrapper:focus-within） ============================ */
+
+/* outlined 焦点 */
+.yd-input-wrapper--outlined:focus-within {
+  border-color: var(--yd-color-primary-500);
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
-
-[data-theme="dark"] .yd-input--filled:focus {
+[data-theme="dark"] .yd-input-wrapper--outlined:focus-within {
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
-/* Variant: underlined */
-.yd-input--underlined {
-  border-bottom: 2px solid var(--yd-color-border);
-  padding-bottom: var(--yd-spacing-sm);
+/* bordered 焦点 */
+.yd-input-wrapper--bordered:focus-within {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
+[data-theme="dark"] .yd-input-wrapper--bordered:focus-within {
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
-.yd-input--underlined:focus {
+/* filled 焦点 — 转白底 + ring */
+.yd-input-wrapper--filled:focus-within {
+  background: var(--yd-color-bg);
+  border-color: var(--yd-color-border);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
+[data-theme="dark"] .yd-input-wrapper--filled:focus-within {
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
+}
+
+/* underlined 焦点 — 底部边框变主色 */
+.yd-input-wrapper--underlined:focus-within {
   border-bottom-color: var(--yd-color-primary-500);
+  /* 下划线模式不需要 box-shadow ring */
 }
 
-/* Prefix and Suffix */
+/* ============================ Prefix / Suffix ============================ */
 .yd-input__prefix,
 .yd-input__suffix {
   display: inline-flex;
@@ -137,7 +176,7 @@
   margin-inline-start: var(--yd-spacing-sm);
 }
 
-/* Clear button */
+/* ============================ Clear / Password Toggle ============================ */
 .yd-input__clear {
   display: inline-flex;
   align-items: center;
@@ -153,63 +192,6 @@
   color: var(--yd-color-fg);
 }
 
-/* Word limit */
-.yd-input__word-limit {
-  position: absolute;
-  inset-inline-end: var(--yd-spacing-sm);
-  bottom: var(--yd-spacing-xs);
-  font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-muted-fg);
-  pointer-events: none;
-  background: var(--yd-color-bg);
-  padding: 0 4px;
-  border-radius: var(--yd-radius-sm);
-}
-
-/* Disabled state */
-.yd-input-wrapper--disabled {
-  opacity: 0.6;
-  pointer-events: none;
-}
-
-/* Disabled filled variant - stronger visual distinction */
-[data-theme="dark"] .yd-input--filled:disabled,
-.yd-input-wrapper--disabled .yd-input--filled {
-  background: var(--yd-color-muted);
-  opacity: 0.5;
-}
-
-/* Error state */
-.yd-input-wrapper--error .yd-input--outlined,
-.yd-input-wrapper--error .yd-input--bordered {
-  border-color: var(--yd-color-error);
-}
-
-.yd-input-wrapper--error .yd-input--outlined:focus,
-.yd-input-wrapper--error .yd-input--bordered:focus {
-  border-color: var(--yd-color-error);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-error-100);
-}
-
-.yd-input-wrapper--error .yd-input--filled {
-  background: var(--yd-color-error-50);
-}
-
-.yd-input-wrapper--error .yd-input--underlined {
-  border-bottom-color: var(--yd-color-error);
-}
-
-/* Message */
-.yd-input__message {
-  font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-muted-fg);
-  margin-top: var(--yd-spacing-xs);
-}
-.yd-input__message--error {
-  color: var(--yd-color-error);
-}
-
-/* Password toggle */
 .yd-input__password-toggle {
   display: inline-flex;
   align-items: center;
@@ -222,4 +204,58 @@
 }
 .yd-input__password-toggle:hover {
   color: var(--yd-color-fg);
+}
+
+/* ============================ Word Limit ============================ */
+.yd-input__word-limit {
+  position: absolute;
+  inset-inline-end: var(--yd-spacing-sm);
+  bottom: calc(var(--yd-input-height-md) - var(--yd-spacing-sm) - 1em); /* 动态对齐 wrapper 高度 */
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  pointer-events: none;
+  background: var(--yd-color-bg);
+  padding: 0 4px;
+  border-radius: var(--yd-radius-sm);
+}
+
+/* ============================ Disabled / Error ============================ */
+
+.yd-input-wrapper--disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Disabled filled 变体 — 加强视觉区分 */
+[data-theme="dark"] .yd-input-wrapper--disabled.yd-input-wrapper--filled,
+.yd-input-wrapper--disabled.yd-input-wrapper--filled {
+  background: var(--yd-color-muted);
+  opacity: 0.5;
+}
+
+/* Error 状态 — 边框变红 */
+.yd-input-wrapper--error.yd-input-wrapper--outlined,
+.yd-input-wrapper--error.yd-input-wrapper--bordered {
+  border-color: var(--yd-color-error);
+}
+.yd-input-wrapper--error.yd-input-wrapper--outlined:focus-within,
+.yd-input-wrapper--error.yd-input-wrapper--bordered:focus-within {
+  border-color: var(--yd-color-error);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-error-100);
+}
+.yd-input-wrapper--error.yd-input-wrapper--filled {
+  background: var(--yd-color-error-50);
+}
+.yd-input-wrapper--error.yd-input-wrapper--underlined {
+  border-bottom-color: var(--yd-color-error);
+}
+
+/* ============================ Message（错误提示 / 辅助文本） ============================ */
+.yd-input__message {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  margin-top: var(--yd-spacing-xs);
+}
+.yd-input__message--error {
+  color: var(--yd-color-error);
 }

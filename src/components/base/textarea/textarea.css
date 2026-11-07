@@ -45,27 +45,27 @@
 
 .yd-textarea--outlined {
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+  border-radius: var(--yd-radius-sm);
 }
 .yd-textarea--outlined:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 .yd-textarea--bordered {
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+  border-radius: var(--yd-radius-sm);
 }
 .yd-textarea--bordered:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 .yd-textarea--filled {
   background: var(--yd-color-muted);
-  border-radius: var(--yd-radius-base);
+  border-radius: var(--yd-radius-sm);
 }
 .yd-textarea--filled:focus {
   background: var(--yd-color-bg);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 .yd-textarea--underlined {
   border-bottom: 2px solid var(--yd-color-border);
@@ -75,13 +75,13 @@
 }
 
 [data-theme="dark"] .yd-textarea--outlined:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 [data-theme="dark"] .yd-textarea--bordered:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 [data-theme="dark"] .yd-textarea--filled:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 .yd-textarea__word-limit {
@@ -108,7 +108,7 @@
 .yd-textarea-wrapper--error .yd-textarea--outlined:focus,
 .yd-textarea-wrapper--error .yd-textarea--bordered:focus {
   border-color: var(--yd-color-error);
-  box-shadow: 0 0 0 2px var(--yd-color-error-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-error-100);
 }
 .yd-textarea-wrapper--error .yd-textarea--filled {
   background: var(--yd-color-error-50);

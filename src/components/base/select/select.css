@@ -1,3 +1,17 @@
+/* ============================================================
+ * YdSelect — 下拉选择器组件样式
+ * ------------------------------------------------------------
+ * 2026-11-07 重构：border + height 从 input/display 迁移到
+ * .yd-select__control 层，与 Input wrapper 同构。
+ * control 层承担几何真源（box-sizing + height + border），
+ * input/display 简化为 flex 内容容器。
+ *
+ * 盒模型三件套（每次改 Select 都要确认）：
+ *   1. 参照容器：.yd-select__control（唯一 height 定义点，position: relative 给 clear/arrow）
+ *   2. 盒模型：control 和 input/display 都是 box-sizing: border-box
+ *   3. 垂直对齐：control align-items: center 自动居中 input + prefix
+ * ============================================================ */
+
 .yd-select-wrapper {
   position: relative;
   display: inline-flex;
@@ -5,22 +19,36 @@
   width: 100%;
   gap: var(--yd-spacing-sm);
 }
+
 .yd-select__label {
   font-size: var(--yd-font-size-sm);
   font-weight: var(--yd-font-weight-medium);
   color: var(--yd-color-fg);
 }
+
 .yd-select__required {
   color: var(--yd-color-error);
   margin-inline-start: 2px;
 }
+
+/* ============================ Control（几何真源） ============================ */
 .yd-select__control {
+  box-sizing: border-box;
   position: relative;
   display: flex;
   align-items: center;
   cursor: pointer;
+  height: var(--yd-input-height-md); /* 32px，对齐 Button/Input 默认档 */
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+  padding: 0 var(--yd-spacing-sm); /* 只留水平 padding，给 input/display 让出内容区 */
+  transition:
+    border-color var(--yd-transition-base),
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
-/* 前缀（图标 / 品牌圆点）：不参与 flex 拉伸，紧贴文字左缘 */
+
+/* 前缀（图标 / 品牌圆点） */
 .yd-select__prefix {
   display: inline-flex;
   align-items: center;
@@ -28,29 +56,36 @@
   flex-shrink: 0;
   color: var(--yd-color-muted-fg);
   pointer-events: none;
+  margin-inline-end: var(--yd-spacing-sm);
 }
-/* 有前缀时，输入框左内边距收窄（前缀自身已占位） */
-.yd-select__control:has(.yd-select__prefix) .yd-select__input,
-.yd-select__control:has(.yd-select__prefix) .yd-select__display {
-  padding-inline-start: var(--yd-spacing-sm);
-}
+
+/* ============================ Input / Display（纯内容） ============================ */
 .yd-select__input,
 .yd-select__display {
+  flex: 1;
+  box-sizing: border-box;
   width: 100%;
-  padding: var(--yd-spacing-sm) var(--yd-spacing-xl) var(--yd-spacing-sm) var(--yd-spacing-base);
-  border: none;
+  height: 100%; /* 撑满 control */
+  border: none; /* 边框已迁移到 control */
   outline: none;
   background: transparent;
   font-family: var(--yd-font-sans);
   font-size: var(--yd-font-size-base);
   color: var(--yd-color-fg);
+  padding: 0 var(--yd-spacing-xl) 0 0; /* 右侧 16px 留给 clear/arrow，左侧 0（靠 control padding） */
 }
+
+/* 有前缀时，input/display 左 padding 收窄（前缀自身已占位） */
+.yd-select__control:has(.yd-select__prefix) .yd-select__input,
+.yd-select__control:has(.yd-select__prefix) .yd-select__display {
+  padding-inline-start: 0; /* prefix 的 margin-inline-end 已经给了间距 */
+}
+
 .yd-select__display--placeholder {
   color: var(--yd-color-muted-fg);
 }
-.yd-select__input:focus {
-  border-color: var(--yd-color-primary-500);
-}
+
+/* ============================ Clear / Arrow ============================ */
 .yd-select__clear {
   position: absolute;
   inset-inline-end: var(--yd-spacing-xl);
@@ -63,6 +98,7 @@
 .yd-select__clear:hover {
   color: var(--yd-color-fg);
 }
+
 .yd-select__arrow {
   position: absolute;
   inset-inline-end: var(--yd-spacing-sm);
@@ -71,6 +107,8 @@
   display: flex;
   align-items: center;
 }
+
+/* ============================ Message ============================ */
 .yd-select__message {
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
@@ -79,69 +117,93 @@
   color: var(--yd-color-error);
 }
 
-/* Wrapper variants */
-.yd-select-wrapper--outlined .yd-select__input,
-.yd-select-wrapper--outlined .yd-select__display {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+/* ============================ 变体（颜色差异，高度不变） ============================ */
+
+/* outlined — 默认 */
+.yd-select-wrapper--outlined .yd-select__control {
+  border-color: var(--yd-color-border);
 }
-.yd-select-wrapper--bordered .yd-select__input,
-.yd-select-wrapper--bordered .yd-select__display {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+
+/* bordered — 同 outlined，颜色略有差异（向后兼容保留） */
+.yd-select-wrapper--bordered .yd-select__control {
+  border-color: var(--yd-color-border);
 }
-.yd-select-wrapper--filled .yd-select__input,
-.yd-select-wrapper--filled .yd-select__display {
+
+/* filled — 填充背景 */
+.yd-select-wrapper--filled .yd-select__control {
+  border-color: transparent;
   background: var(--yd-color-muted);
-  border-radius: var(--yd-radius-base);
 }
+
+/* Disabled */
 .yd-select-wrapper--disabled {
   opacity: 0.6;
   pointer-events: none;
 }
-.yd-select-wrapper--disabled.yd-select-wrapper--filled .yd-select__input,
-.yd-select-wrapper--disabled.yd-select-wrapper--filled .yd-select__display {
+.yd-select-wrapper--disabled.yd-select-wrapper--filled .yd-select__control {
   background: var(--yd-color-muted);
   opacity: 0.5;
 }
 
-/* Error state for filled variant */
-.yd-select-wrapper--error.yd-select-wrapper--filled .yd-select__input,
-.yd-select-wrapper--error.yd-select-wrapper--filled .yd-select__display {
+/* Error 状态 */
+.yd-select-wrapper--error.yd-select-wrapper--filled .yd-select__control {
   background: var(--yd-color-error-50);
 }
+.yd-select-wrapper--error.yd-select-wrapper--outlined .yd-select__control,
+.yd-select-wrapper--error.yd-select-wrapper--bordered .yd-select__control {
+  border-color: var(--yd-color-error);
+}
 
-/* Size variants */
+/* ============================ 尺寸变体 ============================ */
+.yd-select-wrapper--mini .yd-select__control {
+  height: var(--yd-input-height-sm); /* 28px */
+}
 .yd-select-wrapper--mini .yd-select__input,
 .yd-select-wrapper--mini .yd-select__display {
   font-size: var(--yd-font-size-xs);
-  padding: var(--yd-input-padding-y-mini) 32px var(--yd-input-padding-y-mini)
-    var(--yd-input-padding-x-mini);
+}
+
+.yd-select-wrapper--small .yd-select__control {
+  height: var(--yd-input-height-sm); /* 28px */
 }
 .yd-select-wrapper--small .yd-select__input,
 .yd-select-wrapper--small .yd-select__display {
   font-size: var(--yd-font-size-sm);
-  padding: var(--yd-input-padding-y-small) 32px var(--yd-input-padding-y-small)
-    var(--yd-input-padding-x-small);
 }
-.yd-select-wrapper--medium .yd-select__input,
-.yd-select-wrapper--medium .yd-select__display {
-  font-size: var(--yd-font-size-base);
-  padding: var(--yd-input-padding-y-medium) 32px var(--yd-input-padding-y-medium)
-    var(--yd-input-padding-x-medium);
+
+/* medium is the default (32px) */
+
+.yd-select-wrapper--large .yd-select__control {
+  height: var(--yd-input-height-lg); /* 40px */
 }
 .yd-select-wrapper--large .yd-select__input,
 .yd-select-wrapper--large .yd-select__display {
   font-size: var(--yd-font-size-lg);
-  padding: var(--yd-input-padding-y-large) 32px var(--yd-input-padding-y-large)
-    var(--yd-input-padding-x-large);
-}
-.yd-select-wrapper--error.yd-select-wrapper--bordered .yd-select__input,
-.yd-select-wrapper--error.yd-select-wrapper--bordered .yd-select__display {
-  border-color: var(--yd-color-error);
 }
 
-/* Dropdown */
+/* ============================ 焦点态（control:focus-within） ============================ */
+
+.yd-select-wrapper--outlined .yd-select__control:focus-within,
+.yd-select-wrapper--bordered .yd-select__control:focus-within {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
+
+.yd-select-wrapper--filled .yd-select__control:focus-within {
+  border-color: var(--yd-color-border);
+  background: var(--yd-color-bg);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
+
+[data-theme="dark"] .yd-select-wrapper--outlined .yd-select__control:focus-within,
+[data-theme="dark"] .yd-select-wrapper--bordered .yd-select__control:focus-within {
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
+}
+[data-theme="dark"] .yd-select-wrapper--filled .yd-select__control:focus-within {
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
+}
+
+/* ============================ Dropdown ============================ */
 .yd-select__dropdown {
   position: absolute;
   z-index: var(--yd-z-index-dropdown);
@@ -151,6 +213,7 @@
   overflow: hidden;
   will-change: opacity, transform;
 }
+
 .yd-select__loading,
 .yd-select__empty {
   padding: var(--yd-spacing-xl);
@@ -158,12 +221,14 @@
   color: var(--yd-color-muted-fg);
   font-size: var(--yd-font-size-sm);
 }
+
 .yd-select__list {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
   padding: var(--yd-spacing-xs) 0;
 }
+
 .yd-select__option {
   display: flex;
   align-items: center;
@@ -189,6 +254,7 @@
 .yd-select__check {
   color: var(--yd-color-primary-500);
 }
+
 .yd-select__group {
   padding: var(--yd-spacing-xs) 0;
 }
@@ -197,43 +263,6 @@
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
   font-weight: var(--yd-font-weight-medium);
-}
-
-/* Focus variants */
-.yd-select-wrapper--outlined .yd-select__input:focus,
-.yd-select-wrapper--outlined .yd-select__display:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
-}
-.yd-select-wrapper--bordered .yd-select__input:focus,
-.yd-select-wrapper--bordered .yd-select__display:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
-}
-.yd-select-wrapper--filled .yd-select__input:focus,
-.yd-select-wrapper--filled .yd-select__display:focus {
-  background: var(--yd-color-bg);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
-}
-
-/* Error state for outlined variant */
-.yd-select-wrapper--error.yd-select-wrapper--outlined .yd-select__input,
-.yd-select-wrapper--error.yd-select-wrapper--outlined .yd-select__display {
-  border-color: var(--yd-color-error);
-}
-
-/* Dark mode focus */
-[data-theme="dark"] .yd-select-wrapper--outlined .yd-select__input:focus,
-[data-theme="dark"] .yd-select-wrapper--outlined .yd-select__display:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
-}
-[data-theme="dark"] .yd-select-wrapper--bordered .yd-select__input:focus,
-[data-theme="dark"] .yd-select-wrapper--bordered .yd-select__display:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
-}
-[data-theme="dark"] .yd-select-wrapper--filled .yd-select__input:focus,
-[data-theme="dark"] .yd-select-wrapper--filled .yd-select__display:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 .yd-select-dropdown-enter-active,
