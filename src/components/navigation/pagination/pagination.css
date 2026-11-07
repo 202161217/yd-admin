@@ -7,8 +7,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--yd-input-height-md); /* 32px，与 Button/Input 默认档对齐 */
+  height: var(--yd-input-height-md); /* 32px */
   padding: 0 var(--yd-spacing-xs);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-sm);
@@ -44,7 +44,7 @@
   margin-inline-start: var(--yd-spacing-sm);
 }
 .yd-pagination__size-changer {
-  height: 32px;
+  height: var(--yd-input-height-md); /* 32px，与 Button/Input 默认档对齐 */
   padding: 0 var(--yd-spacing-sm);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-sm);
@@ -60,7 +60,7 @@
 }
 .yd-pagination__input {
   width: 50px;
-  height: 32px;
+  height: var(--yd-input-height-md); /* 32px */
   padding: 0 var(--yd-spacing-sm);
   text-align: center;
   border: 1px solid var(--yd-color-border);
@@ -70,6 +70,8 @@
 }
 
 /* ---- Size variants ---- */
+
+/* mini: 紧凑档，比 control-height-sm(28) 小 4px，有意设计（独立于控件标尺） */
 .yd-pagination--mini .yd-pagination__btn {
   min-width: 24px;
   height: 24px;
@@ -94,9 +96,10 @@
   font-size: var(--yd-font-size-xs);
 }
 
+/* small: 28px，与 Button/Input small 档对齐 */
 .yd-pagination--small .yd-pagination__btn {
-  min-width: 28px;
-  height: 28px;
+  min-width: var(--yd-input-height-sm); /* 28px */
+  height: var(--yd-input-height-sm); /* 28px */
   padding: 0 var(--yd-spacing-xs);
   font-size: var(--yd-font-size-sm);
 }
@@ -104,7 +107,7 @@
   font-size: var(--yd-font-size-sm);
 }
 .yd-pagination--small .yd-pagination__size-changer {
-  height: 28px;
+  height: var(--yd-input-height-sm); /* 28px */
   padding: 0 var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm);
 }
@@ -113,16 +116,17 @@
 }
 .yd-pagination--small .yd-pagination__input {
   width: 44px;
-  height: 28px;
+  height: var(--yd-input-height-sm); /* 28px */
   padding: 0 var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm);
 }
 
-/* medium is the default */
+/* medium is the default (32px, already tokenized above) */
 
+/* large: 40px，与 Button/Input large 档对齐（原 36px，差一个 4px 基数步长） */
 .yd-pagination--large .yd-pagination__btn {
-  min-width: 36px;
-  height: 36px;
+  min-width: var(--yd-input-height-lg); /* 40px，原 36px → +4px 对齐 Button large */
+  height: var(--yd-input-height-lg); /* 40px */
   padding: 0 var(--yd-spacing-sm);
   font-size: var(--yd-font-size-base);
 }
@@ -130,7 +134,7 @@
   font-size: var(--yd-font-size-base);
 }
 .yd-pagination--large .yd-pagination__size-changer {
-  height: 36px;
+  height: var(--yd-input-height-lg); /* 40px */
   padding: 0 var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
 }
@@ -139,7 +143,7 @@
 }
 .yd-pagination--large .yd-pagination__input {
   width: 56px;
-  height: 36px;
+  height: var(--yd-input-height-lg); /* 40px */
   padding: 0 var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
 }
