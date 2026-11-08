@@ -177,12 +177,14 @@
 }
 .yd-tabs--card .yd-tabs__tab--active {
   background: var(--yd-color-bg);
+  /* 原生 border 替代 box-shadow 2 层叠层:
+     - 原 box-shadow: 0 -1px 0 bg — 历史 hack，早期 header 有底边框时需"盖住"，
+       现已 border-bottom:none (L171)，冗余删除
+     - 原 box-shadow: 0 0 0 1px border-default — 用 border 替代，语义更清晰 */
+  border: 1px solid var(--yd-border-default);
   border-bottom: none;
   border-top: 2px solid var(--yd-color-primary);
   border-radius: var(--yd-radius-sm) var(--yd-radius-sm) 0 0;
-  box-shadow:
-    0 -1px 0 var(--yd-color-bg),
-    0 0 0 1px var(--yd-border-default);
   z-index: 1;
 }
 
