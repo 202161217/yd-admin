@@ -59,7 +59,7 @@
   box-sizing: border-box;
   width: max-content;
   max-width: 280px;
-  padding: 8px 10px;
+  padding: var(--yd-spacing-md) 10px; /* 8px */
   background: var(--yd-popover-bg);
   border: 1px solid var(--yd-popover-border);
   border-radius: var(--yd-radius-md);

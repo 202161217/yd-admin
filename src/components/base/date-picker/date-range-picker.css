@@ -17,7 +17,7 @@
   font-size: var(--yd-font-size-xs);
 }
 .yd-date-range--small .yd-date-range__input {
-  padding: 8px var(--yd-spacing-xl) 8px 14px;
+  padding: var(--yd-spacing-md) var(--yd-spacing-xl) var(--yd-spacing-md) 14px; /* 8px */
   font-size: var(--yd-font-size-sm);
 }
 .yd-date-range--medium .yd-date-range__input {

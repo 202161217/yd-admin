@@ -1,7 +1,7 @@
 .yd-mermaid {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
 }
 
 .yd-mermaid__bar {

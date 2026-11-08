@@ -26,7 +26,7 @@
 
 .yd-file-manager__tree {
   border-inline-end: 1px solid var(--yd-color-border);
-  padding: 8px;
+  padding: var(--yd-spacing-md); /* 8px */
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);

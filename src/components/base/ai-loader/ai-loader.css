@@ -1,7 +1,7 @@
 .yd-ai-loader {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
 }
 
 /* Spinner */

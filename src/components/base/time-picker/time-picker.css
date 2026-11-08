@@ -17,7 +17,7 @@
   font-size: var(--yd-font-size-xs);
 }
 .yd-time-picker--small .yd-time-picker__input {
-  padding: 8px 14px;
+  padding: var(--yd-spacing-md) 14px; /* 8px */
   font-size: var(--yd-font-size-sm);
 }
 .yd-time-picker--medium .yd-time-picker__input {
