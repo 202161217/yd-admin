@@ -36,14 +36,14 @@
   font-size: var(--yd-font-size-lg);
 }
 
-/* Dot */
+/* Dot — 与 Checkbox box 共享同一套尺寸标尺（12/16/20/24，均匀 4px 步进） */
 .yd-radio__dot {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 16px; /* 原 14px → 16px (主流对齐，与 Checkbox base 默认同步) */
+  height: 16px;
   border: 1px solid var(--yd-color-neutral-400);
   border-radius: 50%;
   background: var(--yd-color-bg);
@@ -53,16 +53,30 @@
     box-shadow var(--yd-transition-fast);
   flex-shrink: 0;
 }
-.yd-radio-wrapper--medium .yd-radio__dot {
+
+/* Size variants — 阶梯 12→16→20→24 (均匀 4px，与 Checkbox 共享) */
+/* mini dot: 12px (此前未显式定义，继承 base 默认 14px — BUG 修复) */
+.yd-radio-wrapper--mini .yd-radio__dot {
+  width: 12px;
+  height: 12px;
+}
+/* small dot: 16px (此前未显式定义，继承 base 默认 14px — BUG 修复) */
+.yd-radio-wrapper--small .yd-radio__dot {
   width: 16px;
   height: 16px;
 }
-.yd-radio-wrapper--large .yd-radio__dot {
+/* medium dot: 20px (原 16px → 20px) */
+.yd-radio-wrapper--medium .yd-radio__dot {
   width: 20px;
   height: 20px;
 }
+/* large dot: 24px (原 20px → 24px) */
+.yd-radio-wrapper--large .yd-radio__dot {
+  width: 24px;
+  height: 24px;
+}
 
-/* Inner dot */
+/* Inner dot — 跟随外层 ~40-50% 比例 */
 .yd-radio__inner {
   width: 0;
   height: 0;
@@ -71,20 +85,21 @@
   transition: background-color var(--yd-transition-fast);
 }
 .yd-radio-wrapper--mini .yd-radio__inner {
-  width: 4px;
+  width: 4px; /* 12 × 33% */
   height: 4px;
 }
 .yd-radio-wrapper--small .yd-radio__inner {
-  width: 6px;
+  width: 6px; /* 16 × 37.5% */
   height: 6px;
 }
+/* base 默认 inner 由 checked 态 width/height 控制 */
 .yd-radio-wrapper--medium .yd-radio__inner {
-  width: 8px;
-  height: 8px;
+  width: 10px; /* 20 × 50% (原 8px → 10px) */
+  height: 10px;
 }
 .yd-radio-wrapper--large .yd-radio__inner {
-  width: 10px;
-  height: 10px;
+  width: 12px; /* 24 × 50% (原 10px → 12px) */
+  height: 12px;
 }
 
 /* Hover */
@@ -102,10 +117,10 @@
 
 /* Focus visible */
 .yd-radio__input:focus-visible + .yd-radio__dot {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 [data-theme="dark"] .yd-radio__input:focus-visible + .yd-radio__dot {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 /* Disabled */
