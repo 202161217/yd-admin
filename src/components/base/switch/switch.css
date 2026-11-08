@@ -16,7 +16,15 @@
   opacity: 0.5;
 }
 
-/* Size variants */
+/* Size variants — 严格几何公式，硬编码保留 + 注释说明:
+ * active thumb offset = track_W - thumb_W - 2×inactive_offset(2px)
+ * 4 档宽高比 1.7~1.9x (接近黄金比例)
+ *
+ * mini:   track 24×14, thumb 10×10, inactive 2px → active = 24-10-2 = 12px
+ * small:  track 32×18, thumb 14×14, inactive 2px → active = 32-14-2 = 16px
+ * medium: track 38×20, thumb 16×16, inactive 2px → active = 38-16-2 = 20px
+ * large:  track 46×24, thumb 20×20, inactive 2px → active = 46-20-2 = 24px
+ */
 .yd-switch--mini {
   width: 24px;
   height: 14px;

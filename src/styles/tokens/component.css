@@ -132,6 +132,22 @@
   --yd-tag-height-md: 28px;
   --yd-tag-height-lg: 32px;
 
+  /* Slider 尺寸（独立几何：轨道+滑块配套，非 control-height 体系） */
+  --yd-slider-rail-mini: 3px;
+  --yd-slider-rail-sm: 4px;
+  --yd-slider-rail-md: 6px;
+  --yd-slider-rail-lg: 8px;
+  --yd-slider-handle-mini: 12px;
+  --yd-slider-handle-sm: 14px;
+  --yd-slider-handle-md: 18px;
+  --yd-slider-handle-lg: 22px;
+  --yd-slider-padding-mini: 8px;
+  --yd-slider-padding-sm: 10px;
+  --yd-slider-padding-md: 12px;
+  --yd-slider-padding-lg: 16px;
+  --yd-slider-handle-border: 2px;
+  --yd-slider-hover-ring: 4px;
+
   /* Focus ring（宽度统一，颜色在各组件内按状态自定义） */
   --yd-focus-ring-width: 2px;
   --yd-focus-ring-offset: 1px;

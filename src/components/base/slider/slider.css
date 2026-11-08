@@ -1,11 +1,11 @@
 .yd-slider {
   position: relative;
   width: 100%;
-  padding: 12px 0;
+  padding: var(--yd-slider-padding-md) 0;
 }
 .yd-slider__rail {
   position: relative;
-  height: 6px;
+  height: var(--yd-slider-rail-md);
   background: var(--yd-color-muted);
   border-radius: var(--yd-radius-full);
   cursor: pointer;
@@ -20,10 +20,10 @@
 .yd-slider__handle {
   position: absolute;
   top: 50%;
-  width: 18px;
-  height: 18px;
+  width: var(--yd-slider-handle-md);
+  height: var(--yd-slider-handle-md);
   background: var(--yd-color-bg);
-  border: 2px solid var(--yd-color-primary-500);
+  border: var(--yd-slider-handle-border) solid var(--yd-color-primary-500);
   border-radius: 50%;
   transform: translate(-50%, -50%);
   cursor: grab;
@@ -31,11 +31,11 @@
   box-shadow: var(--yd-shadow-sm);
 }
 .yd-slider__handle:hover {
-  box-shadow: 0 0 0 4px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-slider-hover-ring) var(--yd-color-primary-100);
 }
 .yd-slider__handle:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
-  outline-offset: 2px;
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
+  outline-offset: var(--yd-focus-ring-offset);
 }
 
 .yd-slider__tooltip {
@@ -59,44 +59,44 @@
   cursor: not-allowed;
 }
 
-/* Size variants */
+/* Size variants — rail + handle 配套（独立几何，非 control-height 体系） */
 .yd-slider--mini .yd-slider__rail {
-  height: 3px;
+  height: var(--yd-slider-rail-mini);
 }
 .yd-slider--mini .yd-slider__handle {
-  width: 12px;
-  height: 12px;
+  width: var(--yd-slider-handle-mini);
+  height: var(--yd-slider-handle-mini);
 }
 .yd-slider--mini {
-  padding: 8px 0;
+  padding: var(--yd-slider-padding-mini) 0;
 }
 
 .yd-slider--small .yd-slider__rail {
-  height: 4px;
+  height: var(--yd-slider-rail-sm);
 }
 .yd-slider--small .yd-slider__handle {
-  width: 14px;
-  height: 14px;
+  width: var(--yd-slider-handle-sm);
+  height: var(--yd-slider-handle-sm);
 }
 .yd-slider--small {
-  padding: 10px 0;
+  padding: var(--yd-slider-padding-sm) 0;
 }
 
 .yd-slider--medium .yd-slider__rail {
-  height: 6px;
+  height: var(--yd-slider-rail-md);
 }
 .yd-slider--medium .yd-slider__handle {
-  width: 18px;
-  height: 18px;
+  width: var(--yd-slider-handle-md);
+  height: var(--yd-slider-handle-md);
 }
 
 .yd-slider--large .yd-slider__rail {
-  height: 8px;
+  height: var(--yd-slider-rail-lg);
 }
 .yd-slider--large .yd-slider__handle {
-  width: 22px;
-  height: 22px;
+  width: var(--yd-slider-handle-lg);
+  height: var(--yd-slider-handle-lg);
 }
 .yd-slider--large {
-  padding: 16px 0;
+  padding: var(--yd-slider-padding-lg) 0;
 }
