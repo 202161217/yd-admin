@@ -224,7 +224,8 @@
 /* Border */
 .yd-tree--border {
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-md);
+  /* Tree 是容器，对齐 Card 容器圆角 — 此前误用到 md=6px, 应为 lg=8px */
+  border-radius: var(--yd-radius-lg);
   padding: 4px 0;
 }
 
