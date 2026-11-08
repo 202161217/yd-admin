@@ -80,7 +80,7 @@
 .yd-date-range__days {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 .yd-date-range__day {
   display: flex;

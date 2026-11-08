@@ -18,7 +18,7 @@
 .yd-tree-node__content {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   padding: 0 var(--yd-spacing-md); /* 8px */
   border-radius: var(--yd-radius-sm);
   transition: background var(--yd-transition-fast);
@@ -125,7 +125,7 @@
 .yd-tree-node__suffix {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   flex-shrink: 0;
   line-height: 1;
 }
@@ -225,7 +225,7 @@
   border: 1px solid var(--yd-color-border);
   /* Tree 是容器，对齐 Card 容器圆角 — 此前误用到 md=6px, 应为 lg=8px */
   border-radius: var(--yd-radius-lg);
-  padding: 4px 0;
+  padding: var(--yd-spacing-sm) 0;
 }
 
 /* Tree line */
@@ -250,7 +250,7 @@
 
 /* Skeleton loading */
 .yd-tree__skeleton {
-  padding: 4px 0;
+  padding: var(--yd-spacing-sm) 0;
 }
 .yd-tree__skeleton-node {
   display: flex;

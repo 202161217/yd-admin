@@ -343,11 +343,11 @@
 .yd-tabs__tooltip-action {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-primary);
   cursor: pointer;
-  padding: 2px 6px;
+  padding: var(--yd-spacing-xs) 6px;
   border-radius: var(--yd-radius-sm);
   pointer-events: auto;
 }

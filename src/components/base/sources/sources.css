@@ -128,7 +128,7 @@
 .yd-sources__external {
   flex-shrink: 0;
   color: var(--yd-color-text-tertiary);
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
 }
 
 .yd-sources__loading {

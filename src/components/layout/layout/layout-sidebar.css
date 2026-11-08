@@ -190,7 +190,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 4px;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-xs);
   line-height: 1.2;
   color: var(--yd-layout-sidebar-fg-muted, var(--yd-color-muted-fg));

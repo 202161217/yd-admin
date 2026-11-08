@@ -76,7 +76,7 @@
 .yd-mcp-panel__info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   min-width: 0;
 }
 

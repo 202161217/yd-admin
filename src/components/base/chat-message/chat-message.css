@@ -57,7 +57,7 @@
   display: inline-block;
   width: 8px;
   height: 16px;
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
   vertical-align: text-bottom;
   border-radius: 2px;
   background: var(--yd-ai-accent);
@@ -83,7 +83,7 @@
 .yd-chat-message__usage {
   display: flex;
   justify-content: flex-end;
-  margin-top: 4px;
+  margin-top: var(--yd-spacing-sm);
 }
 
 /* ===== R13 状态 UI：失败（可原地重试） ===== */

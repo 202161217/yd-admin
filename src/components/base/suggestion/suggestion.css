@@ -62,7 +62,7 @@
 
 /* Size variants */
 .yd-suggestion--mini .yd-suggestion__item {
-  padding: 4px var(--yd-spacing-md); /* 8px */
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md); /* 8px */
   font-size: var(--yd-font-size-xs);
 }
 

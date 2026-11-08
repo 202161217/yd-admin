@@ -42,7 +42,7 @@
 .yd-popconfirm__footer {
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   padding: 8px 16px 16px;
 }
 

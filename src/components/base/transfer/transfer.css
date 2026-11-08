@@ -105,7 +105,7 @@
   font-size: var(--yd-font-size-xs);
 }
 .yd-transfer--small .yd-transfer__item {
-  padding: 4px var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-xs);
 }
 .yd-transfer--large .yd-transfer__panel-header {

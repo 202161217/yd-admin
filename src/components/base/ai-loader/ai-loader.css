@@ -40,7 +40,7 @@
 /* Dots */
 .yd-ai-loader__dots {
   display: flex;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
 }
 
 .yd-ai-loader__dot {

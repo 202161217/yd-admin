@@ -53,7 +53,7 @@
 .yd-audio-message__wave {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   height: 32px;
   cursor: pointer;
   border-radius: var(--yd-ai-radius-pill);

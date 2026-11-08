@@ -42,7 +42,7 @@
 .yd-list__item-desc {
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-muted-fg);
-  margin-top: 4px;
+  margin-top: var(--yd-spacing-sm);
 }
 
 /* Skeleton styles */

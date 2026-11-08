@@ -73,7 +73,7 @@
 }
 
 .yd-tour__panel-btn {
-  padding: 4px var(--yd-spacing-md);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-sm);
   background: transparent;

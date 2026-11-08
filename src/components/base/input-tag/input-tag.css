@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--yd-spacing-xs);
-  padding: 4px var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-sm);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-base);
   background: var(--yd-color-bg);
@@ -24,8 +24,8 @@
 .yd-input-tag__tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px var(--yd-spacing-sm);
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   background: var(--yd-color-muted);
   color: var(--yd-color-fg);
   border-radius: var(--yd-radius-sm);
@@ -58,7 +58,7 @@
   background: transparent;
   color: var(--yd-color-fg);
   font-size: var(--yd-font-size-sm);
-  padding: 2px 0;
+  padding: var(--yd-spacing-xs) 0;
 }
 
 .yd-input-tag__clear {

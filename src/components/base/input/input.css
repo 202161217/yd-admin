@@ -215,7 +215,7 @@
   color: var(--yd-color-muted-fg);
   pointer-events: none;
   background: var(--yd-color-bg);
-  padding: 0 4px;
+  padding: 0 var(--yd-spacing-sm);
   border-radius: var(--yd-radius-sm);
 }
 

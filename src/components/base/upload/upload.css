@@ -47,7 +47,7 @@
   border: none;
   cursor: pointer;
   color: var(--yd-color-muted-fg);
-  padding: 2px;
+  padding: var(--yd-spacing-xs);
   font-size: var(--yd-font-size-sm);
   transition: color var(--yd-transition-fast);
   flex-shrink: 0;

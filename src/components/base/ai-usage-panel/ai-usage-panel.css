@@ -25,7 +25,7 @@
 
 .yd-ai-usage-panel__model {
   margin-inline-start: auto;
-  padding: 2px var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-color-bg-tertiary);
   font-family: var(--yd-font-mono);
@@ -43,7 +43,7 @@
 .yd-ai-usage-panel__cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   padding: var(--yd-spacing-sm);
   border-radius: var(--yd-ai-radius-sm);
   background: var(--yd-color-bg-tertiary);

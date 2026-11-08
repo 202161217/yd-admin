@@ -51,5 +51,5 @@
 .yd-timeline__desc {
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
 }

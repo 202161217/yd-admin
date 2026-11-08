@@ -80,12 +80,12 @@
 }
 
 .yd-inline-citation__preview-summary {
-  margin: 2px 0 0;
+  margin: var(--yd-spacing-xs) 0 0;
   color: var(--yd-text-subtle);
 }
 
 .yd-inline-citation__preview-url {
-  margin: 4px 0 0;
+  margin: var(--yd-spacing-sm) 0 0;
   color: var(--yd-color-primary);
   font-family: var(--yd-font-family-mono);
   font-size: var(--yd-font-size-xs);

@@ -72,7 +72,7 @@
 /* ===== Visual Drag Bars ===== */
 .yd-split__divider-bars {
   display: flex;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   align-items: center;
   justify-content: center;
   pointer-events: none;

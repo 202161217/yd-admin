@@ -231,7 +231,7 @@
 }
 
 .yd-tag--border.yd-tag--closable {
-  padding-inline-end: 4px;
+  padding-inline-end: var(--yd-spacing-sm);
 }
 
 .yd-tag--border.yd-tag--primary {
@@ -272,7 +272,7 @@
   color: inherit;
   opacity: 0.66;
   padding: 0;
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
   position: relative;
   top: -1px;
   font-size: 14px;

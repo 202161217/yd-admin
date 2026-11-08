@@ -21,7 +21,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   background: var(--yd-color-muted);
   color: var(--yd-color-muted-fg);
   cursor: default;

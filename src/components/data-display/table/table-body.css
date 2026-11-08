@@ -14,7 +14,7 @@ input[type="radio"]:disabled {
 .yd-table__editor-input,
 .yd-table__editor-select {
   width: 100%;
-  padding: 2px 6px;
+  padding: var(--yd-spacing-xs) 6px;
   border: 1px solid var(--yd-color-primary-400, #409eff);
   border-radius: var(--yd-radius-sm, 4px);
   font-size: inherit;
@@ -35,7 +35,7 @@ input[type="radio"]:disabled {
 .yd-table__editor-textarea {
   width: 100%;
   min-height: 60px;
-  padding: 4px 6px;
+  padding: var(--yd-spacing-sm) 6px;
   border: 1px solid var(--yd-color-primary-400, #409eff);
   border-radius: var(--yd-radius-sm, 4px);
   font-size: inherit;
@@ -53,7 +53,7 @@ input[type="radio"]:disabled {
 .yd-table__error-tip {
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-danger);
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
 }
 
 /* Row drag styles */

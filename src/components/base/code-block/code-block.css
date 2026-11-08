@@ -15,7 +15,7 @@
 }
 
 .yd-code-block__language {
-  padding: 2px var(--yd-spacing-md); /* 8px */
+  padding: var(--yd-spacing-xs) var(--yd-spacing-md); /* 8px */
   background-color: var(--yd-code-lang-bg);
   border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-xs);
@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: var(--yd-spacing-sm) 10px;
   background-color: transparent;
   border: 1px solid var(--yd-code-lang-bg);
   border-radius: 4px;
@@ -176,7 +176,7 @@
 }
 
 .yd-code-block__action {
-  padding: 4px 10px;
+  padding: var(--yd-spacing-sm) 10px;
   background-color: transparent;
   border: 1px solid var(--yd-code-lang-bg);
   border-radius: 4px;

@@ -26,7 +26,7 @@
 
 .yd-thought-chain__item {
   position: relative;
-  padding: 4px 0;
+  padding: var(--yd-spacing-sm) 0;
 }
 
 .yd-thought-chain__row {
@@ -89,7 +89,7 @@
 }
 
 .yd-thought-chain__desc {
-  margin: 4px 0 4px 18px;
+  margin: var(--yd-spacing-sm) 0 var(--yd-spacing-sm) 18px;
   font-size: 13px;
   color: var(--yd-color-text-secondary);
   line-height: 1.6;

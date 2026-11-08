@@ -28,7 +28,7 @@
 
 .yd-select__required {
   color: var(--yd-color-error);
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
 }
 
 /* ============================ Control（几何真源） ============================ */

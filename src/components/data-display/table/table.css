@@ -1,4 +1,4 @@
-/* YdTable — Unscoped global styles
+﻿/* YdTable — Unscoped global styles
  * Required because:
  *   1. Table sub-components (table-header, table-body, table-pagination) share the same BEM namespace
  *   2. Teleported elements (context menu, tooltip) are outside the scoped style boundary
@@ -232,7 +232,7 @@
   align-items: center;
   justify-content: center;
   line-height: 1;
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
   flex-shrink: 0;
 }
 .yd-table__sort-wrapper {
@@ -616,7 +616,7 @@
   border-radius: var(--yd-radius-lg);
   box-shadow: var(--yd-shadow-lg);
   padding: 0;
-  margin-top: 4px;
+  margin-top: var(--yd-spacing-sm);
 }
 
 .yd-table__filter-dropdown-header {
@@ -642,7 +642,7 @@
  * ⚠️ `.filter-range` 与 `.filter-input` 此前**只有** `--mini/--small/--large` 的
  *   padding/font-size 覆盖、**没有任何基础规则**：`.filter-range` 不是 flex 容器，
  *   `.filter-input` 也没有宽度约束 → 「区间」里的两个 `<input>` 各占浏览器默认固有宽度
- *   （真机实测：数值 177px、日期 112px），在 `max-width: 300px` 的下拉里必然**换行**
+ *   （真机实测：数值 177px、日期 11var(--yd-spacing-xs)），在 `max-width: 300px` 的下拉里必然**换行**
  *   （两栏 top 相差 25px，`~` 分隔符孤立在第一行末）。数值筛选一直如此，日期筛选
  *   改为两栏后同样中招。真机几何核验见 `scripts/_probe-filter-range-layout.mjs`。
  */

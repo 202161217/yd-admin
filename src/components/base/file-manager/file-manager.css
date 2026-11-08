@@ -41,7 +41,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px;
+  padding: var(--yd-spacing-sm) 6px;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -126,7 +126,7 @@
   top: 6px;
   inset-inline-end: 6px;
   display: none;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 
 .yd-file-manager__card:hover .yd-file-manager__card-actions,
@@ -175,9 +175,9 @@
 .yd-file-manager__crumb-back {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   flex-shrink: 0;
-  padding: 2px var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-xs);
   border: none;
   border-radius: var(--yd-ai-radius-sm);
   background: transparent;
@@ -200,7 +200,7 @@
 
 .yd-file-manager__crumb {
   flex-shrink: 0;
-  padding: 2px var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-xs);
   border: none;
   border-radius: var(--yd-ai-radius-sm);
   background: transparent;
@@ -244,7 +244,7 @@
 .yd-file-manager__upload {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-ai-radius-sm);

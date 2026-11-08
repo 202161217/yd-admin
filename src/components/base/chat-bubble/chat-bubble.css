@@ -184,7 +184,7 @@
 }
 
 .yd-chat-bubble--compact .yd-markdown__content code {
-  padding: 2px 6px;
+  padding: var(--yd-spacing-xs) 6px;
   background: var(--yd-color-neutral-100);
   border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-sm);

@@ -76,7 +76,7 @@
 
 /* Size variants */
 .yd-token-counter--mini {
-  padding: 2px var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-xs);
   font-size: 10px;
 }
 

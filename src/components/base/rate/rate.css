@@ -1,7 +1,7 @@
 .yd-rate {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
 }
 .yd-rate__star {
   cursor: pointer;

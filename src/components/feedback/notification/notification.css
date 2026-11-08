@@ -16,7 +16,7 @@
 
 .yd-notification__icon {
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
 }
 .yd-notification--success .yd-notification__icon {
   color: var(--yd-color-success);

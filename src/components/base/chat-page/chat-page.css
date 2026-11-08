@@ -399,7 +399,7 @@
 .yd-chat-page__header-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   margin-inline-start: auto;
   margin-inline-end: var(--yd-spacing-md); /* 8px */
 }

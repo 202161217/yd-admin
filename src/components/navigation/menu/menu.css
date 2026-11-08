@@ -1,4 +1,4 @@
-.yd-menu {
+﻿.yd-menu {
   display: flex;
 }
 .yd-menu--vertical {
@@ -163,7 +163,7 @@
 .yd-menu__dropdown-grid {
   display: grid;
   /* Auto-fit will create as many columns as fit within the container width.
-     列最小宽 / gap 经 CSS 变量与 dropdownMinColWidth / dropdownGap prop 同口径（默认 140px / 12px 不变） */
+     列最小宽 / gap 经 CSS 变量与 dropdownMinColWidth / dropdownGap prop 同口径（默认 140px / 1var(--yd-spacing-xs) 不变） */
   grid-template-columns: repeat(auto-fit, minmax(var(--yd-menu-dropdown-col-min, 140px), 1fr));
   gap: var(--yd-menu-dropdown-gap, var(--yd-spacing-base));
 }
@@ -468,7 +468,7 @@
 }
 .yd-menu--mini .yd-menu__submenu-list {
   gap: 3px;
-  padding: 4px 0 4px 18px;
+  padding: var(--yd-spacing-sm) 0 var(--yd-spacing-sm) 18px;
 }
 .yd-menu--mini .yd-menu__badge {
   min-width: 20px;
@@ -513,13 +513,13 @@
 }
 .yd-menu--small .yd-menu__submenu-list {
   gap: 3px;
-  padding: 4px 0 4px 20px;
+  padding: var(--yd-spacing-sm) 0 var(--yd-spacing-sm) 20px;
 }
 .yd-menu--small .yd-menu__dropdown {
   padding: 10px;
 }
 .yd-menu--small .yd-menu__dropdown-item {
-  padding: 2px 4px;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   gap: var(--yd-spacing-md);
   font-size: var(--yd-font-size-xs);
 }
@@ -552,7 +552,7 @@
   padding: 12px;
 }
 .yd-menu--medium .yd-menu__dropdown-item {
-  padding: 2px 6px;
+  padding: var(--yd-spacing-xs) 6px;
   gap: 10px;
   font-size: var(--yd-font-size-sm);
 }
@@ -675,7 +675,7 @@
   /* 13px font, line-height 1.5 */
   font-size: var(--yd-font-size-sm);
   line-height: 1.5;
-  /* Vertical padding 4px */
+  /* Vertical padding var(--yd-spacing-sm) */
   padding: var(--yd-spacing-sm) 0;
   /* Darker blue color */
   color: var(--yd-color-primary-700);
