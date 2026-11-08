@@ -23,7 +23,7 @@ export { default as YdCascader } from "./cascader/cascader.vue";
 export { default as YdAutoComplete } from "./auto-complete/auto-complete.vue";
 export { default as YdTransfer } from "./transfer/transfer.vue";
 export { default as YdUpload } from "./upload/upload.vue";
-export type { UploadFile } from "./upload/upload.vue";
+export type { UploadFile, CustomRequestContext } from "./upload/types";
 export { default as YdLogin } from "./login/login.vue";
 export { default as YdLoginCentered } from "./login/login-centered.vue";
 export { default as YdCaptcha } from "./captcha/captcha.vue";

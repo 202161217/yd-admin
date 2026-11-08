@@ -121,7 +121,9 @@
     "uploadSize": "文件大小不能超過{size}",
     "uploadType": "不支持該文件類型",
     "uploadCount": "上傳文件數量不能超過{count}個",
-    "noUploadHandler": "未配置上傳處理器（customRequest），無法上傳"
+    "noUploadHandler": "未配置上傳處理器（customRequest），無法上傳",
+    "removeFile": "刪除文件",
+    "uploading": "上傳中…"
   },
   "datePicker": {
     "placeholder": "選擇日期",

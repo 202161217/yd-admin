@@ -121,7 +121,9 @@
     "uploadSize": "File size cannot exceed {size}",
     "uploadType": "File type not supported",
     "uploadCount": "Cannot upload more than {count} files",
-    "noUploadHandler": "No upload handler configured (customRequest)"
+    "noUploadHandler": "No upload handler configured (customRequest)",
+    "removeFile": "Remove file",
+    "uploading": "Uploading…"
   },
   "datePicker": {
     "placeholder": "Select Date",

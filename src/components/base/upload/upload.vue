@@ -1,34 +1,123 @@
 <template>
-  <div :class="cn('yd-upload')">
-    <div :class="e('list')">
-      <div v-for="(file, index) in fileList" :key="file.uid || index" :class="e('file')">
-        <span :class="e('file-name')">
-          <span :class="e('file-icon')"><YdIcon :name="getFileIcon(file.name)" :size="16" /></span>
-          {{ file.name }}
-        </span>
-        <span :class="e('file-size')">{{ formatSize(file.size) }}</span>
-        <span v-if="file.status === 'uploading'" :class="e('file-status')">
-          <YdSpin :size="16" />
-        </span>
-        <span
-          v-else-if="file.status === 'success'"
-          :class="[e('file-status'), e('file-status--success')]"
+  <div :class="[cn('yd-upload'), `yd-upload--${listType}`, { 'yd-upload--disabled': disabled }]">
+    <!-- 文件列表 -->
+    <div v-if="displayList.length > 0" :class="e('list')">
+      <template v-if="listType === 'picture'">
+        <!-- 图片卡片模式 -->
+        <div
+          v-for="file in displayList"
+          :key="file.uid"
+          :class="[e('card'), e(`card--${file.status}`)]"
         >
-          <YdIcon name="check" :size="16" />
-        </span>
-        <span
-          v-else-if="file.status === 'error'"
-          :class="[e('file-status'), e('file-status--error')]"
-          :title="file.errorMessage"
+          <div :class="e('card-thumb')">
+            <template v-if="isImageFile(file)">
+              <img :src="getThumbnail(file)" :alt="file.name" :class="e('card-img')" />
+            </template>
+            <template v-else>
+              <YdIcon :name="getFileIcon(file.name)" :size="28" />
+            </template>
+
+            <!-- 遮罩层：上传中 / 成功 / 失败 -->
+            <div v-if="file.status !== 'success'" :class="e('card-mask')">
+              <template v-if="file.status === 'uploading'">
+                <YdSpin :size="20" />
+                <span :class="e('card-progress-text')">
+                  {{
+                    file.progress != null ? `${Math.round(file.progress)}%` : t("upload.uploading")
+                  }}
+                </span>
+              </template>
+              <template v-else-if="file.status === 'error'">
+                <YdIcon name="close" :size="24" />
+                <span :class="e('card-error-text')">{{ t("upload.uploadError") }}</span>
+              </template>
+            </div>
+          </div>
+          <div :class="e('card-info')">
+            <span :class="e('card-name')" :title="file.name">{{ file.name }}</span>
+            <span :class="e('card-size')">{{ formatSize(file.size) }}</span>
+          </div>
+          <!-- 进度条 -->
+          <div v-if="file.status === 'uploading'" :class="e('card-progress-bar')">
+            <div
+              :class="[
+                e('card-progress-inner'),
+                { [e('card-progress-inner--indeterminate')]: file.progress == null },
+              ]"
+              :style="{ width: file.progress != null ? `${file.progress}%` : undefined }"
+            />
+          </div>
+          <!-- 删除按钮 -->
+          <button
+            v-if="!disabled"
+            :class="e('card-remove')"
+            :aria-label="t('upload.removeFile')"
+            @click="handleRemove(file.uid)"
+          >
+            <YdIcon name="close" :size="12" />
+          </button>
+        </div>
+      </template>
+
+      <template v-else>
+        <!-- 文本列表模式（默认） -->
+        <div
+          v-for="file in displayList"
+          :key="file.uid"
+          :class="[e('file'), e(`file--${file.status}`)]"
         >
-          <YdIcon name="close" :size="16" />
-        </span>
-        <button v-if="!disabled" :class="e('file-remove')" @click="handleRemove(index)">
-          <YdIcon name="close" :size="14" />
-        </button>
-      </div>
+          <span :class="e('file-main')">
+            <span :class="e('file-icon')"
+              ><YdIcon :name="getFileIcon(file.name)" :size="16"
+            /></span>
+            <span :class="e('file-name')" :title="file.name">{{ file.name }}</span>
+            <span :class="e('file-size')">{{ formatSize(file.size) }}</span>
+          </span>
+
+          <!-- 上传中：进度条 + 百分比 -->
+          <template v-if="file.status === 'uploading'">
+            <div :class="e('file-progress-wrap')">
+              <div
+                :class="[
+                  e('file-progress-bar'),
+                  { [e('file-progress-bar--indeterminate')]: file.progress == null },
+                ]"
+                :style="{ width: file.progress != null ? `${file.progress}%` : undefined }"
+              />
+            </div>
+            <span :class="e('file-percent')">
+              {{ file.progress != null ? `${Math.round(file.progress)}%` : "" }}
+            </span>
+          </template>
+
+          <!-- 成功 / 失败 状态图标 -->
+          <span
+            v-else-if="file.status === 'success'"
+            :class="[e('file-status'), e('file-status--success')]"
+          >
+            <YdIcon name="check" :size="14" />
+          </span>
+          <span
+            v-else-if="file.status === 'error'"
+            :class="[e('file-status'), e('file-status--error')]"
+            :title="file.errorMessage"
+          >
+            <YdIcon name="close" :size="14" />
+          </span>
+
+          <button
+            v-if="!disabled"
+            :class="e('file-remove')"
+            :aria-label="t('upload.removeFile')"
+            @click="handleRemove(file.uid)"
+          >
+            <YdIcon name="close" :size="14" />
+          </button>
+        </div>
+      </template>
     </div>
 
+    <!-- 触发区域 -->
     <div
       :class="[
         e('trigger'),
@@ -37,11 +126,12 @@
       role="button"
       tabindex="0"
       :aria-label="t('upload.clickOrDrag')"
+      :aria-disabled="disabled || undefined"
       @click="handleClick"
       @keydown.enter="handleClick"
       @keydown.space.prevent="handleClick"
       @dragover.prevent="isDragOver = true"
-      @dragleave="isDragOver = false"
+      @dragleave.prevent="isDragOver = false"
       @drop.prevent="handleDrop"
     >
       <input
@@ -67,34 +157,47 @@
 
 <script setup lang="ts">
 import "./upload.css";
-import { onUnmounted, ref } from "vue";
+import { onBeforeUnmount, onUnmounted, ref, watch } from "vue";
 import { cn, generateId } from "../../../utils/core";
 import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";
 import YdSpin from "../../feedback/spin/spin.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import type { UploadFile, CustomRequestContext } from "./types";
 const { e } = useNamespace("yd-upload");
 
 defineOptions({ name: "YdUpload" });
 
-/**
- * 上传文件状态
- * ⚠️ 安全提示: 客户端校验仅用于用户体验，服务端必须再次校验
- *
- * 对外透出见 `base/index.ts` 的 `export type { UploadFile }` ——
- * 消费方用 `ref<UploadFile[]>` 标注 `v-model:file-list` 的目标时不必自建同形类型
- * （自建副本会漏掉 `uid` / `size` 这类必填字段，接类型检查后即报 TS2322）。
- */
-export interface UploadFile {
-  uid: string;
-  name: string;
-  size: number;
-  status: "uploading" | "success" | "error";
-  raw?: File;
-  url?: string;
-  /** 服务端返回的错误信息 */
-  errorMessage?: string;
-}
+/** 文件扩展名 → 图标名 映射（模块级常量，避免每次渲染重建） */
+const FILE_ICON_MAP: Record<string, string> = {
+  jpg: "image-file",
+  jpeg: "image-file",
+  png: "image-file",
+  gif: "image-file",
+  svg: "image-file",
+  webp: "image-file",
+  bmp: "image-file",
+  pdf: "pdf-file",
+  doc: "doc-file",
+  docx: "doc-file",
+  xls: "spreadsheet-file",
+  xlsx: "spreadsheet-file",
+  csv: "spreadsheet-file",
+  ppt: "presentation-file",
+  pptx: "presentation-file",
+  zip: "archive-file",
+  rar: "archive-file",
+  "7z": "archive-file",
+  tar: "archive-file",
+  gz: "archive-file",
+  mp4: "video-file",
+  avi: "video-file",
+  mov: "video-file",
+  mkv: "video-file",
+  mp3: "audio-file",
+  wav: "audio-file",
+  flac: "audio-file",
+};
 
 interface Props {
   fileList?: UploadFile[];
@@ -106,29 +209,29 @@ interface Props {
   /** 文件数量限制 - 客户端校验，服务端应再次校验 */
   maxCount?: number;
   tip?: string;
-  /** 自定义上传函数；未配置时条目置 error（或由 mockUpload 走演示路径） */
-  customRequest?: (file: File) => Promise<{ url?: string }>;
+  /** 列表展示模式：文本列表 / 图片卡片 */
+  listType?: "text" | "picture";
+  /**
+   * 自定义上传函数；未配置时条目置 error（或由 mockUpload 走演示路径）。
+   * 第二个参数提供 onProgress 回调，用于上报上传进度百分比（0–100）。
+   *
+   * @example
+   * ```ts
+   * customRequest: (file, { onProgress }) => {
+   *   return axios.post('/api/upload', file, {
+   *     onUploadProgress: (e) => {
+   *       if (e.total) onProgress((e.loaded / e.total) * 100);
+   *     },
+   *   });
+   * }
+   * ```
+   */
+  customRequest?: (file: File, ctx: CustomRequestContext) => Promise<{ url?: string }>;
   /** 上传前校验钩子，返回 false 或 Promise<false> 可取消上传 */
   beforeUpload?: (file: File, fileList: File[]) => boolean | Promise<boolean>;
   /**
    * 上传后校验钩子 (服务端校验)
    * 用于处理服务端返回的校验结果，如文件类型、大小、内容安全等
-   *
-   * @example
-   * ```vue
-   * <YdUpload
-   *   :after-upload="handleAfterUpload"
-   * />
-   *
-   * // 在父组件中
-   * async function handleAfterUpload(response: any, file: File) {
-   *   if (response.code !== 200) {
-   *     // 服务端校验失败
-   *     return { success: false, message: response.message };
-   *   }
-   *   return { success: true, url: response.data.url };
-   * }
-   * ```
    */
   afterUpload?: (
     response: unknown,
@@ -149,6 +252,7 @@ const props = withDefaults(defineProps<Props>(), {
   maxSize: 10,
   maxCount: 9,
   tip: "",
+  listType: "text",
   beforeUpload: undefined,
   afterUpload: undefined,
   mockUpload: false,
@@ -164,16 +268,74 @@ interface Emits {
    * 当 afterUpload 钩子返回 success: false 时触发
    */
   (e: "validate-error", file: UploadFile, message: string): void;
+  /**
+   * 上传进度事件
+   * 当文件进度变化时触发（customRequest 通过 onProgress 上报，或 mockUpload 模拟）
+   */
+  (e: "progress", file: UploadFile, percent: number): void;
 }
 
 const emit = defineEmits<Emits>();
 const inputRef = ref<HTMLInputElement>();
 const isDragOver = ref(false);
 const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+const objectUrls = new Set<string>();
 let isUnmounted = false;
 
-onUnmounted(() => {
+// ─────────────────────────────────────────────────────────────────────────────
+// 本地文件列表：作为受控组件的内部 source of truth
+//
+// 为什么需要本地列表？
+//   在测试或纯展示场景中，父组件可能不响应 update:fileList emit，
+//   导致 props.fileList 始终不变。如果只靠 props.fileList 做变更定位，
+//   上传中 / mockUpload / 无 customRequest 路径下 patchFile 会找不到文件。
+//
+// 同步策略：
+//   - watch props.fileList → 同步到 localList（外部显式 reset / 替换时）
+//   - 内部变更 → localList 直接改 + emit("update:fileList")
+//   - 当父组件正确响应 emit 时，双写保证 props.fileList 和 localList 一致
+// ─────────────────────────────────────────────────────────────────────────────
+const localList = ref<UploadFile[]>([...props.fileList]);
+
+watch(
+  () => props.fileList,
+  (newList) => {
+    localList.value = [...newList];
+  },
+);
+
+/** 模板绑定的列表：始终指向 localList，保证内部状态立即可见 */
+const displayList = localList;
+
+/** 在本地列表中找到目标文件并应用 updater；返回 null 表示未找到 */
+function updateLocalFile(
+  uid: string,
+  updater: (f: UploadFile) => UploadFile,
+): { updatedFile: UploadFile; updatedList: UploadFile[] } | null {
+  const list = localList.value;
+  const idx = list.findIndex((f) => f.uid === uid);
+  if (idx === -1) return null;
+  const updatedFile = updater(list[idx]!);
+  const updatedList = [...list.slice(0, idx), updatedFile, ...list.slice(idx + 1)];
+  localList.value = updatedList;
+  emit("update:fileList", updatedList);
+  return { updatedFile, updatedList };
+}
+
+/** 清理 Blob URL（图片缩略图） */
+function revokeAllObjectUrls() {
+  for (const url of objectUrls) {
+    URL.revokeObjectURL(url);
+  }
+  objectUrls.clear();
+}
+
+onBeforeUnmount(() => {
   isUnmounted = true;
+  revokeAllObjectUrls();
+});
+
+onUnmounted(() => {
   for (const timer of pendingTimers) {
     clearTimeout(timer);
   }
@@ -182,30 +344,24 @@ onUnmounted(() => {
 
 function getFileIcon(name: string): string {
   const ext = name.split(".").pop()?.toLowerCase();
-  const icons: Record<string, string> = {
-    jpg: "image-file",
-    jpeg: "image-file",
-    png: "image-file",
-    gif: "image-file",
-    svg: "image-file",
-    webp: "image-file",
-    pdf: "pdf-file",
-    doc: "doc-file",
-    docx: "doc-file",
-    xls: "spreadsheet-file",
-    xlsx: "spreadsheet-file",
-    ppt: "presentation-file",
-    pptx: "presentation-file",
-    zip: "archive-file",
-    rar: "archive-file",
-    "7z": "archive-file",
-    mp4: "video-file",
-    avi: "video-file",
-    mov: "video-file",
-    mp3: "audio-file",
-    wav: "audio-file",
-  };
-  return icons[ext || ""] || "file";
+  return FILE_ICON_MAP[ext || ""] || "file";
+}
+
+function isImageFile(file: UploadFile): boolean {
+  if (!file.raw) return false;
+  return file.raw.type.startsWith("image/");
+}
+
+function getThumbnail(file: UploadFile): string {
+  // 优先使用服务端返回的 url
+  if (file.url) return file.url;
+  // 否则从 raw File 生成 Blob URL
+  if (file.raw) {
+    const url = URL.createObjectURL(file.raw);
+    objectUrls.add(url);
+    return url;
+  }
+  return "";
 }
 
 function formatSize(bytes: number): string {
@@ -246,7 +402,7 @@ function isFileAccepted(file: File): boolean {
 async function processFiles(files: File[]) {
   const acceptedFiles: File[] = [];
   for (const file of files) {
-    if (props.maxCount && props.fileList.length + acceptedFiles.length >= props.maxCount) {
+    if (props.maxCount && localList.value.length + acceptedFiles.length >= props.maxCount) {
       emit("exceed", file);
       continue;
     }
@@ -276,21 +432,49 @@ async function processFiles(files: File[]) {
       status: "uploading" as const,
       raw: file,
     }));
-    const newFileList = [...props.fileList, ...newFiles];
+    const newFileList = [...localList.value, ...newFiles];
+    localList.value = newFileList;
     emit("update:fileList", newFileList);
     for (const uploadFile of newFiles) {
       emit("change", uploadFile, newFileList);
-      simulateUpload(uploadFile);
+      processUpload(uploadFile);
     }
   }
 }
 
-function simulateUpload(file: UploadFile) {
-  const getLatestFileList = () => props.fileList;
+/** 核心上传执行器（原 simulateUpload 改名） */
+function processUpload(file: UploadFile) {
+  // 构造 onProgress 回调：由 customRequest 或内部 mock 调用
+  const onProgress = (percent: number) => {
+    if (isUnmounted) return;
+    const clamped = Math.min(100, Math.max(0, percent));
+    const result = updateLocalFile(file.uid, (f) => ({ ...f, progress: clamped }));
+    if (result) {
+      emit("progress", result.updatedFile, clamped);
+      emit("change", result.updatedFile, result.updatedList);
+    }
+  };
+
+  /** 统一终态：更新状态 + 可选 errorMessage */
+  const finalize = (
+    status: "success" | "error",
+    extras: Partial<UploadFile> = {},
+  ): { updatedFile: UploadFile; updatedList: UploadFile[] } | null => {
+    const result = updateLocalFile(file.uid, (f) => ({
+      ...f,
+      status,
+      progress: status === "success" ? 100 : undefined,
+      ...extras,
+    }));
+    if (result) {
+      emit("change", result.updatedFile, result.updatedList);
+    }
+    return result;
+  };
 
   if (props.customRequest && file.raw) {
     props
-      .customRequest(file.raw)
+      .customRequest(file.raw, { onProgress })
       .then(async (result) => {
         if (isUnmounted) return;
 
@@ -299,99 +483,92 @@ function simulateUpload(file: UploadFile) {
           try {
             const validation = await props.afterUpload(result, file.raw);
             if (!validation.success) {
-              // 服务端校验失败
-              const updatedFile = {
-                ...file,
-                status: "error" as const,
+              const patched = finalize("error", {
+                progress: undefined,
                 errorMessage: validation.message || t("upload.uploadError"),
-              };
-              const updatedList = getLatestFileList().map((f) =>
-                f.uid === file.uid ? updatedFile : f,
-              );
-              emit("update:fileList", updatedList);
-              emit("change", updatedFile, updatedList);
-              emit("validate-error", updatedFile, validation.message || t("upload.uploadError"));
+              });
+              if (patched)
+                emit(
+                  "validate-error",
+                  patched.updatedFile,
+                  validation.message || t("upload.uploadError"),
+                );
               return;
             }
-            // 使用服务端返回的 URL
-            const updatedFile = {
-              ...file,
-              status: "success" as const,
-              url: validation.url || result.url,
-            };
-            const updatedList = getLatestFileList().map((f) =>
-              f.uid === file.uid ? updatedFile : f,
-            );
-            emit("update:fileList", updatedList);
-            emit("change", updatedFile, updatedList);
+            finalize("success", { url: validation.url || result.url });
           } catch {
-            // afterUpload 执行出错
-            const updatedFile = {
-              ...file,
-              status: "error" as const,
+            const patched = finalize("error", {
+              progress: undefined,
               errorMessage: t("upload.uploadFailed"),
-            };
-            const updatedList = getLatestFileList().map((f) =>
-              f.uid === file.uid ? updatedFile : f,
-            );
-            emit("update:fileList", updatedList);
-            emit("change", updatedFile, updatedList);
-            emit("validate-error", updatedFile, t("upload.uploadFailed"));
+            });
+            if (patched) emit("validate-error", patched.updatedFile, t("upload.uploadFailed"));
           }
           return;
         }
 
         // 没有 afterUpload 钩子，直接成功
-        const updatedFile = { ...file, status: "success" as const, url: result.url };
-        const updatedList = getLatestFileList().map((f) => (f.uid === file.uid ? updatedFile : f));
-        emit("update:fileList", updatedList);
-        emit("change", updatedFile, updatedList);
+        finalize("success", { url: result.url });
       })
       .catch(() => {
         if (isUnmounted) return;
-        const updatedFile = { ...file, status: "error" as const };
-        const updatedList = getLatestFileList().map((f) => (f.uid === file.uid ? updatedFile : f));
-        emit("update:fileList", updatedList);
-        emit("change", updatedFile, updatedList);
+        finalize("error", { progress: undefined });
       });
     return;
   }
 
-  // 无 customRequest：默认不再假成功，置 error 并明确告警（R5.1，演示行为需 mockUpload 显式开启）
+  // 无 customRequest：默认置 error 并明确告警
   if (!props.mockUpload) {
     console.warn(
       "[YdUpload] 未配置 customRequest，无法执行上传；条目已置 error。演示环境可设置 mockUpload 开启延时假成功。",
     );
-    const updatedFile = {
-      ...file,
-      status: "error" as const,
+    finalize("error", {
+      progress: undefined,
       errorMessage: t("upload.noUploadHandler"),
-    };
-    const updatedList = getLatestFileList().map((f) => (f.uid === file.uid ? updatedFile : f));
-    emit("update:fileList", updatedList);
-    emit("change", updatedFile, updatedList);
+    });
     return;
   }
 
-  const timer = setTimeout(
-    () => {
-      pendingTimers.delete(timer);
-      const updatedFile = { ...file, status: "success" as const };
-      const updatedList = getLatestFileList().map((f) => (f.uid === file.uid ? updatedFile : f));
-      emit("update:fileList", updatedList);
-      emit("change", updatedFile, updatedList);
-    },
-    1000 + Math.random() * 2000,
-  );
-  pendingTimers.add(timer);
+  // mockUpload：模拟进度 + 延时成功（总时长 1000–3000ms，兼容 3.5s 的 fake timer 推进）
+  const totalDuration = 1000 + Math.random() * 2000;
+  const startTs = Date.now();
+
+  function tick() {
+    if (isUnmounted) return;
+    const elapsed = Date.now() - startTs;
+    const percent = Math.min(95, (elapsed / totalDuration) * 100);
+    onProgress(percent);
+    if (elapsed < totalDuration) {
+      const t = setTimeout(tick, 120);
+      pendingTimers.add(t);
+    } else {
+      // 最后一跳：100% → success
+      onProgress(100);
+      const t = setTimeout(() => {
+        pendingTimers.delete(t);
+        if (isUnmounted) return;
+        finalize("success");
+      }, 200);
+      pendingTimers.add(t);
+    }
+  }
+
+  tick();
 }
 
-function handleRemove(index: number) {
-  const file = props.fileList[index];
-  if (!file) return;
-  const newFileList = [...props.fileList.slice(0, index), ...props.fileList.slice(index + 1)];
-  emit("update:fileList", newFileList);
-  emit("remove", file, newFileList);
+function handleRemove(uid: string) {
+  const list = localList.value;
+  const idx = list.findIndex((f) => f.uid === uid);
+  if (idx === -1) return;
+  const file = list[idx]!;
+  // 清理缩略图 Blob URL
+  if (file.url?.startsWith("blob:")) {
+    URL.revokeObjectURL(file.url);
+    objectUrls.delete(file.url);
+  }
+  const newList = [...list.slice(0, idx), ...list.slice(idx + 1)];
+  localList.value = newList;
+  emit("update:fileList", newList);
+  emit("remove", file, newList);
 }
 
 defineExpose({
@@ -399,6 +576,8 @@ defineExpose({
     inputRef.value?.click();
   },
   clearFiles: () => {
+    revokeAllObjectUrls();
+    localList.value = [];
     emit("update:fileList", []);
   },
 });

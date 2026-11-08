@@ -84,13 +84,15 @@ describe("YdUpload", () => {
     expect(wrapper.find(".yd-upload__file-status--error").exists()).toBe(true);
   });
 
-  test("uploading status shows spinner", () => {
+  test("uploading status shows progress bar", () => {
     wrapper = mount(YdUpload, {
       props: {
         fileList: [{ uid: "1", name: "test.png", size: 1024, status: "uploading" }],
       },
     });
-    expect(wrapper.find(".yd-upload__file-status").exists()).toBe(true);
+    // uploading 状态现在显示进度条而非 spinner
+    expect(wrapper.find(".yd-upload__file-progress-bar").exists()).toBe(true);
+    expect(wrapper.find(".yd-upload__file-percent").exists()).toBe(true);
   });
 
   test("file size is displayed", () => {
