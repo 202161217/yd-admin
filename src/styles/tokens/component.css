@@ -126,6 +126,12 @@
   --yd-input-height-md: var(--yd-control-height-md);
   --yd-input-height-lg: var(--yd-control-height-lg);
 
+  /* Tag 高度（独立语义：徽标比控件小，不强制对齐 control-height） */
+  --yd-tag-height-mini: 20px;
+  --yd-tag-height-sm: 22px;
+  --yd-tag-height-md: 28px;
+  --yd-tag-height-lg: 32px;
+
   /* Focus ring（宽度统一，颜色在各组件内按状态自定义） */
   --yd-focus-ring-width: 2px;
   --yd-focus-ring-offset: 1px;

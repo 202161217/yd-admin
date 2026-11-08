@@ -21,8 +21,9 @@
 }
 
 .yd-stop-button:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
-  outline-offset: 2px;
+  /* Stop-button 用 outline 而非 box-shadow（圆形控制族 outline 有更好的视觉穿透性） */
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
+  outline-offset: var(--yd-focus-ring-offset);
 }
 
 .yd-stop-button:disabled {

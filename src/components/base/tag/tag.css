@@ -7,11 +7,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--yd-spacing-xs);
-  height: 22px;
-  line-height: 22px;
+  height: var(--yd-tag-height-sm); /* 22px, 默认档（与 small 同值，有意设计：Tag small/default 共享） */
+  line-height: var(--yd-tag-height-sm);
   padding: 0 8px;
   border: 1px solid var(--yd-color-neutral-200);
-  border-radius: var(--yd-radius-base);
+  border-radius: var(--yd-radius-sm);
   background: var(--yd-color-bg);
   color: var(--yd-color-fg);
   font-size: var(--yd-font-size-xs);
@@ -29,27 +29,27 @@
  * Size Variants (对齐 View UI Plus)
  * =========================================================================== */
 .yd-tag--mini {
-  height: 20px;
-  line-height: 20px;
+  height: var(--yd-tag-height-mini); /* 20px */
+  line-height: var(--yd-tag-height-mini);
   padding: 0 6px;
   font-size: 12px;
 }
 
 .yd-tag--small {
-  height: 22px;
-  line-height: 22px;
+  height: var(--yd-tag-height-sm); /* 22px（与 default 同值） */
+  line-height: var(--yd-tag-height-sm);
   padding: 0 8px;
 }
 
 .yd-tag--medium {
-  height: 28px;
-  line-height: 28px;
+  height: var(--yd-tag-height-md); /* 28px */
+  line-height: var(--yd-tag-height-md);
   padding: 0 10px;
 }
 
 .yd-tag--large {
-  height: 32px;
-  line-height: 32px;
+  height: var(--yd-tag-height-lg); /* 32px */
+  line-height: var(--yd-tag-height-lg);
   padding: 0 12px;
 }
 
@@ -177,8 +177,8 @@
  * Dot Variant — 状态指示器样式
  * =========================================================================== */
 .yd-tag--dot {
-  height: 32px;
-  line-height: 32px;
+  height: var(--yd-tag-height-lg); /* 32px, 与 large 同 */
+  line-height: var(--yd-tag-height-lg);
   border: 1px solid var(--yd-color-neutral-200);
   color: var(--yd-color-fg);
   background: var(--yd-color-bg);
@@ -220,7 +220,7 @@
  * Border Variant — 描边标签
  * =========================================================================== */
 .yd-tag--border {
-  height: 24px;
+  height: 24px; /* 独立值：介于 mini/small 之间的紧凑描边档，View UI Plus 规范 */
   line-height: 24px;
   border: 1px solid var(--yd-color-neutral-200);
   color: var(--yd-color-fg);
