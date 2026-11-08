@@ -128,7 +128,7 @@
 
 .yd-chat-page__user-actions {
   display: flex;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 
 .yd-chat-page__user-btn {
@@ -239,7 +239,7 @@
 .yd-chat-page__toolbar-right {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 
 /* v0.6.0：工具行按钮由 32px 收到 28px、内边距收紧 —— 原 32px 高 + sm 间距在
@@ -320,8 +320,8 @@
   transform: translate(-50%, -100%);
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-sm);
   /* P2-0：原为玻璃拟态（rgba 半透明底 + backdrop-filter blur）。
      README v0.2.1 已宣称「去除玻璃拟态」，但三处从未落地 —— 这是执行缺口。
      改用**不透明**表面令牌：可测（happy-dom 不算 backdrop-filter）、
@@ -349,7 +349,7 @@
 .yd-chat-page__selection-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-spacing-sm);
   height: 30px;
   padding: 0 10px;
   border: none;
@@ -545,7 +545,7 @@
 }
 
 .yd-chat-page__version-count {
-  margin-top: 4px;
+  margin-top: var(--yd-spacing-sm);
   /* 等宽 + 定宽：位数变化不顶动左右按钮 */
   min-width: 28px;
   text-align: center;

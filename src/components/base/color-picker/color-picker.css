@@ -12,7 +12,7 @@
 }
 .yd-color-picker__required {
   color: var(--yd-color-error);
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
 }
 .yd-color-picker__control {
   position: relative;
@@ -258,7 +258,7 @@
 .yd-color-picker__value-item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 .yd-color-picker__value-label {
   font-size: var(--yd-font-size-xs);

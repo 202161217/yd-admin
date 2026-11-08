@@ -193,12 +193,12 @@
   border-bottom: none;
   background: var(--yd-color-muted);
   border-radius: var(--yd-radius-md);
-  padding: 2px;
+  padding: var(--yd-spacing-xs);
 }
 .yd-tabs--segment .yd-tabs__nav {
-  gap: 2px;
-  padding-inline-start: 4px;
-  padding-inline-end: 4px;
+  gap: var(--yd-spacing-xs);
+  padding-inline-start: var(--yd-spacing-sm);
+  padding-inline-end: var(--yd-spacing-sm);
 }
 .yd-tabs--segment .yd-tabs__tab {
   border-bottom: none;
@@ -329,7 +329,7 @@
 .yd-tabs__tooltip-title {
   font-weight: 600;
   font-size: var(--yd-font-size-sm);
-  margin-bottom: 4px;
+  margin-bottom: var(--yd-spacing-sm);
 }
 .yd-tabs__tooltip-desc {
   font-size: var(--yd-font-size-xs);

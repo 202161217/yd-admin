@@ -105,7 +105,7 @@
 }
 
 .yd-calendar__today-btn {
-  padding: 4px 10px;
+  padding: var(--yd-spacing-sm) 10px;
   border: 1px solid var(--cal-border);
   background: var(--cal-bg);
   color: var(--cal-text);
@@ -323,7 +323,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 4px;
+  padding: 10px var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm, 12px);
   font-weight: 500;
   color: var(--cal-text-secondary);
@@ -420,7 +420,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 0 2px;
+  padding: 0 var(--yd-spacing-xs);
   overflow: hidden;
 }
 
@@ -428,7 +428,7 @@
   display: flex;
   align-items: center;
   gap: var(--yd-spacing-sm);
-  padding: 2px 5px;
+  padding: var(--yd-spacing-xs) 5px;
   border-radius: var(--yd-radius-sm, 3px);
   font-size: var(--yd-font-size-xs, 11px);
   line-height: 1.2;
@@ -498,7 +498,7 @@
 }
 
 .yd-calendar__more-events {
-  padding: 2px 5px;
+  padding: var(--yd-spacing-xs) 5px;
   font-size: var(--yd-font-size-xs, 11px);
   color: var(--cal-text-muted);
   cursor: pointer;
@@ -525,7 +525,7 @@
 }
 
 .yd-calendar__footer-today-btn {
-  padding: 4px 10px;
+  padding: var(--yd-spacing-sm) 10px;
   border: 1px solid var(--cal-border);
   background: transparent;
   color: var(--cal-text-secondary);

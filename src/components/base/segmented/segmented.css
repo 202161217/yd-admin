@@ -1,10 +1,10 @@
 .yd-segmented {
   display: inline-flex;
   align-items: stretch;
-  padding: 2px;
+  padding: var(--yd-spacing-xs);
   background: var(--yd-color-muted);
   border-radius: var(--yd-radius-base);
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
 }
 
 .yd-segmented--block {
@@ -30,7 +30,7 @@
     background var(--yd-transition-fast),
     color var(--yd-transition-fast);
   font-size: var(--yd-font-size-sm);
-  padding: 4px var(--yd-spacing-md);
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md);
 }
 
 .yd-segmented__item--selected {
@@ -56,7 +56,7 @@
 }
 
 .yd-segmented--small .yd-segmented__item {
-  padding: 2px var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-xs);
 }
 

@@ -52,7 +52,7 @@
 }
 
 .yd-prompt-library__tab {
-  padding: 2px var(--yd-spacing-sm);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-ai-radius-pill);
   background: transparent;
@@ -93,7 +93,7 @@
 .yd-prompt-library__card {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   width: 100%;
   height: 100%;
   box-sizing: border-box;
@@ -134,7 +134,7 @@
 }
 
 .yd-prompt-library__vars {
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-primary);
 }

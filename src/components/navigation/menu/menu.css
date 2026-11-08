@@ -101,7 +101,7 @@
 .yd-menu__submenu-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   padding: var(--yd-spacing-xs) 0 var(--yd-spacing-xs) var(--yd-spacing-lg);
 }
 .yd-menu__sub-submenu {
@@ -116,7 +116,7 @@
 .yd-menu__sub-items {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   margin-top: var(--yd-spacing-xs);
 }
 
@@ -479,13 +479,13 @@
   padding: var(--yd-spacing-md); /* 8px */
 }
 .yd-menu--mini .yd-menu__dropdown-item {
-  padding: 2px 3px;
+  padding: var(--yd-spacing-xs) 3px;
   gap: 6px;
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--mini .yd-menu__dropdown-group {
-  padding: 4px;
-  margin-bottom: 4px;
+  padding: var(--yd-spacing-sm);
+  margin-bottom: var(--yd-spacing-sm);
 }
 
 /* ===== Size: small ===== */
@@ -599,7 +599,7 @@
   padding: 16px;
 }
 .yd-menu--large .yd-menu__dropdown-item {
-  padding: 2px var(--yd-spacing-md); /* 8px */
+  padding: var(--yd-spacing-xs) var(--yd-spacing-md); /* 8px */
   gap: var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
 }
@@ -837,7 +837,7 @@
 /* ========== Minimal style ========== */
 .yd-menu--minimal .yd-menu__item {
   border-radius: var(--yd-radius-sm);
-  margin: 2px var(--yd-spacing-sm);
+  margin: var(--yd-spacing-xs) var(--yd-spacing-sm);
 }
 
 .yd-menu--minimal .yd-menu__item:hover:not(.yd-menu__item--active):not(.yd-menu__item--disabled) {
@@ -902,7 +902,7 @@
 /* ========== Elegant theme ========== */
 .yd-menu--elegant .yd-menu__item {
   border-radius: var(--yd-radius-base);
-  margin: 2px var(--yd-spacing-xs);
+  margin: var(--yd-spacing-xs) var(--yd-spacing-xs);
   transition:
     background-color var(--yd-transition-normal),
     transform var(--yd-transition-normal),

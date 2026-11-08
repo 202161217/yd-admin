@@ -76,7 +76,7 @@
 .yd-task-queue__info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -112,7 +112,7 @@
 .yd-task-queue__progress {
   display: block;
   height: 3px;
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
   border-radius: var(--yd-ai-radius-pill);
   background: var(--yd-color-bg-quaternary);
   overflow: hidden;
@@ -161,7 +161,7 @@
 
 .yd-task-queue__actions {
   display: flex;
-  gap: 2px;
+  gap: var(--yd-spacing-xs);
   flex-shrink: 0;
 }
 

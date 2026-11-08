@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px var(--yd-spacing-md) 4px 6px;
+  padding: var(--yd-spacing-sm) var(--yd-spacing-md) var(--yd-spacing-sm) 6px;
   /* v0.6.0：原写 `--yd-color-bg-primary`（历史误指 blue-500 → 蓝色胶囊）。
      改用显式表面令牌。 */
   background-color: var(--yd-color-bg-elevated);
@@ -141,7 +141,7 @@
   display: block;
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-text-tertiary);
-  margin-top: 2px;
+  margin-top: var(--yd-spacing-xs);
 }
 
 .yd-attachment-preview__remove-btn {

@@ -18,12 +18,12 @@
 
 /* 星号在左侧时，与右侧 label 文本保持间距 */
 .yd-form-item--required-left .yd-form-item__required {
-  margin-inline-end: 2px;
+  margin-inline-end: var(--yd-spacing-xs);
 }
 
 /* 星号在右侧时，与左侧 label 文本保持间距 */
 .yd-form-item--required-right .yd-form-item__required {
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
 }
 
 /* 选填项"（可选）"提示 */
@@ -31,11 +31,11 @@
   color: var(--yd-color-text-tertiary);
   font-size: var(--yd-font-size-xs, 12px);
   font-weight: var(--yd-font-weight-normal);
-  margin-inline-start: 4px;
+  margin-inline-start: var(--yd-spacing-sm);
 }
 
 .yd-form-item__label-colon {
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-spacing-xs);
 }
 
 .yd-form-item__label-prefix,
