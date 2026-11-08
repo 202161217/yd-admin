@@ -95,26 +95,26 @@
 /* Focus variants */
 .yd-color-picker-wrapper--outlined .yd-color-picker__input:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 .yd-color-picker-wrapper--bordered .yd-color-picker__input:focus {
   border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 .yd-color-picker-wrapper--filled .yd-color-picker__input:focus {
   background: var(--yd-color-bg);
-  box-shadow: 0 0 0 2px var(--yd-color-primary-100);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
 
 /* Dark mode focus */
 [data-theme="dark"] .yd-color-picker-wrapper--outlined .yd-color-picker__input:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 [data-theme="dark"] .yd-color-picker-wrapper--bordered .yd-color-picker__input:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 [data-theme="dark"] .yd-color-picker-wrapper--filled .yd-color-picker__input:focus {
-  box-shadow: 0 0 0 2px var(--yd-color-primary-900);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
 /* Size variants */
@@ -152,7 +152,9 @@
   position: absolute;
   z-index: var(--yd-z-index-dropdown);
   background: var(--yd-color-bg);
-  border-radius: var(--yd-radius-md);
+  /* 浮层容器, 对齐 Card/Table/Cascader dropdown 圆角 lg=8px.
+     此前误用到 md=6px (与 Table/Cascader dropdown 同款 bug). */
+  border-radius: var(--yd-radius-lg);
   box-shadow: var(--yd-shadow-lg);
   padding: var(--yd-spacing-base);
   width: 220px;

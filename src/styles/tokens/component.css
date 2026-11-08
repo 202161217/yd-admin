@@ -117,6 +117,7 @@
    *
    * ⚠️ 仅 token 定义，消费方改造留到 Phase 2。
    * ============================================================ */
+  --yd-control-height-mini: 24px;  /* 紧凑档 — Cascader mini 等独立组件用 */
   --yd-control-height-sm: 28px;
   --yd-control-height-md: 32px;
   --yd-control-height-lg: 40px;

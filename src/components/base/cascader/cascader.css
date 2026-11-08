@@ -15,7 +15,9 @@
 .yd-cascader__dropdown {
   background: var(--yd-color-bg);
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-md);
+  /* 浮层容器, 对齐 Card/Table/Color Picker dropdown 圆角 lg=8px.
+     此前误用到 md=6px (与 Table/Color Picker dropdown 同款 bug). */
+  border-radius: var(--yd-radius-lg);
   box-shadow: var(--yd-shadow-lg);
   max-height: 300px;
   overflow-y: auto;
@@ -57,7 +59,7 @@
   background: var(--yd-color-primary-50);
 }
 .yd-cascader__option--highlight {
-  outline: 2px solid var(--yd-color-primary-400);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-400);
   outline-offset: -2px;
   background: var(--yd-color-primary-50);
 }
@@ -125,22 +127,22 @@
 .yd-cascader--mini .yd-cascader__input {
   padding: var(--yd-spacing-2xs) var(--yd-spacing-xs);
   font-size: var(--yd-font-size-xs);
-  height: 24px;
+  height: var(--yd-control-height-mini);  /* 24px */
 }
 .yd-cascader--small .yd-cascader__input {
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm);
-  height: 28px;
+  height: var(--yd-control-height-sm);   /* 28px */
 }
 .yd-cascader--medium .yd-cascader__input {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font-size: var(--yd-font-size-sm);
-  height: 32px;
+  height: var(--yd-control-height-md);   /* 32px */
 }
 .yd-cascader--large .yd-cascader__input {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
-  height: 40px;
+  height: var(--yd-control-height-lg);   /* 40px */
 }
 
 /* ---- Variant styles ---- */
