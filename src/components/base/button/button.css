@@ -283,7 +283,7 @@
 
 /* Size styles */
 .yd-button--mini {
-  padding: 0 8px;
+  padding: 0 var(--yd-spacing-md); /* 8px, 紧凑档水平内边距 */
   height: 24px; /* 紧凑档，比 control-height-sm(28) 小 4px，有意设计 */
   font-size: var(--yd-font-size-sm);
   border-radius: var(--yd-radius-sm);

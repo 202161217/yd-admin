@@ -43,12 +43,12 @@
   bottom: 100%;
   inset-inline-start: 0;
   transform: translateX(-50%);
-  padding: 2px 8px;
+  padding: 2px var(--yd-spacing-md); /* 8px */
   background: var(--yd-color-neutral-800);
   color: var(--yd-color-bg);
   font-size: var(--yd-font-size-xs);
   border-radius: var(--yd-radius-sm);
-  margin-bottom: 8px;
+  margin-bottom: var(--yd-spacing-md); /* 8px */
   white-space: nowrap;
 }
 .yd-slider--disabled {
