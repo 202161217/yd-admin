@@ -9,15 +9,15 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: var(--yd-spacing-md) 12px; /* 8px */
   background-color: var(--yd-code-header-bg);
   border-bottom: 1px solid var(--yd-code-border);
 }
 
 .yd-code-block__language {
-  padding: 2px 8px;
+  padding: 2px var(--yd-spacing-md); /* 8px */
   background-color: var(--yd-code-lang-bg);
-  border-radius: 4px;
+  border-radius: var(--yd-radius-sm);
   font-size: var(--yd-font-size-xs);
   font-weight: 500;
   color: var(--yd-code-muted);

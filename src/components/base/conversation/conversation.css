@@ -39,7 +39,7 @@
 
 /* Size variants */
 .yd-conversation--mini {
-  padding: 8px;
+  padding: var(--yd-spacing-md); /* 8px */
 }
 
 .yd-conversation--small {

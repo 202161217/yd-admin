@@ -1,7 +1,7 @@
 .yd-thought-chain {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
   font-family: var(--yd-font-family, inherit);
 }
 
@@ -32,7 +32,7 @@
 .yd-thought-chain__row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
 }
 
 .yd-thought-chain__dot {

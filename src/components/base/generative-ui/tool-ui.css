@@ -8,7 +8,7 @@
 .yd-tool-ui__head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
   width: 100%;
   padding: 10px 12px;
   cursor: pointer;
@@ -39,7 +39,7 @@
 .yd-tool-ui__status {
   margin-inline-start: auto;
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px var(--yd-spacing-md); /* 8px */
   border-radius: 999px;
   /* P2-5（a11y 修复）：原为「饱和实心底 + 白字」，白字对比度仅 1.74~3.76，
      低于 WCAG AA 正文 4.5（success 最差 1.74）。压深底色到 -600 也救不回
