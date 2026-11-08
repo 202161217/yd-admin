@@ -45,6 +45,10 @@
   --yd-flow-chart-font-size-sm: var(--yd-font-size-sm);
   --yd-flow-chart-font-size-md: var(--yd-font-size-base);
   --yd-flow-chart-font-size-lg: var(--yd-font-size-lg);
+  /* spacing — flow-chart 独立子系统，与基础层同数值但隔离维护 */
+  --yd-flow-chart-spacing-xs: 2px;
+  --yd-flow-chart-spacing-sm: 4px;
+  --yd-flow-chart-spacing-md: 8px;
   /* z-index — 超出 yd-z-index-maximum 以确保浮层始终在画布之上 */
   --yd-flow-chart-z-index-tooltip: 10000;
   --yd-flow-chart-z-index-toast: 10001;

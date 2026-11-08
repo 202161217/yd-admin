@@ -7,8 +7,8 @@
   inset-inline-end: 12px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
+  gap: var(--yd-flow-chart-spacing-xs);
+  padding: var(--yd-flow-chart-spacing-sm);
   background: var(--yd-flow-chart-bg);
   border: 1px solid var(--yd-flow-chart-border);
   border-radius: var(--yd-flow-chart-radius-md);
@@ -23,21 +23,21 @@
 .yd-flow-chart__toolbar-group {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--yd-flow-chart-spacing-xs);
 }
 
 .yd-flow-chart__toolbar-separator {
   width: 1px;
   height: 20px;
   background: var(--yd-flow-chart-border);
-  margin: 0 4px;
+  margin: 0 var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__toolbar-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--yd-flow-chart-spacing-sm);
   height: 30px;
   min-width: 30px;
   padding: 0 6px;
@@ -80,7 +80,7 @@
 }
 
 .yd-flow-chart__toolbar-arrow {
-  margin-inline-start: 2px;
+  margin-inline-start: var(--yd-flow-chart-spacing-xs);
   transition: transform 0.2s;
 }
 
@@ -94,7 +94,7 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   border-radius: var(--yd-flow-chart-radius-sm);
-  padding: 2px 4px;
+  padding: var(--yd-flow-chart-spacing-xs) var(--yd-flow-chart-spacing-sm);
   transition: background 0.15s;
 }
 
@@ -105,7 +105,7 @@
 .yd-flow-chart__toolbar-zoom-input {
   width: 52px;
   height: 22px;
-  padding: 0 4px;
+  padding: 0 var(--yd-flow-chart-spacing-sm);
   border: 1px solid var(--yd-flow-chart-primary);
   border-radius: var(--yd-flow-chart-radius-sm);
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
@@ -133,7 +133,7 @@
   background: var(--yd-flow-chart-bg);
   border: 1px solid var(--yd-flow-chart-border);
   border-radius: var(--yd-flow-chart-radius-md);
-  padding: 0 4px;
+  padding: 0 var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__toolbar-search-input {
@@ -154,7 +154,7 @@
 .yd-flow-chart__toolbar-search-count {
   font-size: var(--yd-flow-chart-font-size-xs, 11px);
   color: var(--yd-flow-chart-text-tertiary);
-  padding: 0 4px;
+  padding: 0 var(--yd-flow-chart-spacing-sm);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -190,7 +190,7 @@
   border: 1px solid var(--yd-flow-chart-border);
   border-radius: var(--yd-flow-chart-radius-md);
   box-shadow: var(--yd-flow-chart-shadow-lg);
-  padding: 4px;
+  padding: var(--yd-flow-chart-spacing-sm);
   z-index: 100;
   animation: fc-menu-fade-in 0.15s ease;
 }
@@ -229,5 +229,5 @@
 .yd-flow-chart__toolbar-menu-divider {
   height: 1px;
   background: var(--yd-flow-chart-border-light);
-  margin: 4px 0;
+  margin: var(--yd-flow-chart-spacing-sm) 0;
 }

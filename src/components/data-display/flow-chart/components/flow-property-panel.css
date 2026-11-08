@@ -91,7 +91,7 @@
 .yd-flow-chart__property-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__property-field-row {
@@ -175,7 +175,7 @@
 .yd-flow-chart__property-color-input {
   width: 28px;
   height: 30px;
-  padding: 2px;
+  padding: var(--yd-flow-chart-spacing-xs);
   border: 1px solid var(--yd-flow-chart-border, #e5e6eb);
   border-radius: var(--yd-flow-chart-radius-sm);
   cursor: pointer;
@@ -310,14 +310,14 @@
 .yd-flow-chart__property-port-group-header {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 4px;
+  gap: var(--yd-flow-chart-spacing-sm);
+  margin-bottom: var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__property-port-group-detail {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__property-label--small {
@@ -328,14 +328,14 @@
 
 .yd-flow-chart__property-input--tiny {
   width: 40px;
-  padding: 2px 4px;
+  padding: var(--yd-flow-chart-spacing-xs) var(--yd-flow-chart-spacing-sm);
   font-size: var(--yd-flow-chart-font-size-xs, 11px);
   text-align: center;
 }
 
 .yd-flow-chart__property-select--small {
   font-size: var(--yd-flow-chart-font-size-xs, 11px);
-  padding: 2px 4px;
+  padding: var(--yd-flow-chart-spacing-xs) var(--yd-flow-chart-spacing-sm);
 }
 
 .yd-flow-chart__property-remove-btn {
@@ -367,7 +367,7 @@
 .yd-flow-chart__property-empty {
   font-size: var(--yd-flow-chart-font-size-xs, 11px);
   color: var(--yd-flow-chart-text-tertiary, #c9cdd4);
-  padding: 4px 0;
+  padding: var(--yd-flow-chart-spacing-sm) 0;
 }
 
 /* ─── Validation Results ──────────────────────────────────────────── */

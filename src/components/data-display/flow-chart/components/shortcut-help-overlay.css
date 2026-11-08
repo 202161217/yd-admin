@@ -63,7 +63,7 @@
   font-size: var(--yd-flow-chart-font-size-lg, 16px);
   color: var(--yd-flow-chart-text-tertiary, #86909c);
   cursor: pointer;
-  padding: 4px 8px;
+  padding: var(--yd-flow-chart-spacing-sm) 8px;
   border-radius: 4px;
 }
 
@@ -94,7 +94,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 0;
+  padding: var(--yd-flow-chart-spacing-sm) 0;
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
   color: var(--yd-flow-chart-text-secondary, #4e5969);
 }

@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: var(--yd-flow-chart-spacing-sm) 10px;
   background: var(--yd-flow-chart-bg);
   border: 1px solid var(--yd-flow-chart-border);
   border-radius: var(--yd-flow-chart-radius-sm);
@@ -19,7 +19,7 @@
 .yd-flow-chart__status-item {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--yd-flow-chart-spacing-sm);
   font-variant-numeric: tabular-nums;
 }
 

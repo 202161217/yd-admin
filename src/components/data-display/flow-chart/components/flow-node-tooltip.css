@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--yd-flow-chart-spacing-xs);
   box-shadow: var(--yd-flow-chart-shadow-md);
   animation: tooltipFadeIn 0.12s ease;
   max-width: 240px;
