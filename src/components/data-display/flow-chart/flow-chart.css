@@ -36,9 +36,10 @@
   --yd-flow-chart-shadow-sm: var(--yd-shadow-sm);
   --yd-flow-chart-shadow-md: var(--yd-shadow-md);
   --yd-flow-chart-shadow-lg: var(--yd-shadow-lg);
-  --yd-flow-chart-radius-sm: 4px;
-  --yd-flow-chart-radius-md: 8px;
-  --yd-flow-chart-radius-lg: 12px;
+  /* 圆角三档 → 基础层 alias（数值不变：sm=4 / md=8 / lg=12） */
+  --yd-flow-chart-radius-sm: var(--yd-radius-sm);
+  --yd-flow-chart-radius-md: var(--yd-radius-lg);
+  --yd-flow-chart-radius-lg: var(--yd-radius-xl);
   /* 字号档位统一映射全局 typography 层（R2）：xs=11 注记 / sm=12 常规 UI / md=14 正文输入 / lg=16 标题 */
   --yd-flow-chart-font-size-xs: var(--yd-font-size-xs);
   --yd-flow-chart-font-size-sm: var(--yd-font-size-sm);
@@ -95,7 +96,8 @@
 }
 
 .yd-flow-chart:focus-visible {
-  outline: 2px solid var(--yd-flow-chart-primary);
+  /* 根元素是大容器面板，offset 2px 比基础控件 1px 略大（视觉上焦点环离大面板边框稍远更协调） */
+  outline: var(--yd-focus-ring-width) solid var(--yd-flow-chart-primary);
   outline-offset: 2px;
 }
 
@@ -110,8 +112,9 @@
 .yd-flow-chart__property-textarea:focus-visible,
 .yd-flow-chart__property-panel-close:focus-visible,
 .yd-flow-chart__shortcut-help-close:focus-visible {
-  outline: 2px solid var(--yd-flow-chart-primary);
-  outline-offset: 1px;
+  /* 子控件用基础 offset 1px（小控件焦点环紧贴边框） */
+  outline: var(--yd-focus-ring-width) solid var(--yd-flow-chart-primary);
+  outline-offset: var(--yd-focus-ring-offset);
 }
 
 .yd-flow-chart__snaplines {

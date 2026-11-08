@@ -8,7 +8,7 @@
   padding: 4px 10px;
   background: var(--yd-flow-chart-bg);
   border: 1px solid var(--yd-flow-chart-border);
-  border-radius: var(--yd-flow-chart-radius-sm, 4px);
+  border-radius: var(--yd-flow-chart-radius-sm);
   box-shadow: var(--yd-flow-chart-shadow-sm);
   z-index: 10;
   font-size: var(--yd-flow-chart-font-size-sm, 12px);

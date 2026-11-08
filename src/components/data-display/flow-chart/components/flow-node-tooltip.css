@@ -6,7 +6,7 @@
   color: var(--yd-color-bg, #fff);
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
   font-family: var(--yd-font-sans, sans-serif);
-  border-radius: var(--yd-flow-chart-radius-sm, 4px);
+  border-radius: var(--yd-flow-chart-radius-sm);
   white-space: nowrap;
   pointer-events: none;
   z-index: var(--yd-flow-chart-z-index-tooltip, 10000);

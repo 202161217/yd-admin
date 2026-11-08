@@ -18,7 +18,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border-radius: var(--yd-flow-chart-radius-md, 8px);
+  border-radius: var(--yd-flow-chart-radius-md);
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
   font-family: var(--yd-font-sans, sans-serif);
   white-space: nowrap;
