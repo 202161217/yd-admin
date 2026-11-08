@@ -55,7 +55,7 @@
 .yd-chart-heatmap__tooltip-title {
   font-weight: 600;
   color: var(--yd-color-fg, #111827);
-  margin-bottom: 4px;
+  margin-bottom: var(--yd-spacing-sm);
 }
 
 .yd-chart-heatmap__tooltip-value {

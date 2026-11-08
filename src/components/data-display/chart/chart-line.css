@@ -36,9 +36,9 @@
 .yd-chart-line__tooltip-title {
   font-weight: 600;
   color: var(--yd-color-fg, #111827);
-  margin-bottom: 4px;
+  margin-bottom: var(--yd-spacing-sm);
   border-bottom: 1px solid var(--yd-color-border-muted, #f3f4f6);
-  padding-bottom: 4px;
+  padding-bottom: var(--yd-spacing-sm);
 }
 
 .yd-chart-line__tooltip-item {
@@ -59,7 +59,7 @@
   position: absolute;
   top: 4px;
   inset-inline-end: 4px;
-  padding: 2px 8px;
+  padding: var(--yd-spacing-xs) 8px;
   font-size: 11px;
   color: var(--yd-color-primary, #3b82f6);
   background: var(--yd-color-primary-alpha-10, rgba(59, 130, 246, 0.1));
