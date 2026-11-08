@@ -194,7 +194,7 @@
 
 .yd-file-manager__crumb-back:focus-visible,
 .yd-file-manager__crumb:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -263,7 +263,7 @@
 }
 
 .yd-file-manager__upload:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 

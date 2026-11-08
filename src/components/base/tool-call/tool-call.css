@@ -41,7 +41,7 @@
 }
 
 .yd-tool-call__header:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -250,7 +250,7 @@
 }
 
 .yd-tool-call__approval-btn:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 

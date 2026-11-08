@@ -41,7 +41,7 @@
 }
 
 .yd-prompt-library__search:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: -1px;
 }
 
@@ -77,7 +77,7 @@
 }
 
 .yd-prompt-library__tab:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -114,7 +114,7 @@
 }
 
 .yd-prompt-library__card:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 

@@ -109,7 +109,7 @@
   border: 1px solid var(--yd-color-primary-500);
 }
 .yd-date-picker__day--focused {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: -2px;
 }
 .yd-date-picker__day:disabled {

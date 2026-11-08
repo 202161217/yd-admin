@@ -179,7 +179,7 @@
 }
 
 .yd-agent-status-bar__stop:focus-visible {
-  outline: 2px solid var(--yd-ai-accent);
+  outline: var(--yd-focus-ring-width) solid var(--yd-ai-accent);
   outline-offset: 2px;
 }
 

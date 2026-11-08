@@ -284,7 +284,7 @@
 .yd-login-centered__input-suffix:focus-visible,
 .yd-login-centered__send-code:focus-visible,
 .yd-login-centered__forgot-link:focus-visible {
-  outline: 2px solid var(--yd-color-primary-500);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
   outline-offset: 2px;
 }
 .yd-login-centered__submit-btn:hover:not(:disabled) {

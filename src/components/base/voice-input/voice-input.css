@@ -35,7 +35,7 @@
 }
 
 .yd-voice-input__btn:focus-visible {
-  outline: 2px solid var(--yd-ai-accent);
+  outline: var(--yd-focus-ring-width) solid var(--yd-ai-accent);
   outline-offset: 2px;
 }
 
@@ -120,7 +120,7 @@
 }
 
 .yd-voice-input__cancel:focus-visible {
-  outline: 2px solid var(--yd-ai-accent);
+  outline: var(--yd-focus-ring-width) solid var(--yd-ai-accent);
   outline-offset: 2px;
 }
 

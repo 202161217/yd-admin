@@ -91,7 +91,7 @@
 }
 
 .yd-md-toolbar__btn:focus-visible {
-  outline: 2px solid var(--yd-color-primary-500);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
   outline-offset: -2px;
 }
 
@@ -561,7 +561,7 @@
 }
 
 .yd-markdown__btn:focus-visible {
-  outline: 2px solid var(--yd-color-primary-500);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
   outline-offset: -2px;
 }
 

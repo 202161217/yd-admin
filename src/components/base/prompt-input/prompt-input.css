@@ -155,7 +155,7 @@
 .yd-prompt-input__action:focus-visible,
 .yd-prompt-input__submit:focus-visible,
 .yd-prompt-input__stop:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -190,7 +190,7 @@
 /* 键盘可达性：鼠标点击不出现，仅 Tab 进入时给一条细主色描边。
    容器级 `:focus-within` 特效已移除，聚焦提示只落在这一个元素上。 */
 .yd-prompt-input__textarea:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
   border-radius: var(--yd-prompt-input-radius-inner, 6px);
 }

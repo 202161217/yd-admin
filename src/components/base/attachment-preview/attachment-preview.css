@@ -67,7 +67,7 @@
 }
 
 .yd-attachment-preview__chip-remove:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
   color: var(--yd-color-error);
 }
@@ -95,7 +95,7 @@
 
 /* 缩略图现在是 role="button" + tabindex="0"，必须有可见焦点环 */
 .yd-attachment-preview__image:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 

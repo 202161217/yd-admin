@@ -156,7 +156,7 @@
 }
 
 .yd-model-selector__params-reset:focus-visible {
-  outline: 2px solid var(--yd-ai-border-focus);
+  outline: var(--yd-focus-ring-width) solid var(--yd-ai-border-focus);
   outline-offset: 2px;
   border-radius: var(--yd-radius-xs);
 }
