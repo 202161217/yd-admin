@@ -24,7 +24,9 @@
   width: 100%;
   padding: var(--yd-spacing-sm);
   border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-base);
+  /* textarea 是输入控件, 明确使用 sm=4px (与 Button/Input 一致).
+     此前写 base=4px 语义不明 (base 已合并进 sm). */
+  border-radius: var(--yd-radius-sm);
   background-color: var(--yd-color-bg-secondary);
   color: var(--yd-color-text-primary);
   font-size: var(--yd-font-size-sm);
@@ -47,7 +49,8 @@
   margin-top: var(--yd-spacing-sm);
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   border: none;
-  border-radius: var(--yd-radius-base);
+  /* submit-btn 是按钮级, 明确使用 sm=4px (与 Button 一致). */
+  border-radius: var(--yd-radius-sm);
   background-color: var(--yd-color-primary);
   color: var(--yd-text-inverse);
   font-size: var(--yd-font-size-sm);

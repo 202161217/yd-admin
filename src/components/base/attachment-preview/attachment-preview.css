@@ -183,7 +183,7 @@
 }
 
 .yd-attachment-preview__remove-btn:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
 }
 
@@ -224,9 +224,9 @@
   background-color: rgba(255, 255, 255, 0.3);
 }
 
-/* 浮层里的第一个可聚焦元素就是它，打开时焦点会落在这里，必须有可见焦点环 */
+/* 浮层里的第一个可聚焦元素就是它, 打开时焦点会落在这里, 必须有可见焦点环 */
 .yd-attachment-preview__modal-close:focus-visible {
-  outline: 2px solid var(--yd-color-primary);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
   outline-offset: 2px;
   background-color: rgba(255, 255, 255, 0.3);
 }

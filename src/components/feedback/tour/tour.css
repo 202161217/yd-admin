@@ -12,7 +12,9 @@
 
 .yd-tour__highlight {
   position: absolute;
-  border-radius: var(--yd-radius-base);
+  /* 高亮遮罩层 — 浮层视觉层, 对齐 Tour panel 容器圆角 lg=8px.
+     此前误用到 base=4px (视觉层应与关联面板同级). */
+  border-radius: var(--yd-radius-lg);
   box-shadow: 0 0 0 10000px rgba(0, 0, 0, 0.5);
   transition:
     box-shadow var(--yd-transition-base),
@@ -24,7 +26,9 @@
   position: absolute;
   width: 280px;
   background: var(--yd-color-bg);
-  border-radius: var(--yd-radius-md);
+  /* 引导面板是浮层容器, 对齐 Card/Table/Tour highlight 圆角 lg=8px.
+     此前误用到 md=6px (与 Tree/Table --border 同款 bug). */
+  border-radius: var(--yd-radius-lg);
   box-shadow: var(--yd-shadow-lg);
   padding: var(--yd-spacing-md);
 }
