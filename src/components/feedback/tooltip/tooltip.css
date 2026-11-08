@@ -5,7 +5,7 @@
 .yd-tooltip {
   position: absolute;
   z-index: var(--yd-z-index-overlay);
-  padding: 4px 8px;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-md); /* 4px 8px */
   background: var(--yd-color-neutral-800);
   color: var(--yd-text-inverse);
   font-size: var(--yd-font-size-xs);

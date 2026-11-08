@@ -15,7 +15,7 @@
 }
 
 .yd-popover__title {
-  padding: 8px 12px 4px;
+  padding: var(--yd-spacing-md) 12px 4px; /* 8px */
   font-size: var(--yd-font-size-sm);
   font-weight: 600;
   color: var(--yd-popover-title-fg);
@@ -23,7 +23,7 @@
 }
 
 .yd-popover__inner {
-  padding: 8px 12px;
+  padding: var(--yd-spacing-md) 12px; /* 8px */
   font-size: var(--yd-font-size-sm);
   color: var(--yd-popover-fg);
   line-height: 1.6;

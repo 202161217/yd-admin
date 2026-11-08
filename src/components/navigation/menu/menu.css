@@ -476,7 +476,7 @@
   font-size: 10px;
 }
 .yd-menu--mini .yd-menu__dropdown {
-  padding: 8px;
+  padding: var(--yd-spacing-md); /* 8px */
 }
 .yd-menu--mini .yd-menu__dropdown-item {
   padding: 2px 3px;
@@ -557,8 +557,8 @@
   font-size: var(--yd-font-size-sm);
 }
 .yd-menu--medium .yd-menu__dropdown-group {
-  padding: 8px;
-  margin-bottom: 8px;
+  padding: var(--yd-spacing-md); /* 8px */
+  margin-bottom: var(--yd-spacing-md); /* 8px */
 }
 .yd-menu--medium .yd-menu--collapsed .yd-menu__item {
   padding: var(--yd-spacing-base) 0;
@@ -599,7 +599,7 @@
   padding: 16px;
 }
 .yd-menu--large .yd-menu__dropdown-item {
-  padding: 2px 8px;
+  padding: 2px var(--yd-spacing-md); /* 8px */
   gap: var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
 }

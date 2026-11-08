@@ -14,8 +14,8 @@
 .yd-popconfirm__body {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 16px 16px 8px;
+  gap: var(--yd-spacing-md); /* 8px */
+  padding: 16px 16px var(--yd-spacing-md); /* 8px */
 }
 
 .yd-popconfirm__icon {
