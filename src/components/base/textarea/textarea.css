@@ -1,21 +1,42 @@
+/* ============================================================
+ * YdTextarea — 多行文本域组件样式
+ * ------------------------------------------------------------
+ * 2026-11-08 重构：wrapper 成为几何真源（box-sizing + border + radius），
+ * textarea 元素简化为纯内容容器（border: none + 无几何属性）。
+ * 焦点态从 textarea:focus 迁移到 wrapper:focus-within，
+ * 与 Input/Select 同构。Textarea 为多行可 resize 控件，
+ * 不需要固定 height token，但几何层级结构对齐。
+ *
+ * 盒模型三件套（每次改 Textarea 都要确认）：
+ *   1. 参照容器：.yd-textarea-wrapper（唯一 border/radius 定义点）
+ *   2. 盒模型：wrapper 和 textarea 都是 box-sizing: border-box
+ *   3. 自适应高度：wrapper 随 textarea 高度撑高（flex-direction: column）
+ * ============================================================ */
+
+/* ============================ Wrapper（几何真源） ============================ */
 .yd-textarea-wrapper {
+  box-sizing: border-box;
   display: inline-flex;
   flex-direction: column;
   width: 100%;
   position: relative;
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+  transition:
+    border-color var(--yd-transition-base),
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
+
+/* ============================ Textarea（纯内容） ============================ */
 .yd-textarea {
+  box-sizing: border-box;
   width: 100%;
-  border: none;
+  border: none; /* 边框已迁移到 wrapper */
   outline: none;
   background: transparent;
   font-family: var(--yd-font-sans);
   color: var(--yd-color-fg);
-  transition:
-    border-color var(--yd-transition-base),
-    background-color var(--yd-transition-base),
-    box-shadow var(--yd-transition-base),
-    color var(--yd-transition-base);
   resize: vertical;
 }
 .yd-textarea::placeholder {
@@ -26,6 +47,7 @@
   opacity: 0.6;
 }
 
+/* ============================ 尺寸变体（font-size + padding） ============================ */
 .yd-textarea--mini {
   font-size: var(--yd-font-size-xs);
   padding: var(--yd-input-padding-y-mini) var(--yd-input-padding-x-mini);
@@ -43,47 +65,62 @@
   padding: var(--yd-input-padding-y-large) var(--yd-input-padding-x-large);
 }
 
-.yd-textarea--outlined {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-sm);
+/* ============================ 变体（颜色差异，边框位置不变） ============================ */
+
+/* outlined — 默认，完整边框（wrapper 默认已提供） */
+.yd-textarea-wrapper--outlined {
+  border-color: var(--yd-color-border);
 }
-.yd-textarea--outlined:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+
+/* bordered — 同 outlined，向后兼容保留 */
+.yd-textarea-wrapper--bordered {
+  border-color: var(--yd-color-border);
 }
-.yd-textarea--bordered {
-  border: 1px solid var(--yd-color-border);
-  border-radius: var(--yd-radius-sm);
-}
-.yd-textarea--bordered:focus {
-  border-color: var(--yd-color-primary-500);
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
-}
-.yd-textarea--filled {
+
+/* filled — 填充背景 */
+.yd-textarea-wrapper--filled {
+  border-color: transparent;
   background: var(--yd-color-muted);
-  border-radius: var(--yd-radius-sm);
 }
-.yd-textarea--filled:focus {
+
+/* underlined — 仅底部边框（覆盖四边为 none，只留 border-bottom） */
+.yd-textarea-wrapper--underlined {
+  border-top: none;
+  border-inline-start: none;
+  border-inline-end: none;
+  border-bottom: 2px solid var(--yd-color-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ============================ 焦点态（wrapper:focus-within） ============================ */
+
+.yd-textarea-wrapper--outlined:focus-within,
+.yd-textarea-wrapper--bordered:focus-within {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
+
+.yd-textarea-wrapper--filled:focus-within {
+  border-color: var(--yd-color-border);
   background: var(--yd-color-bg);
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
 }
-.yd-textarea--underlined {
-  border-bottom: 2px solid var(--yd-color-border);
-}
-.yd-textarea--underlined:focus {
+
+.yd-textarea-wrapper--underlined:focus-within {
   border-bottom-color: var(--yd-color-primary-500);
+  /* 下划线模式不需要 box-shadow ring */
 }
 
-[data-theme="dark"] .yd-textarea--outlined:focus {
+[data-theme="dark"] .yd-textarea-wrapper--outlined:focus-within,
+[data-theme="dark"] .yd-textarea-wrapper--bordered:focus-within {
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
-[data-theme="dark"] .yd-textarea--bordered:focus {
-  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
-}
-[data-theme="dark"] .yd-textarea--filled:focus {
+[data-theme="dark"] .yd-textarea-wrapper--filled:focus-within {
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-900);
 }
 
+/* ============================ Word Limit ============================ */
 .yd-textarea__word-limit {
   position: absolute;
   inset-inline-end: var(--yd-spacing-sm);
@@ -95,29 +132,36 @@
   padding: 0 4px;
   border-radius: var(--yd-radius-sm);
 }
+
+/* ============================ Disabled ============================ */
 .yd-textarea-wrapper--disabled {
   opacity: 0.6;
   pointer-events: none;
 }
+/* Disabled filled 变体 — 加强视觉区分 */
+.yd-textarea-wrapper--disabled.yd-textarea-wrapper--filled {
+  background: var(--yd-color-muted);
+  opacity: 0.5;
+}
 
-/* Error state */
-.yd-textarea-wrapper--error .yd-textarea--outlined,
-.yd-textarea-wrapper--error .yd-textarea--bordered {
+/* ============================ Error 状态 ============================ */
+.yd-textarea-wrapper--error.yd-textarea-wrapper--outlined,
+.yd-textarea-wrapper--error.yd-textarea-wrapper--bordered {
   border-color: var(--yd-color-error);
 }
-.yd-textarea-wrapper--error .yd-textarea--outlined:focus,
-.yd-textarea-wrapper--error .yd-textarea--bordered:focus {
+.yd-textarea-wrapper--error.yd-textarea-wrapper--outlined:focus-within,
+.yd-textarea-wrapper--error.yd-textarea-wrapper--bordered:focus-within {
   border-color: var(--yd-color-error);
   box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-error-100);
 }
-.yd-textarea-wrapper--error .yd-textarea--filled {
+.yd-textarea-wrapper--error.yd-textarea-wrapper--filled {
   background: var(--yd-color-error-50);
 }
-.yd-textarea-wrapper--error .yd-textarea--underlined {
+.yd-textarea-wrapper--error.yd-textarea-wrapper--underlined {
   border-bottom-color: var(--yd-color-error);
 }
 
-/* Message */
+/* ============================ Message ============================ */
 .yd-textarea__message {
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
@@ -125,10 +169,4 @@
 }
 .yd-textarea__message--error {
   color: var(--yd-color-error);
-}
-
-/* Disabled filled variant */
-.yd-textarea-wrapper--disabled .yd-textarea--filled {
-  background: var(--yd-color-muted);
-  opacity: 0.5;
 }

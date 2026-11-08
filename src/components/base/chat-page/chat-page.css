@@ -402,6 +402,7 @@
   gap: 4px;
   margin-inline-start: auto;
   margin-inline-end: var(--yd-spacing-md); /* 8px */
+}
 
 .yd-chat-page__header-btn {
   display: inline-flex;

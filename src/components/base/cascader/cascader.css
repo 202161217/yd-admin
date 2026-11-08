@@ -127,22 +127,22 @@
 .yd-cascader--mini .yd-cascader__input {
   padding: var(--yd-spacing-2xs) var(--yd-spacing-xs);
   font-size: var(--yd-font-size-xs);
-  height: var(--yd-control-height-mini);  /* 24px */
+  height: var(--yd-control-height-mini); /* 24px */
 }
 .yd-cascader--small .yd-cascader__input {
   padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
   font-size: var(--yd-font-size-sm);
-  height: var(--yd-control-height-sm);   /* 28px */
+  height: var(--yd-control-height-sm); /* 28px */
 }
 .yd-cascader--medium .yd-cascader__input {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font-size: var(--yd-font-size-sm);
-  height: var(--yd-control-height-md);   /* 32px */
+  height: var(--yd-control-height-md); /* 32px */
 }
 .yd-cascader--large .yd-cascader__input {
   padding: var(--yd-spacing-sm) var(--yd-spacing-base);
   font-size: var(--yd-font-size-base);
-  height: var(--yd-control-height-lg);   /* 40px */
+  height: var(--yd-control-height-lg); /* 40px */
 }
 
 /* ---- Variant styles ---- */

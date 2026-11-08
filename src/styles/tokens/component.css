@@ -117,7 +117,7 @@
    *
    * ⚠️ 仅 token 定义，消费方改造留到 Phase 2。
    * ============================================================ */
-  --yd-control-height-mini: 24px;  /* 紧凑档 — Cascader mini 等独立组件用 */
+  --yd-control-height-mini: 24px; /* 紧凑档 — Cascader mini 等独立组件用 */
   --yd-control-height-sm: 28px;
   --yd-control-height-md: 32px;
   --yd-control-height-lg: 40px;
@@ -140,10 +140,10 @@
   --yd-avatar-size-lg: 48px;
 
   /* InputNumber 尺寸（独立语义：输入框宽度决定数字位数） */
-  --yd-input-number-width-mini: 48px;  /* ~3 位数 */
-  --yd-input-number-width-sm: 50px;    /* ~3 位数 */
-  --yd-input-number-width-md: 60px;    /* ~4 位数 */
-  --yd-input-number-width-lg: 80px;    /* ~5 位数 */
+  --yd-input-number-width-mini: 48px; /* ~3 位数 */
+  --yd-input-number-width-sm: 50px; /* ~3 位数 */
+  --yd-input-number-width-md: 60px; /* ~4 位数 */
+  --yd-input-number-width-lg: 80px; /* ~5 位数 */
   --yd-input-number-btn-mini: 22px;
   --yd-input-number-btn-sm: 24px;
   --yd-input-number-btn-md: 28px;

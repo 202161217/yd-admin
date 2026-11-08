@@ -16,8 +16,8 @@
      --cal-radius-control:   内部按钮 (nav-btn/today-btn/footer-btn), 基础控件 sm=4px
      --cal-radius-cell:      年/月/日格子 (year-cell/month-cell/day), 独立单元 md=6px */
   --cal-radius-container: var(--yd-radius-lg, 8px);
-  --cal-radius-control:   var(--yd-radius-sm, 4px);
-  --cal-radius-cell:      var(--yd-radius-md, 6px);
+  --cal-radius-control: var(--yd-radius-sm, 4px);
+  --cal-radius-cell: var(--yd-radius-md, 6px);
   --cal-font-size: var(--yd-font-size-base, 14px);
 
   display: flex;
@@ -91,7 +91,7 @@
   background: var(--cal-bg);
   color: var(--cal-text);
   cursor: pointer;
-  border-radius: var(--cal-radius-control);  /* 按钮级 sm=4px */
+  border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   transition:
     background 0.2s,
     border-color 0.2s,
@@ -110,7 +110,7 @@
   background: var(--cal-bg);
   color: var(--cal-text);
   cursor: pointer;
-  border-radius: var(--cal-radius-control);  /* 按钮级 sm=4px */
+  border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   font-size: var(--yd-font-size-sm, 12px);
   transition:
     background 0.2s,
@@ -142,7 +142,7 @@
   border: 1px solid var(--cal-border);
   background: transparent;
   cursor: pointer;
-  border-radius: var(--cal-radius-cell);  /* 格子级 md=6px */
+  border-radius: var(--cal-radius-cell); /* 格子级 md=6px */
   font-size: var(--cal-font-size);
   transition:
     background 0.2s,
@@ -177,7 +177,7 @@
   border: 1px solid var(--cal-border);
   background: transparent;
   cursor: pointer;
-  border-radius: var(--cal-radius-cell);  /* 格子级 md=6px */
+  border-radius: var(--cal-radius-cell); /* 格子级 md=6px */
   font-size: var(--cal-font-size);
   transition:
     background 0.2s,
@@ -530,7 +530,7 @@
   background: transparent;
   color: var(--cal-text-secondary);
   cursor: pointer;
-  border-radius: var(--cal-radius-control);  /* 按钮级 sm=4px */
+  border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   font-size: var(--yd-font-size-sm, 12px);
   transition:
     background 0.2s,
