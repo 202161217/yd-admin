@@ -2,7 +2,17 @@
   display: flex;
 }
 
-/* Horizontal */
+/* ===========================================================================
+ * Horizontal stepper
+ * 精确几何约束（与 Switch 同性质，硬编码保留 + 注释）:
+ *   horizontal line top = icon_height / 2
+ *   horizontal line start = calc(50% + icon_radius + visual_offset)
+ *   vertical   line top  = icon_height + 4px (视觉间距)
+ *   vertical   line start = icon_center - line_width/2
+ *
+ * base icon 28px: line top=14px, vertical top=32px, start=13px
+ * small icon 22px: line top=11px, vertical top=26px
+ * =========================================================================== */
 .yd-stepper--horizontal {
   flex-direction: row;
 }

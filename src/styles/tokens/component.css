@@ -138,6 +138,16 @@
   --yd-avatar-size-md: 40px;
   --yd-avatar-size-lg: 48px;
 
+  /* InputNumber 尺寸（独立语义：输入框宽度决定数字位数） */
+  --yd-input-number-width-mini: 48px;  /* ~3 位数 */
+  --yd-input-number-width-sm: 50px;    /* ~3 位数 */
+  --yd-input-number-width-md: 60px;    /* ~4 位数 */
+  --yd-input-number-width-lg: 80px;    /* ~5 位数 */
+  --yd-input-number-btn-mini: 22px;
+  --yd-input-number-btn-sm: 24px;
+  --yd-input-number-btn-md: 28px;
+  --yd-input-number-btn-lg: 32px;
+
   /* Slider 尺寸（独立几何：轨道+滑块配套，非 control-height 体系） */
   --yd-slider-rail-mini: 3px;
   --yd-slider-rail-sm: 4px;

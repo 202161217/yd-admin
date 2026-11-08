@@ -15,7 +15,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  width: var(--yd-input-number-btn-md); /* 28px, base medium 档 */
   height: 100%;
   border: none;
   background: var(--yd-color-muted);
@@ -34,7 +34,7 @@
   cursor: not-allowed;
 }
 .yd-input-number__input {
-  width: 60px;
+  width: var(--yd-input-number-width-md); /* 60px, ~4 位数 */
   border: none;
   outline: none;
   text-align: center;
@@ -62,29 +62,29 @@
   margin-inline-start: var(--yd-spacing-xs);
 }
 .yd-input-number--mini .yd-input-number__input {
-  width: 48px;
+  width: var(--yd-input-number-width-mini);
   font-size: var(--yd-font-size-xs);
 }
 .yd-input-number--mini .yd-input-number__btn {
-  width: 22px;
+  width: var(--yd-input-number-btn-mini);
 }
 .yd-input-number--small .yd-input-number__input {
-  width: 50px;
+  width: var(--yd-input-number-width-sm);
   font-size: var(--yd-font-size-sm);
 }
 .yd-input-number--small .yd-input-number__btn {
-  width: 24px;
+  width: var(--yd-input-number-btn-sm);
 }
 .yd-input-number--medium .yd-input-number__input {
-  width: 60px;
+  width: var(--yd-input-number-width-md);
   font-size: var(--yd-font-size-base);
 }
 .yd-input-number--large .yd-input-number__input {
-  width: 80px;
+  width: var(--yd-input-number-width-lg);
   font-size: var(--yd-font-size-lg);
 }
 .yd-input-number--large .yd-input-number__btn {
-  width: 32px;
+  width: var(--yd-input-number-btn-lg);
 }
 .yd-input-number--disabled {
   opacity: 0.6;
