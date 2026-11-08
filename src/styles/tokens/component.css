@@ -132,6 +132,12 @@
   --yd-tag-height-md: 28px;
   --yd-tag-height-lg: 32px;
 
+  /* Avatar 尺寸（对齐 Ant Design v5 阶梯 24/32/40/48，均匀 +8px 步进） */
+  --yd-avatar-size-mini: 24px;
+  --yd-avatar-size-sm: 32px;
+  --yd-avatar-size-md: 40px;
+  --yd-avatar-size-lg: 48px;
+
   /* Slider 尺寸（独立几何：轨道+滑块配套，非 control-height 体系） */
   --yd-slider-rail-mini: 3px;
   --yd-slider-rail-sm: 4px;

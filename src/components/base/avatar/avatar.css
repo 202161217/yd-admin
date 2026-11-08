@@ -22,31 +22,33 @@
   border-radius: var(--yd-radius-md);
 }
 
-/* Size variants */
+/* Size variants — 对齐 Ant Design v5 阶梯 (24/32/40/48, 均匀 +8px) */
 .yd-avatar--mini {
-  --yd-avatar-size: 20px;
+  --yd-avatar-size: 24px; /* 原 20px +20%; 统一变量消费 */
   width: var(--yd-avatar-size);
   height: var(--yd-avatar-size);
   font-size: var(--yd-font-size-xs);
 }
 
 .yd-avatar--small {
-  --yd-avatar-size: 28px;
+  --yd-avatar-size: 32px; /* 原 28px +14% */
   width: var(--yd-avatar-size);
   height: var(--yd-avatar-size);
   font-size: var(--yd-font-size-sm);
 }
 
 .yd-avatar--medium {
-  --yd-avatar-size: 36px;
+  --yd-avatar-size: 40px; /* 原 36px +11% */
   width: var(--yd-avatar-size);
   height: var(--yd-avatar-size);
   font-size: var(--yd-font-size-base);
 }
 
 .yd-avatar--large {
-  width: 42px;
-  height: 42px;
+  /* Bug 修复: large 此前硬编码 width/height 42px, 未使用 --yd-avatar-size 变量 */
+  --yd-avatar-size: 48px; /* 原 42px +14%; 同时补齐阶梯均匀性(+8px, 此前最后一步只有 +6px) */
+  width: var(--yd-avatar-size);
+  height: var(--yd-avatar-size);
   font-size: var(--yd-font-size-lg);
 }
 
