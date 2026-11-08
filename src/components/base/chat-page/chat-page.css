@@ -401,8 +401,7 @@
   align-items: center;
   gap: 4px;
   margin-inline-start: auto;
-  margin-inline-end: 8px;
-}
+  margin-inline-end: var(--yd-spacing-md); /* 8px */
 
 .yd-chat-page__header-btn {
   display: inline-flex;
@@ -432,8 +431,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  margin-bottom: 8px;
+  padding: var(--yd-spacing-md) 12px; /* 8px */
+  margin-bottom: var(--yd-spacing-md); /* 8px */
   /* P2-0：同选区工具条，去玻璃拟态改不透明表面 */
   border: 1px solid var(--yd-ai-border);
   border-radius: var(--yd-radius-md);
@@ -466,7 +465,7 @@
 .yd-chat-page__select-box {
   display: inline-flex;
   align-items: center;
-  padding-inline-end: 8px;
+  padding-inline-end: var(--yd-spacing-md); /* 8px */
   cursor: pointer;
 }
 

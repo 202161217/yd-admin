@@ -19,8 +19,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
-  cursor: pointer;
+  padding: 0 var(--yd-spacing-md); /* 8px */
   border-radius: var(--yd-radius-sm);
   transition: background var(--yd-transition-fast);
   user-select: none;
@@ -148,7 +147,7 @@
    `title` 是 flex:1 吃掉剩余宽度，这里必须 flex:none，否则会被压成 0 宽。 */
 .yd-tree-node__loading-text {
   flex: none;
-  margin-inline-start: 8px;
+  margin-inline-start: var(--yd-spacing-md); /* 8px */
   font-size: var(--yd-font-size-xs);
   color: var(--yd-color-muted-fg);
   white-space: nowrap;
@@ -256,7 +255,7 @@
 .yd-tree__skeleton-node {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--yd-spacing-md); /* 8px */
   height: 32px;
   padding: 0 12px;
 }
