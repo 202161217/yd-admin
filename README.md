@@ -6,6 +6,19 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5+-green.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0+-blue.svg)](https://www.typescriptlang.org/)
+[![CI](https://github.com/jydsoft/yd-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/jydsoft/yd-admin/actions/workflows/ci.yml)
+[![Docs](https://github.com/jydsoft/yd-admin/actions/workflows/docs-deploy.yml/badge.svg)](https://jydsoft.github.io/yd-admin/)
+[![npm downloads](https://img.shields.io/npm/dm/yd-admin.svg)](https://www.npmjs.com/package/yd-admin)
+
+## 📖 文档
+
+完整文档站点：[https://jydsoft.github.io/yd-admin/](https://jydsoft.github.io/yd-admin/)
+
+包括：
+- 组件使用指南与在线 Demo
+- AI 组件接入文档（Chat、Copilot、Agent）
+- Composable 组合式函数 API 参考
+- Design Token 与主题定制
 
 ## ✨ 特性
 
@@ -22,6 +35,8 @@ vp add yd-admin
 ```
 
 ## 🚀 快速开始
+
+> 完整接入文档请参考[快速入门指南](https://jydsoft.github.io/yd-admin/guide/getting-started)。
 
 ### 完整引入
 
@@ -410,4 +425,10 @@ vp test
 
 ## 📄 License
 
-MIT
+MIT © 2026 JYD
+
+<p align="center">
+  <a href="https://github.com/jydsoft/yd-admin">GitHub</a> ·
+  <a href="https://jydsoft.github.io/yd-admin/">文档站点</a> ·
+  <a href="https://www.npmjs.com/package/yd-admin">npm</a>
+</p>

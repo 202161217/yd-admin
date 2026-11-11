@@ -34,7 +34,18 @@ export default defineConfig({
   lang: "zh-CN",
   lastUpdated: true,
 
-  head: [["link", { rel: "icon", href: "/logo.svg", type: "image/svg+xml" }]],
+  // GitHub Pages 部署路径 — 仓库名 /yd-admin/
+  base: "/yd-admin/",
+
+  // 站点地图
+  sitemap: {
+    hostname: "https://jydsoft.github.io/yd-admin/",
+  },
+
+  head: [
+    ["link", { rel: "icon", href: "/yd-admin/logo.svg", type: "image/svg+xml" }],
+    // 无 JS 回退：如果有搜索索引预加载脚本会加在这里
+  ],
 
   markdown: {
     config(md) {
@@ -63,7 +74,17 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: "/logo.svg",
+    logo: "/yd-admin/logo.svg",
+
+    search: {
+      provider: "local",
+      options: {
+        translations: {
+          button: { buttonText: "搜索文档", buttonAriaLabel: "搜索文档" },
+          modal: { noResultsText: "未找到结果" },
+        },
+      },
+    },
 
     nav: [
       { text: "首页", link: "/" },
@@ -228,6 +249,27 @@ export default defineConfig({
           items: [{ text: "ConfigProvider 全局配置", link: "/components/config-provider" }],
         },
         {
+          text: "组合式函数",
+          items: [
+            { text: "useConfig 全局配置", link: "/components/use-config" },
+            { text: "useCrudPage 增删改查", link: "/components/use-crud-page" },
+            { text: "useOverlay 浮层控制", link: "/components/use-overlay" },
+            { text: "useDropdown 下拉控制", link: "/components/use-dropdown" },
+            { text: "useFormValidate 表单验证", link: "/components/use-form-validate" },
+          ],
+        },
+        {
+          text: "类型参考",
+          items: [{ text: "Types 类型系统", link: "/components/types-reference" }],
+        },
+        {
+          text: "路由与存储",
+          items: [
+            { text: "YdRouter 路由管理", link: "/components/yd-router" },
+            { text: "secureStoragePlugin 加密存储", link: "/components/secure-storage" },
+          ],
+        },
+        {
           text: "AI 组件 · 通用",
           items: [
             { text: "ChatPage AI聊天页面", link: "/components/chat-page" },
@@ -301,7 +343,7 @@ export default defineConfig({
       ],
     },
 
-    socialLinks: [{ icon: "github", link: "https://gitee.com/yuandingjyd/yd-admin" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/jydsoft/yd-admin" }],
 
     footer: {
       message: "基于 Vue 3 的后台管理组件库",

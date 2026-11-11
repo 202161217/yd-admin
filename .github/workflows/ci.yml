@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "v*"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: vp install
+        shell: bash
+
+      - name: Check (lint + format)
+        run: vp check
+        shell: bash
+
+      - name: Run pnpm guard (22 checks)
+        run: pnpm guard
+        shell: bash
+
+      - name: Run tests
+        run: pnpm test
+        shell: bash
+
+      - name: Build library
+        run: pnpm build
+        shell: bash
+
+      - name: Validate exports & entry closure
+        run: |
+          pnpm validate:exports
+          pnpm validate:entry-closure
+          pnpm validate:types
+        shell: bash
