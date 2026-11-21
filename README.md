@@ -381,7 +381,7 @@ pnpm dev        # 库 watch 构建（= vp pack --watch）
 ### 代码检查
 
 ```bash
-pnpm check                  # lint + 格式检查 + 22 项静态守卫
+pnpm check                  # lint + 格式检查 + 静态守卫（守卫清单见 AGENTS.md）
 pnpm validate:types         # 库源码类型检查（vue-tsc）
 pnpm validate:types:docs    # 文档示例 / playground 类型检查
 vp fmt                      # 格式化修复（新增 md 也要跑）
@@ -398,7 +398,7 @@ pnpm build
 ### 运行测试
 
 ```bash
-pnpm test                        # 全量（约 17 分钟）
+pnpm test                        # 全量（基线耗时见 AGENTS.md）
 pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 ```
 
@@ -406,7 +406,7 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 
 本地门禁链（GitHub Actions 已接入同一条链作可复查记录；提交前仍以本地执行为准）：
 
-- ✅ `pnpm check`：Oxlint（源码 `src/**`）+ 格式检查 + 22 项静态守卫
+- ✅ `pnpm check`：Oxlint（源码 `src/**`）+ 格式检查 + 静态守卫（守卫数量与清单见 [AGENTS.md](./AGENTS.md)，单源维护）
 - ✅ `pnpm validate:types` / `pnpm validate:types:docs`：库源码与文档示例两套 `vue-tsc`
 - ✅ Vitest 单元 + 组件测试
 - ⚠️ 覆盖率是**本地按需工具**（`pnpm test:coverage`），无 `enabled: true`、不进门禁
@@ -429,6 +429,8 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 ## 🔗 相关链接
 
 - [GitHub 仓库](https://github.com/202161217/yd-admin)
+- [安全策略](./SECURITY.md)（漏洞报告渠道与支持版本）
+- [行为准则](./CODE_OF_CONDUCT.md)（社区交流规范）
 - [Vue 3 文档](https://vuejs.org/)
 - [Vite+ 文档](https://viteplus.dev/guide/)
 - [AsyncValidator](https://github.com/yiminghe/async-validator)

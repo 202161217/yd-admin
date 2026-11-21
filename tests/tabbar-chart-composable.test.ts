@@ -6,10 +6,12 @@ import YdTabBar from "../src/components/navigation/tabs/tab-bar.vue";
 import YdChartTree from "../src/components/data-display/chart/chart-tree.vue";
 import YdChartBar from "../src/components/data-display/chart/chart-bar.vue";
 import { t } from "../src/locales";
+import { installLayoutMetrics, restoreLayoutMetrics } from "./helpers/layout-mocks";
 
 let wrapper: ReturnType<typeof mount> | null = null;
 
 afterEach(() => {
+  restoreLayoutMetrics();
   wrapper?.unmount();
   wrapper = null;
   document.body.innerHTML = "";
@@ -80,11 +82,17 @@ describe("YdTabBar", () => {
   });
 
   test("scrollLeft/scrollRight buttons", async () => {
+    installLayoutMetrics([
+      { match: "yd-tabs__header", clientWidth: 400 },
+      { match: "yd-tabs__tab", offsetWidth: 100, offsetLeftStep: 100 },
+    ]);
     const tabs = makeTabs(30);
     wrapper = mount(YdTabBar, {
       props: { tabs, modelValue: "tab-0" },
       attachTo: document.body,
     });
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
     await nextTick();
     const rightArrow = wrapper.find(`[aria-label="${t("tabs.scrollRight")}"]`);
     expect(rightArrow.exists(), "rightArrow 应渲染").toBe(true);

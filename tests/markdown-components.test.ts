@@ -97,7 +97,7 @@ describe("YdMarkdown components", () => {
     });
     await nextTick();
     expect(wrapper.find(".yd-markdown__find-replace").exists()).toBe(false);
-    const findBtn = wrapper.find("[title='Find']");
+    const findBtn = wrapper.find("[title='查找替换']");
     expect(findBtn.exists(), "findBtn 应渲染（否则本用例无意义）").toBe(true);
     await findBtn.trigger("click");
     await nextTick();

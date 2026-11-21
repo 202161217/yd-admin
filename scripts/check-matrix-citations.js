@@ -14,7 +14,7 @@
  *   ① **禁止行号引用** `` `xxx.ts:123` `` —— 行号随每次改动漂移，天生不可守；
  *      一律写成**符号引用**：`` (`use-table-sort.ts` 的 `customSortMethods`) ``。
  *   ② 每个符号引用必须解析：文件存在（按 basename 在 `src/` `tests/` `docs/`
- *      `apps/demo/src/` 里找）**且**该符号（或测试标题）在文件文本里真实出现。
+ *      里找）**且**该符号（或测试标题）在文件文本里真实出现。
  *
  * vxe 侧引用（`` vxe `table.js` 的 `symbol` ``）需要联网取源码，本守卫**跳过**，
  * 由一次性探针 `scripts/_probe-matrix-citations.mjs` 负责（unpkg）。
@@ -56,7 +56,7 @@ async function locateInRepo(fileRef) {
     }
     return null;
   };
-  for (const dir of ["src", "tests", "docs/components", "apps/demo/src"]) {
+  for (const dir of ["src", "tests", "docs/components"]) {
     const hit = await walk(dir);
     if (hit) return hit;
   }

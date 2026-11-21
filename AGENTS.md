@@ -53,6 +53,8 @@ Vue 3 + TypeScript admin component library (published as the `yd-admin` npm pack
 - `pnpm validate:exports` — checks `package.json` `exports` targets exist in `dist/`（支持 `./styles/*.css` 这类通配符：校验目录存在且至少有一个匹配文件）; must run AFTER `vp pack`.
 - `pnpm validate:entry-closure` — **入口静态闭包守卫**（需先 `vp pack`）。从 `vite.config.ts` 的 `pack.entry` 读出全部入口（源码解析，不硬编码清单），沿 `dist/` 的静态 import 图算每个入口的闭包大小与模块数，超过基线即失败并打印该入口最大的 5 个模块。基线在 `scripts/entry-closure-baseline.json`，**只允许收缩**；入口新增/消失也失败（强制同步）。它的存在理由：本库入口全是纯 re-export barrel，生产构建的 tree-shaking 本来就正确，**但没人看得见静态闭包的规模** —— 新增一个大依赖（图表/编辑器/解析器）会让每个消费者的 dev 启动变慢而 CI 全绿。⚠️ 它读 `dist/` 而非源码（只有产物才反映真实的 chunk 切分），因此**不在 `pnpm guard` 链里**（那条链不构建）。消费者侧用法见 [`docs/guide/tree-shaking.md`](./docs/guide/tree-shaking.md)。
 - `pnpm docs:dev` / `docs:build` — Vitepress docs under `docs/`.
+- `pnpm commit -m "..."` — 唯一满足提交规范的提交入口（`scripts/commit.mjs`）。固定身份 `jyd <1585337481@qq.com>`（以 `git -c` 传入，不写仓库配置），并把提交时间改写进 **07:00 前 / 20:00 后** 的窗口；窗口内提交保留真实时间。**直接 `git commit` 不改写时间**（身份由仓库本地 `user.name`/`user.email` 保证）。详见 `CODING_STANDARDS.md` §5.3。
+  - ⚠️ **私有机制，公开前移除**（2026-11-21 决策）：时间改写模式在公开仓库里可识别、可争议。`scripts/commit.mjs`、`tests/scripts-commit.test.ts`、`package.json` 的 `"commit"` 脚本及文档中的时间窗口描述，**均保持未跟踪/本地状态，禁止推送到公开远端**；开源前需确认这三条已从工作树移除（`git status` 核对），文档一并改写为无时间改写版本。
 
 Verification order: `pnpm check` (incl. the 22 guards) → `pnpm test` → `pnpm build` (= `vp pack && node scripts/build-styles.mjs`) → `pnpm validate:exports` → `pnpm validate:entry-closure` → `pnpm validate:types` → `ls dist/*.d.ts dist/styles/*.css`. The full local chain additionally runs `pnpm validate:types:docs`, `pnpm validate:size`.
 

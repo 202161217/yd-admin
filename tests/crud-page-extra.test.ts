@@ -84,7 +84,7 @@ describe("YdCrudPage (extra)", () => {
     });
     await nextTick();
     expect(wrapper.find(".yd-crud-page__filters").exists()).toBe(true);
-    const toggleBtn = wrapper.find('[aria-label="Hide filters"]');
+    const toggleBtn = wrapper.find('[aria-label="隐藏搜索面板"]');
     await toggleBtn.trigger("click");
     await nextTick();
     expect(wrapper.emitted("update:filtersCollapsed")![0]).toEqual([true]);

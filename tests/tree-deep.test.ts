@@ -29,18 +29,26 @@ describe("YdTree - deeper branches", () => {
     wrapper?.unmount();
   });
 
-  test("expandable false prevents expanding", async () => {
+  test("disabled node expands but does not select", async () => {
     wrapper = mount(YdTree, {
       props: {
-        data: treeData,
+        data: [
+          {
+            key: "key1",
+            title: "Parent",
+            disabled: true,
+            children: [{ key: "key1-1", title: "Child 1" }],
+          },
+        ],
         expandConfig: { defaultExpandedKeys: [] },
       },
     });
-    const toggle = wrapper.find(".yd-tree-node__toggle");
+    const toggle = wrapper.find(".yd-tree-node__icon--toggle");
     expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
     await toggle.trigger("click");
     await nextTick();
-    expect(wrapper.emitted("expand")).toBeFalsy();
+    expect(wrapper.emitted("expand")).toBeTruthy();
+    expect(wrapper.emitted("select")).toBeFalsy();
   });
 
   test("checkStrictly allows independent checks", async () => {

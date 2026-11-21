@@ -6,6 +6,13 @@ import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdTabBar from "../src/components/navigation/tabs/tab-bar.vue";
 import type { TabItem } from "../src/types";
+import { installLayoutMetrics, restoreLayoutMetrics } from "./helpers/layout-mocks";
+
+const overflowMetrics = () =>
+  installLayoutMetrics([
+    { match: "yd-tabs__header", clientWidth: 400 },
+    { match: "yd-tabs__tab", offsetWidth: 100, offsetLeftStep: 100 },
+  ]);
 
 const makeTabs = (n: number, opts?: { closable?: boolean; disabled?: boolean }): TabItem[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -18,6 +25,7 @@ const makeTabs = (n: number, opts?: { closable?: boolean; disabled?: boolean }):
 describe("YdTabBar – overflow scroll arrows", () => {
   let wrapper: ReturnType<typeof mount>;
   afterEach(() => {
+    restoreLayoutMetrics();
     wrapper?.unmount();
     document.body.innerHTML = "";
   });
@@ -30,16 +38,18 @@ describe("YdTabBar – overflow scroll arrows", () => {
     await nextTick();
     await nextTick();
     expect(wrapper.find(".yd-tabs__bar").exists()).toBe(true);
-    const items = wrapper.findAll(".yd-tabs__item, [role='tab']");
+    const items = wrapper.findAll("[role='tab']");
     expect(items.length).toBe(30);
   });
 
   test("scroll right button exists when nav overflows", async () => {
+    overflowMetrics();
     wrapper = mount(YdTabBar, {
       props: { tabs: makeTabs(50), modelValue: "t0", maxHeight: 30 },
       attachTo: document.body,
     });
     await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
     await nextTick();
     const rightArrow = wrapper.find(".yd-tabs__arrow--right");
     expect(rightArrow.exists(), "rightArrow 应渲染（否则本用例无意义）").toBe(true);
@@ -49,11 +59,13 @@ describe("YdTabBar – overflow scroll arrows", () => {
   });
 
   test("scroll left button click does not throw", async () => {
+    overflowMetrics();
     wrapper = mount(YdTabBar, {
       props: { tabs: makeTabs(50), modelValue: "t25", maxHeight: 30 },
       attachTo: document.body,
     });
     await nextTick();
+    await new Promise((r) => setTimeout(r, 120));
     await nextTick();
     const leftArrow = wrapper.find(".yd-tabs__arrow--left");
     expect(leftArrow.exists(), "leftArrow 应渲染（否则本用例无意义）").toBe(true);

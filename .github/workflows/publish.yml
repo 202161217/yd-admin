@@ -22,12 +22,28 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
+      - name: Verify tag matches package.json version
+        run: |
+          PKG_VERSION="v$(node -p "require('./package.json').version")"
+          if [ "$PKG_VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME != package.json $PKG_VERSION"
+            exit 1
+          fi
+        shell: bash
+
       - name: Install dependencies
         run: vp install
         shell: bash
 
       - name: Build library
         run: pnpm build
+        shell: bash
+
+      - name: Validate exports / entry-closure / types
+        run: |
+          pnpm validate:exports
+          pnpm validate:entry-closure
+          pnpm validate:types
         shell: bash
 
       - name: Publish to npm

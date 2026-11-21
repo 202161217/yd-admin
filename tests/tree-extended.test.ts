@@ -74,7 +74,7 @@ describe("YdTree - expand", () => {
 
   test("toggle emits expand", async () => {
     wrapper = mount(YdTree, { props: { data: treeData } });
-    const toggle = wrapper.find(".yd-tree-node__toggle");
+    const toggle = wrapper.find(".yd-tree-node__icon--toggle");
     expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
     await toggle.trigger("click");
     await nextTick();

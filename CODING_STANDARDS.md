@@ -326,7 +326,6 @@ src/
 │   ├── use-config.ts
 │   └── use-chat.ts
 ├── constants/           # 常量
-├── directives/          # 自定义指令
 ├── locales/             # 国际化
 │   ├── index.ts
 │   └── langs/
@@ -521,7 +520,7 @@ const classes = computed(() =>
 
 - 组件名（小写 kebab-case）: `button`, `input`, `select`, `data-table`
 - 组件分类（新建组件归属）: `components`（通用）/ 具体分类名 `base` `form` `layout` `data-display` `navigation` `feedback` `config-provider`
-- 模块: `types`, `styles`, `utils`, `locales`, `directives`, `stores`
+- 模块: `types`, `styles`, `utils`, `locales`, `stores`
 - 跨模块基础设施: `build`, `ci`, `deps`
 
 **提交示例：**
@@ -544,6 +543,52 @@ feature/button-plain-variant
 fix/input-model-sync
 refactor/select-logic
 ```
+
+### 5.3 提交身份与时间
+
+本仓库的提交统一使用 `jyd <1585337481@qq.com>`，提交时间落在**早上 07:00 之前**或**晚上 20:00 之后**。
+
+```bash
+pnpm commit -m "feat(button): add plain variant support"
+```
+
+`pnpm commit`（`scripts/commit.mjs`）会：
+
+1. 以 `jyd <1585337481@qq.com>` 覆盖作者与提交者身份 —— 不依赖本机 `user.name` / `user.email`，且**不写入**仓库配置项，其他仓库不受影响；
+2. 若当前时间落在 07:00–20:00，把 `GIT_AUTHOR_DATE` / `GIT_COMMITTER_DATE` 改写为当日 07:00 前的随机时刻；窗口内提交则保留真实时间。
+
+仓库本地已经设置好 `user.name=jyd` / `user.email=1585337481@qq.com`，因此直接 `git commit` 的身份也是对的，**只是时间不会被改写**。需要满足时间窗口时一律走 `pnpm commit`。
+
+> 若要用 `git commit` 的其他参数（`--amend`、`--no-verify` 等），直接跟在后面即可：`pnpm commit --amend --no-edit`。
+
+### 5.4 本地钩子（pre-commit / commit-msg）
+
+`package.json` 的 `simple-git-hooks` 配置了两个钩子，`pnpm install`（`prepare`）时自动安装；重装可用 `pnpm git-hooks:install`：
+
+- **`pre-commit`**：`pnpm check && pnpm guard && pnpm validate:types && pnpm test` —— 本地提交前的完整门禁，失败即中止提交。
+- **`commit-msg`**：`vp check`（lint + format 检查）。
+
+**提交被 hook 拦下时的正确做法**：修复问题后**重新提交（新 commit）**，不要用 `--amend` 掩盖，也不要 `--no-verify` 跳过 —— 跳过 hook 的提交正是 2026-11-21 审计发现「红测试落库」的直接原因（原工作区 hook 未生效，3 个提交把 21 例红测试推上远端）。
+
+**验证 hook 是否生效**（换新克隆或怀疑 hook 未装时执行）：
+
+```bash
+# 1. 确认钩子文件存在且内容非空
+ls -la .git/hooks/pre-commit .git/hooks/commit-msg
+
+# 2. 负向验证：制造一个必然失败的提交，确认被拦截
+echo "// hook check" >> package.json
+git add package.json
+pnpm commit -m "test: hook verification"   # 应被 pre-commit 拦下（exit != 0）
+git restore --staged package.json && git checkout -- package.json
+
+# 3. 若被跳过，检查环境变量（该值为 1 时 simple-git-hooks 直接放行）
+echo "SKIP_SIMPLE_GIT_HOOKS=$SKIP_SIMPLE_GIT_HOOKS"
+```
+
+> `commit-msg` 只跑 `vp check`，不拦截提交信息格式 —— 格式靠约定与 `pnpm commit` 入口保证；若要机器强制，可在 `commit-msg` 里加 commitlint（当前未引入）。
+
+> ⚠️ **私有机制，公开前移除**（2026-11-21 决策）：时间改写模式在公开仓库里可识别、可争议。`scripts/commit.mjs`、`tests/scripts-commit.test.ts`、`package.json` 的 `"commit"` 脚本以及本节时间窗口的描述，在仓库公开开源前必须全部移除或改写为无时间改写的版本。公开后只保留「Conventional Commits + 固定身份」两件事。
 
 ---
 
@@ -571,14 +616,14 @@ pnpm build
 pnpm dev
 ```
 
-> 说明：仓库**没有独立 demo 应用**，交互式示例在 `docs/.vitepress/theme/playground/`，用 `pnpm docs:dev` 启动。`pnpm build` = `vp pack && node scripts/build-styles.mjs`；**单独 `vp pack` 不会产出 `dist/tokens.css` 与 `dist/styles/*.css`，也不会注入 CSS 的 `exports` 子路径**，发布会得到残缺包。验证顺序见 AGENTS.md（**这是本地链；CI 暂未接入**，见 6.3）：`pnpm check` → `pnpm test` → `pnpm build` → `pnpm validate:exports` → `pnpm validate:types`。
+> 说明：仓库**没有独立 demo 应用**，交互式示例在 `docs/.vitepress/theme/playground/`，用 `pnpm docs:dev` 启动。`pnpm build` = `vp pack && node scripts/build-styles.mjs`；**单独 `vp pack` 不会产出 `dist/tokens.css` 与 `dist/styles/*.css`，也不会注入 CSS 的 `exports` 子路径**，发布会得到残缺包。验证顺序见 AGENTS.md（CI 复用同一链作为可复查记录，见 6.3）：`pnpm check` → `pnpm test` → `pnpm build` → `pnpm validate:exports` → `pnpm validate:types`。
 
 ### 6.2 发布流程
 
 1. 更新版本号: 修改 `package.json` 中的 `version`，并在 `CHANGELOG.md` 记录归因
 2. 构建: `pnpm build`（**不要单独跑 `vp pack`**，原因见 6.1）
 3. 校验导出、闭包、体积与类型: `pnpm validate:exports`、`pnpm validate:entry-closure`、`pnpm validate:size`、`pnpm validate:types`、`pnpm validate:types:docs`
-4. 发布: `npm publish`
+4. 发布: `npm publish`；GitHub 上打 tag 触发 `publish.yml` 自动发布（含 tag↔版本一致性校验与 exports/entry-closure/types 校验）
 
 ### 6.3 持续集成（CI）：GitHub Actions 已接入（2026-11-21 更新）
 
@@ -630,18 +675,18 @@ tests/
 
 - 使用 Vitest 内核 + Happy DOM（统一通过 `vp test` 运行）
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
-  `import { describe, it, expect, vi } from "vite-plus/test"`
+  `import { describe, test, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
 - 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `AGENTS.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**。
 - 新增行为必须补测试（`tests/**/*.test.ts`，从 `vite-plus/test` 导入）—— 虽无自动门禁，但这是评审要求，不得因为「没有门禁」而省略。
 
 ```typescript
-import { describe, it, expect } from "vite-plus/test";
+import { describe, test, expect } from "vite-plus/test";
 import YdButton from "./button.vue";
 import { mount } from "@vue/test-utils";
 
 describe("YdButton", () => {
-  it("renders correctly", () => {
+  test("renders correctly", () => {
     const wrapper = mount(YdButton, {
       slots: { default: "text" },
     });

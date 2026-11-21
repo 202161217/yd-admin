@@ -58,7 +58,7 @@ describe("YdTabBar", () => {
     wrapper = mount(YdTabBar, {
       props: { tabs, modelValue: "tab1" },
     });
-    const items = wrapper.findAll(".yd-tabs__item");
+    const items = wrapper.findAll("[role='tab']");
     if (items.length >= 2) {
       await items[1]!.trigger("click");
       await nextTick();
@@ -70,7 +70,7 @@ describe("YdTabBar", () => {
     wrapper = mount(YdTabBar, {
       props: { tabs, modelValue: "tab1" },
     });
-    const items = wrapper.findAll(".yd-tabs__item");
+    const items = wrapper.findAll("[role='tab']");
     const disabledItem = items.find((t) => t.text().includes("Tab 3"));
     if (disabledItem) {
       await disabledItem.trigger("click");
@@ -159,7 +159,7 @@ describe("YdTabBar", () => {
     wrapper = mount(YdTabBar, {
       props: { tabs, modelValue: "tab1" },
     });
-    const tab = wrapper.find(".yd-tabs__item");
+    const tab = wrapper.find("[role='tab']");
     expect(tab.exists(), "tab 应渲染（否则本用例无意义）").toBe(true);
     await tab.trigger("contextmenu");
     await nextTick();

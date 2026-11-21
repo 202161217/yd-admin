@@ -56,7 +56,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true, modelValue: "abc abc" } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("find-replace");
     await nextTick();
@@ -73,7 +73,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("emoji");
     await nextTick();
@@ -133,7 +133,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("update:theme", "dark");
     await nextTick();
@@ -146,7 +146,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("update:theme", "light");
     await nextTick();
@@ -157,7 +157,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("update:theme", "light");
     await nextTick();
@@ -239,7 +239,7 @@ describe("YdMarkdown – deep branch coverage", () => {
     w = mount(YdMarkdown, { props: { editable: true, modelValue: "# Heading" } });
     await vi.advanceTimersByTimeAsync(200);
     await nextTick();
-    const toolbar = w.find({ name: "YdMarkdownToolbar" });
+    const toolbar = w.findComponent({ name: "YdMarkdownToolbar" });
     expect(toolbar.exists(), "toolbar 应渲染（否则本用例无意义）").toBe(true);
     await toolbar.vm.$emit("toc");
     await nextTick();

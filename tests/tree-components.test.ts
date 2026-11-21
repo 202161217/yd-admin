@@ -157,7 +157,7 @@ describe("YdTree - lazy loading", () => {
         loadConfig: { loadMethod: loadFn },
       },
     });
-    const toggle = wrapper.find(".yd-tree-node__toggle");
+    const toggle = wrapper.find(".yd-tree-node__icon--toggle");
     expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
     await toggle.trigger("click");
     await nextTick();
@@ -179,7 +179,7 @@ describe("YdTree - lazy loading", () => {
         loadConfig: { loadMethod: loadFn },
       },
     });
-    const toggle = wrapper.find(".yd-tree-node__toggle");
+    const toggle = wrapper.find(".yd-tree-node__icon--toggle");
     expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
     await toggle.trigger("click");
     await nextTick();

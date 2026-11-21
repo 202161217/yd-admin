@@ -410,17 +410,24 @@ describe("markdown-exhaustive: 25 tests for internal functions", () => {
 
   test("19: handleContentClick on code block copy button", async () => {
     vi.useFakeTimers();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    // mode 是组件内部状态（无对应 prop），editable:true 时恒 edit、preview
+    // 分支不可达 —— 纯预览（editable:false）才会渲染含 data-yd-copy 的
+    // 整篇 fallback；本文件 mock 的 marked 无 lexer，正好走该路径。
     wrapper = mountMarkdown({
       modelValue: "```js\nconsole.log('test')\n```",
+      editable: false,
     });
     await nextTick();
     await vi.advanceTimersByTimeAsync(300);
     const copyBtn = wrapper.find("[data-yd-copy]");
     expect(copyBtn.exists(), "copyBtn 应渲染（否则本用例无意义）").toBe(true);
-    const pre = copyBtn.closest(".hljs-pre");
+    const pre = copyBtn.element.closest(".hljs-pre");
     expect(pre).toBeTruthy();
     await copyBtn.trigger("click");
-    await nextTick();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   test("20: toggleFullscreen emits update:fullscreen", async () => {
