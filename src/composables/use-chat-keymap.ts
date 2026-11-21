@@ -42,16 +42,17 @@ export function useChatKeymap(handlers: ChatKeymapHandlers) {
   }
 
   const instance = getCurrentInstance();
-  // script setup 执行时组件尚未挂载，$el 要到 onMounted 才可用
-  let target: HTMLElement | Window = window;
+  // script setup 执行时组件尚未挂载，$el 要到 onMounted 才可用；
+  // 也不能在此处读 window —— VitePress SSR 的 setup 阶段没有 window
+  let target: HTMLElement | Window | null = null;
   onMounted(() => {
     const el = instance?.proxy?.$el as HTMLElement | undefined;
-    if (el instanceof HTMLElement) target = el;
-    else target = window;
+    target = el instanceof HTMLElement ? el : window;
     target.addEventListener("keydown", onKeydown as EventListener);
   });
   onUnmounted(() => {
-    target.removeEventListener("keydown", onKeydown as EventListener);
+    target?.removeEventListener("keydown", onKeydown as EventListener);
+    target = null;
   });
 
   return { onKeydown };
