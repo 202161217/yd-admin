@@ -6,7 +6,7 @@
  * 结构性不可达。本桩按元素 class 注入假尺寸，让被测组件的度量逻辑走通——
  * 测的是组件对度量的响应，不是度量本身。
  *
- * 用法：文件内 `installLayoutMock()`，`afterEach` 里 `restoreLayout()`。
+ * 用法：文件内 `installLayoutMetrics()`，`afterEach` 里 `restoreLayoutMetrics()`。
  */
 import { vi } from "vite-plus/test";
 
@@ -32,7 +32,6 @@ export function installLayoutMetrics(
     scrollWidth?: number;
   }>,
 ): void {
-  const proto = HTMLElement.prototype as unknown as Record<string, PropertyDescriptor | undefined>;
   const descriptorNames = ["clientWidth", "offsetWidth", "offsetLeft", "scrollWidth"] as const;
 
   const originals = new Map<string, PropertyDescriptor>();
@@ -78,7 +77,6 @@ export function installLayoutMetrics(
     for (const [name, d] of originals) {
       Object.defineProperty(HTMLElement.prototype, name, d);
     }
-    void proto;
   });
 }
 

@@ -546,6 +546,8 @@ refactor/select-logic
 
 ### 5.3 提交身份与时间
 
+> ⚠️ **私有机制，公开前移除**（2026-11-21 决策）：时间改写模式在公开仓库里可识别、可争议。`scripts/commit.mjs`、`tests/scripts-commit.test.ts`、`package.json` 的 `"commit"` 脚本以及本节时间窗口的描述，在仓库公开开源前必须全部移除或改写为无时间改写的版本。公开后只保留「Conventional Commits + 固定身份」两件事。
+
 本仓库的提交统一使用 `jyd <1585337481@qq.com>`，提交时间落在**早上 07:00 之前**或**晚上 20:00 之后**。
 
 ```bash
@@ -579,7 +581,7 @@ ls -la .git/hooks/pre-commit .git/hooks/commit-msg
 # 2. 负向验证：制造一个必然失败的提交，确认被拦截
 echo "// hook check" >> package.json
 git add package.json
-pnpm commit -m "test: hook verification"   # 应被 pre-commit 拦下（exit != 0）
+git commit -m "test: hook verification"   # 应被 pre-commit 拦下（exit != 0）
 git restore --staged package.json && git checkout -- package.json
 
 # 3. 若被跳过，检查环境变量（该值为 1 时 simple-git-hooks 直接放行）
@@ -587,8 +589,6 @@ echo "SKIP_SIMPLE_GIT_HOOKS=$SKIP_SIMPLE_GIT_HOOKS"
 ```
 
 > `commit-msg` 只跑 `vp check`，不拦截提交信息格式 —— 格式靠约定与 `pnpm commit` 入口保证；若要机器强制，可在 `commit-msg` 里加 commitlint（当前未引入）。
-
-> ⚠️ **私有机制，公开前移除**（2026-11-21 决策）：时间改写模式在公开仓库里可识别、可争议。`scripts/commit.mjs`、`tests/scripts-commit.test.ts`、`package.json` 的 `"commit"` 脚本以及本节时间窗口的描述，在仓库公开开源前必须全部移除或改写为无时间改写的版本。公开后只保留「Conventional Commits + 固定身份」两件事。
 
 ---
 

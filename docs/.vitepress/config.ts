@@ -64,9 +64,8 @@ export default defineConfig({
     resolve: {
       alias: {
         "@": "/src",
-        // playground（ChatDemo.vue / playground-data.ts）以包名 `yd-admin` 导入库源码。
-        // 根 vite.config.ts 的同名 alias 只对 vp pack/test 生效，VitePress 构建不继承，
-        // 缺了它 docs:build 在 rolldown 解析阶段直接失败。
+        // playground 以包名 `yd-admin` 导入库源码。根 vite.config.ts 的同名 alias
+        // 只对 vp pack/test 生效，VitePress 构建不继承，缺了它 docs:build 直接失败。
         "yd-admin": fileURLToPath(new URL("../../src/index.ts", import.meta.url)),
         // demo 文件的虚拟模块 id 是 `virtual:xxx.md.<hash>.vue`，没有真实路径，
         // 里面的 `../../../src/...` 会被按项目根解析而找不到文件。映射成绝对路径后
