@@ -99,13 +99,28 @@ function handleDragStart(event: MouseEvent) {
   if (!rail) return;
   const rect = rail.getBoundingClientRect();
 
+  // 与 useDragSlider 相同的 latest-wins 合帧：move 事件可达 120Hz+，
+  // 每次 emit 都会同步 v-model 并触发 percent 重算
+  let pendingEvent: MouseEvent | null = null;
+  let frame: number | null = null;
+
   const onMove = (e: MouseEvent) => {
-    const value = getValueFromPosition(e.clientX, rect);
-    emit("update:modelValue", value);
+    pendingEvent = e;
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (!pendingEvent) return;
+      const current = pendingEvent;
+      pendingEvent = null;
+      emit("update:modelValue", getValueFromPosition(current.clientX, rect));
+    });
   };
 
   const onUp = (e: MouseEvent) => {
     isDragging.value = false;
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    pendingEvent = null;
     const value = getValueFromPosition(e.clientX, rect);
     emit("update:modelValue", value);
     emit("change", value);
@@ -116,6 +131,9 @@ function handleDragStart(event: MouseEvent) {
   document.addEventListener("mousemove", onMove);
   document.addEventListener("mouseup", onUp);
   cleanupDrag = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    pendingEvent = null;
     document.removeEventListener("mousemove", onMove);
     document.removeEventListener("mouseup", onUp);
   };

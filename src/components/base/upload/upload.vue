@@ -280,6 +280,8 @@ const inputRef = ref<HTMLInputElement>();
 const isDragOver = ref(false);
 const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 const objectUrls = new Set<string>();
+/** uid → Blob URL 缓存：模板重渲染不会重复 createObjectURL（每次调用都泄漏一个 URL） */
+const thumbnailCache = new Map<string, string>();
 let isUnmounted = false;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -328,6 +330,7 @@ function revokeAllObjectUrls() {
     URL.revokeObjectURL(url);
   }
   objectUrls.clear();
+  thumbnailCache.clear();
 }
 
 onBeforeUnmount(() => {
@@ -355,10 +358,13 @@ function isImageFile(file: UploadFile): boolean {
 function getThumbnail(file: UploadFile): string {
   // 优先使用服务端返回的 url
   if (file.url) return file.url;
-  // 否则从 raw File 生成 Blob URL
+  // 否则从 raw File 生成 Blob URL（按 uid 缓存，模板重渲染不重复创建）
   if (file.raw) {
+    const cached = thumbnailCache.get(file.uid);
+    if (cached) return cached;
     const url = URL.createObjectURL(file.raw);
     objectUrls.add(url);
+    thumbnailCache.set(file.uid, url);
     return url;
   }
   return "";
@@ -564,6 +570,12 @@ function handleRemove(uid: string) {
   if (file.url?.startsWith("blob:")) {
     URL.revokeObjectURL(file.url);
     objectUrls.delete(file.url);
+  }
+  const cached = thumbnailCache.get(uid);
+  if (cached) {
+    URL.revokeObjectURL(cached);
+    objectUrls.delete(cached);
+    thumbnailCache.delete(uid);
   }
   const newList = [...list.slice(0, idx), ...list.slice(idx + 1)];
   localList.value = newList;

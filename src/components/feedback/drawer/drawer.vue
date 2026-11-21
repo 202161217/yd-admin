@@ -132,21 +132,14 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 
-const {
-  visibleValue,
-  containerRef,
-  handleOverlayClick,
-  handleEscape,
-  onAfterEnter,
-  onAfterLeave,
-  handleClose,
-} = useOverlay(
-  computed(() => props.modelValue),
-  (val) => emit("update:modelValue", val),
-  () => emit("close"),
-  () => emit("open"),
-  { maskClosable: props.maskClosable },
-);
+const { visibleValue, containerRef, handleOverlayClick, onAfterEnter, onAfterLeave, handleClose } =
+  useOverlay(
+    computed(() => props.modelValue),
+    (val) => emit("update:modelValue", val),
+    () => emit("close"),
+    () => emit("open"),
+    { maskClosable: props.maskClosable },
+  );
 
 /**
  * 实际生效的方位。
@@ -173,7 +166,7 @@ const drawerStyle = computed(() => {
 // a11y F1：焦点圈闭
 const { handleTabKey, focusFirst } = useFocusTrap(containerRef);
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) handleEscape();
+  // Esc 统一走 use-overlay 的 document 级监听（见 modal.vue 同注释），避免双重 close
   handleTabKey(e);
 }
 const drawerClasses = computed(() => cn("yd-drawer", `yd-drawer--${effectivePlacement.value}`));

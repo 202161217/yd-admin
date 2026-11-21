@@ -152,11 +152,16 @@
               :title="
                 shouldShowTooltip(col)
                   ? undefined
-                  : String(formatCellValue(row[col.key], row, col) ?? '')
+                  : String(cachedFormatCellValue(startIndex + index, row[col.key], row, col) ?? '')
               "
               @mouseenter="
                 shouldShowTooltip(col)
-                  ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
+                  ? emitCellEnter(
+                      $event,
+                      String(
+                        cachedFormatCellValue(startIndex + index, row[col.key], row, col) ?? '',
+                      ),
+                    )
                   : undefined
               "
               @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
@@ -193,7 +198,7 @@
                       :row-index="startIndex + index"
                     />
                     <template v-else>
-                      {{ formatCellValue(row[col.key], row, col) }}
+                      {{ cachedFormatCellValue(startIndex + index, row[col.key], row, col) }}
                     </template>
                   </slot>
                 </slot>
@@ -355,11 +360,14 @@
               :title="
                 shouldShowTooltip(col)
                   ? undefined
-                  : String(formatCellValue(row[col.key], row, col) ?? '')
+                  : String(cachedFormatCellValue(rowIndex, row[col.key], row, col) ?? '')
               "
               @mouseenter="
                 shouldShowTooltip(col)
-                  ? emitCellEnter($event, String(formatCellValue(row[col.key], row, col) ?? ''))
+                  ? emitCellEnter(
+                      $event,
+                      String(cachedFormatCellValue(rowIndex, row[col.key], row, col) ?? ''),
+                    )
                   : undefined
               "
               @mouseleave="shouldShowTooltip(col) ? emitCellLeave() : undefined"
@@ -545,7 +553,7 @@
                             validationErrorMessage?.(rowIndex, col.key)
                           }}</span>
                         </template>
-                        {{ formatCellValue(row[col.key], row, col) }}
+                        {{ cachedFormatCellValue(rowIndex, row[col.key], row, col) }}
                       </template>
                     </slot>
                   </template>
@@ -1075,6 +1083,37 @@ function formatCellValue(
     return formatter(value, row, col);
   }
   return value as string | number;
+}
+
+// ---------------------------------------------------------------------------
+// 单元格格式化缓存（W2-2）
+//
+// `formatCellValue` 在模板里每个格子被调用 2~3 次（:title、@mouseenter、正文），
+// 带 formatter 的列每次都要执行用户函数。按「渲染行下标:列键」缓存结果 ——
+// ⚠️ 不能用 `getRowKey(row)`：虚拟模式的 `visibleRows` 是 `{...row}` 拷贝，
+// `resolveRowKey` 对拷贝走下标兜底会拿到同一个 `__row_unknown`（原对象不在
+// internalData 里），全表行键相撞、所有格子渲染成第一行的值。
+// data / columns / formatter 引用变化时整体失效 —— formatter 通常引用外部
+// 响应式数据，引用变化是语义变化的可靠信号（与 spanCache 同一策略）。
+// ---------------------------------------------------------------------------
+const formatCache = new Map<string, string | number>();
+watch([() => props.data, () => props.columns, () => props.globalFormatter], () => {
+  formatCache.clear();
+});
+
+function cachedFormatCellValue(
+  rowIndex: number,
+  value: unknown,
+  row: Record<string, unknown>,
+  col: Column,
+): string | number {
+  const key = `${rowIndex}:${col.key}`;
+  let result = formatCache.get(key);
+  if (result === undefined) {
+    result = formatCellValue(value, row, col);
+    formatCache.set(key, result);
+  }
+  return result;
 }
 
 function getRowClassName(row: Record<string, unknown>, index: number): string {

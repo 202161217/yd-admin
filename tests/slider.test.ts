@@ -138,6 +138,8 @@ describe("YdSlider", () => {
     });
     await handle.trigger("mousedown");
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 160 }));
+    // move 上的 update 已合帧到 rAF —— 等一帧落地（mouseup 仍同步 emit）
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
     document.dispatchEvent(new MouseEvent("mouseup", { clientX: 160 }));
     const updates = wrapper.emitted("update:modelValue") ?? [];
     expect(updates.length).toBeGreaterThanOrEqual(2);
@@ -162,6 +164,8 @@ describe("YdSlider", () => {
 
     // 前置：拖拽已生效 —— 文档级 mousemove 会算出新值并 emit（100/200 ⇒ 50）
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 100 }));
+    // 合帧到 rAF —— 等一帧落地
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
     const updates = wrapper.emitted("update:modelValue")!;
     const changes = wrapper.emitted("change");
     expect(updates).toEqual([[50]]);

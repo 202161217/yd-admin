@@ -1,6 +1,6 @@
 # yd-admin 组件库优化计划
 
-> ⚠️ **历史快照**：本文记录 v0.1.x–v0.4.x 时代的第 1–8 轮优化，**全部轮次已于 2026-10-14 前执行完毕**，仅作过程存档保留。文中依赖表、guard 检查项数量、临时脚本路径等均为当时状态，与当前仓库不一致处（如 highlight.js 已于 v0.4.9 移除、guard 现为 19 项）以 `AGENTS.md` 与 `CHANGELOG.md` 为准。
+> ⚠️ **历史快照**：本文记录 v0.1.x–v0.4.x 时代的第 1–8 轮优化，**全部轮次已于 2026-10-14 前执行完毕**，仅作过程存档保留。文中依赖表、guard 检查项数量、临时脚本路径等均为当时状态，与当前仓库不一致处（如 highlight.js 已于 v0.4.9 移除、guard 现为 22 项）以 `AGENTS.md` 与 `CHANGELOG.md` 为准。
 
 > 优化目标：消除不必要的计算属性包装器、死代码、冗余模式，提升代码质量和可维护性
 >
@@ -424,7 +424,7 @@ R6d (依赖分析) ✅
 | `check-unused-props.ps1`  | 未使用 props 审计     | `C:\Users\User\AppData\Local\Temp\opencode\check-unused-props.ps1`  |
 | `check-withdefaults.ps1`  | withDefaults 冗余检查 | `C:\Users\User\AppData\Local\Temp\opencode\check-withdefaults.ps1`  |
 
-以上为**一次性审计脚本**（位于系统临时目录，非仓库内）。本仓库**不接入 CI**（见 `CODING_STANDARDS.md` §6.3），这些脚本仅在需要时手工执行；仓库内的常驻门禁是 `pnpm guard` 的检查项（当前 19 项，本文写作时为 15 项）与 `scripts/check-*.js`。
+以上为**一次性审计脚本**（位于系统临时目录，非仓库内）。这些脚本仅在需要时手工执行；仓库内的常驻门禁是 `pnpm guard` 的检查项（当前 22 项，本文写作时为 15 项）与 `scripts/check-*.js`。
 
 ---
 

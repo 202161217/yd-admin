@@ -102,6 +102,7 @@
 import "./attachment-preview.css";
 import { ref, computed, onUnmounted, nextTick, watch } from "vue";
 import { cn } from "../../../utils/core";
+import { safeHref } from "../../../utils/safe-href";
 import { useConfig } from "../../../composables/use-config";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
@@ -192,7 +193,9 @@ const isChip = computed(() => props.variant === "chip");
 const resolvedName = computed(() => props.name || props.file?.name || "");
 const resolvedType = computed(() => props.type || props.file?.type || "");
 const resolvedSizeBytes = computed(() => props.fileSize || props.file?.size || 0);
-const resolvedUrl = computed(() => props.url || ensureFileUrl());
+// url 可能来自外部输入（聊天附件、用户上传回显）—— 接 safeHref 拦截
+// javascript: / vbscript: 等；图片场景放行 base64 位图 data URI
+const resolvedUrl = computed(() => safeHref(props.url || ensureFileUrl(), true));
 
 const classes = computed(() =>
   cn(

@@ -516,6 +516,11 @@ const _treeContext = computed(() =>
   }),
 );
 
+// checked / indeterminate 的 Set 与 expandedKeySet / selectedKeySet 同样做成
+// computed —— commonNodeProps 每次重算都在 new Set，节点多时是 O(n) 重复开销
+const checkedKeySet = computed(() => new Set(check.checkedKeys.value));
+const indeterminateKeySet = computed(() => new Set(check.indeterminateKeys.value));
+
 const commonNodeProps = computed(() => ({
   treeContext: _treeContext.value,
   expandedKeys: expandedKeys.value,
@@ -524,8 +529,8 @@ const commonNodeProps = computed(() => ({
   indeterminateKeys: check.indeterminateKeys.value,
   expandedKeySet: expandedKeySet.value,
   selectedKeySet: selectedKeySet.value,
-  checkedKeySet: new Set(check.checkedKeys.value),
-  indeterminateKeySet: new Set(check.indeterminateKeys.value),
+  checkedKeySet: checkedKeySet.value,
+  indeterminateKeySet: indeterminateKeySet.value,
   // 默认开：只有显式写 false 才关（历史行为恒渲染半选态）
   showIndeterminate: props.checkConfig?.showIndeterminate !== false,
   searchMatchKeys: searchMatchKeys.value,
@@ -687,7 +692,7 @@ function handleKeydown(event: KeyboardEvent) {
       if (currentIdx >= 0 && props.checkConfig?.showCheckbox) {
         const node = flatList[currentIdx];
         if (node && !node.disabled) {
-          handleCheck(node.key, !new Set(check.checkedKeys.value).has(node.key));
+          handleCheck(node.key, !checkedKeySet.value.has(node.key));
         }
       }
       break;

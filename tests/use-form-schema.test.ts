@@ -245,6 +245,20 @@ describe("useFormSchema — validate", () => {
     const result = await actions.validate();
     expect(result.valid).toBe(true);
   });
+
+  test("getter schema: validate/resetFields see fields added after creation", async () => {
+    // 动态 schema 场景：调用方传 getter，创建后往数组里加一个带 required 的新字段。
+    // 修复前 actions 闭包捕获创建时数组，新字段不参与校验/重置。
+    const schema: FormSchema[] = [field("a")];
+    const { actions, modelValue } = useFormSchema(() => schema);
+    schema.push(field("dynamic", { rules: [{ required: true }] }));
+    const { errors } = await actions.validate();
+    expect(errors.map((e) => e.field)).toContain("dynamic");
+    // resetFields 同样读到新 schema：动态字段的 defaultValue 落进 model
+    schema[1] = field("dynamic", { defaultValue: "reset-me", rules: [{ required: true }] });
+    actions.resetFields();
+    expect(modelValue.dynamic).toBe("reset-me");
+  });
 });
 
 describe("useFormSchema — submit & scroll", () => {

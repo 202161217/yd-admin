@@ -36,11 +36,13 @@ export interface FormItemContext {
   inputId: string;
   /** 该 FormItem 的 prop（若有） */
   prop?: string;
+  /** 校验错误态的 aria 属性（aria-invalid / aria-describedby），控件透传到自身 */
+  errorAriaAttrs?: ComputedRef<Record<string, string>>;
 }
 export const YD_FORM_ITEM_KEY: InjectionKey<FormItemContext> = Symbol("ydFormItem");
 
 /** ImagePreviewGroup 注入键 */
-export const IMAGE_PREVIEW_GROUP_KEY: InjectionKey<string[]> = Symbol("imagePreviewGroup");
+export const IMAGE_PREVIEW_GROUP_KEY: InjectionKey<Ref<string[]>> = Symbol("imagePreviewGroup");
 export const IMAGE_PREVIEW_INDEX_KEY: InjectionKey<Ref<number>> = Symbol("imagePreviewIndex");
 
 /**

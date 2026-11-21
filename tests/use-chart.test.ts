@@ -328,7 +328,7 @@ describe("useChart — animation & lifecycle", () => {
     expect(path.style.opacity).toBe("1");
   });
 
-  test("initResize observes the container and destroy disconnects", () => {
+  test("initResize observes the container and destroy disconnects", async () => {
     let roCallback: ResizeObserverCallback | null = null;
     const observe = vi.fn();
     const disconnect = vi.fn();
@@ -353,6 +353,8 @@ describe("useChart — animation & lifecycle", () => {
       [{ contentRect: { width: 300, height: 200 } }] as never,
       FakeResizeObserver as never,
     );
+    // resize 回调已合帧到 rAF —— 等一帧后落地
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(api.width.value).toBe(300);
     expect(api.height.value).toBe(200);
 

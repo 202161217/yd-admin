@@ -403,6 +403,13 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let activeAssistantId: string | null = null;
   // stop() 后置位：即便上游 iterable 不协作（未随 abort 结束），也不再写入消息
   let stopped = false;
+  /**
+   * 流式回合世代号：每次 runAssistant 启动自增。
+   * stop() 后立即重发时新回合会重置 `stopped`，旧流的消费循环若仍以
+   * `stopped` 判断就会跟着"复活"并把残留 chunk 写进新消息 —— 判断改为
+   * `stopped && runGen === runGeneration`，世代不匹配的旧流一律按停止处理。
+   */
+  let runGeneration = 0;
 
   /* ── R14 审批挂起 ── */
 
@@ -457,9 +464,12 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   }
 
   function updateAssistant(patch: Partial<AiChatMessage>) {
-    if (stopped) return;
+    // 世代校验：旧流（已被 stop→重发取代）经 request 回调进来的写入直接丢弃
+    if (stopped && runGeneration !== stoppedGeneration) return;
     if (activeAssistantId) patchMessage(activeAssistantId, patch);
   }
+  /** updateAssistant 所绑定回合的世代快照（runAssistant 开头刷新） */
+  let stoppedGeneration = -1;
 
   // —— 流式文本合帧（I2 / W3-3）——
   // 每 chunk 做 O(chunk) 追加（appendTextPart），把 O(n) 的 collapseParts 折叠
@@ -470,6 +480,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let contentFrame: number | null = null;
   /** consumeStream 正在累积的分片（供帧回调与外部 flush 折叠）；流外为 null */
   let activeParts: AiMessagePart[] | null = null;
+  /** activeParts 所属回合的世代；帧回调据此丢弃过期回合的迟到的刷帧 */
+  let activePartsGeneration = -1;
   /**
    * 有序序列（含 reasoning / tool / source）的累积缓冲（L2）。
    *
@@ -481,6 +493,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let activeOrderedParts: AiMessagePart[] | null = null;
 
   function applyPendingContent(): void {
+    // 帧回调可能晚于世代切换（stop→重发）触发：过期回合的脏数据不得落进新消息
+    if (activePartsGeneration !== runGeneration) return;
     // 绕过 updateAssistant 的 stopped 守卫：待刷正文产生于 stop 之前，
     // 「已收到的部分内容保留」要求它即便在 stop 之后落地也不丢
     if (!contentDirty || !activeParts || !activeAssistantId) return;
@@ -492,6 +506,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
   /** 有序序列立即落地（非文本分片用：它们不走 rAF 合帧，顺序必须精确） */
   function flushOrderedParts(): void {
+    if (activePartsGeneration !== runGeneration) return;
     if (!activeOrderedParts || !activeAssistantId) return;
     patchMessage(activeAssistantId, { parts: [...activeOrderedParts] });
   }
@@ -573,13 +588,18 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
   async function consumeStream(
     source: AsyncIterable<AiChatStreamChunk> | Iterable<AiChatStreamChunk>,
+    gen: number,
   ) {
+    // 世代已过期的旧流直接不消费 —— stop() 后立即重发时，新回合重置了
+    // stopped / activeParts，旧流若继续消费会把残留 chunk 写进新消息
+    if (gen !== runGeneration) return;
     // 从消息当前状态起步（而非从零）：审批续跑时是**第二段流**，
     // 必须接着上一段的正文 / 推理 / 工具调用继续追加，否则会把已有内容清空。
     const current = activeAssistantId ? findMessage(activeAssistantId) : undefined;
     // `content`：只装文本 + 附件（R13 语义不变——纯文本消息仍以 `string` 存储）
     const parts = normalizeMessageContent(current?.content);
     activeParts = parts;
+    activePartsGeneration = gen;
     // `parts`：装**完整有序序列**（含 reasoning / tool / source），L2 新增
     const ordered = normalizeOrderedParts(current);
     activeOrderedParts = ordered;
@@ -589,7 +609,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     let usage: AiTokenUsage | undefined = current?.usage;
 
     for await (const chunk of source) {
-      if (stopped) break;
+      // stopped 只对本回合有效：世代不匹配（已被新回合取代）同样终止
+      if (stopped && gen === stoppedGeneration) break;
+      if (gen !== runGeneration) break;
       if (typeof chunk === "string") {
         appendTextPart(parts, chunk);
         appendTextPart(ordered, chunk);
@@ -744,6 +766,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
     activeAssistantId = assistantId;
     stopped = false;
+    stoppedGeneration = ++runGeneration;
+    const runGen = runGeneration;
     error.value = null;
     isStreaming.value = true;
     // R14：新回合开始，清掉上一回合遗留的挂起点与决议
@@ -776,11 +800,11 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         setError,
       });
       const iterable = await result;
-      if (iterable) await consumeStream(iterable);
+      if (iterable) await consumeStream(iterable, runGen);
 
       // R14 审批续跑：每产生一个决议就续跑一段，直到本回合不再有待审批项。
       // 用 while 而非单次，是为了支持「一段流里连续两次需要审批」。
-      while (!stopped && decisions.length > 0) {
+      while (runGen === runGeneration && !stopped && decisions.length > 0) {
         const decision = decisions.shift()!;
         const next = await resume({
           messages: [...messages.value],
@@ -790,13 +814,18 @@ export function useChat(options: UseChatOptions): UseChatReturn {
           updateAssistant: patchActive,
           setError,
         });
-        if (next) await consumeStream(next);
+        if (next) await consumeStream(next, runGen);
       }
+
+      // 本回合已被新回合取代（stop 后立即重发）：旧流不得落任何终态或收尾状态，
+      // 否则会把新流的 isStreaming / activeParts 一并清掉
+      if (runGen !== runGeneration) return;
 
       // 正常消费结束（含 stop() 提前 break）：先把未刷帧的正文落地再落终态
       flushPendingContent();
       settleAssistant(assistantId, stopped ? "aborted" : "complete");
     } catch (err) {
+      if (runGen !== runGeneration) return;
       if (abort.signal.aborted) {
         flushPendingContent();
         settleAssistant(assistantId, "aborted");
@@ -807,9 +836,16 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         setError(message);
       }
     } finally {
+      // 世代已过期的旧流只做"与 controller 解绑"这一件无副作用的事：
+      // isStreaming / activeParts / pendingDecision 全属新回合，不得触碰
+      if (runGen !== runGeneration) {
+        if (controller === abort) controller = null;
+        return;
+      }
       isStreaming.value = false;
       if (controller === abort) controller = null;
       activeParts = null;
+      activePartsGeneration = -1;
       pendingDecision = null;
       // ⚠️ 必须在清空 `decisions` **之前**把「被丢弃的决议」交出去 ——
       // 这是有状态后端唯一能得知「这些决议不会来了」的时机（见 `onAbort` 的文档）。
@@ -832,6 +868,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
   function stop() {
     stopped = true;
+    // 记录被停的世代：仅本回合的守卫（updateAssistant / consumeStream break）生效；
+    // 若用户 stop 后立即重发，新回合 ++runGeneration 后这些守卫对旧流自动闭合
+    stoppedGeneration = runGeneration;
     controller?.abort();
     isStreaming.value = false;
     controller = null;

@@ -86,10 +86,13 @@ const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const attrs = useAttrs();
 
-// —— 自动绑定 FormItem 的 inputId ——
+// —— 自动绑定 FormItem 的 inputId / 错误态 aria（同 input.vue）——
 const mergedAttrs = computed(() => {
-  if (!formItemContext || attrs.id !== undefined) return attrs;
-  return { ...attrs, id: formItemContext.inputId };
+  if (!formItemContext) return attrs;
+  const injected: Record<string, unknown> = {};
+  if (attrs.id === undefined) injected.id = formItemContext.inputId;
+  Object.assign(injected, formItemContext.errorAriaAttrs?.value ?? {});
+  return { ...attrs, ...injected };
 });
 
 const { size: configSize } = useConfig();

@@ -88,6 +88,8 @@ interface Props {
   emptyState?: "default" | "none" | "slot";
   warnOnDuplicateKey?: boolean;
   closeBehavior?: "select-prev" | "select-next" | "none";
+  /** 标签文本 HTML 清洗（默认开）。⚠️ 逃生口仅供静态文案：关闭后 label 将以
+   *  v-html 原样注入，含用户输入时是 XSS 注入点 */
   sanitizeLabel?: boolean;
   ariaLabel?: string;
   noContent?: boolean;

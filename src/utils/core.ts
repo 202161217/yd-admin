@@ -107,22 +107,56 @@ export function debounce<T extends (...args: any[]) => any>(
 }
 
 /**
- * 节流函数
+ * 节流函数（leading + trailing）
+ *
+ * 窗口期内的最后一次调用在窗口结束时**补发**（trailing）——否则滚动/resize
+ * 这类连续事件会把终态永久丢弃（leading-only 的经典坑：松手位置不生效）。
  */
 export function throttle<T extends (...args: unknown[]) => unknown>(
   fn: T,
   limit: number = THROTTLE_DEFAULTS.default,
-): (...args: Parameters<T>) => void {
-  let inThrottle: boolean;
-  return function (this: unknown, ...args: Parameters<T>) {
-    if (!inThrottle) {
+): ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void } {
+  let inThrottle = false;
+  let pendingArgs: Parameters<T> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  function trailing(this: unknown) {
+    inThrottle = false;
+    timer = null;
+    if (pendingArgs !== null) {
+      const args = pendingArgs;
+      pendingArgs = null;
       fn.apply(this, args);
-      inThrottle = true;
-      setTimeout(() => {
-        inThrottle = false;
-      }, limit);
+    }
+  }
+
+  const throttled = function (this: unknown, ...args: Parameters<T>) {
+    if (inThrottle) {
+      pendingArgs = args;
+      return;
+    }
+    fn.apply(this, args);
+    inThrottle = true;
+    timer = setTimeout(() => trailing.call(this), limit);
+  } as ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void };
+
+  throttled.cancel = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    inThrottle = false;
+    pendingArgs = null;
+  };
+
+  throttled.flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      trailing.call(undefined);
     }
   };
+
+  return throttled;
 }
 
 /**

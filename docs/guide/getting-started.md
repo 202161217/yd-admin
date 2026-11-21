@@ -45,6 +45,22 @@ bun add yd-admin
 import "yd-admin/style.css";
 ```
 
+### 按需样式（可选）
+
+整包 `style.css` 之外，样式还按组件拆分为独立子路径（`yd-admin/styles/*.css`），
+配合按需引入可以只下载用到的组件样式；`tokens.css` 含设计令牌，是所有组件样式的
+前置依赖：
+
+```typescript
+import "yd-admin/tokens.css";
+import "yd-admin/styles/button.css";
+import "yd-admin/styles/input.css";
+```
+
+> 手写组件样式清单容易漏依赖（组件内部还依赖其它组件的样式）。
+> 推荐用 `YdAdminResolver`（unplugin 自动导入）时开启样式注入，或直接引整包
+> `style.css`。各入口的样式闭包规模见 [Tree-shaking 指南](./tree-shaking.md)。
+
 ## 使用方式
 
 ### 完整引入

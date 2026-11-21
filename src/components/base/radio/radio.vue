@@ -7,7 +7,7 @@
       :checked="checked"
       :disabled="isDisabled"
       :value="realValue"
-      :name="name"
+      :name="resolvedName"
       @change="handleChange"
     />
     <span :class="e('dot')">
@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<Props>(), {
   value: undefined,
   label: "",
   disabled: false,
-  name: "yd-radio",
+  name: undefined,
   size: undefined,
   bordered: false,
 });
@@ -87,6 +87,11 @@ const resolvedSize = computed(
 );
 
 const realValue = computed(() => props.value ?? props.label);
+
+// 原生规范：同 name 的 radio 天然互斥。缺省 name 时**不写** name 属性，
+// 页面上多个独立的 YdRadio 各自独立（此前默认 "yd-radio" 会让它们互相清选）；
+// 分组互斥由 RadioGroup 显式下发 name 承担
+const resolvedName = computed(() => props.name ?? group?.name ?? undefined);
 
 const checked = computed(() => {
   if (isGroup.value && group) {

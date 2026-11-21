@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import type { Config } from "dompurify";
+import { normalizeUri } from "./safe-href";
 
 /**
  * SSR 安全的 HTML 消毒封装
@@ -7,8 +8,10 @@ import type { Config } from "dompurify";
  * 调用 `DOMPurify.sanitize` 会直接崩溃（默认导出为工厂函数而非实例）。
  *
  * - 浏览器环境：走真实 DOMPurify 消毒。
- * - 无 window 环境：原样返回（SSR 阶段不做消毒，客户端 hydration 后会
- *   重新计算并消毒，避免服务端渲染崩溃）。
+ * - 无 window 环境：无 DOM 可用，无法做任何基于 DOM 的消毒。**原样放行等于
+ *   把未消毒 HTML 直接发进浏览器首次解析**（payload 无需等 hydration），
+ *   因此这里做最保守的降级：剥除全部标签，只保留纯文本。SSR 产物丢格式
+ *   但不丢安全；浏览器端重新渲染时仍走完整消毒路径。
  *
  * ── 为什么还要加一层「DOMPurify 是否真的在工作」的兜底（2026-10-29）──
  *
@@ -92,7 +95,9 @@ function filterByAllowlist(html: string, config?: Config): string {
         continue;
       }
       if (name === "href" || name === "src") {
-        const value = attr.value;
+        // 判定基于 normalizeUri 形态：否则 `java\tscript:` 这类中缀控制字符
+        // 绕过原值前缀匹配（浏览器解析 URL 时会剥掉 tab，载荷照跑）
+        const value = normalizeUri(attr.value);
         const isImgSrc = name === "src" && tag === "img";
         if (UNSAFE_URI.test(value) && !(isImgSrc && SAFE_DATA_IMG.test(value))) {
           el.removeAttribute(attr.name);
@@ -103,8 +108,21 @@ function filterByAllowlist(html: string, config?: Config): string {
   return root.innerHTML;
 }
 
+/**
+ * 无 DOM 环境的保守降级：剥除全部标签（含其内容），只留纯文本。
+ * `<script>alert(1)</script>` → `alert(1)` —— 脚本体成了无害文本；
+ * 若连正则环境都异常则返回空串，绝不放行原 HTML。
+ */
+function stripTagsToText(html: string): string {
+  try {
+    return html.replace(/<[^>]*>/g, "");
+  } catch {
+    return "";
+  }
+}
+
 export function sanitizeHtml(html: string, config?: Config): string {
-  if (typeof window === "undefined") return html;
+  if (typeof window === "undefined") return stripTagsToText(html);
   const result = DOMPurify.sanitize(html, config);
   // 真浏览器（DOMPurify 正常工作）直接返回，与改动前逐字节相同
   if (isDomPurifyFunctional()) return result;

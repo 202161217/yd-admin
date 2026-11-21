@@ -1,5 +1,5 @@
 <template>
-  <div :class="rateClasses" role="radiogroup" :aria-label="'Rating'">
+  <div :class="rateClasses" role="radiogroup" :aria-label="t('rate.ratingLabel')">
     <template v-for="i in count" :key="i">
       <span
         :class="[
@@ -13,7 +13,7 @@
         ]"
         role="radio"
         :aria-checked="i <= modelValue"
-        :aria-label="`${i} star${i > 1 ? 's' : ''}`"
+        :aria-label="t('rate.starLabel', { n: i })"
         :tabindex="isDisabled ? -1 : 0"
         @click="handleClick(i, $event)"
         @mouseenter="handleHover(i)"

@@ -139,7 +139,7 @@ describe("debounce 防抖", () => {
 });
 
 describe("throttle 节流", () => {
-  test("runs immediately and then blocks within the window", () => {
+  test("runs immediately, blocks within the window, flushes the last call on trailing edge", () => {
     vi.useFakeTimers();
     const fn = vi.fn();
     const throttled = throttle(fn, 100);
@@ -148,9 +148,12 @@ describe("throttle 节流", () => {
     throttled(3);
     expect(fn).toHaveBeenCalledTimes(1);
     expect(fn).toHaveBeenCalledWith(1);
+    // 窗口结束：窗口期内最后一次调用（3）被 trailing 补发，不丢终态
     vi.advanceTimersByTime(100);
-    throttled(4);
     expect(fn).toHaveBeenCalledTimes(2);
+    expect(fn).toHaveBeenCalledWith(3);
+    throttled(4);
+    expect(fn).toHaveBeenCalledTimes(3);
     expect(fn).toHaveBeenCalledWith(4);
   });
 

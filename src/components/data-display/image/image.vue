@@ -107,10 +107,11 @@ const isImageLoaded = ref(false);
 const hasError = ref(false);
 const showPreview = ref(false);
 
-// Preview group support
-const previewGroup = inject<string[]>(IMAGE_PREVIEW_GROUP_KEY, []);
+// Preview group support（注入值是 computed，缺省给常量 ref）
+const previewGroupRef = inject<Ref<string[]>>(IMAGE_PREVIEW_GROUP_KEY, ref([]));
+const previewGroup = computed(() => previewGroupRef.value);
 const currentIndex = inject<Ref<number>>(IMAGE_PREVIEW_INDEX_KEY, ref(0));
-const currentPreviewSrc = computed(() => previewGroup[currentIndex.value] || props.src);
+const currentPreviewSrc = computed(() => previewGroup.value[currentIndex.value] || props.src);
 
 const imageClasses = computed(() =>
   cn(
@@ -132,8 +133,8 @@ const imageStyle = computed(() => {
 function handleClick(event: MouseEvent) {
   emit("click", event);
   if (props.preview && !hasError.value) {
-    if (previewGroup.length > 0) {
-      const idx = previewGroup.indexOf(props.src);
+    if (previewGroup.value.length > 0) {
+      const idx = previewGroup.value.indexOf(props.src);
       if (idx > -1 && currentIndex) currentIndex.value = idx;
       showPreview.value = true;
     } else {
@@ -144,10 +145,11 @@ function handleClick(event: MouseEvent) {
 
 function prevImage() {
   if (currentIndex)
-    currentIndex.value = (currentIndex.value - 1 + previewGroup.length) % previewGroup.length;
+    currentIndex.value =
+      (currentIndex.value - 1 + previewGroup.value.length) % previewGroup.value.length;
 }
 function nextImage() {
-  if (currentIndex) currentIndex.value = (currentIndex.value + 1) % previewGroup.length;
+  if (currentIndex) currentIndex.value = (currentIndex.value + 1) % previewGroup.value.length;
 }
 
 function handleError(event: Event) {

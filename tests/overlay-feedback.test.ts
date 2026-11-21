@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { defineComponent, h } from "vue";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import YdTooltip from "../src/components/feedback/tooltip/tooltip.vue";
 import YdPopover from "../src/components/feedback/popover/popover.vue";
 import YdPopconfirm from "../src/components/feedback/popconfirm/popconfirm.vue";
@@ -26,7 +26,19 @@ function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** 统一登记并在 afterEach 卸载：只清 body.innerHTML 会把仍挂载的浮层组件
+ * 留在已删除的 DOM 上，其 pending 的 Transition 离场补丁会在后续用例的
+ * 调度里对 null 父节点 insertBefore（Vitest 报未处理拒绝）。 */
+const wrappers: VueWrapper[] = [];
+
+function doMount(...args: Parameters<typeof mount>) {
+  const w = mount(...args);
+  wrappers.push(w);
+  return w;
+}
+
 afterEach(() => {
+  for (const w of wrappers.splice(0)) w.unmount();
   document.body.innerHTML = "";
 });
 
@@ -34,7 +46,7 @@ afterEach(() => {
 
 describe("YdTooltip", () => {
   test("shows on hover and hides on leave (delay 0)", async () => {
-    const wrapper = mount(YdTooltip, {
+    const wrapper = doMount(YdTooltip, {
       props: { content: "tip", delay: 0 },
       slots: { default: "<button>btn</button>" },
     });
@@ -51,7 +63,7 @@ describe("YdTooltip", () => {
   });
 
   test("click trigger toggles visibility", async () => {
-    const wrapper = mount(YdTooltip, {
+    const wrapper = doMount(YdTooltip, {
       props: { trigger: "click", delay: 0, placement: "bottom" },
       slots: { default: "<span>t</span>" },
     });
@@ -68,7 +80,7 @@ describe("YdTooltip", () => {
   });
 
   test("content slot overrides the content prop", async () => {
-    const wrapper = mount(YdTooltip, {
+    const wrapper = doMount(YdTooltip, {
       props: { content: "fallback", delay: 0 },
       slots: { default: "<i>t</i>", content: "<b>custom</b>" },
     });
@@ -83,7 +95,7 @@ describe("YdTooltip", () => {
 
 describe("YdPopover", () => {
   test("shows on hover with title and content", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { title: "Title", delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -97,7 +109,7 @@ describe("YdPopover", () => {
   });
 
   test("keepAlive keeps the popover in DOM after first show", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -123,7 +135,7 @@ describe("YdPopover", () => {
   });
 
   test("exposes show/hide/toggle", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -143,7 +155,7 @@ describe("YdPopover", () => {
   });
 
   test("click trigger toggles the popover", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { trigger: "click", delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -160,7 +172,7 @@ describe("YdPopover", () => {
   });
 
   test("controlled mode emits update:visible", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { visible: false, trigger: "click", delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -171,7 +183,7 @@ describe("YdPopover", () => {
   });
 
   test("destroyOnClose removes the popover from DOM on close", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { destroyOnClose: true, trigger: "click", delay: 0 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -184,7 +196,7 @@ describe("YdPopover", () => {
   });
 
   test("interactive hover stays open over the popup and closes on popup leave", async () => {
-    const wrapper = mount(YdPopover, {
+    const wrapper = doMount(YdPopover, {
       props: { trigger: "hover", delay: 50 },
       slots: { trigger: "<button>open</button>", content: "<p>body</p>" },
     });
@@ -212,7 +224,7 @@ describe("YdPopover", () => {
 
 describe("YdPopconfirm", () => {
   test("opens dialog on click and confirms", async () => {
-    const wrapper = mount(YdPopconfirm, {
+    const wrapper = doMount(YdPopconfirm, {
       props: { title: "Sure?", confirmText: "OK", cancelText: "No" },
       slots: { default: "<button>del</button>" },
     });
@@ -233,7 +245,7 @@ describe("YdPopconfirm", () => {
   });
 
   test("cancel emits cancel and closes", async () => {
-    const wrapper = mount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
+    const wrapper = doMount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
     await wrapper.find(".yd-popconfirm").trigger("click");
     await tick();
     const dialog = document.body.querySelector(".yd-popconfirm__popover") as HTMLElement;
@@ -244,7 +256,7 @@ describe("YdPopconfirm", () => {
   });
 
   test("hideIcon removes the question mark", async () => {
-    const wrapper = mount(YdPopconfirm, {
+    const wrapper = doMount(YdPopconfirm, {
       props: { hideIcon: true },
       slots: { default: "<button>del</button>" },
     });
@@ -255,14 +267,14 @@ describe("YdPopconfirm", () => {
   });
 
   test("enter key opens the dialog", async () => {
-    const wrapper = mount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
+    const wrapper = doMount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
     await wrapper.find(".yd-popconfirm").trigger("keydown.enter");
     await tick();
     expect(document.body.querySelector(".yd-popconfirm__popover")).not.toBeNull();
   });
 
   test("space key opens the dialog", async () => {
-    const wrapper = mount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
+    const wrapper = doMount(YdPopconfirm, { slots: { default: "<button>del</button>" } });
     await wrapper.find(".yd-popconfirm").trigger("keydown.space");
     await tick();
     expect(document.body.querySelector(".yd-popconfirm__popover")).not.toBeNull();
@@ -273,7 +285,7 @@ describe("YdPopconfirm", () => {
 
 describe("YdDrawer", () => {
   test("renders overlay with placement, title and width", () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, title: "Panel", width: 300, teleport: false },
     });
     const drawer = wrapper.find(".yd-drawer");
@@ -283,7 +295,7 @@ describe("YdDrawer", () => {
   });
 
   test("close button emits update:modelValue and close", async () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, teleport: false },
     });
     await wrapper.find(".yd-drawer__close").trigger("click");
@@ -292,7 +304,7 @@ describe("YdDrawer", () => {
   });
 
   test("mask click closes when maskClosable", async () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, maskClosable: true, teleport: false },
     });
     await wrapper.find(".yd-drawer__overlay").trigger("click");
@@ -300,15 +312,22 @@ describe("YdDrawer", () => {
   });
 
   test("escape key closes the drawer", async () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, teleport: false },
     });
-    await wrapper.find(".yd-drawer__overlay").trigger("keydown.esc");
+    // happy-dom 不触发 Transition after-enter，而 document 级监听由 onAfterEnter
+    // 注册 —— 手动补一次（等价于真实浏览器里动画结束后的状态）
+    const internals = wrapper.vm.$ as unknown as {
+      setupState: { onAfterEnter?: () => void };
+    };
+    internals.setupState.onAfterEnter?.();
+    // Esc 由 use-overlay 的 trapFocus 在 document 上监听（焦点落在 body 时元素级收不到）
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(wrapper.emitted("update:modelValue")![0]).toEqual([false]);
   });
 
   test("mask click ignored when maskClosable false", async () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, maskClosable: false, teleport: false },
     });
     await wrapper.find(".yd-drawer__overlay").trigger("click");
@@ -316,7 +335,7 @@ describe("YdDrawer", () => {
   });
 
   test("vertical placement uses height style", () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, placement: "bottom", width: 200, teleport: false },
     });
     const drawer = wrapper.find(".yd-drawer");
@@ -325,7 +344,7 @@ describe("YdDrawer", () => {
   });
 
   test("footer buttons confirm and cancel", async () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: {
         modelValue: true,
         showFooter: true,
@@ -347,14 +366,14 @@ describe("YdDrawer", () => {
   });
 
   test("loading shows the spin overlay", () => {
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true, loading: true, teleport: false },
     });
     expect(wrapper.find(".yd-drawer__loading").exists()).toBe(true);
   });
 
   test("exposed open/close control visibility", async () => {
-    const wrapper = mount(YdDrawer, { props: { modelValue: false, teleport: false } });
+    const wrapper = doMount(YdDrawer, { props: { modelValue: false, teleport: false } });
     expect(wrapper.find(".yd-drawer").exists()).toBe(false);
     (wrapper.vm as any).open();
     await tick();
@@ -366,7 +385,7 @@ describe("YdDrawer", () => {
 
   test("teleports to body by default and emits open/close on transitions", async () => {
     const { stub, emits } = makeTransitionStub();
-    const wrapper = mount(YdDrawer, {
+    const wrapper = doMount(YdDrawer, {
       props: { modelValue: true },
       global: { stubs: { transition: stub } },
     });

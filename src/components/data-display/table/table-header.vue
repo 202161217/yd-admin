@@ -109,7 +109,7 @@
             <template v-if="cell.isLeaf && cell.col.sortable">
               <button
                 :class="e('sort-btn')"
-                :aria-label="`Sort by ${cell.col.title}`"
+                :aria-label="t('table.sortBy', { label: cell.col.title })"
                 @click="$emit('sort', cell.col.key, $event)"
               >
                 <YdIcon
@@ -132,7 +132,7 @@
                   e('filter-btn'),
                   { [e('filter-btn--active')]: filteredKeySet.has(cell.col.key) },
                 ]"
-                :aria-label="`Filter ${cell.col.title}`"
+                :aria-label="t('table.filterBy', { label: cell.col.title })"
                 :aria-expanded="activeFilterKey === cell.col.key"
                 @click.stop="$emit('toggle-filter', cell.col.key)"
               >
@@ -272,7 +272,7 @@
             <template v-if="col.sortable">
               <button
                 :class="e('sort-btn')"
-                :aria-label="`Sort by ${col.title}`"
+                :aria-label="t('table.sortBy', { label: col.title })"
                 @click="$emit('sort', col.key, $event)"
               >
                 <YdIcon
@@ -453,7 +453,7 @@
           <template v-if="col.sortable">
             <button
               :class="e('sort-btn')"
-              :aria-label="`Sort by ${col.title}`"
+              :aria-label="t('table.sortBy', { label: col.title })"
               @click="$emit('sort', col.key, $event)"
             >
               <YdIcon

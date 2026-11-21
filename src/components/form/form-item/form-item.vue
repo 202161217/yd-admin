@@ -33,12 +33,7 @@
       </span>
     </label>
 
-    <div
-      :class="cn(e('content'), contentClassName)"
-      :style="contentStyle"
-      :aria-invalid="errorMessage ? 'true' : undefined"
-      :aria-describedby="errorMessage ? errorId : undefined"
-    >
+    <div :class="cn(e('content'), contentClassName)" :style="contentStyle">
       <slot />
     </div>
 
@@ -156,8 +151,21 @@ const parentFormItem = inject<import("../../../constants/injection-keys").FormIt
 const isNested = computed(() => parentFormItem !== null);
 
 const errorId = `yd-form-error-${generateId()}`;
-const inputId = props.prop ? `yd-form-input-${props.prop}` : `yd-form-input-${generateId()}`;
-provide(YD_FORM_ITEM_KEY, { inputId, prop: props.prop || undefined });
+// 唯一 id 而非 `yd-form-input-${prop}`：同页两个表单含同名字段时会产出
+// 重复 DOM id，label for 关联错乱（审计 #22）
+const inputId = `yd-form-input-${generateId()}`;
+// aria-invalid / aria-describedby 必须落在**控件本身**（读屏才播报错误态），
+// 由 provide 下发、控件的 mergedAttrs 透传（审计 #23）
+const ariaAttrs = computed<Record<string, string>>(() =>
+  errorMessage.value
+    ? { "aria-invalid": "true", "aria-describedby": errorId }
+    : ({} as Record<string, string>),
+);
+provide(YD_FORM_ITEM_KEY, {
+  inputId,
+  prop: props.prop || undefined,
+  errorAriaAttrs: ariaAttrs,
+});
 const errorMessage = ref("");
 const modelValue = ref<unknown>("");
 const initialValue = ref<unknown>("");

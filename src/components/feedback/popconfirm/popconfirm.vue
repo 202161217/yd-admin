@@ -16,7 +16,7 @@
         :class="popoverClasses"
         :style="popoverStyle"
         role="dialog"
-        :aria-label="title || 'Confirmation'"
+        :aria-label="title || t('popconfirm.confirmation')"
       >
         <div :class="e('body')">
           <span v-if="!hideIcon" :class="e('icon')">?</span>

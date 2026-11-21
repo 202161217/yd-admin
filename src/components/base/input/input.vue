@@ -183,11 +183,15 @@ const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const attrs = useAttrs();
 
-// —— 自动绑定 FormItem 的 inputId ——
-// 如果 $attrs 没有 id 但 FormItem 提供了 inputId，自动透传
+// —— 自动绑定 FormItem 的 inputId / 错误态 aria ——
+// 如果 $attrs 没有对应属性但 FormItem 提供了，自动透传到控件本身
+// （aria-invalid / aria-describedby 必须在控件上读屏才会播报错误态）
 const mergedAttrs = computed(() => {
-  if (!formItemContext || attrs.id !== undefined) return attrs;
-  return { ...attrs, id: formItemContext.inputId };
+  if (!formItemContext) return attrs;
+  const injected: Record<string, unknown> = {};
+  if (attrs.id === undefined) injected.id = formItemContext.inputId;
+  Object.assign(injected, formItemContext.errorAriaAttrs?.value ?? {});
+  return { ...attrs, ...injected };
 });
 
 const { size: configSize } = useConfig();

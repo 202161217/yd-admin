@@ -278,12 +278,12 @@ watch(
   { deep: true },
 );
 
-// useFormSchema hook
+// useFormSchema hook（schema 传 getter：动态替换后 validate/resetFields 仍读最新数组）
 const {
   modelValue: internalModel,
   schema: filteredSchemaRef,
   actions,
-} = useFormSchema(props.schema, props.modelValue);
+} = useFormSchema(() => props.schema, props.modelValue);
 
 const computedSchema = filteredSchemaRef;
 

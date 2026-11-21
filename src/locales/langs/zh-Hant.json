@@ -185,7 +185,9 @@
     "filterClear": "清除",
     "filterReset": "重置",
     "filterConfirm": "確定",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "sortBy": "按 {label} 排序",
+    "filterBy": "篩選 {label}"
   },
   "pagination": {
     "prev": "上一頁",
@@ -207,7 +209,8 @@
     "fullscreen": "全屏",
     "addTab": "添加標籤頁",
     "scrollLeft": "向左滾動標籤",
-    "scrollRight": "向右滾動標籤"
+    "scrollRight": "向右滾動標籤",
+    "closeTab": "關閉標籤頁 {label}"
   },
   "tour": {
     "prev": "上一步",
@@ -323,7 +326,8 @@
     "noData": "暫無數據",
     "placeholder": "請選擇",
     "ariaLabel": "樹形選擇器",
-    "clear": "清空選擇"
+    "clear": "清空選擇",
+    "selectNode": "選擇 {label}"
   },
   "modelSelector": {
     "placeholder": "選擇模型...",
@@ -539,7 +543,9 @@
     "ok": "一般",
     "good": "滿意",
     "great": "驚喜",
-    "score": "{value}分"
+    "score": "{value}分",
+    "ratingLabel": "評分",
+    "starLabel": "{n} 顆星"
   },
   "chart": {
     "back": "返回上級",
@@ -1111,5 +1117,8 @@
       "failed": "失敗",
       "cancelled": "已取消"
     }
+  },
+  "popconfirm": {
+    "confirmation": "確認操作"
   }
 }

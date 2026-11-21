@@ -92,6 +92,12 @@ describe("YdRadio", () => {
     expect(wrapper.find("input").attributes("name")).toBe("group-1");
   });
 
+  test("omits name attribute by default so independent radios do not cross-clear", () => {
+    // 修复前默认 name="yd-radio"：同页两个独立 YdRadio 原生互斥（选 A 清 B）
+    const wrapper = mount(YdRadio);
+    expect(wrapper.find("input").attributes("name")).toBeUndefined();
+  });
+
   test("renders radio dot and inner elements", () => {
     const wrapper = mount(YdRadio);
     expect(wrapper.find(".yd-radio__dot").exists()).toBe(true);

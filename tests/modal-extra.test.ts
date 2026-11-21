@@ -76,7 +76,14 @@ describe("YdModal (extra)", () => {
       attachTo: document.body,
     });
     await wrapper.vm.$nextTick();
-    overlay().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // happy-dom 不触发 Transition after-enter，而 document 级监听由 onAfterEnter
+    // 注册 —— 手动补一次（等价于真实浏览器里动画结束后的状态）
+    const internals = wrapper.vm.$ as unknown as {
+      setupState: { onAfterEnterWrapped?: () => void };
+    };
+    internals.setupState.onAfterEnterWrapped?.();
+    // Esc 由 use-overlay 的 trapFocus 在 document 上监听（焦点落在 body 时元素级收不到）
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("update:modelValue")![0]).toEqual([false]);
     wrapper.unmount();

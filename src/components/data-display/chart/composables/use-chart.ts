@@ -319,12 +319,24 @@ export function useChart(
   const legendItems = ref<LegendItem[]>([]);
   const hiddenSeries = ref<Set<string>>(new Set());
 
+  // resize 事件在拖拽窗口边缘可连续触发数十次，每次写 width/height 都会让
+  // 消费侧的 watch([viewWidth, viewHeight, …]) 全量重渲染 —— 合帧到 rAF，
+  // 一帧只落地最后一次尺寸
+  let resizeFrame: number | null = null;
+  let pendingSize: { width: number; height: number } | null = null;
+
   const resizeObserver = useResizeObserver((entries) => {
     const entry = entries[0];
-    if (entry) {
-      width.value = entry.contentRect.width;
-      height.value = entry.contentRect.height;
-    }
+    if (!entry) return;
+    pendingSize = { width: entry.contentRect.width, height: entry.contentRect.height };
+    if (resizeFrame !== null) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = null;
+      if (!pendingSize) return;
+      width.value = pendingSize.width;
+      height.value = pendingSize.height;
+      pendingSize = null;
+    });
   });
   let animationFrameId: number | null = null;
 
@@ -643,6 +655,9 @@ export function useChart(
 
   function destroy() {
     resizeObserver.disconnect();
+    if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+    resizeFrame = null;
+    pendingSize = null;
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
     animationFrameId = null;
   }

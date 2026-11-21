@@ -66,7 +66,9 @@ const props = withDefaults(defineProps<Props>(), {
   modelValue: "",
   options: () => [],
   disabled: false,
-  name: "yd-radio-group",
+  // 不设默认 name：两组 YdRadioGroup 同名会原生互斥（跨组清选）；
+  // 需要表单语义 name 的调用方显式传
+  name: undefined,
   size: undefined,
   type: "default",
   buttonStyle: "default",

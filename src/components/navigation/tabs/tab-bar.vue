@@ -81,7 +81,7 @@
               <button
                 v-if="tab.closable"
                 :class="e('close')"
-                :aria-label="`Close ${tab.label}`"
+                :aria-label="t('tabs.closeTab', { label: tab.label })"
                 @click.stop="handleTabClose(tab)"
               >
                 <YdIcon name="close" :size="12" />
@@ -136,7 +136,7 @@
               <button
                 v-if="tab.closable"
                 :class="e('close')"
-                :aria-label="`Close ${tab.label}`"
+                :aria-label="t('tabs.closeTab', { label: tab.label })"
                 @click.stop="handleTabClose(tab)"
               >
                 <YdIcon name="close" :size="12" />
@@ -242,6 +242,8 @@ interface Props {
   maxHeight?: number;
   editable?: boolean;
   effectiveTheme?: string;
+  /** 标签文本 HTML 清洗（默认开）。⚠️ 逃生口仅供静态文案：关闭后 label 将以
+   *  v-html 原样注入，含用户输入时是 XSS 注入点 */
   sanitizeLabel?: boolean;
   emptyState?: "default" | "none" | "slot";
   /** 是否在 tooltip 中显示刷新按钮 */

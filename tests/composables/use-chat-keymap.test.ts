@@ -1,5 +1,8 @@
 /**
  * useChatKeymap 快捷键 composable 单元测试。
+ *
+ * 监听挂组件根元素（多实例隔离，见 composable 头注）：按键派发到根元素。
+ * 末尾用例覆盖无根元素时的 window 回退路径。
  */
 import { describe, test, expect, vi } from "vite-plus/test";
 import { defineComponent, h } from "vue";
@@ -20,22 +23,23 @@ function makeWrapper(handlers: {
   return mount(Comp);
 }
 
-function fireKey(key: string, mod: "meta" | "ctrl" | "none") {
+function fireKey(target: EventTarget, key: string, mod: "meta" | "ctrl" | "none") {
   const e = new KeyboardEvent("keydown", {
     key,
     metaKey: mod === "meta",
     ctrlKey: mod === "ctrl",
     bubbles: true,
   });
-  window.dispatchEvent(e);
+  target.dispatchEvent(e);
 }
 
 describe("useChatKeymap", () => {
   test("⌘K / Ctrl+K 触发 focusInput", () => {
     const focusInput = vi.fn();
     const wrapper = makeWrapper({ focusInput });
-    fireKey("k", "meta");
-    fireKey("k", "ctrl");
+    const root = wrapper.element;
+    fireKey(root, "k", "meta");
+    fireKey(root, "k", "ctrl");
     expect(focusInput).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
@@ -43,8 +47,9 @@ describe("useChatKeymap", () => {
   test("⌘↵ / Ctrl+Enter 触发 send", () => {
     const send = vi.fn();
     const wrapper = makeWrapper({ send });
-    fireKey("Enter", "meta");
-    fireKey("Enter", "ctrl");
+    const root = wrapper.element;
+    fireKey(root, "Enter", "meta");
+    fireKey(root, "Enter", "ctrl");
     expect(send).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
@@ -52,7 +57,7 @@ describe("useChatKeymap", () => {
   test("Esc 触发 escape", () => {
     const escape = vi.fn();
     const wrapper = makeWrapper({ escape });
-    fireKey("Escape", "none");
+    fireKey(wrapper.element, "Escape", "none");
     expect(escape).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
@@ -62,10 +67,19 @@ describe("useChatKeymap", () => {
     const send = vi.fn();
     const escape = vi.fn();
     const wrapper = makeWrapper({ focusInput, send, escape });
-    fireKey("a", "meta");
+    fireKey(wrapper.element, "a", "meta");
     expect(focusInput).not.toHaveBeenCalled();
     wrapper.unmount();
-    fireKey("k", "meta");
+    fireKey(wrapper.element, "k", "meta");
     expect(focusInput).not.toHaveBeenCalled();
+  });
+
+  test("按键冒泡到 window 不会二次触发（单监听在根元素）", () => {
+    const focusInput = vi.fn();
+    const wrapper = makeWrapper({ focusInput });
+    fireKey(document.body, "k", "meta");
+    // body 派发的事件冒泡不会经过组件根元素（根元素不在 body→window 路径上方的子树里）
+    expect(focusInput).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 });

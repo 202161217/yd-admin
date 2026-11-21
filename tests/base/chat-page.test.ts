@@ -42,7 +42,10 @@ describe("YdChatPage", () => {
     const wrapper = mountPage();
     const ta = wrapper.find("textarea");
     expect(ta.exists()).toBe(true);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    // keymap 监听挂在 chat-page 根元素（多实例隔离，见 use-chat-keymap）
+    ta.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }),
+    );
     await nextTick();
     expect(document.activeElement).toBe(ta.element);
     wrapper.unmount();

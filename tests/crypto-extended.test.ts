@@ -35,6 +35,23 @@ describe("crypto — 盐值来源", () => {
     await expect(crypto.encrypt("x", "pw")).rejects.toThrow(/加密盐值未配置/);
   });
 
+  test("env salt is refused in production builds (no silent bundle inline)", async () => {
+    vi.stubEnv("VITE_CRYPTO_SALT", "leaky-inline-salt");
+    vi.stubEnv("PROD", true);
+    const crypto = await freshCrypto();
+    await expect(crypto.encrypt("x", "pw")).rejects.toThrow(/生产 bundle|setSaltFetcher/);
+  });
+
+  test("env salt warns but works in dev", async () => {
+    vi.stubEnv("VITE_CRYPTO_SALT", "dev-salt");
+    vi.stubEnv("PROD", false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const crypto = await freshCrypto();
+    const enc = await crypto.encrypt("x", "pw");
+    expect(await crypto.decrypt(enc, "pw")).toBe("x");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("开发环境盐值"));
+  });
+
   test("deriveKey evicts oldest cache entries past the limit", async () => {
     const orig = globalThis.crypto;
     vi.stubGlobal(

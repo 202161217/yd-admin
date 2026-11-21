@@ -6,7 +6,7 @@
 
 <script setup lang="ts">
 import "./image-preview-group.css";
-import { provide, ref } from "vue";
+import { computed, provide, ref } from "vue";
 import { cn } from "../../../utils/core";
 import {
   IMAGE_PREVIEW_GROUP_KEY,
@@ -24,6 +24,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const currentIndex = ref(0);
-provide(IMAGE_PREVIEW_GROUP_KEY, props.images);
+// computed 而非静态快照：父组件整体替换 images 数组后预览组同步更新
+provide(
+  IMAGE_PREVIEW_GROUP_KEY,
+  computed(() => props.images),
+);
 provide(IMAGE_PREVIEW_INDEX_KEY, currentIndex);
 </script>

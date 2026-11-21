@@ -56,7 +56,11 @@ export function setServerSalt(salt: string): void {
 
 /**
  * 获取加密盐值
- * 优先级: 缓存 > 服务端获取 > 环境变量
+ * 优先级: 缓存 > 服务端获取 > 开发环境变量
+ *
+ * ⚠️ 环境变量兜底**仅限开发环境**：`import.meta.env` 的值在构建期内联进 bundle，
+ * 生产走这条路径等于把盐值公开发给所有访问者。生产必须 `setSaltFetcher()` /
+ * `setServerSalt()`，缺省直接抛错（fail fast），不做静默降级。
  */
 async function getCryptoSalt(): Promise<string> {
   if (_CRYPTO_SALT !== undefined) {
@@ -69,14 +73,19 @@ async function getCryptoSalt(): Promise<string> {
     return _CRYPTO_SALT;
   }
 
-  // 降级到环境变量 (仅开发环境)
-  _CRYPTO_SALT = import.meta.env.VITE_CRYPTO_SALT;
-  if (!_CRYPTO_SALT) {
+  const envSalt = import.meta.env.VITE_CRYPTO_SALT;
+  if (!envSalt) {
     throw new Error(
       "[crypto] 加密盐值未配置。生产环境请调用 setSaltFetcher() 从服务端获取，开发环境请设置 VITE_CRYPTO_SALT",
     );
   }
-
+  if (import.meta.env.PROD) {
+    throw new Error(
+      "[crypto] 检测到 VITE_CRYPTO_SALT 被内联进生产 bundle —— 盐值会随静态资源公开。请在应用启动时改用 setSaltFetcher() 从服务端获取盐值",
+    );
+  }
+  console.warn("[crypto] 正在使用开发环境盐值 VITE_CRYPTO_SALT（仅限开发）");
+  _CRYPTO_SALT = envSalt;
   return _CRYPTO_SALT;
 }
 

@@ -13,18 +13,18 @@ webpack 5 production）对 `import { YdCard } from "yd-admin"` 本来就能正�
 
 | 入口                               | 静态闭包 | 模块数 |
 | ---------------------------------- | -------- | ------ |
-| `yd-admin`（根）                   | 2352 KB  | 38     |
-| `yd-admin/layout`                  | 2212 KB  | 33     |
-| `yd-admin/data-display`            | 1440 KB  | 26     |
-| `yd-admin/form`                    | 1007 KB  | 23     |
-| `yd-admin/base`                    | 963 KB   | 22     |
-| `yd-admin/base/chat`               | 636 KB   | 17     |
-| `yd-admin/data-display/flow-chart` | 569 KB   | 13     |
-| `yd-admin/data-display/table`      | 461 KB   | 13     |
-| `yd-admin/feedback`                | 358 KB   | 22     |
-| `yd-admin/navigation`              | 305 KB   | 15     |
-| `yd-admin/data-display/chart`      | 271 KB   | 10     |
-| `yd-admin/config-provider`         | 61 KB    | 7      |
+| `yd-admin`（根）                   | 2397 KB  | 42     |
+| `yd-admin/layout`                  | 2211 KB  | 37     |
+| `yd-admin/data-display`            | 1282 KB  | 27     |
+| `yd-admin/form`                    | 944 KB   | 25     |
+| `yd-admin/base`                    | 897 KB   | 24     |
+| `yd-admin/base/chat`               | 628 KB   | 21     |
+| `yd-admin/data-display/flow-chart` | 530 KB   | 16     |
+| `yd-admin/data-display/table`      | 424 KB   | 15     |
+| `yd-admin/navigation`              | 292 KB   | 20     |
+| `yd-admin/data-display/chart`      | 231 KB   | 12     |
+| `yd-admin/feedback`                | 202 KB   | 21     |
+| `yd-admin/config-provider`         | 19 KB    | 8      |
 | `yd-admin/stores/chat`             | 46 KB    | 5      |
 
 这些数字由 `pnpm validate:entry-closure` 从**构建产物**实测，基线在
@@ -33,8 +33,8 @@ webpack 5 production）对 `import { YdCard } from "yd-admin"` 本来就能正�
 **受影响的是三个场景**：
 
 1. **Vite dev server** —— 不做 tree-shaking。`import { YdCard } from "yd-admin"` 在 dev 下会
-   真的加载整个 2352 KB 模块图，首屏与热更新都变慢。
-2. **构建耗时** —— 每次构建都要分析全部 38 个模块。
+   真的加载整个 2397 KB 模块图，首屏与热更新都变慢。
+2. **构建耗时** —— 每次构建都要分析全部 42 个模块。
 3. **配置不当的生产构建** —— webpack 4、未开 `mode: "production"`、CJS 互操作、
    SSR 框架的 `noExternal` 等场景下，剪枝可能失效，直接吃下整个闭包。
 
@@ -55,7 +55,7 @@ import { YdChatPage, useChat } from "yd-admin/base/chat";
 import { YdChartLine } from "yd-admin/data-display/chart";
 import { YdFlowChart } from "yd-admin/data-display/flow-chart";
 
-// ⚠️ 能跑，但 dev 下最慢 —— 根入口闭包 2352 KB
+// ⚠️ 能跑，但 dev 下最慢 —— 根入口闭包 2397 KB
 import { YdCard } from "yd-admin";
 ```
 
@@ -65,7 +65,7 @@ import { YdCard } from "yd-admin";
 tree-shaking 无法证明「哪些成员没被用到」，等于全量加载。
 
 **② 不要从 `yd-admin/data-display` 导入图表或流程图组件。** 它们有独立子路径；
-从主入口进会让 `data-display` 的闭包从 1440 KB 变成必须解析 flow-chart 的 405 KB chunk。
+从主入口进会让 `data-display` 的闭包从 1282 KB 变成必须解析 flow-chart 的 405 KB chunk。
 
 **③ 样式有两种引法，按需导入请用组件级 CSS。**
 

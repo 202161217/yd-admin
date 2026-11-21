@@ -75,7 +75,7 @@ describe("YdImage", () => {
       props: { src: "b.png" },
       global: {
         provide: {
-          [IMAGE_PREVIEW_GROUP_KEY]: ["a.png", "b.png", "c.png"],
+          [IMAGE_PREVIEW_GROUP_KEY]: ref(["a.png", "b.png", "c.png"]),
           [IMAGE_PREVIEW_INDEX_KEY]: ref(0),
         },
       },

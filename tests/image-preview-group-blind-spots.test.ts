@@ -3,7 +3,7 @@
  * YdButtonGroup / YdCheckboxGroup / YdLayoutFooter / YdLoginCentered
  */
 import { describe, expect, test } from "vite-plus/test";
-import { defineComponent, h, inject } from "vue";
+import { defineComponent, h, inject, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import YdImagePreviewGroup from "../src/components/data-display/image/image-preview-group.vue";
 import { IMAGE_PREVIEW_GROUP_KEY } from "../src/constants/injection-keys";
@@ -28,8 +28,9 @@ describe("YdImagePreviewGroup", () => {
     const images = ["/a.png", "/b.png"];
     const Child = defineComponent({
       setup() {
-        const group = inject<string[]>(IMAGE_PREVIEW_GROUP_KEY, []);
-        return () => h("span", { class: "injected-count" }, String(group.length));
+        // 注入值是 ComputedRef（响应式化改造后），需 .value 取列表
+        const group = inject<Ref<string[]>>(IMAGE_PREVIEW_GROUP_KEY, ref([]));
+        return () => h("span", { class: "injected-count" }, String(group.value.length));
       },
     });
     const w = mount(YdImagePreviewGroup, {

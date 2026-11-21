@@ -140,21 +140,14 @@ const emit = defineEmits<Emits>();
 
 const titleId = `yd-modal-title-${generateId()}`;
 
-const {
-  visibleValue,
-  containerRef,
-  handleClose,
-  handleOverlayClick,
-  handleEscape,
-  onAfterEnter,
-  onAfterLeave,
-} = useOverlay(
-  computed(() => props.modelValue),
-  (val) => emit("update:modelValue", val),
-  () => emit("close"),
-  () => emit("open"),
-  { maskClosable: props.maskClosable },
-);
+const { visibleValue, containerRef, handleClose, handleOverlayClick, onAfterEnter, onAfterLeave } =
+  useOverlay(
+    computed(() => props.modelValue),
+    (val) => emit("update:modelValue", val),
+    () => emit("close"),
+    () => emit("open"),
+    { maskClosable: props.maskClosable },
+  );
 
 // ---- Fullscreen ----
 const isFullscreen = ref(props.fullscreen);
@@ -222,7 +215,8 @@ const { e, m } = useNamespace("yd-modal");
 // a11y F1：焦点圈闭 + 打开时聚焦首个可聚焦元素
 const { handleTabKey, focusFirst } = useFocusTrap(containerRef);
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) handleEscape();
+  // Esc 不在这里处理：use-overlay 的 trapFocus 已挂 document 级监听
+  // （焦点落到 body 时元素级 @keydown 收不到），这里再发一次会双重 emit close
   handleTabKey(e);
 }
 const prevOnAfterEnter = onAfterEnter;

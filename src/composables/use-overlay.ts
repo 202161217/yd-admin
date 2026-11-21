@@ -128,6 +128,12 @@ export function useOverlay(
   }
 
   function trapFocus(e: KeyboardEvent) {
+    // Esc 走 document 级：焦点一旦落到 body（点击遮罩后的常见状态），
+    // 仅靠浮层元素的 @keydown 永远收不到 —— 这里顺带处理（与 trapFocus 同一监听）
+    if (e.key === "Escape") {
+      handleEscape();
+      return;
+    }
     if (e.key !== "Tab" || !containerRef.value) return;
     const focusable = containerRef.value.querySelectorAll(
       'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',

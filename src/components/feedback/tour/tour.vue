@@ -31,7 +31,8 @@
 
 <script setup lang="ts">
 import "./tour.css";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { throttle } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
 import type { TourEmits, TourProps } from "./types";
@@ -136,17 +137,34 @@ function prev() {
   emit("update:current", current.value);
 }
 
-function onGlobalChange() {
-  if (visible.value) measure();
-}
+// scroll(capture)/resize 每事件直调 measure() 会在滚动期间持续强制布局；
+// throttle 到 100ms（leading + trailing：滚动终态仍被补测）
+const throttledMeasure = throttle(() => measure(), 100);
+
+// v-model 双向同步：visible 仅 onMounted 同步一次的话，父组件二次置 true
+// （或关闭后重开）不会显示 —— 这里只响应"变为打开"，内部关闭走 close()
+watch(
+  () => props.modelValue,
+  (val) => {
+    if (val === visible.value) return;
+    if (val) {
+      visible.value = true;
+      current.value = props.startCurrent;
+      measure();
+    } else {
+      visible.value = false;
+    }
+  },
+);
 
 onMounted(() => {
   syncFromProps();
-  window.addEventListener("resize", onGlobalChange);
-  window.addEventListener("scroll", onGlobalChange, true);
+  window.addEventListener("resize", throttledMeasure);
+  window.addEventListener("scroll", throttledMeasure, true);
 });
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", onGlobalChange);
-  window.removeEventListener("scroll", onGlobalChange, true);
+  throttledMeasure.cancel();
+  window.removeEventListener("resize", throttledMeasure);
+  window.removeEventListener("scroll", throttledMeasure, true);
 });
 </script>

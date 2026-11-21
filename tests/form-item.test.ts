@@ -412,12 +412,20 @@ describe("YdFormItem", () => {
     expect(wrapper.find("label").attributes("for")).toBe(inputId);
   });
 
-  test("inputId uses prop in name when prop is set", () => {
-    const wrapper = mount(YdFormItem, {
+  test("inputId is unique even for same-named props (no duplicate DOM ids)", () => {
+    // 修复前 inputId = `yd-form-input-${prop}`：同页两个表单含同名字段时
+    // 产出重复 id，label for 关联错乱。现在一律 generateId
+    const w1 = mount(YdFormItem, {
       props: { label: "Email", prop: "user_email" },
     });
-    const inputId = wrapper.attributes("data-input-id");
-    expect(inputId).toBe("yd-form-input-user_email");
-    expect(wrapper.find("label").attributes("for")).toBe("yd-form-input-user_email");
+    const w2 = mount(YdFormItem, {
+      props: { label: "Email", prop: "user_email" },
+    });
+    const id1 = w1.attributes("data-input-id");
+    const id2 = w2.attributes("data-input-id");
+    expect(id1).toMatch(/^yd-form-input-/);
+    expect(id2).toMatch(/^yd-form-input-/);
+    expect(id1).not.toBe(id2);
+    expect(w1.find("label").attributes("for")).toBe(id1);
   });
 });

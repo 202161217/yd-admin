@@ -238,7 +238,14 @@ function startTamperGuard() {
       }
     }
   });
-  observer.observe(containerRef.value, { childList: true, attributes: true, subtree: true });
+  // attributeFilter 收窄到 style：防篡改只关心样式改动，
+  // 不加过滤时容器内任意属性变更（如 Vue 的 data-v hash、aria 更新）都会唤醒回调
+  observer.observe(containerRef.value, {
+    childList: true,
+    attributes: true,
+    attributeFilter: ["style"],
+    subtree: true,
+  });
 }
 
 function stopTamperGuard() {

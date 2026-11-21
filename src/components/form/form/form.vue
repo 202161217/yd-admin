@@ -196,7 +196,8 @@ async function handleSubmit() {
       await nextTick();
       const firstField = result.errors[0]?.field;
       if (!firstField) return;
-      const el = formRef.value?.querySelector(`[data-prop="${firstField}"]`);
+      // field 名来自数据模型（可能含引号等选择器元字符），不转义会破坏选择器或误配节点
+      const el = formRef.value?.querySelector(`[data-prop="${CSS.escape(firstField)}"]`);
       if (!el) return;
       // prop 为 boolean 时默认 smooth；为字符串时直接用
       const behavior =

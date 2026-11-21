@@ -1,58 +1,58 @@
 {
   "base/chat": {
-    "bytes": 643469,
+    "bytes": 647871,
     "modules": 21
   },
   "base/index": {
-    "bytes": 918503,
+    "bytes": 933870,
     "modules": 24
   },
   "config-provider/index": {
-    "bytes": 19561,
+    "bytes": 20285,
     "modules": 8
   },
   "data-display/chart": {
-    "bytes": 236895,
+    "bytes": 240751,
     "modules": 12
   },
   "data-display/flow-chart": {
-    "bytes": 542862,
+    "bytes": 546383,
     "modules": 16
   },
   "data-display/index": {
-    "bytes": 1312701,
+    "bytes": 1315544,
     "modules": 27
   },
   "data-display/table": {
-    "bytes": 434652,
+    "bytes": 438877,
     "modules": 15
   },
   "feedback/index": {
-    "bytes": 206968,
+    "bytes": 210640,
     "modules": 21
   },
   "form/index": {
-    "bytes": 966243,
+    "bytes": 987911,
     "modules": 25
   },
   "index": {
-    "bytes": 2454451,
+    "bytes": 2480287,
     "modules": 42
   },
   "layout/index": {
-    "bytes": 2264182,
+    "bytes": 2283512,
     "modules": 37
   },
   "navigation/index": {
-    "bytes": 299491,
+    "bytes": 303611,
     "modules": 20
   },
   "resolver": {
-    "bytes": 12630,
+    "bytes": 12650,
     "modules": 2
   },
   "stores/chat": {
-    "bytes": 47560,
+    "bytes": 47941,
     "modules": 5
   }
 }

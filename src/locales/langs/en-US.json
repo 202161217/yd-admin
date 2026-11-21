@@ -185,7 +185,9 @@
     "filterClear": "Clear",
     "filterReset": "Reset",
     "filterConfirm": "OK",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "sortBy": "Sort by {label}",
+    "filterBy": "Filter {label}"
   },
   "pagination": {
     "prev": "Previous",
@@ -207,7 +209,8 @@
     "fullscreen": "Fullscreen",
     "addTab": "Add Tab",
     "scrollLeft": "Scroll tabs left",
-    "scrollRight": "Scroll tabs right"
+    "scrollRight": "Scroll tabs right",
+    "closeTab": "Close tab {label}"
   },
   "tour": {
     "prev": "Prev",
@@ -323,7 +326,8 @@
     "noData": "No Data",
     "placeholder": "Please select",
     "ariaLabel": "Tree Select",
-    "clear": "Clear selection"
+    "clear": "Clear selection",
+    "selectNode": "Select {label}"
   },
   "modelSelector": {
     "placeholder": "Select model...",
@@ -539,7 +543,9 @@
     "ok": "OK",
     "good": "Good",
     "great": "Great",
-    "score": "{value} points"
+    "score": "{value} points",
+    "ratingLabel": "Rating",
+    "starLabel": "{n} stars"
   },
   "chart": {
     "back": "Back",
@@ -1111,5 +1117,8 @@
       "failed": "Failed",
       "cancelled": "Cancelled"
     }
+  },
+  "popconfirm": {
+    "confirmation": "Confirmation"
   }
 }

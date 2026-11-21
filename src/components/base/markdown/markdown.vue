@@ -817,7 +817,7 @@ watch(needsPreviewRender, (needed) => {
  * `const hl = props.highlight` 提前取值，就会静默回退）。代价仅是 props 真正变化时
  * 重建一次 renderer（多源 watch 保证不会空触发）。
  */
-watch([() => props.highlight, () => props.codeBlock], () => {
+watch([() => props.highlight, () => props.codeBlock, () => props.math], () => {
   depsCache = null;
   if (localValue.value) debouncedRender(localValue.value);
 });

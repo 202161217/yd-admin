@@ -320,6 +320,46 @@ describe("useChat stop 写保护（R2.3 回归）", () => {
     expect(last.role).toBe("assistant");
     expect(last.content).toBe("AB");
   });
+
+  test("stop 后立即重发：旧流迟到 chunk 不写入新消息，新流正文完整", async () => {
+    let pushOld: (() => void) | null = null;
+    const oldStream: AsyncIterable<AiChatStreamChunk> = {
+      // 旧流：无视 abort，手动推进才吐 chunk（模拟不协作的上游）
+      async *[Symbol.asyncIterator]() {
+        let i = 0;
+        while (true) {
+          await new Promise<void>((r) => (pushOld = r));
+          yield { type: "text", content: `stale-${i++}` };
+        }
+      },
+    };
+    const newStream = fromChunks(["fresh-1", "fresh-2"]) as AsyncIterable<AiChatStreamChunk>;
+    let call = 0;
+    const { messages, isStreaming, send, stop } = useChat({
+      request: () => (++call === 1 ? oldStream : newStream),
+    });
+
+    const first = send("q1");
+    await wait(0);
+    pushOld!(); // 旧流吐出 stale-0
+    await wait(0);
+    stop(); // 用户停止（消息落 aborted）
+    const second = send("q2"); // 立即重发 → 新回合开始
+    // 旧流此时仍在 await 推进；新回合已重置 stopped —— 修复前旧流会"复活"
+    pushOld!();
+    await first;
+    await second;
+
+    // 旧流残留 chunk（stale-1）不得出现在任何消息里
+    const all = JSON.stringify(messages.value);
+    expect(all).not.toContain("stale-1");
+    // 新消息由新流完整写入
+    const last = messages.value[messages.value.length - 1];
+    expect(last.role).toBe("assistant");
+    expect(last.content).toBe("fresh-1fresh-2");
+    // 新流结束后 isStreaming 保持新回合的收尾值（不被旧流迟到 finally 清掉）
+    expect(isStreaming.value).toBe(false);
+  });
 });
 
 describe("toAiFileItem 适配（R4a File ↔ AiFileItem）", () => {

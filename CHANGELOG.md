@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-11-21
+
+### 🛡️ 全库安全与健壮性审计修复（P1×24 / P2×88，分 5 批次落地）
+
+**批次1 · utils 层收口**
+
+- `sanitize-html.ts`：SSR 环境不再原样放行未消毒 HTML（剥标签降级为纯文本）；兜底白名单对 `href` / `src` 先做 `normalizeUri` 再测协议，拦 `java\tscript:` 型中缀控制字符绕过
+- `core.ts` `throttle`：重写为 leading+trailing 语义（窗口期内最后一次调用在 trailing 补发），补 `cancel` / `flush`
+- `crypto.ts`：`VITE_CRYPTO_SALT` 内联进生产 bundle 时 fail-fast 抛错（仅 DEV 警告 → PROD 硬失败），防盐值泄漏
+
+**批次2 · 模式级修复（响应式 / 竞态 / 逃逸）**
+
+- `use-chat.ts`：stop→重发竞态修复（世代计数；旧流写入一律按停止处理，附负向验证）
+- `useFormSchema`：schema 支持函数形式；`resetFields` 正确处理动态新增字段
+- `tour.vue`：`modelValue` 变化重新测量目标位置；`measure` 节流
+- radio / radio-group：`name` 缺省不再硬编码（undefined 时由浏览器决定），表单内多组互斥恢复正确
+- `markdown.vue`：`math` 属性变化触发重渲染
+- image-preview-group：注入 images 改为响应式（`InjectionKey<Ref<string[]>>`）
+- `affix.vue`：`target` 变化重新绑定容器；删除幽灵 removeEventListener
+- `use-chat-keymap.ts`：快捷键挂组件根元素（多实例不再互相串扰），保留 window 回退
+
+**批次3 · 可访问性**
+
+- Modal / Drawer / useOverlay：Escape 升级为 document 级监听（焦点落到 body 时元素级收不到），元素级移除避免双重 close
+- FormItem 向下注入 `inputId` / `errorAriaAttrs`；Input / Textarea 透传 `aria-invalid` / `aria-describedby` 到控件本身
+- 5 处硬编码 aria-label 接 i18n：table 排序/筛选、tabs 关闭、rate 星级、tree-select 节点、popconfirm 确认（三语言包同步）
+
+**批次4 · 性能**
+
+- flow-chart 拖拽合帧（既有）+ `use-drag-slider` / slider 重写为 rAF latest-wins 合帧（120Hz 指针下每帧至多一次状态写回）
+- chart `use-chart`：ResizeObserver 尺寸落地合帧到 rAF
+- upload：图片缩略图按 uid 缓存（模板重渲染不再重复 `createObjectURL` 泄漏）
+- watermark：MutationObserver `attributeFilter: ["style"]` 收窄
+- table-body：`formatCellValue` 按「行键:列键」缓存（每格 2~3 次调用 → 至多 1 次执行）
+- tree：checked / indeterminate 的 Set 升级为 computed，不再在 `commonNodeProps` 每次重算 `new Set`
+
+**批次5 · 安全收尾 + 文档**
+
+- chat-message / attachment-preview：`<img src>` 接 `safeHref`（放行 base64 位图 data URI），拦模型输出的 `javascript:` 型 URI
+- tab-bar：`sanitizeLabel` 逃生口补 XSS 风险注释与文档警示
+- form.vue：`scrollToFirstError` 的 `querySelector` 接 `CSS.escape`
+- 文档数字同步：index.md（守卫 19→22 项、`vp add`→`pnpm add`）、tree-shaking.md 闭包表对齐 2026-11-03 基线、getting-started 补按需 CSS（`tokens.css` + `styles/*`）说明
+
+**体积基线更新**：entry-closure 基线随批次1–5 代码增量上调（根入口 2397→2422 KB，模块数 42→42 不变；增长来自 sanitize 白名单兜底 / 世代计数 / a11y 属性下发 / 格式化缓存等逻辑增量），size 基线同步 re-save（raw +102 kB / gz +27 kB，在门禁容差内）。批次5 验证阶段二次微调：table-body 格式化缓存使 table chunk 再 +4 B，index / layout/index / data-display/index / data-display/table 四个入口各 +4 B（模块数不变），已归因并复测通过。
+
 ## [0.5.1] - 2026-11-06
 
 ### 🔧 规范合规性审计修复（14 项整改全量落地）

@@ -101,7 +101,7 @@
           <div v-else-if="unit.part.type === 'image'" :class="ns.e('media')">
             <img
               :class="ns.e('media-image')"
-              :src="unit.part.url"
+              :src="safeHref(unit.part.url, true)"
               :alt="unit.part.alt || unit.part.name || t('chatMessage.imageAlt')"
               loading="lazy"
               decoding="async"
@@ -275,6 +275,7 @@ import "./chat-message.css";
 import { computed } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { safeHref } from "../../../utils/safe-href";
 import {
   getMessageFileParts,
   getMessageImageParts,
@@ -357,8 +358,17 @@ const isStreaming = computed(
 
 const status = computed(() => getMessageStatus(props.message));
 const text = computed(() => getMessageText(props.message.content));
-const imageParts = computed(() => getMessageImageParts(props.message.content));
-const fileParts = computed(() => getMessageFileParts(props.message.content));
+// 图片分片的 url 来自模型输出 / 外部内容 —— 接 safeHref 拦截可编程 URI，
+// 放行 base64 位图 data URI（内联图片是聊天附件的常见形态）
+const imageParts = computed(() =>
+  getMessageImageParts(props.message.content).map((p) => ({ ...p, url: safeHref(p.url, true) })),
+);
+const fileParts = computed(() =>
+  getMessageFileParts(props.message.content).map((p) => ({
+    ...p,
+    ...(p.url !== undefined ? { url: safeHref(p.url) } : {}),
+  })),
+);
 const toolCalls = computed<AiToolCall[]>(() => props.message.toolCalls ?? []);
 const hasSources = computed(() => !!props.message.sources?.length);
 

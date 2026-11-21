@@ -122,6 +122,10 @@ describe("useTableTooltip", () => {
     vi.advanceTimersByTime(30);
     api.showCellTooltip(mouseAt(cell), "second");
     expect(api.tooltipContent.value).toBe("first");
+    // 窗口结束（t=50）时 trailing 补发 "second"：清掉旧 show 定时器重设 300ms
+    vi.advanceTimersByTime(20);
+    expect(api.tooltipContent.value).toBe("second");
+    // 显示时刻 = trailing 补发 + 300ms
     vi.advanceTimersByTime(300);
     expect(api.tooltipVisible.value).toBe(true);
     wrapper.unmount();

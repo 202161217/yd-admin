@@ -12,7 +12,7 @@
 
 <script setup lang="ts">
 import "./affix.css";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { AffixEmits, AffixProps } from "./types";
 
 defineOptions({
@@ -129,14 +129,26 @@ function onScroll(e: Event) {
 
 let container: HTMLElement | Window | null = null;
 
-onMounted(() => {
-  container = getScrollContainer();
+function bindContainer() {
+  const next = getScrollContainer();
+  if (next === container) return;
+  container?.removeEventListener("scroll", onScroll);
+  container = next;
   container.addEventListener("scroll", onScroll, { passive: true });
+}
+
+onMounted(() => {
+  bindContainer();
   update();
 });
 
+// 动态切换 target：旧容器监听必须摘掉，否则滚动事件挂在不存在的上下文上
+watch(
+  () => props.target,
+  () => bindContainer(),
+);
+
 onBeforeUnmount(() => {
   container?.removeEventListener("scroll", onScroll);
-  document.removeEventListener("scroll", onScroll);
 });
 </script>

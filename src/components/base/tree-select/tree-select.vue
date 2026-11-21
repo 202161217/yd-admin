@@ -109,7 +109,7 @@
                       :checked="checkedKeySet.has(node.key)"
                       :indeterminate="indeterminateKeySet.has(node.key)"
                       :disabled="node.disabled"
-                      :aria-label="`Select ${node.title}`"
+                      :aria-label="t('treeSelect.selectNode', { label: node.title })"
                     />
                   </span>
                   <span :class="e('node-title')">{{ node.title }}</span>
@@ -148,7 +148,7 @@
                   :checked="checkedKeySet.has(node.key)"
                   :indeterminate="indeterminateKeySet.has(node.key)"
                   :disabled="node.disabled"
-                  :aria-label="`Select ${node.title}`"
+                  :aria-label="t('treeSelect.selectNode', { label: node.title })"
                 />
               </span>
               <span :class="e('node-title')">{{ node.title }}</span>

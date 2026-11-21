@@ -52,11 +52,20 @@ describe("YdDrawer", () => {
     expect(w2.emitted("update:modelValue")).toBeUndefined();
   });
 
-  test("Escape 键关闭", async () => {
+  test("Escape 键关闭（document 级：焦点在 body 也生效）", async () => {
     const w = mount(YdDrawer, { props: { modelValue: true, teleport: false } });
-    await w.find(".yd-drawer__overlay").trigger("keydown", { key: "Escape" });
+    // happy-dom 不触发 Transition after-enter，而 document 级监听由 onAfterEnter
+    // 注册 —— 手动补一次（等价于真实浏览器里动画结束后的状态）
+    const internals = w.vm.$ as unknown as {
+      setupState: { onAfterEnter?: () => void };
+    };
+    internals.setupState.onAfterEnter?.();
+    // Esc 由 use-overlay 的 trapFocus 在 document 上监听（浮层元素级监听已移除，
+    // 焦点落在 body 时元素级收不到 —— 那正是本修复针对的缺陷）
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(w.emitted("update:modelValue")!.at(-1)).toEqual([false]);
     expect(w.emitted("close")).toHaveLength(1);
+    w.unmount();
   });
 
   test("showFooter 默认按钮：取消发 cancel 并关闭，确认只发 confirm 不关闭", async () => {

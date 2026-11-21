@@ -322,11 +322,16 @@ function buildInitialValues(
 
 /**
  * useFormSchema - Schema驱动的表单生成
+ *
+ * ⚠️ `schema` 形参可为 getter：动态替换 schema 的调用方（schema-form 的
+ * `() => props.schema`）必须传 getter，否则 validate/resetFields 闭包捕获
+ * **创建时数组**，新增字段不参与校验（审计 #9）。缺省按静态数组处理。
  */
 export function useFormSchema(
-  schema: FormSchema[],
+  schema: FormSchema[] | (() => FormSchema[]),
   initialValues?: Record<string, unknown>,
 ): UseFormSchemaReturn {
+  const schemaSource = typeof schema === "function" ? schema : () => schema;
   // ⚠️ **初始值必须在创建时快照冻结**（2026-11-02 修复 resetFields）。
   //
   // 调用方传的通常是 `props.modelValue` —— 一个响应式对象，用户编辑后它本身就变了。
@@ -335,8 +340,10 @@ export function useFormSchema(
   // 这里浅拷贝一份基线，resetFields 永远回到它。
   const baseline: Record<string, unknown> = { ...initialValues };
 
-  const modelValue: Record<string, unknown> = reactive(buildInitialValues(schema, baseline));
-  const filteredSchema: Ref<FormSchema[]> = ref(filterFields(schema, modelValue));
+  const modelValue: Record<string, unknown> = reactive(
+    buildInitialValues(schemaSource(), baseline),
+  );
+  const filteredSchema: Ref<FormSchema[]> = ref(filterFields(schemaSource(), modelValue));
 
   const actions: FormActionType = {
     getValues: () => ({ ...modelValue }),
@@ -346,8 +353,9 @@ export function useFormSchema(
     },
 
     resetFields: () => {
-      // 用冻结的 baseline 重算（而非可能已被外部改写的 initialValues）
-      const newValues = buildInitialValues(schema, baseline);
+      // 用冻结的 baseline 重算（而非可能已被外部改写的 initialValues）；
+      // schema 走 schemaSource() 动态读取，动态新增的字段一并重置
+      const newValues = buildInitialValues(schemaSource(), baseline);
       Object.keys(modelValue).forEach((key) => {
         if (key in newValues) {
           modelValue[key] = newValues[key];
@@ -355,6 +363,11 @@ export function useFormSchema(
           delete modelValue[key];
         }
       });
+      // schema 在创建后新增的字段不在旧 model 的 keys 里，上面的回写覆盖不到，
+      // 需要正向合并（新字段的首个默认值就靠这一步落地）
+      for (const key of Object.keys(newValues)) {
+        if (!(key in modelValue)) modelValue[key] = newValues[key];
+      }
     },
 
     validate: async () => {
@@ -469,7 +482,7 @@ export function useFormSchema(
         }
       }
 
-      await traverse(schema);
+      await traverse(schemaSource());
       return { valid: errors.length === 0, errors };
     },
 

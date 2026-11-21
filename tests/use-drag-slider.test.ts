@@ -25,6 +25,10 @@ function mouse(type: string): MouseEvent {
   return new MouseEvent(type, { clientX: 100 });
 }
 
+function raf(): Promise<void> {
+  return new Promise((r) => requestAnimationFrame(() => r(null)));
+}
+
 afterEach(() => {
   // 确保测试间不残留 document 级监听器
   document.onmousemove = null;
@@ -39,13 +43,26 @@ describe("useDragSlider", () => {
     expect(onUpdateMock).toHaveBeenCalledTimes(1);
   });
 
-  test("mousemove updates only while dragging", () => {
+  test("mousemove updates only while dragging", async () => {
     const { handleStart, onUpdateMock } = setup();
     document.dispatchEvent(mouse("mousemove"));
+    await raf();
     expect(onUpdateMock).not.toHaveBeenCalled();
     handleStart(mouse("mousedown"));
     document.dispatchEvent(mouse("mousemove"));
+    await raf();
     expect(onUpdateMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("同一帧内多次 mousemove 合帧为一次回调（latest-wins）", async () => {
+    const { handleStart, onUpdateMock } = setup();
+    handleStart(mouse("mousedown"));
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 10 }));
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 50 }));
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 90 }));
+    await raf();
+    expect(onUpdateMock).toHaveBeenCalledTimes(2); // mousedown 1 次 + 合帧 1 次
+    expect(onUpdateMock.mock.calls[1]![0].clientX).toBe(90);
   });
 
   test("mouseup stops dragging and detaches listeners", () => {
