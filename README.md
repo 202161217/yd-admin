@@ -23,10 +23,12 @@
 
 ## ✨ 特性
 
-- 📦 **轻量高效** - Tree-shaking 支持，按需引入
+- 📦 **轻量高效** - Tree-shaking 支持，按需引入（分类子路径 + 按组件 CSS 拆分）
 - 🎯 **类型安全** - 完整的 TypeScript 类型定义
 - 🎨 **主题定制** - CSS 变量设计，支持暗色模式
 - ⚡ **性能优化** - 虚拟滚动、防抖节流、位置缓存
+- 🌐 **国际化** - 内置 zh-CN / zh-Hant / en-US，支持复用宿主 vue-i18n 实例
+- 🤖 **AI 组件** - 30+ 对话 / 流式渲染 / 工具调用 / 知识图谱组件
 - 🔌 **即插即用** - 零配置，简单 API
 
 ## 📦 安装
@@ -179,6 +181,12 @@ export default {
 | `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）                                              |
 | `YdGenerativeUi`        | 生成式 UI                                                                         |
 | `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）                                           |
+| `YdArtifact`            | 产物卡片（代码/文本/图片等，`YdArtifactsPanel` 子组件）                           |
+| `YdArtifactsPanel`      | 产物面板                                                                          |
+| `YdMcpPanel`            | MCP 服务面板                                                                      |
+| `YdPromptLibrary`       | 提示词库                                                                          |
+| `YdTaskQueue`           | 任务队列                                                                          |
+| `YdAiUsagePanel`        | AI 用量面板                                                                       |
 
 ### 表单组件 (Form)
 
@@ -226,31 +234,32 @@ await initSecureStorage();
 
 ### 数据展示 (Data Display)
 
-| 组件                  | 说明                           |
-| --------------------- | ------------------------------ |
-| `YdCard`              | 卡片                           |
-| `YdTable`             | 表格（含虚拟滚动）             |
-| `YdProgress`          | 进度条                         |
-| `YdStatistic`         | 统计数值                       |
-| `YdCollapse`          | 折叠面板                       |
-| `YdTimeline`          | 时间线                         |
-| `YdTree`              | 树形控件                       |
-| `YdList`              | 列表                           |
-| `YdEmpty`             | 空状态                         |
-| `YdImage`             | 图片                           |
-| `YdImagePreviewGroup` | 图片预览组                     |
-| `YdFlowChart`         | 流程图                         |
-| `YdWatermark`         | 水印                           |
-| `YdDescriptions`      | 描述列表                       |
-| `YdTableColumn`       | 表格列定义（`YdTable` 子组件） |
-| `YdTreeNode`          | 树节点（`YdTree` 子组件）      |
-| `YdChartLine`         | 折线图                         |
-| `YdChartBar`          | 柱状图                         |
-| `YdChartPie`          | 饼图                           |
-| `YdChartDonut`        | 环形图                         |
-| `YdChartHeatmap`      | 热力图                         |
-| `YdChartFunnel`       | 漏斗图                         |
-| `YdChartTree`         | 树图                           |
+| 组件                  | 说明                             |
+| --------------------- | -------------------------------- |
+| `YdCard`              | 卡片                             |
+| `YdTable`             | 表格（含虚拟滚动）               |
+| `YdProgress`          | 进度条                           |
+| `YdStatistic`         | 统计数值                         |
+| `YdCollapse`          | 折叠面板                         |
+| `YdTimeline`          | 时间线                           |
+| `YdTree`              | 树形控件                         |
+| `YdList`              | 列表                             |
+| `YdEmpty`             | 空状态                           |
+| `YdImage`             | 图片                             |
+| `YdImagePreviewGroup` | 图片预览组                       |
+| `YdFlowChart`         | 流程图                           |
+| `YdWatermark`         | 水印                             |
+| `YdDescriptions`      | 描述列表                         |
+| `YdTableColumn`       | 表格列定义（`YdTable` 子组件）   |
+| `YdTreeNode`          | 树节点（`YdTree` 子组件）        |
+| `YdChartLine`         | 折线图                           |
+| `YdChartBar`          | 柱状图                           |
+| `YdChartPie`          | 饼图                             |
+| `YdChartDonut`        | 环形图                           |
+| `YdChartHeatmap`      | 热力图                           |
+| `YdChartFunnel`       | 漏斗图                           |
+| `YdChartTree`         | 树图                             |
+| `YdKnowledgeGraph`    | 知识图谱（力导向图，引擎可插拔） |
 
 ### 导航组件 (Navigation)
 
@@ -293,12 +302,21 @@ await initSecureStorage();
 
 ### 路由 (Router)
 
-| 导出                    | 说明             |
-| ----------------------- | ---------------- |
-| `createAppRouter`       | 创建路由实例     |
-| `createAuthGuard`       | 创建认证守卫     |
-| `createPermissionGuard` | 创建权限守卫     |
-| `YdRouter`              | 路由命名空间导出 |
+路由 API 经 `YdRouter` 命名空间导出，避免与宿主路由命名冲突：
+
+```typescript
+import { YdRouter } from "yd-admin";
+
+const router = YdRouter.createAppRouter({/* ... */});
+router.beforeEach(YdRouter.createAuthGuard(/* ... */));
+```
+
+| 导出                             | 说明             |
+| -------------------------------- | ---------------- |
+| `YdRouter`                       | 路由命名空间导出 |
+| `YdRouter.createAppRouter`       | 创建路由实例     |
+| `YdRouter.createAuthGuard`       | 创建认证守卫     |
+| `YdRouter.createPermissionGuard` | 创建权限守卫     |
 
 ## 🎨 主题定制
 

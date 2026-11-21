@@ -338,17 +338,17 @@ src/
 ├── styles/              # 样式
 │   ├── tokens.css       # CSS 变量入口
 │   ├── tokens/          # Design Tokens 分层文件
+│   │   ├── base.css
 │   │   ├── color.css
-│   │   ├── spacing.css
 │   │   ├── semantic.css
 │   │   ├── component.css
-│   │   └── themes.css
+│   │   └── animation.css
 │   └── index.ts
 ├── types/               # 类型定义
 ├── utils/               # 工具函数
-│   ├── index.ts         # 统一导出
-│   ├── cn.ts            # class 合并
-│   └── secure-storage.ts
+│   ├── index.ts         # 统一导出（纯 re-export）
+│   ├── core.ts          # cn / generateId / debounce / throttle / deepClone
+│   └── secure-storage/  # 加密存储（多文件模块）
 └── index.ts             # 库主入口
 ```
 
@@ -480,14 +480,15 @@ const classes = computed(() =>
 
 ### 4.3 组件分类
 
-| 分类         | 组件示例                         | 说明         |
-| ------------ | -------------------------------- | ------------ |
-| base         | Button, Input, Select, Switch... | 基础表单组件 |
-| form         | Form, FormItem                   | 表单容器     |
-| layout       | Layout, Space, Divider           | 布局组件     |
-| data-display | Table, Card, Tree, List...       | 数据展示     |
-| navigation   | Menu, Tabs, Pagination...        | 导航组件     |
-| feedback     | Modal, Drawer, Message...        | 用户反馈     |
+| 分类            | 组件示例                             | 说明                           |
+| --------------- | ------------------------------------ | ------------------------------ |
+| base            | Button, Input, Select... + AI 组件族 | 基础表单组件与 AI 对话组件     |
+| form            | Form, FormItem, SchemaForm           | 表单容器                       |
+| layout          | Layout, CrudPage, Space, Split       | 布局组件                       |
+| data-display    | Table, Card, Tree, FlowChart, Chart* | 数据展示                       |
+| navigation      | Menu, Tabs, Pagination...            | 导航组件                       |
+| feedback        | Modal, Drawer, Message...            | 用户反馈                       |
+| config-provider | ConfigProvider                       | 全局配置（文件直挂分类根目录） |
 
 ---
 
@@ -544,22 +545,17 @@ fix/input-model-sync
 refactor/select-logic
 ```
 
-### 5.3 提交身份与时间
+### 5.3 提交身份
 
-> ⚠️ **私有机制，公开前移除**（2026-11-21 决策）：时间改写模式在公开仓库里可识别、可争议。`scripts/commit.mjs`、`tests/scripts-commit.test.ts`、`package.json` 的 `"commit"` 脚本以及本节时间窗口的描述，在仓库公开开源前必须全部移除或改写为无时间改写的版本。公开后只保留「Conventional Commits + 固定身份」两件事。
-
-本仓库的提交统一使用 `jyd <1585337481@qq.com>`，提交时间落在**早上 07:00 之前**或**晚上 20:00 之后**。
+本仓库的提交统一使用 `jyd <1585337481@qq.com>`。
 
 ```bash
 pnpm commit -m "feat(button): add plain variant support"
 ```
 
-`pnpm commit`（`scripts/commit.mjs`）会：
+`pnpm commit`（`scripts/commit.mjs`，**未跟踪的本地脚本**）以 `git -c` 传入该身份，不依赖、也不写入仓库的 `user.name` / `user.email` 配置项。
 
-1. 以 `jyd <1585337481@qq.com>` 覆盖作者与提交者身份 —— 不依赖本机 `user.name` / `user.email`，且**不写入**仓库配置项，其他仓库不受影响；
-2. 若当前时间落在 07:00–20:00，把 `GIT_AUTHOR_DATE` / `GIT_COMMITTER_DATE` 改写为当日 07:00 前的随机时刻；窗口内提交则保留真实时间。
-
-仓库本地已经设置好 `user.name=jyd` / `user.email=1585337481@qq.com`，因此直接 `git commit` 的身份也是对的，**只是时间不会被改写**。需要满足时间窗口时一律走 `pnpm commit`。
+仓库本地已经设置好 `user.name=jyd` / `user.email=1585337481@qq.com`，因此直接 `git commit` 身份同样正确，两种方式可任选。
 
 > 若要用 `git commit` 的其他参数（`--amend`、`--no-verify` 等），直接跟在后面即可：`pnpm commit --amend --no-edit`。
 

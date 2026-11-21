@@ -33,7 +33,7 @@ Component Tokens → Semantic Tokens → Primitive Tokens
 
 ## 组件分类
 
-yd-admin 提供 90+ 个组件，覆盖后台管理系统的所有常见场景：
+yd-admin 提供 110+ 个组件，覆盖后台管理系统的所有常见场景：
 
 ### 基础组件
 

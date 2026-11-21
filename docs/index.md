@@ -57,6 +57,7 @@ pnpm add yd-admin
 ```vue
 <script setup>
 import { YdButton } from "yd-admin";
+import "yd-admin/style.css";
 </script>
 
 <template>
