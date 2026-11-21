@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `remaining-branches.test.ts` / `tree-cascader-tabs-branches.test.ts`：Notification 关闭的 leave 过渡与 Tree 懒加载 promise 链路在 3.5.46 下单次 `nextTick` 不再冲完，改 `vi.waitFor` 轮询
 - `pnpm-workspace.yaml` 注释同步 catalog 新锁版事实（vite-plus 1.4.0 的 5.0.5 锁版描述已过时）
 
+**CI 修复（审计 Round 2）**
+
+- 三个工作流的 `Install dependencies` 从 `vp install` 改为 `pnpm install --frozen-lockfile`：`vite-plus` 在 devDependencies 里，GitHub runner 首次安装前全局无 `vp`，原写法必然 `command not found`；`ci.yml` 的裸 `vp check` 同步改 `pnpm exec vp check`
+- `scripts/size-baseline.json` 重存为 vite-plus 1.7.0 工具链的真实产物基线（旧基线保存于升级前构建，与当前 dist 差 111 kB，掩盖了回归检测灵敏度）
+
 ### 🛡️ 全库安全与健壮性审计修复（P1×24 / P2×88，分 5 批次落地）
 
 **批次1 · utils 层收口**

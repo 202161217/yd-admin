@@ -35,11 +35,12 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: vp install
+        # vp 在 devDependencies 里，首次安装前全局不存在，只能用 pnpm 引导
+        run: pnpm install --frozen-lockfile
         shell: bash
 
       - name: Check (lint + format)
-        run: vp check
+        run: pnpm exec vp check
         shell: bash
 
       - name: Run pnpm guard (22 checks)
