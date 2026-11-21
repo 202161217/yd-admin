@@ -12,14 +12,14 @@ import type { ComponentSize, TableColumn, AiChatMessage } from "yd-admin";
 
 ## 基础类型
 
-| 类型 | 说明 |
-| --- | --- |
-| `ComponentSize` | `'mini' \| 'small' \| 'medium' \| 'large'` |
-| `ComponentVariant` | `'primary' \| 'secondary' \| 'outline' \| 'ghost' \| 'danger' \| 'warning' \| 'success'` |
-| `Alignment` | `'start' \| 'center' \| 'end'` |
-| `Direction` | `'horizontal' \| 'vertical'` |
-| `TextDirection` | `'ltr' \| 'rtl'` |
-| `BaseComponentProps` | 所有组件的通用基础 Props 类型 |
+| 类型                 | 说明                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `ComponentSize`      | `'mini' \| 'small' \| 'medium' \| 'large'`                                               |
+| `ComponentVariant`   | `'primary' \| 'secondary' \| 'outline' \| 'ghost' \| 'danger' \| 'warning' \| 'success'` |
+| `Alignment`          | `'start' \| 'center' \| 'end'`                                                           |
+| `Direction`          | `'horizontal' \| 'vertical'`                                                             |
+| `TextDirection`      | `'ltr' \| 'rtl'`                                                                         |
+| `BaseComponentProps` | 所有组件的通用基础 Props 类型                                                            |
 
 ### 基础 Props 接口
 
@@ -34,15 +34,15 @@ interface BaseComponentProps {
 
 ## 工具类型
 
-| 类型 | 说明 |
-| --- | --- |
-| `DeepPartial<T>` | 深度可选 |
-| `DeepRequired<T>` | 深度必填 |
-| `DeepReadonly<T>` | 深度只读 |
-| `ArrayElement<T>` | 数组元素类型 |
-| `NonEmptyArray<T>` | 非空数组 |
-| `KeyValuePair<K, V>` | 键值对 |
-| `Recordable<K, V>` | 可索引对象 |
+| 类型                 | 说明         |
+| -------------------- | ------------ |
+| `DeepPartial<T>`     | 深度可选     |
+| `DeepRequired<T>`    | 深度必填     |
+| `DeepReadonly<T>`    | 深度只读     |
+| `ArrayElement<T>`    | 数组元素类型 |
+| `NonEmptyArray<T>`   | 非空数组     |
+| `KeyValuePair<K, V>` | 键值对       |
+| `Recordable<K, V>`   | 可索引对象   |
 
 ## 数据相关类型
 
@@ -68,7 +68,7 @@ interface TableColumn<T = any> {
   key: string;
   title: string;
   width?: number | string;
-  fixed?: 'left' | 'right';
+  fixed?: "left" | "right";
   sortable?: boolean;
   filterable?: boolean;
   render?: (row: T, index: number) => VNode;
@@ -127,7 +127,7 @@ interface FormModel {
 }
 
 interface FormRuleExtra {
-  trigger?: 'change' | 'blur' | string[];
+  trigger?: "change" | "blur" | string[];
 }
 
 interface FormError {
@@ -135,7 +135,7 @@ interface FormError {
   message: string;
 }
 
-type FormStatus = 'valid' | 'invalid' | 'validating';
+type FormStatus = "valid" | "invalid" | "validating";
 ```
 
 ## 浮层配置类型
@@ -152,13 +152,13 @@ interface ModalConfig {
 interface DrawerConfig {
   title?: string;
   width?: number | string;
-  placement?: 'left' | 'right' | 'top' | 'bottom';
+  placement?: "left" | "right" | "top" | "bottom";
   closable?: boolean;
 }
 
 interface MessageConfig {
   content: string;
-  type?: 'info' | 'success' | 'warning' | 'error';
+  type?: "info" | "success" | "warning" | "error";
   duration?: number;
   closable?: boolean;
 }
@@ -183,19 +183,19 @@ modalRef.value?.open();
 
 可用实例类型：
 
-| 类型 | 对应组件 |
-| --- | --- |
-| `InputInstance` | Input |
-| `SelectInstance` | Select |
-| `TableInstance` | Table |
-| `ModalInstance` | Modal |
-| `DrawerInstance` | Drawer |
-| `TreeInstance` | Tree |
-| `TabsInstance` | Tabs |
-| `DropdownInstance` | Dropdown |
-| `UploadInstance` | Upload |
-| `LoadingBarInstance` | LoadingBar |
-| `CalendarInstance` | Calendar |
+| 类型                   | 对应组件     |
+| ---------------------- | ------------ |
+| `InputInstance`        | Input        |
+| `SelectInstance`       | Select       |
+| `TableInstance`        | Table        |
+| `ModalInstance`        | Modal        |
+| `DrawerInstance`       | Drawer       |
+| `TreeInstance`         | Tree         |
+| `TabsInstance`         | Tabs         |
+| `DropdownInstance`     | Dropdown     |
+| `UploadInstance`       | Upload       |
+| `LoadingBarInstance`   | LoadingBar   |
+| `CalendarInstance`     | Calendar     |
 | `ConversationInstance` | Conversation |
 
 ## AI 类型
@@ -207,7 +207,7 @@ YD Admin 提供完整的 AI 对话类型系统，涵盖消息、会话、流式�
 ```typescript
 interface AiChatMessage {
   id: string;
-  role: 'user' | 'assistant' | 'system' | 'tool';
+  role: "user" | "assistant" | "system" | "tool";
   content: AiChatMessageContent;
   status: AiChatMessageStatus;
   versions?: AiChatVersion[];
@@ -219,7 +219,15 @@ interface AiChatMessage {
 ### AiNodeStatus
 
 ```typescript
-type AiNodeStatus = 'idle' | 'pending' | 'loading' | 'streaming' | 'done' | 'error' | 'cancelled' | 'blocked';
+type AiNodeStatus =
+  | "idle"
+  | "pending"
+  | "loading"
+  | "streaming"
+  | "done"
+  | "error"
+  | "cancelled"
+  | "blocked";
 ```
 
 ## 主题 Token 类型

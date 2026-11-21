@@ -34,12 +34,12 @@ updateConfig({ size: "small" });
 
 `YdAdminConfig` 支持以下字段：
 
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `theme` | `'light' \| 'dark'` | `'light'` | 主题模式 |
-| `size` | `'mini' \| 'small' \| 'medium' \| 'large'` | `'medium'` | 全局组件尺寸 |
-| `locale` | `'zh-CN' \| 'en-US'` | `'zh-CN'` | 语言 |
-| `direction` | `'ltr' \| 'rtl'` | `'ltr'` | 文字方向 |
+| 字段        | 类型                                       | 默认值     | 说明         |
+| ----------- | ------------------------------------------ | ---------- | ------------ |
+| `theme`     | `'light' \| 'dark'`                        | `'light'`  | 主题模式     |
+| `size`      | `'mini' \| 'small' \| 'medium' \| 'large'` | `'medium'` | 全局组件尺寸 |
+| `locale`    | `'zh-CN' \| 'en-US'`                       | `'zh-CN'`  | 语言         |
+| `direction` | `'ltr' \| 'rtl'`                           | `'ltr'`    | 文字方向     |
 
 ## 与 ConfigProvider 的关系
 

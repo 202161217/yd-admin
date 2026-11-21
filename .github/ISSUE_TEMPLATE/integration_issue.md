@@ -25,9 +25,9 @@ assignees: ""
 
 ## 复现步骤
 
-1. 执行 `vp add yd-admin`
+1. 用你的包管理器安装（如 `pnpm add yd-admin` / `npm install yd-admin`）
 2. 在代码中引入 `...`
-3. 运行 `vp dev` / `vp build`
+3. 运行你的应用的 dev / build 命令
 4. 看到错误
 
 ## 错误信息

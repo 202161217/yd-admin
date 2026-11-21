@@ -50,14 +50,14 @@ const { visible, open, close, toggle } = useOverlay({
 
 ## 选项
 
-| 选项 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `visible` | `boolean` | `false` | 初始可见状态 |
-| `closeOnEsc` | `boolean` | `true` | 是否允许按 Esc 关闭 |
-| `closeOnClickOutside` | `boolean` | `true` | 是否允许点击外部关闭 |
-| `lockScroll` | `boolean` | `false` | 打开时是否锁定 body 滚动 |
-| `onOpen` | `() => void` | — | 打开回调 |
-| `onClose` | `() => void` | — | 关闭回调 |
+| 选项                  | 类型         | 默认值  | 说明                     |
+| --------------------- | ------------ | ------- | ------------------------ |
+| `visible`             | `boolean`    | `false` | 初始可见状态             |
+| `closeOnEsc`          | `boolean`    | `true`  | 是否允许按 Esc 关闭      |
+| `closeOnClickOutside` | `boolean`    | `true`  | 是否允许点击外部关闭     |
+| `lockScroll`          | `boolean`    | `false` | 打开时是否锁定 body 滚动 |
+| `onOpen`              | `() => void` | —       | 打开回调                 |
+| `onClose`             | `() => void` | —       | 关闭回调                 |
 
 ## 相关组件
 

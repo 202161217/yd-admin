@@ -11,11 +11,15 @@
     "vue3",
     "后台管理"
   ],
+  "homepage": "https://github.com/202161217/yd-admin#readme",
+  "bugs": {
+    "url": "https://github.com/202161217/yd-admin/issues"
+  },
   "license": "MIT",
   "author": "JYD <1585337481@qq.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jydsoft/yd-admin.git",
+    "url": "https://github.com/202161217/yd-admin.git",
     "directory": "."
   },
   "files": [
@@ -73,6 +77,7 @@
     "guard:emits": "node scripts/audit-emits.mjs --check",
     "guard:emits:update": "node scripts/audit-emits.mjs --update-baseline",
     "guard:demo-tags": "node scripts/check-demo-tags.js",
+    "guard:docs-sidebar": "node scripts/check-docs-sidebar.js",
     "guard:tests": "node scripts/check-test-inventory.js",
     "guard:z-index": "node scripts/check-z-index.js",
     "guard:z-index:update": "node scripts/check-z-index.js --update-baseline",

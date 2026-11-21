@@ -6,7 +6,7 @@
 
 ```typescript
 function useCrudPage<T extends Record<string, any>>(
-  options: UseCrudPageOptions<T>
+  options: UseCrudPageOptions<T>,
 ): UseCrudPageReturn<T>;
 
 interface UseCrudPageOptions<T> {
@@ -37,24 +37,12 @@ interface User {
   role: string;
 }
 
-const {
-  data,
-  loading,
-  pagination,
-  query,
-  refresh,
-  create,
-  update,
-  remove,
-} = useCrudPage<User>({
+const { data, loading, pagination, query, refresh, create, update, remove } = useCrudPage<User>({
   api: {
     list: (params) => fetch("/api/users", { params }).then((r) => r.json()),
-    create: (data) =>
-      fetch("/api/users", { method: "POST", body: data }),
-    update: (id, data) =>
-      fetch(`/api/users/${id}`, { method: "PUT", body: data }),
-    delete: (id) =>
-      fetch(`/api/users/${id}`, { method: "DELETE" }),
+    create: (data) => fetch("/api/users", { method: "POST", body: data }),
+    update: (id, data) => fetch(`/api/users/${id}`, { method: "PUT", body: data }),
+    delete: (id) => fetch(`/api/users/${id}`, { method: "DELETE" }),
   },
   pagination: { pageSize: 20 },
 });
@@ -69,25 +57,23 @@ const search = () => {
 
 ## 返回值
 
-| 返回 | 类型 | 说明 |
-| --- | --- | --- |
-| `data` | `Ref<T[]>` | 当前页数据 |
-| `loading` | `Ref<boolean>` | 加载状态 |
-| `pagination` | `Ref<UseCrudPagePaginationReturn>` | 分页状态 |
-| `query` | `Ref<Partial<T>>` | 查询参数 |
-| `refresh` | `() => Promise<void>` | 刷新列表 |
-| `create` | `(data: Partial<T>) => Promise<void>` | 新增 |
-| `update` | `(id: string \| number, data: Partial<T>) => Promise<void>` | 编辑 |
-| `remove` | `(id: string \| number) => Promise<void>` | 删除 |
+| 返回         | 类型                                                        | 说明       |
+| ------------ | ----------------------------------------------------------- | ---------- |
+| `data`       | `Ref<T[]>`                                                  | 当前页数据 |
+| `loading`    | `Ref<boolean>`                                              | 加载状态   |
+| `pagination` | `Ref<UseCrudPagePaginationReturn>`                          | 分页状态   |
+| `query`      | `Ref<Partial<T>>`                                           | 查询参数   |
+| `refresh`    | `() => Promise<void>`                                       | 刷新列表   |
+| `create`     | `(data: Partial<T>) => Promise<void>`                       | 新增       |
+| `update`     | `(id: string \| number, data: Partial<T>) => Promise<void>` | 编辑       |
+| `remove`     | `(id: string \| number) => Promise<void>`                   | 删除       |
 
 ## useCrudPagePagination
 
 独立的分页组合式函数，适用于自定义 CRUD 实现：
 
 ```typescript
-function useCrudPagePagination(
-  props?: UseCrudPagePaginationProps
-): UseCrudPagePaginationReturn;
+function useCrudPagePagination(props?: UseCrudPagePaginationProps): UseCrudPagePaginationReturn;
 ```
 
 ## 相关组件

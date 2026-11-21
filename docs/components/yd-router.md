@@ -22,14 +22,14 @@ const router = YdRouter.createAppRouter({
 
 ```typescript
 interface AppMenuItem {
-  key: string;             // 唯一标识
-  label: string;           // 显示标题
-  icon?: string;           // 图标名称
-  path?: string;           // 路由路径
+  key: string; // 唯一标识
+  label: string; // 显示标题
+  icon?: string; // 图标名称
+  path?: string; // 路由路径
   children?: AppMenuItem[]; // 子菜单
   permission?: string | string[]; // 所需权限
-  roles?: string[];        // 所需角色
-  disabled?: boolean;      // 是否禁用
+  roles?: string[]; // 所需角色
+  disabled?: boolean; // 是否禁用
 }
 ```
 
@@ -40,7 +40,7 @@ interface AppMenuItem {
 ```typescript
 interface AppRouteRecordRaw extends Omit<RouteRecordRaw, "meta" | "name" | "children"> {
   name?: RouteRecordName;
-  meta?: RouteMeta;         // 自定义路由元信息
+  meta?: RouteMeta; // 自定义路由元信息
   children?: AppRouteRecordRaw[];
   component?: RouteRecordRaw["component"];
 }
@@ -86,12 +86,12 @@ interface RouteMeta {
 ```typescript
 interface CreateRouterOptions {
   history?: "hash" | "html5" | "memory"; // 历史模式，默认 html5
-  base?: string;         // 基础路径
+  base?: string; // 基础路径
   routes?: AppRouteRecordRaw[];
-  guards?: GuardConfig;  // 路由守卫配置
-  loginPath?: string;    // 登录页路径
-  strict?: boolean;      // 严格模式
-  sensitive?: boolean;   // 大小写敏感
+  guards?: GuardConfig; // 路由守卫配置
+  loginPath?: string; // 登录页路径
+  strict?: boolean; // 严格模式
+  sensitive?: boolean; // 大小写敏感
 }
 ```
 
@@ -112,10 +112,9 @@ interface GuardConfig {
 创建配置化的 Vue Router 实例，支持历史模式、路由守卫链、超时保护等：
 
 ```typescript
-import { YdRouter } from "yd-admin";
-import type { AppRouteRecordRaw } from "yd-admin";
+import * as YdRouter from "yd-admin";
 
-const routes: AppRouteRecordRaw[] = [
+const routes: YdRouter.AppRouteRecordRaw[] = [
   {
     path: "/",
     redirect: "/dashboard",
@@ -158,7 +157,7 @@ const notFoundRoute = YdRouter.getNotFoundRoute("/404");
 ```typescript
 const authGuard = YdRouter.createAuthGuard({
   checker: () => !!localStorage.getItem("token"),
-  loginName: "Login",   // 登录页路由名称
+  loginName: "Login", // 登录页路由名称
   ignore: (to) => to.meta?.ignoreAuth === true,
 });
 ```
@@ -301,9 +300,7 @@ const router = YdRouter.createAppRouter({
     {
       path: "/",
       component: () => import("./layouts/MainLayout.vue"),
-      children: [
-        { path: "dashboard", component: () => import("./views/Dashboard.vue") },
-      ],
+      children: [{ path: "dashboard", component: () => import("./views/Dashboard.vue") }],
     },
   ],
   guards: {

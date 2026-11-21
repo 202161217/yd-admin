@@ -555,8 +555,8 @@ refactor/select-logic
 # 安装依赖
 vp install
 
-# 开发预览 (demo 开发服务器, 基于根 index.html)
-vp dev
+# 文档站 + 组件 playground（无独立 demo 应用）
+pnpm docs:dev
 
 # 代码检查 (lint + format check，不含类型检查)
 vp check
@@ -564,40 +564,39 @@ vp check
 # 运行测试 (vp test：Vitest 内核 + happy-dom)
 vp test
 
-# 构建库到 dist/ (npm build 脚本)
-vp pack
+# 构建库到 dist/（必须走 npm build 脚本）
+pnpm build
 
-# 库监听模式 (npm dev 脚本, 非 demo)
-vp pack --watch
+# 库监听模式 (npm dev 脚本)
+pnpm dev
 ```
 
-> 说明：`vp dev` 启动的是 `apps/demo` 演示站点；库本身的产物构建用 `vp pack`，watch 用 `vp pack --watch`。验证顺序见 AGENTS.md（**这是本地链；CI 暂未接入**，见 6.3）：`vp check` → `vp test` → `vp pack` → `pnpm validate:exports` → `pnpm validate:types`。
+> 说明：仓库**没有独立 demo 应用**，交互式示例在 `docs/.vitepress/theme/playground/`，用 `pnpm docs:dev` 启动。`pnpm build` = `vp pack && node scripts/build-styles.mjs`；**单独 `vp pack` 不会产出 `dist/tokens.css` 与 `dist/styles/*.css`，也不会注入 CSS 的 `exports` 子路径**，发布会得到残缺包。验证顺序见 AGENTS.md（**这是本地链；CI 暂未接入**，见 6.3）：`pnpm check` → `pnpm test` → `pnpm build` → `pnpm validate:exports` → `pnpm validate:types`。
 
 ### 6.2 发布流程
 
-1. 更新版本号: 修改 `package.json` 中的 `version`
-2. 构建: `vp pack`
-3. 校验导出与类型: `pnpm validate:exports` 与 `pnpm validate:types`
+1. 更新版本号: 修改 `package.json` 中的 `version`，并在 `CHANGELOG.md` 记录归因
+2. 构建: `pnpm build`（**不要单独跑 `vp pack`**，原因见 6.1）
+3. 校验导出、闭包、体积与类型: `pnpm validate:exports`、`pnpm validate:entry-closure`、`pnpm validate:size`、`pnpm validate:types`、`pnpm validate:types:docs`
 4. 发布: `npm publish`
 
-### 6.3 持续集成（CI）：**不接入**（2026-10-13 决策）
+### 6.3 持续集成（CI）：GitHub Actions 已接入（2026-11-21 更新）
 
-**现状**：仓库**没有任何 CI 流水线**。远端只有 Gitee（`origin = gitee.com/yuandingjyd/yd-admin`），
-仓库也没有 Gitee Go 流水线（`.workflow/`）。原先那份 GitHub Actions 文件
-（`.github/workflows/ci.yml`）在 Gitee 远端上**从未触发过**，已于 2026-10-13 **删除**
-（`.github/ISSUE_TEMPLATE/` 保留）。
+**现状**：GitHub 远端（`github.com/202161217/yd-admin`）已启用 3 个工作流：`.github/workflows/ci.yml`（门禁）、`docs-deploy.yml`（VitePress 文档站部署到 GitHub Pages）、`publish.yml`（发版）。Gitee `origin`（`gitee.com/yuandingjyd/yd-admin`）保留作镜像；GitHub Actions 只在 GitHub 上触发。历史沿革：2026-10-13 曾因「唯一远端是 Gitee、Actions 从未触发」删除旧 `ci.yml`，2026-11-11 随 GitHub 迁移重新接入，原决策前提已失效。
 
-**决策**：**不接入 CI**。所有门禁一律以**本地链**为准：
+**门禁链**：CI 复用与本地完全一致的一条链，作为 PR 的可复查记录：
 
 ```bash
 pnpm check && pnpm test && pnpm build \
   && pnpm validate:exports && pnpm validate:types \
-  && pnpm validate:types:demo && pnpm validate:types:docs && pnpm validate:size
+  && pnpm validate:types:docs && pnpm validate:size
 ```
+
+> ⚠️ `pnpm validate:types:demo` 已随 `apps/demo` 删除而不存在，不要写进任何命令链（含 CI）。CI 的 `node-version` 必须与 `package.json` `engines.node`（`^22.18.0 || ^24.11.0 || >=26.0.0`）一致；`prepare: vp config && simple-git-hooks` 在 CI 中会尝试写 hooks，需确认其在该环境无害。
 
 **因此必须遵守**：
 
-- **不要假设「CI 会拦住」**。任何门禁都必须在本地真跑过才算数（`pnpm check` 只做 format + lint，**不做类型检查**）。
+- **不要假设「CI 会拦住」**。任何门禁都必须在本地真跑过才算数（`pnpm check` 只做 format + lint，**不做类型检查**）。CI 是可复查记录，不是本地执行的替代品。
 - 覆盖率阈值（行/函数/语句 80、分支 79）**不是门禁**，仅在 `pnpm test:coverage` 时生效 —— 详见 7.2。
 - ✅ **Node 版本声明已对齐工具链（2026-10-13）**：`package.json` 的 `engines.node`、`.nvmrc`、
   `docs/guide/getting-started.md` 三处曾**都写 Node 18**，而 `vite-plus@1.1.0` 的 engines 是
@@ -633,7 +632,7 @@ tests/
 - 测试 API **必须从 `vite-plus/test` 导入**，不得从 `vitest` 直接导入（项目封装了 happy-dom 等运行环境）：
   `import { describe, it, expect, vi } from "vite-plus/test"`
 - 使用 `@vue/test-utils` 的 `mount` 进行组件测试
-- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `agents.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**。
+- 覆盖率目标: 行/函数/语句 ≥ 80%、分支 ≥ 79%（阈值见 `vite.config.ts`）。**这是「本地按需」指标，不是门禁**：配置无 `enabled: true`，仅 `pnpm test:coverage` 时生效，`pnpm test` 不采集，仓库内也没有任何环节强制它（CI 亦不运行，见 `AGENTS.md`）。实测基线数字**以 AGENTS.md 为唯一维护处，勿在此复制**。
 - 新增行为必须补测试（`tests/**/*.test.ts`，从 `vite-plus/test` 导入）—— 虽无自动门禁，但这是评审要求，不得因为「没有门禁」而省略。
 
 ```typescript

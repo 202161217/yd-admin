@@ -6,15 +6,16 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5+-green.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0+-blue.svg)](https://www.typescriptlang.org/)
-[![CI](https://github.com/jydsoft/yd-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/jydsoft/yd-admin/actions/workflows/ci.yml)
-[![Docs](https://github.com/jydsoft/yd-admin/actions/workflows/docs-deploy.yml/badge.svg)](https://jydsoft.github.io/yd-admin/)
+[![CI](https://github.com/202161217/yd-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/202161217/yd-admin/actions/workflows/ci.yml)
+[![Docs](https://github.com/202161217/yd-admin/actions/workflows/docs-deploy.yml/badge.svg)](https://202161217.github.io/yd-admin/)
 [![npm downloads](https://img.shields.io/npm/dm/yd-admin.svg)](https://www.npmjs.com/package/yd-admin)
 
 ## 📖 文档
 
-完整文档站点：[https://jydsoft.github.io/yd-admin/](https://jydsoft.github.io/yd-admin/)
+完整文档站点：[https://202161217.github.io/yd-admin/](https://202161217.github.io/yd-admin/)
 
 包括：
+
 - 组件使用指南与在线 Demo
 - AI 组件接入文档（Chat、Copilot、Agent）
 - Composable 组合式函数 API 参考
@@ -31,12 +32,16 @@
 ## 📦 安装
 
 ```bash
-vp add yd-admin
+pnpm add yd-admin
+# 或
+npm install yd-admin
+# 或
+yarn add yd-admin
 ```
 
 ## 🚀 快速开始
 
-> 完整接入文档请参考[快速入门指南](https://jydsoft.github.io/yd-admin/guide/getting-started)。
+> 完整接入文档请参考[快速入门指南](https://202161217.github.io/yd-admin/guide/getting-started)。
 
 ### 完整引入
 
@@ -353,56 +358,60 @@ const cloned = deepClone(obj);
 
 ### 环境要求
 
-- Node.js `^22.18.0 || ^24.11.0 || >=26.0.0`（与工具链 `vite-plus` 的 `engines` 一致）
-- Vite+ (vp)
+- Node.js `^22.18.0 || ^24.11.0 || >=26.0.0`
+- pnpm `11.16.0`（由 `packageManager` 指定，建议用 Corepack）
+- Vite+ CLI `vp`：本仓库的构建与门禁命令基于 [Vite+](https://viteplus.dev/guide)
 
 ### 安装依赖
 
 ```bash
 vp install
+# 也可用 pnpm install；两者都会触发 prepare: vp config && simple-git-hooks
 ```
 
-### 开发预览
+### 本地开发
 
 ```bash
-# 启动 Demo
-vp dev
-
-# 库监视模式构建（npm dev 脚本，非 demo）
-vp pack --watch
+pnpm docs:dev   # 文档站 + 组件 playground（docs/.vitepress/theme/playground）
+pnpm dev        # 库 watch 构建（= vp pack --watch）
 ```
+
+> 组件示例在文档站的 `:::demo` 块与 playground 中；仓库内没有独立的 demo 应用。
 
 ### 代码检查
 
 ```bash
-# 代码检查（lint + 格式化，不含类型检查）
-vp check
-
-# 格式化修复
-vp fmt
+pnpm check                  # lint + 格式检查 + 22 项静态守卫
+pnpm validate:types         # 库源码类型检查（vue-tsc）
+pnpm validate:types:docs    # 文档示例 / playground 类型检查
+vp fmt                      # 格式化修复（新增 md 也要跑）
 ```
 
-### 构建发布
+### 构建
 
 ```bash
-# 构建库到 dist/（npm build 脚本）
-vp pack
+pnpm build
 ```
+
+> ⚠️ 必须走 `pnpm build`（= `vp pack && node scripts/build-styles.mjs`）。**单独 `vp pack` 不会产出 `tokens.css` 与 `dist/styles/*`，也不会注入 CSS 的 `exports` 子路径**，发布会得到残缺包。
 
 ### 运行测试
 
 ```bash
-vp test
+pnpm test                        # 全量（约 17 分钟）
+pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 ```
 
 ## ✅ 代码质量状态
 
-项目已通过以下检查：
+本地门禁链（GitHub Actions 已接入同一条链作可复查记录；提交前仍以本地执行为准）：
 
-- ✅ TypeScript 类型检查（src / demo / docs 三套 `vue-tsc`）
-- ✅ Oxlint 代码检查（源码 `src/**`，0 error）
-- ✅ 格式化检查（oxlint / oxfmt）
-- ✅ 单元 + 组件测试与 `pnpm guard` 守卫门禁全绿——**guard 清单与最新规模以 [AGENTS.md](./AGENTS.md) 为准**
+- ✅ `pnpm check`：Oxlint（源码 `src/**`）+ 格式检查 + 22 项静态守卫
+- ✅ `pnpm validate:types` / `pnpm validate:types:docs`：库源码与文档示例两套 `vue-tsc`
+- ✅ Vitest 单元 + 组件测试
+- ⚠️ 覆盖率是**本地按需工具**（`pnpm test:coverage`），无 `enabled: true`、不进门禁
+
+> 命令清单、守卫列表与所有实测基线只在 [AGENTS.md](./AGENTS.md) 维护（单源规则）。
 
 ## 📊 Bundle 信息
 
@@ -415,20 +424,20 @@ vp test
 - 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.5.0）
 - 表格综合审计结案（P0×2 / P1×9 / P2×13 全清）；事件审计补齐「文档承诺但未发射」的死事件
 - `pnpm guard` 守卫门禁持续扩展（属性漂移、死事件、z-index 分层、测试清单等）——当前清单见 [AGENTS.md](./AGENTS.md)
-- 文档侧新增三套 `vue-tsc` 类型门禁（src / demo / docs）与组件属性表全量覆盖
+- 文档侧新增 `vue-tsc` 类型门禁（覆盖文档示例与 playground）与组件属性表全量覆盖
 
 ## 🔗 相关链接
 
+- [GitHub 仓库](https://github.com/202161217/yd-admin)
 - [Vue 3 文档](https://vuejs.org/)
-- [Vite+ 文档](https://vite-plus._voidzero.dev/)
+- [Vite+ 文档](https://viteplus.dev/guide/)
 - [AsyncValidator](https://github.com/yiminghe/async-validator)
 
 ## 📄 License
 
-MIT © 2026 JYD
+[MIT](./LICENSE) — 完整许可文本见仓库根目录 `LICENSE` 文件。
 
 <p align="center">
-  <a href="https://github.com/jydsoft/yd-admin">GitHub</a> ·
-  <a href="https://jydsoft.github.io/yd-admin/">文档站点</a> ·
+  <a href="https://github.com/202161217/yd-admin">GitHub</a> ·
   <a href="https://www.npmjs.com/package/yd-admin">npm</a>
 </p>

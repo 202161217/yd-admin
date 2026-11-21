@@ -39,7 +39,7 @@ export default defineConfig({
 
   // 站点地图
   sitemap: {
-    hostname: "https://jydsoft.github.io/yd-admin/",
+    hostname: "https://202161217.github.io/yd-admin/",
   },
 
   head: [
@@ -343,7 +343,7 @@ export default defineConfig({
       ],
     },
 
-    socialLinks: [{ icon: "github", link: "https://github.com/jydsoft/yd-admin" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/202161217/yd-admin" }],
 
     footer: {
       message: "基于 Vue 3 的后台管理组件库",

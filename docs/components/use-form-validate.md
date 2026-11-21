@@ -37,7 +37,7 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <YdForm ref="formRef" :rules="rules" :model="formData">
+  <YdForm ref="formRef" :rules="rules" :model-value="formData">
     <YdFormItem label="用户名" prop="username">
       <YdInput v-model="formData.username" />
     </YdFormItem>
@@ -48,13 +48,13 @@ const handleSubmit = async () => {
 
 ## 返回值
 
-| 返回 | 类型 | 说明 |
-| --- | --- | --- |
-| `validate` | `(fields?: string \| string[]) => Promise<boolean>` | 校验全部或指定字段 |
-| `validateField` | `(field: string) => Promise<boolean>` | 校验单个字段 |
-| `clearValidate` | `(fields?: string \| string[]) => void` | 清除校验状态 |
-| `resetFields` | `() => void` | 重置字段值并清除校验 |
-| `errors` | `Ref<Record<string, ValidationError[]>>` | 当前校验错误 |
+| 返回            | 类型                                                | 说明                 |
+| --------------- | --------------------------------------------------- | -------------------- |
+| `validate`      | `(fields?: string \| string[]) => Promise<boolean>` | 校验全部或指定字段   |
+| `validateField` | `(field: string) => Promise<boolean>`               | 校验单个字段         |
+| `clearValidate` | `(fields?: string \| string[]) => void`             | 清除校验状态         |
+| `resetFields`   | `() => void`                                        | 重置字段值并清除校验 |
+| `errors`        | `Ref<Record<string, ValidationError[]>>`            | 当前校验错误         |
 
 ## 相关组件
 

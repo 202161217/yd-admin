@@ -39,12 +39,12 @@ export const useConfigStore = defineStore("config", {
 
 上述 `config` Store 的每次 state 变化都会在 300ms 防抖后自动加密保存到 `localStorage`。默认规则：
 
-| Store ID | 存储位置 |
-| --- | --- |
-| `config` | localStorage |
-| `preferences` | localStorage |
-| `user` | sessionStorage |
-| `auth` | sessionStorage |
+| Store ID      | 存储位置       |
+| ------------- | -------------- |
+| `config`      | localStorage   |
+| `preferences` | localStorage   |
+| `user`        | sessionStorage |
+| `auth`        | sessionStorage |
 
 ### 初始化密钥
 
@@ -60,12 +60,14 @@ await initSecureStorage();
 ### 指定加密 Store
 
 ```typescript
-pinia.use(secureStoragePlugin({
-  stores: {
-    local: ["config", "preferences", "settings"],  // 加密到 localStorage
-    session: ["userInfo", "sessionKey", "token"],    // 加密到 sessionStorage
-  },
-}));
+pinia.use(
+  secureStoragePlugin({
+    stores: {
+      local: ["config", "preferences", "settings"], // 加密到 localStorage
+      session: ["userInfo", "sessionKey", "token"], // 加密到 sessionStorage
+    },
+  }),
+);
 ```
 
 ### 自定义加密适配器（CryptoJS 示例）
@@ -79,14 +81,16 @@ import { secureStoragePlugin, initSecureStorage } from "yd-admin";
 const adapter = createCryptoJsAdapter(CryptoJS);
 
 // 传入插件
-pinia.use(secureStoragePlugin({
-  crypto: adapter,
-  stores: {
-    local: ["config"],
-    session: ["user"],
-  },
-  debug: true, // 启用调试日志
-}));
+pinia.use(
+  secureStoragePlugin({
+    crypto: adapter,
+    stores: {
+      local: ["config"],
+      session: ["user"],
+    },
+    debug: true, // 启用调试日志
+  }),
+);
 
 // 初始化时传入同一适配器
 await initSecureStorage({ crypto: adapter });
@@ -102,8 +106,8 @@ interface SecureStoragePluginOptions {
   crypto?: CryptoAdapter;
   /** 需要加密的 Store 配置 */
   stores?: {
-    local?: string[];    // localStorage Store ID 列表
-    session?: string[];  // sessionStorage Store ID 列表
+    local?: string[]; // localStorage Store ID 列表
+    session?: string[]; // sessionStorage Store ID 列表
   };
   /** 是否启用调试日志 */
   debug?: boolean;
@@ -113,10 +117,7 @@ interface SecureStoragePluginOptions {
 ### initSecureStorage
 
 ```typescript
-function initSecureStorage(options?: {
-  crypto?: CryptoAdapter;
-  debug?: boolean;
-}): Promise<void>;
+function initSecureStorage(options?: { crypto?: CryptoAdapter; debug?: boolean }): Promise<void>;
 ```
 
 用于在应用启动时初始化加密密钥。如果使用默认 Web Crypto API，会自动生成/派生密钥。如果提供了自定义适配器，需传入同一实例。
@@ -138,12 +139,14 @@ import { secureStoragePlugin, initSecureStorage } from "yd-admin";
 const app = createApp(App);
 const pinia = createPinia();
 
-pinia.use(secureStoragePlugin({
-  stores: {
-    local: ["config"],
-    session: ["user"],
-  },
-}));
+pinia.use(
+  secureStoragePlugin({
+    stores: {
+      local: ["config"],
+      session: ["user"],
+    },
+  }),
+);
 
 app.use(pinia);
 

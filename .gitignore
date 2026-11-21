@@ -49,3 +49,7 @@ coverage/
 # browser-verify.mjs 每次运行创建的截图 / 临时 Edge profile
 .a11y-shots/
 .vitest/
+
+# AI 工具会话产物（分析日志 / 临时脚本），不入库
+.workbuddy/
+.trae/

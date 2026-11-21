@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（请勿公开提交）
+    url: https://github.com/202161217/yd-admin/security/advisories/new
+    about: 未修复的安全问题请通过 GitHub Security Advisories 私下报告，详见 SECURITY.md
+  - name: 贡献方式与本地检查链
+    url: https://github.com/202161217/yd-admin/blob/main/CONTRIBUTING.md
+    about: 提交 PR 前请先阅读贡献指南与检查清单

@@ -54,9 +54,7 @@ const { visible, open, close, triggerRef, overlayRef } = useDropdown({
 辅助定位的组合式函数，计算浮层相对触发元素的位置：
 
 ```typescript
-function useDropdownPosition(
-  options: UseDropdownPositionOptions
-): UseDropdownPositionReturn;
+function useDropdownPosition(options: UseDropdownPositionOptions): UseDropdownPositionReturn;
 ```
 
 适用于需要精确定位的自定义下拉场景。

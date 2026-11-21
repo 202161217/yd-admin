@@ -151,7 +151,7 @@ export default defineConfig({
     testTimeout: 30000,
     // ⚠️⚠️ 下面的 `thresholds` **不是门禁** —— 本块没有 `enabled: true`，阈值只在显式传
     //    `--coverage` 时生效；`pnpm test`（= `vp test`）不采集覆盖率，仓库里也没有任何
-    //    环节强制它（仓库已无任何 CI 流水线 —— `ci.yml` 于 2026-10-13 删除，见 agents.md）。
+    //    环节强制它（仓库已无任何 CI 流水线 —— `ci.yml` 于 2026-10-13 删除，见 AGENTS.md）。
     //    2026-10-13 定案：**明确降级为「本地按需工具」**，不做 CI 门禁。别再把它当护栏。
     //    命令 = `pnpm test:coverage`。
     //    📍 实测基线**只在 `AGENTS.md` 的 `pnpm test:coverage` 条目维护**（单源规则，
