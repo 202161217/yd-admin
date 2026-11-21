@@ -38,9 +38,7 @@
       </template>
       <div style="padding: 24px">
         <h3>内容区域</h3>
-        <p>
-          当前选中菜单：<strong>{{ activeKey }}</strong>
-        </p>
+        <p>当前选中菜单：<strong>{{ activeKey }}</strong></p>
         <p style="color: var(--yd-color-muted-fg); font-size: 14px; margin-top: 8px">
           侧边栏展示三层菜单结构：一级菜单 → 二级子菜单 → 三级子菜单。点击可展开折叠。
         </p>

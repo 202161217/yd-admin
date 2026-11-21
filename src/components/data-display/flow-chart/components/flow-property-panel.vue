@@ -339,7 +339,10 @@
                   assignees: selectedNode.approval?.approver?.assignees ?? [],
                   ...selectedNode.approval?.approver,
                   rejectAction: (($event.target as HTMLSelectElement).value || undefined) as
-                    'toEnd' | 'toStart' | 'toPrev' | undefined,
+                    | 'toEnd'
+                    | 'toStart'
+                    | 'toPrev'
+                    | undefined,
                 },
               })
             "
@@ -520,7 +523,10 @@
             $emit('update:selectedConnection', {
               ...selectedConnection,
               style: ($event.target as HTMLSelectElement).value as
-                'bezier' | 'orthogonal' | 'straight' | 'manhattan',
+                | 'bezier'
+                | 'orthogonal'
+                | 'straight'
+                | 'manhattan',
             })
           "
         >
@@ -541,7 +547,9 @@
             $emit('update:selectedConnection', {
               ...selectedConnection,
               branchType: ($event.target as HTMLSelectElement).value as
-                'true' | 'false' | 'default',
+                | 'true'
+                | 'false'
+                | 'default',
             })
           "
         >

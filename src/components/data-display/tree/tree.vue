@@ -558,8 +558,15 @@ function handleSelect(node: TreeNodeType) {
 }
 
 function handleLoadComplete(key: string, children: TreeNodeType[]) {
-  const node = nodeMap.value.get(key);
-  if (node) node.children = children;
+  // 不写 nodeMap 缓存对象：nodeMap 是 props.data 的 computed 投影，直接改
+  // 缓存内的节点不会让 displayNodes 依赖链失效（vue ≥3.5.46 下子树不渲染）。
+  // 重建数据数组，走 normalizedData → nodeMap → displayNodes 的正常失效路径。
+  const attach = (nodes: TreeNodeType[]): TreeNodeType[] =>
+    nodes.map((node) => {
+      if (node.key === key) return { ...node, children };
+      return node.children?.length ? { ...node, children: attach(node.children) } : node;
+    });
+  props.data.splice(0, props.data.length, ...attach(props.data));
 }
 
 function handleToggle(node: TreeNodeType) {

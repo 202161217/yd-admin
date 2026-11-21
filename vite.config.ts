@@ -19,23 +19,6 @@ export default defineConfig({
   build: {
     cssMinify: "lightningcss",
     chunkSizeWarningLimit: 1000,
-    rolldownOptions: {
-      checks: {
-        pluginTimings: false,
-      },
-      output: {
-        manualChunks(id: string) {
-          // 将 Vue 生态依赖拆分为 vendor 块
-          if (id.includes("node_modules/.pnpm/vue@") || id.includes("node_modules/.pnpm/@vue"))
-            return "vendor/vue";
-          if (id.includes("node_modules/.pnpm/vue-router")) return "vendor/vue-router";
-          if (id.includes("node_modules/.pnpm/pinia")) return "vendor/pinia";
-          if (id.includes("node_modules/.pnpm/vue-i18n")) return "vendor/i18n";
-          if (id.includes("node_modules/.pnpm/marked") || id.includes("node_modules/.pnpm/shiki"))
-            return "vendor/markdown";
-        },
-      },
-    },
   },
   pack: {
     entry: {

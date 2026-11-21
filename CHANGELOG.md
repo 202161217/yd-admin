@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - 2026-11-21
 
+### 📦 依赖与工具链升级（2026-11-22）
+
+**安全收敛（audit 13 → 0）**
+
+- `markdown-it` 13.0.2 → 14.3.3（override）：收掉 linkify-it / smartquotes 两族 ReDoS（5 项 high/moderate）；全树唯一依赖方 `@vitepress-code-preview/plugin` 仅 docs 构建期使用
+- `dompurify` / `katex` 单版本化（override）：消除 mermaid 内嵌旧副本（3.4.16 三项 low + 0.16.47 原型污染）
+- `glob` / `minimatch` 提到修复版（override）：`@vue/test-utils>js-beautify` 链上的 AbortSignal 绕过与 globparts 放大
+- peer 下限修正：`dompurify ^3.4.17`（旧下限 ≤3.4.16 有已知漏洞）、`katex >=0.16 <0.21`（与自用 0.19 对齐）
+
+**工具链与依赖升级**
+
+- `vite-plus` 1.5.0 → 1.7.0（catalog 三件套联动：`vite` → `@voidzero-dev/vite-plus-core@8.3.8000`；内部 vitest 锁版 5.1.0 与现有 catalog 一致，无混装风险）
+- vue 3.5.46 / vue-i18n 11.4.23 / vue-router 5.5.1 / @vue/test-utils 2.6.0 / marked 18.2.1 / dompurify 3.4.18 / @vitejs/plugin-vue 6.0.11
+- GitHub Actions：checkout@v7 / setup-node@v7 / pnpm-action@v6 / upload-pages-artifact@v5 / deploy-pages@v5；ci.yml 矩阵加 node 24（engines 双 LTS 覆盖）
+
+**死配置清理**
+
+- 删 `vite.config.ts` 的 `manualChunks`：peer 已全 external、构建走 `vp pack`，该函数从未生效
+- 删 `lint-staged`（devDep + 配置块）：pre-commit 链从未调用它，`vp check` 已覆盖同等职能
+- 删 `unplugin-vue-components`（devDep）：本仓 build/test/scripts 零引用，resolver 的文档示例指向消费方安装
+
+**vue 3.5.46 兼容修复**
+
+- `tree.vue` `handleLoadComplete`：懒加载子节点改写 nodeMap computed 缓存对象在 3.5.46 下不再触发 displayNodes 重算（子树不渲染）；改为在 `props.data` 上做不可变重建，走正常响应链路。入口闭包 +218 B（index/layout/data-display 三入口同源），基线已同步
+- `remaining-branches.test.ts` / `tree-cascader-tabs-branches.test.ts`：Notification 关闭的 leave 过渡与 Tree 懒加载 promise 链路在 3.5.46 下单次 `nextTick` 不再冲完，改 `vi.waitFor` 轮询
+- `pnpm-workspace.yaml` 注释同步 catalog 新锁版事实（vite-plus 1.4.0 的 5.0.5 锁版描述已过时）
+
 ### 🛡️ 全库安全与健壮性审计修复（P1×24 / P2×88，分 5 批次落地）
 
 **批次1 · utils 层收口**

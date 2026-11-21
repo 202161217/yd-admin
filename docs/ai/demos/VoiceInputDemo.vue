@@ -73,9 +73,7 @@ function handleError(message) {
     />
 
     <p class="ai-demo-result">
-      <template v-if="resultText">
-        识别文本：<strong>{{ resultText }}</strong>
-      </template>
+      <template v-if="resultText"> 识别文本：<strong>{{ resultText }}</strong> </template>
       <template v-else-if="blobSize > 0">
         未产出文本（已降级为纯附件），录音 {{ blobSize }} 字节 / {{ duration.toFixed(1) }} 秒。
       </template>

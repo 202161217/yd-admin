@@ -4,11 +4,9 @@ import {
   visibleTags,
   removeTag,
 
-
   // Card/Collapse
   collapseItems,
   collapseActive,
-
 
   // Table
   tableColumns,
@@ -32,7 +30,6 @@ import {
   virtualTableData,
   virtualTableColumns,
 
-
   // Tree
   treeBasicNodes,
   treeIconNodes,
@@ -47,10 +44,8 @@ import {
   treeLazyNodes,
   treeLoadFunction,
 
-
   // Timeline (used by tree card)
   timelineItems,
-
 
   // FlowChart
   flowChartNodes,
@@ -67,11 +62,9 @@ import {
   approvalRuntimeNodes,
   approvalRuntimeConnections,
 
-
   // LoadingBar
   loadingBarPercent,
   loadingBarStatus,
-
 
   // ContextMenu
   contextMenuItems,
@@ -511,9 +504,7 @@ import KnowledgeGraphDemo from "./KnowledgeGraphDemo.vue";
             :height="300"
           >
             <template #expand="{ row }">
-              <div style="padding: 12px">
-                <strong>{{ row.name }}</strong> 的详细信息
-              </div>
+              <div style="padding: 12px"><strong>{{ row.name }}</strong> 的详细信息</div>
             </template>
           </YdTable>
         </div>

@@ -263,9 +263,7 @@
       <div :class="e('tooltip-title')">{{ tooltipData?.title }}</div>
       <div v-for="(item, i) in tooltipData?.items" :key="i" :class="e('tooltip-item')">
         <span :class="e('tooltip-dot')" :style="{ background: item.color }" />
-        <span
-          >{{ item.label }}: <strong>{{ item.value }}</strong></span
-        >
+        <span>{{ item.label }}: <strong>{{ item.value }}</strong></span>
       </div>
     </div>
 

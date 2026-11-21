@@ -164,10 +164,13 @@ describe("YdTree - branches", () => {
     expect(expandIcon.exists()).toBe(true);
     await expandIcon.trigger("click");
     await nextTick();
-    await nextTick();
-    expect(loadFn).toHaveBeenCalled();
-    const loadedChild = wrapper.findAll(".yd-tree-node__title")[1];
-    expect(loadedChild.text()).toBe("Loaded Child");
+    // loadMethod 是 mockResolvedValue 的 promise，Vue 3.5.46 起微任务冲刷多了一拍，
+    // 双 nextTick 不再覆盖 promise resolve → 重渲染链路
+    await vi.waitFor(() => {
+      expect(loadFn).toHaveBeenCalled();
+      const loadedChild = wrapper.findAll(".yd-tree-node__title")[1];
+      expect(loadedChild.text()).toBe("Loaded Child");
+    });
   });
 });
 

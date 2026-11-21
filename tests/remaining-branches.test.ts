@@ -250,8 +250,11 @@ describe("Notification", () => {
     await nextTick();
     expect(document.querySelector(".yd-notification--success")).not.toBeNull();
     Notification.close(id);
-    await nextTick();
-    expect(document.querySelector(".yd-notification")).toBeNull();
+    // close 触发 leave 过渡，DOM 在 after-leave 才移除；Vue 3.5.46 起单次
+    // nextTick 不再冲完过渡链路，改为轮询等待节点消失
+    await vi.waitFor(() => {
+      expect(document.querySelector(".yd-notification")).toBeNull();
+    });
   });
 });
 

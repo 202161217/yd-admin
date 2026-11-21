@@ -20,7 +20,7 @@
     "modules": 16
   },
   "data-display/index": {
-    "bytes": 1315544,
+    "bytes": 1315762,
     "modules": 27
   },
   "data-display/table": {
@@ -36,11 +36,11 @@
     "modules": 25
   },
   "index": {
-    "bytes": 2480287,
+    "bytes": 2480505,
     "modules": 42
   },
   "layout/index": {
-    "bytes": 2283512,
+    "bytes": 2283730,
     "modules": 37
   },
   "navigation/index": {
