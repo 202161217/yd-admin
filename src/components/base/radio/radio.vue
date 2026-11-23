@@ -3,6 +3,7 @@
     <input
       :id="mergedId"
       type="radio"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :class="e('input')"
       :checked="checked"
       :disabled="isDisabled"

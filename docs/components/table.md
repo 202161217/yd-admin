@@ -222,7 +222,7 @@ table 是 `data-display` 里体积最大的单体。从 0.4.7 起它有了独立
 
 为列设置 `filterable: true` 即可启用筛选功能。支持四种筛选类型：
 
-> 树形模式默认**只筛根层级**；要在整棵树里找匹配行，见 [深度筛选（`filterDeep`）](#深度筛选filterdeep)。
+> 树形模式默认**只筛根层级**；要在整棵树里找匹配行，见 [深度筛选（`filterDeep`）](#深度筛选-filterdeep)。
 
 ### 文本筛选（默认）
 
@@ -448,6 +448,9 @@ tableRef.value.recoverFilter(); // 撤销上一次重置，回到重置前的状
 ⚠️ `sortMethod` 是**升序语义**的比较器：只返回负数 / `0` / 正数，降序由组件对结果取反 ——
 **不需要**在方法里判断方向。⚠️ 请传**稳定引用**（模块级常量），不要写内联箭头函数。
 多列排序时每个排序列的方法**只解析一次**，不随比较次数重算。
+
+运行期替换 `sortMethod`（包括列级换成表级兜底、或反之）会让排序结果**立即重算** ——
+解析出的比较器参与结果缓存的失效判定，不会命中上一份结果。
 
 ## 列拖拽排序
 
@@ -843,7 +846,7 @@ const customSummary = ({ columns, data }) => {
 
 | 属性名                 | 类型                                                                                 | 默认值              | 说明                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------ |
-| data                   | `Record<string, unknown>[]`                                                          | `[]`                | 表格数据                                                                                         |
+| data                   | `Record<string, unknown>[]`                                                          | `undefined`         | 表格数据（运行时按空数组处理）                                                                   |
 | columns                | `Column[]`                                                                           | `[]`                | 列配置                                                                                           |
 | loading                | `boolean`                                                                            | `false`             | 加载状态                                                                                         |
 | loadingText            | `string`                                                                             | `'加载中...'`       | 加载提示文本                                                                                     |
@@ -857,6 +860,7 @@ const customSummary = ({ columns, data }) => {
 | emptyText              | `string`                                                                             | `'暂无数据'`        | 空数据提示                                                                                       |
 | height                 | `string \| number`                                                                   | `undefined`         | 表格高度                                                                                         |
 | maxHeight              | `string \| number`                                                                   | `undefined`         | 最大高度（非虚拟滚动）                                                                           |
+| fillContainer          | `boolean`                                                                            | `false`             | 撑满容器高度（仅非虚拟滚动模式）                                                                 |
 | stickyHeader           | `boolean`                                                                            | `false`             | 固定表头                                                                                         |
 | expandable             | `boolean`                                                                            | `false`             | 可展开行                                                                                         |
 | virtualScroll          | `boolean \| null`                                                                    | `null`              | 虚拟滚动：`true` 强制开 / `false` 强制关 / `null` 自动（见下行）                                 |
@@ -864,14 +868,20 @@ const customSummary = ({ columns, data }) => {
 | virtualXConfig         | `VirtualXConfig`                                                                     | `undefined`         | **横向虚拟滚动**（宽表列虚拟化），仅虚拟滚动模式下生效，见「横向虚拟滚动」                       |
 | rowHeight              | `number`                                                                             | `48`                | 行高（虚拟滚动）；开启 `autoRowHeight` 时是**最小**行高                                          |
 | autoRowHeight          | `boolean`                                                                            | `false`             | **变高行**（自动行高），仅虚拟滚动模式生效，见「变高行」                                         |
+| headerHeight           | `number \| string`                                                                   | `undefined`         | 表头单元格高度（数字或 CSS 字符串，如 `48` / `'48px'`）                                          |
+| cellHeight             | `number \| string`                                                                   | `undefined`         | 内容区单元格高度（数字或 CSS 字符串，如 `48` / `'48px'`）                                        |
 | overscan               | `number`                                                                             | `5`                 | 预渲染行数                                                                                       |
 | showOverflowTooltip    | `boolean`                                                                            | `false`             | 全局溢出提示                                                                                     |
 | exportable             | `boolean`                                                                            | `false`             | 启用导出工具栏                                                                                   |
 | exportFilename         | `string`                                                                             | `'table-data'`      | 导出文件名前缀                                                                                   |
 | remote                 | `boolean`                                                                            | `false`             | 远程模式                                                                                         |
 | total                  | `number`                                                                             | `0`                 | 总记录数（远程模式）                                                                             |
+| currentPage            | `number`                                                                             | -                   | 受控模式：当前页码（1-indexed）                                                                  |
+| currentPageSize        | `number`                                                                             | -                   | 受控模式：每页条数                                                                               |
+| proxyConfig            | `ProxyConfig`                                                                        | -                   | 服务端代理配置 —— 自动处理分页/排序/筛选的 AJAX 生命周期，配好即取代手写 `remote` + 事件回填     |
+| toolbarConfig          | `ToolbarConfig`                                                                      | -                   | 工具栏配置 —— 刷新/导出/列自定义/全屏/自定义按钮；不传时退回 `exportable` 的旧导出条             |
 | loadMore               | `boolean`                                                                            | `false`             | 滚动加载更多                                                                                     |
-| rowKey                 | `string`                                                                             | `'__key'`           | 行唯一标识字段名（**启用编辑时必须指向数据中真实存在的唯一字段**，详见「编辑数据回传」）         |
+| rowKey                 | `string`                                                                             | `'__key'`           | 行唯一标识字段名（**启用编辑或行选择时必须指向数据中真实存在的唯一字段**，详见「编辑数据回传」） |
 | size                   | `'mini' \| 'small' \| 'medium' \| 'large'`                                           | `'medium'`          | 表格尺寸                                                                                         |
 | seqColumn              | `boolean`                                                                            | `false`             | 显示序号列                                                                                       |
 | checkboxColumn         | `boolean`                                                                            | `false`             | 显示复选框列                                                                                     |
@@ -1158,12 +1168,34 @@ B
 
 ### CustomConfig
 
-| 属性名            | 类型       | 默认值  | 说明                       |
-| ----------------- | ---------- | ------- | -------------------------- |
-| enabled           | `boolean`  | `false` | 是否允许列自定义           |
-| storageKey        | `string`   | -       | 持久化 key（localStorage） |
-| defaultHidden     | `string[]` | `[]`    | 默认隐藏的列 key 列表      |
-| showToolbarButton | `boolean`  | `true`  | 是否显示「列」按钮         |
+| 属性名            | 类型       | 默认值  | 说明                                                             |
+| ----------------- | ---------- | ------- | ---------------------------------------------------------------- |
+| enabled           | `boolean`  | `false` | 是否允许列自定义（**总开关**，不显式开启则工具栏不出「列」按钮） |
+| storageKey        | `string`   | -       | 持久化 key（localStorage）                                       |
+| defaultHidden     | `string[]` | `[]`    | 默认隐藏的列 key 列表                                            |
+| showToolbarButton | `boolean`  | `true`  | 是否显示「列」按钮（`enabled` 开启后才生效）                     |
+
+**列自定义的显示条件**：`customConfig.enabled === true` **且** `showToolbarButton !== false`
+**且** `toolbarConfig.custom !== false`。三者同时满足时工具栏右侧出现「列」按钮，
+点击展开勾选面板。
+
+面板行为：
+
+- 只列**叶子列**并排除 `seq` / `checkbox` / `radio` / `expand` 特殊列 ——
+  它们由表级 props 控制，放进面板会变成「勾了没反应」的假开关；
+- **至少保留一列可见**：唯一可见列的勾选框被禁用，避免表格塌成零列（表头 0 个 `th`）；
+- 「重置」按钮回到 `defaultHidden` 的初始分布；
+- 勾选结果按 `storageKey` 持久化，刷新后保留。
+
+### ToolbarConfig
+
+| 属性名  | 类型                                 | 默认值  | 说明                                                  |
+| ------- | ------------------------------------ | ------- | ----------------------------------------------------- |
+| refresh | `boolean`                            | `false` | 显示刷新按钮                                          |
+| export  | `boolean \| { csv?, excel?, json? }` | `false` | 导出按钮；细分对象可逐格式关闭                        |
+| custom  | `boolean`                            | `true`  | 显示列自定义按钮（**还需要** `customConfig.enabled`） |
+| zoom    | `boolean`                            | `false` | 显示全屏切换按钮                                      |
+| buttons | `ToolbarButton[]`                    | `[]`    | 自定义按钮列表                                        |
 
 ### KeyboardConfig
 
@@ -1214,7 +1246,7 @@ B
 | key                 | `string`                                                  | -           | 列字段名                                                                                                              |
 | width               | `string \| number`                                        | `undefined` | 列宽度（固定列请用数字或 `px`，见[固定列宽度约束](#固定列宽度约束-fixed)；`'auto'` 见[列宽自适应](#列宽自适应-auto)） |
 | minWidth            | `string \| number`                                        | `undefined` | 列最小宽度                                                                                                            |
-| maxWidth            | `string \| number`                                        | `undefined` | 列最大宽度（拖拽上限，见[宽度约束](#宽度约束-minwidth--maxwidth)）                                                    |
+| maxWidth            | `string \| number`                                        | `undefined` | 列最大宽度（拖拽上限，见[宽度约束](#宽度约束-minwidth-maxwidth)）                                                     |
 | sortable            | `boolean`                                                 | `false`     | 启用排序                                                                                                              |
 | multipleSortable    | `boolean`                                                 | `false`     | 点击本列时不清理其它列排序（即参与多列排序，无需 Shift）                                                              |
 | resizable           | `boolean`                                                 | `false`     | 支持调整列宽                                                                                                          |

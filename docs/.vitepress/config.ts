@@ -126,6 +126,78 @@ export default defineConfig({
       ],
       "/components/": [
         {
+          text: "AI 组件 · 通用",
+          items: [
+            { text: "ChatPage AI聊天页面", link: "/components/chat-page" },
+            { text: "ChatBubble 聊天气泡", link: "/components/chat-bubble" },
+            { text: "ChatMessage 富消息", link: "/components/chat-message" },
+            { text: "Conversation 会话容器", link: "/components/conversation" },
+            { text: "ConversationSidebar 会话列表", link: "/components/conversation-sidebar" },
+            { text: "AiLoader AI加载动画", link: "/components/ai-loader" },
+            { text: "useChat 对话状态管理", link: "/components/use-chat" },
+            { text: "useChatStore 会话持久化", link: "/components/chat-store" },
+          ],
+        },
+        {
+          text: "AI 组件 · 唤醒",
+          items: [
+            { text: "ChatWelcome 欢迎屏", link: "/components/chat-welcome" },
+            { text: "Prompts 提示集", link: "/components/prompts" },
+            { text: "Suggestion 建议", link: "/components/suggestion" },
+          ],
+        },
+        {
+          text: "AI 组件 · 表达",
+          items: [
+            { text: "PromptInput 提示输入框", link: "/components/prompt-input" },
+            { text: "AttachmentPreview 附件预览", link: "/components/attachment-preview" },
+            { text: "VoiceInput 语音输入", link: "/components/voice-input" },
+            { text: "Mention 提及", link: "/components/mention" },
+            { text: "useVoiceChat 语音链路", link: "/components/voice-chat" },
+          ],
+        },
+        {
+          text: "AI 组件 · 确认",
+          items: [
+            { text: "Reasoning 推理过程", link: "/components/reasoning" },
+            { text: "ThoughtChain 思维链", link: "/components/thought-chain" },
+          ],
+        },
+        {
+          text: "AI 组件 · 反馈",
+          items: [
+            { text: "MessageActions 消息操作", link: "/components/message-actions" },
+            { text: "FeedbackButtons 反馈按钮", link: "/components/feedback-buttons" },
+            { text: "StopButton 停止生成按钮", link: "/components/stop-button" },
+            { text: "Sources 来源显示", link: "/components/sources" },
+            { text: "SourcePanel 来源面板", link: "/components/source-panel" },
+            { text: "InlineCitation 内联引用", link: "/components/inline-citation" },
+            { text: "CodeBlock 代码块", link: "/components/code-block" },
+            { text: "StreamingText 流式文本", link: "/components/streaming-text" },
+            { text: "StreamingMarkdown 流式Markdown", link: "/components/streaming-markdown" },
+            { text: "Mermaid 图表", link: "/components/mermaid" },
+            { text: "FileManager 文件管理", link: "/components/file-manager" },
+            { text: "TokenCounter Token计数", link: "/components/token-counter" },
+            { text: "KnowledgeChip 知识库指示器", link: "/components/knowledge-chip" },
+            { text: "AudioMessage 语音消息", link: "/components/audio-message" },
+          ],
+        },
+        {
+          text: "AI 组件 · Agent 层（本库增强）",
+          items: [
+            { text: "AgentWorkflow Agent工作流", link: "/components/agent-workflow" },
+            { text: "AgentStatusBar 运行状态条", link: "/components/agent-status-bar" },
+            { text: "ToolCall 工具调用", link: "/components/tool-call" },
+            { text: "GenerativeUI 生成式 UI", link: "/components/generative-ui" },
+            { text: "McpPanel MCP 工具面板", link: "/components/mcp-panel" },
+            { text: "PromptLibrary 提示词模板库", link: "/components/prompt-library" },
+            { text: "TaskQueue 任务队列", link: "/components/task-queue" },
+            { text: "AiUsagePanel Token 用量面板", link: "/components/ai-usage-panel" },
+            { text: "Copilot 浮动助手", link: "/components/copilot" },
+            { text: "ModelSelector 模型选择器", link: "/components/model-selector" },
+          ],
+        },
+        {
           text: "基础组件",
           items: [
             { text: "Button 按钮", link: "/components/button" },
@@ -272,84 +344,13 @@ export default defineConfig({
             { text: "secureStoragePlugin 加密存储", link: "/components/secure-storage" },
           ],
         },
-        {
-          text: "AI 组件 · 通用",
-          items: [
-            { text: "ChatPage AI聊天页面", link: "/components/chat-page" },
-            { text: "ChatBubble 聊天气泡", link: "/components/chat-bubble" },
-            { text: "ChatMessage 富消息", link: "/components/chat-message" },
-            { text: "Conversation 会话容器", link: "/components/conversation" },
-            { text: "ConversationSidebar 会话列表", link: "/components/conversation-sidebar" },
-            { text: "AiLoader AI加载动画", link: "/components/ai-loader" },
-            { text: "useChat 对话状态管理", link: "/components/use-chat" },
-            { text: "useChatStore 会话持久化", link: "/components/chat-store" },
-          ],
-        },
-        {
-          text: "AI 组件 · 唤醒",
-          items: [
-            { text: "ChatWelcome 欢迎屏", link: "/components/chat-welcome" },
-            { text: "Suggestion 建议", link: "/components/suggestion" },
-          ],
-        },
-        {
-          text: "AI 组件 · 表达",
-          items: [
-            { text: "PromptInput 提示输入框", link: "/components/prompt-input" },
-            { text: "AttachmentPreview 附件预览", link: "/components/attachment-preview" },
-            { text: "VoiceInput 语音输入", link: "/components/voice-input" },
-            { text: "Mention 提及", link: "/components/mention" },
-            { text: "useVoiceChat 语音链路", link: "/components/voice-chat" },
-          ],
-        },
-        {
-          text: "AI 组件 · 确认",
-          items: [
-            { text: "Reasoning 推理过程", link: "/components/reasoning" },
-            { text: "ThoughtChain 思维链", link: "/components/thought-chain" },
-          ],
-        },
-        {
-          text: "AI 组件 · 反馈",
-          items: [
-            { text: "MessageActions 消息操作", link: "/components/message-actions" },
-            { text: "FeedbackButtons 反馈按钮", link: "/components/feedback-buttons" },
-            { text: "StopButton 停止生成按钮", link: "/components/stop-button" },
-            { text: "Sources 来源显示", link: "/components/sources" },
-            { text: "SourcePanel 来源面板", link: "/components/source-panel" },
-            { text: "InlineCitation 内联引用", link: "/components/inline-citation" },
-            { text: "CodeBlock 代码块", link: "/components/code-block" },
-            { text: "StreamingText 流式文本", link: "/components/streaming-text" },
-            { text: "StreamingMarkdown 流式Markdown", link: "/components/streaming-markdown" },
-            { text: "Mermaid 图表", link: "/components/mermaid" },
-            { text: "FileManager 文件管理", link: "/components/file-manager" },
-            { text: "TokenCounter Token计数", link: "/components/token-counter" },
-            { text: "KnowledgeChip 知识库指示器", link: "/components/knowledge-chip" },
-            { text: "AudioMessage 语音消息", link: "/components/audio-message" },
-          ],
-        },
-        {
-          text: "AI 组件 · Agent 层（本库增强）",
-          items: [
-            { text: "AgentWorkflow Agent工作流", link: "/components/agent-workflow" },
-            { text: "AgentStatusBar 运行状态条", link: "/components/agent-status-bar" },
-            { text: "ToolCall 工具调用", link: "/components/tool-call" },
-            { text: "GenerativeUI 生成式 UI", link: "/components/generative-ui" },
-            { text: "McpPanel MCP 工具面板", link: "/components/mcp-panel" },
-            { text: "PromptLibrary 提示词模板库", link: "/components/prompt-library" },
-            { text: "TaskQueue 任务队列", link: "/components/task-queue" },
-            { text: "AiUsagePanel Token 用量面板", link: "/components/ai-usage-panel" },
-            { text: "Copilot 浮动助手", link: "/components/copilot" },
-            { text: "ModelSelector 模型选择器", link: "/components/model-selector" },
-          ],
-        },
       ],
     },
 
     socialLinks: [{ icon: "github", link: "https://github.com/202161217/yd-admin" }],
 
     footer: {
-      message: "基于 Vue 3 的后台管理组件库",
+      message: "AI-first Vue 3 组件库 — 40+ AI 对话组件 · Agent 运行时编排",
       copyright: "MIT © 2026 JYD",
     },
 

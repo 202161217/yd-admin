@@ -72,7 +72,7 @@
 .yd-calendar__year,
 .yd-calendar__month {
   cursor: pointer;
-  transition: color 0.2s;
+  transition: color var(--yd-transition-base);
 }
 
 .yd-calendar__year:hover,
@@ -93,9 +93,9 @@
   cursor: pointer;
   border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    color 0.2s;
+    background var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base);
 }
 
 .yd-calendar__nav-btn:hover {
@@ -113,9 +113,9 @@
   border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   font-size: var(--yd-font-size-sm, 12px);
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    color 0.2s;
+    background var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base);
 }
 
 .yd-calendar__today-btn:hover {
@@ -145,9 +145,9 @@
   border-radius: var(--cal-radius-cell); /* 格子级 md=6px */
   font-size: var(--cal-font-size);
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    color 0.2s;
+    background var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base);
 }
 
 .yd-calendar__year-cell:hover {
@@ -180,9 +180,9 @@
   border-radius: var(--cal-radius-cell); /* 格子级 md=6px */
   font-size: var(--cal-font-size);
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    color 0.2s;
+    background var(--yd-transition-base),
+    border-color var(--yd-transition-base),
+    color var(--yd-transition-base);
 }
 
 .yd-calendar__month-cell:hover {
@@ -244,7 +244,7 @@
   background: transparent;
   cursor: pointer;
   border-radius: var(--yd-radius-md, 6px);
-  transition: background-color 0.15s;
+  transition: background-color var(--yd-transition-fast);
 }
 
 .yd-calendar__day:hover {
@@ -369,7 +369,7 @@
   padding: var(--yd-spacing-sm);
   border-inline-end: 1px solid var(--cal-border-light);
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition: background-color var(--yd-transition-fast);
 }
 
 .yd-calendar__day-cell:last-child {
@@ -381,11 +381,11 @@
 }
 
 .yd-calendar__day-cell--other {
-  background: rgba(0, 0, 0, 0.02);
+  background: color-mix(in srgb, var(--cal-text) 2%, transparent);
 }
 
 .yd-calendar__day-cell--weekend {
-  background: rgba(0, 0, 0, 0.02);
+  background: color-mix(in srgb, var(--cal-text) 2%, transparent);
 }
 
 .yd-calendar__day-cell--today {
@@ -411,7 +411,7 @@
 }
 
 .yd-calendar__today-badge {
-  font-size: 10px;
+  font-size: var(--yd-font-size-xs, 11px);
   color: var(--cal-accent);
 }
 
@@ -434,8 +434,8 @@
   line-height: 1.2;
   cursor: pointer;
   transition:
-    filter 0.15s,
-    opacity 0.15s;
+    filter var(--yd-transition-fast),
+    opacity var(--yd-transition-fast);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -503,8 +503,8 @@
   color: var(--cal-text-muted);
   cursor: pointer;
   transition:
-    color 0.15s,
-    background-color 0.15s;
+    color var(--yd-transition-fast),
+    background-color var(--yd-transition-fast);
   border-radius: var(--yd-radius-sm, 3px);
 }
 
@@ -533,8 +533,8 @@
   border-radius: var(--cal-radius-control); /* 按钮级 sm=4px */
   font-size: var(--yd-font-size-sm, 12px);
   transition:
-    background 0.2s,
-    color 0.2s;
+    background var(--yd-transition-base),
+    color var(--yd-transition-base);
 }
 
 .yd-calendar__footer-today-btn:hover {

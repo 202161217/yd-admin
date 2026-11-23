@@ -45,7 +45,7 @@ const { e } = useNamespace("yd-stepper");
 
 defineOptions({ name: "YdStepper" });
 
-interface StepItem {
+export interface StepItem {
   title: string;
   description?: string;
   status?: "wait" | "process" | "finish" | "error";

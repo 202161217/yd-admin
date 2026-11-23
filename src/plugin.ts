@@ -72,6 +72,7 @@ import YdAttachmentPreview from "./components/base/attachment-preview/attachment
 import YdAudioMessage from "./components/base/audio-message/audio-message.vue";
 import YdChatMessage from "./components/base/chat-message/chat-message.vue";
 import YdChatWelcome from "./components/base/chat-welcome/chat-welcome.vue";
+import YdPrompts from "./components/base/prompts/prompts.vue";
 import YdConversationSidebar from "./components/base/conversation-sidebar/conversation-sidebar.vue";
 import YdCopilot from "./components/base/copilot/copilot.vue";
 import YdFeedbackButtons from "./components/base/feedback-buttons/feedback-buttons.vue";
@@ -241,6 +242,7 @@ const components = [
   YdAudioMessage,
   YdChatMessage,
   YdChatWelcome,
+  YdPrompts,
   YdConversationSidebar,
   YdCopilot,
   YdFeedbackButtons,

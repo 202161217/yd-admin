@@ -187,6 +187,33 @@ describe("YdTree - lazy loading", () => {
     resolve([{ key: "loaded", title: "Loaded" }]);
     await nextTick();
   });
+
+  test("loadMethod rejection emits load-error instead of unhandled rejection", async () => {
+    const failure = new Error("network down");
+    const loadFn = vi.fn().mockRejectedValue(failure);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      wrapper = mount(YdTree, {
+        props: {
+          data: [{ key: "root", title: "Root", isLeaf: false }],
+          loadConfig: { loadMethod: loadFn },
+        },
+      });
+      const toggle = wrapper.find(".yd-tree-node__icon--toggle");
+      expect(toggle.exists(), "toggle 应渲染（否则本用例无意义）").toBe(true);
+      await toggle.trigger("click");
+      await nextTick();
+      await new Promise((r) => setTimeout(r, 0));
+      const events = wrapper.emitted("load-error");
+      expect(events, "拒绝必须转为 load-error 事件").toBeTruthy();
+      expect(events?.[0]?.[0]).toBe("root");
+      expect(events?.[0]?.[1]).toBe(failure);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
 });
 
 describe("YdTree - check defaults & strict mode", () => {

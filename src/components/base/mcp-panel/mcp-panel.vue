@@ -87,6 +87,12 @@ const props = withDefaults(defineProps<Props>(), {
   refreshable: true,
   size: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const tools = computed<McpTool[]>(() => props.tools ?? []);
+// `modelValue` 同样只兜 undefined，而它是**渲染期**读的（`isEnabled` 在模板里逐行调用）：
+// 显式 null 会让 `props.modelValue.includes(...)` 在挂载阶段抛 TypeError，整个面板白屏。
+const modelValue = computed<string[]>(() => props.modelValue ?? []);
 
 const emit = defineEmits<{
   (e: "update:modelValue", enabled: string[]): void;
@@ -103,12 +109,12 @@ const resolvedSize = computed(() => props.size ?? configSize.value);
 const classes = computed(() => cn("yd-mcp-panel", `yd-mcp-panel--${resolvedSize.value}`));
 
 function isEnabled(name: string): boolean {
-  return props.modelValue.includes(name);
+  return modelValue.value.includes(name);
 }
 
 function toggleTool(name: string): void {
   const enabled = !isEnabled(name);
-  const next = enabled ? [...props.modelValue, name] : props.modelValue.filter((n) => n !== name);
+  const next = enabled ? [...modelValue.value, name] : modelValue.value.filter((n) => n !== name);
   emit("update:modelValue", next);
   emit("toggle", name, enabled);
 }

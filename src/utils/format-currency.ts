@@ -46,10 +46,15 @@ export function formatTokenCost(
   pricePer1kTokens: number,
   currency: CurrencyCode = "USD",
 ): string {
-  if (pricePer1kTokens <= 0) return "";
+  // 单价与 token 数都必须先过有限性：`NaN <= 0` 是 false，`Infinity <= 0` 也是 false，
+  // 两个非有限单价都会穿透旧守卫，一路 `.toFixed()` 成字面量 "$NaN" / "$Infinity"。
+  if (!Number.isFinite(pricePer1kTokens) || pricePer1kTokens <= 0) return "";
+  // 非有限 token 数同理算不出费用：`Math.max(0, Infinity)` 仍是 Infinity。
+  // 按 0 token 处理，与「不计费」语义一致。
+  const safeTokens = Number.isFinite(tokens) ? Math.max(0, tokens) : 0;
   const decimals = currencyDecimals(currency);
   const minUnit = decimals === 0 ? 1 : Number(`0.${"0".repeat(decimals - 1)}1`);
-  const cost = (Math.max(0, tokens) / 1000) * pricePer1kTokens;
+  const cost = (safeTokens / 1000) * pricePer1kTokens;
   const symbol = currencySymbol(currency);
   if (cost < minUnit) return `${symbol}${minUnit.toFixed(decimals)}`;
   return `${symbol}${cost.toFixed(decimals)}`;

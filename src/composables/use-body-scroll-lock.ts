@@ -20,6 +20,10 @@ let savedOverflow = "";
 
 /** 上锁（可重入，必须与 `unlockBodyScroll` 成对） */
 export function lockBodyScroll(): void {
+  // SSR 没有 body：直接跳过，且**不计入 lockCount**。
+  // ⚠️ 顺序不能反：先计数再跳过会在模块级留下一个永远无人解锁的名额，
+  // 客户端首次 unlock 就会把它当成别的持锁者，body 从此再也滚不动。
+  if (typeof document === "undefined") return;
   if (lockCount === 0) {
     savedOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -31,7 +35,10 @@ export function lockBodyScroll(): void {
 export function unlockBodyScroll(): void {
   if (lockCount === 0) return;
   lockCount--;
-  if (lockCount === 0) document.body.style.overflow = savedOverflow;
+  // 无 document 的环境下 lockCount 恒为 0，这里只是与 lock 保持对称防御
+  if (lockCount === 0 && typeof document !== "undefined") {
+    document.body.style.overflow = savedOverflow;
+  }
 }
 
 /**

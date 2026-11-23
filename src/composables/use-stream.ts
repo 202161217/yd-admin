@@ -444,6 +444,17 @@ export function useStream(): UseStreamReturn {
   ): AsyncIterable<AiChatStreamChunk> {
     const { reconnect, maxRetries = 3, retryDelay = 500, shouldRetry, ...streamOptions } = options;
 
+    /**
+     * ⚠️ 退避时长必须归一：`retryDelay * 2 ** (attempt - 1)` 是**乘法**，
+     * `NaN` 会一路传播成 `sleep(NaN)` → `setTimeout(fn, 0)` ⇒ 三次重试在一瞬间打光，
+     * 服务端还没恢复就到了 `maxRetries`，消费者看到的是「断流且没有任何等待」；
+     * `Infinity` 更糟 —— 定时器永不触发，整个流静默挂死（既不恢复也不报错）。
+     * `0` 保留为合法值（显式要求不等待）。
+     */
+    const rawDelay = retryDelay;
+    const baseDelay =
+      typeof rawDelay === "number" && Number.isFinite(rawDelay) && rawDelay >= 0 ? rawDelay : 500;
+
     /** 重试闸门：返回 true 表示已放弃（应抛出）；abort 一律静默结束 */
     function shouldGiveUp(err: unknown, attempt: number): boolean {
       if (isAborted.value) return true;
@@ -462,7 +473,7 @@ export function useStream(): UseStreamReturn {
         if (source === null) {
           // 重连获取失败与读取失败共用同一套 attempt 计数与退避
           try {
-            await sleep(retryDelay * 2 ** (attempt - 1));
+            await sleep(baseDelay * 2 ** (attempt - 1));
             source = stream(await reconnect(), streamOptions)[Symbol.asyncIterator]();
           } catch (err) {
             attempt += 1;

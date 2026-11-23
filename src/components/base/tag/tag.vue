@@ -11,6 +11,7 @@
     <span v-if="dot" :class="e('dot')" />
     <slot />
     <button
+      type="button"
       v-if="closable"
       :class="e('close')"
       :aria-label="t('common.close')"

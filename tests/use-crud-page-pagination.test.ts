@@ -26,10 +26,13 @@ describe("useCrudPagePagination", () => {
     expect(events[0]).toEqual(["update:pageSize", 50]);
   });
 
-  test("handlePageChange emits change with page and pageSize", () => {
+  test("handlePageChange syncs page then emits change", () => {
     const { handlePageChange, events } = setup({ page: 1, pageSize: 10 });
     handlePageChange(5, 10);
-    expect(events).toEqual([["change", { page: 5, pageSize: 10 }]]);
+    expect(events).toEqual([
+      ["update:page", 5],
+      ["change", { page: 5, pageSize: 10 }],
+    ]);
   });
 
   test("handlePageSizeChange syncs pageSize then resets to page 1", () => {

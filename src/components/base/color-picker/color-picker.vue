@@ -6,7 +6,10 @@
     tabindex="0"
     :aria-expanded="visible"
     aria-haspopup="dialog"
-    :aria-label="label || t('colorPicker.ariaLabel')"
+    :aria-controls="visible ? panelId : undefined"
+    :aria-label="formItemContext?.labelId ? undefined : label || t('colorPicker.ariaLabel')"
+    :aria-labelledby="formItemContext?.labelId"
+    v-bind="restAttrs"
     @click="togglePicker"
   >
     <div v-if="label" :class="e('label')">
@@ -63,7 +66,15 @@
     <!-- Picker dropdown -->
     <Teleport to="body">
       <Transition name="yd-color-picker-dropdown">
-        <div v-if="visible" :class="e('dropdown')" :style="dropdownStyle" @click.stop>
+        <div
+          v-if="visible"
+          :id="panelId"
+          :class="e('dropdown')"
+          role="dialog"
+          :aria-label="label || t('colorPicker.ariaLabel')"
+          :style="dropdownStyle"
+          @click.stop
+        >
           <!-- Saturation/Brightness area -->
           <div
             ref="saturationRef"
@@ -170,7 +181,7 @@
 
 <script setup lang="ts">
 import "./color-picker.css";
-import { computed, inject, nextTick, onUnmounted, ref, useAttrs, watch } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, useAttrs, useId, watch } from "vue";
 import { cn } from "../../../utils/core";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
@@ -178,6 +189,8 @@ import type { FormItemContext } from "../../../constants/injection-keys";
 import { useDragSlider } from "../../../composables/use-drag-slider";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 import { Z_INDEX } from "../../../styles/tokens";
@@ -209,7 +222,7 @@ const props = withDefaults(defineProps<Props>(), {
   modelValue: "",
   placeholder: "#ffffff",
   disabled: false,
-  size: "medium",
+  size: undefined,
   variant: "outlined",
   label: "",
   required: false,
@@ -251,6 +264,19 @@ const hueRef = ref<HTMLElement>();
 const alphaRef = ref<HTMLElement>();
 const visible = ref(false);
 
+/**
+ * 面板走 Teleport；此前本组件**完全没有** Escape 处理 —— 面板打开后
+ * 无论焦点在触发器还是面板内，按 Escape 都毫无反应。
+ */
+const escapeLayer = useEscapeLayer(() => visible.value);
+useDismissOnEscape(
+  () => visible.value,
+  () => {
+    visible.value = false;
+  },
+  escapeLayer.isTopmost,
+);
+
 // Color state
 const hueValue = ref(0);
 const saturationValue = ref(100);
@@ -287,9 +313,18 @@ function parseColor(color: string): { h: number; s: number; b: number; a: number
   // Handle hex
   if (color.startsWith("#")) {
     const hex = color.slice(1);
-    let r,
-      g,
-      b,
+    /**
+     * ⚠️ `parseInt(…, 16)` 对非十六进制字符返回 **`NaN`**，而长度是合法的
+     * （`"#gggggg"`）→ 旧实现把 `NaN` 一路带进 `rgbToHsv`：`Math.max/min(NaN…)` 是 `NaN`、
+     * `max !== min` 恒真、`case r/g/b` 全不匹配 ⇒ 返回 `[NaN, NaN, NaN]`。
+     * 于是 `hueValue/saturationValue/brightnessValue` 被污染，`hexValue` 变成 `"#NaNNaNNaN"`，
+     * `emitColor()` 把 **`"#NaNNaNNaN80"`** 交给消费者 `v-model` —— 浏览器静默忽略这个色值，
+     * 颜色选择器看起来「点了没反应」。
+     * 判据：`parseInt` 的结果必须校验，任何一位解不出来就整条判为非法颜色。
+     */
+    let r: number,
+      g: number,
+      b: number,
       a = 1;
     if (hex.length === 3) {
       r = parseInt((hex[0] || "0") + (hex[0] || "0"), 16);
@@ -307,6 +342,7 @@ function parseColor(color: string): { h: number; s: number; b: number; a: number
     } else {
       return null;
     }
+    if (![r, g, b, a].every(Number.isFinite)) return null;
     const [h, s, v] = rgbToHsv(r, g, b);
     return { h, s: s * 100, b: v * 100, a };
   }
@@ -456,8 +492,30 @@ const mergedId = computed<string | undefined>(() => {
   if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
   return formItemContext?.inputId;
 });
+
+/**
+ * 根元素属性。
+ * ⚠️ 必须剔除 `id`：它已由 `mergedId` 消费并落到内部 `<input>`；
+ *    若同时透传到根 div，同一份 id 会在文档里出现两次（重复 id）。
+ * `class` / `style` 与根上的 `:class` 由 Vue 自动合并，不需要特殊处理。
+ *
+ * 校验错误态（`aria-invalid` / `aria-describedby`）挂到**根交互元素**
+ * （`div[role="combobox"]`，`tabindex="0"`）—— 不能只挂内部 `<input>`：
+ * `editable=false` 时那个 input 根本不渲染。外部显式传入的同名属性优先。
+ * 合并进同一个对象而不是模板里再加一条 `v-bind`：同一元素上两个 `v-bind`
+ * 会让 Vue 抛 `Duplicate attribute`。
+ */
+const restAttrs = computed(() => {
+  const { id: _ignored, ...rest } = attrs;
+  void _ignored;
+  return { ...formItemContext?.errorAriaAttrs?.value, ...rest };
+});
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
+
+/** 面板 id（`aria-controls` 的目标；关闭时撤销引用） */
+const a11yUid = useId();
+const panelId = computed(() => `yd-color-picker-panel-${a11yUid}`);
 
 // Wrapper classes
 const wrapperClasses = computed(() => {
@@ -476,13 +534,21 @@ const dropdownStyle = cachedDropdownStyle;
 function emitColor() {
   let color = hexValue.value;
   if (props.showAlpha && alphaValue.value < 1) {
+    /**
+     * ⚠️ `hexValue` 由内部 h/s/v 构造，正常路径一定合法；但 `parseInt(…,16)` 对任何
+     * 意外字符都返回 `NaN`，而下游 `NaN.toString(16)` 是 `"NaN"` —— 直接把
+     * `"#NaNNaNNaN80"` 交给消费者的 `v-model`（第九十二轮）。宁可原样回退到 hex，
+     * 也不要把非法值写进用户的表单数据。
+     */
     const r = parseInt(color.slice(1, 3), 16);
     const g = parseInt(color.slice(3, 5), 16);
     const b = parseInt(color.slice(5, 7), 16);
-    const a = Math.round(alphaValue.value * 255)
-      .toString(16)
-      .padStart(2, "0");
-    color = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}${a}`;
+    if ([r, g, b].every(Number.isFinite)) {
+      const a = Math.round(alphaValue.value * 255)
+        .toString(16)
+        .padStart(2, "0");
+      color = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}${a}`;
+    }
   }
   emit("update:modelValue", color);
   emit("change", color);
@@ -558,11 +624,23 @@ function handleBlur(event: FocusEvent) {
   emit("blur", event);
 }
 
+/**
+ * `(clientX - rect.left) / rect.width` 在宽度为 0 时是 `NaN`（`0/0`），而
+ * **`Math.min/max` 拦不住 NaN** —— 会一路写进 `saturationValue` / `hueValue` /
+ * `alphaValue`，再由 `emitColor()` 拼成 `hsla(NaN, …)` 发给消费者，**污染的是数据**。
+ * 面板初次展开 / `width: 0` 过渡态都可能命中，此时几何不可用，唯一合理语义是不更新。
+ */
+function ratioFromRect(position: number, start: number, size: number): number | null {
+  if (!Number.isFinite(size) || size <= 0) return null;
+  return Math.min(100, Math.max(0, ((position - start) / size) * 100));
+}
+
 function updateSaturation(e: MouseEvent) {
   if (!saturationRef.value) return;
   const rect = saturationRef.value.getBoundingClientRect();
-  const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
-  const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+  const x = ratioFromRect(e.clientX, rect.left, rect.width);
+  const y = ratioFromRect(e.clientY, rect.top, rect.height);
+  if (x === null || y === null) return;
   saturationValue.value = x;
   brightnessValue.value = 100 - y;
   emitColor();
@@ -571,7 +649,8 @@ function updateSaturation(e: MouseEvent) {
 function updateHue(e: MouseEvent) {
   if (!hueRef.value) return;
   const rect = hueRef.value.getBoundingClientRect();
-  const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+  const x = ratioFromRect(e.clientX, rect.left, rect.width);
+  if (x === null) return;
   hueValue.value = x * 3.6;
   emitColor();
 }
@@ -579,7 +658,8 @@ function updateHue(e: MouseEvent) {
 function updateAlpha(e: MouseEvent) {
   if (!alphaRef.value) return;
   const rect = alphaRef.value.getBoundingClientRect();
-  const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+  const x = ratioFromRect(e.clientX, rect.left, rect.width);
+  if (x === null) return;
   alphaValue.value = x / 100;
   emitColor();
 }

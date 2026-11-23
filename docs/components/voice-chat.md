@@ -56,17 +56,17 @@ voice.stop(); // 收尾，两路到齐后触发 onResult
 
 ## `useVoiceChat` 选项
 
-| 选项                | 类型                                | 默认值   | 说明                                          |
-| ------------------- | ----------------------------------- | -------- | --------------------------------------------- |
-| lang                | `string`                            | `zh-CN`  | 识别语言（透传 `useVoice`）                   |
-| transcribe          | `MaybeRefOrGetter<boolean>`         | `true`   | 是否启用识别；置 `false` 等价于「只录语音条」 |
-| barCount            | `number`                            | `12`     | 波形条数                                      |
-| levelInterval       | `number`                            | `100`    | 振幅采样间隔（毫秒）                          |
-| mimeTypes           | `readonly string[]`                 | 内置候选 | 候选 MIME 类型                                |
-| transformTranscript | `(text: string) => string`          | —        | 文本后处理钩子（产出结果前调用）              |
-| onResult            | `(result: VoiceChatResult) => void` | —        | 收尾且产出结果时回调（取消不触发）            |
-| onError             | `(message: string) => void`         | —        | 录音错误 + 识别错误都走这里                   |
-| onPhaseChange       | `(phase: VoiceChatPhase) => void`   | —        | 阶段变化回调                                  |
+| 选项                | 类型                                | 默认值   | 说明                                                         |
+| ------------------- | ----------------------------------- | -------- | ------------------------------------------------------------ |
+| lang                | `string`                            | `zh-CN`  | 识别语言（透传 `useVoice`）                                  |
+| transcribe          | `MaybeRefOrGetter<boolean>`         | `true`   | 是否启用识别；置 `false` 等价于「只录语音条」                |
+| barCount            | `number`                            | `12`     | 波形条数（上限 256；非有限值 / 负数回落 12，`0` = 不要波形） |
+| levelInterval       | `number`                            | `100`    | 振幅采样间隔（毫秒；非有限值 / `0` / 负数回落 100）          |
+| mimeTypes           | `readonly string[]`                 | 内置候选 | 候选 MIME 类型                                               |
+| transformTranscript | `(text: string) => string`          | —        | 文本后处理钩子（产出结果前调用）                             |
+| onResult            | `(result: VoiceChatResult) => void` | —        | 收尾且产出结果时回调（取消不触发）                           |
+| onError             | `(message: string) => void`         | —        | 录音错误 + 识别错误都走这里                                  |
+| onPhaseChange       | `(phase: VoiceChatPhase) => void`   | —        | 阶段变化回调                                                 |
 
 ## `useVoiceChat` 返回
 

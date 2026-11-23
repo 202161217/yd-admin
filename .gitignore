@@ -49,6 +49,8 @@ coverage/
 # browser-verify.mjs 每次运行创建的截图 / 临时 Edge profile
 .a11y-shots/
 .vitest/
+# validate-consumer-types.mjs 的临时工程（正常会自行清理，中断时兜底）
+.tmp-consumer-types/
 
 # AI 工具会话产物（分析日志 / 临时脚本），不入库
 .workbuddy/

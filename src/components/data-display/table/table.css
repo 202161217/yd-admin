@@ -159,30 +159,55 @@
 .yd-table__skeleton-cell--fixed-right {
   background: var(--yd-color-bg);
 }
-/* Shadow overlay at fixed column edges (default: non-bordered) */
+/* Shadow overlay at fixed column edges (default: non-bordered).
+   渐变端色走 color-mix 消费前景色：暗色子树自动加深（同 token 家族既有模式）。 */
 .yd-table__th--fixed-left::after,
 .yd-table__td--fixed-left::after {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.04), transparent);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--yd-color-fg) 4%, transparent),
+    transparent
+  );
 }
 .yd-table__th--fixed-right::after,
 .yd-table__td--fixed-right::after {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.04), transparent);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--yd-color-fg) 4%, transparent),
+    transparent
+  );
 }
 [data-theme="dark"] .yd-table__th--fixed-left::after,
 [data-theme="dark"] .yd-table__td--fixed-left::after {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.3), transparent);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--yd-color-fg) 30%, transparent),
+    transparent
+  );
 }
 [data-theme="dark"] .yd-table__th--fixed-right::after,
 [data-theme="dark"] .yd-table__td--fixed-right::after {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.3), transparent);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--yd-color-fg) 30%, transparent),
+    transparent
+  );
 }
 .yd-table-wrapper--bordered .yd-table__th--fixed-left::after,
 .yd-table-wrapper--bordered .yd-table__td--fixed-left::after {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.08), transparent);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--yd-color-fg) 8%, transparent),
+    transparent
+  );
 }
 .yd-table-wrapper--bordered .yd-table__th--fixed-right::after,
 .yd-table-wrapper--bordered .yd-table__td--fixed-right::after {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.08), transparent);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--yd-color-fg) 8%, transparent),
+    transparent
+  );
 }
 .yd-table__th-content {
   display: flex;
@@ -283,7 +308,7 @@
   width: 5px;
   cursor: col-resize;
   background: transparent;
-  transition: background 0.2s;
+  transition: background var(--yd-transition-base);
 }
 .yd-table__resize-handle:hover {
   background: var(--yd-color-primary-500);
@@ -416,18 +441,18 @@
 }
 
 .yd-table__tr--hover:hover {
-  background: var(--yd-color-primary-50, #ecf5ff) !important;
+  background: var(--yd-color-primary-50) !important;
 }
 [data-theme="dark"] .yd-table__tr--hover:hover {
-  background: rgba(64, 158, 255, 0.12) !important;
+  background: var(--yd-color-primary-50) !important;
 }
 .yd-table__tr--hover:hover .yd-table__td--fixed-left,
 .yd-table__tr--hover:hover .yd-table__td--fixed-right {
-  background: var(--yd-color-primary-50, #ecf5ff) !important;
+  background: var(--yd-color-primary-50) !important;
 }
 [data-theme="dark"] .yd-table__tr--hover:hover .yd-table__td--fixed-left,
 [data-theme="dark"] .yd-table__tr--hover:hover .yd-table__td--fixed-right {
-  background: rgba(64, 158, 255, 0.12) !important;
+  background: var(--yd-color-primary-50) !important;
 }
 .yd-table__tr--stripe {
   background: var(--yd-color-muted);
@@ -550,6 +575,84 @@
   border-color: var(--yd-color-error-500);
   color: var(--yd-color-error-600);
   background: var(--yd-color-error-50);
+}
+
+/* Column custom panel — 锚点容器让浮层贴着按钮，逻辑属性保证 RTL 对称 */
+.yd-table__column-toggle {
+  position: relative;
+  display: inline-flex;
+}
+.yd-table__column-toggle .yd-table__toolbar-btn.is-active {
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-600);
+  background: var(--yd-color-primary-50);
+}
+.yd-table__column-toggle-panel {
+  position: absolute;
+  top: calc(100% + var(--yd-spacing-xs));
+  inset-inline-end: 0;
+  z-index: var(--yd-z-index-dropdown);
+  min-width: 180px;
+  max-width: 260px;
+  max-block-size: 320px;
+  overflow-y: auto;
+  background: var(--yd-color-bg);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg);
+  box-shadow: var(--yd-shadow-lg);
+}
+.yd-table__column-toggle-header {
+  padding: var(--yd-spacing-sm) var(--yd-spacing-base);
+  border-bottom: 1px solid var(--yd-color-border);
+  font-size: var(--yd-font-size-sm);
+  font-weight: 600;
+}
+.yd-table__column-toggle-body {
+  padding: var(--yd-spacing-xs) 0;
+}
+.yd-table__column-toggle-item {
+  display: flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  padding: var(--yd-spacing-xs) var(--yd-spacing-base);
+  font-size: var(--yd-font-size-sm);
+  cursor: pointer;
+}
+.yd-table__column-toggle-item:hover {
+  background: var(--yd-color-neutral-100);
+}
+.yd-table__column-toggle-item input:disabled {
+  cursor: not-allowed;
+}
+.yd-table__column-toggle-footer {
+  padding: var(--yd-spacing-xs) var(--yd-spacing-base) var(--yd-spacing-sm);
+  border-top: 1px solid var(--yd-color-border);
+}
+.yd-table__column-toggle-reset {
+  width: 100%;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-sm);
+  background: var(--yd-color-bg);
+  color: var(--yd-color-fg);
+  font-size: var(--yd-font-size-sm);
+  cursor: pointer;
+}
+.yd-table__column-toggle-reset:hover {
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-600);
+}
+[data-theme="dark"] .yd-table__column-toggle-panel {
+  background: var(--yd-color-neutral-800);
+  border-color: var(--yd-color-neutral-700);
+}
+[data-theme="dark"] .yd-table__column-toggle-item:hover {
+  background: var(--yd-color-neutral-700);
+}
+[data-theme="dark"] .yd-table__column-toggle-reset {
+  background: var(--yd-color-neutral-800);
+  border-color: var(--yd-color-neutral-700);
+  color: var(--yd-color-neutral-200);
 }
 
 /* Cell overflow tooltip */
@@ -1008,7 +1111,7 @@ table .yd-table__footer-row {
   border: 1px solid var(--yd-color-border);
   /* 浮层容器, 对齐 Card/Table wrapper 圆角 lg=8px */
   border-radius: var(--yd-radius-lg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--yd-shadow-lg);
   padding: var(--yd-spacing-xs) 0;
 }
 [data-theme="dark"] .yd-table__context-menu {
@@ -1026,10 +1129,12 @@ table .yd-table__footer-row {
   transition: background var(--yd-transition-fast);
   white-space: nowrap;
 }
-.yd-table__context-menu-item:hover {
+.yd-table__context-menu-item:hover,
+.yd-table__context-menu-item--active {
   background: var(--yd-color-primary-50);
 }
-[data-theme="dark"] .yd-table__context-menu-item:hover {
+[data-theme="dark"] .yd-table__context-menu-item:hover,
+[data-theme="dark"] .yd-table__context-menu-item--active {
   background: var(--yd-color-neutral-700);
 }
 .yd-table__context-menu-item--disabled {
@@ -1049,8 +1154,8 @@ table .yd-table__footer-row {
 .yd-context-menu-enter-active,
 .yd-context-menu-leave-active {
   transition:
-    opacity 0.15s,
-    transform 0.15s;
+    opacity var(--yd-transition-fast),
+    transform var(--yd-transition-fast);
 }
 .yd-context-menu-enter-from,
 .yd-context-menu-leave-to {
@@ -1157,22 +1262,22 @@ table .yd-table__footer-row {
 
 /* ---- Keyboard focus ---- */
 .yd-table__td--focused {
-  outline: var(--yd-focus-ring-width) solid var(--yd-primary-color, #409eff);
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-focus);
   outline-offset: -2px;
 }
 
 /* ---- Validation errors ---- */
 .yd-table__td--error {
-  background: var(--yd-color-danger-50, #fef0f0) !important;
+  background: var(--yd-color-danger-50) !important;
 }
 [data-theme="dark"] .yd-table__td--error {
-  background: rgba(245, 108, 108, 0.15) !important;
+  background: var(--yd-color-error-alpha-10) !important;
 }
 .yd-table__td--editing {
-  background: var(--yd-color-primary-50, #ecf5ff) !important;
+  background: var(--yd-color-primary-50) !important;
 }
 [data-theme="dark"] .yd-table__td--editing {
-  background: rgba(64, 158, 255, 0.15) !important;
+  background: var(--yd-color-primary-alpha-10) !important;
 }
 /* ⚠️ 同上：固定列里的单元格被编辑后同样会挂 `td--modified`，必须排除固定列。
  * 修改标记是绝对定位的 `::before`，锚定 `sticky` 元素同样成立。 */
@@ -1188,17 +1293,17 @@ table .yd-table__footer-row {
   height: 0;
   border-style: solid;
   border-width: 0 8px 8px 0;
-  border-color: transparent var(--yd-color-warning-500, #e6a23c) transparent transparent;
+  border-color: transparent var(--yd-color-warning-500) transparent transparent;
   z-index: 1;
 }
 [data-theme="dark"] .yd-table__td--modified::before {
-  border-color: transparent rgba(230, 162, 60, 0.8) transparent transparent;
+  border-color: transparent var(--yd-color-warning) transparent transparent;
 }
 .yd-table__td--inserted {
   background: var(--yd-color-success-50, #f0f9eb) !important;
 }
 [data-theme="dark"] .yd-table__td--inserted {
-  background: rgba(103, 194, 58, 0.1) !important;
+  background: var(--yd-color-success-alpha-10) !important;
 }
 .yd-table__error-tip {
   position: absolute;
@@ -1207,12 +1312,12 @@ table .yd-table__footer-row {
   z-index: 10;
   padding: var(--yd-spacing-xs) var(--yd-spacing-md);
   font-size: var(--yd-font-size-xs);
-  color: var(--yd-color-danger, #f56c6c);
+  color: var(--yd-color-danger);
   background: var(--yd-color-bg);
-  border: 1px solid var(--yd-color-danger-200, #fbc4c4);
+  border: 1px solid var(--yd-color-danger-200);
   border-radius: var(--yd-radius-sm);
   white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--yd-shadow-sm);
 }
 
 /* ---- Tree expand icon in expand column ---- */
@@ -1226,7 +1331,7 @@ table .yd-table__footer-row {
 
 /* ---- Row drag ---- */
 .yd-table__tr--drag-over {
-  box-shadow: inset 0 2px 0 0 var(--yd-primary-color, #409eff);
+  box-shadow: inset 0 2px 0 0 var(--yd-color-focus);
 }
 .yd-table__td--drag-handle {
   user-select: none;

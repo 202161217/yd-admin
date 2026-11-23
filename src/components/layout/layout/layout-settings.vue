@@ -15,6 +15,7 @@
           <span :class="settingsNs.e('title')">{{ resolveLabel(item) }}</span>
           <div :class="settingsNs.e('options')">
             <button
+              type="button"
               v-for="opt in themeOptions"
               :key="opt.value"
               :class="[
@@ -31,6 +32,7 @@
           <span :class="settingsNs.e('title')">{{ resolveLabel(item) }}</span>
           <div :class="settingsNs.e('options')">
             <button
+              type="button"
               v-for="opt in fontSizeOptions"
               :key="opt.value"
               :class="[
@@ -47,6 +49,7 @@
           <span :class="settingsNs.e('title')">{{ resolveLabel(item) }}</span>
           <div :class="settingsNs.e('options')">
             <button
+              type="button"
               v-for="opt in siderWidthOptions"
               :key="opt.value"
               :class="[
@@ -72,6 +75,7 @@
           <span :class="settingsNs.e('title')">{{ resolveLabel(item) }}</span>
           <div :class="settingsNs.e('options')">
             <button
+              type="button"
               :class="[settingsNs.e('option'), !waterfall && settingsNs.e('option-active')]"
               @click="
                 emit('update:waterfall', false);
@@ -81,6 +85,7 @@
               {{ t("layout.settings.waterfallTraditional") }}
             </button>
             <button
+              type="button"
               :class="[
                 settingsNs.e('option'),
                 waterfall && popupAlign === 'container' && settingsNs.e('option-active'),
@@ -93,6 +98,7 @@
               {{ t("layout.settings.waterfallContainer") }}
             </button>
             <button
+              type="button"
               :class="[
                 settingsNs.e('option'),
                 waterfall && popupAlign === 'trigger' && settingsNs.e('option-active'),

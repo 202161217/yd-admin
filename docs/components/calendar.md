@@ -148,16 +148,16 @@ function handleShowMore(day, events) {
 
 ## Props
 
-| 属性名          | 类型              | 默认值    | 说明                            |
-| --------------- | ----------------- | --------- | ------------------------------- |
-| modelValue      | `string`          | `''`      | 绑定值 (选中日期 YYYY-MM-DD)    |
-| showFooter      | `boolean`         | `true`    | 是否显示底部 footer             |
-| minDate         | `string`          | `''`      | 最小可选日期 (YYYY-MM-DD)       |
-| maxDate         | `string`          | `''`      | 最大可选日期 (YYYY-MM-DD)       |
-| locale          | `string`          | `'zh-CN'` | 语言环境                        |
-| events          | `CalendarEvent[]` | `[]`      | 事件/待办数据                   |
-| maxEventsPerDay | `number`          | `4`       | 每日最大显示事件数 (大日历模式) |
-| fullPage        | `boolean`         | `false`   | 是否全屏/大日历模式             |
+| 属性名          | 类型              | 默认值    | 说明                                                                                     |
+| --------------- | ----------------- | --------- | ---------------------------------------------------------------------------------------- |
+| modelValue      | `string`          | `''`      | 绑定值 (选中日期 YYYY-MM-DD)                                                             |
+| showFooter      | `boolean`         | `true`    | 是否显示底部 footer                                                                      |
+| minDate         | `string`          | `''`      | 最小可选日期 (YYYY-MM-DD)                                                                |
+| maxDate         | `string`          | `''`      | 最大可选日期 (YYYY-MM-DD)                                                                |
+| locale          | `string`          | 跟随 i18n | 星期标签的 `Intl` 区域；缺省跟随当前 i18n 语言；非法 BCP-47 标签回落到该缺省值（不抛错） |
+| events          | `CalendarEvent[]` | `[]`      | 事件/待办数据                                                                            |
+| maxEventsPerDay | `number`          | `4`       | 每日最大显示事件数 (大日历模式)；非有限值或负数回落到 `4`                                |
+| fullPage        | `boolean`         | `false`   | 是否全屏/大日历模式                                                                      |
 
 ## Events
 
@@ -265,7 +265,7 @@ import { useCalendarEvents } from "yd-admin/base/calendar/use-calendar-events";
 const { getEventsForDay, formatEventTime, getEventDots, getVisibleEvents, getHiddenEventsCount } =
   useCalendarEvents(
     events, // Ref<CalendarEvent[]>
-    maxEventsPerDay, // Ref<number> (default 3)
+    maxEventsPerDay, // Ref<number> (default 4；非有限值/负数按 4 处理)
   );
 ```
 
@@ -299,3 +299,26 @@ const { prevMonth, nextMonth, prevYear, nextYear, selectDay, handleKeydown, goTo
 | date-click        | `(day: CalendarDay)`                          | 点击日期单元格                           |
 | event-click       | `(event: CalendarEvent, day: CalendarDay)`    | 点击日期上的事件条                       |
 | show-more         | `(day: CalendarDay, events: CalendarEvent[])` | 点击「更多」展开当日被折叠的事件         |
+
+## 插槽
+
+| 插槽名      | 说明                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| header      | 替换整个头部；作用域 `{ year, month, view, prevYear, prevMonth, nextMonth, nextYear, goToday }` |
+| date-cell   | 小日历模式下每个日期格的附加内容；作用域 `{ day, events }`                                      |
+| day         | 大日历模式下每个日期格的内容；作用域 `{ day, events }`，不传时渲染默认事件条                    |
+| event       | 单条事件的内容；作用域 `{ event, day }`                                                         |
+| week-number | 大日历模式下的周序号；作用域 `{ week, weekNumber }`                                             |
+| footer      | 底部区域；作用域 `{ goToday, currentYear, currentMonth }`                                       |
+
+## 方法
+
+通过组件 `ref` 调用。
+
+| 方法名    | 签名         | 说明             |
+| --------- | ------------ | ---------------- |
+| prevYear  | `() => void` | 上一年并切回日历 |
+| nextYear  | `() => void` | 下一年并切回日历 |
+| prevMonth | `() => void` | 上一月并切回日历 |
+| nextMonth | `() => void` | 下一月并切回日历 |
+| goToToday | `() => void` | 跳转到今天       |

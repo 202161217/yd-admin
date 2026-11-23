@@ -34,6 +34,15 @@ export const YD_FORM_KEY: InjectionKey<unknown> = Symbol("ydForm");
 export interface FormItemContext {
   /** label 绑定的 input id，子组件可 inject 后给自己的 <input> 绑定 */
   inputId: string;
+  /**
+   * 标签元素的 DOM id。
+   *
+   * 只有「可标记元素」（input / textarea / select / button / meter / output /
+   * progress）能被 `<label for>` 关联。`role="group"` / `role="radiogroup"` /
+   * `role="slider"` 这类**容器**不是可标记元素，给它加 id 既不产生可访问名、
+   * 也不触发点击聚焦 —— 它们必须改用 `aria-labelledby` 指向本 id。
+   */
+  labelId?: string;
   /** 该 FormItem 的 prop（若有） */
   prop?: string;
   /** 校验错误态的 aria 属性（aria-invalid / aria-describedby），控件透传到自身 */

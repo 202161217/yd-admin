@@ -26,6 +26,8 @@ export type {
   SettingsPreset,
   TabsPreset,
   TabItem,
+  MenuFieldMapping,
+  UserInfoFieldMapping,
 } from "./layout/index.js";
 export {
   DEFAULT_LAYOUT_SIZE,

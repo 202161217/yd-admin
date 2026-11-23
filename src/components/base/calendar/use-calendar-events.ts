@@ -77,15 +77,27 @@ export function useCalendarEvents(
       .map((event) => ({ color: event.color || "var(--cal-accent)" }));
   }
 
+  /**
+   * ⚠️ `maxEventsPerDay` 是消费者的 `number` prop：`NaN` / `Infinity` / 负数都合法。
+   * 实测 3 条当日事件：`NaN` ⇒ `slice(0, NaN)` 返回 `[]`（**当日事件整片消失**）且
+   * `Math.max(0, 3 - NaN)` 是 `NaN`（「more」文案渲染 `NaN`）；`-2` ⇒ 显示 1 条、
+   * 却声称还有 5 条。归一成「有限非负整数」，非法值回落到默认 4 —— 与
+   * `conversation-sidebar.maxCount` 同一判据。
+   */
+  const safeMaxEvents = computed(() => {
+    const raw = maxEventsPerDay.value;
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 4;
+  });
+
   /** Get visible events for large calendar */
   function getVisibleEvents(date: Date): CalendarEvent[] {
-    return getEventsForDay(date).slice(0, maxEventsPerDay.value);
+    return getEventsForDay(date).slice(0, safeMaxEvents.value);
   }
 
   /** Get count of hidden events */
   function getHiddenEventsCount(date: Date): number {
     const dayEvents = getEventsForDay(date);
-    return Math.max(0, dayEvents.length - maxEventsPerDay.value);
+    return Math.max(0, dayEvents.length - safeMaxEvents.value);
   }
 
   return {

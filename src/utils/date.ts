@@ -13,9 +13,32 @@ export function formatDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-/** 解析日期字符串；空串或非法值返回 null */
+/**
+ * 解析 `YYYY-MM-DD` 为**本地零点**的 Date；空串或非法值返回 null。
+ *
+ * ⚠️ 不能直接用 `new Date("2024-01-15")`：按 ECMAScript 规范，纯日期格式
+ * （`YYYY-MM-DD`）被解析为 **UTC 零点**，而本库网格、`formatDate`、
+ * `isSameDay` 全部用本地方法取值。在 UTC 负偏移时区（如 America/New_York）
+ * 会整体退一天 —— 选中日期不高亮、`maxDate` 当天被误禁用（六审 I）。
+ *
+ * 带时间的字符串（如 `"2024-01-15T10:30:00"`）保持交给 `Date` 原生解析，
+ * 其语义本就是调用方指定了具体时刻。
+ */
 export function parseDate(dateStr: string): Date | null {
   if (!dateStr) return null;
+
+  const dateOnly = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(dateStr.trim());
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]);
+    const day = Number(dateOnly[3]);
+    const local = new Date(year, month - 1, day);
+    // 校验归一化未被进位（如 2024-02-31 → 3 月），非法日期仍返回 null
+    return local.getFullYear() === year && local.getMonth() === month - 1 && local.getDate() === day
+      ? local
+      : null;
+  }
+
   const d = new Date(dateStr);
   return Number.isNaN(d.getTime()) ? null : d;
 }

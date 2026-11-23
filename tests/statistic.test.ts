@@ -189,3 +189,27 @@ describe("YdStatistic — bgDecor 安全判定与共享 safeHref 同源", () => 
     expect(Boolean(result)).toBe(safe);
   });
 });
+
+describe("YdStatistic — SSR 无 requestAnimationFrame", () => {
+  test("setup 阶段没有 rAF 时直接落地终值，不抛错", async () => {
+    // immediate watch 在 setup 里执行；SSR 环境没有 rAF，此前会
+    // TypeError: requestAnimationFrame is not defined
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const { createSSRApp, h } = await import("vue");
+    const { renderToString } = await import("vue/server-renderer");
+    const app = createSSRApp({ render: () => h(YdStatistic, { value: 1234 }) });
+    const html = await renderToString(app);
+    expect(html).toContain("1,234");
+  });
+
+  test("浏览器内仍走动画路径（对照，防止守卫把正常路径一起拦掉）", async () => {
+    const raf = vi.fn((cb: FrameRequestCallback) => {
+      cb(performance.now() + 10000);
+      return 1;
+    });
+    vi.stubGlobal("requestAnimationFrame", raf);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    mount(YdStatistic, { props: { value: 500 } });
+    expect(raf).toHaveBeenCalled();
+  });
+});

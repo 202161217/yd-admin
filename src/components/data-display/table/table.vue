@@ -2,10 +2,7 @@
   <div
     ref="tableRootRef"
     :class="tableClasses"
-    role="table"
     :tabindex="keyboardEnabled ? 0 : undefined"
-    :aria-busy="loading ? 'true' : undefined"
-    :aria-label="ariaLabel || t('table.ariaLabel')"
     @keydown="handleTableKeydown"
   >
     <!-- State priority: skeleton > loading > empty > data -->
@@ -25,7 +22,11 @@
         overflow: height || maxHeight ? 'auto' : undefined,
       }"
     >
-      <table :class="e('skeleton-table')">
+      <table
+        :class="e('skeleton-table')"
+        :aria-label="resolvedAriaLabel"
+        :aria-busy="loading ? 'true' : undefined"
+      >
         <thead v-if="stickyHeader || leafColumns.length > 0">
           <tr :class="e('skeleton-header-row')">
             <th
@@ -79,7 +80,14 @@
     >
       <!-- Virtual scroll mode -->
       <template v-if="shouldUseVirtualScroll">
-        <div :class="e('virtual-container')" :style="{ height: `${totalHeight}px` }">
+        <div
+          :class="e('virtual-container')"
+          role="table"
+          :aria-label="resolvedAriaLabel"
+          :aria-busy="loading ? 'true' : undefined"
+          :aria-rowcount="virtualRowCount"
+          :style="{ height: `${totalHeight}px` }"
+        >
           <YdTableHeader
             v-bind="headerProps"
             @sort="handleSort"
@@ -142,7 +150,8 @@
           <!-- Virtual mode summary row (fixed, outside virtual scroll)
                ⚠️ 不写 `aria-rowindex`：WAI-ARIA 要求它是 ≥1 的整数，且只对
                `role="row"` / table/grid/treegrid 结构有意义。本行既没有 row role、
-               虚拟数据行也没有用它做行编号，写任何值都只会给读屏播报垃圾。 -->
+               也不在虚拟行序列里（数据行已按 `startIndex + index + 2` 编号，见
+               `table-body.vue` 的 `ariaRowIndex`），写任何值都只会给读屏播报垃圾。 -->
           <div v-if="showSummary && summaryCells.length" :class="e('summary-row')">
             <div
               v-for="(col, idx) in visibleLeafColumns"
@@ -209,7 +218,11 @@
       </template>
       <!-- Normal mode: table-based layout -->
       <template v-else>
-        <table :class="e('table')">
+        <table
+          :class="e('table')"
+          :aria-label="resolvedAriaLabel"
+          :aria-busy="loading ? 'true' : undefined"
+        >
           <YdTableHeader
             v-bind="headerProps"
             @sort="handleSort"
@@ -349,6 +362,7 @@
         <div :class="e('toolbar-left')">
           <!-- Refresh button -->
           <button
+            type="button"
             v-if="toolbarConfig.refresh"
             :class="e('toolbar-btn')"
             :aria-label="t('table.refresh')"
@@ -358,6 +372,7 @@
           </button>
           <!-- Custom buttons -->
           <button
+            type="button"
             v-for="(btn, idx) in toolbarConfig.buttons"
             :key="idx"
             :class="[e('toolbar-btn'), toolbarButtonClass(btn)]"
@@ -371,6 +386,7 @@
           <!-- Export buttons -->
           <template v-if="toolbarConfig.export">
             <button
+              type="button"
               v-if="toolbarConfig.export === true || toolbarConfig.export.csv !== false"
               :class="e('toolbar-btn')"
               @click="exportToCSV()"
@@ -378,6 +394,7 @@
               <YdIcon name="file-text" :size="14" /> CSV
             </button>
             <button
+              type="button"
               v-if="toolbarConfig.export === true || toolbarConfig.export.excel !== false"
               :class="e('toolbar-btn')"
               @click="exportToExcel()"
@@ -385,6 +402,7 @@
               <YdIcon name="bar-chart" :size="14" /> Excel
             </button>
             <button
+              type="button"
               v-if="toolbarConfig.export === true || toolbarConfig.export.json !== false"
               :class="e('toolbar-btn')"
               @click="exportToJSON()"
@@ -393,9 +411,55 @@
             </button>
           </template>
           <!-- Zoom button -->
-          <button v-if="toolbarConfig.zoom" :class="e('toolbar-btn')" @click="toggleZoom">
+          <button
+            type="button"
+            v-if="toolbarConfig.zoom"
+            :class="e('toolbar-btn')"
+            @click="toggleZoom"
+          >
             <YdIcon :name="isZoomed ? 'minimize-2' : 'maximize-2'" :size="14" />
           </button>
+          <!-- Column custom button（`customConfig.enabled` + `toolbarConfig.custom`） -->
+          <div v-if="showColumnToggle" ref="columnToggleRef" :class="e('column-toggle')">
+            <button
+              type="button"
+              :class="[e('toolbar-btn'), columnToggleOpen && 'is-active']"
+              :aria-expanded="columnToggleOpen"
+              aria-haspopup="true"
+              :aria-label="t('table.columns')"
+              :title="t('table.columns')"
+              @click="toggleColumnPanel"
+            >
+              <YdIcon name="columns" :size="14" />
+            </button>
+            <div v-if="columnToggleOpen" :class="e('column-toggle-panel')" @click.stop>
+              <div :class="e('column-toggle-header')">{{ t("table.columns") }}</div>
+              <div :class="e('column-toggle-body')">
+                <label
+                  v-for="item in columnToggleItems"
+                  :key="item.key"
+                  :class="e('column-toggle-item')"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="item.visible"
+                    :disabled="item.visible && !canHideColumn(item.key)"
+                    @change="customCtx.toggleColumn(item.key)"
+                  />
+                  <span>{{ item.title }}</span>
+                </label>
+              </div>
+              <div :class="e('column-toggle-footer')">
+                <button
+                  type="button"
+                  :class="e('column-toggle-reset')"
+                  @click="customCtx.resetColumns()"
+                >
+                  {{ t("table.filterReset") }}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -403,20 +467,20 @@
         <span :class="e('filter-toolbar-text')">{{
           t("table.filterActive", { count: activeFilterCount })
         }}</span>
-        <button :class="e('filter-clear-all-btn')" @click="clearAllFilters">
+        <button type="button" :class="e('filter-clear-all-btn')" @click="clearAllFilters">
           {{ t("table.filterClearAll") }}
         </button>
       </div>
 
       <!-- Legacy export toolbar (when toolbarConfig is not set) -->
       <div v-if="exportable && !toolbarConfig" :class="e('export-toolbar')">
-        <button :class="e('export-btn')" @click="exportToCSV()">
+        <button type="button" :class="e('export-btn')" @click="exportToCSV()">
           <YdIcon name="file-text" :size="14" /> CSV
         </button>
-        <button :class="e('export-btn')" @click="exportToExcel()">
+        <button type="button" :class="e('export-btn')" @click="exportToExcel()">
           <YdIcon name="bar-chart" :size="14" /> Excel
         </button>
-        <button :class="e('export-btn')" @click="exportToJSON()">
+        <button type="button" :class="e('export-btn')" @click="exportToJSON()">
           <YdIcon name="clipboard" :size="14" /> JSON
         </button>
       </div>
@@ -447,14 +511,19 @@
         <div
           v-if="contextMenuState.visible && menuConfig"
           :class="[e('context-menu'), resolvedSize && e(`context-menu--${resolvedSize}`)]"
-          :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
+          :style="contextMenuStyle"
         >
-          <template v-for="item in resolvedMenuItems" :key="item.key">
+          <template v-for="(item, mi) in resolvedMenuItems" :key="item.key">
             <div v-if="item.divider" :class="e('context-menu-divider')" />
             <div
               v-else
-              :class="[e('context-menu-item'), item.disabled && e('context-menu-item--disabled')]"
+              :class="[
+                e('context-menu-item'),
+                item.disabled && e('context-menu-item--disabled'),
+                contextMenuIndex === mi && e('context-menu-item--active'),
+              ]"
               @click="item.disabled ? undefined : handleContextMenuItemClick(item)"
+              @mouseenter="item.disabled || item.divider ? undefined : (contextMenuIndex = mi)"
             >
               <YdIcon v-if="item.icon" :name="item.icon" :size="14" />
               <span>{{ item.label }}</span>
@@ -582,6 +651,8 @@ const { e } = useNamespace("yd-table");
 let unsubscribeFilterOutside: (() => void) | null = null;
 let unsubscribeContextMenu: (() => void) | null = null;
 let unsubscribeContextKeydown: (() => void) | null = null;
+let unsubscribeColumnToggle: (() => void) | null = null;
+let unsubscribeColumnToggleEscape: (() => void) | null = null;
 
 defineOptions({ name: "YdTable" });
 
@@ -954,7 +1025,7 @@ function deriveRows(rows: readonly TableRow[]): TableRow[] {
     return rows.map((row) => Object.assign({}, toRaw(row)));
   }
   const { rows: cloned, degraded } = deepCloneRows(rows);
-  if (import.meta.env.DEV && degraded && !warnedDegradedIsolation) {
+  if (import.meta.env?.DEV && degraded && !warnedDegradedIsolation) {
     warnedDegradedIsolation = true;
     console.warn(
       '[YdTable] `dataIsolation="deep"` 遇到无法深拷贝的值（函数 / DOM 节点 / 类私有字段），' +
@@ -1023,19 +1094,47 @@ const resolvedStripe = computed(() =>
 const resolvedBordered = computed(() =>
   isProvided("bordered") ? props.bordered : (tableDefaults.value.bordered ?? false),
 );
+/**
+ * 把数值 prop 收敛到 `[min, ∞)` 的有限值。
+ *
+ * 只兜「脏值」，不兜「缺省」：`undefined` 由 `withDefaults` / 配置层负责，
+ * 这里处理的恰是 `withDefaults` **兜不住**的显式 `null`（`withDefaults` 只填
+ * `undefined`），以及 `0` / 负数 / `NaN` / `Infinity` 这类「传了但无意义」的值。
+ *
+ * 不做归一时会发生什么（实测）：`rowHeight=0` 时 `useTableVirtual` 内部的
+ * `safeRowHeight()` 把行高钳到 1px 继续算，于是 200 行被压进 200px 的滚动区、
+ * 且**放弃窗口化满屏渲染 200 行**；同时表体把**未归一**的原值写进行内联样式
+ * （`height: 0px` / `height: -20px` / `height: NaNpx` 全部非法），行的实际高度
+ * 与它自己的 `top` 偏移（按 1px 递增）对不上 —— 行重叠、表体错乱、滚动条长度错误。
+ * `overscan=NaN` 后果更彻底：`slice(NaN, NaN)` 恒为空 → **表体全空白、滚动条正常**，
+ * 看起来像「加载成功但没数据」，且不抛任何错误。
+ */
+function normalizeNumber(value: unknown, fallback: number, min: number): number {
+  // ⚠️ 必须先判 `typeof`：`Number(null)` / `Number("")` 都是 **0**，若直接 `Number(value)`
+  // 就会把「显式 null」当成合法的 0 —— `overscan=null` 会被读成「关闭预渲染」而非默认值。
+  if (typeof value !== "number") return fallback;
+  return Number.isFinite(value) && value >= min ? value : fallback;
+}
+
 const resolvedRowHeight = computed(() =>
-  isProvided("rowHeight") ? props.rowHeight : (tableDefaults.value.rowHeight ?? 48),
+  isProvided("rowHeight")
+    ? normalizeNumber(props.rowHeight, 48, 1)
+    : normalizeNumber(tableDefaults.value.rowHeight, 48, 1),
 );
 const resolvedAutoRowHeight = computed(() =>
   isProvided("autoRowHeight") ? props.autoRowHeight : (tableDefaults.value.autoRowHeight ?? false),
 );
+// `overscan` 的 `0` 是合法值（关掉预渲染），故下界取 0；脏值见 `normalizeNumber`。
 const resolvedOverscan = computed(() =>
-  isProvided("overscan") ? props.overscan : (tableDefaults.value.overscan ?? 5),
+  isProvided("overscan")
+    ? normalizeNumber(props.overscan, 5, 0)
+    : normalizeNumber(tableDefaults.value.overscan, 5, 0),
 );
+// 阈值同样吃脏值：`NaN` 会让 `行数 > NaN` 恒为 `false` → 虚拟滚动静默失效（只是慢，不崩）。
 const resolvedVirtualScrollThreshold = computed(() =>
   isProvided("virtualScrollThreshold")
-    ? props.virtualScrollThreshold
-    : (tableDefaults.value.virtualScrollThreshold ?? 100),
+    ? normalizeNumber(props.virtualScrollThreshold, 100, 0)
+    : normalizeNumber(tableDefaults.value.virtualScrollThreshold, 100, 0),
 );
 const resolvedEmptyText = computed(() =>
   isProvided("emptyText") ? props.emptyText : tableDefaults.value.emptyText,
@@ -1327,6 +1426,18 @@ onMounted(() => {
   unsubscribeFilterOutside = onEvent("mousedown", handleFilterOutsideClick as EventListener);
   unsubscribeContextMenu = onEvent("click", closeContextMenu as EventListener);
   unsubscribeContextKeydown = onEvent("keydown", handleContextMenuKeydown as EventListener);
+  // 「列」面板：点击外部 / Escape 关闭。与上面三条同走共享注册表，
+  // 否则组件卸载后监听器永久驻留（面板的可见状态虽随之消失，闭包仍持有整个实例）。
+  unsubscribeColumnToggle = onEvent("click", (event) => {
+    if (!columnToggleOpen.value) return;
+    const el = columnToggleRef.value;
+    if (el && !el.contains(event.target as Node)) columnToggleOpen.value = false;
+  });
+  unsubscribeColumnToggleEscape = onEvent("keydown", (event) => {
+    if (columnToggleOpen.value && (event as KeyboardEvent).key === "Escape") {
+      columnToggleOpen.value = false;
+    }
+  });
 });
 
 // ===========================================================================
@@ -1417,6 +1528,22 @@ const shouldUseVirtualScroll = computed(() => {
   return displayData.value.length > resolvedVirtualScrollThreshold.value;
 });
 
+/** 表格的可访问名（root 不再承载 `role="table"`，语义已下沉到真正的表格元素） */
+const resolvedAriaLabel = computed(() => props.ariaLabel || t("table.ariaLabel"));
+
+/**
+ * 虚拟模式下的总行数（含表头行）。
+ *
+ * WAI-ARIA 的 `aria-rowcount` 是**完整行数**，不是当前渲染进 DOM 的行数 ——
+ * 虚拟滚动只挂载可视窗口，没有它读屏会把「25 行」当成整表规模。
+ * 表头在虚拟分支里恒渲染一行 `role="row"`，故 `+1`。
+ * 触发加载更多的模式下 DOM 里的行数只是已加载的一页，`props.total` 才是真实规模。
+ */
+const virtualRowCount = computed(() => {
+  const base = props.loadMore && (props.total ?? 0) > 0 ? props.total! : displayData.value.length;
+  return base + 1;
+});
+
 const virtualCtx = useTableVirtual(
   () => shouldUseVirtualScroll.value,
   () => resolvedRowHeight.value,
@@ -1448,6 +1575,19 @@ const selectionCtx = useTableSelection(
   {
     getData: () => displayData.value,
     rowKey: props.rowKey || "__key",
+    // ⚠️ 选择必须与渲染层共用同一个 key 解析（resolveRowKey），否则默认 `__key`
+    //    不存在于业务数据时所有行都拿到 `undefined` —— 勾一行等于勾全表。
+    //    虚拟模式的行是 `{...row}` 拷贝（原对象不在 internalData，下标兜底会撞
+    //    `__row_unknown`），按 `__virtualIndex` 还原回原始行再解析。
+    getRowKey: (row) => {
+      const vi = (row as { __virtualIndex?: number }).__virtualIndex;
+      if (vi !== undefined) {
+        const original = internalData.value[vi];
+        if (original)
+          return resolveRowKey(original, props.rowKey, props.treeConfig, internalData.value);
+      }
+      return getRowKey(row);
+    },
     // ⚠️ 必须传 getter 而不是 `props.checkboxConfig`：composable 在 setup 里解构，
     //    裸值会被固化成一个快照，父组件之后换 `disabled` / `beforeCheck` 就看不到了。
     // ⚠️ 这里曾经硬编码 `checkboxConfig: undefined` + 注释「Will be passed via column config」
@@ -1486,6 +1626,7 @@ watch(
 const treeConfigRef = computed(() => props.treeConfig);
 const editRulesRef = computed(() => props.editRules);
 const customConfigRef = computed(() => props.customConfig);
+const toolbarConfigRef = computed(() => props.toolbarConfig);
 const importOptionsRef = computed(() => props.importOptions);
 const keyboardConfigRef = computed(() => props.keyboardConfig);
 
@@ -1554,6 +1695,75 @@ const customCtx = useTableCustom(
   computed(() => mergedColumns.value),
   customConfigRef,
 );
+
+/**
+ * 工具栏「列」按钮的可见性判定。
+ *
+ * 三个公开配置项此前**全部只有声明、没有任何实现**（第九十四轮）：
+ * `ToolbarConfig.custom`（类型注释写着「显示列自定义按钮（需要 customConfig.enabled）」）、
+ * `CustomConfig.enabled`、`CustomConfig.showToolbarButton`（文档写明「是否显示『列』按钮」）。
+ * 后果是消费者按文档同时打开三者，工具栏里**什么都没有** —— 而 `cols.toggle()` /
+ * `defaultHidden` / localStorage 持久化早已完整可用，唯独缺进入的 UI 入口，
+ * 用户只能通过 ref 调用 API 才能改列可见性。
+ *
+ * 判据：`customConfig.enabled` 是**总开关**（未开启时列自定义本就不该暴露给用户）；
+ * 开启后 `showToolbarButton`（默认 `true`）与 `toolbarConfig.custom` 任一显式为 `false`
+ * 都不显示 —— 后者是工具栏侧的显式关闭位。
+ */
+const showColumnToggle = computed(() => {
+  const custom = customConfigRef.value;
+  const toolbar = toolbarConfigRef.value;
+  if (!toolbar || custom?.enabled !== true) return false;
+  if (custom.showToolbarButton === false) return false;
+  return toolbar.custom !== false;
+});
+
+/**
+ * 「列」面板里可供用户勾选的列。
+ *
+ * 只列**叶子列**且排除 `type` 特殊列（`seq` / `checkbox` / `radio` / `expand`）——
+ * 特殊列由表级 props 单独控制、`getVisibleColumns` 对它们恒放行，
+ * 把它们放进面板会出现「取消勾选但没有任何变化」的假开关。
+ * 分组列不作为可勾选项（它的显隐由子列决定），但其子列按扁平顺序列出。
+ */
+const columnToggleItems = computed(() => {
+  const out: Array<{ key: string; title: string; visible: boolean }> = [];
+  const walk = (cols: Column[]) => {
+    for (const col of cols) {
+      if (col.children?.length) {
+        walk(col.children);
+        continue;
+      }
+      if (col.type) continue;
+      out.push({
+        key: col.key,
+        title: col.title,
+        visible: customCtx.isColumnVisible(col.key),
+      });
+    }
+  };
+  walk(mergedColumns.value);
+  return out;
+});
+
+/**
+ * 是否允许隐藏某一列（防止把**最后一列**也关掉）。
+ *
+ * 零可见列时表头渲染 0 个 `th`、表体渲染 0 个 `td`，整张表塌成一条空白 ——
+ * 比「少一列」糟糕得多，而 `defaultHidden` / `hideColumn()` / 面板勾选三条路径
+ * 都能走到这里。规则：至少保留一列可见。
+ */
+function canHideColumn(columnKey: string): boolean {
+  const visibleLeafKeys = columnToggleItems.value.filter((item) => item.visible).map((i) => i.key);
+  return !(visibleLeafKeys.length === 1 && visibleLeafKeys[0] === columnKey);
+}
+
+/** 「列」下拉的开合状态；面板内的勾选框用原生 input + label，键盘行为交给浏览器 */
+const columnToggleOpen = ref(false);
+const columnToggleRef = ref<HTMLElement>();
+function toggleColumnPanel() {
+  columnToggleOpen.value = !columnToggleOpen.value;
+}
 
 /**
  * 行首「特殊列」（序号 / 勾选 / 单选 / 展开）的总宽度。
@@ -1791,9 +2001,21 @@ const {
   closeContextMenu,
   handleContextMenuKeydown,
   resolvedMenuItems,
+  contextMenuIndex,
 } = useTableContextMenu({
   menuConfig: menuConfigRef,
   emit: emit as (event: string, ...args: unknown[]) => void,
+});
+
+/** 菜单定位：右键点固定菜单尺寸，越界时向内收（翻转会闪，clamp 更稳） */
+const CONTEXT_MENU_EST_SIZE = { w: 160, h: 180 };
+const contextMenuStyle = computed(() => {
+  const menuW = typeof window === "undefined" ? 0 : window.innerWidth;
+  const menuH = typeof window === "undefined" ? 0 : window.innerHeight;
+  return {
+    left: `${Math.min(contextMenuState.value.x, Math.max(0, menuW - CONTEXT_MENU_EST_SIZE.w))}px`,
+    top: `${Math.min(contextMenuState.value.y, Math.max(0, menuH - CONTEXT_MENU_EST_SIZE.h))}px`,
+  };
 });
 
 // ===========================================================================
@@ -1854,6 +2076,8 @@ onUnmounted(() => {
   unsubscribeFilterOutside?.();
   unsubscribeContextMenu?.();
   unsubscribeContextKeydown?.();
+  unsubscribeColumnToggle?.();
+  unsubscribeColumnToggleEscape?.();
 });
 
 // Generate varied widths for skeleton content to look natural
@@ -1873,13 +2097,13 @@ function getRowKey(row: TableRow): string | number {
   return resolveRowKey(row, props.rowKey, props.treeConfig, internalData.value);
 }
 
-// 编辑相关能力依赖「行唯一标识」，而默认 rowKey `__key` 通常并不存在于业务数据里。
+// 编辑 / 选择能力依赖「行唯一标识」，而默认 rowKey `__key` 通常并不存在于业务数据里。
 // 这种情况下行与行之间无法区分：写回会退化为按对象引用定位（结果仍正确），
 // 但标记去重、拖拽排序、插入高亮等按 key 的功能都会不可靠。开发期直接点名（只提示一次）。
 /** 已提示过的 rowKey 字段名（模块级：同一字段只提示一次，避免多实例刷屏） */
 const warnedRowKeyFields = new Set<string>();
 
-if (import.meta.env.DEV) {
+if (import.meta.env?.DEV) {
   watch(
     () => internalData.value,
     (rows) => {
@@ -1887,7 +2111,8 @@ if (import.meta.env.DEV) {
       if (warnedRowKeyFields.has(field) || rows.length === 0) return;
       const editingEnabled =
         !!props.editConfig || mergedColumns.value.some((col) => col.editor || col.editable);
-      if (!editingEnabled) return;
+      const selectionEnabled = !!props.checkboxColumn || !!props.radioColumn;
+      if (!editingEnabled && !selectionEnabled) return;
       const missing = rows.some((row) => {
         const value = row[field];
         return value === undefined || value === null || value === "";
@@ -1895,13 +2120,19 @@ if (import.meta.env.DEV) {
       if (missing) {
         warnedRowKeyFields.add(field);
         const isDefaultKey = field === "__key";
+        const capability =
+          editingEnabled && selectionEnabled
+            ? "单元格编辑与行选择"
+            : editingEnabled
+              ? "单元格编辑"
+              : "行选择";
         console.warn(
           isDefaultKey
-            ? `[YdTable] 启用了单元格编辑，但未配置 rowKey（默认字段 "${field}" 在数据中不存在）。` +
+            ? `[YdTable] 启用了${capability}，但未配置 rowKey（默认字段 "${field}" 在数据中不存在）。` +
                 `请显式传入指向唯一字段的 rowKey（例如 :row-key="'id'"），` +
-                `否则标记去重、拖拽排序与插入高亮将不可靠。`
-            : `[YdTable] 启用了单元格编辑，但传入的 rowKey 字段 "${field}" 在部分数据中为空。` +
-                `标记去重、拖拽排序与插入高亮将不可靠，请确认该字段在每一行都存在且唯一。`,
+                `否则标记去重、拖拽排序、插入高亮与选中状态将不可靠。`
+            : `[YdTable] 启用了${capability}，但传入的 rowKey 字段 "${field}" 在部分数据中为空。` +
+                `标记去重、拖拽排序、插入高亮与选中状态将不可靠，请确认该字段在每一行都存在且唯一。`,
         );
       }
     },

@@ -1,8 +1,8 @@
 # TaskQueue Agent 任务队列
 
-Agent 待执行 / 执行中任务的队列面板。与 [`AgentWorkflow`](./agent-workflow) 的分工：
+Agent 待执行 / 执行中任务的队列面板。与 [YdAgentWorkflow](./agent-workflow) 的分工：
 
-- **AgentWorkflow**：只读的**执行过程**展示（步骤流、并行分支、审批、重试）；
+- **YdAgentWorkflow**：只读的**执行过程**展示（步骤流、并行分支、审批、重试）；
 - **TaskQueue**：可操作的**任务清单**管理（排队态、取消、失败重试、进度）。
 
 典型场景是「用户一次性提交多个任务」——队列负责等待与调度，单个任务的执行细节交给 workflow。

@@ -21,8 +21,8 @@
   },
   "attachment-preview": {
     "props": 8,
-    "covered": 7,
-    "ratio": 0.875
+    "covered": 8,
+    "ratio": 1
   },
   "audio-message": {
     "props": 7,
@@ -46,8 +46,8 @@
   },
   "button": {
     "props": 15,
-    "covered": 12,
-    "ratio": 0.8
+    "covered": 15,
+    "ratio": 1
   },
   "button-group": {
     "props": 2,
@@ -71,8 +71,8 @@
   },
   "chat-bubble": {
     "props": 10,
-    "covered": 7,
-    "ratio": 0.7
+    "covered": 10,
+    "ratio": 1
   },
   "chat-message": {
     "props": 16,
@@ -161,8 +161,8 @@
   },
   "input-tag": {
     "props": 9,
-    "covered": 8,
-    "ratio": 0.8888888888888888
+    "covered": 9,
+    "ratio": 1
   },
   "knowledge-chip": {
     "props": 8,
@@ -171,8 +171,8 @@
   },
   "login": {
     "props": 43,
-    "covered": 28,
-    "ratio": 0.6511627906976745
+    "covered": 43,
+    "ratio": 1
   },
   "markdown": {
     "props": 15,
@@ -210,13 +210,18 @@
     "ratio": 1
   },
   "prompt-input": {
-    "props": 16,
-    "covered": 16,
+    "props": 20,
+    "covered": 20,
     "ratio": 1
   },
   "prompt-library": {
     "props": 6,
     "covered": 6,
+    "ratio": 1
+  },
+  "prompts": {
+    "props": 4,
+    "covered": 4,
     "ratio": 1
   },
   "radio": {
@@ -241,8 +246,8 @@
   },
   "select": {
     "props": 21,
-    "covered": 19,
-    "ratio": 0.9047619047619048
+    "covered": 20,
+    "ratio": 0.9523809523809523
   },
   "slider": {
     "props": 8,
@@ -326,13 +331,13 @@
   },
   "tree-select": {
     "props": 20,
-    "covered": 18,
-    "ratio": 0.9
+    "covered": 19,
+    "ratio": 0.95
   },
   "upload": {
-    "props": 11,
-    "covered": 9,
-    "ratio": 0.8181818181818182
+    "props": 12,
+    "covered": 12,
+    "ratio": 1
   },
   "voice-input": {
     "props": 4,
@@ -376,8 +381,8 @@
   },
   "knowledge-graph": {
     "props": 19,
-    "covered": 18,
-    "ratio": 0.9473684210526315
+    "covered": 19,
+    "ratio": 1
   },
   "list": {
     "props": 20,
@@ -391,13 +396,13 @@
   },
   "statistic": {
     "props": 16,
-    "covered": 15,
-    "ratio": 0.9375
+    "covered": 16,
+    "ratio": 1
   },
   "table": {
     "props": 72,
-    "covered": 65,
-    "ratio": 0.9027777777777778
+    "covered": 72,
+    "ratio": 1
   },
   "timeline": {
     "props": 5,
@@ -475,13 +480,13 @@
     "ratio": 1
   },
   "form": {
-    "props": 11,
-    "covered": 10,
-    "ratio": 0.9090909090909091
+    "props": 17,
+    "covered": 17,
+    "ratio": 1
   },
   "form-item": {
-    "props": 22,
-    "covered": 22,
+    "props": 26,
+    "covered": 26,
     "ratio": 1
   },
   "schema-form": {
@@ -490,9 +495,9 @@
     "ratio": 1
   },
   "crud-page": {
-    "props": 26,
-    "covered": 24,
-    "ratio": 0.9230769230769231
+    "props": 29,
+    "covered": 29,
+    "ratio": 1
   },
   "divider": {
     "props": 4,
@@ -500,8 +505,8 @@
     "ratio": 1
   },
   "layout": {
-    "props": 64,
-    "covered": 64,
+    "props": 67,
+    "covered": 67,
     "ratio": 1
   },
   "space": {
@@ -511,8 +516,8 @@
   },
   "split": {
     "props": 11,
-    "covered": 10,
-    "ratio": 0.9090909090909091
+    "covered": 11,
+    "ratio": 1
   },
   "affix": {
     "props": 4,
@@ -561,7 +566,7 @@
   },
   "tabs": {
     "props": 20,
-    "covered": 19,
-    "ratio": 0.95
+    "covered": 20,
+    "ratio": 1
   }
 }

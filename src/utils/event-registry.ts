@@ -91,6 +91,18 @@ function removeGlobalListenerIfEmpty(type: string, useCapture: boolean): void {
  * @returns 取消订阅函数 —— 在组件 onUnmounted 中调用
  */
 export function onEvent(type: string, callback: EventCallback, useCapture = false): () => void {
+  /**
+   * 服务端渲染时**不入表**。
+   *
+   * `onEvent` 在组件的 setup 顶层调用，而 SSR 只渲染、不卸载 —— `onUnmounted`
+   * 里的 unsubscribe 永远不会执行。若照常写进模块级 `subscriptions`，每一次
+   * 请求都会留下一个永不释放的回调（连同它捕获的整棵组件闭包），长驻 SSR
+   * 进程的内存按请求无界增长。实测三次 `renderToString` 后计数 1 → 2 → 3。
+   *
+   * 客户端水合会重新执行同一段 setup，那时有 document，照常注册。
+   */
+  if (typeof document === "undefined") return () => {};
+
   if (!subscriptions.has(type)) {
     subscriptions.set(type, new Map());
   }

@@ -117,27 +117,28 @@ const largeTreeData = generateLargeTree(1000)
 
 ## 属性
 
-| 属性名              | 类型                        | 默认值     | 说明                                   |
-| ------------------- | --------------------------- | ---------- | -------------------------------------- |
-| v-model             | `string \| number \| array` | -          | 绑定值                                 |
-| treeData            | `TreeNodeType[]`            | -          | 树形数据                               |
-| placeholder         | `string`                    | -          | 占位符                                 |
-| multiple            | `boolean`                   | `false`    | 是否多选                               |
-| checkable           | `boolean`                   | `false`    | 是否显示复选框                         |
-| disabled            | `boolean`                   | `false`    | 是否禁用                               |
-| clearable           | `boolean`                   | `false`    | 是否可清空                             |
-| filterable          | `boolean`                   | `false`    | 是否可搜索                             |
-| virtualScroll       | `boolean`                   | `false`    | 是否启用虚拟滚动                       |
-| rowHeight           | `number`                    | `32`       | 虚拟滚动每行高度（px）                 |
-| overscan            | `number`                    | `5`        | 虚拟滚动预渲染节点数                   |
-| defaultExpandedKeys | `string[]`                  | `[]`       | 默认展开的节点                         |
-| defaultCheckedKeys  | `string[]`                  | `[]`       | 默认勾选的节点                         |
-| size                | `string`                    | `medium`   | 尺寸：mini / small / medium / large    |
-| variant             | `string`                    | `outlined` | 样式变体：outlined / bordered / filled |
-| label               | `string`                    | -          | 标签文本                               |
-| required            | `boolean`                   | `false`    | 是否必填                               |
-| error               | `string`                    | -          | 错误提示信息                           |
-| hint                | `string`                    | -          | 辅助提示信息                           |
+| 属性名              | 类型                        | 默认值     | 说明                                     |
+| ------------------- | --------------------------- | ---------- | ---------------------------------------- |
+| v-model             | `string \| number \| array` | -          | 绑定值                                   |
+| treeData            | `TreeNodeType[]`            | -          | 树形数据                                 |
+| placeholder         | `string`                    | -          | 占位符                                   |
+| multiple            | `boolean`                   | `false`    | 是否多选                                 |
+| checkable           | `boolean`                   | `false`    | 是否显示复选框                           |
+| disabled            | `boolean`                   | `false`    | 是否禁用                                 |
+| clearable           | `boolean`                   | `false`    | 是否可清空                               |
+| filterable          | `boolean`                   | `false`    | 是否可搜索                               |
+| virtualScroll       | `boolean`                   | `false`    | 是否启用虚拟滚动                         |
+| rowHeight           | `number`                    | `32`       | 虚拟滚动每行高度（px）                   |
+| overscan            | `number`                    | `5`        | 虚拟滚动预渲染节点数                     |
+| defaultExpandedKeys | `string[]`                  | `[]`       | 默认展开的节点                           |
+| dropdownHeight      | `number`                    | `240`      | 下拉面板高度（px），虚拟滚动按此计算视口 |
+| defaultCheckedKeys  | `string[]`                  | `[]`       | 默认勾选的节点                           |
+| size                | `string`                    | `medium`   | 尺寸：mini / small / medium / large      |
+| variant             | `string`                    | `outlined` | 样式变体：outlined / bordered / filled   |
+| label               | `string`                    | -          | 标签文本                                 |
+| required            | `boolean`                   | `false`    | 是否必填                                 |
+| error               | `string`                    | -          | 错误提示信息                             |
+| hint                | `string`                    | -          | 辅助提示信息                             |
 
 ## 事件
 

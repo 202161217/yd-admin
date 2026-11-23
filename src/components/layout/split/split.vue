@@ -46,6 +46,7 @@
 
     <!-- 折叠按钮（第一个面板） -->
     <button
+      type="button"
       v-if="collapsible && !collapsedFirst"
       :class="[e('collapse-btn'), e('collapse-btn--first')]"
       :aria-label="isHorizontal ? t('split.collapseLeft') : t('split.collapseTop')"
@@ -59,6 +60,7 @@
 
     <!-- 折叠按钮（第二个面板） -->
     <button
+      type="button"
       v-if="collapsible && !collapsedSecond"
       :class="[e('collapse-btn'), e('collapse-btn--second')]"
       :aria-label="isHorizontal ? t('split.collapseRight') : t('split.collapseBottom')"
@@ -130,7 +132,13 @@ interface Emits {
   (e: "move-start"): void;
   (
     e: "moving",
-    payload: { value: number; atMin: boolean; atMax: boolean; event: MouseEvent | TouchEvent },
+    payload: {
+      value: number;
+      atMin: boolean;
+      atMax: boolean;
+      /** 键盘 / Home / End 等无指针事件的路径下为 undefined */
+      event?: MouseEvent | TouchEvent;
+    },
   ): void;
   (e: "drag-end"): void;
   (e: "move-end"): void;
@@ -162,49 +170,108 @@ const splitValue = computed(() => {
   return internalSplit.value;
 });
 
-/** Current split as a percentage (0–100) */
-const splitPercent = computed(() => {
-  const val = splitValue.value;
-  if (typeof val === "string" && val.includes("%")) {
-    return parseFloat(val);
-  }
-  if (typeof val === "string" && val.includes("px")) {
-    return containerSize.value > 0 ? (parseFloat(val) / containerSize.value) * 100 : 50;
-  }
-  return typeof val === "number" ? val : 50;
-});
-
+/**
+ * 折叠态的宽度。`collapsedSize` 的类型是 `number | string`：
+ *  - `NaN` / `±Infinity`（合法 `number`）会直接拼成 `width: "NaN%"`；
+ *  - `"%abc"` 这类带后缀但数字部分的字符串，`parseFloat` 得到 `NaN`。
+ * 两种都让**整条 width 声明失效**，浏览器保留上一个有效值（初始 `calc(50% - 3px)`）——
+ * 实测折叠后左面板仍是 50% 宽、折叠按钮却已按 `collapsedFirst` 消失，
+ * 面板「声称已折叠、看起来没折叠」且**再也无法展开**。与 `dividerThickness` /
+ * `step` 同口径：非有限值回落到 0（真正的「折叠到无」）。
+ */
 const collapsedSizePercent = computed(() => {
-  if (typeof props.collapsedSize === "number") return props.collapsedSize;
-  if (props.collapsedSize.includes("%")) return parseFloat(props.collapsedSize);
-  if (props.collapsedSize.includes("px") && containerSize.value > 0)
-    return (parseFloat(props.collapsedSize) / containerSize.value) * 100;
-  return 0;
+  const raw = props.collapsedSize;
+  let pct: number;
+  if (typeof raw === "number") {
+    pct = raw;
+  } else if (raw.includes("%")) {
+    pct = parseFloat(raw);
+  } else if (raw.includes("px") && containerSize.value > 0) {
+    pct = (parseFloat(raw) / containerSize.value) * 100;
+  } else {
+    return 0;
+  }
+  return Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
 });
 
+/**
+ * `minSize` / `maxSize` 同为 `number | string`，`NaN` / `±Infinity` 都是合法 `number`，
+ * 会直接进入 `clamp()` —— 而 clamp 是纯数学工具（`Math.min/max` 对 NaN 原样返回）。
+ *
+ * 实测两档后果：`minSize=NaN` 时拖拽 / 方向键 emit 的 `update:modelValue` **就是 NaN**，
+ * `aria-valuemin` 渲染成字面量 `NaN`；`minSize=Infinity` 则把模型静默夹到上限 90
+ * （模型值被改写但看不出是坏输入）。与 `collapsedSize` / `step` 同口径：
+ * 非有限值回落到出厂默认（min 10 / max 90），越界仍交给 clamp。
+ */
 const minPercent = computed(() => {
-  if (
-    typeof props.minSize === "string" &&
-    props.minSize.includes("px") &&
-    containerSize.value > 0
-  ) {
-    return (parseFloat(props.minSize) / containerSize.value) * 100;
+  const raw = props.minSize;
+  let pct: number;
+  if (typeof raw === "string" && raw.includes("px") && containerSize.value > 0) {
+    pct = (parseFloat(raw) / containerSize.value) * 100;
+  } else if (typeof raw === "number") {
+    pct = raw;
+  } else {
+    pct = parseFloat(raw) || 0;
   }
-  if (typeof props.minSize === "number") return props.minSize;
-  return parseFloat(props.minSize) || 0;
+  return Number.isFinite(pct) ? pct : 10;
 });
 
 const maxPercent = computed(() => {
-  if (
-    typeof props.maxSize === "string" &&
-    props.maxSize.includes("px") &&
-    containerSize.value > 0
-  ) {
-    return (parseFloat(props.maxSize) / containerSize.value) * 100;
+  const raw = props.maxSize;
+  let pct: number;
+  if (typeof raw === "string" && raw.includes("px") && containerSize.value > 0) {
+    pct = (parseFloat(raw) / containerSize.value) * 100;
+  } else if (typeof raw === "number") {
+    pct = raw;
+  } else {
+    // percentage string
+    pct = parseFloat(raw) || 100;
   }
-  if (typeof props.maxSize === "number") return props.maxSize;
-  // percentage string
-  return parseFloat(props.maxSize) || 100;
+  return Number.isFinite(pct) ? pct : 90;
+});
+
+/** Current split as a percentage, normalized into [minPercent, maxPercent] */
+const splitPercent = computed(() => {
+  const val = splitValue.value;
+  let pct: number;
+  if (typeof val === "string" && val.includes("%")) {
+    pct = parseFloat(val);
+  } else if (typeof val === "string" && val.includes("px")) {
+    pct = containerSize.value > 0 ? (parseFloat(val) / containerSize.value) * 100 : 50;
+  } else {
+    pct = typeof val === "number" ? val : 50;
+  }
+  // 非有限数（NaN / ±Infinity）与越界值统一收口到 [minPercent, maxPercent]：
+  // 分隔条的视觉尺寸与 aria-valuenow 必须同源，否则会出现
+  // `aria-valuenow < aria-valuemin` 这类 ARIA 不允许的组合。
+  if (!Number.isFinite(pct)) return minPercent.value;
+  return Math.min(maxPercent.value, Math.max(minPercent.value, pct));
+});
+
+/**
+ * 分隔条厚度同时决定**可拖拽区域的宽度**与两个面板的 `calc()` 扣减量。
+ * 未归一时 `dividerThickness=NaN` 让 `dividerStyle` 的 `width` 变成 `"NaNpx"`，
+ * 浏览器丢弃该声明 → 分隔条宽度归 0，**用户再也无法拖动面板**（DOM 仍在、无报错）；
+ * 同时面板宽度写成 `calc(50% - NaNpx)` 而整条 `width` 声明失效，两个面板各占满一半。
+ * `null` 更隐蔽：`Number(null)` 是 0，`calc(50% - 0px)` 是"合法"的，只是分隔条消失了。
+ */
+const safeDividerThickness = computed(() => {
+  const v = props.dividerThickness;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 6;
+});
+
+/**
+ * 键盘步长。`step` 是 `number` —— `NaN` / `Infinity` 都是合法值，而
+ * `clamp(current + NaN, min, max)` 里 `clamp` 是纯数学工具（`Math.min/max` 对 `NaN`
+ * 原样返回），于是**直接 emit 出 `null`（序列化后的 NaN）**。实测 `step=NaN` 时
+ * 按一次方向键：`update:modelValue` 收到 `NaN`、`moving` 事件载荷 `{ value: NaN }`
+ * —— 污染的是消费者的 `v-model`，且没有任何报错（`Infinity` 会被夹到边界，碰巧
+ * "合理"，但同属未定义输入，一并归一）。与 `dividerThickness` 同口径：非正/非有限
+ * 值回落到默认 5。
+ */
+const safeStep = computed(() => {
+  const v = props.step;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 5;
 });
 
 const firstPaneStyle = computed(() => {
@@ -215,13 +282,13 @@ const firstPaneStyle = computed(() => {
   }
   if (isHorizontal.value) {
     return {
-      width: `calc(${splitPercent.value}% - ${props.dividerThickness / 2}px)`,
+      width: `calc(${splitPercent.value}% - ${safeDividerThickness.value / 2}px)`,
       overflow: props.paneOverflow,
       minWidth: 0,
     };
   }
   return {
-    height: `calc(${splitPercent.value}% - ${props.dividerThickness / 2}px)`,
+    height: `calc(${splitPercent.value}% - ${safeDividerThickness.value / 2}px)`,
     overflow: props.paneOverflow,
     minHeight: 0,
   };
@@ -255,7 +322,7 @@ const splitStyle = computed(() => {
 });
 
 const dividerStyle = computed(() => {
-  const t = `${props.dividerThickness}px`;
+  const t = `${safeDividerThickness.value}px`;
   if (isHorizontal.value) {
     return { width: t, cursor: "col-resize", flexShrink: 0 };
   }
@@ -268,6 +335,12 @@ function addDragListeners() {
   document.addEventListener("mouseup", handleMouseUp);
   document.addEventListener("touchmove", handleTouchMove, { passive: false });
   document.addEventListener("touchend", handleTouchEnd);
+  // ⚠️ `touchcancel` 必须与 `touchend` 同等对待：来电、系统手势、浏览器接管滚动
+  // 都会只发 cancel、**不发 end**。缺这一条时拖拽状态永不结束 —— 实测
+  // `--dragging` 类、`body.userSelect:"none"` 与挂在 document 上的
+  // `touchmove`(passive:false) 监听器全部残留，而该监听器内部 `preventDefault()`
+  // ⇒ **整页触摸滚动被永久锁死**，直到组件卸载。
+  document.addEventListener("touchcancel", handleTouchEnd);
 }
 
 function removeDragListeners() {
@@ -275,6 +348,7 @@ function removeDragListeners() {
   document.removeEventListener("mouseup", handleMouseUp);
   document.removeEventListener("touchmove", handleTouchMove);
   document.removeEventListener("touchend", handleTouchEnd);
+  document.removeEventListener("touchcancel", handleTouchEnd);
 }
 
 onMounted(() => {
@@ -327,7 +401,7 @@ function computePercentage(clientPos: number): number {
 function dispatchMoving(value: number, rawValue: number, event?: MouseEvent | TouchEvent) {
   const atMin = rawValue <= minPercent.value;
   const atMax = rawValue >= maxPercent.value;
-  emit("moving", { value, atMin, atMax, event: event! });
+  emit("moving", { value, atMin, atMax, event });
 }
 
 // ====== Mouse Events ======
@@ -406,18 +480,18 @@ function handleKeyDown(e: KeyboardEvent) {
   if (isHorizontal.value) {
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      adjustSplit(-props.step);
+      adjustSplit(-safeStep.value);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      adjustSplit(props.step);
+      adjustSplit(safeStep.value);
     }
   } else {
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      adjustSplit(-props.step);
+      adjustSplit(-safeStep.value);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      adjustSplit(props.step);
+      adjustSplit(safeStep.value);
     }
   }
 

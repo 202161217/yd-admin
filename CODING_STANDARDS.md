@@ -563,7 +563,7 @@ pnpm commit -m "feat(button): add plain variant support"
 
 `package.json` 的 `simple-git-hooks` 配置了两个钩子，`pnpm install`（`prepare`）时自动安装；重装可用 `pnpm git-hooks:install`：
 
-- **`pre-commit`**：`pnpm check && pnpm guard && pnpm validate:types && pnpm test` —— 本地提交前的完整门禁，失败即中止提交。
+- **`pre-commit`**：`pnpm check && pnpm validate:types && pnpm test` —— 本地提交前的完整门禁，失败即中止提交。（`pnpm check` 已含 `pnpm guard`，不要再重复追加。）
 - **`commit-msg`**：`vp check`（lint + format 检查）。
 
 **提交被 hook 拦下时的正确做法**：修复问题后**重新提交（新 commit）**，不要用 `--amend` 掩盖，也不要 `--no-verify` 跳过 —— 跳过 hook 的提交正是 2026-11-21 审计发现「红测试落库」的直接原因（原工作区 hook 未生效，3 个提交把 21 例红测试推上远端）。

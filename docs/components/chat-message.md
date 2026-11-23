@@ -70,7 +70,7 @@ const message = ref({
 | `status` / `error` | 状态条：`error` 可原地重试、`aborted` 显示已中止                                                         |
 | `createdAt`        | 气泡时间戳（需 `showTimestamp`）                                                                         |
 
-> 早期版本把这些字段各自做成 flat prop（`role` / `content` / `reasoning` / `sources` / `toolCalls` / `timestamp`），并自带 `ChatMessageToolCall` 类型。重复声明导致漂移：`ChatMessageToolCall.input` 与 `AiToolCall.arguments` 不同名，消费方读错字段后工具入参恒为 `undefined`，且无守卫能发现。现在统一到 `AiChatMessage`。
+> 早期版本把这些字段各自做成 flat prop（`role` / `content` / `reasoning` / `sources` / `toolCalls` / `timestamp`），并自带工具调用类型。重复声明导致漂移：工具调用的 `input` 字段与 `AiToolCall.arguments` 不同名，消费方读错字段后工具入参恒为 `undefined`，且无守卫能发现。现在统一到 `AiChatMessage`。
 
 ### 渲染顺序（L2）
 
@@ -133,6 +133,18 @@ yield { type: "text", content: "查到了" };
 
 > `#content` 是内联编辑态的落点：「把正文换成一个 textarea」在语义上就是替换正文，
 > 而不是替换整条消息 —— 推理条、工具调用卡、附件、状态条都应当继续可见。
+
+## 方法
+
+通过 `ref` 读取 `isStreaming`（只读）：当前消息是否处于流式输出中，等价于 `props.streaming || getMessageStatus(message) === "streaming"`。
+
+```vue
+<YdChatMessage ref="msgRef" :message="message" />
+<script setup>
+const msgRef = ref();
+// msgRef.value.isStreaming === true 表示仍在流式输出
+</script>
+```
 
 ## 在 YdChatPage 中使用
 

@@ -5,7 +5,5761 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> **版本核对说明（2026-11-22）**：本文件随 npm 包发布，仅保留**实际发布到 npm 的版本**（依据 registry versions 列表核对）+ 当前开发中记录 + 迁移指南。开发过但从未发布的历史版本（`0.4.0`–`0.4.3` / `0.4.5` / `0.4.6` / `0.4.9` / `0.6.0`–`0.6.4` / `0.0.0` 及一份未发布的重复 `[0.5.0]` 草稿）已原文归档至 [docs/changelog-archive.md](./docs/changelog-archive.md)。`0.1.0`–`0.1.2` 曾发布后撤回，历史真实，保留在此。
+
 ## [Unreleased] - 2026-11-21
+
+### 🐛 第九十四轮严格审计（批量）：列自定义入口缺失 + SSR 崩点 + 三处静默回退（2026-11-23）
+
+本轮扫描线：**「公开 API 有声明的字段，是否真有读者」** 与 **「immediate watch 在服务端会不会碰到 DOM」**。
+
+#### 缺陷一：`customConfig` / `toolbarConfig.custom` 三个字段有文档、无实现
+
+`CustomConfig.enabled`（文档：「是否允许列自定义」）、`CustomConfig.showToolbarButton`（「是否显示『列』按钮」）、
+`ToolbarConfig.custom`（类型注释：「显示列自定义按钮（需要 CustomConfig.enabled）」）**全部只有声明与文档，
+源码里零读取**。消费者按文档同时打开三者，工具栏里什么都没有。
+
+后果不是「少一个按钮」：`cols.toggle()` / `defaultHidden` / `localStorage` 持久化早已完整可用，
+唯独缺进入的 UI 入口 —— 普通用户完全无法改列可见性，只能通过 ref 调 API。
+
+为什么既有守卫没抓到：`check-unused-props` 只扫 `defineProps` 的**顶层成员**，而这三个字段都在嵌套配置对象里，
+该守卫的已知盲区正好覆盖此处。
+
+修法：在 `table.vue` 工具栏补「列」按钮 + 勾选面板。三个字段各按其文档语义接入
+（`enabled` 为总开关，另两者任一显式 `false` 即不显示）；面板只列叶子列并排除 `seq` / `checkbox` /
+`radio` / `expand` 特殊列（它们由表级 props 控制，放进面板会成为假开关），并**禁止隐藏最后一列**
+（零可见列会让表头渲染 0 个 `th`、整表塌成空白）。`docs/components/table.md` 同步补齐 `ToolbarConfig` 小节。
+
+#### 缺陷二：`YdTree` 搜索高亮完全不生效（`const ctx = props.treeContext` 冻结快照）
+
+`tree.vue` 的 `_treeContext` 是 `computed(markRaw({...}))` —— **每次依赖变化都造一个新对象**。
+`tree-node.ts` 在 setup 里 `const ctx = props.treeContext` 取了一次快照，此后所有读取都是
+**首次渲染那一刻**的值，于是 `ctx.searchValue` 恒为 `""`：搜索框输入后**高亮永远不出现**，
+而祖先自动展开正常（那段在父组件里读 `props.searchValue`）—— 看起来像「搜索坏了」。
+
+`markRaw` 让 `computed(() => props.treeContext)` 也救不了：外层 computed 会正确重算，
+但对象内部字段不是响应式的。修法：改为 `const ctx = () => props.treeContext`，13 处调用点改 `ctx().X`。
+
+#### 缺陷三：搜索缓存键只有 query，换数据后命中旧结果
+
+`_searchCache` 原为 `Map<string, Set<string>>`，键只有查询词。树数据被替换（重新拉取 / 增删节点 /
+切到另一棵树复用同一实例）而搜索词未变时，computed 命中旧 Set —— 新数据里匹配的节点不高亮、
+旧数据里匹配的键又去展开已不存在的路径。
+
+修法：改为 `WeakMap<TreeNodeType[], Map<string, Set<string>>>`，以 `normalizedData` 的数组引用作数据身份。
+
+#### 缺陷四：挂载时即带 `searchValue` 不展开祖先
+
+`watch(() => props.searchValue, ...)` 缺 `immediate`。深链接回放 / 搜索框状态被父组件持久化后恢复时，
+树渲染成全部折叠 —— 高亮其实已生效，只是全都看不见。同时该 watch 只盯搜索词，
+数据整体替换（匹配集合变化）时也不会重新展开新树的祖先。修法：`immediate: true` 并把
+`searchMatchKeys` 一起作为触发源。
+
+#### 缺陷五：`typeof localStorage` 不是安全探针，三处组件挂载即崩
+
+`localStorage` 是 window 上的 **accessor property**：`typeof` 对一个**已声明**的全局标识符求值
+**会触发 getter**。在 `<iframe sandbox>`（无 `allow-same-origin`）或屏蔽第三方 Cookie 的上下文里，
+读取直接抛 `SecurityError: Access is denied for this document.` —— `typeof` 只对**真正未声明**的
+标识符返回 `"undefined"`（那才是真 SSR）。
+
+三处实证：`use-table-custom.ts`（`YdTable` 列自定义）、`config-provider.vue` 的
+`readPersisted()`（在 setup 里跑，`persist: true` 即白屏）与 `persistState()`；
+`secure-storage` 的 `removeItem` / `clear` 会在 `getItem` 的 catch 里**二次抛错**，
+破坏「读失败 → null」契约，`rotateStorageKey` 的存储枚举则在任何 try 之外。
+
+修法：新增 `src/utils/safe-storage.ts` 的 `getSafeStorage(type)`，内部 try 住读取、返回 `Storage | null`；
+上述各处改走它。`secure-storage` 的 `removeItem` / `clear` 各自 try 住、静默跳过。
+
+#### 缺陷六：`YdConfigProvider theme="auto"` 在 SSR 下抛 `ReferenceError: window is not defined`
+
+`watch(() => themeRef.value, ..., { immediate: true })` 在**服务端**就执行，而
+`detectSystemTheme()` 与 `startMediaQueryTracking()` 裸取 `window.matchMedia`。
+只有 `theme="auto"` 会触发（`light` / `dark` 走 else 分支），整页 500。
+`layout.vue` 的同名逻辑一直有 `typeof window !== "undefined"` 守卫，`config-provider.vue` 是同族遗漏。
+修法：两函数均加守卫，服务端保持默认 `"light"`，由客户端 `onMounted` 纠正。
+
+#### 缺陷七：列变化时新列不遵守 `defaultHidden`
+
+`useTableCustom` 的 `watch(columns)` 给新列恒写 `visible: true`，而 `initVisibility` /
+`resetColumns` 都用 `!defaultHidden.has(key)` —— **同一份配置在三处口径不一致**。
+列定义被重新赋值（`v-for` 重建列、按权限动态追加列、computed 重算）后，
+本该默认隐藏的列会自己冒出来，用户看到的「默认隐藏」静默失效。
+
+修法：`watch` 内同样按 `defaultHidden` 计算新列初值；已存在的键仍保留用户选择（`key in current` 分支不变）。
+
+#### 缺陷八：`fix:junctions` 脚本指向已删除的文件
+
+`scripts/fix-junctions.cjs` 在 playground 清理中随 `cleanup-playground.mjs` 一同删除，
+但 `package.json` 的 `fix:junctions` 条目保留下来 —— 执行即 `Cannot find module`。
+判据是静态的：把每个 `scripts` 条目的 `node <path>` 目标与文件系统比对，全仓只剩这一处悬空。
+其余脚本目标全部存在、文档零引用；已删条目（定向字符串替换，不做 JSON 往返）。
+
+#### 测试
+
+新增 `tests/table-column-toggle-panel.test.ts`（6 项：门禁 / 展开 / 真实隐藏列 / 最后一列禁用 /
+`showToolbarButton=false` 负向对照 / 点击外部关闭）、`tests/use-table-custom-default-hidden.test.ts`（3 项）、
+`tests/tree-search-cache-identity.test.ts`（4 项：ctx 快照 / 清空高亮 / 缓存键 / `immediate` 展开）、
+`tests/storage-access-blocked.test.ts`（5 项，用 `Object.defineProperty` 让 `localStorage` getter 抛错），
+以及 `tests/ssr-safety.test.ts` 新增 1 项（`theme="auto"` 无 window 渲染）。
+全部缺陷均做过负向验证：回退修复后对应用例精确变红、正向对照全程通过。
+
+### 🐛 第九十二轮严格审计（批量）：4 处「会抛错的解析器直接吃不可信字符串」（2026-11-23）
+
+扫描线：**凡是「输入一个字符串、内部会解析它」的 API，都要问一句「输入畸形时会怎样」** ——
+`atob` / `decodeURIComponent` / `new Intl.*`。它们的共同点是**抛异常而不是返回错误值**，
+而调用侧经常是渲染期 / 一次性批处理，一个畸形值就能放大成白屏或整批失效。
+
+#### 缺陷一：`decompressString` 的 `raw:` 分支抛错，而 `gz:` 分支返回 `null`
+
+同一函数、同一类「损坏输入」，两条分支给了**相反**的语义：
+
+| 输入                                             | 旧行为                                   |
+| ------------------------------------------------ | ---------------------------------------- |
+| `decompressString("gz:!!!not-valid-base64!!!")`  | `null`（已有用例锁住）                   |
+| `decompressString("raw:!!!not-valid-base64!!!")` | **抛 `DOMException: Invalid character`** |
+
+函数契约是「不可解压 → `null`」，两个调用方（secure-storage 的 localStorage / IndexedDB 读路径）
+也都按「返回 null 就当不是压缩数据」写的兜底。抛错会让「存储数据损坏」被当成
+「不是压缩数据」之外的另一种情况逃出 try。`raw:` 的 `decodeURIComponent` 还会对
+非法百分号序列（`"%zz"`、半截 UTF-8 `"%E4"`）抛 `URIError`。修法：`raw:` 分支同样 try/catch → `null`。
+
+#### 缺陷二：`compressString` 的降级路径对孤立代理项抛 `URIError`
+
+`btoa(unescape(encodeURIComponent(data)))` —— `encodeURIComponent` 对**孤立代理项**
+（`"\uD800"` 单独出现；常见来源是按字节切的聊天分片、截断的 emoji、损坏的代理对）抛
+`URIError: URI malformed`。而原生 `CompressionStream` 路径经 `TextEncoder` 只是把它替换成
+U+FFFD、**不抛错**。于是同一输入在「支持 CompressionStream」与「不支持」两种环境下行为分裂 ——
+而这条降级路径**恰恰只在老环境走**，等于老环境更容易崩，且崩在「保存数据」这一步（写入静默失败）。
+修法：改用 `TextEncoder` 转 latin1，与原生路径语义一致（实测 `gz:` 路径对同一输入也产出 U+FFFD）。
+
+#### 缺陷三：`hydrateShikiBlocks` / markdown 的 `decodeURIComponent` 在 `Promise.all` 内抛错
+
+`data-yd-shiki-lang` 与 `data-yd-code-lang` 回读时裸调 `decodeURIComponent`。属性值虽由自家
+`encodeURIComponent` 写出，正常路径不会畸形；但读取侧面对的是 **DOM 现状**（SSR 下发的 HTML、
+页面上的其它脚本都可能改动它），不该假设一定合法。后果被位置放大：
+
+- `hydrateShikiBlocks` 在 `Promise.all` 内 → 一次抛错让**整批**代码块高亮全失败；
+- 两个调用方都是 `void hydrateShikiBlocks(...)` 丢弃 promise → **未处理拒绝** + 控制台报错；
+- markdown 的循环里抛错 → 后续**所有**代码块都挂载不上（不只是出错的那一个）。
+
+修法：安全解码，解不出来按「没有语言」处理，走纯文本兜底。
+
+#### 缺陷四：`Intl` 的**第三个**抛错段 —— 非法 `options`
+
+第八十四轮已确立「`Intl` 有两个独立抛错段：locale 标签、被格式化的值」，本轮补上第三段：
+
+| 输入                                            | 抛错                                      |
+| ----------------------------------------------- | ----------------------------------------- |
+| `dt(v, { timeZone: "Mars/Phobos" })`            | `RangeError: Invalid time zone specified` |
+| `dt(v, { dateStyle: "nonsense" })`              | `RangeError: Value … out of range`        |
+| `dt(v, { dateStyle: "full", year: "numeric" })` | `TypeError: Invalid option : option`      |
+| `nf(1.5, { style: "unit", unit: "bogus" })`     | `RangeError: Invalid unit argument`       |
+| `nf(1.5, { style: "currency", currency: "" })`  | `RangeError: Invalid currency code`       |
+
+`dt` / `nf` 是公开导出 API，`options` 直接来自消费者。构造失败**不会写入缓存**，
+所以每次渲染都会重抛一次 —— 一条拼错的 `timeZone` 足以让整块 UI 持续白屏。
+修法：`createFormatter()` 吞掉构造异常；`dt` 返回 `""`（与非法日期同口径）、
+`nf` 回退 `String(value)`。注意 `nf` 的 `format(NaN/Infinity)` 返回 `"NaN"` / `"∞"`
+是**规范行为**，不需要守卫 —— 该守的只有构造阶段。
+
+#### 测试（+10 条，4 个文件）
+
+- `tests/compress.test.ts` (+4)：`raw:` 损坏 base64 / 非法百分号序列 → `null`；
+  孤立代理项不抛 `URIError`；正向对照（emoji / 中文在降级路径完好往返）。
+- `tests/shiki-render.test.ts` (+2)：畸形 `data-yd-shiki-lang` 不抛错、**且不影响同批其它代码块**；
+  半截 UTF-8 同理。
+- `tests/color-picker-components.test.ts` (+1)。
+- `tests/locales-index.test.ts` (+3)：`dt`/`nf` 非法 options + 正向对照。
+
+#### 同轮附带修复：`YdColorPicker` 的 `parseColor` 把 `NaN` 灌进 `v-model`
+
+第八十四轮修的是**鼠标几何**那条 NaN 链（`getBoundingClientRect` 宽高为 0 → `0/0`），
+本轮发现**另一条入口从未被修**：prop 解析路径。`parseInt("gg", 16)` 是 `NaN`，而 `"#gggggg"`
+的**长度完全合法**（6 位），所以长度校验放行 → `rgbToHsv(NaN, NaN, NaN)` 返回 `[NaN, NaN, NaN]`
+（`Math.max(NaN…)` 是 `NaN`、`max !== min` 恒真、`case r/g/b` 全不匹配）→ h/s/v 被污染 →
+`hexValue` 变成 `"#NaNNaNNaN"` → `emitColor()` 把 **`"#NaNNaNNaN80"`** 写进消费者的 `v-model`。
+浏览器静默忽略该色值，用户看到的是「点了没反应」。修法：hex 分支解析后校验
+`[r,g,b,a].every(Number.isFinite)`；`emitColor()` 同样兜底。
+
+⚠️ **这个测试差点写成假绿**：面板关着时内部 state 不渲染，`wrapper.html()` 里根本不会出现 `NaN` ——
+必须 `attachTo: document.body` 打开面板后再断言 `document.body.innerHTML`，否则「没有 NaN」
+只是因为「什么都没渲染」。
+
+#### 负向验证
+
+逐条还原：`decompressString` + `compressString` → 3 红；shiki 安全解码 → 2 红；
+`parseColor` 守卫 → 1 红；`dt`/`nf` options 守卫 → 2 红。全部正向对照用例保持绿。
+
+#### 门禁
+
+`pnpm check`（31/31 守卫，0 错误）· `pnpm test` **586 files / 9003 tests 全绿** ·
+`pnpm build` · `validate:exports` · `validate:entry-closure`（12 个入口字节微增，
+**模块数全部未变** ⇒ 纯代码增量，已 `--update-baseline`）· `validate:consumer-types` ·
+`validate:size`（+5.34 kB raw / +2.79 kB gz，已 `size-report:save`）· `validate:types`。
+
+### 🐛 第九十一轮严格审计（批量）：13 处「尺寸 / 偏移 prop 的非有限值静默失效」（2026-11-23）
+
+扫描线：**凡是 `number` prop 拼进 CSS 字符串的地方，都要问一句「`NaN` 会怎样」**。
+统一背景是一个此前没人写下来的语言事实：Vue 渲染 `:style` 走 **`setAttribute("style", …)`**，
+而不是 CSSOM 的 `style.width = …`。后者会**拒绝**非法值（`el.style.width = "NaNpx"` 后读回仍是旧值），
+前者把字面串原样写进属性，再由浏览器在解析时整条丢弃 —— 于是约束**静默回到初始值**：
+组件照常渲染、不报错、`vue-tsc` 放行（`number` 本来允许 `NaN`）、31 个守卫无一可见。
+
+`table.rowHeight` 早在 `table.vue` 有 `normalizeNumber`，`icon.vue` / `knowledge-graph.vue` /
+`transfer.cssSizeOf` 也已归一 —— 说明这条判据在库内被反复独立发现过，只是没有推广。
+
+#### 缺陷一 / 二：`YdMessage` / `YdNotification` 的 `offset: NaN` 打乱全部堆叠
+
+`offset` 是堆叠**基准**（内部重排逻辑按它累加）。`NaN` 拼出 `"top: NaNpx"` 被丢弃 ⇒ 落到 `auto`，
+该条脱离自适应堆叠并压住后续条目；后续消息的累计高度同时全部错位。
+修法：非有限值回落 `0`；负数保留（向上偏移合法）。
+
+#### 缺陷三：`YdForm` 的 `gap: NaN` 让表单项全部贴在一起
+
+`gap` 是 `gap` 的唯一作用面。值失效后回到初始值 `normal`（两轴均 0），而表单渲染完全正常。
+修法：数字非法时不写该键，交给 CSS 默认行间距（不写 `"0px"`，那会把「没设置」变成「显式无间距」）。
+
+#### 缺陷四：`YdAffix` 的偏移量 `NaN` 同时毁掉样式与吸附判定
+
+同一值喂两处：① `"top: NaNpx"`（元素落到 `auto`，`fixed` 后位置失控）；
+② `rect.top - containerTop <= offsetTop`（`NaN` 比较恒 `false` ⇒ `is-fixed` 加上了却**永远不吸附**）。
+修法：`safeOffset()` 收口，四处消费点全部改用它。
+
+#### 缺陷五：`YdAnchor` 的 `offset` / `bounds` 让组件**挂载即失败**
+
+比前四条更重：这两个值拼进 `rootMargin`，而 `new IntersectionObserver(cb, { rootMargin })`
+**构造时会解析它**，非法值直接抛
+`SyntaxError: rootMargin must be specified in pixels or percent` —— 不是样式失效，
+是锚点导航**整个不可用**，而控制台的报错与「offset 传错了」毫无关联。
+测试用严格 `rootMargin` 解析器做桩：合法的桩对 `-NaNpx` / `-Infinitypx` 必须抛错（负向对照），
+据此证明「修复后不抛」这一断言是有意义的。
+
+#### 缺陷六 / 七 / 八 / 九 / 十：五个组件的尺寸 prop
+
+| 组件             | prop                                   | `NaN` 后的实际表现                                                      | 回落           |
+| ---------------- | -------------------------------------- | ----------------------------------------------------------------------- | -------------- |
+| `YdSpin`         | `size`                                 | 图标塌成 svg 默认尺寸                                                   | `24`           |
+| `YdSpin`         | `duration`                             | `"NaNs"` ⇒ `animation-duration: 0s` ⇒ **静止**图标，像渲染卡死          | `1.4`          |
+| `YdBackTop`      | `bottom` / `right`                     | 落到 `bottom: auto`，贴在页面底边（按钮只在滚动后出现，极难判断是缺陷） | `30`           |
+| `YdSpace`        | `size`（含数组分量）                   | `gap` 回 `normal`，间距完全消失，看起来跟 `size: 0` 一样                | `medium` token |
+| `YdDrawer`       | `width`                                | 宽度回 `auto`，贴边抽屉缩成内容宽度，像「抽屉根本没打开」               | `400`          |
+| `YdLayoutFooter` | `height`                               | `height` 与 `line-height` **一起**失效（页脚高度崩塌 + 文本不再居中）   | `60`           |
+| `YdContextMenu`  | `x` / `y`                              | `position: fixed` 浮层落到 `left/top: auto`，用户看到的是「右键没反应」 | `0`            |
+| `YdLayoutHeader` | `headerHeight`                         | CSS 变量失效 ⇒ header 高度与内容区 `padding-top` 的 `calc()` 一起失效   | `56`           |
+| `YdLayout`       | `siderCollapsedWidth` / `headerHeight` | `--yd-layout-sidebar-width*` 等变量失效 ⇒ **侧边栏与主内容区重叠**      | `48` / `40`    |
+
+`0` 在以上各处**一律保留**为合法值（显式折叠、贴边、紧凑排列、隐藏态），
+唯 `YdSpin` 例外 —— `size: 0` / `duration: 0` 的加载图标不可见 / 静止，与「加载中」的语义冲突，按非法处理。
+
+#### 缺陷十一 / 十二 / 十三：前几轮已修的两处 + `useDropdownPosition`
+
+`chat-page.sidebarWidth`、`table.cellHeight/headerHeight`、`popper-position.toPx`
+在前几轮已修（本轮补齐测试）；本轮新修 `useDropdownPosition` 的 `maxHeight` / `offset` ——
+`maxHeight` 同样一值两用：翻转条件 `spaceBelow < maxHeight`（`NaN` 让**永不向上翻**）+ `"NaNpx"`；
+`offset: NaN` 让浮层完全没有定位。
+
+#### 测试（新增 2 文件 / 修订 2 文件，共 78 条）
+
+- `tests/size-prop-nonfinite.test.ts`（49 条）：spin / back-top / space / drawer / layout-footer /
+  context-menu / layout / layout-header，含 `NaN`、`±Infinity` 三值参数化 + 正向对照 + `0` 保留用例。
+- `tests/offset-prop-nonfinite.test.ts`（29 条）：message / notification / form / affix / anchor。
+  `anchor` 的桩是**严格解析器**，并带负向对照证明桩本身有效。
+- `tests/use-dropdown-position.test.ts`（+7）、`tests/chat-page.test.ts`（+3，前几轮）。
+- **断言一律落在 `style` 属性的字面内容上**：happy-dom 不做布局，`getComputedStyle`
+  对 `gap` / `line-height` 之类不可靠；`Affix` 的 `fixedStyle` 只在 `fixed` 时才绑定，
+  需挂载后对真实 root 打桩 + 派发 `scroll` + `nextTick`；`ContextMenu` 的 `Teleport to="body"`
+  要求每例前清空 `body`，否则 `querySelector` 会拿到上例残留节点。
+
+#### 负向验证
+
+逐条还原：5 处尺寸修复 → **24 条红**；5 处偏移修复 → **20 条红**；`useDropdownPosition` → **5 条红**；
+`context-menu` / `layout` / `layout-header` → **12 条红**。全部正向对照用例保持绿（证明测试未过宽）。
+
+#### 门禁
+
+`pnpm check`（31/31 守卫，0 错误）· `pnpm test` **586 files / 8993 tests 全绿** ·
+`pnpm build`（247 文件 / 4.26 MB）· `validate:exports` · `validate:entry-closure`（10 个入口字节微增，
+**14 个模块数全部未变** ⇒ 纯代码增量，已 `--update-baseline`）· `validate:consumer-types` ·
+`validate:size`（4870.98 kB raw / 1214.17 kB gz，较上轮 +10.29 / +5.67，已 `size-report:save`）·
+`validate:types`。
+
+### 🐛 第九十轮严格审计（批量）：4 处「公开数值参数没归一」+ 1 处下载撤销时机相反 + 1 页幻影 API（2026-11-23）
+
+扫描线换到**「消费者传入的 `number` 选项直接进 `setTimeout` / `setInterval` / 循环上界」**。
+这条线与第八十九轮同源，但覆盖面更广：那一轮修的是「内部默认值」路径，这一轮全在**公开 API 面**上。
+
+#### 缺陷一：`YdMessage` / `YdNotification` 的 `duration: Infinity` 把「永不关闭」反转成 1ms 后关闭
+
+守卫写的是 `props.duration > 0`。`Infinity` 通过守卫，而 `setTimeout(fn, Infinity)` 被规范钳到 **1ms**
+（Node 直接告警 `TimeoutOverflowWarning: Timeout duration was set to 1`）—— 消费者写
+`duration: Infinity` 表达「不自动关闭」，实际拿到的是**闪一下就消失**，且控制台只在 Node SSR 下告警。
+`NaN` 同理。修法：`normalizeDelay`（从 `utils/core.ts` 内部函数提升为导出）统一归一，非法值回落
+默认（3000 / 4500），`0` 保留为合法的「不自动关闭」。
+配套测试 10 条（`tests/notice-duration-normalize.test.ts`）：断言 `setTimeout` 的**实际实参**（行为断言
+区分不出 1ms 与 3000ms），外加一条「等 5ms 后仍然可见」的用户可见行为确认。
+
+#### 缺陷二：`createIdleLevels(Infinity)` 在构造期直接 OOM
+
+`levels` 的初值就是 `createIdleLevels(barCount)`，而它没有入参守卫。`Infinity` 让 `for` 循环一直 push，
+**实测 `--max-old-space-size=256` 直接进程崩溃**（不是抛可捕获的 `Invalid array length` —— 这里不是
+`Array.from({length})`）。同库的 `computeAudioLevels` 早就有归一，两者口径不一致。
+修法：取整 + 上限 256，非法值回落默认 12 条（`0` 保留为「不要波形」）。
+配套测试 4 条，含与 `computeAudioLevels` 的取整/上限一致性对照。
+
+#### 缺陷三：`useAudioRecorder` 的 `levelInterval` 驱动 `setInterval` 却未归一
+
+`NaN` / 负数被浏览器钳到 ≈4ms ⇒ 每帧跑一次 `getByteTimeDomainData` + RMS 计算并写 `levels` ref，
+等于用满主线程做可视化；`Infinity` 则让波形**永不刷新**（计时器上限 2^31-1）。
+`barCount` 同缺陷（进 `createIdleLevels`，见缺陷二）。
+修法：两者都归一，`levelInterval` 的非法值（含 `0`）回落 100ms —— `setInterval(fn, 0)` 是忙循环而非
+有意义的配置，与 `setTimeout(fn, 0)` 的「下一个宏任务」语义不同。
+配套测试 5 条：用 `vi.spyOn(globalThis, "setInterval")` 断言**实际周期实参**，含合法值正向对照。
+
+#### 缺陷四：flow-chart 两处下载在 `click()` 后**同步**撤销 blob URL —— 「0 字节文件」
+
+同库四处下载实现里三处（`chat-export.ts` / `use-table-export.ts` / `artifacts-panel.vue`）都在注释里写明
+「必须延后一个宏任务，否则部分浏览器会在下载真正开始前回收 blob」，唯独 `downloadBlob` 与
+`downloadJSON` 同步撤销 —— **同一行为两套相反实现**，而这次不幸的是错误的那套。
+修法：两处都改为 `setTimeout(() => URL.revokeObjectURL(url), 0)`；点击被拦截的 catch 分支仍同步回收
+（此时没有下载在进行，延后反而泄漏）。
+⚠️ `use-export.ts` 里另有四处同步 `revokeObjectURL`，都在 `img.onload` / `img.onerror` 中 —— 图像已解码
+完成，同步撤销是**正确**的，不要一并「修复」。
+配套测试 2 条（`tests/use-export.test.ts`）：同步阶段必须一次都没撤销，宏任务后才恰好一次；
+以及拦截路径仍在同步阶段回收。负向验证：还原同步撤销 → 精确转红。
+
+#### 缺陷五（文档）：`docs/components/message.md` 的 `Message.loading` 是幻影方法
+
+方法表列了 `loading`，而 `Message` 工厂只有 `info/success/warning/error`（`createNoticeFactory` 生成），
+全库 `src/` 与 `docs/` 均无 `Message.loading` 的任何痕迹。同页还漏了实际存在的 `config` / `destroy`，
+且没有任何选项表 —— `duration` 的行为（含 `0` = 不关闭）在文档里完全不可见。
+修法：删掉幻影行、补 `config` / `destroy`、新增选项表并写明非法值语义；
+`notification.md` / `voice-chat.md` 同步补上非法值回落说明。
+为什么守卫没抓到：`check-doc-types` 的 D 通道只查 `import { X }`，`check-doc-slots-methods` 只覆盖
+**组件**的 `defineExpose` 与插槽 —— 工厂函数（`Message` / `Notification` / `Notice`）的方法面无人比对。
+
+#### 基线更新
+
+`scripts/entry-closure-baseline.json` 已按实测更新（`index` +2 KB、`base/index` / `base/chat` /
+`form/index` / `layout/index` / `feedback/index` 各 +1 KB，另有 4 个入口字节级微增取整后仍越线）。
+**14 个入口模块数全部未变**（41/23/20/24/36/26/15/11/14/19/21/8/5/2），是归一化代码与说明注释的体积，
+**无新依赖进入闭包**。体积 +2.90 kB raw / +1.32 kB gz。
+
+全量验证：`pnpm check`（0 errors）· `pnpm guard`（31 项全绿）· `pnpm test` **583 文件 / 8889 用例全绿** ·
+`pnpm build` · `validate:exports` · `validate:entry-closure` · `validate:consumer-types` · `validate:size` · `validate:types`
+
+### 🐛 第八十九轮严格审计（批量）：3 处「时间/缓存参数」静默失效 —— 表格换了排序函数仍按旧顺序、会话持久化每帧加密落盘、流式断线重试瞬间打光（2026-11-23）
+
+本轮换的扫描线是**「参数被直接送进定时器或参与缓存判定」**。这类位置有一个共同特征：
+参数类型写的是 `number`，`vue-tsc` 全部放行；而 `NaN` / `Infinity` / 负数在 `setTimeout`
+里被钳到 ≈0ms、在乘法里传播成 `NaN`、在引用比较里干脆不参与 —— **三处失效方向各不相同，
+但都是静默的**。三处均已负向验证（还原旧代码 → 新用例精确转红）。
+
+#### 缺陷一：`useTableSort` 的结果缓存键不完整 —— 运行时替换 `sortMethod` 不生效
+
+缓存只看 `dataSource` 与 `sortStates` 两个引用。父组件替换列的 `sortMethod`（或表级兜底、
+或把列级方法删掉让它回落到表级）时两者都没变 ⇒ 命中快速路径**返回旧顺序**；更隐蔽的是
+`computed` 在快速路径上从不读 `getColumns()`，列变化连重算都不触发。实测：把 `asc` 的比较器
+换成 `desc` 后仍返回 `a,b,c`。
+修法：把「每个排序列解析出的比较器」作为缓存键的一部分（顺带把 `remote` 开关也纳入），
+解析结果同时供比较器查表使用，**不增加列树遍历次数**。
+配套测试 5 条（`tests/use-table-sort.test.ts`），覆盖列级替换 / 列级移除回落表级 / 表级替换 / `remote` 切换。
+
+#### 缺陷二：`useChatStore` 的 `debounce` 未归一 —— 流式输出时每帧执行一次 AES-GCM 落盘
+
+`debounceMs = options.debounce ?? CHAT_STORE_SAVE_DEBOUNCE` 只挡 `undefined`。`debounce: NaN`
+（或 `Infinity` / 负数）进 `setTimeout` 后被钳到 ≈0ms ⇒ **每一次 `markDirty()` 都立刻加密落盘**。
+流式期间消息每帧都在变，等于把主线程交给加密循环，且全程无报错、无警告。
+修法：归一为「有限非负数」，`0` 保留为合法值（显式关闭防抖）。
+配套测试 4 条（`tests/chat-store.test.ts`），用密文变化次数观测（与既有「防抖」用例同口径）。
+
+#### 缺陷三：`useStream.streamWithResume` 的 `retryDelay` 未归一 —— 重试退避消失或永久挂死
+
+退避时长是 `retryDelay * 2 ** (attempt - 1)`，**乘法会把 `NaN` 一路传播下去** ⇒ `sleep(NaN)`
+⇒ 三次重试在一瞬间打光，服务端还没恢复就到了 `maxRetries`，消费者只看到「断流且没有任何等待」；
+`Infinity` 更糟 —— 定时器永不触发，整个流**静默挂死**（既不恢复也不报错）。
+修法：归一为「有限非负数」回落 500，`0` 保留为合法值。
+配套测试 3 条（`tests/use-stream-resume.test.ts`），用真实时间测量首次重连延迟。
+
+#### 同族修复：公开工具 `debounce` / `throttle` 的延时参数
+
+`debounce(fn, NaN)` 每次调用都立刻执行、`throttle(fn, NaN)` 的窗口期直接消失 —— 两者都是
+**静默反转语义**（消费方以为加了保护，实际把保护关掉了）。修法：新增内部 `normalizeDelay`，
+非法值回落各自默认值，`0` 保留为合法值。
+配套测试 7 条（`tests/utils-index.test.ts`）。
+⚠️ 写这类测试时注意：`throttle` 的**同步连点区分不出两种实现**（`inThrottle` 只在 trailing 里重置），
+必须用「两次调用之间推进 0ms」作判据，否则负向验证会出现「旧实现也能通过」。
+
+### 🐛 第八十八轮严格审计（批量）：13 处「限额 / 尺寸 / SVG 数值类 prop」静默失效 —— 上传超限文件被直接收下、日历当日事件整片消失、粘贴节点坐标变 NaN 凭空消失、徽标封顶失效、画布 viewBox 变 `0 0 NaN 300`、7 个图表 viewBox 变 `0 0 600 NaN`（2026-11-23）
+
+延续上一轮的批量模式，本轮换了一条扫描线：**限额与尺寸类数值 prop 的失效方向**。
+共同判据：**限额类 prop 的失效方向必须是「仍然限制」，绝不能是「放开」** ——
+`NaN` 是 falsy、比较恒 `false`、`slice(0, NaN)` 返回空数组，三种写法都会静默放开限制，
+而 `vue-tsc` / `check-prop-drift` / `check-prop-values` 三道门禁同时放行。同一族的第二层是
+**尺寸与 SVG 数值属性**：它们不给「放开」而给「非法值被浏览器忽略」，配置同样静默失效。
+共 **13 处**（缺陷一～八为限额/尺寸，缺陷九～十三为 SVG 属性、动画时长、进度条描边与流程图节点几何）。
+
+#### 缺陷一：`YdUpload.maxSize` / `maxCount` 为 `NaN` 时体积与数量限制静默失效
+
+判据写成 `if (props.maxCount && …)` / `if (props.maxSize && …)`，而 **`NaN` 是 falsy**
+⇒ 整条判据短路 ⇒ 限制消失。实测：`maxSize: NaN` 时 **50 MB 文件被直接收下、不 emit `exceed`**；
+`maxCount: NaN` 时一次收下 12 个文件（对照 `maxCount: 3` 是收 3 拒 9）。
+负数同理（`maxSize: -5` 拒绝一切，`maxCount: -1` 变成负额度）。修法：`safeMaxSize` / `safeMaxCount`
+归一为「有限正数」，非法值回落声明默认值（10 / 9）。
+
+#### 缺陷二：`useCalendarEvents` 的 `maxEventsPerDay` 未归一 —— 当日事件整片消失
+
+`getVisibleEvents` 直接 `slice(0, maxEventsPerDay.value)`，`getHiddenEventsCount` 直接
+`Math.max(0, len - max)`。实测 3 条当日事件：`NaN` ⇒ `slice(0, NaN)` 返回 `[]`
+（**当日事件整片消失**）且 `Math.max(0, 3 - NaN)` 是 `NaN`（「more」文案渲染 `NaN`）；
+`-2` ⇒ 显示 1 条却声称还有 5 条。该 composable 是**公开 API**（`calendar.md` 教消费者导入），
+修在 composable 内（两处调用点的唯一汇合处），非法值回落默认 4。
+
+#### 缺陷三：`useClipboard` 的 `maxItems` / `pasteOffset` 未归一 —— 复制静默为空、粘贴出 NaN 坐标
+
+`maxItems: NaN` ⇒ `slice(0, NaN)` 返回 `[]`，**复制静默为空**（随后 `cut()` 什么也删不掉）；
+`pasteOffset: NaN` ⇒ 粘贴出的节点 `x`/`y` 全为 `NaN`，**节点在画布上再无踪影且无报错**
+（实测 `coords: [[null,null],[null,null],[null,null]]`）。解构默认值 `= 50` / `= 20` 只兜 `undefined`。
+修在 `resolvedOptions()`（复制 / 剪切 / 粘贴三处共用）。
+
+#### 缺陷四：`YdBadge.max` / `offset` 未归一 —— 封顶失效、`transform` 被整条丢弃
+
+`value > props.max` 在 `max: NaN` 时恒 `false` ⇒ 实测 `value:150, max:NaN` **原样渲染 `150`**
+而不是 `99+`。`offset` 直接拼进 `transform`，`NaN` 产出 `calc(50% + NaNpx)` ⇒
+浏览器**丢弃整条 transform**、徽标退回左上角。修法：`max` 归一为有限数或 99；
+`offset` 逐轴 `Number.isFinite` 归一为 0（单轴非法时另一轴仍生效）。
+
+#### 缺陷五：`YdFlowChart.width` / `height` 的 `number` 分支无兜底 —— 主 SVG viewBox 变 `0 0 NaN 300`
+
+`width` 是 `number | string`：字符串分支靠 `parseInt(...) || 800` 兜住 `"abc"`，
+**`number` 分支直接透传**。实测 `width: NaN` 渲染出 `"NaNpx"`（浏览器丢弃该声明），
+**同时主 SVG 的 `viewBox` 变成 `0 0 NaN 300`** —— 坐标系统整体失效、整张图渲染错乱。
+修法：抽出 `safeSize(raw, fallback)` 让两分支共用同一判据。
+
+#### 缺陷六：`YdKnowledgeGraph.height` 的 `number` 分支无兜底
+
+同一判据（`transfer.cssSizeOf` / `YdModal.width` 都已归一，这是族里剩下的最后一处）：
+`height: NaN` 拼出 `"NaNpx"` 被浏览器丢弃，回落到 CSS 默认高度。修法归一为「有限数或 `size` 预设」，
+**`0` 必须保留**（折叠态合法，不能用 `||`）。
+
+#### 缺陷七：`YdFlowChart.minZoom` / `maxZoom` 未归一 —— 工具栏渲染 `NaN%`、画布 `scale(NaN)`
+
+缩放钳位全是 `Math.min(props.maxZoom, Math.max(props.minZoom, …))`，而 **`Math.min/max` 对 `NaN`
+原样返回**（第八十四/八十五轮已实证的同一条语言事实）。实测 `maxZoom: NaN` 时点「放大」⇒
+`zoom` 变成 `NaN` ⇒ **工具栏直接渲染 `NaN%`、画布 `transform: scale(NaN)`（整张图消失）**，
+此后任何缩放都救不回来；`minZoom: NaN` 时点「缩小」同理。修法：归一后的 `safeMinZoom` / `safeMaxZoom`
+（`maxZoom < minZoom` 时以 `minZoom` 为准，避免空区间），并把 `zoom` 改为带 setter 的 `computed`
+—— 9 处写入点一次覆盖，不依赖逐处包裹。
+
+#### 缺陷八：`YdChartFunnel.stageOpacity` 未归一 —— SVG 渲染 `opacity="NaN"`
+
+`stageOpacity` 直接进 `<polygon :opacity>`，实测 `NaN` / `Infinity` 渲染出
+`opacity="NaN"` / `"Infinity"` —— 非法 SVG 属性值，高亮与非高亮阶段的视觉区分**静默失效**
+（实测 `["NaN","NaN"]`，本应 `["1","0.35"]`）。修法：归一为 `[0,1]`，非法值回落 1，
+在 `resolvedStageOpacity` 这唯一出口改一处。
+
+#### 缺陷九：图表族 `height` 未归一 —— 7 个图表的 `viewBox` 变 `0 0 600 NaN`
+
+`use-chart` 是所有图表共用的唯一汇聚点，`width` / `height` 是 `ref(opts.height ?? 400)` ——
+`??` 只兜 `undefined`。实测 `height: NaN` 时 `pie` / `line` / `funnel` / `bar` **全部**渲染出
+`viewBox="0 0 600 NaN"`（`Infinity` / 负数同理）—— 坐标系统整体失效、图形按错误比例渲染且无报错。
+这与 flow-chart 的 `width`/`height`（缺陷五）是同一判据，只是这次落在图表族的公共入口，
+**一处归一覆盖 7 个组件**。同时给 `ResizeObserver` 的写入路径补了下限（折叠容器 / `display:none`
+下 `contentRect` 可能为 0 或 `NaN`）。
+
+#### 缺陷十：SVG 数值属性未归一 —— 字号生产 `font-size="NaN"`、线宽 `stroke-width="NaN"`、圆角 `rx="NaN"`
+
+这些值**直接进 SVG 属性**（不经过 CSS），浏览器对非法属性值是「忽略该属性」而非「保留声明」：
+`YdChartPie.labelFontSize` / `YdChartDonut.centerFontSize` / `YdChartFunnel.labelFontSize` 实测
+渲染 `font-size="NaN"`（字号配置静默失效、退回继承字号）；`YdChartLine.lineWidth` 渲染
+`stroke-width="NaN"`（退回默认 1px）；`YdChartBar.barRadius` 渲染 `rx="NaN"` / `rx="-3"`。
+漏斗更严重一处：`labelFontSize` 还参与 `stage.centerY + labelFontSize + 2` 的坐标计算，
+`NaN` 把百分比行的 `y` 也算成 `NaN`，**整行文字被丢弃**。
+与缺陷五～八的区别是**观测点不同**：这些都能直接断言属性字符串，写得出会变红的测试。
+
+#### 缺陷十一：`useChart` 的 `animationDuration` 未归一 —— 描边动画静默失效、过渡瞬时完成
+
+`chart-bar` 暴露该 prop，`dur <= 0` 对 `NaN` 为 false ⇒ 走动画分支：`animatePath` 写出
+`stroke-dasharray: NaN`（整条声明被丢弃），`transitionPath` 的 `setTimeout(fn, NaN / 2)` 被当成
+0ms ⇒ **过渡瞬间完成**。归一为「非负有限数」，非法值回落默认 300，`0` 保留（= 关闭动画）。
+
+#### 缺陷十二：`YdProgress.strokeWidth` 的 `|| 8` 双向失效 —— `Infinity` 写进 SVG、显式 `0` 被吞掉
+
+`props.strokeWidth || 8` 一个表达式同时错两边：`Infinity` 是 truthy ⇒ 实测渲染
+`stroke-width="Infinity"`（非法值被忽略、退回 1px）；`-2` 照收 ⇒ `stroke-width="-2"`
+（SVG 负描边非法）；反过来**显式的 `0` 被 falsy 判据替换成 8**，而 `0` 是合法的
+「无描边」。归一为「有限非负数」，仅 `undefined` 与非法值回落 8。
+**判据：`||` 默认值是「两个方向都会错」的写法 —— 它既放行非法值，又吞掉合法的零值。**
+
+#### 缺陷十三：流程图节点的 `width` / `height` / `radius` 使用 `||` 默认值 —— `Infinity` 与负数全部穿透
+
+`flow-node.vue` 模板里有 **30+ 处** `node.width || 120` 这类表达式，`utils.ts` 的
+`getNodeWidth` / `getNodeHeight`（**27 处几何计算的唯一入口**：连线端点、缩略图、布局、
+交互命中区）用的是 `??`。两边都兜不住：`||` 放行 `Infinity` 与负数（都是 truthy），
+`??` 放行 `NaN`。实测 `width: Infinity` 渲染出 `rect width="Infinity"`（被忽略、节点塌成 0 宽）
+且连线端点全为 `Infinity`；`width: NaN` 走 `??` 时同理。
+修法：`getNodeWidth/Height` 内统一 `finiteOr(raw, fallback)`；`flow-node.vue` 新增
+`nodeW` / `nodeH` / `nodeR` 三个 computed 供模板统一使用（按类型取默认值，与 `DEFAULTS` 表一致）。
+
+#### 本轮排查后**排除**的两处候选（非缺陷，勿重复审）
+
+`YdChatPage.sidebarWidth` 与 `YdLayoutContent.padding` 的数字分支同样会拼出 `"NaNpx"`，
+但实测 **DOM 上与「不写该声明」完全一致**（`style.width === ""`、`style attr === null`）——
+浏览器对本就无效的声明与缺失声明处理相同，修复不改变任何可观测行为，也写不出能区分二者的测试。
+按「探针优先于推理」的原则**撤销**这两处改动。**通用判据：一个「修复」若写不出会变红的测试，
+它就不是缺陷。**
+
+#### 回归测试
+
+- `tests/limits-numeric-prop-guard.test.ts`（新，**52 例**）：upload 6（`maxSize` 的 NaN/Infinity + `maxCount` 的 NaN/负数，均含正向对照）、calendar 4、clipboard 5、badge 4、flow-chart 尺寸 4（**观测点选主 SVG 的 `viewBox`**，不是 container style）、knowledge-graph 3（含 `height: 0` 合法性对照）、flow-chart 缩放 4（点 `aria-label` 放大/缩小按钮后读工具栏百分比与 `transform`）、chart-funnel 4（读 `<polygon>` 的 `opacity`）；**图表族新增 9 例**：height 4 个组件的 NaN/Infinity/负数（观测点 = 主 SVG 的 `viewBox`）、pie 字号、donut 中心字号、funnel 字号与 `y` 坐标、line 线宽、bar 圆角、progress 描边宽 4（含 `0` 合法性对照）、流程图节点几何 5（rect 尺寸 + circle radius + `getNodeWidth/Height` helper 直测），各含正向对照。
+- 负向验证逐条精确：upload 4 红 / calendar 2 红 / clipboard 4 红 / badge 3 红 / flow-chart 尺寸 3 红 / KG 1 红 / flow-chart 缩放 3 红 / funnel 3 红 / 图表 viewBox 2 红 / pie 字号 1 红 / line 线宽 1 红 / donut 字号 1 红 / bar 圆角 1 红 / funnel 字号 1 红 / progress 3 红（含既有 `0` 被吞的缺陷）/ flow-node 3 红，正向对照全程绿。
+- ⚠️ **写断言时的两个陷阱**：① flow-chart 的 container `style.width` 在修复前后「都看不到 NaN」（浏览器丢弃 vs 不写，DOM 上等价），必须改为断言 `viewBox` 的数值；② 任何 `expect(el.style.x).not.toContain("NaN")` 在 happy-dom 下都是**恒真**（它同样丢弃非法声明）。
+
+#### 产物体积与入口闭包
+
+`pnpm size-report` 新基线：**247 files · TOTAL 4855.02 kB raw / 1205.81 kB gz**（runtime 4074.52 / 987.95 · dts 780.50 / 217.86），较上一基线 +10.68 kB raw / +4.19 kB gz —— 全部来自本轮 13 处归一逻辑与其说明注释，**files 与 14 个入口模块数均未变**（无新依赖进入闭包）。入口闭包已同步更新基线（`index` 2549→2550、`layout/index` 2351→2352、`data-display/index` / `data-display/flow-chart` 各 +1，模块数全部持平）。更新前已做负向验证（把 `data-display/chart` 基线压低 20 KB ⇒ 精确报 +23 KB）。
+
+#### 文档
+
+`upload.md`（max-size / max-count）、`calendar.md`（maxEventsPerDay，含示例注释里的 `default 3` 笔误 → 4）、`badge.md`（max / offset）、`flow-chart.md`（width / height）、`knowledge-graph.md`（height 的 `0` 合法性）、`chart-funnel.md`（stageOpacity 归一为 `[0,1]`、labelFontSize）均补充了兜底值与语义；`chart-pie.md` / `chart-donut.md` / `chart-line.md` / `chart-bar.md` 同步补上 `labelFontSize` / `centerFontSize` / `lineWidth` / `barRadius` / `height` 的归一说明；`progress.md`（strokeWidth 的 `0` 合法 + 非法值回落）；`flow-chart.md`（节点的 width/height/radius 归一）。
+
+### 🐛 第八十七轮严格审计（批量）：12 处「脏数值 / 未清理定时器」缺陷 —— 方向键 emit NaN、折叠面板卡死、饼图整只塌成 0°、热力图全变最浅色、虚拟列表整块空白（2026-11-23）
+
+本轮改为**先批量扫描 17 条通道、只对候选探测、确认后一次性修完**的模式（上一轮是单缺陷一轮）。
+17 条通道里 **9 条以证据排除**（见文末「已排除通道」，避免下轮重复扫描），8 处是真实缺陷；
+收尾补扫「已修族里的最后一处」与「`??` 兜不住 NaN」两条线又抓到 4 处（缺陷九～十二），共 **12 处**。
+全部有探测脚本实测数据、全部补了回归测试并做了负向验证（还原修复后对应用例精确变红、正向对照保持绿）。
+
+#### 缺陷一：`useChatScrollVirtual` 的两个数值参数未归一 —— 消息列表整片空白
+
+`overscan` / `estimatedItemHeight` 的类型是 `number`，直接参与**除法、累加与前缀和**。
+同族的 `use-table-virtual`（`safeRowHeight()` / `getOverscan()`）、`list.vue`、`tree-select.vue`、
+`use-tree-virtual.ts` 都已归一，**这是该族的最后一处遗漏**。实测（`count=100`）：
+
+| 输入                      | `totalHeight` | `startIndex` | `endIndex` | 渲染       |
+| ------------------------- | ------------- | ------------ | ---------- | ---------- |
+| `estimatedItemHeight=0`   | `0`           | `96`         | `3`        | **空列表** |
+| `estimatedItemHeight=-50` | `-5000`       | `96`         | `99`       | 定位全错   |
+| `estimatedItemHeight=NaN` | `NaN`         | `96`         | `99`       | `NaNpx`    |
+| `overscan=NaN`            | `12000`       | `NaN`        | `NaN`      | **空列表** |
+| `overscan=-1`             | `12000`       | `1`          | `-1`       | **空列表** |
+
+`endIndex < startIndex` 时 `slice(start, end)` 返回空数组 —— 静默空白、无任何报错。
+修法：`safeOverscan`（下界 0，`0` 是合法的「关闭预渲染」）+ `safeEstimatedItemHeight`
+（必须为正）+ `endIndex` 的下界同时兜住 `startIndex`（与 `use-table-virtual` 的
+`Math.max(rawEnd, start + 1)` 同构）。
+
+#### 缺陷二：`useChart.transitionPath` 的过渡定时器在 `destroy()` 后仍执行
+
+`transitionPath` 是 `use-chart` 的**公开返回值**，消费者可直接调用。它用一个
+`setTimeout(dur / 2)` 切换 `d` 与 `opacity`，而 `destroy()` 只清理了两条 rAF
+（`resizeFrame` / `animationFrameId`），**漏了这个定时器**。实测 `destroy()` 后 150ms
+仍会把已卸载的元素改写成新路径并把 `opacity` 设回 `1`；元素若已被重新渲染替换，
+旧闭包会改到**另一个** pathEl 上。修法：定时器 id 收进 `Set`，`destroy()` 统一 `clearTimeout`。
+
+#### 缺陷三：饼图 / 环形图的 `total` 被单个 `NaN` 污染 —— **整只饼塌成一个点**
+
+`total = data.reduce((s, d) => s + d.value, 0)`：任一项为 `NaN` 就使 `total` 为 `NaN`，
+于是 `total > 0` 恒 `false`、**每个扇区的 `sliceAngle` 都是 0**，百分比全部显示 `0%`。
+`Infinity` 更糟：`total` 为 `Infinity` ⇒ 正常项 `d.value / total` 算作 0、无穷项算出 `NaN`，
+`roseType` 下实测渲染出 `path d="MNaN,NaN ANaN,NaN…"` 与标签 `NaN%`。
+
+⚠️ **既有的两条「防回归锚点」测试是假绿**：它们断言 `path 的 d 不含 "NaN"` —— 而塌成 0° 时
+`d` 是一条语法合法的零角度弧，永远不会含 `"NaN"`。已改写为断言「百分比仍有意义」
+（100 + 50 时必须是 67% / 33%）与「三个扇区的 `d` 不再逐字节相同」。
+修法：在 `data` 这一个 computed 出口把非有限值归 0，`total` / `maxVal` / `slices` / `percent`
+全部下游一次覆盖。
+
+#### 缺陷四：`chart-heatmap` 的 `allValues` 只过滤 `v > 0` —— `Infinity` 把整图压成最浅色
+
+`NaN > 0` 是 `false`（天然被挡），但 **`Infinity > 0` 是 `true`**。于是 `maxVal` 变 `Infinity`，
+`(value - min) / (Infinity - min)` 对**每个正常格子**都算出 0 ⇒ 整张热力图全变成最浅色，
+看起来像「没有数据」。实测 4 格里只有 1 格是 `Infinity`，另外 3 格（10/100/20）全部退化为
+`#f0f9ff`。修法：`filter(v => Number.isFinite(v) && v > 0)`。
+
+#### 缺陷五：`chart-tree` 的 `Math.max(c.value || 1, 1)` 挡不住 `Infinity` —— treemap 散架
+
+`Infinity || 1` 是 `Infinity`，`Math.max` 也保留它。`treemap()` 的 `total` 因此为 `Infinity`，
+正常项 `ratio` 全 0、无穷项 `ratio` 是 `NaN` ⇒ 实测渲染出 `rect x="NaN" width="0"` /
+`width="NaN"`，3 个矩形里 2 个坐标非法。修法：归一放在 `treemap()` 内部（四个调用点的唯一汇合处）。
+
+#### 缺陷六：`YdSplit.step` 未归一 —— 方向键把 `NaN` emit 进消费者的 `v-model`
+
+`clamp()` 是**纯数学工具**（`Math.min/max` 对 `NaN` 原样返回），`clamp(current + NaN, min, max)`
+得到 `NaN`。实测 `step=NaN` 按一次方向键：`update:modelValue` 收到 `NaN`、`moving` 载荷
+`{ value: NaN }` —— 与第八十四轮 `slider` / `color-picker` 同源的缺陷。修法 `safeStep`（默认 5）。
+
+#### 缺陷七：`YdSplit.collapsedSize` 未归一 —— 折叠后面板既不折叠、也点不到展开按钮
+
+`collapsedSize=NaN`（合法 `number`）或 `"%abc"`（`parseFloat` → `NaN`）都会拼出
+`width: "NaN%"`，浏览器**丢弃整条声明**、面板保留上一个有效值。实测折叠后左面板仍是
+`50%` 宽，而 `collapsedFirst` 已为 `true`、折叠按钮因 `v-if="!collapsedFirst"` 已消失 ——
+用户既看不出已折叠、也再没有入口展开。修法：统一归一为 `[0, 100]` 的有限数，非法值→0。
+
+#### 缺陷八：同轮清扫出的其余同类项
+
+- `use-tree-virtual` / `tree-select` 的 idle 回调此前用 `cancelAnimationFrame` /
+  `clearTimeout` 取消（**id 空间不匹配**）——已于第八十六轮修复，本轮复核确认全库
+  `cancelIdleCallback` 用法已统一。
+
+#### 缺陷九（补扫）：`useVirtualList` 的三个数值参数未归一 —— 整块列表空白
+
+`itemHeight` / `buffer` / `viewportHeight` 都是**公共 composable 的参数**（`transfer` 在用，
+也已从 barrel 导出），全部直接参与除法与索引计算。这是「虚拟滚动族归一」的**最后一处**：
+`use-table-virtual` / `use-tree-virtual` / `use-chat-scroll-virtual` 都已在第八十六、八十七轮
+修过，只有它没动。实测（100 条、viewport 320）：
+
+| 输入                 | `totalHeight` | `visibleItems`  | 现象           |
+| -------------------- | ------------- | --------------- | -------------- |
+| `itemHeight=0`       | `0`           | **0**           | 整块列表空白   |
+| `itemHeight=NaN`     | `NaN`         | **0**           | 整块列表空白   |
+| `buffer=NaN`         | 3200          | **0**           | 整块列表空白   |
+| `buffer=-1`          | 3200          | 8（从 index 1） | **首项被剪掉** |
+| `viewportHeight=NaN` | 3200          | **0**           | 整块列表空白   |
+
+`viewportHeight=NaN` 尤其隐蔽：既有代码的退化分支写的是 `if (viewport <= 0)`，
+而 `NaN <= 0` 是 `false` —— **NaN 穿透了「视口未知就全量渲染」这条安全网**。
+修法：`safeItemHeight`（正有限数，回落 32）/ `safeBuffer`（非负有限整数，回落 4，
+`0` 是合法的「关闭预渲染」）/ `measuredViewport` 非有限值回 0（触发全量渲染分支）/
+`last` 下界兜住 `first`。
+
+#### 缺陷十（补扫）：`YdSplit` 的 `minSize` / `maxSize` 未归一 —— 方向键 emit NaN、ARIA 渲染 `Infinity`
+
+上一轮修了同文件的 `collapsedSize` 与 `step`，**但没顺着看同族的 `minSize` / `maxSize`** ——
+它们同样是 `number | string`，同样直接进入 `clamp()`（纯数学工具，NaN 原样返回）。实测：
+`minSize=NaN` / `maxSize=NaN` 时方向键 emit 的 `update:modelValue` **就是 `NaN`**，
+`aria-valuemin` / `aria-valuemax` 渲染成字面量 `NaN`；`minSize=Infinity` 则把模型
+**静默夹到上限 90**（值被改写、但看不出是坏输入）；`minSize=-Infinity` 让 ARIA 出现
+`-Infinity`（非法无障碍值，屏幕阅读器行为未定义）。修法：非有限值回落出厂默认 10 / 90。
+
+> ⚠️ **本轮的教训记在这里**：上一轮修 `split.vue` 时只按「报告里列出的 prop」逐个修，
+> 没有把同文件同类 prop 一次扫干净。**修一个数值 prop 时，先列全同文件/同族的数值 prop**
+> —— 十个缺陷里有两个（九、十）都是「修过的族里剩下的最后一处」。
+
+#### 缺陷十一（补扫）：`YdKnowledgeGraph` 的 `schema.entityTypes[x].size` 未归一 —— 实体整体消失
+
+`schema` 是消费者数据，`size?: number` 同样是「`NaN` / `Infinity` / 负数都合法」的开放取值。
+它唯一的消费点是 `radius = (config.size ?? KG_DEFAULT_ENTITY_SIZE) / 2`，而 `??` 只兜
+`null`/`undefined` —— 实测 `size: NaN` 渲染出 `rect x="NaN" width="NaN"`，
+**`circle` / `polygon` 全部不出现**，画布上什么都没画、控制台无报错，
+看起来就像「数据没加载」。修法在 `resolveEntityType()` 归一（`renderedEntities` / 图例 /
+命中测试都从它取 radius，是唯一汇合点）：非正有限数一律回落 `undefined`（走默认 22）。
+
+> 📌 **此轮新增的第三条通用判据**：`??` 兜不住 `NaN`（它把 `NaN` 当**有效值**）。
+> 凡「`x ?? DEFAULT` 后再做算术前」的写法，都要额外判 `Number.isFinite` ——
+> 本轮 11 处缺陷里有 4 处（四、五、七、十一）的原始成因都是这个组合。
+
+#### 缺陷十二（补扫）：`useMenuMasonry` 的 `columnGap` / `rowGap` 未归一 —— masonry 布局整块消失
+
+同一判据（`?? ` 兜不住 `NaN`）的最后一处：`useMenuMasonry` 是导出的公共 composable，
+`columnGap` / `rowGap` 直接参与 `columnWidth = Math.floor((containerWidth - (cols-1)*gap) / cols)`
+与列高累加。实测 `columnGap=NaN` ⇒ `columnWidth` 为 `NaN` ⇒ 每个卡片的 `left`/`width`
+全 `NaN`（masonry 布局整块消失，控制台无报错）；`rowGap=NaN` 让 `containerHeight` 变 `NaN`
+（弹层高度样式失效）；`columnCount=NaN` 则让 `cols <= 0` 判据失效、
+`Array.from({length: NaN})` 得到空数组、布局空转。修法：`gapOf()` 判有限非负（回落 16）、
+`getColumnCount()` 判有限正整数（回落 4）。
+
+> 🔎 **这一轮暴露的通用线索**：用 `grep` 扫「`??` + 算术」比逐个组件读实现高效得多 ——
+> 11 处缺陷里有 4 处来自这条扫描线，而且都在**同一个 grep 输出里**。
+
+### 🔍 本轮以证据排除的 9 条通道（下轮不必重复扫描）
+
+| 通道                                         | 排除依据                                                                                                              |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `setTimeout` 无配对 `clearTimeout`（7 文件） | 3 处是 `URL.revokeObjectURL` 的宏任务（**必须**延后、不能取消），1 处 `sleep`，3 处注释                               |
+| `requestAnimationFrame` 无取消（4 文件）     | 回调均对模板 ref 判空或只写 ref，卸载后是 no-op                                                                       |
+| `getBoundingClientRect()` 参与除法           | 三处（slider / color-picker / audio-message）均已有宽高 > 0 守卫                                                      |
+| 剩余 `Math.max(0, Math.min(…))` 钳位         | agent-status-bar / progress / upload / task-queue / loading-bar 均已在 `Number.isFinite` 上归一                       |
+| `toFixed` / `toLocaleString` 上屏            | statistic / token-counter / format-currency / context-window 均已有守卫；upload 的 `file.size` 来自真实 `File` 恒有限 |
+| index-as-key `v-for`                         | 全部是静态或纯展示列表（星期标签 / 骨架行 / 特性文案），无重排                                                        |
+| props 只采样一次（非响应）                   | 全库仅 `config-provider` 的 `storageKey`，属挂载期常量语义，非缺陷                                                    |
+| `focusFirst()` 在 `nextTick` 后聚焦隐藏元素  | `useFocusTrap.getFocusableElements` 已按 `display`/`visibility`/`offsetParent`/负 tabindex 过滤                       |
+| `context-menu` 的 fragment 根 attrs          | 根是 `<Teleport>`，属性无落点；`check-attrs-passthrough` 已自动豁免该类组件                                           |
+
+### ✅ 回归测试
+
+- `tests/use-chat-scroll-virtual.test.ts` +7（数值归一：0 / 负数 / `NaN` / `Infinity` / 非整数 overscan，含 `overscan=0` 正向对照）
+- `tests/use-chart.test.ts` +2（`destroy()` 取消待生效过渡定时器 + 销毁后仍可再次使用）
+- `tests/chart-nonfinite-data.test.ts` 改写 2 条假绿锚点 + 新增 8 条（饼图 67%/33%、roseType+Infinity、环形图几何差异、热力图色阶不被压平、treemap 无 NaN 坐标，均带正向对照）
+- `tests/split.test.ts` +11（`step` 四方向 × 非有限值；`collapsedSize` 的 `NaN` / `"%abc"` 折叠后宽度归 0；`minSize` / `maxSize` 的 `NaN` / `±Infinity` 不 emit NaN、ARIA 不渲染 `NaN`/`Infinity`、`Infinity` 不被静默夹到 90。均带正向对照）
+- `tests/use-menu-masonry.test.ts` +8（`columnGap` / `rowGap` 的 `NaN` / `Infinity` / 负数回落 16、`columnCount=NaN` 回落 4 不再产出空布局，带 `columnGap=20` 正向对照）
+- `tests/knowledge-graph.test.ts` +4（`schema.entityTypes[x].size` 的 `NaN` / `Infinity` / 负数回落默认 22、画布不含 `NaN`，带 `size=40 → r=20` 正向对照）
+- `tests/use-virtual-list.test.ts` +7（`itemHeight` 的 0 / NaN / Infinity / 负数回落 32、`buffer` 的 NaN 回落 4 与 `0` 合法性判别、`buffer=-1` 不剪首项、`viewportHeight=NaN` 退化为全量渲染、`scrollToIndex` 用归一后行高。均带正向对照）
+
+### 🐛 第八十六轮严格审计：`YdTree` 虚拟滚动的四个数值参数全部未归一 —— 脏值让整树空白 / 顶部行静默消失 / 永不终止的 idle 忙循环（2026-11-23）
+
+`VirtualConfig` 的 `rowHeight` / `overscan` / `chunkSize` / `height` 是消费者直接传入的
+`number`，`vue-tsc` 只保证它们是 `number` —— **`NaN` / `Infinity` / 负数 / `0` 全都是合法
+`number`**，三道 prop 门禁（`vue-tsc` / `check-prop-drift` 只比对名字 / `check-prop-values`
+只认字符串字面量 union）全部放行。同族的 `YdList` / `YdTreeSelect` / `YdTable` 都已做过归一
+（各自的 `safeRowHeight` / `safeOverscan`），**只有 `useTreeVirtual` 一处漏了**。
+
+实测（2 节点、`enabled: true`）后果分三档：
+
+#### 缺陷一：整树空白（无任何报错）
+
+| 输入            | `totalHeight` | `startIndex` | `visibleCount` | 渲染节点 |
+| --------------- | ------------- | ------------ | -------------- | -------- |
+| `rowHeight=0`   | `0`           | `NaN`        | `Infinity`     | **0**    |
+| `rowHeight=-20` | `-40`         | `0`          | `-10`          | **0**    |
+| `rowHeight=NaN` | `NaN`         | `NaN`        | `NaN`          | **0**    |
+| `overscan=NaN`  | `64`          | `0`          | `NaN`          | **0**    |
+| `height=NaN`    | `64`          | `0`          | `NaN`          | **0**    |
+
+`visibleNodes` 走 `flatNodes.slice(startIndex, startIndex + visibleCount)`，任一参数为
+`NaN` / 负数时 `slice` 返回空数组 —— 树**完整地什么也不渲染**，`totalHeight` 也可能是
+`NaN`（spacer 高度写成 `NaNpx`，浏览器忽略）。`height=0` 反倒因为 `clientHeight || 兜底`
+落到 400，掩盖了「0 高容器」这个独立问题。
+
+#### 缺陷二：`overscan=-1` 让首行**永久消失**（最隐蔽）
+
+```
+overscan=-1  →  startIndex: 1, visibleCount: 11
+```
+
+树看起来完全正常，只是**顶部少了一条**；滚动后 `startIndex` 变化，被跳过的行又「跳走」。
+没有报错、没有空白、行数与数据量对不上但极难察觉。
+
+#### 缺陷三：`chunkSize<=0` 触发**永不终止的 idle 忙循环**
+
+`_scheduleChunkRender` 的自调度条件是 `next < total`，而
+`next = Math.min(chunkRenderLimit + chunkSize, total)`：`chunkSize=0` 时 `next` 恒等于
+当前 `limit`，条件恒真 —— **每 16ms 醒来一次、永远重新调度自己**。实测 120ms 内触发 6 次、
+240ms 内 10 次。`chunkSize=NaN` 则把 `chunkRenderLimit` 写成 `NaN`，`slice(0, NaN)` 空数组
+→ 又是整树空白。
+
+#### 缺陷四（独立）：idle 回调的**取消函数配错**，`cleanup()` 形同虚设
+
+`useTreeVirtual.cleanup()` 用 `cancelAnimationFrame(_chunkRafId)` 取消，但
+`_chunkRafId` 来自 **`requestIdleCallback`** —— 两者是不同的 ID 空间，真机上必须用
+`cancelIdleCallback`。实测（polyfill 分支）：
+
+```
+cleanup() 之后 150ms   定时器调用次数仍在从 7 增长到 19   ← 调度链根本没停
+```
+
+`tree-select.vue` 的 unmount 里是同一个错的另一副面孔（用 `clearTimeout` 取消 idle id）。
+全库 `grep cancelIdleCallback` **一处都没有**。组件销毁后回调继续醒来、继续自我调度。
+
+顺带修掉一处对称性隐患：`_requestIdleCallback` 在模块加载时探测能力、
+`_cancelIdleCallback` 却在调用时再探测一次 —— 两侧结论不同就会把
+`setTimeout` id 交给 `cancelIdleCallback`（或反之）。改为**同一个 `hasIdleCallback`
+常量同时决定两侧**，结构上不可能漂移。
+
+#### 修复
+
+- `use-tree-virtual.ts`：`rowHeight` / `overscan` / `chunkSize` / `height` 四个 computed
+  统一归一（有限数 + 正下界，`overscan` 下界为 0 —— `0` 是合法的「关闭预渲染」）；
+  与 `list` / `tree-select` / `table` 三处同族写法保持一致。
+- `_cancelIdleCallback(id)` 用 `hasIdleCallback` 选 `cancelIdleCallback` / `clearTimeout`，
+  `use-tree-virtual.cleanup()` 与 `tree-select.vue` 的 `onUnmounted` 都改走它。
+- `docs/components/tree.md`：`VirtualConfig` 四个字段补上归一后的兜底值与边界说明
+  （`height` 默认值此前误写 `—`，实为 `400`）。
+
+#### 验证
+
+`tests/tree-virtual-param-guard.test.ts`（16 例）+ `tests/tree-virtual-idle-cancel.test.ts`
+（2 例）。负向验证逐条回退，每次都精确失败对应的用例、正向对照全程通过：
+
+| 回退内容                             | 失败用例数 |
+| ------------------------------------ | ---------- |
+| `rowHeight` + `overscan` 归一        | 6（4 + 2） |
+| `height` + `chunkSize` 归一          | 4（2 + 2） |
+| 仅取消逻辑（`cancelAnimationFrame`） | 1          |
+
+⚠️ **清理那条测试必须安装假的 idle API**：happy-dom **没有**
+`requestIdleCallback`，两模块在测试环境里都走 `setTimeout` polyfill 分支 —— 此时
+`_cancelIdleCallback` 恰好就是 `clearTimeout`，与修复前的错误写法**行为完全一致**，
+不装假 API 的测试在修复前后都是绿的（假绿）。
+
+门禁全绿：`pnpm check` 32 项守卫 · `vp test` **581 文件 / 8752 用例** · `pnpm build` ·
+`validate:exports` · `validate:entry-closure`（14 入口，模块数全部未变，5 个入口各 +1~2 KB
+为归一逻辑本身）· `validate:consumer-types` · `validate:types` / `validate:types:docs` ·
+`size` **247 文件 / 4836.42 kB raw / 1198.18 kB gz**（+2.24 kB / gz +1.13 kB）。
+
+### 🐛 第八十五轮严格审计：图表数据里的单个 `NaN` 让**整张图静默消失**；热力图渲染出 `#NaNNaNNaN` 非法颜色（2026-11-23）
+
+`data` / `racingData` 里每个数据点的 `value` 类型是 `number` —— **`NaN` 与 `Infinity` 都是
+合法的 TypeScript 值**，`vue-tsc`、`check-prop-drift`（只比对名字）、`check-prop-values`
+（只认字符串字面量 union）全部放行。而图表内部用 `Math.min(...values)` /
+`Math.max(...values)` 聚合出坐标轴 domain —— **这两个函数对 `NaN` 原样返回**。
+
+#### 缺陷一：一个坏点毁掉整张图
+
+实测 `data: [{label:"A",value:NaN}, {label:"B",value:20}]`：
+
+```
+修复前  rect heights: ["NaN", "NaN"]      ← 连正常的那根也坏了
+修复后  rect heights: ["NaN", "240"]      ← 只有坏点坏，正常点恢复
+```
+
+根因在 `use-chart.ts` 的 `createScale`：
+
+```ts
+const min = Math.min(...data); // Math.min(1, NaN, 3) === NaN
+const max = Math.max(...data); // ⇒ domain 变成 [NaN, NaN]
+```
+
+domain 一坏，之后**每一次**坐标映射都是 `NaN`：所有柱子的 `height`、所有折线的 `d` 全部
+失效，SVG 元素照常存在于 DOM 但什么也画不出来 —— **看起来就像数据是空的**，控制台无任何
+报错。这是本库最典型的静默失败形态。
+
+修复：`createScale` 先 `filter(Number.isFinite)` 再算 domain；全为非有限值时退回空数据的
+`[0, 1]` 默认域。`createScale` 是**所有图表共用**的入口（`createYScale` / `createXScale`
+都走它），一处修复覆盖柱状图、折线图、漏斗图、热力图的坐标轴。
+
+#### 缺陷二：漏斗图的三个数字全错
+
+`chart-funnel.vue` 有三处独立的聚合，全部假设「排序后首元素即最大值」：
+
+- `total = sortedData[0]?.value || 0` —— 坏点在首位时 `NaN || 0` 得 `0`，而 `0 > 0` 为 false，
+  于是**所有正常阶段都显示 0%**（`["A","0 (0%)","B","50 (0%)"]`）。这不是"显示错误"，
+  是**看起来像数据全为 0**。
+- `stage.percent = Math.round((NaN / total) * 100)` —— 直接渲染出 `"(NaN%)"` 字面量。
+- `stages` 里的 `maxVal = data[0]?.value || 1` —— 同样的首元素假设。
+
+修复：`sortedData` 把非有限 `value` **统一归零**（坏点仍占一格、高度 0，但不参与比例）；
+`total` 与 `stages` 的 `maxVal` 都改为取**真实最大值** `Math.max(...values)`。
+
+⚠️ **`total` 的改进不只为 NaN**：`sort="none"` 时数据按消费者传入顺序排列，
+`[50, 100]` 会让 `total` 取到 50，所有阶段显示 200%。原实现从一开始就错了，坏数据只是
+把它暴露出来。
+
+实测对比：
+
+```
+修复前  NaN mid, desc   → ["A","100 (100%)","B","0 (NaN%)","C","50 (50%)"]
+修复后  NaN mid, desc   → ["A","100 (100%)","C","B"]        ← 坏点归零后排到末位
+修复前  NaN first, none → ["A","0 (0%)","B","50 (0%)"]
+修复后  NaN first, none → ["A","0 (0%)","B","50 (100%)"]
+```
+
+#### 缺陷三：热力图渲染 `#NaNNaNNaN`
+
+`colorScaleSequential(NaN)` → `ratio = NaN` → `interpolatePalette(palette, NaN)`：
+
+```ts
+const clampedRatio = Math.max(0, Math.min(1, NaN)); // ⇒ NaN（两个函数对 NaN 原样返回）
+const idx = Math.floor(clampedRatio * (n - 1));      // ⇒ NaN
+const localRatio = ...;                              // ⇒ NaN
+return interpolateColor(c1, c2, NaN);                // ⇒ "#NaNNaNNaN"
+```
+
+实测 `fills: ["#8fd8fb", "#NaNNaNNaN", "#0c4a6e", "#1497d7"]` —— 一个**无效 CSS 颜色**，
+浏览器静默忽略该 fill，单元格变成无色（深色主题下接近黑块）。修复：`interpolatePalette`
+入口把非有限 `ratio` 归 0（取调色板首色）。
+
+**这是 `Math.min/max` 对 `NaN` 原样返回的第三次成为假守卫**（第八十四轮是滑块/取色器的钳位，
+本轮是聚合与插值）。判据已进 AGENTS.md。
+
+#### 同时排除的（已核实非缺陷）
+
+- **饼图 / 环形图**：实测 `NaN` 数据下 `nanPaths = 0`，它们的 `total` 计算路径与柱状图不同，
+  天然免疫。已补 2 条**现状锚点**防回归。
+- **`allValues` 的 `filter((v) => v > 0)`**：`NaN > 0` 为 false，热力图的 min/max **本来**就
+  不受 NaN 污染 —— 真正的问题在色阶插值那一段（见缺陷三）。
+- **`new RegExp(消费者输入)`**：全库 5 处全部走 `query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")`
+  转义，`SyntaxError` 不可能发生；其余 3 处是内部构造。
+- **其余 `sort` 比较器**：`use-table-sort` / `use-menu` / `use-history` / `calendar` 的比较器
+  要么比较已归一的值，要么用 `?? MAX_SAFE_INTEGER` 兜底。
+
+#### 测试
+
+新建 `tests/chart-nonfinite-data.test.ts`（15 例）：柱状图单坏点不连累 / Infinity 同理 /
+全部非有限时退回默认域不抛错 / 正向对照全有限；折线图 path 无 NaN；racing 模式结构不消失；
+漏斗图不渲染 `NaN%` 字面量 / 坏点在首位时正常阶段仍显示真实百分比 / `sort=none` 乱序时分母
+取真实最大值 / polygon 坐标无 NaN / 正向对照；热力图 fill 不含 NaN 且是合法 CSS 颜色 / 正向
+对照；饼图与环形图的现状锚点（4 组）。
+
+负向验证：回退 `createScale` + 漏斗三处 → 6 条精确翻红、5 条对照保持绿；回退热力图 →
+仅那 1 条翻红。
+
+### 🐛 第八十四轮严格审计：`0/0` 的 `NaN` 穿透 `Math.min/max` —— 滑块与取色器把 `NaN` emit 进消费者的 `v-model`（2026-11-23）
+
+`getBoundingClientRect()` 在**未布局元素**上返回宽高 0（`display:none`、`width:0` 初始态、
+折叠容器内、挂载首帧）。此时点击坐标比例是 `(x - left) / 0` —— `0/0 = NaN`：
+
+```ts
+const ratio = Math.max(0, Math.min(1, (x - rect.left) / rect.width)); // NaN 原样穿透
+```
+
+**`Math.min` / `Math.max` 对 `NaN` 原样返回 `NaN`**，所以这行看起来"钳住了"实际上什么都没守。
+`YdSlider` 与 `YdColorPicker` 都把结果直接写进状态并 emit —— **污染的是消费者的 `v-model`
+数据**，不只是显示错误。取色器更糟：`emitColor()` 会把 `NaN` 拼成 `hsla(NaN, …)` 发出去。
+
+#### 三处副本，一处已有正确写法
+
+| 位置                                         | 修复前                                                      |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| `slider.vue getValueFromPosition`            | `NaN` → `emit("update:modelValue", NaN)`                    |
+| `color-picker.vue updateSaturation`          | `NaN` → `saturationValue`/`brightnessValue` → `emitColor()` |
+| `color-picker.vue updateHue` / `updateAlpha` | 同上，各一份                                                |
+
+**同库 `audio-message.vue:onWaveClick` 早就有 `if (rect.width <= 0) return;`** —— 说明这条
+纪律是被认可的，只是没推广到另外两处。
+
+#### 修复
+
+`slider.vue` 的 `getValueFromPosition` 改返回 `number | null`，宽高非正时返回 `null`，
+三个调用方（点击 / 拖拽 rAF / 拖拽结束）全部跳过 emit：
+
+```ts
+if (!Number.isFinite(rect.width) || rect.width <= 0) return null;
+```
+
+`color-picker.vue` 抽出共用的 `ratioFromRect(position, start, size): number | null`，
+三个 `update*` 统一走它。
+
+**为什么是「不改值」而不是「钳到 0」**：几何不可用时没有正确值可言，钳到边界会伪造一个
+用户从未点击的位置。静默不更新是唯一诚实的行为。
+
+⚠️ **`slider.vue onUp` 的顺序陷阱**：`value === null` 时必须**先解绑两个 document 监听
+再返回**。若把提前 `return` 写在解绑之前，拖动结束后监听会永久驻留，之后任何 `mousemove`
+都继续触发。
+
+#### 本轮最重要的副产品：三条既有测试是**假绿**
+
+修完后 `color-picker-components.test.ts` 的 3 条既有用例立刻翻红。探针实测：happy-dom
+不做布局，`getBoundingClientRect()` **恒返回全 0**（`{width:0,height:0,left:0}`）。
+也就是说这 3 条从诞生起就在走 `0/0 → NaN` 的路径，而它们只断言 `expect(emitted).toBeTruthy()`
+—— **NaN 也是 emit，所以一直是绿的**。它们从来没有验证过坐标计算。
+
+处理方式是**补 rect 桩 + 强化断言**（断言色值不含 `NaN` 且匹配 `#`/`rgb`/`hsl` 前缀），
+而不是削弱修复。**推广规则：凡是消费 `getBoundingClientRect()` 的测试，必须显式打桩；
+不打桩的用例测的是 0×0 元素，与它声称的场景无关。**
+
+#### 测试
+
+- `tests/slider.test.ts` +2：宽 0 且 `clientX === left`（`0/0` 那一格）不 emit；正向对照
+  正常宽度点击左边界 emit 最小值。
+- `tests/color-picker-components.test.ts` +3：饱和度区零宽不外泄 `NaN` 色值；色相条零宽
+  不 emit；正向对照正常宽度仍 emit 合法色值。另**修复 3 条既有假绿用例**（补 rect 桩 +
+  强化断言）。
+- 负向验证：移除两处守卫 → **只有新增的 2 条零宽用例翻红**，其余 39 条（含刚强化的 3 条）
+  保持绿 —— 证明守卫是唯一拦截点。
+
+#### 同轮修复：`dt()` 对非法日期值抛 `RangeError`（第八十一轮的同族另一半）
+
+第八十一轮给 `dt()` / `nf()` 加了 `safeIntlLocale`，守住了 **locale**；但 `value` 那一段
+没守 —— `formatter.format(new Date("坏字符串"))` 抛 `RangeError: Invalid time value`。
+`dt` 的签名是 `value: Date | number | string`，后端占位串（`""` / `"not-a-date"` /
+`"2026-13-45"`）全部落进来；抛点在调用方的 computed 里就是渲染期白屏。
+
+实测：`dt("not-a-date")` / `dt("")` / `dt("2026-13-45")` / `dt("abc123")` 全部抛
+`RangeError: Invalid time value`。修复后返回 `""`（不是 `"Invalid Date"`），与
+`chat-bubble.vue` 的 `formattedTime` 同口径：让「没有时间」表现为不显示，而不是把
+英文报错文案当数据上屏。`dt` / `nf` 经 `export * from "./locales/index.js"` 是根入口
+公开 API，所以这是消费者可见的崩溃面。
+
+**`nf` 不动**：`Intl.NumberFormat.format(NaN/Infinity)` 返回 `"NaN"` / `"∞"` 是**规范行为**，
+显示上可读，改它会破坏既有语义。
+
+#### 同时排除的（已核实非缺陷）
+
+- **其余 `Intl` 家族**：`toLocaleString` / `toLocaleDateString` / `localeCompare` 全部传
+  `[]` 或 `undefined`（系统语言），无 `RangeError` 风险。
+- **其余接受外部字符串的 `Date` 构造**：`conversation-sidebar.vue:162` 有显式
+  `Number.isNaN(date.getTime())` 守卫；`table-date-value.ts:135` 用回读校验
+  （`getFullYear() !== year` 即视为非法）；`chat-bubble.vue:155` 同。**`dt()` 是全库唯一漏点。**
+- **`rate.vue` 的 `rect.width`**：`clientX - rect.left < rect.width / 2` 在宽 0 时退化为
+  「整星」，不产生 `NaN`，语义可接受。
+- **`chat-page` / `use-chart` / `chart-*` 的 rect**：只做加减不除，宽 0 不产生 `NaN`。
+- **13 处 `JSON.parse`**：`config-provider` / `use-stream` / `use-table-custom` /
+  `use-json-serializer` 均有 try/catch；`use-table-import.parseJSON` 虽无，但唯一调用方
+  `importFromString` 包了 try/catch 并转成可读错误。
+- **`structuredClone`**：`utils/core.ts` 有 `typeof` 检查 + try/catch；`clone-rows.ts`
+  有类型前缀判定。
+- **索引 `:key`**：`prompt-input.vue:86` 的 `localFiles` 用索引 key 看似有复用风险，但
+  `YdAttachmentPreview` 有 `watch(() => props.file)` 主动回收并重建 objectURL，已正确处理。
+- **异步 watch 的卸载后写入**：`code-block.vue` 用 `++highlightToken` 防乱序，
+  `popconfirm.vue` 有 `popupRef.value` 空守卫。
+
+### 🐛 第八十三轮严格审计：`YdChartBar` 的 `racingInterval` 无下界 —— `0` 变忙循环，播放中改值静默不生效（2026-11-23）
+
+赛跑模式的帧定时器直接把 prop 当日志塞进 `setInterval`：
+
+```ts
+racingTimer = setInterval(() => {
+  /* currentFrame++ */
+}, props.racingInterval ?? 500);
+```
+
+两个缺陷同源：
+
+**① `racingInterval={0}` / 负数 / `NaN` 是忙循环。** 浏览器把 `setInterval` 的延时钳到
+0（实际 ≈4ms），而**每一 tick 都会重跑整条图表渲染管线** —— `currentFrame` 被
+`positionedData` / `frameData` 等 computed 链依赖（chart-bar.vue:548 / 572），最终落成
+SVG 全量重绘。配 `racingAutoPlay` 时组件一挂载就把主线程打满、页面卡死，且**没有任何
+报错**：prop 类型是合法的 `number`，`vue-tsc`（`0` 完全符合 `number`）、`check-prop-drift`
+（只比对名字）、`check-prop-values`（只认字符串字面量 union）全都放行。
+
+实测证据（比的不是断言失败）：写探针跑 `setInterval(fn, 0)` + `vi.advanceTimersByTime(0)`，
+**测试进程直接死循环退不出来**，被 `timeout 90` 杀掉、退出码 124 —— 这正是真实浏览器里
+4ms 忙循环的同一机制。
+
+**② 播放中修改 `racingInterval` 静默不生效。** `setInterval` 的延时只在创建时读一次，
+之后改 prop 不会重建定时器：消费者从 500 调到 50，帧率仍停在 2fps，没有任何反馈。
+
+#### 修复
+
+```ts
+// 下限取 16ms（一帧），与逐帧动画的语义一致；非有限数回落默认值。
+// 同时兜住 `withDefaults` 管不到的显式 `null`。
+const safeRacingInterval = computed(() => {
+  const raw = props.racingInterval;
+  return typeof raw === "number" && Number.isFinite(raw) ? Math.max(16, raw) : 500;
+});
+
+// `setInterval` 只在创建时读延时：播放中改值需重建，未播放时下次 startRacing 自然读到新值。
+watch(safeRacingInterval, () => {
+  if (!racingTimer) return;
+  stopRacing();
+  startRacing();
+});
+```
+
+命名沿用同文件既有的 `safeColors` / `safeSeries` 归一化惯例。
+
+**为什么下限是 16ms 而不是「拒绝 0」**：`racingInterval` 的语义就是帧间隔，逐帧动画
+的物理下限就是一帧；把 0 当作「尽快」传递下去只会得到忙循环，钳到 16ms 是唯一既保留
+"尽快"意图又不烧 CPU 的取值。同理，`null` 在 `withDefaults` 之外（它只兜 `undefined`），
+与同文件 `safeColors` 的注释是同一个坑。
+
+#### 未修但已定案的相邻发现
+
+`artifact.vue:184 openInNewWindow()` 是全库 **16 处 `createObjectURL` 中唯一没有配对
+`revokeObjectURL`** 的调用点，已在原地写下「为什么故意不修」：其余 15 处都是下载链
+（click 后 revoke，生命周期由我们掌握），而这里的 URL 是**新标签页的文档来源** ——
+`noopener` 下 `window.open` 返回 `null`，既监听不到新窗口的 `load`（无法判断何时安全），
+也拿不到它的 `location`。任何定时/卸载时 revoke 都会让用户之后刷新该标签页变成白屏，
+那是把「一次点击泄漏一份 Blob（标签页关闭后回收）」换成功能损坏。**这是有意的例外，
+不要顺手修复。**
+
+#### 同时排除的（已核实非缺陷）
+
+- **4 处 `setInterval` 全部有卸载清理**：`chart-bar`（`onBeforeUnmount → stopRacing`）、
+  `use-audio-recorder`（`onScopeDispose → cancel`）、`use-login-form`（`onUnmounted` 清两个）、
+  `use-tab-bar-drag`（`onUnmounted` + 拖拽结束清理）。
+- **另 2 处 prop 驱动的定时器无需钳位**：`streaming-markdown` 的 `debounceInterval` 与
+  `dropdown` 的 `submenuDelay` 都是**单次 `setTimeout`**，`0` 的语义是「不防抖 / 立即展开」，
+  是正确的而不是忙循环。
+- **36 处 `props.x ?? []` 全部在 computed 内**，不 mutate prop，无共享默认值实例问题。
+
+### 🐛 第八十二轮严格审计：`YdToolUi` 展开时因**循环引用参数**在渲染期抛 `TypeError`（2026-11-23）
+
+未注册 renderer 的工具调用会退回原始参数展示，`rawArgs` computed 直接
+`JSON.stringify(props.call.arguments, null, 2)` —— **没有 try/catch**。而
+`JSON.stringify` 对循环引用抛 `TypeError: Converting circular structure to JSON`，
+抛点就在 computed 里，也就是**渲染期**：用户一点开折叠面板，整个 `YdToolUi` 就地
+白屏。MCP 工具返回自引用对象（如 `result.parent = result`）是常见形态，不是构造
+出来的极端输入。
+
+#### 为什么同族的保护没覆盖到这里
+
+`YdToolCall` 的 `formattedInput` / `formattedOutput`、`agent-workflow` 的
+`stringifyJson`、`tool-call` 的两处 computed **都有**这层 try/catch，唯独
+`generative-ui/tool-ui.vue` 漏了 —— 它和 `YdToolCall` 的折叠面板长得几乎一样，
+但代码是各写一份，所以「同族已有防护」不能靠类比推断。
+
+#### 修复
+
+`rawArgs` 改为 try/catch，降级成 `String(args)`（即可读的 `"[object Object]"`），
+与 `YdToolCall` 的降级口径一致。字符串入参仍原样透传，不做二次序列化。
+
+#### 测试与负向验证
+
+`tests/tool-ui-blind-spots.test.ts` 追加 2 例：① 参数含循环引用时展开不抛错、
+body 正常出现、`__raw` 降级为 `[object Object]`；② 正向对照 —— 非循环引用仍输出
+缩进 JSON 且 `"query": "vue3"` 可见（防止「一律降级成 String」也算通过）。
+
+负向验证：回退 `rawArgs` → 循环引用那条精确翻红（`TypeError`），正向对照仍绿；
+还原后 6/6 通过。
+
+#### 扫过但**未**发现问题的通道（本轮记录，避免重复排查）
+
+- `querySelector(`[data-x="${值}"]`)` 两处（`agent-workflow` / `use-calendar-nav`）：
+  插值都是数字或内部生成的 `YYYY-MM-DD` key，消费者无法注入引号。其余同类调用
+  已用 `CSS.escape`。
+- `btoa` 五处：入参全是字节数组（密文 / 密钥 / 签名），不经字符串。
+- `markdown` / `shiki-render` 的 `decodeURIComponent(langAttr)`：属性由
+  `encodeURIComponent` 生成；实测向 `modelValue` 注入 raw HTML 的
+  `<div data-yd-code-lang="%">` 会被 marked/DOMPurify 剥掉，走不到解码。
+- `localStorage` / `sessionStorage` 全部调用点：均已在 try 内。
+- `Object.keys(props.schema.entityTypes)`：上一行有 `if (!props.schema?.entityTypes) return`。
+- `requestAnimationFrame` 无 `cancel` 的四处：回调只写 ref 或操作游离节点，
+  且都有 ref 空值守卫，卸载后不抛错。
+- emit 实参个数与 `defineEmits` 声明：脚本比对 0 处不一致（首版计数器把开头逗号
+  算成参数，产生 38 条假阳性，修正后全清）。
+- `deepClone`：`structuredClone` 失败回落 WeakSet 检测，循环引用有明确报错。
+
+> ℹ️ 仍**待观察未修**的一项：`chart-bar` 的 racing 模式用 `:key="item.label"`，
+> 而同帧内 label 重复未被类型禁止。后果仅是过渡动画错位（无崩溃、无数据错误），
+> 且修复需变更 key 语义，留待后续评估。
+
+### 🐛 第八十一轮严格审计：`locale` prop 的非法标签在**渲染期**抛 `RangeError`（2026-11-23）
+
+`Intl.DateTimeFormat(locale)` 对非法 BCP-47 标签**抛异常**而不是回落默认值。三个日期组件
+把消费者传入的 `locale` prop（类型 `string`，文档公开）直接喂给构造器，抛点就在 setup 的
+`weekdays` computed 里 —— 也就是**渲染期**，整个组件白屏，控制台只有一条与 locale 语义
+无关的 `RangeError`。
+
+#### 为什么四道既有门禁全绿
+
+`locale` 的类型就是 `string`，任何字符串都合法；`vue-tsc`、`check-prop-drift`
+（只比对名字）、`check-prop-values`（只比对字面量 union）与 31 个守卫都不看**运行时的
+标签合法性**。而失败形态是「白屏 + 一条读不懂的异常」，不是「显示错」，人工也难归因。
+
+#### 实测：哪些写法会抛
+
+```
+"en_US"          → RangeError: Invalid language tag    ← 下划线是 Java/ICU 习惯，最常见的误用
+"zh_CN"          → RangeError
+"not a locale"   → RangeError
+""               → RangeError
+"zh-CN-x"        → RangeError
+"!!"             → RangeError
+"i-default"      → RangeError
+"zh-CN" / "de" / "und" / "en-US-u-ca-invalid" → OK
+```
+
+#### 修复
+
+`locales/index.ts` 新增并导出 `safeIntlLocale(locale?)`：用 `new Intl.Locale()`（只做标签
+解析、不分配格式化器）探测，失败时依次回落到当前 i18n 语言与 `DEFAULT_LOCALE`，结果按
+输入缓存。**探测口径已逐例验证与 `Intl.DateTimeFormat` 完全一致**（15 个边界用例含
+`und` / 扩展子标签 / `zh-Hant-TW` / `sr-Latn-RS` / `es-419`，零分歧）—— 若两者判定
+不一致，兜底就会漏掉真正会抛的输入。
+
+接入五处：`calendar.vue` / `date-picker.vue` / `date-range-picker.vue` 的 `weekdays`
+computed，以及公开 API `dt()` / `nf()` 的 `locale` 入参。三个组件顺带把 formatter 提到
+`Array.from({length:7})` 循环外（原先每次渲染构造 7 个实例，这是 `dt()` 早已缓存的东西）。
+
+#### 测试与负向验证
+
+`tests/locale-intl-render-safety.test.ts`（10 例）：`safeIntlLocale` 的透传/回落/缓存契约、
+`dt`/`nf` 不抛错、三个组件在非法 locale 下仍渲染 7 个星期标签，外加一组正向对照
+（`en-US` 与 `zh-CN` 的星期文案必须不同，防止「全部回落成中文」也算通过）。
+
+负向验证分两批做：单独回退三个组件 → 三条组件用例精确翻红（`dt` 两条仍绿）；再单独回退
+`dt`/`nf` → 「非法 locale 不抛 RangeError」精确翻红。两次均只红预期的那几条，还原后 10/10 通过。
+
+> ⚠️ 测试侧两个已知坑：`date-range-picker` 的 namespace 是 `yd-date-range`（不是
+> `yd-date-range-picker`）；两个 picker 的面板经 `Teleport to="body"`，`w.find` 进不去，
+> 必须查 `document.querySelector` 并先点开触发器。
+
+### 🐛 第八十轮严格审计：**消费者传入的数值**在四处渲染层静默失效（2026-11-23）
+
+延续第七十九轮的「百分比归一」通道，本轮把同一失效模式推到 `fileList` / `duration` /
+侧栏宽度三处**完全由消费者提供**的数值上。共同点：类型是 `number`，所以 `NaN` /
+`Infinity` / 负数**全部合法**，而渲染层只做了「非空判定」或「值域夹紧」。
+
+#### 通道一：`YdUpload` 的 `file.progress` 无任何归一
+
+`fileList` 是消费者传入的 prop，但两处读取只写 `file.progress != null`：
+
+```vue
+:style="{ width: file.progress != null ? `${file.progress}%` : undefined }"
+{{ file.progress != null ? `${Math.round(file.progress)}%` : "" }}
+```
+
+实测：`NaN` → 文字渲染成字面量 **`"NaN%"`**；`180` → **`width: 180%`** 溢出轨道。
+
+修复：`displayList` 改为归一后的派生列表（唯一出口）—— 6 处读取（两种列表形态 ×
+宽度/文字/未知态判定）全部自动受益；在写入侧归一挡不住消费者直接传入的 `fileList`。
+`undefined` 保留「进度未知」语义（由 `--indeterminate` 动画表达），与 `0`（真实的
+「刚开始」）严格区分。
+
+内部 `onProgress` 路径的 `Math.min/max` 同样挡不住 `NaN`（对 `NaN` 原样返回）。改为
+**忽略非法上报**（不 emit、不写状态）—— 既不能伪造一个 `0`，也不该把 `NaN` 存进状态。
+
+#### 通道二：`YdAudioMessage` 的 `duration` 直接驱动 ARIA 三元组
+
+`aria-valuemax` 要求是**有限数**且**不小于 `aria-valuemin`**，旧实现直接用
+`Math.round(resolvedDuration)`：
+
+| 输入       | 旧输出                                      | 后果                                 |
+| ---------- | ------------------------------------------- | ------------------------------------ |
+| `Infinity` | `aria-valuemax="Infinity"`                  | 非法 ARIA 值                         |
+| `Infinity` | `aria-valuetext="00:00 / Infinity:NaN"`     | `Math.floor(Infinity) % 60` 是 `NaN` |
+| `-30`      | `aria-valuemax="-30"` < `aria-valuemin="0"` | ARIA 明确禁止                        |
+
+修复：`resolvedDuration` 归一到「非有限或 `<= 0` ⇒ 0」；`fmt()` 补 `Number.isFinite`
+兜底（`el.currentTime` 在媒体未就绪时也可能是 `NaN`）。
+
+#### 通道三：`YdLayoutSidebar` 的三个宽度 prop 全部裸露
+
+`expandedWidth` / `minWidth` / `maxWidth` / `collapsedWidth` 都是消费者可传的：
+
+| 输入                                | 旧输出                                    | 后果               |
+| ----------------------------------- | ----------------------------------------- | ------------------ |
+| `minWidth=400, maxWidth=200`        | `aria-valuemin="400" aria-valuemax="200"` | 三元组自相矛盾     |
+| 任一为 `NaN`                        | `aria-valuenow="NaN"`（字面量）           | 非法 ARIA 值       |
+| `expandedWidth=-50`（非 resizable） | `width: -50px`                            | 浏览器整条丢弃声明 |
+| `expandedWidth < min`               | `aria-valuenow=40, aria-valuemin=160`     | `now < min`        |
+
+修复：`useSidebarResize` 抽出 `clampWidth` + 导出的 `normalizeWidthBounds`（非有限值
+丢弃、`min > max` 交换、负 `min` → 0、`max` 兜底为有限的 `MAX_SIDEBAR_WIDTH`——
+`aria-valuemax="Infinity"` 不是合法 ARIA 值），初值/拖拽/键盘三条路径统一过它；侧栏的
+`aria-valuemin`/`aria-valuemax`/Home/End 改用同一份归一结果；非 resizable 路径与
+`collapsedWidth` 各自补归一。
+
+⚠️ **副作用修复**：`nudgeWidth(NaN)` 此前会落进「非有限值 → 下界」分支，表现为
+**按一下方向键侧栏跳到最窄**。现在非法 `delta` 在入口就被忽略（拖拽的 `clientX` 同理）。
+
+#### 测试
+
+- `tests/upload-progress-normalization.test.ts`（新，11 条）：消费者传入 `NaN`/
+  `Infinity`/`180`/`-20`/`undefined`/`0`/`33.6`；内部 `onProgress` 的四种上报。
+- `tests/audio-message-duration.test.ts`（新，5 条）：`Infinity`/负数/`NaN`/合法/小数。
+- `tests/use-sidebar-resize.test.ts` 追加 7 条退化输入（初值越界、`min > max`、
+  边界 NaN、`delta` NaN、`normalizeWidthBounds` 口径）。
+- `tests/layout-sidebar-resize-aria.test.ts`（新，6 条）：渲染层三元组自洽性、
+  `NaN` 不出现字面量、负宽度不产出、越界夹紧。
+
+负向验证：上传归一还原 → 5 条失败；`duration` 归一还原 → 2 条失败（`NaN` 原本就
+正确回落，作正向对照）；侧栏归一还原 → **11 条**失败。
+
+#### 基线同步
+
+- 入口闭包：`index` 2527→2531 KB、`layout/index` 2328→2332、`base/index`/`base/chat`/
+  `form/index` 各 +1 KB。归因是 `normalizeWidthBounds` + `MAX_SIDEBAR_WIDTH` 进入
+  layout 闭包。**14 个入口模块数全部未变**。
+- 包体积：+5.38 kB raw / +2.42 kB gz（仍在 1.1× 容差内，未重存基线）。
+
+### 🐛 第七十九轮严格审计：**粘贴语义**、**反转的合并守卫**、**浮点泄漏**与 **LoadingBar 的三条死通道**（2026-11-23）
+
+这一批的共同点是「代码看起来做了防护，实际防护的是另一件事」。
+
+#### 通道一：`YdPinInput` 粘贴是「从头部覆盖」，不是「替换」
+
+```ts
+for (let i = 0; i < digits.length; i++) pins.value[i] = digits[i] ?? "";
+```
+
+只写 `digits.length` 个槽位，**剩余槽位保留原值**。已填 `123456` 时粘贴 `99`，
+得到 `993456` 并把拼接值 emit 给父组件 —— 验证码直接错。
+
+这正是 OTP 输入框最常见的真实操作：码输错了，全选后粘贴一段更短的码，用户的
+意图显然是**替换掉整串**。修复为「先按 `slotCount` 重建全部槽位」，并让**空粘贴
+提前返回**：旧实现在剪贴板为空/无数字时仍会 `emitUpdate()`，已填满时会**再次
+触发 `complete`**（父组件通常据此提交表单）。
+
+#### 通道二：`transitionPath` 把两种不同的短路并进了一个分支
+
+```ts
+if (dur <= 0 || !pathEl) {
+  pathEl.setAttribute("d", newD);
+  return;
+} // ← 旧
+```
+
+`!pathEl` 的处置是**跳过**，`dur <= 0` 的处置是**立即应用** —— 旧写法合并后，
+元素为空时照样调 `setAttribute`，直接抛 `TypeError`。拆成两个分支。
+
+（`transitionPath` 在 `useChart` 的返回对象上公开，组件内部暂无调用方 ——
+这属于「公开 API 的退化输入」，不是死代码。）
+
+#### 通道三：`YdProgress` 的百分比把浮点长尾显示给用户
+
+`percent` 是 `number`，消费者最自然的算法是 `(done/total)*100`，得到
+`33.33333333333333`。旧实现只夹紧**不取整**，于是屏幕上与 `aria-valuetext` 里
+直接出现 `33.33333333333333%`（`0.1 + 0.2` 甚至是 `0.30000000000000004%`）。
+同族的 chart-pie / chart-donut / chart-funnel / chart-heatmap **全部用
+`Math.round`**，此处是遗漏。取整后展示文字、ARIA 与弧长共用同一值。
+
+#### 通道四：`YdLoadingBar` 三条「读回成功、渲染无效」的通道
+
+| 通道                         | 现象                                              | 根因                                              |
+| ---------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| 声明式 `percent`             | `<YdLoadingBar :percent="50" />` **什么都不渲染** | `watch` 无 `immediate`，而 `visible` 初始 `false` |
+| `loadingBar.size` / `.color` | getter 读回所设值，**类名与背景毫无变化**         | 写的是 exposeProxy 的普通属性，组件收不到         |
+| `NaN` 百分比                 | `width: NaN%` 被浏览器丢弃 → 块级元素**撑满轨道** | `Math.min/max` 对 `NaN` 原样返回                  |
+
+第二条尤其值得记录：`use-loading-bar.test.ts` 里那条 "start passes size and color
+to the instance" **只断言 getter**，因此这三条通道长期全绿。`size` 走的是类名
+（`patchClass`），所以它在探针里「看起来能用」；`color` 走的是内联样式，同样的
+错误路径下表现不同 —— 两者其实是同一个缺陷。
+
+修复：`percent` 的 `watch` 加 `immediate: true` 并在 `> 0` 时打开可见性；
+`size`/`color` 改为 `setSize()`/`setColor()` 经由 `defineExpose` 真正写进 ref
+（`LoadingBarInstance` 接口同步补两个方法）；全部百分比写入共用 `normalizePercent`
+（非有限值 → 0）。
+
+> ⚠️ happy-dom 限制：一旦把某样式属性写成 `var(--x)`，之后对该属性的赋值会被
+> 静默忽略（实测 `el.style.background = "var(--a)"` 后再赋 `rgb(1,2,3)` 仍读回
+> `"var(--a)"`）。因此 `color` 的回归测试只验证「首次 patch 即带上自定义色」，
+> 不验证「从主题色改成自定义色」—— 后者在真实浏览器有效，在 happy-dom 无效。
+
+#### 测试与守卫
+
+- `tests/pin-input-paste-replace.test.ts`（新，8 条）：短码替换、等长替换、超长截断、
+  非数字 no-op、空剪贴板不 emit、`complete` 只触发一次、焦点移到首个空槽、空状态回归。
+- `tests/progress-percent-rounding.test.ts`（新，7 条）：`1/3 → 33%`、`0.1+0.2` 无长尾、
+  ARIA 与文本同源、`99.6 → 100`、`-0.4 → 0`、`NaN`/`±Infinity → 0`、slot 收到取整值。
+- `tests/use-chart.test.ts` 追加 `transitionPath / animatePath 退化输入`（4 条）。
+- `tests/loading-bar-render-contract.test.ts`（新，13 条）：声明式 `percent` 渲染 /
+  实时更新 / 夹紧 / `percent=0` 不唤醒可见性；`NaN`/`Infinity` 不落进 CSS；
+  `size`/`color` setter 真正穿透到渲染层、`getSize` 读实际生效值。
+
+负向验证（逐项还原后确认对应测试精确失败）：粘贴还原 → 仅「短码替换」失败；
+`immediate` + `normalizePercent` 还原 → 7 条失败；`setSize`/`setColor` 还原 → 5 条失败，
+且 `percent` 那组仍全绿（两组通道互相独立）。
+
+#### 基线同步（均为「既有模块内新增代码」，模块数全部未变）
+
+- **入口闭包**：`index` 2525→2527 KB、`layout/index` 2328→2328（+1）、`feedback/index`
+  218→220 KB 等 8 个入口微增。归因：本轮六处源码修复（`internalSize`/`internalColor`
+  两个 ref、`normalizePercent`、`setSize`/`setColor` 两个 expose 方法、pin-input
+  粘贴重建、progress 取整）。**14 个入口的模块数全部未变**，确认没有引入新依赖。
+- **包体积**：247 文件 / 4821.01 kB raw / 1190.83 kB gz（runtime 4041.97 / dts 779.04）。
+  相对 2026-11-22 基线 raw +96.44 kB / gz +38.30 kB —— 主要是 11-22 至 11-23 之间
+  第七十至七十九轮的功能增量累积，本轮六处修复只占其中极小部分（dts +3.45 kB，
+  主要是 `LoadingBarInstance` 的两个新方法）。已重存基线（门禁容差 1.1×，当前 +3.3%）。
+
+### 🐛 第七十八轮严格审计：**整段中文被 GBK 误读**、**空断点数组崩溃**与**负宽高**（2026-11-23）
+
+这一批的主题是「缺陷在合法输入下发生，而既有门禁**结构上**看不见」。
+
+#### 通道一：`menu.vue` 整个 `Props` 接口的 JSDoc 是 GBK 乱码 —— 且**随产物发给消费者**
+
+`src/components/navigation/menu/menu.vue` 的 `Props` 接口 20 处中文注释全部损坏：
+
+```ts
+/** 褰撳墠閫変腑鐨勮彍鍗曢」 key */   // 应为「当前选中的菜单项 key」
+modelValue?: string;
+```
+
+这不是「仅注释」问题。注释**原样进入 `dist/*.d.ts`**（实测命中
+`dist/index-3mt_pH-F.d.ts`），消费者的 IDE 悬停 `YdMenu` 的**每一个 prop**
+时，看到的都是这串乱码。上游 `vue-tsc` / `oxlint` / `oxfmt` 均原样透传：
+字符串字面量里有乱码不构成类型错误。
+
+顺带发现同处还有**一条死注释**：`layout` 上方叠了两行 JSDoc，前一行（描述
+`auto`/`classic` 两种模式）被后一行覆盖，永远不会被任何工具读到。
+
+#### 通道二：第 77 轮的 `check-encoding` 只认 3 个标点序列，**整段中文全在盲区**
+
+v1 的规则表是 `[0x9225]` / `[0x9229]` / `[0x923d]` 三个 CJK 兼容字 —— 只覆盖
+长破折号与弯引号。中文被 GBK 误读的**通用形态**（如 `瀵艰埅` / `鑿滃崟`）一个都
+不在表内，所以 `menu.vue` 这批损坏在 v1 全绿的情况下长期存活。
+
+v2 改为**通用 GBK 往返检测**：把文中字符按 GBK 反查成字节，再用严格 UTF-8 解码；
+能还原出**另一段合法中文**即判定损坏。判定链上有两处只有真跑才暴露的坑：
+
+| 坑                  | 现象                                                                                                                                                              | 修法                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 按 CJK 码点区间切段 | `€`（U+20AC）落在 `\u3000-\u9fff` 之外，把一个损坏串劈成两半，两半各自凑不出完整 UTF-8 → **整段漏报**                                                             | 改为逐字符反查字节累积，遇表外字符才切块 |
+| 字节对不齐          | `€` 是这一现象的固有产物：UTF-8 尾字节 `0x80` 无 GBK 单字节对应，被「借」了前字的后半字节，反查回来是 `A2 E3` → 累积字节块末尾多 1~2 个垃圾字节，严格解码必然失败 | 解码失败时去掉末尾 1、2 字节重试         |
+
+负向验证（两条都实测）：注入 `鐎戝竷娴佸竷灞€`（「瀑布流布屢」的误读形态）→
+守卫精确报出该行并 exit 1；注入正常中文「瀑布流布局 / 任务看板」→ 通过
+（正常中文按 GBK 编码极少构成合法 UTF-8，不会误报）。
+
+#### 通道三：`dropdownBreakpoints: []` 让整块瀑布流弹层渲染中断
+
+```ts
+const BREAKPOINTS = props.dropdownBreakpoints ?? DEFAULT_BREAKPOINTS;  // ← `??` 挡不住 []
+...
+function getWidthRatio(screenWidth: number): number {
+  for (const bp of BREAKPOINTS) { ... }
+  return BREAKPOINTS.at(-1)!.ratio;   // ← undefined.ratio
+}
+```
+
+`dropdownBreakpoints` 的类型是 `Array<{ threshold, ratio }>`，**`[]` 是完全合法
+的运行时输入**，而 `??` 只挡 `undefined`/`null`。空数组穿透后 `at(-1)` 返回
+`undefined`，`.ratio` 抛 `Cannot read properties of undefined (reading 'ratio')`。
+该函数在**渲染期**由 `getDropdownStyle` 的缓存未命中分支调用 —— 不是边缘配置，
+而是「配了就白屏」：整块瀑布流弹层渲染中断。
+
+修法：空数组按「未配置」处理（与 `undefined` 行为完全一致），并用测试钉住
+「两者算出的宽度逐像素相同」，避免退化成「只是碰巧不崩」。
+
+#### 通道四：边界夹紧算出**负宽度/负高度** —— 非法 CSS，浏览器整条丢弃
+
+同一文件的边界夹紧：
+
+```ts
+width = Math.min(width, logicalEnd - logicalStart - PADDING * 2);
+...
+height = boundaryBottom - top - PADDING;
+```
+
+容器可用空间不足（首帧 `clientWidth === 0`、侧栏刚被拖到极窄、弹层顶部已接近
+容器底部）时两者都会是**负数**，最终输出 `width: -32px` / `height: -120px`。
+CSS 中负的 `width`/`height` 是**非法值**，浏览器**整条声明丢弃**：弹层退回内容
+自然宽度并溢出容器，控制台无任何提示（静默）。修法：两条都加 `Math.max(0, …)`
+下界 —— `0` 才是「不约束」的正确表达，也正是 CSS `auto` 宽度的等价语义。
+
+#### 新增测试
+
+- `tests/check-encoding-guard.test.ts`（4 例）—— 直接调用真实守卫可执行文件
+  （而非复刻判定逻辑，否则会把上述两个坑也复刻一遍）：仓库当前干净 /
+  注入乱码被拦 / 正常中文不误报（正向对照）/ `U+FFFD` 被拦。
+- `tests/use-menu-popover-breakpoints.test.ts`（7 例）—— 空数组不抛错且与
+  `undefined` 宽度一致、自定义 ratio 生效、首个命中而非总取末尾、分组数钳制、
+  容器空间不足时宽高钳到 0、正常容器宽高仍为正数。
+
+#### 顺带：入口闭包基线同步（既有漂移，非本轮引入）
+
+`validate:entry-closure` 报 10 个入口超基线 +0~+4 KB。**负向验证**：把本轮的
+`use-menu-popover.ts` 改动 stash 掉重新构建后，超基线依旧（+3 KB）—— 说明是
+`e63c9a6`（11-22）之后、11-23 多轮审计累积的既有漂移，与本轮代码无关。
+14 个入口**模块数持平或减少 1**（chunk 有合并），字节增幅 3~6% 来自源码注释与
+新增守卫模块。按既有惯例 `--update-baseline` 收录并在此记录归因。
+
+### 🐛 第七十七轮严格审计：**单色调色板除零**与**源码编码损坏**（2026-11-23）
+
+这一批两条通道都不涉及「值传错」，而是**值本身合法、组合起来退化**。
+
+#### 通道一：`i / (n - 1)` 在 `n === 1` 时是 `0 / 0`
+
+`chart-heatmap` 的 visualMap 渐变色条按调色板长度均分 offset：
+
+```ts
+palette.map((c, i) => ({ offset: `${(i / (n - 1)) * 100}%`, color: c }));
+```
+
+`customColors: string[]` 是文档允许的合法输入，**长度没有约束**。只有一种颜色时
+得到 `NaN`，渲染成 `<stop offset="NaN%">`。SVG 规范要求 offset 是 0~1 的数值或
+百分比，**非法值让该 stop 被整个忽略** —— 浏览器不报错、不警告，只是这条渐变
+不显示颜色。用户看到的是一条**空色带**（外框、刻度文字都在，唯独没有颜色）。
+
+| `customColors`          | stop 数 | offset（修复前）          | 渲染结果   |
+| ----------------------- | ------- | ------------------------- | ---------- |
+| `["#ff0000"]`           | 1       | **`NaN%`** ← 非法，被忽略 | **空色带** |
+| `["#ff0000","#00ff00"]` | 2       | `0%` / `100%`             | 正常       |
+
+同文件的 `interpolatePalette` 已显式处理 `palette.length === 1`（直接返回该色），
+说明作者考虑过单色场景，`vmStops` 是遗漏。修法：`n > 1` 才做除法，单色固定 `0%`
+（一个 stop 铺满整条色带，与单元格配色口径一致）。
+
+顺带确认 `customColors: []`（空数组）走 `activePalette` 回落默认调色板，**无缺陷**，
+用测试钉住。
+
+#### 通道二：源码里的**编码损坏**，31 个守卫一个都看不见
+
+全库扫描发现 2 处已损坏字符：
+
+| 位置                                 | 内容                               | 用户可见                 |
+| ------------------------------------ | ---------------------------------- | ------------------------ |
+| `menu.vue:466`                       | 注释里的长破折号变成 CJK 兼容字    | 否（仅注释）             |
+| `playground/playground-data.ts:1820` | 菜单项标签损坏（应为「任务看板」） | **是**（演示页直接可见） |
+
+为什么其余 30 个守卫全都放行：它们解析的是**结构**（标签名、属性名、类型字面量、
+表格列数），被替换成 `U+FFFD` 的字符在结构上完全合法 —— 它只是一个「普通字符」。
+`vue-tsc` 同理（字符串字面量里的替换字符不构成类型错误），`oxfmt` / `oxlint`
+也不做编码往返校验、原样透传。
+
+#### 新增第 31 个守卫 `check-encoding`
+
+零容忍、无基线。判据两条：`U+FFFD`（解码器明确表示读不懂）+ 典型 UTF-8
+双重误解产物（`E2 80 xx` → CJK 兼容区、`C3 xx` → 拉丁 mojibake）。
+
+⚠️ **规则表必须运行时由码点构造**：首版把可疑字符直接写进守卫源码，结果
+**13 条自报全是它自己** —— 守卫抓到了自己的规则表。现改为
+`String.fromCodePoint(...)` 拼装 + 扫描时跳过自身，负向验证（注入 `U+FFFD` →
+精确报出 `src/utils/core.ts:1`）与正向（0 处）均通过。
+
+#### 验证
+
+- 新增 `tests/chart-heatmap-palette.test.ts`（**4 例**）：单色 / 双色 / 三色 /
+  空数组回落，全部断言 offset 是合法百分比且不出现 `NaN`。
+- **负向验证**：回退 `vmStops` → **1 例精确失败**（单色）；注入 `U+FFFD` →
+  守卫 exit 1 并精确指出文件行号；还原 → 全绿。
+- 门禁：**31 守卫** · **569 文件 / 8619 用例**（+1/+4）全绿；`vp check` 0 errors。
+
+### 🐛 第七十六轮严格审计：**输入法组合态**下的 Enter（2026-11-23）
+
+这一批的通道是**人机交互的中间态**：输入法正在组合、字符还没落到输入框里。
+中文/日文/韩文输入法在候选词未上屏时按 Enter 是「确认选词」，
+浏览器此时派发的 keydown **依然带 `key === "Enter"`** —— 只判 `e.key` 的处理器
+会把选词当成提交。
+
+```
+用户输入 zhongwen → 候选框浮现 → 按 Enter 选「中文」
+                         ↓
+             组件：收到 Enter → 提交当前值 "zhongwen" → 关闭编辑框
+```
+
+用户看到的是「我还在选词，编辑框突然没了，里面躺着一串拼音」。
+对中文管理后台组件库，这是**高频路径**，不是边角场景。
+
+#### 已做对的站点（8 处，作为参照口径）
+
+`select` / `cascader` / `mention` / `tree-select` / `time-picker` /
+`auto-complete` / `input-tag` / `prompt-input` 都在 keydown 里判了组合态。
+判定口径是三者取或：`e.isComposing`（标准）+ 本地 ref（覆盖 `compositionstart`
+已触发但事件未置位的浏览器）+ `e.keyCode === 229`（旧版 IME 兜底）。
+
+#### 本轮修复（5 处真实文本输入）
+
+| 站点                            | 输入元素                       | 误触发的后果                              |
+| ------------------------------- | ------------------------------ | ----------------------------------------- |
+| `table-body.vue` 单元格编辑     | `<input>` / `<textarea>`       | **提交半截拼音并关闭编辑框**              |
+| `flow-chart/use-inline-edit.ts` | `.yd-flow-chart__inline-input` | **节点/连线名被改成半截拼音并退出编辑态** |
+| `flow-chart/flow-toolbar.vue`   | `.toolbar-search-input`        | 跳到下一个匹配，候选词被吞                |
+| `input-tag.vue`                 | `<input>`                      | 半截拼音被提交成一个标签                  |
+| `prompt-input.vue`              | `<textarea>`                   | 半截拼音被当消息发送                      |
+
+其中前三个**完全没有防护**；后两个已有防护但口径不全（`input-tag` 只看本地
+ref、`prompt-input` 只看 `e.isComposing`），本轮补齐 `keyCode === 229` 兜底，
+使全库五个站点与另外 8 个站点的判定完全一致。
+
+#### 核查后判定**不适用**（记录在案，避免重复审）
+
+- `audio-message` / `transfer` / `tree` / `calendar` / `date-picker`：
+  Enter 是 `role=option` / `role=treeitem` / `role=button` 上的键盘激活，
+  这些元素**不接收文本输入**，不存在组合态。
+- `use-table-keyboard` / `use-table-context-menu` / `use-menu-interactive` /
+  `use-chat-keymap`：容器级键盘导航，同上。
+- `input.vue` / `textarea.vue`：`handleKeydown` 只是把事件透传给消费者
+  （`emit("keydown", event)`），自己不判 `key`，消费者自会收到原始事件。
+
+#### 验证
+
+- 新增 `tests/ime-composition-enter.test.ts`（**15 例**）：每个站点都带
+  「组合态不触发」与「普通 Enter 仍然触发」的正反对照，另有 `keyCode 229`
+  独立用例（不带 `isComposing`，验证兜底通道真的被执行）。
+- **负向验证**（两轮，逐个回退）：回退前三个站点 → **7 例精确失败**；
+  回退后两个站点的兜底 → **3 例精确失败**；恢复 → 15 例全绿。
+- 门禁：30 守卫 · **568 文件 / 8615 用例**（+1/+15）全绿；`vp check` 0 errors；
+  `vue-tsc --noEmit` 零错误。
+
+### 🐛 第七十五轮严格审计：**手势中断**与**`v-memo` 依赖漏项**（2026-11-23）
+
+这一批开了一条此前完全没被覆盖的通道：**事件流的中断**。前七批都在看「值对不对」，
+这批看「**本该到来的回调没到来**」时会发生什么。
+
+#### 通道一：`touchcancel` 不是 `touchend` 的别名，它俩是**互斥**的
+
+浏览器只在手势**正常结束**时派发 `touchend`；来电、系统手势、浏览器接管滚动等
+**打断**场景只派发 `touchcancel`。全库 4 个组件绑了 `@touchstart`，只有
+`knowledge-graph` 同时处理了 `touchcancel` —— 另外 3 个都在等一个永远不会来的事件。
+
+| 组件             | 打断后残留                                                                   | 用户可见后果                                                            |
+| ---------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `YdSplit`        | `isDragging` / `body.userSelect:"none"` / `document` 上的 `touchmove` 监听器 | **整页触摸滚动被永久锁死**，直到组件卸载                                |
+| `YdTabs`（拖动） | 16ms **无限循环**的 `autoScrollTimer`                                        | 手指早已离开，标签栏**自己持续滑动**（实测 cancel 后 320ms 又走 160px） |
+| `YdFlowChart`    | `isTouchPanning` 停在 `true`                                                 | 下一帧 `touchstart` 会重置，**无可观测危害**，本轮不改（记录在案）      |
+
+`YdSplit` 最严重的原因：挂在 `document` 上的那个 `touchmove` 是 `{passive:false}`
+且内部 `e.preventDefault()` —— 它残留期间**页面上任何位置的触摸滚动都不再生效**。
+实测（happy-dom）：cancel 后 `dispatchEvent(touchmove).defaultPrevented === true`；
+卸载后变回 `false`。
+
+#### 通道二：`v-memo` 的依赖数组漏项 = **整块子树永不更新**
+
+`v-memo="[...]"` 的语义是「逐项浅比较，**全都相等就跳过整棵子树的重渲染**」，
+不是「只跳过没变的部分」。因此模板里读到、却没写进依赖数组的响应式值，
+在它变化时**保持旧值**。
+
+`tab-bar.vue` 的两个 `v-for` 分支（虚拟 / 普通）都只写了：
+
+```html
+v-memo="[modelValue === tab.key, tab.label, tab.disabled, tab.closable]"
+```
+
+而同一个元素上还有三个状态类与一个 `tabindex`：
+
+```html
+[e('tab--dragging')]: dragIndex === index [e('tab--placeholder')]: placeholderIndex === index
+[e('tab--touch-dragging')]: touchDragState.isDragging :tabindex="tab.key === tabbableKey ? 0 : -1"
+```
+
+拖拽期间 `modelValue` / `label` / `disabled` / `closable` **全都不变**，于是三个类名
+永远停在初始状态。实测修复前：
+
+```
+after dragstart: yd-tabs__tab ;; yd-tabs__tab ;; yd-tabs__tab   ← 无 --dragging
+after dragover:  yd-tabs__tab ;; yd-tabs__tab ;; yd-tabs__tab   ← 无 --placeholder
+after touchstart:（同上）                                        ← 无 --touch-dragging
+```
+
+最隐蔽的一点：插入指示线（`v-if="showInsertIndicator"`，**不在** v-memo 内）正常跟随
+鼠标移动，所以**看起来**拖拽是工作的。用户唯一的反馈是一根孤零零的竖线，看不出
+「我抓的是哪个」「它要落到哪」。既有测试被测的全是副作用（`emit("reorder")`），
+事件派发不依赖重渲染 —— 「能拖动」与「拖的时候看得见」是两件事。
+
+#### 通道三（连带发现）：一次成功 drop 发**两条语义相反的**`drag-end`
+
+`handleDrop` 先 `emit("drag-end", {success:true})`，紧接着调 `handleDragEnd()`，
+后者又 `emit("drag-end", {success:false})`。加上浏览器在 `drop` 之后**必然**再触发的
+原生 `dragend`，一次成功操作实测共 3 条：
+
+```
+[{"from":0,"to":2,"success":true}, {"from":-1,"to":-1,"success":false}, {"from":-1,"to":-1,"success":false}]
+```
+
+消费者若用 `drag-end` 驱动埋点或状态机，读到的是「成功了，然后又失败了」。
+
+#### 通道四（连带发现）：触摸跨位置落下后 `--touch-dragging` **永久残留**
+
+触摸结束时若位置有变，走的是 `handleDrop` —— 而它只清**鼠标**的 `dragIndex`，
+`touchDragState.isDragging` 从未复位。于是全部标签**永久**停在半透明「拖拽中」的样子。
+
+#### 修复
+
+| 文件                  | 修法                                                                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `split.vue`           | `addDragListeners` / `removeDragListeners` 补 `touchcancel`，与 `touchend` 走同一收尾                                                                                                                                              |
+| `use-tab-bar-drag.ts` | ① 抽出纯函数 `resetDragState` / `resetTouchDragState` / `finishTouchDrag`；② `handleDragEnd` 用 `wasActive` 做幂等早退（原生 dragend 静默）；③ 触摸收尾不再复用鼠标的 `handleDrop`，两套状态一次清干净；④ 新增 `handleTouchCancel` |
+| `tab-bar.vue`         | 两个分支的 `v-memo` 补齐 `dragIndex` / `placeholderIndex` / `touchDragState.isDragging` / `tabbableKey === tab.key` / `tab.icon`；两处 `@touchcancel="handleTouchCancel"`                                                          |
+
+#### 验证
+
+- 新增 2 个测试文件共 **15 个用例**：`tests/touchcancel-leaks.test.ts`（9）/
+  `tests/tab-bar-vmemo-deps.test.ts`（6）；`tests/use-tab-bar-drag.test.ts` 补 2 例。
+- **负向验证**（3 组，逐个回退）：去掉 `split` 的 `touchcancel` + 去掉 `v-memo` 新依赖
+  → **8 例精确失败**；去掉 `handleDragEnd` 的幂等早退 → **2 例精确失败**；
+  还原 → 全绿。
+- 门禁：30 守卫 · **567 文件 / 8600 用例** 全绿；`vp check` 0 errors。
+
+### 🐛 第七十四轮严格审计：**舍入跨过分档阈值**（2026-11-23）
+
+纯函数里的刻度语义。`formatTokens` 的分档条件判在 `toFixed()` **之前**：
+
+```ts
+if (v < 1000000) return `${(v / 1000).toFixed(1)}k`; // 999950 → "1000.0k"
+return `${(v / 1000000).toFixed(2)}M`; // 1000000 → "1.00M"
+```
+
+`999950~999999` 全部印出 **`"1000.0k"`** —— 一个 k 档里不存在的刻度，且与 `"1.00M"`
+描述同一个数量。M 档同样没有进位检查：`999999999 → "1000.00M"`。
+
+这类缺陷的特征：**常规值全都正确，只有紧贴阈值的窄区间出错**，既有用例
+（`999` / `1500` / `1500000`）永远发现不了。
+
+| 调用                      | 修复前     | 修复后   |
+| ------------------------- | ---------- | -------- |
+| `formatTokens(999949)`    | `999.9k`   | `999.9k` |
+| `formatTokens(999950)`    | `1000.0k`  | `1.00M`  |
+| `formatTokens(999999)`    | `1000.0k`  | `1.00M`  |
+| `formatTokens(999999999)` | `1000.00M` | `1.00G`  |
+
+修法：`toFixed` 之后用 `Number(...)` 回读，`>= 1000` 就让给下一档；最末档 G 不再检查
+（`1e9` 之后没有更高档，且 `999999999999 → "1000.00G"` 属于可接受的极端值）。
+
+#### 为什么 `formatDuration(59999) === "60.0s"` **不改**
+
+同一现象（`999950 → "60.0s"` 而非 `"1m 0s"`），但它是**被测试锁定的兼容性契约**：
+`tests/format-duration.test.ts:16` 明确断言该值，头注写明本函数的契约是「与四个组件
+收敛前的内联实现**逐字符兼容**」。改掉会变更已上线组件的显示，属破坏性变更而非缺陷修复。
+本轮在源码与该测试里各加了一条说明，防止后人当 bug「顺手修掉」。
+
+- 新增 `tests/format-tier-rounding.test.ts`（11 例），其中一节专门钉住上面那条契约。
+- 负向验证：回退 `formatTokens` → 4 例精确失败（`999950` / `999999` / `999999999`
+  与「同值两写法」对照）。
+
+### 🐛 第七十三轮严格审计：**持久化存档形状**与**可执行字符串**（2026-11-23）
+
+前六批都在看 prop 传进来的脏值。这一批换到两条全新通道：
+**① 持久化存档**（数据由上一个版本、别的页面或用户手改产生，开发者无法控制）；
+**② 被当成代码执行的字符串**（CSS 选择器）。
+
+#### 通道一：`JSON.parse` 成功 ≠ 形状正确
+
+`JSON.parse('"str"')` 和 `JSON.parse('123')` 都**合法返回**，`as ColumnVisibleState`
+只是类型断言、零运行时校验。崩溃发生在下游的 `in` 运算符，**且在 try 之外**：
+
+```ts
+try { savedState = JSON.parse(stored) as ColumnVisibleState; } catch { }
+...
+state[key] = key in savedState ? ... : ...;   // ← 对原始值抛 TypeError
+```
+
+localStorage 里一个历史遗留的字符串就能让整个表格组件**在挂载阶段崩掉**，
+且清缓存之前一直崩，用户无从恢复。
+
+#### 通道二：`querySelector` 对非法选择器**抛异常，而不是返回 null**
+
+这打破了"查不到就是 null"的隐含假设。两条失效形态：
+
+- **挂载即崩**：调用点在 `onMounted` / watcher 里 → 组件渲染失败，错误信息只说
+  "not a valid selector"，完全看不出是哪个 prop 惹的祸。
+- **静默失效**：选择器语法合法但**语义错误**（属性值里的 `"` 提前闭合引号）→
+  `querySelector` 安静返回 `null`，功能消失且没有任何提示。
+
+#### 实测（修复前，全部经探针验证）
+
+| 组件             | 输入                                      | 后果                                                      |
+| ---------------- | ----------------------------------------- | --------------------------------------------------------- |
+| `useTableCustom` | localStorage = `"str"` / `123` / `true`   | `key in savedState` 抛 **`TypeError`** → **组件挂载崩溃** |
+| `YdBackTop`      | `target=".foo["` / `"#1abc"` / `"div>>p"` | `querySelector` 抛 **`DOMException`** → **挂载即崩**      |
+| `YdBackTop`      | `target` 由合法改为非法                   | watcher 路径同样抛错                                      |
+| `YdTree`         | `scrollToNode('a"b')`                     | 属性选择器提前闭合 → **静默不滚动**                       |
+| `YdTree`         | `scrollToNode("a[b")`                     | 选择器非法 → 抛 `DOMException`                            |
+| `YdTree`         | **任意 key（默认配置）**                  | `scrollToNode()` **完全是 no-op** —— 见下                 |
+
+#### 本轮最大的发现：`YdTree.scrollToNode()` 在非虚拟模式下从来就没生效过
+
+`scrollContainer` 这个 ref 只在**虚拟滚动模式**下绑定（模板里是 `v-else-if`），
+非虚拟模式下恒为 `undefined`。而 `scrollToNode` 的 else 分支第一行是
+`if (!container) return` —— 于是这个**公开暴露的方法在默认配置下什么都不做**：
+不滚动、不报错，节点明明在 DOM 里。
+
+它藏了很久的原因是**测试写成了空验证**：原用例只断言 `scrollToNode(...)` 能 resolve，
+而 no-op 同样 resolve 成功。本轮把断言改成"`scrollIntoView` 真的被调用"后，
+回退修复立刻有 3 个用例失败 —— 这才是有效的负向验证。
+
+#### 修复
+
+| 文件                  | 修法                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `use-table-custom.ts` | `JSON.parse` 结果做形状校验（非 null 且非数组的对象才采纳），不合法一律当「无存档」                                                            |
+| `back-top.vue`        | `querySelector(props.target)` 包 try；非法选择器与"没匹配到"同义，回落 `window`                                                                |
+| `tree.vue`            | ① 根元素加 `ref="treeRoot"`，非虚拟模式用它作为查找作用域；② 不再拼属性选择器，改为 `querySelectorAll("[data-node-key]")` + 属性值**全等比较** |
+
+**关于 `tree` 为什么不用 `CSS.escape`**：`tab-bar.vue` 用的是那个写法，但实测
+happy-dom 的属性选择器解析器**不认转义后的 `[`**，`CSS.escape("bracket[key")`
+拼出的选择器仍被判非法。全等比较彻底绕开选择器语法，任何 key 都安全，
+也不依赖 `CSS.escape` 的运行时可用性。
+
+#### 同族站点已核查为安全（不是遗漏）
+
+- `config-provider.vue` 用 `persisted?.theme`（可选链，原始值得到 `undefined`）；
+- `secure-storage/storage.ts` 两处 `stored.expiresAt` 都在外层 try 内；
+- `ai-session.ts` 的 `coerceToObject` 只做 parse，形状校验在其后的 `validateSessionFile`；
+- `markdown` / `shiki` 的两处 `decodeURIComponent` 与写侧的 `encodeURIComponent` 严格对称；
+- `calendar` 的 `data-day-key` 是内部生成的日期键；`agent-workflow` 的 `data-step-index` 是循环下标；
+- 全库 `localStorage` / `sessionStorage` 读取点仅 2 处，均已覆盖。
+
+#### 验证
+
+- 新增 2 个测试文件共 **24 个用例**：`tests/localstorage-payload-shape.test.ts`（11）/
+  `tests/selector-injection-props.test.ts`（13）。
+- **负向验证**：三处修复逐个回退 → 分别以真实 `TypeError`（3 例）、`DOMException`（5 例）、
+  「`scrollIntoView` 零调用」（3 例）精确失败。其中 tree 的回退只还原 fallback 容器、
+  保留属性全等比较，从而验证"非虚拟模式 no-op"是**独立于选择器转义**的缺陷。
+- 门禁：30 守卫 · **564 文件 / 8572 用例**（+2/+24）· build · exports · consumer-types ·
+  types · types:docs · size 全绿。入口闭包基线已同步（5 入口 +0~1 KB、**模块数全未变**）。
+
+### 🐛 第七十二轮严格审计：**双形态尺寸口径**与**计数型 prop** 的脏值（2026-11-23）
+
+前四批的判据依次是「数值参与算术」→「进入渲染产物」→「当作约定边界」→「进系统 API」。
+这一批盯的是一条**与前面都不同的通道**：`string | number` 这个"双形态"尺寸口径本身，
+外加直接驱动 `v-for` 的计数型 prop。
+
+#### 双形态尺寸口径：`typeof v === "number" ? \`${v}px\` : v` 这个模板漏掉了有效性
+
+文档对这类 prop 的承诺一律是「数字 → px，字符串 → 原样 CSS 值」，实现也就清一色写成上面那个三元。
+它**只判断类型、不判断有效性** —— `NaN` / `±Infinity` 都是合法的 `number`，
+拼出来就是 `"NaNpx"` / `"Infinitypx"`。浏览器按 CSS 规范**丢弃整条声明**：
+
+- 有 CSS 兜底时 → "尺寸设了但不生效"，只有肉眼比对才能发现；
+- **没有兜底时**（`.yd-modal`）→ 弹窗直接塌成内容宽度，默认 520px 完全不生效。
+
+全程零报错，`vue-tsc` 也看不见（类型完全合法）。
+
+#### 计数型 prop：`v-for` 的脏值有两种坏结果
+
+`YdSkeleton.rows` 直接驱动 `v-for`：`0` / `NaN` / 负数 / `null` 渲染 **0 行** ——
+骨架屏变成一块空白，恰恰是它最不该出现的形态（"正在加载"的视觉承诺直接消失）；
+`Infinity` 则让 `v-for` 无限自增、**主线程卡死**。
+
+#### 实测（修复前，全部经探针验证）
+
+| 组件          | 脏输入                            | 实际后果                                                                            |
+| ------------- | --------------------------------- | ----------------------------------------------------------------------------------- |
+| `YdStatistic` | `precision` = -3 / 101 / Infinity | `toFixed` 抛 **`RangeError`**，抛点在 `displayValue` computed 内 → **组件渲染失败** |
+| `YdSkeleton`  | `rows` = 0 / NaN / -20 / null     | 渲染 **0 行**，骨架屏整块空白                                                       |
+| `YdSkeleton`  | `rows` = Infinity                 | `v-for` 无限渲染 → **worker 直接 OOM 被杀**（负向验证实测）                         |
+| `YdSkeleton`  | `avatar` = `true`                 | 布尔分支既无内联尺寸、CSS 也无兜底 → **占位块 0×0，完全不可见**                     |
+| `YdSkeleton`  | `avatar` = -20                    | `width: -20px` 被浏览器丢弃 → 同样塌成 0 宽                                         |
+| `YdModal`     | `width` = NaN / Infinity / `""`   | `"NaNpx"` 被丢弃且 `.yd-modal` **无 width 兜底** → 弹窗塌成内容宽度                 |
+| `YdTransfer`  | `panelWidth` = NaN / Infinity     | `"NaNpx"` 被丢弃 → 面板回落到 CSS 的 200px，宽度不生效                              |
+| `YdTransfer`  | `height` = NaN / Infinity         | 同上，面板高度不生效                                                                |
+
+三处非显然的机制发现：
+
+- **`avatar` 的布尔分支是真缺陷，不是"没传尺寸"**：文档口径是 `boolean | number | string`，
+  而 `true` 不带任何尺寸信息。此前该分支既不写内联尺寸、`skeleton.css` 的 `.yd-skeleton__avatar`
+  也**只有圆角和背景色、没有任何宽高** —— 元素塌成 0×0。这是文档承诺的合法用法渲染出不可见元素，
+  与脏值无关，属既有缺陷。修法是在 CSS 补默认 40px（对齐 `YdAvatar` 的 medium 阶梯），
+  内联样式仍优先，数字/字符串尺寸行为不变。
+- **`precision` 的归一必须"夹取"而不是"只判有限性"**：`toFixed` 的合法域是 0–100 的整数，
+  越界**抛错**，但 `.toFixed(NaN)` 不抛、静默按 0 位处理。所以这里与 `Number.isFinite` 一刀切的做法不同。
+- **`±Infinity` 在本轮的两类 prop 里语义相反**：作 `min`/`max` 时是合法的开区间（不能归一），
+  作 `width`/`rows` 时是非法值（必须归一）。判据是"这个位置能否消费 Infinity"，不是"是不是数字"。
+
+#### 修复
+
+5 个文件（含 1 个 CSS）：
+
+| 文件            | 归一产物                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `statistic.vue` | 新增 `safePrecision`（非数字/非有限 → 未设置；否则夹到 `[0,100]` 整数），`displayValue` 两处 `toFixed` 改走它                                                        |
+| `skeleton.vue`  | 新增 `safeRows`（非数字/非有限 → 默认 3；夹到 `[1,50]`）、`numericAvatarSize` + `avatarBoxStyle`；模板 `v-for` 的**两处** `rows`（含 `i === rows` 索引基准）同步替换 |
+| `skeleton.css`  | `.yd-skeleton__avatar` 补默认 `40px × 40px`（此前无任何宽高）                                                                                                        |
+| `modal.vue`     | 新增 `modalWidthStyle`：数字非有限或空串一律回落 `"520px"`（与默认值同源，不新增魔数）                                                                               |
+| `transfer.vue`  | 新增 `cssSizeOf()` + `panelWidthStyle` / `panelHeightStyle`，替换 4 处内联尺寸                                                                                       |
+
+#### 验证
+
+- 新增 `tests/css-size-and-render-count-props.test.ts` —— **50 个用例**，覆盖 4 个组件 × 脏值矩阵 + 正对照。
+  写法上有两处必须注意：① `YdModal` 的内容在 `Teleport to="body"` 里，`w.html()` 只返回两段占位注释，
+  必须从 `document.body.innerHTML` 取且在 `unmount()` **之前**；② `avatar=NaN` 是 falsy，
+  被上游 `v-if="avatar"` 挡掉、元素根本不渲染，断言必须落在整段 HTML 上而不是元素上。
+- **负向验证**：逐个回退 5 处修复后确认精确失败，且 `rows=Infinity` 回退时**直接把 vitest worker 打挂**
+  （进程 OOM 退出，`Worker exited unexpectedly with exit code 1`）—— 这正是"主线程卡死"那一层的实证，
+  比断言失败更能说明问题的严重性。
+- 门禁：`vp check` 0 errors / 562 文件 8548 用例全绿 / 构建通过 / `validate:exports` ·
+  `validate:entry-closure` · `validate:consumer-types` · `validate:types` · `validate:types:docs` · `validate:size` 全通过。
+- **入口闭包基线同步**（6 个入口超基线，字节 +0~+2 KB、**模块数全部未变**）：
+  这是第 70–72 轮共 24 个文件新增归一 computed 的代码增量累积（前两轮只跑了 check/test，未跑闭包守卫）。
+  「模块数不变 + 字节微增」正是纯逻辑增量的形态，与"新增重型依赖"（模块数会跳变）可区分。
+  更新前已做负向验证：人为压低 `feedback/index` 基线 10 KB 后守卫立即报红（报 +15 KB），确认未削弱能力。
+
+### 🐛 第七十一轮严格审计：**边界型 prop** 的脏值——本轮抓到四批里唯一「会崩」的缺陷（2026-11-23）
+
+前三批的判据依次是「数值参与算术」→「数值进入渲染产物」。这一批换到**把数值当作约定边界的 prop**：
+`precision` 是 `toFixed` 的合法域、`startCurrent` / `defaultSelectedIndex` 是数组下标、
+`maxCount` / `maxTags` 是「上限或未设置」的双关语义。两类失效形态各抓到一个代表：
+
+- **渲染期抛错（第①层，可见白屏）**：`YdInputNumber` 的 `precision` 越界让 `toFixed` 抛 `RangeError`，
+  抛点在 `displayValue` computed 内部 —— 这是四批审计里**唯一会让组件整块挂掉**的缺陷。
+- **`null` 触发 `!== undefined` 的双关陷阱**：`maxTags=null` 时 `2 >= null` 即 `2 >= 0` 恒真。
+
+#### 实测（修复前，全部经探针验证）
+
+| 组件                    | 脏输入                                               | 实际后果                                                            |
+| ----------------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| `YdInputNumber`         | `precision` = -3 / 101 / Infinity                    | `toFixed` 抛 **`RangeError`** → 组件渲染失败，连 `<input>` 都不存在 |
+| `YdInputNumber`         | `max=NaN`                                            | `clamp` 放行 NaN → **直接 emit `NaN` 给父组件**                     |
+| `YdInputNumber`         | `min=NaN`                                            | 模型值比较恒假 → 按钮禁用态与 clamp 结果全部失真                    |
+| `YdConversationSidebar` | `maxCount=NaN`                                       | `slice(0, NaN)` → **渲染 0 项，整份会话列表消失**                   |
+| `YdSources`             | `maxCount=NaN`                                       | 渲染全部 —— **与上面同名 prop 行为完全相反**                        |
+| `YdSourcePanel`         | `defaultSelectedIndex` = NaN / Infinity / -20 / null | **详情区整块空白**（无选中项、无标题）                              |
+| `YdInputTag`            | `maxTags=null`                                       | `length >= null` 恒真 → **无法添加任何标签，且无提示**              |
+| `YdTour`                | `startCurrent` = 脏值或越界                          | `steps[idx]` 为 `undefined` → **引导弹窗完全不出现**                |
+
+三个非显然的机制发现：
+
+- **`toFixed` 的合法域是 0–100 的整数，越界抛 `RangeError`**（而 `NaN` 不抛、静默按 0 处理）。
+  实测：`(1.5).toFixed(-3)` / `.toFixed(101)` / `.toFixed(Infinity)` 全部抛错；
+  `.toFixed(NaN)` 返回 `"2"`。所以 `precision` 的归一必须**夹取**而非只判有限性。
+- **`clampValue` 的有限性检查挡不住边界本身是 NaN**。它只检查入参 `value`，
+  而 `clamp(value, props.min, props.max)` 对 NaN 原样放行 —— 实测 `max=NaN` 时
+  `Number(NaN.toFixed(0))` 就是 `NaN`，直接 `emit("update:modelValue", NaN)`。
+- **`min` / `max` 的默认值是 ±Infinity，不能用 `Number.isFinite` 一刀切**。
+  这是本轮唯一需要**保留 Infinity** 的归一：开区间是合法语义，
+  归一成 0 会让输入框卡死在 0。只拦 `NaN` 与非数字。
+
+#### 修复
+
+6 个文件，其中 `input-number` 有两处抛错出口（`displayValue` 与 `clampValue`），
+`tour` / `source-panel` 各有 3 处索引赋值点需要统一：
+
+| 文件                       | 归一产物                                                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input-number.vue`         | 新增 `safePrecision`（夹到 `[0, 100]` 整数）、`safeMin` / `safeMax`（只拦 NaN，保留 ±Infinity）；两处 `toFixed` 与模板禁用判断全部改走归一值 |
+| `input-tag.vue`            | 新增 `safeMaxTags`（有限正数整数，否则 `undefined`）                                                                                         |
+| `conversation-sidebar.vue` | `maxCount` 先 `Number.isFinite` 再取整，非法一律「不截断」                                                                                   |
+| `sources.vue`              | 与上一行**同一判定**，修掉两个组件对同名 prop 行为相反的问题                                                                                 |
+| `source-panel.vue`         | 新增 `normalizeIndex`；初始化 + 两个 watcher 共 3 处改走它；收缩 watcher 补下界与整数校验                                                    |
+| `tour.vue`                 | 新增 `normalizeStepIndex`（带上下界夹取）；3 处赋值点统一                                                                                    |
+
+#### 测试
+
+新增 `tests/index-limit-numeric-props.test.ts`，**59 个用例**（561 文件 / 8498 用例全绿）：
+
+- 6 个组件 × 6 档脏值 + 正对照；每处都验证**正常值不被过度归一**
+  （`precision=100` 不回落、`precision=1.7` 取整为 1、`maxTags=5` 仍可添加、`maxCount=2.7` 取整为 2）。
+- `precision` 的越界用例覆盖 `-3 / 101 / Infinity / -1000 / 1e9` 五个值，
+  断言的是「mount 不抛错」——因为缺陷本身就是渲染期抛异常。
+- **跨组件一致性断言**：`Sources` 与 `ConversationSidebar` 的同名 `maxCount`
+  在全部 6 档脏值下必须渲染**相同数量**的项，直接钉住"行为相反"这一缺陷。
+- **反向验证**：回退 6 个文件的修复 → **18 条精确失败**，逐条对应上表；还原 → 59 全绿。
+
+#### 门禁
+
+`pnpm check`（30 守卫）· `pnpm test`（561 文件 / 8498 用例）· `pnpm build` ·
+`validate:exports` · `validate:entry-closure`（基线更新，见下）· `validate:consumer-types` ·
+`validate:types` · `validate:types:docs` · `validate:size` —— 全绿。
+
+**入口闭包基线更新归因**：14 个入口**模块数全部未变**，+12 KB（根入口 +3、`base/index` +2、
+`base/chat` +2、`form` +2、`layout` +2、`feedback` +1，其余 0）。增量来自归一辅助函数与
+`toFixed` 夹取分支内联进既有 chunk，**非新增依赖**。
+体积门禁：TOTAL 4809.78 kB raw / 1185.35 kB gzip（runtime 4031.00 / 967.95，dts 778.78 / 217.40）。
+
+### 🐛 第七十轮严格审计：脏数值进入**几何 / 布局 / 计时**运算后无声失效（2026-11-23）
+
+前两轮的判据是「数值参与除法、钳制、循环」——失效体现在**算出来的值**（空列表、NaN 事件值）。
+这一轮换判据：脏数值写进**渲染产物**（SVG path、`transform`、内联 `style`、canvas API 参数、
+`setTimeout` 延时）。浏览器对这些非法值的处理是**按规范丢弃该声明**，于是元素消失、
+尺寸归零、动画失效，而**控制台一行报错都没有**——比前两轮更难发现。
+
+共同根因依旧是一个看似安全的写法：**`Math.min/max` 对 `NaN` 原样返回 `NaN`**。
+`Math.max(0, Math.min(100, x))` 只夹**范围**，不校验**有效性**。
+
+#### 实测（修复前，全部经探针验证）
+
+| 组件               | 脏输入                  | 实际渲染产物                           | 用户可见后果                                  |
+| ------------------ | ----------------------- | -------------------------------------- | --------------------------------------------- |
+| `YdChartPie`       | `innerRadius=NaN`       | path `… LNaN,NaN ANaN,NaN …`           | **所有扇区一起消失**，图完全空白              |
+| `YdChartDonut`     | `innerRadius=NaN`       | 同上                                   | 同上；`Infinity` 产出 `LInfinity,-Infinity`   |
+| `YdChartDonut`     | `innerRadius=1.5`       | 内圈弧 `A195,195` 而外圈 `A130,130`    | 内圈大于外圈，环带反向穿透                    |
+| `YdChartTree`      | `padding=NaN`           | `translate(NaN, NaN)` + 矩形 `NaNxNaN` | **整张 treemap 移出画布**，连文字都算不出坐标 |
+| `YdChartTree`      | `padding=null`          | `translate(null, null)`                | 非法属性值（浏览器按 0 处理，图形贴左上角）   |
+| `YdChartBar`       | `barWidth=NaN`          | 每根柱 `width="NaN"`                   | **整个数据系列消失**，坐标轴与图例如常        |
+| `YdSplit`          | `dividerThickness=NaN`  | `dividerStyle` 无 `width`              | **分隔条 0 宽、用户再也无法拖动面板**         |
+| `YdSplit`          | `dividerThickness=null` | `calc(50% - 0px)` / 分隔条无宽度       | `Number(null) === 0` 陷阱，分隔条消失         |
+| `YdAgentStatusBar` | `progress=NaN`          | `width: NaN%` 被丢弃                   | 块级元素撑满 → **显示「已完成 100%」** ⚠️     |
+| `YdInlineCitation` | `index=NaN`             | 正文渲染 `[NaN]`                       | 用户直接看到字面量；`select` 事件也带 NaN     |
+| `YdMessageActions` | `versionCount=Infinity` | 标签 `1/Infinity`，下一版永不禁用      | 计数读不通；`index >= Infinity-1` 恒假        |
+| `YdCopilot`        | `width=null`            | CSS 变量 `--yd-copilot-width: nullpx`  | 非法长度，抽屉宽度回落到默认值                |
+| `YdIcon`           | `rotate=Infinity`       | `rotate(Infinitydeg)`                  | 整条 `transform` 被丢弃，旋转图标突然不转     |
+| `YdAvatar`         | `size=-20`              | `width: -20px`                         | 浏览器接受负宽度 → **元素塌陷、头像消失**     |
+| `YdChatBubble`     | `avatarSize=-20`        | 同上，脏值还流向 `YdAvatar.size`       | 双重失效                                      |
+| `YdCaptcha`        | `ttl=Infinity`          | `setTimeout(fn, Infinity)`             | 运行时截断为 **1ms → 验证码立即失效**         |
+| `YdCaptcha`        | `fontSize=NaN`          | `ctx.font = "NaNpx Arial"`             | 非法字体串被忽略，验证码字符按 10px 绘制      |
+
+两个非显然的机制发现：
+
+- **`setTimeout` 会把延时截断到 32 位有符号整数**。`Infinity` / `NaN` 越界后都被压成 **1ms**，
+  Node 仅打印一条 `TimeoutOverflowWarning`。于是「永不过期」的 `ttl=Infinity` 表现为
+  **验证码在 1 毫秒后被清空**。实测确认：`setTimeout(fn, Infinity)` 不立即执行回调，
+  但定时器本体确实以 1ms 注册。
+- **进度条 `NaN` 会伪装成 100%**。`width: NaN%` 被丢弃后，块级 div 自动撑满轨道 ——
+  用户看到的是满格进度条，与真实的「进度未知」完全相反。这是本族里最容易被误判为正常的一处。
+
+#### 修复
+
+统一为「先判 `typeof === "number" && Number.isFinite`，不合格一律回落缺省值」，
+并按各自语义决定下界（尺寸类 `> 0`、比例类夹到 `[0, 1]`、`overscan` 类 `>= 0`）。
+13 个文件，其中 **3 处必须同时改模板**（只改脚本不生效）：
+
+| 文件                   | 归一产物                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `chart-pie.vue`        | `innerR` 改为计算块：`ratio ∈ [0, ∞)`，上限 `outer * 0.9`                                            |
+| `chart-donut.vue`      | 同上，且 `ratio` 夹到 `[0, 0.9]`（修掉 `innerRadius=1.5` 的内圈外扩）                                |
+| `chart-tree.vue`       | 新增 `safePadding`；**模板** `translate(${padding})` → `translate(${safePadding})`                   |
+| `chart-bar.vue`        | `barWidth` 判定改为「有限正数」才走自定义分支                                                        |
+| `split.vue`            | 新增 `safeDividerThickness`，供 `firstPaneStyle` 的 calc 与 `dividerStyle` 共用                      |
+| `agent-status-bar.vue` | `normalizedProgress` 改用 `if (!Number.isFinite(...)) return 0`                                      |
+| `inline-citation.vue`  | 新增 `safeIndex`；`displayIndex` / `accessLabel` / **`select` 事件**三处统一                         |
+| `message-actions.vue`  | 新增 `resolvedVersionCount`；**模板** 3 处 `versionCount` 全部替换                                   |
+| `copilot.vue`          | 新增 `safeWidth` 供 CSS 变量注入                                                                     |
+| `icon.vue`             | `size` 三分支（数字 / 字符串 / 其他）+ `rotate` 有限性校验                                           |
+| `avatar.vue`           | `numericSize` 归一为「有限正数或 undefined」                                                         |
+| `chat-bubble.vue`      | 新增 `safeAvatarSize`，内联盒与 `YdAvatar.size` 共用同一判定                                         |
+| `captcha.vue`          | 新增 `safeTtlMs` / `safeWidth` / `safeHeight` / `safeFontSize` / `safeLength`；**模板** 3 处宽高替换 |
+
+#### 测试
+
+新增 `tests/geometry-numeric-props.test.ts`，**114 个用例**（560 文件 / 8439 用例全绿）：
+
+- 13 个组件 × 6 档脏值（`0` / `NaN` / `Infinity` / `-20` / `null` / `undefined`），
+  每组都带**正对照**（默认值与正常值必须照常生效，防止"归一成常量"的假修复）。
+- 断言对象是**渲染产物**而非内部状态：`<path d>` 不含非法数值、`<g transform>` 可解析、
+  内联 `style` 的宽度是有限正数、`setTimeout` 的实参不被运行时收窄。
+- **反向验证**：回退全部 13 个文件的修复 → **22 个用例精确失败**，逐条对应上表；
+  还原 → 114 全绿。说明"模块数未变"的字节增长确实来自这些防御分支。
+
+两个「碰巧正确」已在测试注释里标明，避免后续误认为覆盖：
+`agent-status-bar` 的 `Infinity` 被夹到 100、`icon.rotate=null` 走 falsy 分支。
+它们不算缺陷，但归一后语义更一致。
+
+#### 门禁
+
+`pnpm check`（30 守卫）· `pnpm test`（560 文件 / 8439 用例）· `pnpm build` ·
+`validate:exports` · `validate:entry-closure`（基线更新，见下）· `validate:consumer-types` ·
+`validate:types` · `validate:types:docs` · `validate:size` —— 全绿。
+
+**入口闭包基线更新归因**：14 个入口**模块数全部未变**，字节增长 +20 KB（根入口 +5、`layout` +5、
+`base/index` +3、`form` +3、`base/chat` +2、`chart` +1、`data-display/index` +1，其余 0）。
+增量全部来自归一辅助函数与防御分支内联进既有 chunk，**非新增依赖**。
+体积门禁：TOTAL 4805.99 kB raw / 1183.42 kB gzip（runtime 4027.21 / 966.02，dts 778.78 / 217.40）。
+
+### 🐛 第六十九轮严格审计：非虚拟滚动的**算术型 prop** 同样静默失效（2026-11-23）
+
+前两轮扫的是虚拟滚动族（四个实现，共 81 个脏值断言）。这一轮把「数值 prop 进入算术运算」
+这个判据推到**非虚拟滚动**的组件上，四个组件、四类不同的坏结果。
+
+#### 实测（修复前）
+
+**① `YdSlider`：`step`/`min`/`max` 脏值 → 发出 `null` 事件值**
+
+点击轨道正中（rect 固定 200px），取 `update:modelValue` 的实参：
+
+| 输入                 | 发出值     | 填充宽度 | 原因                                          |
+| -------------------- | ---------- | -------- | --------------------------------------------- |
+| 默认（1 / 0 / 100）  | `50`       | `50%`    | 正常                                          |
+| `step` 0/NaN/null    | **`null`** | `50%`    | `Math.round(50/0)*0` = `Infinity * 0` = `NaN` |
+| `max=NaN`            | **`null`** | **无**   | `clampedValue` 与 `percent` 同时 NaN          |
+| `min=NaN`/`Infinity` | **`null`** | —        | `clampedValue` 的回落值本身就是脏值           |
+| `max < min`          | `100`      | `0%`     | 区间退化，`percent` 无意义                    |
+
+`emit("update:modelValue", null)` 是**类型契约被撕破**：受控用法下
+`@update:model-value="v => form.value = v"` 会把外部状态写成 `null`，
+下一次渲染又因为 `Number.isFinite(null)` 是 `false` 而回落到 `min` ——
+用户看到的是「拖动后滑块自己跳回起点」，且控制台没有任何警告。
+
+**② `YdRate`：`count` 脏值 → 整片空白**
+
+| 输入                  | 星数  |
+| --------------------- | ----- |
+| 默认 5                | 5     |
+| `count` 0/NaN/-3/null | **0** |
+
+组件渲染成一个空的 `div[role=radiogroup]`。`Infinity` 更糟：`v-for` 无限自增（Vue 抛
+`Maximum recursive updates exceeded` 或直接卡死）。修法是取整 + 落到 `[1, 20]`，
+与 `pin-input.length` 的既有做法同形（那里是 `[1, 32]`，因为 OTP 格数可以更多）。
+
+**③ `YdDescriptions`：`column` 脏值 → 非法 CSS**
+
+| 输入         | 后果                                                            |
+| ------------ | --------------------------------------------------------------- |
+| `column=-2`  | 单元格内联 **`grid-column: span -2`**（非法值，整表布局错乱）   |
+| `column=NaN` | 所有 span 变 `NaN`；CSS `repeat(NaN, minmax(0,1fr))` 列定义失效 |
+| `column=0`   | `used >= 0` 恒真 → 每项单独占一整行                             |
+
+**第三缺口在 CSS 里**：`descriptions.css:35` 的
+`grid-template-columns: repeat(v-bind("String(props.column)"), minmax(0, 1fr))`
+直接读原始 prop —— 只修脚本不修这里，`column=NaN` 仍会让网格列定义失效。
+本轮一并改为 `safeColumn`。
+
+**④ `YdBackTop`：`duration=Infinity` → **永不回顶且无限自续**
+
+这是本轮最严重的一条，因为**它连错误都不给**：
+
+```ts
+if (props.duration <= 0 || from <= 0) {
+  /* 快速路径 */
+}
+// ...
+const t = Math.min(elapsed / Infinity, 1); // 恒为 0
+if (t < 1) rafId = requestAnimationFrame(step); // 恒真 → 无限自续
+```
+
+`elapsed / Infinity === 0`，于是 `t` 永远是 0、`t < 1` 永远为真 ——
+**动画每帧都把滚动位置设成 `from * (1 - 0)` = 起始值，永远不动，也永远不停**。
+实测（受控 rAF，硬上限 60 帧）：**`finalTop=500`（起始值），撞上限**。
+
+`duration=NaN` 稍好（`t < 1` 为 `false`，一帧后走 else 回顶），但它是
+「碰巧正确」：`NaN <= 0` 是 `false`，绕过了快速路径，多跑一帧且中途 `setScrollTop(NaN)`。
+
+修法是把判据从 `duration <= 0` 改成 `!(typeof === "number" && isFinite && > 0)` ——
+一次覆盖 `NaN` / `±Infinity` / `null` / 非数字。
+
+#### 修复
+
+四处各自加归一（同前几轮的三段式）：
+
+| 文件               | 新增                                                                  |
+| ------------------ | --------------------------------------------------------------------- |
+| `slider.vue`       | `safeMin`(0) / `safeMax`(100，且必须 `> safeMin`) / `safeStep`(1, >0) |
+| `rate.vue`         | `safeCount`(5, 取整, `[1,20]`)                                        |
+| `descriptions.vue` | `safeColumn`(3, 取整, `>= 1`) + `descriptions.css` 的 `v-bind` 改走它 |
+| `back-top.vue`     | `duration` 判据改 `!(x > 0)` 形式                                     |
+
+消费点全部改走归一值，含 `slider` 的 `:aria-valuemin` / `:aria-valuemax`
+（否则 ARIA 仍会输出字面量 `NaN`，这违反 ARIA 对数字的要求 —— 与组件里
+`clampedValue` 的既有注释同一个理由）。
+
+#### 测试
+
+新增 `tests/numeric-prop-arithmetic.test.ts`（**43 个用例，1 文件**）：
+6 个脏值 × 4 个 prop × 4 个组件，每组带正对照；`step=0.1`（小数步长）与
+`count=7`（非默认有效值）单独断言「合法值不被归一掉」；
+`back-top` 用受控 rAF + 可滚动容器实测「帧数 + 最终 scrollTop」两个观测量。
+
+**负向验证**（四个文件同时还原为恒等实现）：**13 条精确失败** ——
+`slider` 6 · `rate` 5 · `descriptions` 1 · `back-top` 1，四个组件各自报红。
+还原后恢复全绿。
+
+⚠️ **两处「碰巧正确」已记录在注释里，不当作已覆盖**：
+`descriptions.column=NaN` 在未修复时会因 `Math.min(1, NaN) || 1` 兜成 1（不是 NaN），
+`column=0` 归一成 1 后「每项一行」本身就是正确语义 —— 这两条的断言用
+「与 `column=1` 等价」而非「行数变化」来判，避免写出靠巧合通过的测试。
+
+#### 门禁
+
+`vp check` 0 error（12 个既有 warning 全在 `use-tab-bar-drag.ts`）· 30 个守卫全通过
+· **559 文件 / 8325 用例**（+1 文件 / +43 用例）· `pnpm build` · `validate:exports`
+· `validate:consumer-types` · `validate:types` · `validate:types:docs` · `validate:size` 全绿。
+
+**入口闭包基线已更新**（14 个入口）：`index` / `base/index` / `form/index` / `layout/index`
+各 +2 KB，`data-display/index` / `navigation/index` +0 KB（取整），**模块数全未变**。
+
+### 🐛 第六十八轮严格审计：同族缺陷在**另外三个**组件里重复存在（2026-11-23）
+
+上一轮修完 `YdList` / `YdTable` 后，我按「数值 prop 进入算术运算」重新扫了一遍全库。
+关键发现不是又找到一类新缺陷，而是 —— **同一族缺陷在三个组件里各自独立存在，
+修了上一轮那两个不会顺带修好它们**。四份虚拟滚动实现互不共享代码，
+所以这轮的结论必须逐个实测，不能靠类推。
+
+#### 实测（修复前，全部零报错）
+
+| 组件           | 脏输入                          | 后果                                       |
+| -------------- | ------------------------------- | ------------------------------------------ |
+| `YdTreeSelect` | `rowHeight` `0`/`NaN`/`null`    | 节点数 **0**（下拉整片空白）               |
+| `YdTreeSelect` | `overscan` `NaN` / `-5`         | 节点数 **0**                               |
+| `YdTreeSelect` | `dropdownHeight=NaN`            | 节点数 **0**                               |
+| `YdTreeSelect` | `rowHeight=-20`                 | 渲染 **198/200**，行内联 `height: -20px`   |
+| `YdSelect`     | `optionHeight` `0`/`NaN`/`null` | 选项数 **0**（下拉整片空白）               |
+| `YdSelect`     | `optionHeight=-20`              | 渲染 **298/300**（失去窗口化）             |
+| `YdSelect`     | `dropdownHeight=NaN`            | **内联样式出现 `NaN`**                     |
+| `YdSelect`     | `virtualScrollThreshold=NaN`    | 自动虚拟**静默不启用**（渲染全量 300）     |
+| `YdTabs`       | `itemHeight` `0`/`NaN`/`null`   | 标签数 **0**（标签栏全空）                 |
+| `YdTabs`       | `itemHeight=-20`                | 只渲染 4 个，spacer 宽 **-1520px**（负数） |
+
+`virtualScrollThreshold` 那条与上一轮 `YdTable` 的同名字段同因：`长度 > NaN` 恒为 `false`，
+虚拟滚动静默不启用 —— 不崩、不报错，只是宽表/长列表开始卡。
+
+#### 修复
+
+四处各自加 `typeof` + `Number.isFinite` + 下界的三段式归一（与上一轮 `YdList` 同形）：
+
+- `tree-select.vue`：`safeRowHeight`(32, min 1) / `safeOverscan`(5, min 0) / `safeDropdownHeight`(240, min 1)
+- `select.vue`：`safeOptionHeight`(36, min 1) / `safeDropdownHeight`(240, min 1) / `safeVirtualScrollThreshold`(100, min 0)
+- `tab-bar.vue`：`safeItemHeight`(32, min 1)
+
+消费点全部改走归一值。**模板里的 CSS 写入是独立的第二缺口**（上一轮在 `YdList` 踩过这坑，
+这轮直接一并处理）：
+
+| 文件              | 模板行                                                      | 处理                               |
+| ----------------- | ----------------------------------------------------------- | ---------------------------------- |
+| `tree-select.vue` | `top: (startIndex+index) * rowHeight` / `height: rowHeight` | 改 `safeRowHeight`（不加则行重叠） |
+| `select.vue`      | `maxHeight: dropdownHeight`                                 | 改 `safeDropdownHeight`            |
+| `tree-select.vue` | `max-height: v-bind(dropdownHeight + "px")`                 | 改 `safeDropdownHeight`            |
+
+`tab-bar` 的模板本来就是读 computed（`leadingSpacerWidth` / `trailingSpacerWidth`），
+所以只改脚本即可全覆盖。
+
+#### 测试
+
+新增 `tests/virtual-scroll-numeric-props-2.test.ts`（**47 个用例，1 文件**）：
+6 个脏值 × 4 个 prop × 3 个组件，每组带正对照；`overscan=0` 与 `virtualScrollThreshold=0`
+各自单独断言「合法值不能被归一成默认值」。与上一轮的 `virtual-scroll-numeric-props.test.ts`
+（`YdList` / `YdTable`，34 例）构成完整的「四个虚拟滚动实现」覆盖。
+
+**负向验证**（三个文件同时还原为恒等实现后重跑）：**18 条精确失败**，分布为
+`tree-select` 7 条 · `select` 7 条 · `tabs` 4 条 —— 三组件各自独立报红，
+证明断言点没有互相掩护。还原后恢复全绿。
+
+#### 为什么这轮值得单独记一笔
+
+上一轮的 CHANGELOG 写着「三个 `normalize` 辅助函数」，容易让人以为修的是**一个**机制。
+实际上本库有**四份**虚拟滚动实现（`use-virtual-list` 内部件 / `use-table-virtual` /
+`YdList` 自带 / `tree-select` / `select` / `tab-bar` 各自内联），
+**每份都要单独归一**。这与 AGENTS.md 里记录的「barrel / 类型导出各自独立成门禁」是同一类
+结构性问题：**共享的只是意图，不是代码**。
+
+#### 门禁
+
+`vp check` 0 error（12 个既有 warning 全在 `use-tab-bar-drag.ts`）· 30 个守卫全通过
+· **558 文件 / 8282 用例**（+1 文件 / +47 用例）· `pnpm build` · `validate:exports`
+· `validate:consumer-types` · `validate:types` · `validate:types:docs` · `validate:size` 全绿。
+
+**入口闭包基线已更新**（`--update-baseline`，14 个入口）：`index` / `base/index` / `base/chat` /
+`form/index` / `layout/index` 各 +1 KB、`navigation/index` +0 KB（取整），
+**模块数 14 个入口全部未变** —— 同上一轮，归因是归一辅助函数内联。
+
+### 🐛 第六十七轮严格审计：虚拟滚动的**数值 prop** 脏值静默失效（2026-11-23）
+
+第 58 / 64 / 65 轮收敛的是「null 数组 / null 对象」——它们的共同特征是**抛异常**。
+这一轮换到数值 prop：脏值（`0` / 负数 / `NaN` / `Infinity` / 显式 `null`）**不抛任何错误**，
+只是一步步把 UI 算成空的。三个组件各有一条独立的失效链。
+
+#### 缺陷一：`YdList.rowHeight` 脏值 → 整表空白（最严重）
+
+`list.vue` 的虚拟滚动**直接对 prop 做除法**，没有 `YdTable` 那层内部钳制：
+
+```ts
+const startIndex = computed(() => Math.floor(scrollTop.value / props.rowHeight) - props.overscan);
+const visibleCount = computed(
+  () => Math.ceil(containerHeight / props.rowHeight) + props.overscan * 2,
+);
+```
+
+实测（200 条数据 / `virtual` / `height=400`，修复前）：
+
+| 输入             | 可见行数 | 现象                                                    |
+| ---------------- | -------- | ------------------------------------------------------- |
+| 默认（48 / 5）   | 19       | 正常窗口化                                              |
+| `rowHeight=0`    | **0**    | 表体整片空白，滚动区高度仍正常                          |
+| `rowHeight=NaN`  | **0**    | 同上，且模板留下 `translateY(NaNpx)`                    |
+| `rowHeight=null` | **0**    | 同上 —— `withDefaults` 只兜 `undefined`，显式 null 直穿 |
+| `rowHeight=-20`  | **190**  | 反向失效：几乎全量渲染，窗口化形同虚设                  |
+| `overscan=NaN`   | **0**    | 同上                                                    |
+| `overscan=-5`    | **0**    | `visibleCount` 为负 → `slice` 空                        |
+
+模板还有第二个独立缺口：`translateY(${startIndex * rowHeight}px)` 读的是**原始 prop**，
+而 `startIndex` 已经换成归一值 —— 只修脚本不修模板，`rowHeight=NaN` 仍留下 `translateY(NaNpx)`。
+两处必须同源。
+
+#### 缺陷二：`YdTable.rowHeight` 脏值 → 行 CSS 与虚拟偏移**不同源**
+
+`use-table-virtual.ts` 有 `safeRowHeight()`（`Number.isFinite(h) && h > 0 ? h : 1`），
+所以不会崩 —— 但表体把**未归一**的原值写进行内联样式：
+
+```ts
+if (props.adaptiveRowHeight) style.minHeight = `${props.rowHeight}px`;
+else style.height = `${props.rowHeight}px`;
+```
+
+实测（200 行，修复前）：
+
+| 输入          | 行 `height` | 行 `top`  | 滚动区                       |
+| ------------- | ----------- | --------- | ---------------------------- |
+| 默认 48       | `48px`      | 0 / 48    | `9600px`，渲染 19 行         |
+| `rowHeight=0` | `0px`       | 0 / **1** | **`200px`**，渲染 **200 行** |
+| `-20`         | `-20px`     | 0 / **1** | `200px`，渲染 200 行         |
+| `NaN`         | 无（非法）  | 0 / **1** | `200px`，渲染 200 行         |
+
+行的实际高度是 0 / -20px，而它的 `top` 按 1px 递增 —— **行全部叠在一起**；
+滚动区按「1px × 200 行」撑开，**并且放弃窗口化、满屏渲染 200 行**。
+`autoRowHeight` 分支同样受影响（`min-height: 0px` / `-20px`）。
+
+#### 缺陷三：`YdTable.overscan=NaN` → `slice(NaN, NaN)` 恒空
+
+`visibleCount = Math.ceil(h / safeRowHeight()) + getOverscan() * 2` —— `overscan` 没有钳制。
+`NaN` 会让 `start` / `count` 同时变 `NaN`：
+
+```
+default(5)      start=0    count=16       rows=16   total=4000
+overscan=-5     start=5    count=0        rows=0    total=4000
+overscan=NaN    start=NaN  count=NaN      rows=0    total=4000
+```
+
+**表体全空白、滚动条长度正确、不抛任何错误** —— 看起来像「加载成功但没有数据」，
+是本轮最难被人工发现的一个。横向虚拟的 `virtualXConfig.overscan` 同病：
+`NaN` 会让 `offsets[NaN]` 变 `undefined` → 占位列宽度成 `NaNpx`。
+
+#### 修复
+
+统一在 **prop 边界**归一（与 `resolvedRowHeight` 里 config 分支早就写着的
+`tableDefaults.value.rowHeight ?? 48` 保持一致 —— 缺的只是 prop 分支）：
+
+```ts
+// table.vue
+function normalizeNumber(value: unknown, fallback: number, min: number): number {
+  // ⚠️ 必须先判 typeof：`Number(null)` / `Number("")` 都是 0
+  if (typeof value !== "number") return fallback;
+  return Number.isFinite(value) && value >= min ? value : fallback;
+}
+```
+
+- `resolvedRowHeight`：`normalizeNumber(v, 48, 1)`（下界 1）
+- `resolvedOverscan`：`normalizeNumber(v, 5, 0)`（**`0` 是合法值**，下界 0）
+- `resolvedVirtualScrollThreshold`：`normalizeNumber(v, 100, 0)`（`NaN` 会让虚拟滚动静默不启用）
+- `list.vue` 新增 `safeRowHeight` / `safeOverscan`，5 个消费点 + **模板 `translateY`** 全部改走它们
+- `use-table-virtual-x.ts` 新增 `safeCount`，覆盖 `overscan` 与 `threshold`
+
+⚠️ **`typeof` 判断不可省**：我第一版写的是 `Number(value)`，实测发现 `overscan=null`
+被读成合法的 `0` → 渲染 9 行（默认应为 19 行）。`Number(null) === 0` 这个陷阱与
+上一轮的 `new Set(null)` 是同一族：**JS 的隐式转换把「无效输入」变成「有效值」**。
+
+#### 测试
+
+新增 `tests/virtual-scroll-numeric-props.test.ts`（34 个用例，1 文件）：
+
+- 6 个脏值 × 2 个 prop × 2 个组件，每个都带**正对照**（默认配置生效）
+- `overscan=0` 单独断言「合法值不能被归一成默认 5」（`zeroCount < defaultCount`）
+- `autoRowHeight` 分支的 `min-height` 独立覆盖
+
+**负向验证**（逐文件还原修复后重跑）：
+
+| 还原范围            | 失败用例数 | 精确对应的断言                                        |
+| ------------------- | ---------- | ----------------------------------------------------- |
+| `table.vue`（还原） | **11**     | 5 条 rowHeight 行样式 + 1 条 overscan=NaN + 5 条 auto |
+| `list.vue`（还原）  | **9**      | 5 条 rowHeight + 3 条 overscan + 默认对照仍绿         |
+
+还原后 `undefined` 的那几条**仍然通过** —— 因为 `withDefaults` 本来就兜住了它，
+这恰好证明断言点在「`withDefaults` 兜不住的那一侧」，不是泛泛地测了个默认值。
+
+#### 为什么 `useTableVirtual` 的 `safeRowHeight()` 不删
+
+它是**第二道防线**，不是重复：`useTableVirtual` 是内部 composable，但其入参
+`getRowHeight` 是函数 —— 归一在 `table.vue` 的 prop 边界完成，若将来有新调用方
+（或运行期热更 prop 的路径）绕过 `resolvedRowHeight`，这层钳制仍能防住白屏。
+本次没有改动它，也没有改动它的既有 3 个测试。
+
+#### 门禁
+
+`vp check` 0 error（12 个既有 warning 均在 `use-tab-bar-drag.ts`）· 30 个守卫全通过
+· **557 文件 / 8235 测试**（+1 文件 / +34 用例）· `pnpm build` · `validate:exports`
+· `validate:consumer-types` · `validate:types` · `validate:types:docs` · `validate:size` 全绿。
+
+**入口闭包基线已更新**（`--update-baseline`，14 个入口）：根入口 `+2 KB`、`layout/index +2 KB`、
+`data-display/index +2 KB`、`data-display/table +1 KB`，**模块数 14 个入口全部未变**。
+归因：上面 3 个 `normalize` 辅助函数被内联进 table / list 所在 chunk（防御分支的必然成本），
+不是新增依赖 —— 若是新增重型依赖，模块数会跟着涨。
+
+### 🔍 第六十六轮严格审计：十个方向排查，无新缺陷（2026-11-23）
+
+上一轮明确记录了「扫描器看不到解构」的盲区，这一轮专门补它，并把之前没碰过的
+几个资源生命周期面一并扫完。**十个方向全部无新发现**，加权结论是：null 归一化
+这一族（第 58 / 64 / 65 轮）已经收敛。
+
+#### 排查记录（每个方向都做了正向扫描 + 关键项人工核实）
+
+| 方向                         | 方法                                                            | 结论                                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| props 解构                   | `const { … } = props` 全文匹配                                  | 仅 2 处：`flow-node.node` / `kg-minimap.viewSize`，**都是必填 prop**，不在归一范围                                            |
+| 观察器泄漏                   | `ResizeObserver` / `IntersectionObserver` 逐个核对 `disconnect` | 4 处原生使用全部有清理；其余经 `useResizeObserver`                                                                            |
+| 事件监听配对                 | 自写扫描器比对 `addEventListener` ↔ `removeEventListener`       | 5 个「未配对」全部是误报（`once:true` 自移除 / 随 DOM 丢弃 / 注释 / `target?.remove` 可选链）                                 |
+| 定时器泄漏                   | `setTimeout`/`setInterval` × 有无清理                           | 5 处无清理：3 处是 `revokeObjectURL` 零延时、1 处是一次性 polyfill 桩、1 处只写属性不触 DOM                                   |
+| emit 共享引用                | 直接转发内部 ref 的 `emit`                                      | `collapse` 转发的是刚创建的新数组，消费者改它不影响内部状态                                                                   |
+| 默认值共享实例               | `withDefaults` 里非 factory 的对象/数组字面量                   | **零命中**（全库都用了 factory）                                                                                              |
+| `immediate` watcher 空解引用 | 交叉匹配                                                        | 命中的 `knowledge-graph.data` 是必填 prop                                                                                     |
+| 数字 prop → CSS 非法值       | `${props.x}px` 拼接点                                           | 所有「无 typeof 检查」的站点（`avatar` / `copilot` / `chat-bubble` / `watermark` / `captcha`）经核实 prop 类型都是纯 `number` |
+| i18n 键平衡                  | zh-CN ↔ en-US 扁平化比对                                        | **934 / 934 完全平衡**                                                                                                        |
+| i18n 键真实性                | 全库 `t("…")` × 键集合                                          | **零缺失**                                                                                                                    |
+| 模板硬编码中文               | 剥离注释后只扫标签间文本节点                                    | **零命中**（负向验证：临时注入 `硬编码测试` → 精确报出，还原即通过）                                                          |
+
+#### 本轮唯一值得记录的「疑似后清除」
+
+**`YdChartHeatmap` 传 `columns=null` + 有数据时渲染空态**，一度怀疑是上一轮修复
+「只防崩溃、没保住语义」。查 `docs/components/chart-heatmap.md` 第 64 行的属性表：
+「列名（**必填，缺失时整图不渲染**）」—— 空态正是文档承诺的行为，不是缺陷。
+`columns` 的默认值本来就是 `() => []`，归一为 `[]` 与「没传」完全一致。
+
+#### 说明
+
+本轮**无代码改动**、无新增测试。改动的只有本文件与记忆。
+既有门禁复跑：`vp check` 0 error · 30 守卫全通过。
+
+### 🐛 第六十五轮严格审计：可选**对象**配置 prop 传 null 时挂载即崩（2026-11-23）
+
+上一轮补的是数组 prop 的 null 归一（`colors` / `columns` / `modelValue`）。
+这一轮把同一族缺陷换到**对象 prop** 上——`skeletonConfig: { title?, avatar?, lines?, titleWidth?, lineWidths? }`
+这种「可选配置对象」，`withDefaults` 里写的是 `() => ({})`，**只兜 `undefined`**。
+
+#### 实测（修复前）
+
+```
+<YdList :skeleton="true" :skeleton-config="null">
+  → Cannot read properties of null (reading 'avatar')   ← 挂载即白屏
+```
+
+读取点有 5 处，全部在**渲染期**求值（`skeleton=true` 时四个 computed 立刻执行）：
+
+```ts
+const skeletonTitle = computed(() => props.skeletonConfig.title !== false);
+const skeletonAvatar = computed(() => props.skeletonConfig.avatar === true);
+const skeletonLines = computed(() => props.skeletonConfig.lines ?? 1);
+const skeletonTitleStyle = computed(() => ({ width: `${props.skeletonConfig.titleWidth ?? 30}%` }));
+// 以及 getSkeletonWidth() 里的 props.skeletonConfig.lineWidths
+```
+
+#### 修复
+
+`list.vue` 新增同族归一：
+
+```ts
+const skeletonConfig = computed<SkeletonConfig>(() => props.skeletonConfig ?? {});
+```
+
+5 个读取点全部改走 `skeletonConfig.value`。语义与 `?? {}` 的出厂默认一致
+（标题显示、无头像、单行、宽 30%）—— 传 `null` 只是「没配置」，不该比「没传」更糟。
+
+#### 扫描方法的局限（本轮实测）
+
+写了一个静态扫描器（可选 PascalCase 对象 prop × 直接成员访问 × 前方 400 字符内是否有守卫），
+全库只产出 **2 个**候选。这个数量本身说明**扫描器覆盖面有限**，不能据此宣布「对象 prop 已安全」：
+
+- **看不到解构**：`const { foo } = props.config` 后再用 `foo.bar` 完全绕开 `props.X.Y` 模式。
+- **看不到模板直接访问**：`v-if="state.active"` 这类写法里标识符来源无法静态判定
+  （绝大部分是 `v-for` 局部变量，不是 props）。
+- **守卫判据是近似的**：`if (!props.x)` 在 400 字符窗口内出现就算「有守卫」，
+  但那段代码可能位于另一条分支。
+
+所以本轮结论只覆盖**扫描器能看到并且实测崩溃**的那一处；
+对象 prop 的全面体检（尤其是解构路径）没有做，不能当作已完成。
+
+#### 判定为非缺陷（记录以免重复排查）
+
+- **`YdInlineEditOverlay.editState`**：同样实测传 `null` 会崩（`reading 'active'`），但它是
+  **必填** prop（`editState: EditState`，无 `?`、无默认值、无 `withDefaults`）。
+  类型层面禁止传 `null`，且「正在编辑的位置与内容」没有合理的空默认值 ——
+  兜 `null` 会隐藏调用方的错误，违背本库第 58 轮确立的「只归一**可选** prop」口径。
+- **`YdTable.defaultSort`** / **`YdLayoutHeader.userInfo`** / **`YdChatPage.userInfo`**：
+  已有 `if (props.defaultSort)` / `if (!props.userInfo) return {...}` / `?? { name: "", avatar: "" }`。
+
+#### 同轮排查后清除的方向（均未发现缺陷）
+
+- **空数组下标访问**：`records[0]!.map(...)` / `nodes[0]!.id` / `cols[0]!.key` /
+  `segments[0]!.x1` / `keys[0]!` / `points[0]!.cx` / `touches[0]!.clientX` —— 逐个核实，
+  全部有前置长度判断（`length === 0` / `<= 1` / `> 0` / `> 1`），
+  或作用于 DOM `TouchList`（事件派发时必然非空）。
+- **`props.X % n`**：全库无该写法。
+- **模板直接插值对象**（会渲染成 `[object Object]`）：扫描无命中。
+
+#### 回归测试
+
+`tests/null-array-props.test.ts` 扩到 **14 例**（原 11 + 本轮 3）：
+`skeleton=true` 时不崩溃、回落为默认配置、显式 `skeletonConfig` 仍生效（反向对照）。
+
+负向验证：把 `skeletonConfig.value.title !== false` 改回 `props.skeletonConfig.title !== false`
+→ 精确 2 条用例失败，还原即通过。
+
+#### 基线
+
+`scripts/entry-closure-baseline.json` 更新：3 个入口显示 `+0 KB`（不足 1 KB 的取整），
+**14 个入口模块数全部未变**。
+
+### 🐛 第六十四轮严格审计：第 58 轮 null 归一只覆盖了每个组件的**一个**数组 prop（2026-11-23）
+
+第六十一至六十三轮修的是「脏标量」与「脏数组元素」。这一轮回到**数组 prop 本身是 `null`** ——
+即第五十八轮已经建立的那条约定（「消费者可能显式传 null，接口未就绪时是常态」）。
+
+那轮的做法是：在 `withDefaults` 之后加一行 `const data = computed(() => props.data ?? [])`，
+下游改用 `data.value`。**问题在于每个组件只归一了当时触发问题的那一个 prop** ——
+通常是 `data` / `items` / `tools`。同组件里的其余数组 prop（`colors`、`columns`、`modelValue`、
+`series`）仍然只被 `withDefaults` 兜住 `undefined`，显式 `null` 直穿到读取点。
+
+#### 实测（修复前）
+
+```
+<YdMcpPanel :tools="[...]" :model-value="null">   → Cannot read properties of null (reading 'includes')
+                                                     挂载即白屏（isEnabled 在模板里逐行读）
+<YdChartBar :data="[...]" :colors="null">         → Cannot read properties of null (reading 'length')
+<YdChartLine / YdChartDonut / YdChartPie / YdChartFunnel / YdChartTree>      → 同上，六个图表无一例外
+<YdChartHeatmap :data="[...]" :columns="null">    → Cannot read properties of null (reading 'map')
+<YdTransfer :data="[...]" :model-value="null">    → 四个迁移按钮全部不能点（"移入"抛 is not iterable）
+<YdCheckboxGroup :options="[...]" :model-value="null"> → 勾选后 UI 完全不动，不触发任何 emit
+<YdCollapse :items="[...]" :model-value="null">   → 点击项头无反应（"reading 'indexOf'"）
+<YdCrudPage :data="null" :columns="[...]">        → 表格选中后 selection-change 静默丢失
+```
+
+#### 为什么前几轮的守卫都没看见
+
+`null` 传给 `string[]` 是**类型错误**，但消费方的真实代码是
+`colors: res.data.colors`（`null` 表示「后端还没配」）再 `as any` 落到 props 上。
+类型系统管不到动态数据；`check-prop-drift` 只比对 prop **名字**；
+`vue-tsc` 不执行模板。30 个守卫里没有一个会真的用 `null` 挂载组件。
+
+#### 三档后果，最容易漏的是第三档
+
+| 档位           | 表现                                                                                           | 排查难度                       |
+| -------------- | ---------------------------------------------------------------------------------------------- | ------------------------------ |
+| 渲染期抛错     | 组件白屏，错误栈指向 `computed` 内部                                                           | 中（能看到红屏）               |
+| 事件处理器抛错 | **UI 不更新**，Vue 只打一条 `Unhandled error during execution of component event handler` 警告 | 高（控制台不显眼）             |
+| 静默降级       | `new Set(null)` 恰好不抛（规范把 `null` 当「无迭代器」），读路径看起来正常，**写路径才炸**     | 最高（测试只覆盖读路径就全绿） |
+
+`YdCheckboxGroup` / `YdTransfer` 的 `modelValue` 正好落在第三档：
+`new Set(null)` 返回空集合让「回显是否勾选」正常，只有用户点了才会抛。
+这也是为什么**探测必须走真实交互路径**，只 `mount()` 看不出问题 ——
+本轮最初两版探测脚本正是因此误判为「无缺陷」。
+
+#### 修复
+
+统一沿用第五十八轮的形态（同文件内同名 computed 归一），共 9 个文件 13 个 prop：
+
+- `YdChartBar`：`colors` / `series`（后者名字避开模板 `v-for="(series, si)"` 的局部变量，用 `safeSeries`）
+- `YdChartLine` / `YdChartDonut` / `YdChartPie` / `YdChartFunnel` / `YdChartTree`：`colors`
+- `YdChartHeatmap`：`columns` / `colors`
+- `YdMcpPanel`：`modelValue`
+- `YdTransfer`：`modelValue`
+- `YdCheckboxGroup`：`modelValue`
+- `YdCollapse`：`modelValue`（含 `watch` 回调里的 `val ?? []`）
+- `YdCrudPage`：`data`（`handleSelectionChange` 内的 `(props.data ?? []).filter`）
+
+⚠️ **图表这条不是各补一行**：`useChart(svgRef, ref, { colors: props.colors })` 会把 `null`
+写进 `opts.colors`，之后 `opts.colors[i % opts.colors.length]` 在图例初始化时抛错 ——
+同一根因散布在 7 处调用点。归一在**传入 `useChart` 之前**，`useChart` 本身未改动
+（它对 `options` 的语义是「显式传入即覆盖默认」，不该替调用方做 null 判断）。
+
+#### 回归测试
+
+`tests/null-array-props.test.ts`（11 例）。覆盖三档：
+6 个图表的 `colors=null` 挂载 + heatmap 的 `columns=null` 有数据时挂载（渲染期档）、
+checkbox-group / transfer / mcp-panel / collapse / crud-page 的**真实交互**断言（事件处理器档）。
+另加两个**反向对照**：显式 `colors` 仍然生效（归一化不能吞正常值）、
+`colors=null` 时回落到默认色板而非渲染空色。
+
+负向验证：把 `mcp-panel` 的 `modelValue.value.includes(name)` 改回 `props.modelValue.includes(name)`
+→ 精确报出该用例失败，还原即通过。
+
+#### 排查中清除的疑点（非缺陷）
+
+- `list.vue` 的 `disabledKeys=null`：只走 `new Set(props.disabledKeys)` 读路径，不抛。
+- `prompt-input` 的 `commands` / `context`、`prompt-library` 的 `categories`、
+  `layout` 的 `menuItems` / `tabs` / `settings`、`layout-header` 的 `modelTabs`：
+  实测 `null` 挂载全部正常（内部要么有 `?? []`，要么只在可选路径上读）。
+- `radio-group` 的 `modelValue` 只做 `===` 比较，`null` 下安全。
+- `tree-select` / `select` / `cascader` 早已用 `Array.isArray()` 守卫（第五十八轮覆盖到的）。
+
+#### 基线
+
+`scripts/entry-closure-baseline.json` 更新：7 个入口字节级 +0~+1 KB，
+**14 个入口模块数全部未变** —— 增量来自 13 个归一 computed 的闭包体积，非新增依赖。
+
+### 🐛 第六十三轮严格审计：图表数值标签把数组里的脏值渲染成 "NaN" / "∞"（2026-11-23）
+
+前两轮修的是**标量** prop（`value` / `length` / `total`）。这一轮是它的**数组元素版**：
+`data: Array<{ value: number }>` 里某个元素的 `value` 是脏值。
+
+六个图表组件（bar / donut / funnel / line / pie / tree）各自复制了同一份 `formatValue`：
+
+```ts
+function formatValue(v: number) {
+  if (props.valueFormatter) return props.valueFormatter(v);
+  return v.toLocaleString(); // ← (NaN).toLocaleString() === "NaN"
+} //   (Infinity).toLocaleString() === "∞"
+```
+
+#### 实测（修复前）
+
+```
+<YdChartBar :data="[10, NaN, Infinity, 20]" show-bar-label>  → 标签渲染成 "10NaN∞20"
+                                                              （20 后面直接粘着 ∞，中间无分隔）
+```
+
+`toLocaleString` 与上一轮的 `toFixed` 是**同一个陷阱的不同出口**：`toFixed` 产出 `"NaN"`，
+`toLocaleString` 产出 `"NaN"` / `"∞"` —— 后者更隐蔽，因为它看起来像一个**有意为之的符号**
+（无穷大），不太像 bug。但图表标签上出现 `∞` 的语义是「这个数据点是无穷大」，
+而实际发生的是「后端某个聚合字段算了 0/0」。
+
+单元格级脏值比整条 series 全脏常见得多：一条 20 个点的折线里有一个 `NaN`，
+旧实现会让**那一个标签**变成 `NaN`，其余 19 个正常 —— 用户很难注意到，注意到也不知道是哪个点。
+
+#### 修复
+
+在 `composables/use-chart.ts` 新增**共享** `formatChartValue(v)`，7 个图表组件（含 heatmap 的内联
+`cell.value.toLocaleString()`）全部改为调用它。非有限值统一输出 `"0"` ——
+与同文件 `scale.format()` 的处理一致（后者已在第六十一轮加过守卫）。
+
+⚠️ **为什么放在共享模块而不是各组件补一行**：这 6 份 `formatValue` 是逐字复制，
+补一行就是补 6 处；下次新增图表组件又会漏。共享后只有一处口径。
+
+#### 回归测试
+
+`tests/non-finite-render.test.ts` 扩到 17 例，新增：
+
+- `formatChartValue` 对三类非有限值返回 `"0"`；正常值保留千分位（对照组）
+- **端到端**：挂载 `YdChartBar` 传 `[10, NaN, Infinity, 20]`，断言所有 `<text>` 节点不含 `NaN`/`∞`，
+  且正常值 `10` / `20` 仍然渲染（证明不是「整条标签被吞掉」这种假修复）
+
+负向验证：去掉 `formatChartValue` 的守卫 → 精确报出 `expected 'NaN' to be '0'` 与
+`bar label 渲染出了非有限数字面量`，还原即通过。
+
+#### 排查中的判定
+
+- `formatValue` 里 `props.valueFormatter` 的优先级**保持不变**：消费者显式传了格式化器就完全交给它，
+  库不替它做归一（那是消费者的语义决定）。
+- `chart-heatmap` 的 `vmTicks` 已在第六十一轮修过，本轮补的是它的 tooltip（`cell.value`）。
+
+### 🐛 第六十二轮严格审计：脏结构性输入导致崩溃 / 卡死 / 非法字面量上屏（2026-11-23）
+
+上一轮处理的是「非有限数被格式化成文本」，这一轮是它的**结构版**：那些直接驱动
+`v-for` / `Array.from({ length })` / `new Date()` 的值。坏结果是递进的三种，
+**第三种最容易被忽略，因为页面看起来完全正常**。
+
+#### 实测（修复前）
+
+```
+<YdPinInput :length="Infinity">        → RangeError: Invalid array length（整个组件渲染崩溃）
+<YdPinInput :length="NaN">   / -3 / 2.7 → 渲染 0 个输入格（组件静默变成空气）
+<YdPinInput :length="100000">          → 挂载 65,536 个 input，耗时 9.5 秒，页面卡死
+computeAudioLevels(data, Infinity)     → 循环跑满 5.3 秒后才在 Array.from 抛错（主线程被占满）
+<YdChatBubble :timestamp="'not-a-date'"> → 气泡下方显示字面量 "Invalid Date"
+<YdPagination :total="Infinity">       → 页码条渲染 "12 … Infinity"
+<YdPagination :total="NaN">            → "1NaN"
+<YdTablePagination :total="Infinity">  → "12 … Infinity共 Infinity 条"
+<YdPagination :page-size="0">          → 商为 Infinity，同样渲染 "… Infinity"
+<YdTablePagination :total="-5">        → "共 -5 条"，且「下一页」永远可点
+```
+
+最后一组尤其典型：`YdPagination` 有 `Math.max(1, …)` 保护，`YdTablePagination` **连这个都没有** ——
+两个组件对同一个 prop 的口径不一致，只有在脏输入下才暴露。
+
+#### 修复
+
+- `YdPinInput`：新增 `slotCount`（`Math.floor` + 落到 `[1, 32]`，非有限回落 6），
+  模板的 `v-for` / `--pin-length` 与全部 `props.length` 消费点改用它。
+  32 的上限依据：验证码 / OTP 的现实长度远小于它，多出来的格数没有使用场景。
+- `computeAudioLevels`：`barCount` 取整并落到 `[0, 256]`，非有限直接返回 `[]`。
+  原来 `Infinity` 会让 `for` 循环跑到内存耗尽才抛错 —— 比崩溃更糟，因为主线程在整个过程中被占住。
+  ⚠️ 内层循环原本也有一个 `let count`，改名 `sampleCount` 避免与外层冲突。
+- `YdChatBubble.formattedTime`：`Number.isNaN(date.getTime())` → 返回空串。
+  `conversation-sidebar` 早就有这道守卫，chat-bubble 漏了 —— 同产品内不一致。
+- `YdPagination` / `YdTablePagination`：`totalPages` 统一为「先验有限性与正负，再 `Math.max(1, ceil)`」，
+  并新增 `safeTotal` 供「共 N 条」显示。两个组件的口径现在完全一致（测试有逐值对照）。
+
+#### 回归测试
+
+`tests/structural-input-edges.test.ts`（13 例）。额外锁了两条跨组件一致性：
+「两个分页组件的翻页按钮数逐值相同」「极大 length 不挂载超过 32 个节点」。
+
+负向验证：5 处守卫逐个回退 → 精确报出 `Invalid Date` / `RangeError: Invalid array length` /
+`expected 65536 to be less than or equal to 32` / `… Infinity` / `共 Infinity 条`，还原即通过。
+
+#### 已排查、非缺陷
+
+- `parseDate` / `table-date-value` / `conversation-sidebar` 对 `Date` / `number` / `string` 三类输入
+  都已做 NaN 与有限性校验（table 日期筛选是全库最严密的一处）。
+- `use-menu-masonry` 的 `columnCount` 来自数据分组数（`groupCount`），不直接受消费者控制，不可达 `Infinity`。
+- `text-diff` 的 `Array.from({ length: n + 1 })` 中 `n` 是字符串长度，天然有限。
+- 全库 34 处 `aria-labelledby/describedby/controls` 已扫描：均由 `useId` 派生或显式判空，
+  `inline-citation` 的「仅在展开时挂 describedBy」处理正确。
+
+### 🐛 第六十一轮严格审计：非有限数（NaN / ±Infinity）以字面量形式上屏（2026-11-23）
+
+`NaN` 与 `Infinity` 是**合法的 `number`**，类型系统完全放行。它们穿过各种守卫的方式
+各不相同 —— 这一轮找到的 6 处，每一处都有一道「看起来拦住了、实际没拦住」的检查。
+
+#### 实测（修复前）
+
+```
+formatTokenCost(1000, NaN, "USD")        → "$NaN"        （`NaN <= 0` 是 false）
+formatTokenCost(1000, Infinity, "USD")   → "$Infinity"   （`Infinity <= 0` 也是 false）
+formatTokenCost(Infinity, 0.01, "USD")   → "$0.01 NaN"   （Math.max(0, Inf) 仍是 Inf）
+<YdStatistic :value="Infinity">          → 文本 "Infinity"       （truthy 穿过 `|| 0`）
+<YdStatistic :value="Infinity" :precision="2"> → "Infinity"      （toFixed 返回 "Infinity"）
+<YdStatistic :value="1" :sub-total="NaN"> → "1NaN"               （subTotal 裸插值）
+<YdAttachmentPreview :file-size="Infinity"> → "Infinity MB"      （truthy 穿过 `!size`）
+<YdAttachmentPreview :file-size="-Infinity"> → "-Infinity B"
+scale.format(NaN)                        → "NaN"   （Math.abs(NaN) >= x 恒 false → toFixed(4)）
+scale.format(Infinity)                   → "Infinity"（Math.abs(Inf) >= 1e8 恒 true → toFixed(1)）
+formatDuration(NaN) / (-5000)            → "NaNm NaNs" / "-5000ms"
+formatTokens(NaN)                        → "NaNM tok"
+<YdInputNumber :model-value="NaN">       → 输入框里是字面量 "NaN"
+```
+
+共同点：**没有一处抛错**。用户看到的是某个仪表盘上写着 `Infinity`、某个费用列写着 `$NaN`。
+
+#### 修复
+
+- `utils/format-currency.ts`：单价先过 `Number.isFinite` —— 旧的 `<= 0` 对两个非有限值都是 false。
+- `utils/format-duration.ts`：新增 `normalize()`，`formatDuration` / `formatTokens` 共用；
+  非有限与负数一律归零（负耗时来自时钟回拨）。
+- `utils/number.ts`：`clamp` **保持纯数学**并补警告注释 —— 曾试图让它对 NaN 返回 `min`，
+  但 `YdInputNumber` 的 `min` 默认是 `-Infinity`，会把 `"NaN"` 换成更糟的 `"-Infinity"`。
+  需要语义的调用方自己决定回落值。
+- `YdInputNumber`：`displayValue` 对非有限值返回空串（「这里没有值」而非字面量），
+  `clampValue` 对非有限值返回 0（否则 `NaN + step` 会把 `"NaN"` emit 给父组件）。
+- `YdStatistic`：**在格式化之前**把 ±Infinity 归一成 0。顺序很重要 ——
+  先返回 `"0"` 会跳过 `precision` 分支，造成同一组件对 NaN 输出 `"0.00"`、对 Infinity 输出 `"0"`。
+  `subTotal` 走同一条规则（新增 `displaySubTotal`）。
+- `YdAttachmentPreview`：`formattedSize` 加 `Number.isFinite`（NaN 因 falsy 本就落入空串）。
+- `use-chart` 的 `scale.format()`：首位加 `if (!Number.isFinite(v)) return "0"`。
+  这是全部图表的坐标轴与 tooltip 共享的格式化器，影响面最大。
+- `chart-heatmap` 的 `vmTicks`：`step` 由 `max - min` 算出，数据只有 ±Infinity 时它是非有限，
+  刻度标签会渲染 `"Infinity"`。
+
+#### 回归测试
+
+`tests/non-finite-render.test.ts`（14 例）断言方式是**搜索渲染文本里是否出现 `"NaN"` / `"Infinity"`**，
+而不是逐站点比对期望值 —— 后者会随格式化策略调整而失效，前者锁的正是「用户不该看见这个词」这个事实。
+每个站点都配了正常输入的对照组。
+
+负向验证：逐站点回退守卫 → 分别精确报出 `$NaN` / `¥NaN` / `Infinity` / `-Infinity B` / `1NaN`，还原即通过。
+
+#### 已排查、非缺陷
+
+`formatTokenCount` / `resolveContextWindow` / `contextUsagePercent` / `estimateTokens` 均已守住（探针实测）；
+`upload.vue` 的 `formatSize` 只吃 `File.size`（浏览器保证有限非负整数），不可达；
+`badge` 的 `Infinity` 被 `value > max` 捕获；
+`token-counter` 的 `usagePercent` 经 `contextUsagePercent`；
+`flow-toolbar` 的 `zoom` 在赋值处已被 `minZoom/maxZoom` 钳制（但 `minZoom` 本身若是 ±Infinity 仍会漏 —— 未修，属调用方传参错误）。
+
+### 🐛 第六十轮严格审计：焦点陷阱会把焦点交给「不可聚焦」的元素（2026-11-23）
+
+`FOCUSABLE_SELECTOR` 是给 `querySelectorAll` 用的**候选网**。CSS 能表达
+`disabled` 与 `tabindex="-1"` 的排除，但**表达不了「任意负 tabindex」与「当前不可见」**——
+这两类元素一旦进了候选集，`focus()` 在真实浏览器里就是 **no-op**，
+焦点静默留在 `body`。这与该选择器当初要解决的「选中 disabled」是**完全同一个失效形态**，
+只是换了个入口。
+
+`use-overlay.onAfterEnter` 此前直接 `querySelector(FOCUSABLE_SELECTOR)` 后 `focus()`，
+`trapFocus` 与 `useFocusTrap` 也都用裸候选集。
+
+#### 实测（修复前，happy-dom）
+
+```
+容器内：<button style="display:none">、<div tabindex="-2">、<div tabindex="-1">、
+        <span contenteditable>、<input>
+querySelectorAll(FOCUSABLE_SELECTOR) → ["hidden","ce","tneg2","t0","inp"]
+                                       ↑ 隐藏元素与 -2 都在里面
+```
+
+真实浏览器里对前两者调 `focus()`：`document.activeElement` 仍是 `body` ——
+弹窗打开了，键盘用户却没有任何落点，Tab 也接不上（WAI-ARIA dialog 要求打开即移入焦点）。
+
+「分步表单」是最常见的触发场景：第一步的控件带 `v-if`/`display:none`，第二步才显示；
+`onAfterEnter` 恰好选中第一步里那个已经隐藏的输入框。
+
+#### 修复
+
+- `isTabbable(el)`（新增）：逐条排除 `disabled` / `aria-hidden="true"` / `hidden` 属性 /
+  **任意负 `tabindex`** / `display:none` / `visibility:hidden` / 不可见布局盒
+  （`offsetParent === null`、`getClientRects()` 为空；`position:fixed` 例外保留）。
+- `getFocusableElements(container)`（新增）：候选集 + `isTabbable` 过滤，按文档顺序返回。
+- `useFocusTrap.handleTabKey` / `focusFirst`、`useOverlay.onAfterEnter` / `trapFocus`
+  全部改用它。
+- `FOCUSABLE_SELECTOR` **保持原样**（仍排除 `-1`）：它是公开导出，改语义会让
+  `tests/focus-trap-disabled.test.ts` 里「对照组」的断言失效，也会影响外部消费者。
+  负值兜底交给 `isTabbable`。
+
+⚠️ **为什么必须在过滤里显式查计算样式**：happy-dom / jsdom 的 `offsetParent` 与
+`getClientRects()` **都不反映 `display:none`** —— 只靠它们，测试环境根本测不出这类缺陷
+（首版实现就踩了这个坑，`display:none` 的按钮照样通过）。
+
+#### 回归测试
+
+[tests/focus-trap-hidden.test.ts](file:///D:/development/workspace/yd/yd-admin/tests/focus-trap-hidden.test.ts) **9 例**：
+负 tabindex（`-2`/`-5`）、`display:none`、`visibility:hidden` + `hidden` 属性、
+`aria-hidden`、`contenteditable` 无 tabindex、文档顺序、**对照组**
+（裸 `FOCUSABLE_SELECTOR` 确实会选中隐藏元素，证明第二层过滤不可省）、
+`isTabbable` 单元素判定、`position:fixed` 不被误杀。
+
+负向验证：把 `getFocusableElements` 退回不过滤 → **5 例精确失败**
+（`expected [ 'neg2', 'neg5', 'zero' ] to deeply equal [ 'zero' ]`、
+`expected [ 'hidden', 'visible' ] to deeply equal [ 'visible' ]` 等）；还原 → 9 例全绿。
+
+#### 同轮专项排查（已排除，勿重复审）
+
+- **定时器 / RAF 泄漏**：静态配对扫描 15 处未配对，逐个人工判定后**均为一次性**——
+  `URL.revokeObjectURL` 延时、Promise 延时、`scheduleTimeout` 走统一集合清理
+  （`collapse.vue` 的 `pendingTimeouts` + `onUnmounted` 写得很完整）。
+  `tab-bar.vue` 的 `onMounted` 有 4 个 `setTimeout` + 3 个 RAF 未存句柄，
+  但 `checkScroll` 首行 `if (!headerRef.value || !navRef.value) return` 已把
+  卸载后调用挡在门外 —— 属**已防御的轻微残留**，未计入缺陷。
+- **`use-body-scroll-lock`**：引用计数 + SSR 跳过 + 状态翻转去重，三个已知坑都写了注释与守卫。
+- **`use-focus-trap` 除此之外无其它问题**：`focusFirst` 无可用元素时回落到容器本身，正确。
+
+#### 门禁
+
+`vp check` 0 error · **30 守卫** · 全量 **553 文件 / 8157 用例全绿** · build / exports /
+entry-closure（8 入口 +2 KB 字节级，**14 入口模块数全未变**，基线已更新）/ size /
+`validate:consumer-types` / `validate:types` 全通过。
+
+### 🐛 第五十九轮严格审计：`aria-valuenow` 可以渲染成 "NaN" 或越界（2026-11-23）
+
+ARIA 规定 `aria-valuenow` 必须是**有限数**且落在 `[aria-valuemin, aria-valuemax]` 内。
+读源码时发现：进度/滑块类组件的**视觉尺寸**多数已经钳制过（`width: ${clamp(x)}%`），
+但**同一个元素上的 aria 属性往往直接用原始 prop** —— 两套口径并存，肉眼完全看不出来，
+只有屏幕阅读器会读出 `"NaN"` 或与视觉不符的读数。
+
+#### 实测（修复前）
+
+```
+YdSlider   modelValue=NaN      aria-valuenow="NaN"   aria-valuemin="0" max="100"
+YdSlider   modelValue=200      aria-valuenow="200"   aria-valuemin="0" max="100"   ← 越界
+YdSlider   modelValue=200      轨道 width: 200%                                     ← 滑块跑出轨道
+YdTaskQueue item.progress=150  aria-valuenow="150"   进度条 width: 100%            ← 同元素自相矛盾
+YdProgress percent=NaN         aria-valuenow="NaN"                                  ← Math.min/max 透传 NaN
+YdSplit    defaultPercent=NaN  aria-valuenow="0"     aria-valuemin="10"            ← now < min
+```
+
+`Math.min(100, Math.max(0, NaN))` 返回 `NaN` —— 这行写法在本库出现了两次
+（`progress.clampedPercent`、`task-queue.clampProgress`），看着像钳制，实际对 NaN 无效。
+
+#### 修复
+
+| 组件          | 改动                                                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `YdSlider`    | 新增 `clampedValue`（非有限数回落 `min`，其余钳到 `[min, max]`）；`aria-valuenow` / `aria-valuetext` / tooltip 文本 / `percent` 轨道宽度全部改读它 —— 视觉与 aria 自此同源 |
+| `YdTaskQueue` | `aria-valuenow` 改用 `clampProgress(item.progress)`（原本宽度用它、aria 用原值）；`clampProgress` 补 `Number.isFinite` 守卫                                                |
+| `YdProgress`  | `clampedPercent` 补 `Number.isFinite` 守卫                                                                                                                                 |
+| `YdSplit`     | `splitPercent` 自身钳制到 `[minPercent, maxPercent]`，非有限数回落 `minPercent`；因引用后者而**下移到 `maxPercent` 之后声明**（避免依赖声明顺序）                          |
+
+#### 回归测试
+
+[tests/aria-value-range.test.ts](file:///D:/development/workspace/yd/yd-admin/tests/aria-value-range.test.ts) **6 例**：
+滑块 NaN/Infinity/越界、**轨道宽度也被钳制**（证明不是只修了 aria 属性）、
+任务队列 aria 与宽度逐值一致、进度盘 NaN/越界、分隔条非法默认值、分隔条越界钳制。
+
+负向验证：把 `slider` 的 `clampedValue` 换回 `props.modelValue` → 两例精确报
+`aria-valuenow 必须是有限数，实际 "NaN"` 与 `expected 'width: 200%;' to contain 'width: 100%'`；还原 → 通过。
+
+#### 同轮专项排查（已排除，勿重复审）
+
+- **SSR 安全**：在**真 Node 环境**（`// @vitest-environment node`，实测 `typeof window === "undefined"`）
+  用 `@vue/server-renderer` 渲染全部 169 个组件，为必需 prop 合成最小合法值后 **168 个通过**。
+  唯一失败是 `knowledge-graph`（合成器给了 `{}` 而非 `{ entities, relations }`），属探针数据问题。
+  **结论：本库 setUp 阶段无一处无条件访问浏览器全局。**
+- **事件监听器泄漏**：静态配对（`addEventListener` ↔ `removeEventListener`）0 处未配对；
+  全组件挂载-卸载行为探测 0 处异常。
+- **`useId` 冲突**：同 app 内单调递增（`v-0/v-1/v-2`），跨 app 各自从 `v-0` 开始 ——
+  测试里两次 `mount` 拿到相同 id 是**探针假象**（两个独立 app），并非缺陷。
+- **`token-counter` 不渲染 `aria-valuenow`**：`v-if="hasContextWindow"` 是刻意设计——
+  窗口未知时渲染 0% 会被读成「窗口很大、几乎没用」；其 `contextUsagePercent` 已含完整 `Number.isFinite` 防护。
+
+#### 门禁
+
+`vp check` 0 error · **30 守卫** · 全量 **552 文件 / 8148 用例全绿** · build / exports /
+entry-closure（4 入口 +1 KB 字节级，**14 入口模块数全未变**，基线已更新）/ size /
+`validate:consumer-types` / `validate:types` 全通过。
+
+### 🐛 第五十八轮严格审计：显式 `null` 绕过默认值，53 处 setup 阶段白屏（2026-11-23）
+
+`withDefaults` 只把 **`undefined`** 换成默认值 —— 显式传 `null` 时它**原样进入组件**。
+而「可选 + 工厂默认值」的数组/对象 prop 天然被当成非空使用（`.length` / 展开 / `forEach` / `.map`），
+于是 `null` 一进来就在 setup 阶段抛 `TypeError`，整块 UI 白屏。
+
+这不是边缘输入：后端接口返回 `null` 是常态（`data: null` / `list: null`），
+JS 消费者与 `any` 化的接口层都不受 TS 保护，`vue-tsc` 也看不见。
+
+#### 实测（差分扫描，排除「必需 prop 缺失」的误用）
+
+对全库 169 个组件 × 136 个「可选 + 工厂默认值」的数组/对象 prop 做差分挂载
+（先空 props 挂载，再逐个传 `null`，只有「空挂载成功、传 null 失败」才归因于 null）：
+
+```
+ATTRIBUTABLE TO NULL = 51        ← 修复前
+ATTRIBUTABLE TO NULL = 0         ← 修复后
+```
+
+| 组件                                                              | prop                                                 | 报错                                         |
+| ----------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------- |
+| YdAgentWorkflow                                                   | `steps`                                              | `null (reading 'forEach')`                   |
+| YdCalendar                                                        | `events`                                             | `events.value is not iterable`               |
+| YdChatPage                                                        | `models` / `messages` / `conversations` / `userInfo` | `map` / `not iterable` / `length` / `avatar` |
+| YdConversationSidebar                                             | `conversations`                                      | `null (reading 'length')`                    |
+| YdDateRangePicker                                                 | `modelValue`                                         | `null (reading '0')`                         |
+| YdFileManager / YdList / YdAnchor …                               | `data` / `dataSource` / `items`                      | `null (reading 'length')`                    |
+| YdInputTag / YdUpload / YdTreeSelect                              | `modelValue` / `fileList` / `defaultCheckedKeys`     | `not iterable`                               |
+| YdSelect / YdTransfer / YdTaskQueue / YdPromptLibrary / YdPrompts | `options` / `data` / `items` / `templates`           | `filter` / `map` / `some`                    |
+| YdModelSelector                                                   | `options` / `paramSchema`                            | `some` / `length`                            |
+| YdPromptInput                                                     | `files` / `contextItems`                             | `not iterable` / `length`                    |
+| 全部 7 个图表（bar / donut / funnel / heatmap / line / pie）      | `data` / `categories` / `series` / `rows`            | `length` / `map` / `'0'`                     |
+| YdArtifactsPanel                                                  | `artifacts`                                          | `null (reading '0')`                         |
+| YdFlowChart                                                       | `nodes` / `connections`                              | `not iterable`                               |
+| YdFlowPropertyPanel                                               | `validationIssues`                                   | `null (reading 'length')`                    |
+| YdFilterCriteria                                                  | `filters` / `queryButton` / `resetButton`            | `length` / `text`                            |
+| YdCrudPage                                                        | `filters` / `actions`                                | `map` / `filter`                             |
+| YdLayoutHeader / YdLayout                                         | `tabs` / `languageItems` / `userMenuItems`           | `length` / `find`                            |
+| YdMarkdownToolbar                                                 | `toolbars`                                           | `includes`                                   |
+| YdMcpPanel / YdSourcePanel / YdSources                            | `tools` / `sources`                                  | `length`                                     |
+| YdKnowledgeGraph                                                  | `layoutConfig`                                       | `null (reading 'width')`                     |
+
+连同此前单独修的 `YdCascader.modelValue`（8 处解引用）与 `YdTabs.items` / `modelTabs`（16 处），
+本轮共覆盖 **35 个文件、53 个 prop**。
+
+#### 修复
+
+统一模式：在 setup 里用**同名 computed 遮蔽 prop**（模板自动看到安全值），
+脚本内所有 `props.X` 读取改为 `X.value`：
+
+```ts
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const conversations = computed<ConversationSidebarItem[]>(() => props.conversations ?? []);
+```
+
+三处不能直接套模板，单独处理：
+
+- **`YdCrudPage.filters`** —— 实际由 `useCrudPageFilter` 直接读 `props.filters`，
+  组件内的同名 computed 是死代码。改为把归一后的值一并传入 composable。
+- **`YdKnowledgeGraph.layoutConfig`** —— 两条 `toRef(props, "layoutConfig")` 传入布局引擎，
+  改为指向安全引用。
+- **`YdMarkdownToolbar.toolbars`** —— 出厂清单原本内联在 `withDefaults` 里，
+  `defineProps()` 的默认值**不能引用本地变量**（会报 `cannot reference locally declared variables`），
+  因此抽到同目录 `toolbar-defaults.ts` 后 import。
+- **`YdCalendar.events` / `YdDateRangePicker.modelValue`** —— 前者由 `useCalendarEvents` 消费，
+  改为安全引用；后者直接在 6 处解引用读取，走标准模式。
+
+#### 同轮发现的第二个缺口：`useGraphLayout` 的未捕获 rejection
+
+差分扫描顺带暴露：`YdKnowledgeGraph` 的 `data` 是必需 prop，但组件渲染与布局是两条独立路径 ——
+`onMounted` 里的 `nextTick(() => relayout())` 可能早于父级把 `data` 传下来，
+此时 `use-graph-layout.ts` 读 `data.entities` 抛**未捕获 rejection**（同步渲染看起来正常，只有控制台报错，
+且 vitest 会记为 unhandled error）。
+
+`compute()` 现按空图处理（`data ?? { entities: [], relations: [] }`），`watch` 源与
+`computeBoundingBox` 同样守卫。宁可渲染空画布，也不在控制台留下无人处理的异常。
+
+#### 回归测试
+
+[tests/null-prop-tolerance.test.ts](file:///D:/development/workspace/yd/yd-admin/tests/null-prop-tolerance.test.ts) ——
+不是逐个组件的硬编码清单，而是**遍历整个组件树**的差分扫描（`import.meta.glob`），
+因此**新增组件自动纳入**：任何未来的「可选 + 工厂默认值」prop 若忘记归一，测试立即点名。
+
+负向验证：撤销 `conversation-sidebar` 的归一化 → 精确报
+`base/conversation-sidebar/conversation-sidebar.vue prop=conversations TypeError: Cannot read properties of null (reading 'length')`；还原 → 通过。
+
+#### 排除（非缺陷，勿重复审）
+
+- **必需 prop 不在此族**：`YdSchemaForm.schema`、`YdKnowledgeGraph.data` 等缺失属误用，TS 已拦截。
+  实测 `YdSchemaForm` 传 `modelValue: null` **不崩**（内部有守卫）。
+- **布尔/字符串/数字 prop 不受影响**：`null` 只绕过工厂默认值，标量默认值由 Vue 的 `default` 语义处理。
+
+#### 门禁
+
+`vp check` 0 error · **30 守卫** · 全量 **551 文件 / 8142 用例全绿、0 unhandled error** ·
+build / exports / entry-closure（9 入口字节级 +1~4 KB，**14 个入口模块数全未变**，基线已更新）/
+size / `validate:consumer-types` / `validate:types` / `validate:types:docs` 全通过。
+
+### 🐛 第五十七轮严格审计：受控 prop 退化成只读初值（2026-11-23）
+
+组件把受控 prop 复制进本地 ref 是常见模式（输入框需要即时响应），但**必须配 watcher 把外部改写同步回来**。
+`YdFlowToolbar` 的 `searchQuery` 漏了这条 —— 它声明了 `update:searchQuery` 事件对外承诺双向受控。
+
+实测：展开搜索框后由父组件把 `searchQuery` 从 `""` 改成 `"hello"`，输入框**仍是 `""`**；
+改成 `""` 也不清空。父组件侧的「打开搜索并预填关键字」「恢复上次查询」等用法全部失效。
+
+#### 修复
+
+`flow-toolbar.vue` 补 `watch(() => props.searchQuery, v => { if (v !== localSearchQuery.value) localSearchQuery.value = v })`。
+值相等短路，避免父组件回写同值时产生多余赋值。
+
+#### 新增第 30 个守卫 `scripts/check-controlled-props.js`
+
+这一族的特征是「两条陈述各自成立、合起来矛盾」——编译器看不见：prop 声明了、`update:x` 事件也声明了、
+本地 ref 也播种了，唯独缺那条把外部值送进来的线。守卫按三条同时判定：
+
+1. 组件 emit 了 `update:<prop>`（受控的声明）；
+2. 存在 `const localX = ref(props.<prop>)` 形式的播种；
+3. 全文搜不到 `watch(() => props.<prop>, …)`。
+
+扫描 **58 个声明了 `update:*` 的组件**。`default*` 前缀的一次性初值（`artifacts-panel.split` /
+`source-panel.defaultSelectedIndex` / `tour.startCurrent`）按命名约定跳过。
+白名单 1 条并写明理由：`artifacts-panel` 的 `innerActiveId` 只是「用户点过哪个」的偏好，
+`activeId` 的 getter 每次都校验它是否仍在 `props.artifacts` 里，不在就回落到 `artifacts[0]` ——
+外部换数据后选中项自动跟随，不需要 watcher。
+
+负向验证：移除 `flow-toolbar` 的 watcher → 守卫点名该文件 exit 1；恢复后通过。
+
+#### 测试
+
+[tests/flow-toolbar-search-query-binding.test.ts](file:///D:/development/workspace/yd/yd-admin/tests/flow-toolbar-search-query-binding.test.ts) **4 例**：
+外部改值反映到输入框 / 外部清空 / **用户输入仍回传（防止同步逻辑反向覆盖）** / 回写同值不额外 emit。
+负向验证：移除 watcher → 前 2 例红、后 2 例（对照组）保持绿。
+
+#### 同轮排除（非缺陷，勿重复审）
+
+同族排查全部已有 watcher：`markdown`（`modelValue` / `fullscreen` / `showToc`）、`modal`（`fullscreen`）、
+`model-selector`（`modelValue`）、`artifact`（`artifact.content`）、`flow-chart`（`routingStyle` / `minimap` /
+`nodes` / `connections`）、`auto-complete`、`prompt-input` 的 `modelValue` 等。
+`use-search.ts` 的 `searchQuery` 是内部真源（父组件只是回写方），合法单向数据流。
+
+#### 门禁
+
+`vp check` 0 error · **30 守卫** · 全量 **550 文件 / 8141 用例全绿** · build / exports /
+entry-closure（4 入口字节级微增，**模块数全未变**，基线已更新）/ size / `validate:types` 全通过。
+
+### 🐛 第五十六轮严格审计：roving tabindex 把整组键盘入口弄丢了（2026-11-23）
+
+WAI-ARIA 的 roving tabindex 要求「整组只有**一个** Tab 停靠点，且它必须在可用项上」。
+三个组件的落点判定写成 `item === 当前值 ? 0 : -1`，于是**当前值为空 / 指向不存在的项**时
+所有项都是 `-1` —— 整组控件从 Tab 顺序里彻底消失，键盘用户永远进不去。
+
+实测（`-1` 表示不可 Tab）：
+
+```
+YdSegmented  未选中         ["-1","-1","-1"]   → 0 个入口
+YdSegmented  选中项被禁用    ["0(disabled)","-1"] → 入口落在不可聚焦按钮上
+YdTabBar     未传 modelValue ["-1","-1"]        → 0 个入口
+YdTabBar     modelValue=已关闭的 key ["-1","-1"] → 0 个入口
+YdMenu       keyboardNavigation=true 叶子项全 -1，根元素无 tabindex
+                                   → 整张菜单只有子菜单触发器可 Tab，
+                                     而方向键处理挂在那个不可聚焦的根上
+```
+
+**未传 `v-model` 是文档里最常见的默认用法**（`<YdTabs :items="tabs" />` 在 tabs.md 的属性表里
+`modelValue` 默认就是 `''`），所以这不是边缘场景。
+
+#### 修复
+
+统一引入 `tabbableKey` / `tabbableIndex` computed：**当前值命中且未禁用时用它，
+否则回落到首个可用项**。四个渲染分支全部改为读它，避免判定漂移：
+
+- `segmented.vue`：新增 `selectedIndex`（供 `aria-checked` / 选中类 / 落点共用，同时把内部比对统一为
+  `String()`，与第 53 轮确定的「内部字符串比对、emit 回写原值」约定一致）；方向键在**无选中时直接选中
+  首个可用项**（APG 语义），不再从回落项再跳一格跳过它。
+- `tab-bar.vue`：**虚拟滚动与普通两个互斥分支**都改用 `tabbableKey`（只改一个分支会让另一半继续失明）。
+- `tabs.vue`：`activeTabId` 与 `tabbableKey` 同源 —— 否则 `panel[aria-labelledby]` 仍指向不存在的 id。
+- `menu.vue`：叶子项按 `tabbableKey` 承载 `tabindex=0`；命中项本身有子菜单时让位（子菜单触发器是独立的
+  可 Tab 元素，`role="button"` + `tabindex="0"` 保持不变）。
+
+**整体 disabled 时整组无入口是正确行为**，未改。
+
+#### 测试
+
+[tests/roving-tabindex-entry.test.ts](file:///D:/development/workspace/yd/yd-admin/tests/roving-tabindex-entry.test.ts) **17 例**：
+三个组件的「未选中 / 指向不存在的值 / 指向禁用项」三种情形，加虚拟滚动分支同源性、
+`aria-labelledby` 可解析、整体 disabled 对照、以及「已选中时行为不变」的回归对照。
+
+负向验证四处**分别单独**回退，各命中、互不遮蔽：segmented 2 红 · tab-bar 分支 6 红 ·
+tabs 的 `activeTabId` 1 红 · menu 3 红；恢复后 17/17。
+
+#### 门禁
+
+`vp check` 0 error · 29/29 守卫 · 全量 **549 文件 / 8137 用例全绿** · build / exports /
+entry-closure（5 入口 +1~2 KB，**模块数全未变**，基线已更新）/ size / `validate:types` 全通过。
+
+### 🐛 第五十五轮严格审计：关闭弹层后焦点掉到 body（2026-11-23）
+
+第五十一轮修好了「面板内按 Escape 能关掉」，但没验证关闭**之后**焦点在哪。
+面板内容被 `v-if` 卸载时若焦点正在其中，浏览器把 `document.activeElement`
+复位成 `<body>` —— 键盘用户按 Escape 后位置完全丢失，下一次 Tab 从页首重新开始。
+
+实测（焦点先移入面板，再按 Escape）：
+
+```
+date-picker        button                       → body
+date-range-picker  button                       → body
+tree-select        div.yd-tree-select__node     → body
+```
+
+`select` / `cascader` / `color-picker` / `time-picker` 的面板内没有可聚焦元素
+（`tabindex` 全在触发器上），焦点不会进入面板，**不在此缺陷范围**。
+
+#### 修复
+
+新增 `src/utils/restore-focus.ts` 的 `restoreFocusFromPanel(panel, trigger)`，
+三个组件各走一个 `closePanel()`：**先在置 `visible=false` 之前**判断
+`panel.contains(document.activeElement)`，命中才 `trigger.focus()`。
+
+⚠️ 两条同等重要的约束：
+
+- **判断必须在卸载之前** —— 置 `visible=false` 后面板已从 DOM 移除，`contains` 恒假
+  且 `panelRef` 为 null，这条修复会静默失效。
+- **不能无条件 `focus()`** —— 点击页面别处关闭时用户已把焦点移到目标元素，
+  抢回来是错的。`test("…点击外部关闭时不抢焦点")` 专钉这一条。
+- **Tab 离开 / blur 关闭**同理不经过 `closePanel()`，焦点已按 Tab 顺序前进。
+
+覆盖的关闭路径：Escape（document 级兜底 + 触发器 keydown 两条）、选中日期 /
+选择年月 / 选中树节点。`date-picker` 另补 `panelRef`。
+
+#### 测试
+
+`tests/panel-close-focus-restore.test.ts` 5 例：三个组件的 Escape 归还 +
+`date-picker` 点外部不抢焦点 + `tree-select` 选中叶子后归还。
+
+负向验证三处**分别单独**回退，各命中各自用例、互不遮蔽
+（date-picker 1 · date-range-picker 1 · tree-select 2）。
+
+#### 门禁
+
+`vp check` 0 error · 29/29 守卫 · 全量 **548 文件 / 8120 用例全绿** ·
+build / exports / entry-closure / size / `validate:types` 全通过。
+入口闭包 4 项 +2 KB（新增 `restore-focus` 模块，模块数不变），基线已更新。
+
+### 🐛 第五十四轮严格审计：五个表单控件不响应 `<YdForm disabled>`（2026-11-23）
+
+`docs/components/form.md` 承诺 `YdForm` 的 `disabled` 会「全局禁用所有子输入组件」。
+实现链是 `form.vue` 通过 `provide(YD_FORM_KEY, { disabled })` 下发，控件自己注入后计算
+`isDisabled = props.disabled || formContext?.disabled?.value` —— 21 个控件走这条链。
+
+但另有 5 个**有 `disabled` prop 的交互控件**直接读 `props.disabled`，注入都没做，
+在表单内完全不受全局禁用控制：
+
+| 组件                | 修复前实测（`<YdForm disabled>` 内）                          |
+| ------------------- | ------------------------------------------------------------- |
+| `YdDateRangePicker` | `input.disabled = false`                                      |
+| `YdInputTag`        | `input.disabled = false`，根类无 `--disabled`，清空按钮仍渲染 |
+| `YdSegmented`       | `button.disabled = false`，点击照样派发 `update:modelValue`   |
+| `YdUpload`          | `input[type=file].disabled = false`，根类无 `--disabled`      |
+| `YdVoiceInput`      | `button.disabled = false`                                     |
+
+`YdDateRangePicker` 尤其不一致：它已接入 `FormItem` 的 `inputId` / `errorAriaAttrs` /
+`labelId`，唯独漏了 `disabled` 这一条。
+
+#### 修复
+
+五个组件统一改为 `isDisabled` computed（与同族 21 个控件完全一致），模板与脚本里
+所有 `disabled` 判断改走它：`date-range-picker` 2 处、`input-tag` 4 处、
+`segmented` 4 处、`upload` 8 处、`voice-input` 2 处。
+`segmented` 的根类、`input-tag` 的清空按钮、`upload` 的根类也都随状态变化。
+
+#### 测试
+
+`tests/form-disabled-inheritance.test.ts` 10 例。**每条禁用断言都配一条独立使用对照**
+（`:disabled="false"` 时仍可用），否则「守卫被移除后组件恰好也不可用」无法区分。
+
+负向验证：五处**分别单独**回退，各命中各自用例、互不遮蔽
+（date-range 1 · input-tag 1 · segmented 2 · upload 1 · voice-input 1）。
+
+#### 门禁
+
+新增**第 29 个守卫 `check-form-disabled.js`**：静态判定「声明了 `disabled` prop 且有
+`modelValue` / 注入 `YD_FORM_ITEM_KEY` / 读取 `formContext`」的组件，必须出现
+`formContext?.disabled` 的消费。实测 30 个候选 → 25 个受检 + 5 个登记豁免
+（表单容器 2、非表单值控件 `collapse`/`split`、只借 size 的 `button`/`suggestion`、
+经内层 `YdInput` 间接继承的 `auto-complete` —— 后者已用探针实证 `input.disabled = true`）。
+负向验证：把 `segmented` 改回 `props.disabled` → 守卫点名该文件 exit 1，恢复后通过。
+
+它是这个缺陷族的唯一防线：编译器看不出「声明了 disabled 却没接表单上下文」，
+而第五十四轮一次就发现 5 个控件在犯。
+
+`vp check` 0 error · 29/29 守卫 · 全量 **547 文件 / 8115 用例全绿** ·
+build / exports / entry-closure / size / `validate:types` 全通过。
+入口闭包 5 项 +1 KB（新引 `YD_FORM_KEY` 与注入），模块数不变，基线已更新。
+
+### 🐛 第五十三轮严格审计：cascader 接受 number 却吐出 string（2026-11-23）
+
+`CascaderOption.value` 与 `modelValue` 都声明 `string | number`，但实现里 emit 前统一
+`String()` 化，比较时又用严格 `===`。两侧自相矛盾 —— **组件自己吐出的值，绑回自己的
+`v-model` 后解析不出标签**。
+
+实测（选项 `value: 33` / `3301`）：
+
+```
+点击叶子后 emits: [["33","3301"]]        ← 数字选项回写成字符串
+modelValue 绑回字符串后显示: "33 / 3301"  ← 标签丢失，退化成原始值
+modelValue 保持数字时显示:   "浙江 / 杭州"
+```
+
+即消费者无法把 emit 出去的值原样写进 `v-model` —— 必须自己知道「要转回数字」，
+而这条规则文档里从未写。
+
+#### 修复
+
+- `pathValues()` 返回 `options[].value` 原值（不再 `String()`），emit 路径全部改走它。
+  与 `select.vue` 的约定对齐（select 也 emit 原始 `option.value`，只把 `String()`
+  用于标签查找表）。
+- 内部比对统一按字符串归一：`initActivePath()` 的 `find`、`displayValue` 的标签匹配
+  都改成 `String(o.value) === String(v)` —— 同值异型（选项数字、绑定字符串）视为同一路径。
+- 新增 `stringsEqualPath()` 供多选的三个比较点共用（`isPathSelected` /
+  `handleSearchResultClick` / `handleSelect`），避免三份独立实现漂移。
+
+#### 测试
+
+`tests/cascader-value-type-fidelity.test.ts` 6 例：数字 emit 数字 / 字符串 emit 字符串 /
+数字绑定显示标签 / 同值异型显示标签 / 多选识别已选中 / 多选识别异型已选中。
+
+负向验证三处**分别单独**回退，各命中 1 例、互不遮蔽：
+
+| 回退点                                | 变红用例                     | 断言                               |
+| ------------------------------------- | ---------------------------- | ---------------------------------- |
+| `pathValues` 改回 `String()`          | 数字选项 emit 数字而非字符串 | `[['33','3301']]` vs `[[33,3301]]` |
+| `stringsEqualPath` 改回 `===`         | 多选下同值异型路径被识别     | 追加而非移除                       |
+| `initActivePath` 的 `find` 改回 `===` | 同值异型仍能显示标签         | `'33 / 3301'` vs `'浙江 / 杭州'`   |
+
+#### 门禁
+
+`vp check` 0 error · 28/28 守卫 · 全量 **546 文件 / 8105 用例全绿** ·
+build / exports / entry-closure / size / `validate:types` 全通过。
+入口闭包 4 项字节级微增（三个 helper），模块数不变，基线已更新。
+
+### 🐛 第五十二轮严格审计：SSR 下模块级状态按请求无界累积（2026-11-23）
+
+上一轮补的 `useDismissOnEscape` 也是 setup 副作用。顺着这条线查「模块级状态是否在 SSR 下累积」，
+找到两处 **真实的内存泄漏**：注册发生在组件 setup，而 SSR 只渲染不卸载，
+`onUnmounted` 里的清理永远不执行。
+
+实测（node 环境，连续三次 `renderToString`）：
+
+```
+event-registry  before {}      → after 1 {click:1} → 2 {click:2} → 3 {click:3}
+escape-layer    before depth 0 → after 1: 1        → 2: 2        → 3: 3
+```
+
+`event-registry` 那一处更严重：泄漏的每个回调都持有**它捕获的整棵组件闭包**，
+长驻 SSR 进程里内存按请求线性增长。
+
+#### 修复
+
+- `src/utils/event-registry.ts`：`typeof document === "undefined"` 时直接返回空
+  unsubscribe，**不入表**。
+- `src/composables/use-escape-layer.ts`：同一判据，`watch`（`immediate: true`）
+  与 `onUnmounted` 整体跳过。
+
+两者都依赖同一个前提：**客户端水合会重新执行 setup**，那时有 `document`，照常注册。
+已用 `tests/escape-layer.test.ts` / `tests/event-registry.test.ts` /
+`tests/escape-inside-teleport-panel.test.ts` 三套（共 20+ 例）复核客户端行为未受影响。
+
+#### 测试
+
+`tests/ssr-module-state-accumulation.test.ts` 3 例（`@vitest-environment node`）。
+⚠️ **必须跑在 node 环境** —— happy-dom 有全局 `document`，会走「客户端」分支，
+这条缺陷根本不出现（与 `body-scroll-lock-ssr.test.ts` 同一个理由）。
+
+负向验证：两处守卫分别单独回退 → **各 1 例红**（`expected 1 to be +0`），互不遮蔽。
+
+#### 同轮排除（非缺陷，勿重复审）
+
+`register-tool` / `register-node` / `register-entity` 三个模块级 `Map` 是**显式注册 API**
+（消费者主动注册渲染器），跨请求共享属预期语义，不是 setup 副作用。
+其余模块级 `let` 全是计数器（`seed` / `toastIdCounter` / `seq`）或幂等缓存
+（`importCache` / `katexPromise` / `moduleLoadAttempted`）。
+
+#### 门禁
+
+`vp check` 0 error · 28/28 守卫 · 全量 **545 文件 / 8099 用例全绿** ·
+build / exports / entry-closure / size / `validate:types` 全通过。
+入口闭包 10 项字节级微增（两处守卫），模块数不变，基线已更新。
+
+### 🐛 第五十一轮严格审计：面板内按 Escape 关不掉（七个 Teleport 弹层）（2026-11-23）
+
+前几轮修的都是 ARIA 属性。本轮转向键盘交互，发现一个比它们都更直接的可用性缺陷：
+**所有把面板 `Teleport to="body"` 的选择器，Escape 只绑在触发器元素上**。
+焦点一旦进入面板（日历里全是真实 `<button>`、选项也可聚焦），事件不再经过触发器，
+按 Escape 毫无反应 —— 用户用鼠标点一下日期格，就必须再用鼠标点外面才能关掉。
+
+实测（修复前，焦点置于面板内元素后派发 Escape）：
+
+```
+DP  panel exists: true  →  after Esc: true   （date-picker，日历按钮可聚焦）
+SEL listbox exists: true →  after Esc: true   （select，选项可聚焦）
+```
+
+对照：`useOverlay` 的 `trapFocus` 早就为弹窗解决了同一问题，注释写着
+「焦点一旦落到 body，仅靠浮层元素的 @keydown 永远收不到」—— 下拉类组件一直漏了这条兜底。
+
+#### 缺陷清单
+
+| 组件                | 修复前                                     | 范围                           |
+| ------------------- | ------------------------------------------ | ------------------------------ |
+| `YdDatePicker`      | 日历内按 Escape 无效                       | P2（面板内全是真实按钮，必现） |
+| `YdDateRangePicker` | 同上（两个月的日期格）                     | P2                             |
+| `YdSelect`          | 焦点在选项上时无效                         | P2                             |
+| `YdTreeSelect`      | 焦点在树节点上时无效                       | P3                             |
+| `YdTimePicker`      | 面板内无效（选项本不可聚焦，影响小）       | P3                             |
+| `YdCascader`        | 面板 / 搜索结果内无效                      | P3                             |
+| **`YdColorPicker`** | **完全没有 Escape 处理**（面板内外都无效） | P2                             |
+
+#### 修复
+
+新增内部组合式 `useDismissOnEscape(active, onEscape, isTopmost?)`：document 级
+keydown 监听，`active` 为假时不参与，命中前先走 `tryClaimEscape` 的**事件级去重**
+（与触发器上的 `escapeLayer.claim` 共用同一 WeakSet），因此两条路径不会重复关闭。
+
+七个组件各自接入，**逐个复刻该组件原有的 Escape 副作用**（不能统一）：
+date/time/tree-select 只关；select 另清 `focusedIndex`；cascader 按搜索 / 面板
+两种模式分流；date-range 保留 `stopPropagation`；color-picker 补上第一个 Escape 处理。
+
+`useDismissOnEscape` **不进公开导出面** —— 它依赖 `useEscapeLayer` 的栈语义，
+消费者自己的弹层没有这个栈，导出反而会给出一个用不对的 API。
+
+#### 测试
+
+`tests/escape-inside-teleport-panel.test.ts` 10 例。⚠️ **断言必须发生在焦点位于面板内
+时**（`expect(panel.contains(document.activeElement)).toBe(true)` 前置），否则测的只是
+触发器路径 —— 那条在修复前就是绿的，是空验证。
+
+负向验证：同时禁用 date-picker 与 color-picker 的兜底 → **恰好这 2 例红**，
+其余 8 例（含 5 个未回退组件与 2 个「只关一次」用例）保持绿，互不遮蔽。
+
+⚠️ 写用例时把 `YdTreeSelect` 的数据 prop 写成了 `options`（真名 `treeData`），
+Vue 只报 `Missing required prop` 警告、测试照常通过 —— **测试全绿也要读 stderr**。
+
+#### 门禁
+
+`vp check` 0 error · 28/28 守卫 · 全量 **544 文件 / 8096 用例全绿** ·
+build / exports / entry-closure / size / `validate:types` 全通过。
+入口闭包 5 项 +1~3 KB、3 项 0 KB（新组合式函数落入共享 chunk，模块数不变），基线已更新。
+
+### 🐛 第五十轮严格审计：另外三处悬空 idref（activedescendant / controls）（2026-11-23）
+
+第四十九轮修的是折叠面板的 `aria-controls`。本轮把**全部** `aria-activedescendant`
+与 `aria-controls` 使用点做了一次系统性对账，又找到三处同源缺陷。
+
+#### 缺陷 1（P2 · 无障碍 · select）
+
+`YdSelect` 的两处触发器写的是 `focusedIndex >= 0 ? optionDomId(focusedIndex) : undefined`，
+而选项列表是 `v-if="visible"`。**两者的条件不同源**：`focusedIndex` 只在
+Escape / Tab 两条路径被清零，`handleSelect` / `handleBlur` / 点击外部 /
+`close()` 都保留旧值。实测关闭后仍挂着指向已卸载节点的引用：
+
+```
+SELECT closed adesc: yd-select-option-v-0-0 expanded: false resolvable: false
+SELECT close() adesc: yd-select-option-v-0-0 expanded: false resolvable: false
+SELECT after-enter adesc: yd-select-option-v-0-0 expanded: false resolvable: false
+```
+
+对照组的四个 combobox（`auto-complete` / `tree-select` / `cascader` / `mention`）
+都在 computed 开头用 `if (!visible) return undefined` 做过守卫，只有 select 漏了 ——
+所以这不是全局设计问题，而是单点遗漏。
+
+修复：抽出 `activeDescendantId` computed，`!visible` 或索引非法（越界 / 组标题）时
+返回 `undefined`，模板两处改为引用它。
+
+#### 缺陷 2（P3 · 无障碍 · prompt-library）
+
+`YdPromptLibrary` 的 tablist 在 `loading` 时仍然渲染，但两个 panel 渲染位
+（列表 / 空态）都不渲染 —— tab 上的 `aria-controls="panelId"` 变成悬空引用。
+新增 `tabControls`：加载中返回 `undefined`，其余情况仍指向共享的 `panelId`。
+
+#### 缺陷 3（P3 · 无障碍 · feedback-buttons）
+
+`YdFeedbackButtons` 给点踩按钮传的是 `showFeedbackForm ? feedbackPanelId : undefined`，
+但面板的实际渲染条件是 `showFeedbackForm && showFeedback`。开启反馈入口但还没点踩时
+引用已存在、目标未渲染。抽出 `panelOpen` 让按钮的 `controls` 与面板的 `open` 同源。
+
+#### 测试
+
+新增 `tests/dangling-idref.test.ts`（11 例），三组各自覆盖**开与关两侧** ——
+只测关闭侧的话，直接删掉属性也能通过。含一个通用的 `danglingIn()` 扫描器，
+对组件根节点做全量 idref 校验，不是逐个断言单点。
+
+负向验证（逐处单独回退）：
+
+| 回退项           | 失败用例                                           |
+| ---------------- | -------------------------------------------------- |
+| select           | 4 例（点击外部 / `close()` / 回车选中 / 重开恢复） |
+| prompt-library   | 1 例（加载态撤销引用）                             |
+| feedback-buttons | 1 例（开启入口未点踩）                             |
+
+三组互不遮蔽。⚠️ 首轮负向验证暴露了一个**测试自身缺陷**：断言失败时
+`wrapper.unmount()` 不执行，残留节点污染了后续用例的 `document` 级扫描
+（feedback 三例被连坐）。已改为扫描组件根节点 + `afterEach` 兜底卸载。
+
+#### 门禁
+
+`vp check` 0 error · 28/28 守卫 · 全量 **543 文件 / 8086 用例全绿** ·
+build / exports / entry-closure / size / validate:types / validate:types:docs 全通过。
+入口闭包 5 项各 +1 KB（新 computed 落入共享 `base-*.js`，模块数不变），基线已更新。
+
+### 🐛 第四十九轮严格审计：折叠面板的 aria-controls 指向不存在的元素（2026-11-23）
+
+#### 缺陷（P3 · 无障碍）
+
+上一轮把这条记为「旁证待评估」，本轮坐实并修复：**五个折叠面板把
+`aria-controls` 硬挂在常驻的头部按钮上，而内容区是 `v-if`**。折叠 / loading
+时目标根本不在 DOM 里，形成悬空引用 —— 这正是本仓 `tabs.vue` 自己写下的
+规则（「指向一个不存在的 id 是悬空引用 —— 比不写更糟」）。实测：
+
+```
+reasoning-collapsed : aria-controls=1 dangling=[yd-reasoning-v-0]
+tool-call-collapsed : aria-controls=1 dangling=[yd-tool-call-v-0]
+```
+
+`sources` 的探针一开始显示正常，是因为默认 `collapsible: false` 且非 loading ——
+补测折叠 / loading 两态后同样悬空。`agent-workflow` 的步骤体、`tool-ui` 的
+body 也都只在展开时渲染。
+
+#### 修复（引用条件与渲染条件严格同源）
+
+- `reasoning`：新增 `contentRendered`（`!collapsible || isExpanded`），折叠
+  触发器按它决定是否挂引用。
+- `tool-call` / `tool-ui` / `agent-workflow`：`isExpanded` / `open` 直接作为条件。
+- `sources`：新增 `listRendered`（`(!collapsible || isExpanded) && !loading`）。
+
+**展开态不受影响** —— 目标存在时引用照常输出，仍然指向真实元素。
+
+#### 测试
+
+`tests/disclosure-aria-controls.test.ts`（12 例）覆盖五个组件的**折叠态无引用**
+与**展开态引用可解析**两侧，外加一条「五个组件同时挂载后全局悬空数为 0」的
+汇总断言。展开侧是必需的 —— 否则「干脆删掉 aria-controls」也能让折叠侧变绿。
+
+**负向验证**：五处一起回退 → **6 例转红**；恢复 reasoning/tool-call/agent-workflow
+（保留另外两处回退）→ **3 例转红**，证明两批互不遮蔽；全部恢复后 12/12。
+
+⚠️ **`tests/generative-ui.test.ts` 又一次把缺陷写成了契约**：原断言在**折叠态**
+要求 `aria-controls` 必须存在（`expect(controls).toBeTruthy()`），而同一文件
+下一条测试又要求它指向真实元素 —— 两条自相矛盾。已改为「折叠时无引用、
+展开后出现且可解析」。同类问题第 45 轮出现在 `tests/rate.test.ts`。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **542 文件 / 8075 用例全绿**（较上轮 +1 文件 /
++12 用例）· `pnpm build` + `validate:exports` 通过 · `validate:size` 通过
+（**247 files**）· 入口闭包 5 入口各 **+541 B** 已更新（两个新增 `computed`），
+**模块数全线不变**。
+
+### 🐛 第四十八轮严格审计：选择器砍掉重复的 Tab 停靠点，六个控件用兜底名盖掉表单字段名（2026-11-23）
+
+#### 缺陷 A（P3 · 键盘）
+
+**`YdDateRangePicker` 的触发器有两个 Tab 停靠点。** 根 `<div>` 带 `tabindex="0"`
+且内部 `<input role="combobox">` 本身可聚焦 —— 一次 Tab 停在**无角色、无名称**的
+div 上，再按一次才进到 combobox。同族的 `date-picker` / `time-picker` 根 div 都
+没有 `tabindex`，这就是漂移。实测（同一判定口径）：
+
+```
+date-range stops: [DIV|yd-date-range|tabindex=0|role=null,
+                   INPUT|yd-date-range__input|role=combobox]   ← 2 个
+date-picker stops: [INPUT.yd-date-picker__input]                 ← 1 个
+time-picker stops: [INPUT.yd-time-picker__input]                 ← 1 个
+```
+
+修复：`tabindex` / `@keydown` / `@click` 移到 `<input>` 上（`togglePanel` 自身
+带 `disabled` 守卫），根 div 只保留 `ref`（popper 锚点 + 外部点击检测）——
+与另外两个 picker 完全同构。日历图标补 `@click.stop="togglePanel"`。
+
+#### 缺陷 B（P2 · 无障碍 · 影响每一张表单）
+
+**六个选择器的兜底 `aria-label` 把 `<YdFormItem>` 的字段名整个盖掉。**
+可访问名按 `aria-labelledby` > `aria-label` > `<label for>` 解析，而这些控件都
+硬编码了兜底名，于是在表单里读屏永远念兜底文案：
+
+```
+date-picker  : aria-label="选择日期"
+time-picker  : aria-label="选择时间"
+cascader     : aria-label="请选择"
+select       : aria-label="请选择"
+tree-select  : aria-label="树形选择器"
+color-picker : aria-label="颜色选择器"
+```
+
+用户给字段起名「收货日期」，读屏念的是「选择日期」—— 字段名形同不存在。
+
+修复：兜底名在**外层已有标签**时退位（用第 47 轮引入的 `formItemContext.labelId`
+判定），独立使用时原样保留。容器型触发器（`div[role="combobox"]`，不可被
+`<label for>` 关联）额外补 `aria-labelledby` 指向标签，否则退位后会变成无名。
+`YdColorPicker` 的根 div 同样处理。面板（`role="dialog"`）自身的 `aria-label`
+不动 —— 它不是表单字段。
+
+#### 测试
+
+- `tests/picker-tab-stop.test.ts`（10 例）：三个 picker 各 2 例（唯一停靠点是
+  `input[role=combobox]` / 根容器无裸 `tabindex`）+ date-range 交互 4 例
+  （点击开关、ArrowDown/Escape、图标打开、禁用不打开）。
+- `tests/form-label-precedence.test.ts`（19 例）：4 个可标记元素控件 ×3
+  （不输出覆盖名 / `for` 解析到可标记元素 / 脱离表单保留兜底名）+ 2 个容器型 ×2
+  （`aria-labelledby` 解析到标签文本且不残留 `aria-label` / 脱离表单回落）+
+  filterable 变体 2 + 面板名称不受影响 1。
+
+**负向验证**：`date-range-picker` 回退 → **3 例转红**；`aria-label` 分两批回退
+（date/time 一组 → **2 例**，其余四个 → **6 例**），互不遮蔽，恢复后 29/29。
+
+#### 旁证（未改，记录在案）
+
+`reasoning` / `tool-call` / `sources` / `agent-workflow` / `tool-ui` 的
+`aria-controls` 指向折叠时 `v-if` 不渲染的内容 —— 属悬空引用（与
+`tabs.vue` 自己声明的规则相悖）。这些是**默认展开或内容恒在**的展示型组件，
+折叠态可被 `aria-expanded="false"` 表达，实际影响远小于上面两项，留档待评估。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **541 文件 / 8063 用例全绿**（较上轮 +2 文件 /
++29 用例）· `pnpm build` + `validate:exports` 通过 · `validate:size` 通过
+（**247 files**）· 入口闭包 5 入口超基线已更新（`index`/`base/index`/`form/index`/
+`layout/index` **+641 B**、`base/chat` **+143 B**），**模块数全线不变**。
+
+### 🐛 第四十七轮严格审计：五个表单控件点标签无反应、读屏无名字（2026-11-23）
+
+#### 缺陷（P2 · 表单标签关联全面失效）
+
+`YdFormItem` 的 `<label for="{{ inputId }}">` 指向一个由 `provide` 下发的唯一 id，
+控件必须自己把它落到合适的元素上。实测（每个控件都包在 `<YdFormItem label="标签">` 中）：
+
+```
+rate              : label[for]=yd-form-input-v-1  targetExists=false
+switch            : label[for]=yd-form-input-v-1  targetExists=false
+slider            : label[for]=yd-form-input-v-1  targetExists=false
+checkbox-group    : label[for]=yd-form-input-v-1  targetExists=false
+radio-group       : label[for]=yd-form-input-v-1  targetExists=false
+date-range-picker : label[for]=yd-form-input-v-1  targetExists=false
+—— 对照：input / checkbox targetExists=true（正确接法）
+```
+
+后果有两层：**点标签不聚焦控件**，以及**控件在可访问性树上没有名字**
+（读屏只念「复选框，未选中」，不知是哪个字段）。这六个控件都注入了
+`formItemContext`，但只用了其中的 `errorAriaAttrs`（错误播报），从没用 `inputId`。
+
+#### 修复（两类控件需要两种接法）
+
+`<label for>` 只对**可标记元素**（input / textarea / select / button / meter /
+output / progress）生效；`role="group"` / `radiogroup` / `slider` 这类**容器**
+不是可标记元素 —— 给它们加 id 既不产生可访问名、也不触发点击聚焦。
+
+- `FormItemContext` 新增 `labelId`（标签自身的 DOM id），`YdFormItem` 的
+  `<label>` 带上它，并且**只在标签真的渲染时下发**（与 `v-if="showTitle"` 同源；
+  `showTitle` 在本文件更下方声明，故用 getter 惰性求值避开 TDZ）。
+- **可标记元素**补 id：`YdSwitch`（`<button role="switch">`）、
+  `YdDateRangePicker`（`<input role="combobox">`）。
+- **容器型角色**改用 `aria-labelledby` 指向标签，并撤销自身的 `aria-label`
+  （它优先级更高，会把表单标签盖掉）：`YdRate`（radiogroup）、`YdSlider`（slider）、
+  `YdCheckboxGroup`（group）、`YdRadioGroup`（radiogroup）。
+- 三处 `aria-label` 改为条件输出：有表单标签时不输出，独立使用时保留原有默认名
+  （`YdRate` 的 `rate.ratingLabel` 等），避免「修好一处、弄哑另一处」。
+
+#### 测试
+
+`tests/form-item-label-association.test.ts`（12 例）：
+可标记元素 4 例（input / switch→button / checkbox / date-range → `label[for]` 全部
+解析到真实元素）· 容器型 4 例（`aria-labelledby` 可解析到标签文本，且**不残留**
+`aria-label`）· 脱离表单 3 例（rate 保留本地化名、slider/switch 不产生悬空引用）·
+标签渲染条件同步 1 例（`showTitle: false` 时不下发 `labelId`、回落自身名称）。
+
+**负向验证**：两类修复分别单独回退 —— 回退两个 `id` → **2 例转红**；
+回退四个 `aria-labelledby` → **5 例转红**（含 1 例「脱离表单」受影响）；
+恢复后 12/12。
+
+#### 旁证（未改，记录在案）
+
+`form-item.vue` 的 `showTitle` 注释称「嵌套 FormItem 自动隐藏 label」，但
+`props.showTitle` 默认 `true`，`props.showTitle === undefined` 恒假 —— 该分支
+**从未生效**（探针实测内层标签照常渲染，`--nested` 也没有任何 CSS 规则）。
+文档与测试均未约定嵌套隐藏行为，改动会改变现有布局语义，故本轮不动；
+`labelId` 已按标签的**实际渲染条件**下发，两种情况都不会产生悬空引用。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **539 文件 / 8034 用例全绿**（较上轮 +1 文件 /
++12 用例）· `pnpm build` + `validate:exports` 通过 · `validate:size` 通过
+（**247 files**；raw +37.67 kB / gz +12.21 kB 为相对 2026-11-22 基线的累计值）·
+入口闭包 5 入口超基线已更新（`index`/`form/index` **+749 B**、
+`base/index`/`layout/index` **+613 B**、`base/chat` **+48 B**），**模块数全线不变**。
+
+### 🐛 第四十六轮严格审计：Tour 声明了模态却不圈焦点，挂载即打开与换步都不测量目标（2026-11-23）
+
+#### 缺陷（P2 · 无障碍 + 三个定位/交互缺陷）
+
+**① `YdTour` 面板没有任何对话框语义。** 遮罩挡住了整个页面，但面板只是个裸
+`<div>`：无 `role="dialog"`、无 `aria-modal`、Tab 可直接穿透到遮罩背后的
+页面元素、Escape 完全无效。视觉上是模态，键盘与读屏上完全不是。
+
+**② 挂载即打开（`:model-value="true"`）从不测量目标。** 测量只在
+`watch(props.modelValue)` 的 `false → true` 分支里调用；挂载即打开走的是
+`onMounted → syncFromProps()`，只同步 `visible`/`current`。实测带 `target`
+的第一步：高亮框 **完全不存在**（`.yd-tour__highlight` 查无此元素），面板
+退回居中态。
+
+```
+mounted-open highlight: NONE
+mounted-open panel style: top: 50%; left: 50%; transform: translate(-50%, -50%)
+```
+
+**③ `next()` / `prev()` 换步后不重新测量。** 文档「基本用法」正是「第 1 步有
+`target`、第 2 步无」的组合 —— 切到第 2 步时高亮框仍停在**第一步的目标**上，
+面板也贴着旧目标定位。实测 1→2 步：
+
+```
+step B highlight: top: 44px; left: 44px; width: 112px; height: 42px;   ← 仍是 #probe-a
+```
+
+（期望 B 目标外扩 6px：`top: 294px; left: 194px`）
+
+**④ 「上一步」被移除时焦点掉出面板。** 该按钮 `v-if="current > 0"`，焦点正落在
+它上面时回退到第一步会把它从 DOM 摘掉 —— 焦点回到 `body`，模态圈闭随即失效。
+
+#### 修复
+
+- 面板补 `role="dialog"` + `aria-modal="true"` + `tabindex="-1"`；
+  `aria-labelledby` 指向标题（`useId()` 生成 id），无标题时退化为 i18n
+  `tour.ariaLabel`。接入既有 `useFocusTrap`（Tab/Shift+Tab 循环）与
+  `useEscapeLayer`（多层叠加只关最上层）；打开移入焦点、关闭归还打开前元素。
+- `syncFromProps()` 在 `modelValue` 为真时补 `measure()`。
+- 新增 `watch(current)`：换步后 `measure()`；随后若焦点已不在面板内（按钮被
+  `v-if` 摘除）调 `focusFirst()` 接回。
+- 三语补 `tour.ariaLabel`（引导 / Tour / 引導）。
+
+#### 测试
+
+`tests/tour-modal-contract.test.ts`（6 例）：dialog + aria-modal + 标题 idref 可解析 ·
+无标题退化可访问名 · 打开焦点入面板 · Escape 关闭并 emit · Tab 末尾回卷 ·
+关闭归还焦点。
+
+`tests/tour-measure-and-step-focus.test.ts`（5 例）：**挂载即打开**测到目标（高亮
+外扩 6px + 面板贴下方而非居中）· `next()` 换步重新测量且无 `target` 步骤高亮框
+消失 · `prev()` 反向重新测量 · `target` 选择器不存在时优雅退居中 · 聚焦「上一步」
+后回退焦点仍在面板内且该按钮确已移除。
+
+**负向验证**：两处测量修复分别回退（互不遮蔽）—— 回退 `syncFromProps` 的
+`measure()`，**3 例转红**；回退 `watch(current)`，**3 例转红**（含焦点用例）；
+两者同时恢复后 11/11 全绿。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **538 文件 / 8022 用例全绿**（较上轮
++2 文件 / +11 用例）· `pnpm build` + `validate:exports` 通过 ·
+`validate:size` 通过（**247 files**；raw +36.94 kB / gz +12.14 kB 为相对
+2026-11-22 基线的累计值，本轮仅贡献约 +1.4 kB）· 入口闭包 **11 个入口超基线，
+已更新**：8 个入口一律 **+20 B**（三语新增 `tour.ariaLabel` 落入共享 locales
+chunk），`index` 与 `feedback/index` 各 **+1301 B**（tour 新引 `useFocusTrap` /
+`useEscapeLayer` 与按步测量逻辑），**模块数全线不变**。
+
+### 🐛 第四十五轮严格审计：进度条没有 progressbar 语义、评分把整组星都标成选中（2026-11-23）
+
+#### 缺陷（P2 · 无障碍 + 一处文案与语义不一致）
+
+**① `YdProgress` 完全没有 ARIA。** 根节点只有 class，没有 `role="progressbar"`、
+`aria-valuenow` / `aria-valuemin` / `aria-valuemax`。读屏拿到的只是一个 `div`，
+进度对它完全不可见。实测：
+
+```
+progress: role=null aria-valuenow=null aria-valuemin=null aria-valuemax=null aria-label=null
+root attrs: class          ← 连 id 都没有
+```
+
+**② `YdProgress` 的「自动夹在 0~100」只夹了宽度。** 文档写明 `percent`
+「自动夹在 0~100」，实现里 `clampedPercent` 只进了 `trackStyle.width` 与圆环
+`dashOffset`，显示文案仍用原始 `percent`。实测 `percent=150`：轨道宽 `100%`、
+文字 **`150%`**；`percent=-20`：宽 `0%`、文字 **`-20%`**。同一控件自相矛盾。
+
+**③ `YdRate` 在 radiogroup 里标出多个 checked。** `:aria-checked="i <= modelValue"`
+让 `modelValue=3` 时**前三颗都是 `aria-checked="true"`** —— 单选组只允许一个选中项，
+读屏会念出「单选按钮组，3 项，已选中」。实测：
+
+```
+rate items: radio/true/1 星 | radio/true/2 星 | radio/true/3 星 | radio/false/4 星 | radio/false/5 星
+```
+
+同时 5 颗星**全是 tab stop**（`tabindex="0"`），而 radiogroup 应为 roving tabindex
+（整组一个 tab stop + 方向键移动）。此前只有 Enter/Space 能选，方向键无效。
+
+**④ `YdSpin` 的加载态不播报。** 根节点只有 class，无 `role="status"` /
+`aria-live` / 可访问名 —— 加载中与加载完成对读屏都是静默的。
+
+#### 修复
+
+- **progress**：根节点补 `role="progressbar"` + `aria-valuenow`（**夹取后的值**）+
+  `aria-valuemin="0"` + `aria-valuemax="100"` + `aria-valuetext`；新增 `ariaLabel` prop
+  （`role="progressbar"` 要求可访问名）。两处 `format` 插槽与默认文案改用
+  `clampedPercent`，与宽度/圆环同源。
+- **rate**：新增 `checkedIndex`（`Math.ceil(modelValue)`，0 表示无选中），
+  `aria-checked` 只在该颗为 true —— 半星 2.5 落在第 3 颗；新增 `focusIndex` 做
+  roving tabindex（基准落在当前分值那颗，无值时第 1 颗）；新增方向键
+  （←/→/↑/↓ 移动并立即选中、Home/End 到两端、焦点跟随）；禁用态全组 `-1`。
+- **spin**：`loading` 时根节点补 `role="status"` + `aria-live="polite"` +
+  `aria-label`（新增 `ariaLabel` prop，缺省取 `tip` 或新增 i18n key `spin.loading`，
+  三语同步）；非 loading 时三个属性一并撤销。
+- 三语补 `spin.loading`（加载中 / Loading / 載入中）。
+
+#### 测试
+
+`tests/value-semantics.test.ts`（12 例）：progressbar 的 role 与四值 ·
+越界值同时夹取语义值与文案（±20/150）· 可访问名 · rate 恰好一个 checked ·
+半星落点 · 零值无选中 · 只有一个 tab stop · 方向键（→ / Home / End）·
+禁用不可 Tab · spin 的 status/live/name · tip 优先 · 非 loading 全撤销。
+
+**负向验证**：三处各退回旧实现 → **8 例同时转红**（progress 3 · rate 3 · spin 2），
+恢复后 12/12 复绿。
+
+⚠️ **`tests/rate.test.ts` 把缺陷写成了契约**：原断言 `stars[0].aria-checked === "true"`
+（`modelValue: 3` 时第 1 颗也为 true）。已改为「只有第 3 颗为 true、其余为 false」——
+与前几轮 `tokens.radius.sm` / `modal.close()` 同类，修 bug 必须同步改断言。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning，与本次无关）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **536 文件 / 8011 用例全绿** ·
+`pnpm build` + `validate:exports` 通过 · `validate:size` 通过（**247 files，−1**；
+raw +35.57 kB / gz +11.65 kB）· 入口闭包 6 入口 +1~+2 KB，**模块数普遍 −1**
+（`spin` 新引 `useI18nSafe`，与之同源的 chunk 被合并），已更新基线。
+
+### 🐛 第四十四轮严格审计：`role="tree"` 下没有 treeitem，tree-select 的键盘高亮对读屏静默（2026-11-23）
+
+#### 缺陷（P2 · 无障碍 + 两个真实功能缺陷）
+
+**① `YdTree` 的 tree 里一个 `treeitem` 都没有。** 根节点写了 `role="tree"`、
+`tabindex="0"`、接了方向键导航，但节点容器**没有任何 role**。读屏按 role 取子结构，
+得到的是「一棵 0 个条目的空树」—— 键盘上下键在视觉上移动选中项，语义上什么都没发生。
+展开的子项也没有 `role="group"` 包裹，层级关系无从表达。
+
+**② `YdTreeSelect` 的 `aria-selected` 在单选模式下恒为 false。** `isNodeSelected` 依赖
+`selectedKeySet`，而它只在 `multiple` 时非 `null`（单选 `modelValue` 是标量），
+于是单选的当前项永远读不出来。同时 treeitem 缺 `aria-level`，多行列表读成一堆平级项。
+
+**③ 非 `filterable` 模式下方向键完全无响应。** 键盘处理只挂在 `<input>` 上
+（`@keydown.stop="handleKeydown"`），而 `filterable=false` 时渲染的是 `<div>` 触发器 ——
+用户 Tab 进去、按下方向键，什么都不会发生。实测：
+
+```
+filterable=false  click 打开 → aria-expanded=true
+ArrowDown ×1      → .yd-tree-select__node--focused 数量 = 0
+treeitem tabindex → 0,0,0,0,0   ← 5 个 tab stop，违反 tree 的单 tab stop 约定
+```
+
+**④ 虚拟滚动下高亮错位/消失。** `nodeClasses` 拿模板里的 `index` 和全局 `focusedIndex` 比，
+而虚拟模式渲染的是 `activeList` 的**切片**，`index` 是切片内相对下标。滚动到第 50 项后
+继续按键，`focusedIndex=59` 但切片从 49 开始，高亮比对时而错位、时而完全消失
+（实测 200 节点 / 60 次 ArrowDown 后 `.yd-tree-select__node--focused` 数量 = 0）。
+
+**⑤ 触发器的 `role="combobox"` 既没有可访问名，也没有 idref。** 键盘高亮只改 CSS 类、
+不移焦点 —— `aria-activedescendant` 是它**唯一**的播报通道，这里完全没有；
+`aria-controls` 也不存在，触发器与弹层的关联读屏看不到。
+
+#### 修复
+
+- `tree-node.ts`：节点根 `role="treeitem"` + `aria-level`（1 基）+ `aria-expanded`
+  （仅可折叠节点）+ `aria-selected` + `aria-disabled`；递归子容器包 `role="group"`
+  （动画与非动画两条分支都补）。
+- `tree.vue`：`role="tree"` 补 `aria-label`（新增 `ariaLabel` prop，缺省取 i18n
+  `tree.ariaLabel`）与 `aria-multiselectable`（仅多选时写）。
+- `tree-select.vue`：`isNodeSelected` 改为**自己按 `String(key)` 比对单选/多选两种形状**
+  （`[11, 2]` 这类数字键也能命中字符串节点键）；treeitem 补 `aria-level` /
+  `aria-disabled` / `data-node-key`；`nodeClasses` 改为按 `activeList[focusedIndex]`
+  的**键**定位，虚拟切片不再错位；非 `filterable` 的 `<div>` 触发器接上
+  `@keydown.stop="handleKeydown"`；触发器补 `aria-label` / `aria-controls` /
+  `aria-activedescendant`；tree 容器补 id + `aria-label` + `aria-multiselectable`；
+  treeitem 统一 `tabindex="-1"`（焦点始终在 combobox，导航走 activedescendant，
+  消除 5 个多余 tab stop）；`handleKeydown` 的列表源由 `filteredNodes` 改为
+  `activeList`，与渲染/高亮同源。
+- 三语补 `tree.ariaLabel`（树 / Tree / 樹）。
+
+#### 测试
+
+`tests/tree-aria-semantics.test.ts`（14 例）：tree 有可访问名且可被 prop 覆盖 ·
+多选写 `aria-multiselectable`、单选不写 · 4 个 treeitem 全在 tree 子树内且展开项包在
+`role="group"` 里 · 逐项 `aria-level` / `aria-expanded`（叶子不写）· 折叠后子树消失 ·
+`aria-selected` 跟随选中 · 方向键移动选中项 · 单选/多选选中态 · 数字键命中 ·
+`aria-controls` / `aria-activedescendant` **能 `getElementById` 解析到同一节点** ·
+关闭后引用撤销 · 非 `filterable` 方向键生效 · 虚拟滚动高亮不丢。
+
+**负向验证**（每条修复单独退回旧行为，均转红）：删 `role="treeitem"` → 5 例红 ·
+触发器去掉 `@keydown` → 非 filterable 用例红 · `aria-activedescendant` 恒 undefined →
+idref 用例红 · 高亮退回切片下标 → 虚拟滚动用例红。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning，与本次无关）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **535 文件 / 7999 用例全绿** ·
+`pnpm build` + `validate:exports` 通过 · `validate:size` 通过（248 files，raw +33.23 kB /
+gz +10.99 kB，文件数不变）· 入口闭包 5 个入口各 +1~+3 KB，**模块数 42/24/25/37 全部不变**，
+已更新基线。
+
+### 🐛 第四十三轮严格审计：四个 picker 声明了 `aria-haspopup`，弹层却没有 role（2026-11-23）
+
+#### 缺陷（P2 · 无障碍：声明了能力，没接通）
+
+`aria-haspopup` 的语义是「激活后会出现**这个 role 的元素**」。四个 picker 都写了它，
+但弹层容器**一个 role 都没有**、触发器也没有 `aria-controls`。读屏于是知道「有个弹层会开」，
+却找不到它、也不知道它叫什么。
+
+实测（`mount` 后点击触发器，扫 `document.body`）：
+
+```
+time-picker   aria-haspopup=listbox  →  body 内 popup 元素 0 个；panel role=null label=null
+date-picker   aria-haspopup=grid     →  body 内 popup 元素 0 个；panel role=null label=null
+date-range    aria-haspopup=dialog   →  body 内 popup 元素 0 个；panel role=null label=null
+color-picker  aria-haspopup=dialog   →  body 内 popup 元素 0 个；dropdown role=null label=null
+```
+
+顺带两处同类问题：
+
+- **`aria-haspopup` 的值本身就是错的**：date-picker 写 `grid`，但它的面板是
+  「‹ › 翻页按钮 + 年/月选择视图 + 日号网格」的复合层，`grid` 只描述其中一块；
+  time-picker 写 `listbox`，但面板是三列滚轮，单一 listbox 描述不了。
+  两者都改为 `dialog` —— 与真实结构一致（日历面板本身也是 `role="dialog"` 的常见形态）。
+- **date-range-picker 的翻页按钮无名称**：两个按钮是裸的 `‹` / `›`（无 `aria-label`、
+  无 `type`），读屏只能读出符号，且在 `<form>` 内会意外触发提交。
+
+#### 修复
+
+- 四个弹层容器统一补 `role="dialog"` + `aria-label`（沿用各自的 placeholder / 标题文案），
+  并挂载来自 `useId()` 的稳定 id；触发器补 `:aria-controls="visible ? panelId : undefined"`
+  —— **关闭时必须撤销**，指向未渲染的 id 是悬空引用。
+- time-picker 的三列改为**真正的 listbox**：每列 `role="listbox"` + `aria-label`
+  （新增 `timePicker.hour/minute/second` 三语 key），每项 `role="option"` +
+  `aria-selected`。此前选中态只有 CSS 类，读屏完全读不到当前值。
+  `showSeconds=false` 时第三列（含其 listbox）一并消失。
+- date-range-picker 两个翻页按钮补 `aria-label` 与 `type="button"`。
+
+#### 测试
+
+新增 `tests/picker-popup-roles.test.ts`（6 例）：四个 picker 的弹层确有 role 与可访问名 ·
+`aria-controls` 能 `getElementById` 解析到**同一个节点** · 关闭后引用撤销 ·
+time-picker 三列都是带名 listbox 且各有 24/60/60 项 · 选中项 `aria-selected="true"` ·
+`showSeconds=false` 时只剩两列。同步修正 3 处既有断言
+（`date-picker` 的 `grid`、`time-picker` 的 `listbox` → `dialog`，并补 `aria-controls` 缺省断言）。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning，与本次无关）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **534 文件 / 7985 用例全绿** ·
+`pnpm build` + `validate:exports` 通过 · `validate:size` 通过（248 files，raw +30.21 kB /
+gz +10.16 kB）· 入口闭包 4 个入口各 +3 KB，**模块数 42/24/25/37 全部不变**，已更新基线。
+
+### 🐛 第四十二轮严格审计：combobox 只有 `role`、没有 idref（2026-11-23）
+
+#### 缺陷（P2 · 无障碍：键盘高亮对读屏完全静默）
+
+WAI-ARIA combobox 模式的价值全在**三条 idref** 上：`combobox[aria-controls]` 指向
+listbox id、`combobox[aria-activedescendant]` 指向当前高亮 option id、listbox 自带
+可访问名。本库这四项（含 `aria-haspopup`）此前只有 `role="combobox"` 与
+`aria-haspopup` 两半。
+
+| 组件             | 修复前                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `YdCascader`     | 声明 `aria-haspopup="listbox"`，DOM 里 **0 个 listbox 容器**；option 是孤儿、无 id、无高亮 idref |
+| `YdAutoComplete` | 输入框无 `role` / 无任何 idref；listbox 无可访问名                                               |
+| `YdMention`      | 同上（且下拉在组件根内，非 Teleport）                                                            |
+| `YdPromptInput`  | 两个 listbox 有名有 option，但 textarea 上无 `aria-activedescendant`                             |
+
+实测证据（`mount` 后读真实 DOM）：
+
+```
+cascader     haspopup=listbox  controls=null  activedescendant=null
+             option count=1  option id=[null]  listbox count=0  orphan options=1
+auto-complete  aria-label=null  aria-controls=null  aria-activedescendant=null
+mention        EMPTY（无下拉时即可判定：根 DIV 无 role）
+```
+
+`aria-activedescendant` 是键盘高亮的**唯一**播报通道 —— 高亮只改 CSS 类、不移焦点。
+缺它时上下键在视觉上有效、在读屏里完全没反应。
+
+#### 另一个真实功能缺陷（非无障碍）：cascader 搜索模式的键盘通道整体失效
+
+`filterable` + 有查询词时，DOM 渲染的是扁平的 `searchResults`，**面板根本不渲染**；
+但 `handleKeydown` 仍然读 `getCurrentOptions()[focusIndex]`（面板选项）。
+后果不是「播报错误」，而是**上/下键在改一个不可见的列表、回车什么都不发**：
+
+```
+输入 "nan" → DOM 可见 option: ['Jiangsu / Nanjing']（1 条）
+按 Enter   → emitted: undefined    ← 搜索模式只能鼠标点
+```
+
+#### 修复
+
+- **cascader**：下拉容器补 `role="listbox"` + `aria-label`（这就是此前 0 个 listbox 的根因）；
+  根面板 / 各级子面板 / 搜索结果三套 option 各自获得稳定 id（`panelOptionId(level, index)`
+  与 `searchOptionId(index)` —— 搜索结果是另一份列表，必须分套编号）；
+  输入框补 `aria-controls` / `aria-activedescendant` / `aria-autocomplete`，并接上
+  `formItemContext.errorAriaAttrs`。
+- **cascader 搜索模式**：新增独立的 `searchHighlightIndex`，上下键/回车改为操作
+  `searchResults`（与 DOM 一一对应），输入变化时重置；Escape 同时清空查询与高亮。
+  `activeDescendantId` 按模式分流：有查询词走搜索结果、否则走面板 —— 混用会指向错误 option。
+- **auto-complete**：输入框补 `role="combobox"` / `aria-expanded` / `aria-haspopup` /
+  `aria-autocomplete` / `aria-controls` / `aria-activedescendant` / `aria-label`；
+  listbox 补 id 与可访问名；option 补 id。新增 `listboxOpen` 让模板条件与 aria 布尔
+  **同源**（原模板条件 `visible && filteredOptions.length` 与 aria 各算一遍，会漂移）。
+  `YdInput` 是 `inheritAttrs: false` + `v-bind="$attrs"`，这些属性最终落在原生 `<input>` 上。
+- **mention**：同上；可访问名回落用新增的 `mention.suggestions`
+  （zh-CN / en-US / zh-Hant 三语同步，`check-locales` 会拦缺项）。
+- **prompt-input**：命令菜单与上下文菜单**互斥**，`aria-controls` 只能指当前展开的那个
+  （`activeListboxId`）；`aria-activedescendant` 的取值优先级必须与键盘分支一致
+  （命令菜单优先、命中即 return），否则读屏播报的项和回车真正选中的项会不同。
+  ⚠️ textarea **不加** `role="combobox"`：ARIA in HTML 只允许 `textbox`，`aria-expanded`
+  也不受支持 —— 加了是错误语义，只保留 `aria-haspopup` / `aria-controls` / `aria-activedescendant`。
+
+#### 测试
+
+新增 `tests/combobox-listbox-aria.test.ts`（18 例）。断言的不是「属性写没写」，
+而是**idref 能否解析到真实节点**（`document.getElementById` 非 null）——
+悬空的 idref 比不写更糟：自认为播报了、实际什么都没读。覆盖：关闭态无悬空引用 ·
+打开态两条 idref 都命中 · 方向键换目标 · 过滤到空时 idref 撤销 ·
+cascader option 全部位于 listbox 内（无孤儿）· 进入子面板后指向子级 ·
+**搜索模式键盘选值与上下键遍历**（这就是上面那个功能缺陷的回归）·
+清空查询后回到面板模式。Mention / PromptInput 的下拉不走 Teleport，须 `attachTo: document.body`
+否则 `getElementById` 在脱离的容器里查不到节点（实测踩到，3 例因此先红后绿）。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning，与本次无关）· 28/28 守卫 · `vue-tsc` 与
+`validate:types:docs` 干净 · 全量 **533 文件 / 7979 用例全绿** ·
+`pnpm build` + `validate:exports` 通过 · `validate:size` 通过（248 files，raw +27.30 kB /
+gz +9.53 kB）· 入口闭包 4 个入口各 +7 KB / 1 个 +3 KB，**模块数 42/24/21/25/37 全部不变**
+（增长来自既有 `base` / `mention` chunk 内的新增逻辑，无新依赖），已更新基线并在本条记录归因。
+
+### 🐛 第四十一轮严格审计：`YdTable` 的 `role="table"` 挂在一张空表上（2026-11-23）
+
+#### 缺陷（P2 · 无障碍：表格语义与真实行分离）
+
+| #   | 位置                      | 症状                                                                     |
+| --- | ------------------------- | ------------------------------------------------------------------------ |
+| 1   | `table.vue` 根 `div`      | `role="table"` 的直接子树里**没有任何 `role="row"` / `role="rowgroup"`** |
+| 2   | `table-body.vue` 虚拟分支 | 25 个 `role="row"` 全无 `aria-rowindex`；容器无 `aria-rowcount`          |
+
+**实测证据**（`mount` 后读真实 DOM，非静态推断）：
+
+```
+正常模式  ROOT role=table label=Users
+          native table count = 1 → role=undefined label=undefined rows=3
+          direct row/rowgroup children of role=table = 0
+虚拟模式  role=row count = 25 → rowindex 全为 null；aria-rowcount = null
+```
+
+读屏按 `role="table"` 取子结构：正常模式下它看到的是**一张 0 行的表** + 一段
+（内层原生 `<table>` 的）无关内容 —— 列名、行数、表格导航全部失效；而内层原生
+`<table>` 又**没有可访问名**（`aria-label` 挂在外层无 row 的 div 上）。
+虚拟模式更严重：窗口内只挂 25 行，读屏会把第 40 行读成「第 1 行」。
+
+#### 修复
+
+- **语义下沉到真正包含行的元素**：根 `div` 不再写 `role` / `aria-label` /
+  `aria-busy`（它只承担布局与键盘事件）。
+  - 非虚拟模式 → 原生 `<table>` 自带 table 语义，`aria-label` / `aria-busy` 落在此处。
+  - 虚拟模式 → `virtual-container` 承担 `role="table"` + `aria-label` + `aria-busy` +
+    `aria-rowcount`（= 数据行数 + 1 表头行；`loadMore` 且 `total` 已知时取 `total`）。
+  - 骨架屏 `<table>` 同样补上 `aria-label` / `aria-busy`。
+- **行编号**：虚拟表头 `aria-rowindex="1"`；虚拟数据行
+  `ariaRowIndex(index) = startIndex + index + 2`（表头占第 1 行）。
+  用全局窗口偏移 `startIndex` 而非循环下标 —— 后者在滚动后会把第 10 行重新读成第 2 行。
+- 同步修正 `table.vue:151` 的旧注释（其前提「虚拟数据行不做行编号」已不成立）
+  与 `README.md:368` 的 `<div role="table">` 描述。
+
+#### 测试
+
+新增 `tests/table-aria-structure.test.ts`（6 例）：根无 `role` 且原生 table 承载语义 ·
+`aria-busy` 在 table 上 · 虚拟容器内部确有行 · `aria-rowcount` 报完整规模而非渲染窗口 ·
+行号从全局索引连续编号 · **滚动后行号跟随 `startIndex` 偏移**（rAF 节流需同步化，
+happy-dom 的 rAF 是异步的，否则断言恒为初始值 —— 这一条在写成同步前是假绿）。
+
+同步更新 4 处既有断言：`table-body-deep`（2）、`table-system`（3）、`table-max`（1）
+原先断言根 `.yd-table-wrapper` 上的 `role` / `aria-label` / `aria-busy`，改为等价的原生 `<table>` 断言。
+
+#### 门禁
+
+`vp check` 0 error（13 个既有 warning，与本次无关）· 28/28 守卫 · `vue-tsc` 干净 ·
+全量 **532 文件 / 7961 用例全绿** · `pnpm build` + `validate:exports` 通过 ·
+入口闭包 4 个 table 相关入口各 +1 KB（模块数 42/37/27/15 全部不变），已更新基线。
+
+### 🐛 第四十轮严格审计：`YdTabs` / `YdPromptLibrary` 的 tabs 语义只有一半（2026-11-23）
+
+#### 缺陷（P2 · 无障碍：WAI-ARIA tabs 模式未闭合）
+
+`role="tab"` 只是 tabs 模式的一半。完整模式要求**双向关联**：
+`tab[aria-controls]` → panel id，`panel[aria-labelledby]` → 激活 tab 的 id。
+两个组件都是「有 tab、没有 panel 关联」。
+
+实测（`YdTabs`，两个标签 + 默认插槽）：
+
+| 元素                 | 修复前                                       | 修复后                                                           |
+| -------------------- | -------------------------------------------- | ---------------------------------------------------------------- |
+| `div[role=tablist]`  | 无 id                                        | 无 id（ARIA 不要求）                                             |
+| `div[role=tab]` ×2   | `id=undefined` · `aria-controls=undefined`   | `id="yd-tabs-v-0-tab-a"` · `aria-controls="yd-tabs-v-0-panel"`   |
+| `div[role=tabpanel]` | `id=undefined` · `aria-labelledby=undefined` | `id="yd-tabs-v-0-panel"` · `aria-labelledby="yd-tabs-v-0-tab-b"` |
+
+后果：读屏用户切标签页时**无法知道内容区属于哪个标签页**，跳转到 panel 时也没有可访问名；
+部分读屏还会把孤立的 `role="tab"` 报成「标签页 1/2」而不带内容提示。
+
+`YdPromptLibrary`（分类筛选）更严重：`role="tablist"` + 多个 `role="tab"`，
+但下方的列表/空态**根本没有 `role="tabpanel"`**，同时缺少 roving tabindex
+（所有 tab 都可 Tab 到达）与方向键导航 —— 是一个**永远走不通的 tabs 模式**。
+
+#### 修复
+
+**`YdTabs`**
+
+- `useId()` 派生 `uidPrefix = yd-tabs-v-N`；panel id = `${prefix}-panel`；
+  tab id = `${prefix}-tab-${tab.key}`。
+  **由 `tab.key` 而不是索引派生** —— 拖拽重排 / 关闭前面标签后索引会变，key 不变，
+  否则 aria 关联会指向错元素。
+- `YdTabBar` 新增 `tabIdPrefix` / `panelId` 两个 prop，两个渲染分支
+  （虚拟滚动 / 普通）都补 `:id` 与 `:aria-controls`。
+- `YdTabContent` 新增 `panelId` / `activeTabId` prop，补 `role="tabpanel"` 的
+  `id` 与 `aria-labelledby`。
+- **`aria-controls` 指向不存在的 id 是悬空引用，比不写更糟。**
+  `noContent` 时不渲染 panel，此时 `panelId` 传 `undefined`。
+  注意 `YdTabContent` 内部有 `<slot />`，所以只要不是 `noContent` 就**一定**渲染
+  panel（消费者没传内容时是空容器）—— 判断必须与这条真实渲染规则一致，
+  不能用「消费者是否传了插槽」（首版就是这么写错的，测试立即抓出）。
+
+**`YdPromptLibrary`**
+
+- 同样的 id 方案（`uid` / `panelId` / `tabId(category)`，分类名 `encodeURIComponent`）。
+- 列表 `<ul>` 与空态 `<div>` **两个分支**都补 `role="tabpanel"` + `id` + `aria-labelledby`
+  （只补一个会让「筛选后无结果」时关联消失）。
+- 补 **roving tabindex**（只有激活 tab 是 `tabindex="0"`）。
+- 补 tablist 键盘导航：`ArrowLeft/Right/Up/Down` 循环移动、`Home`/`End` 首尾，
+  **移动即选中**（自动激活 —— 切换成本极低，无需再按 Enter），焦点跟随。
+- `tablist` 补 `aria-label`，新增 i18n key `promptLibrary.categories`
+  （三语言：分类筛选 / Filter by category / 分類篩選）。
+
+#### 回归测试
+
+- `tests/tabs-aria-association.test.ts`（新增，9 用例）：双向关联 / 激活切换后
+  `aria-labelledby` 跟着换 / **id 不随索引漂移** / 两个实例 id 不冲突 /
+  `noContent` 时不产生悬空 `aria-controls` / 独立使用 `YdTabBar` 保持旧输出 /
+  **虚拟滚动分支**同样关联。
+- `tests/prompt-library.test.ts` +5 用例（共 19）：双向关联 / roving tabindex /
+  方向键切换 / `Home`+`End` / panel 的 `aria-labelledby` 跟随。
+
+#### 负向验证
+
+回退 `YdTabBar` **非虚拟分支**的 `:id` 与 `:aria-controls` → **6 个用例同时变红**
+（还原后 8/8 复绿，随后补虚拟分支用例至 9）。
+⚠️ 首次负向验证改的是**虚拟滚动分支**，8 个用例全绿 —— 因为测试只有 2 个 tab，
+走的是非虚拟分支。两个分支是互斥模板，**必须分别覆盖**（这正是后来补第 9 个用例的原因）。
+
+#### 门禁
+
+`vp check` 0 errors · 28 guards 全绿 · `validate:types` · `validate:types:docs` ·
+**531 files / 7955 tests 全绿**（+14）· `pnpm build` · `validate:exports` ·
+`validate:entry-closure`（14 入口模块数全未变，字节 +23 B ~ +3928 B）·
+`validate:size`（+16.95 kB raw / +6.41 kB gz，含前四轮未提交累积）。
+
+### 🐛 第三十九轮严格审计：表单校验错误对读屏不可见（17 个控件 + Select 族 label 断链）（2026-11-23）
+
+#### 缺陷（P1 · 无障碍：错误提示只有「看得见」的通道）
+
+`YdFormItem` 在字段校验失败时会把 `aria-invalid="true"` 和
+`aria-describedby="<错误元素 id>"` 计算好并通过 `YD_FORM_ITEM_KEY` 下发，
+错误元素本身也带 `role="alert" aria-live="polite"` —— **提供方一直是对的**。
+问题在消费侧：控件必须把它透传到**真正获得焦点的那个元素**上，否则读屏
+只念出「输入框」而不知道这个字段错了、错在哪。
+
+修复前实测（`YdForm` + `YdFormItem(required)` 触发校验失败后读取控件属性）：
+
+| 控件                                                                    | 修复前 `aria-invalid`                  | 修复后   |
+| ----------------------------------------------------------------------- | -------------------------------------- | -------- |
+| `YdInput` / `YdTextarea`                                                | `"true"` ✅（此前已修）                | `"true"` |
+| `YdCheckbox` / `YdRadio` / `YdInputNumber` / `YdTimePicker`             | `null` ❌                              | `"true"` |
+| `YdDatePicker` / `YdDateRangePicker` / `YdCascader` / `YdPinInput`      | `null` ❌                              | `"true"` |
+| `YdColorPicker`                                                         | `null` ❌                              | `"true"` |
+| `YdSwitch` / `YdRate` / `YdSlider` / `YdRadioGroup` / `YdCheckboxGroup` | `null` ❌                              | `"true"` |
+| `YdPromptInput`（textarea）                                             | `null` ❌                              | `"true"` |
+| `YdSelect` / `YdTreeSelect`                                             | `null` ❌ **且未注入 FormItem 上下文** | `"true"` |
+
+`YdSelect` / `YdTreeSelect` 还多一层缺陷：它们**从不 inject `YD_FORM_ITEM_KEY`**，
+控件 id 由自己生成（`yd-select-control-<uid>`），而 `YdFormItem` 的 `<label for>`
+指向自己下发的 `yd-form-input-<uid>` —— 两边 id 各自生成，**label 与控件在
+DOM 上完全没有关联**。点标签不聚焦控件，读屏也念不出字段名。
+
+#### 修复
+
+- **14 个控件补 `v-bind="formItemContext?.errorAriaAttrs?.value"`**，挂在承载
+  焦点/`role` 的元素上：`checkbox` · `radio` · `input-number` · `switch` ·
+  `slider` · `rate`（根 `radiogroup`）· `radio-group`（根）· `checkbox-group`（根）·
+  `cascader` · `date-picker` · `time-picker` · `date-range-picker`（combobox input）·
+  `pin-input`（`v-for` 的 input）· `prompt-input`（textarea）。
+- **`YdColorPicker`**：挂到根 `div[role="combobox"][tabindex="0"]`，而不是内部
+  `<input>` —— `editable=false` 时那个 input 根本不渲染。同时从 `restAttrs` 里剔除
+  `aria-invalid` / `aria-describedby` 再与组件计算值合并（否则外部显式传值会被覆盖）。
+  注意：根元素上**已有一个 `v-bind="restAttrs"`**，裸加第二个 `v-bind` 会触发
+  Vue 的 `Duplicate attribute` 编译错误 —— 必须合并成一个对象展开。
+- **`YdSelect` / `YdTreeSelect`**：inject `YD_FORM_ITEM_KEY`；
+  `controlId` 改为 `formItemContext?.inputId ?? <自生成 id>`，
+  两个互斥的 combobox 分支（`filterable/remote` 的 `<input>` 与默认的 `<div>`）
+  都带 `:id="controlId"` 与 `v-bind="errorAriaAttrs"`。
+  `tree-select` 的 `<label>` 原本连 `for` 都没有，一并补上。
+- **`YdModelSelector`**：删掉手动把 `formItemContext.inputId` 透传给内部 `YdSelect`
+  的桥接（内层组件现在自己会取），以及随之无用的 `useAttrs`/`FormItemContext` 引用。
+  保留这层会导致同一 id 同时出现在根 div（`$attrs` 透传）与控件上。
+- **`YdPromptInput` 隐藏 `<input type="file">` 去掉 `:id`**：它与 textarea
+  共用 `mergedId`，同页出现重复 DOM id，`label[for]` 随机命中其中之一。
+
+#### 回归测试
+
+`tests/form-error-aria.test.ts`（新增，23 用例）：
+
+- **参数化 18 个控件的「错误态透传」**：每个都在真实 `YdForm` 里触发必填校验失败，
+  断言控件上 `aria-invalid="true"` 且 `aria-describedby` **等于错误元素的 id**
+  （不是「存在即可」—— 指向错的 id 等于没关联）。
+- **Select 族 label 关联**：断言 `.yd-form-item__label` 的 `for` 与控件 `id` 一致。
+- **filterable 分支单独覆盖**：`YdSelect` / `YdTreeSelect` 的 `<input>` 分支与
+  默认 `<div>` 分支是两段互斥模板，只测一个会漏掉另一个。
+- **无错误时不制造噪音**：`aria-invalid` / `aria-describedby` 必须为 `undefined`。
+
+#### 负向验证（确认用例真的会红）
+
+1. 把 `select.vue` 的 `controlId` 改回自生成 id → 「YdSelect 的 label[for] 与控件
+   id 一致」**失败**（21 passed / 1 failed）。
+2. 移除 `switch.vue` 的 `v-bind="…errorAriaAttrs…"` → 「YdSwitch 的错误态透传」
+   **失败**（21 passed / 1 failed）。
+3. 两处还原后 22/22 复绿（随后加入 `YdColorPicker` 用例，23/23）。
+
+#### 修复过程中的一次自伤（已修，与第三十八轮同源）
+
+`YdColorPicker` 的根元素上我新增了第二个 `v-bind`，Vue 编译器直接抛
+`SyntaxError: Duplicate attribute` —— **15 个测试文件加载失败**。
+`vp check`、28 道静态守卫、`vue-tsc` 全部保持绿色，
+因为它们都不编译 SFC 模板。唯一能发现这类错误的仍然是**完整 `vp test`**。
+教训：给同一元素追加动态绑定前，先确认它没有既有的 `v-bind`。
+
+#### 门禁
+
+`vp check` 0 errors · 28 guards 全绿 · `validate:types` · `validate:types:docs` ·
+**530 files / 7941 tests 全绿** · `pnpm build` · `validate:exports` ·
+`validate:entry-closure`（基线更新：模块数 14 个入口均未变，字节 +528 B ~ +2548 B，
+纯 aria 透传代码）· `validate:size`（+12.24 kB raw / +4.43 kB gz，含前三轮未提交累积）。
+
+### 🐛 第三十八轮严格审计：`YdSwitch` / `YdTag` 放进 `YdForm` 点一下就提交表单（2026-11-23）
+
+#### 缺陷（P2 · 表单里的常规操作变成「提交」）
+
+HTML 规范规定 `<button>` 的 `type` 缺省值是 **`submit`**。本库 `YdForm` 渲染真实
+`<form>`（带 `@submit.prevent="handleSubmit"`），因此任何放进表单的、未写 `type`
+的原生 `<button>`，点击即触发表单提交（跑校验 + 调 submit 处理）。
+
+实测（happy-dom，`YdForm` + `YdFormItem` 里挂控件，点一次按钮后读 submit 计数）：
+
+| 控件                   | 修复前                    | 修复后 |
+| ---------------------- | ------------------------- | ------ |
+| `YdSwitch`（开关）     | **submit = 1** ❌         | 0 ✅   |
+| `YdTag`（可关闭标签）  | **submit = 1** ❌         | 0 ✅   |
+| `YdPagination`（翻页） | 0（原本不在表单内被点击） | 0 ✅   |
+| `YdRate`               | 0（用 `role="radio"`）    | 0 ✅   |
+
+用户只是打开一个开关、或关掉一个标签，表单就被提交了 —— 这是最典型的表单误用场景
+（`YdSwitch` 本身就是设计给表单用的）。
+
+#### 修复
+
+`src/**/*.vue` 中 **35 个文件 / 132 处**原生 `<button>` 统一补 `type="button"`：
+`calendar` 8 · `flow-toolbar` 34 · `date-picker` 8 · `date-range-picker` 4 ·
+`table-header` 6 · `layout-settings` 6 · `flow-property-panel` 6 ·
+`table-filter-dropdown` 5 · `table-pagination` 4 · `pagination` 4 · `table` 10 ·
+`image` 3 · `tour` 3 · `tab-bar` 3 · `switch` / `tag` / `upload` / `login*` / 其余各 1–2 处。
+
+- **`YdButton` 无需改**：`nativeType` 默认就是 `"button"`；库内也没有任何地方依赖
+  「默认提交」，login 的两个提交按钮早已显式写 `type="submit"` 并保持不动。
+- 这些按钮全部只触发 UI 动作（翻页、放大缩小、关闭、切 Tab、上一张/下一张），
+  加 `type="button"` 在语义上无歧义，且不改变任何可见行为。
+
+#### 回归
+
+新增 `tests/form-control-no-implicit-submit.test.ts`（5 例）：
+
+1. **`YdSwitch` 在 `YdForm` 内点击：`submit` 计数必须为 0**，且开关状态确实切换
+   （防止「修成不可用」）；
+2. **`YdTag` 关闭按钮**同样断言；
+3. **`YdPagination`** 全部按钮都带 `type`，点击不提交；
+4. **`YdRate`** 对照；
+5. **源码守卫**：遍历 `src/**/*.vue`，任何 `<button>` 缺 `type` 或多于一个 `type` 即失败。
+
+**负向验证**（三条独立路径）：
+
+- 回退 `switch.vue` 的 `type` → 用例 ① 红（`expected undefined to be 'button'`）+ 源码守卫红；
+- 把 `type="button"` 改成 `type="submit"` → **只有行为断言 ① 红**，证明那条断言独立有效；
+- 还原后 5/5 绿。
+
+#### 修复过程中的一个自伤（已修，值得记）
+
+批量脚本首版用 `/<button([^>]*)>/` 取属性 —— **属性值里有 `>`**（`v-if="list.length > 0"`）
+时会截断，于是把 4 个「本来就有 `type`」的按钮判成缺失，重复插入 `type`，Vue 编译报
+`SyntaxError: Duplicate attribute`，导致 **32 个测试文件加载失败 / 4 个用例红**。
+
+- 正确做法：扫描标签时必须**跳过引号内的内容**再找 `>`。修复脚本与**源码守卫测试**
+  都已改用该写法（守卫同时检查「缺 type」与「重复 type」两个方向）。
+- 这也是「批量改源码后必须跑全量测试」的直接证据 —— `pnpm check` 的 28 个守卫
+  全部放过了这个语法错误（它们不编译全部 `.vue`）。
+
+#### 同轮排查（确认为合法，不改）
+
+- `login.vue` / `login-centered.vue` 的 `<form>` 内按钮逐个核对：提交按钮
+  `type="submit"`、其余（切换密码可见性、发验证码、Tab、社交登录）均为
+  `type="button"`，全部正确（改动前就已如此）。
+- `<form>` 在全库只有 3 处：`form.vue`（`YdForm` 本体）+ 两个 login 组件。
+
+#### 门禁
+
+`pnpm check`（28 守卫全绿）· `pnpm test` **529 文件 / 7918 用例全绿**（+5）·
+`pnpm build`（248 文件）· `validate:exports` · `validate:entry-closure`
+（11 入口 **+58 B ~ +2884 B**，全是 `type="button"` 属性字符串；**14 入口模块数全未变**）·
+`validate:size`（TOTAL +9.33 kB / gzip +3.38 kB）· `validate:types` · `validate:types:docs`。
+
+### ♿ 第三十七轮严格审计：`aria-modal="true"` 只声明不圈闭焦点 + 两条 Escape 集成用例长期空转（2026-11-23）
+
+#### 缺陷 A（P2 · 键盘/读屏用户能 Tab 到「不可交互」的背后元素）
+
+`shortcut-help-overlay.vue` 声明了 `role="dialog" aria-modal="true"`，但：
+
+- 打开时**不移动焦点** —— 实测 `document.activeElement` 仍停在浮层外的触发按钮上，
+  Tab 直接走到背后内容；
+- 没有焦点陷阱 —— `aria-modal="true"` 向读屏软件承诺「背后不可交互」，
+  键盘却仍能到达，声明与行为不一致；
+- 关闭后焦点不归还 —— 掉回 `body`，键盘用户需重走整页。
+
+同一仓库的 `artifacts-panel` 全屏浮层早已用 `useFocusTrap` 做了这四件事，
+本浮层是遗漏。
+
+#### 修复 A
+
+- 引入 `useFocusTrap(dialogRef)`：打开时 `focusFirst()`、`@keydown` 里
+  `handleTabKey(e)` 圈闭 Tab/Shift+Tab、关闭与卸载时归还 `previousFocus`。
+- 浮层根节点补 `ref` / `tabindex="-1"` / `@keydown`，与 `artifacts-panel` 同一模式。
+- 接入 `useEscapeLayer`：flow-chart 嵌在 Modal / Drawer 里时，
+  一次 Escape 只应关浮层（宿主弹窗保持打开）。
+- `flow-chart.vue` 的 `handleKeydown` 保留 Escape 兜底，覆盖「焦点不在浮层内」
+  的情形（浮层自身那条走层级栈）。
+
+#### 缺陷 B（P2 · 测试质量：两条集成用例结构上不可能失败）
+
+`tests/escape-layer.test.ts` 的 `fireAfterEnter` 助手取
+`wrapper.vm.$.subTree.component.setupState`，而这两个用例的根是**自定义包装组件** ——
+该路径下永远是 `undefined`，`onAfterEnter` 从未被调用，**Modal 的 document 级
+Escape 监听根本没装上**。
+
+实测证明（2026-11-23）：把 `use-overlay.ts` 的 `trapFocus` 里 Escape 分支整段
+禁用后：
+
+| 用例                                 | 禁用前 | 禁用后（旧助手） | 禁用后（新助手） |
+| ------------------------------------ | ------ | ---------------- | ---------------- |
+| 两层 Modal 叠开时只关最上层          | 绿     | **红** ✅        | 红 ✅            |
+| Modal 内的 Select —— Escape 只关下拉 | 绿     | **绿** ❌ 空转   | 红 ✅            |
+| Modal 内的快捷键浮层 —— 只关浮层     | 绿     | **绿** ❌ 空转   | 红 ✅            |
+
+#### 修复 B
+
+- `fireAfterEnter` 改为沿组件树向下递归查找持有 `onAfterEnter` /
+  `onAfterEnterWrapped` 的 `setupState`（深度上限 8）。
+- 两个集成用例末尾各加一段**防空转断言**：浮层/下拉关掉后，再向 `document`
+  派发一次 Escape，**Modal 必须随之关闭** —— 若监听未装上，这一段立刻失败并给出
+  「上一段断言是空转」的明确消息。
+
+#### 回归
+
+- `tests/flow-chart-a11y.test.ts` +1 例（6 条）：`aria-modal` 的焦点契约四分项 ——
+  打开移入 / Tab 圈闭 / Tab+Shift 圈闭 / 关闭归还。
+  **负向验证**：注释掉 `focusFirst()` → 该例失败（activeElement 仍是外部按钮），
+  其余 5 条仍绿；还原后 6/6。
+- `tests/escape-layer.test.ts` 6 条全绿；**双向负向验证**：
+  ① 禁用 `use-overlay` 的 Escape 分支 → 3 条集成用例全红；
+  ② 在浮层侧把 `escapeLayer.claim()` 短路 → 仍全绿 —— 说明同步派发下真正的
+  拦截点是 Modal 侧的栈顶检查，浮层侧 `claim` 属纵深防御（保留，成本为零）。
+
+#### 同轮排查（确认为合法，不改）
+
+- `Modal` 的 `trapFocus` 把 Escape 与 Tab 放在同一个 document 级监听里是必要的：
+  焦点落到 `body`（点遮罩后的常见状态）时，浮层元素的 `@keydown` 永远收不到。
+- 浮层内唯一可聚焦元素是关闭按钮，`handleTabKey` 的「首尾循环」在单元素场景
+  自然退化为「留在原地」，行为正确。
+
+#### 门禁
+
+`pnpm check`（28 守卫全绿）· `pnpm test` **528 文件 / 7913 用例全绿**（+2）·
+`pnpm build`（248 文件）· `validate:exports` · `validate:entry-closure`
+（本轮增量：`data-display/flow-chart` +4759 B —— 浮层新引入 `use-focus-trap` /
+`use-escape-layer` 两个模块；`data-display/index` +3427 B、`layout/index` +1212 B、
+`index` +1142 B 等 6 个入口 +4~101 B 为同一 flow-chart chunk 的传导；
+**14 入口模块数全未变**）· `validate:size`（TOTAL 4731.08 kB / gzip 1155.70 kB，
+vs 基线 +6.51 kB / +3.18 kB）· `validate:types` · `validate:types:docs`。
+
+### 🌗 第三十六轮严格审计：知识图谱展开徽标在暗色下对比度 1.05:1（几乎不可见）（2026-11-23）
+
+#### 缺陷（P2 · 暗色主题下展开/收起按钮看不见）
+
+`kg-entity.vue` 的展开徽标由「圆点 + 文本」组成，两者对主题的处理相反：
+
+```html
+<circle :r="6" :fill="'#ffffff'" :stroke="color" stroke-width="1.5" />
+<!-- 恒白 -->
+<text class="…entity-toggle-text">＋ / −</text>
+<!-- CSS: fill: var(--yd-color-fg) -->
+```
+
+`--yd-color-fg` 在暗色下是 `#f9fafb`。实测对比度（WCAG 相对亮度）：
+
+| 主题 | 文字      | 圆点      | 对比度                   |
+| ---- | --------- | --------- | ------------------------ |
+| 浅色 | `#0f172a` | `#ffffff` | **17.85:1** ✅           |
+| 暗色 | `#f9fafb` | `#ffffff` | **1.05:1** ❌ 完全读不出 |
+
+节点展开/收起完全依赖这个 `＋ / −` 符号，暗色用户看不到可展开的聚合节点。
+同一处的节点描边也硬编码了 `rgba(15, 23, 42, 0.25)`（深色，暗底上不可见），
+而知识图谱其余 7 处描边都走 `var(--yd-knowledge-graph-border, …)`。
+
+#### 修复
+
+- 圆点填充 → `var(--yd-knowledge-graph-canvas-bg, #ffffff)`（= `--yd-surface-default` →
+  `--yd-color-bg`，亮暗双值）。徽标与画布同色 → 视觉上呈「挖空」效果，
+  文字对比度浅色 **17.85:1** / 暗色 **16.98:1**，两主题均过 AA。
+- 节点描边 → `var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.25))`，与其余 7 处一致。
+
+#### 回归
+
+`tests/knowledge-graph.test.ts` +2 例：徽标圆点 fill 必须含
+`--yd-knowledge-graph-canvas-bg` 且不得等于 `#ffffff`；实体描边必须含
+`--yd-knowledge-graph` 令牌。**负向验证**：把两处改回硬编码 → 两条断言同时失败，
+其余 20 条仍绿；还原后 22/22。
+
+#### 同轮排查（确认为合法，不改）
+
+- 模板里另外 3 处裸 hex 均为**彩色信号底上的恒白前景**（`login-centered.vue` 的对勾
+  `stroke="#fff"`、`chart-funnel.vue` 的漏斗标签 `fill="#fff"`、
+  `color-picker.vue` 的色值预览 `modelValue || '#ffffff'`）——与
+  `--yd-flow-chart-on-signal: #ffffff` 同一语义，做成守卫会误伤，故不纳入。
+- `.ts` / composables 侧 143 处 `var(--yd-*)` 引用：幽灵 0 处（第三十五轮已把
+  `.vue` 纳入守卫，`.ts` 同步核对无遗漏）。
+
+#### 门禁
+
+`pnpm check`（28 守卫全绿）· `pnpm test` **528 文件 / 7911 用例全绿**（+2）·
+`pnpm build`（248 文件）· `validate:exports` · `validate:entry-closure`
+（本轮增量：`index` / `layout/index` / `data-display/index` 各 +316 B、
+`data-display/flow-chart` −18 B，**14 入口模块数全未变**；+316 B 为三个令牌字符串
+替换字面量所致）· `validate:size`（TOTAL 4729.76 kB / gzip 1154.93 kB，
+vs 基线 +5.19 kB / +2.41 kB）· `validate:types` · `validate:types:docs` ·
+`validate:consumer-types`。
+
+### 🌗 第三十五轮严格审计：flow-chart 模板里 13 个幽灵 token 让 minimap 在暗色下恒为浅色（2026-11-23）
+
+#### 缺陷（P2 · 暗色主题下 minimap / stencil 图标与画布强反差）
+
+`flow-minimap.vue` 与 `stencil-panel.vue` 的 SVG `fill="var(--yd-…)"` 引用了
+**全库从未定义**的变量名，靠 fallback 静默生效：
+
+| 组件                | 幽灵 token                                                 | fallback              |
+| ------------------- | ---------------------------------------------------------- | --------------------- |
+| `flow-minimap.vue`  | `--yd-color-bg-canvas`                                     | `#f7f8fa`             |
+|                     | `--yd-color-warning-300` / `--yd-color-success-300`        | `#ffd666` / `#95de64` |
+|                     | `--yd-color-danger-100` / `--yd-color-danger-300`          | `#ffece8` / `#ff7875` |
+|                     | `--yd-color-text-3`                                        | `#1d2129`             |
+| `stencil-panel.vue` | `--yd-flow-node-{process,decision,start,end}[-border]` × 8 | `#e6f4ff` 等全套浅色  |
+
+后果：`themes.css` 的 `[data-theme="dark"]` 把 `--yd-color-bg` 覆盖为 `#111827`，
+但 minimap 背景走的是**不存在的** `--yd-color-bg-canvas`，因此恒为 `#f7f8fa` ——
+暗色主题里画布是深色、右下角 minimap 是一块浅灰方块。stencil 面板的 4 类节点图标同理。
+
+真实可用档位核对（`color.css` / `semantic.css` / `themes.css`）：`warning-300` /
+`success-300` / `danger-100` / `danger-300` / `text-3` / `bg-canvas` **全部不存在**；
+`warning-300` 这种「名字像但其实没有」的写法尤其危险，因为它不会被 `check-tokens` 之外的
+任何机制发现。
+
+#### 修复
+
+按 `flow-chart.css` 已有的「组件 token 统一指向语义层」约定改写：
+
+- minimap 背景 → `--yd-flow-chart-bg-canvas`（= `var(--yd-color-bg)`，随主题）；
+- minimap 节点色 → `primary-100/300`、`warning-50/100`、`success-50/200`、`danger-50/200`
+  （选用的档位必须在 `:root` 与暗色作用域**双向**都有定义，`success-100` 只在暗色块里
+  出现，不能直接引用）；
+- minimap 标签 → `--yd-flow-chart-text`（= `var(--yd-color-fg)`）；
+- stencil 四类节点 → `primary-100/300`、`warning-50/100`、`success-50/200`、`danger-50/200`。
+
+产物已核对：`grep 'yd-flow-node-\|yd-color-bg-canvas\|yd-color-text-3' dist/*.js dist/*.css`
+零命中。
+
+#### 守卫扩容（这才是根因）
+
+`scripts/check-tokens.js` 原来只扫 `src/components/**/*.css`，而 SVG 的 `fill` /
+`stroke` 写在 `.vue` 模板里 —— `src/components` 下 375 处 `var(--yd-*)` 引用（29 个
+`.vue` 文件，约占全部引用的 6.1%）完全没有保护。本次把扫描目标扩为 `*.{css,vue}`，
+并为 4 个**合法**的运行期注入点登记豁免理由：
+
+```
+--yd-spin-duration          YdSpin 经 :style 注入 `${duration}s`
+--yd-form-label-auto-width  YdForm 在 labelWidth='auto' 时注入实测宽度
+--yd-ai-provider-${slug}    ModelSelector 按 provider slug 拼名，缺省回退 default
+```
+
+`tests/flow-chart-dark-tokens.test.ts` 同步补第 6 个用例（模板 token 存在性），
+读取 `flow-chart/components/*.vue`，只校验 `var()` 的**变量名**、不校验裸 hex ——
+`flow-property-panel.vue` 的 `placeholder="#d9d9d9"` 是 `<input type="color">`
+的取值域提示，不是主题着色，列入豁免。
+
+#### 负向验证
+
+- `check-tokens`：把 minimap 背景改回 `--yd-color-bg-canvas` → 立即报红并指名文件；
+  还原后恢复绿色。
+- 新增测试用例：把 stencil 矩形改回 `--yd-flow-node-process` →
+  `+ "components\\stencil-panel.vue: --yd-flow-node-process"` 断言失败；还原后 6/6 通过。
+
+#### 门禁
+
+`pnpm check`（28 守卫全绿）· `pnpm test` **528 文件 / 7909 用例全绿**（较上轮 +1 用例）·
+`pnpm build`（248 文件 4.12 MB）· `validate:exports` · `validate:entry-closure`
+（14 入口闭包均在基线内）· `validate:size`（TOTAL 4729.26 kB / gzip 1154.57 kB，
+vs 基线 +4.69 kB / +2.05 kB）· `validate:types` · `validate:types:docs`。
+
+### ♿ 第三十四轮严格审计：弹窗打开时把焦点「聚焦」到禁用按钮（2026-11-23）
+
+#### 缺陷（P2 · 键盘用户打开弹窗后没有焦点落点）
+
+`useOverlay.onAfterEnter` 用的选择器**没有排除 `disabled`**：
+
+```ts
+const firstFocusable = containerRef.value?.querySelector(
+  'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+) as HTMLElement;
+firstFocusable?.focus();
+```
+
+`focus()` 对禁用元素是**静默 no-op**，所以选中它等于「没有聚焦任何东西」——焦点留在 `body`，WAI-ARIA dialog pattern 要求打开时把焦点移入对话框。
+
+弹窗里第一个控件常常是表单未填完时禁用的「确定」按钮，这是最常见的命中场景。
+
+#### 实证
+
+同一份 DOM（禁用 `button.confirm` + 可用 `button.cancel`，均已挂载到 document）：
+
+```
+OLD picks: confirm (disabled=true)  →  old.focus()  →  activeElement = BODY     ← 焦点丢失
+NEW picks: cancel                   →  new.focus()  →  activeElement = cancel   ← 正确
+```
+
+⚠️ **这条不能用组件级探针验证**：happy-dom 不跑 CSS 过渡，`Transition` 的 `after-enter` 从不触发（实测 `open` 事件数为 0），组件永远走不到 `onAfterEnter`。必须直接比较两份选择器在同一 DOM 上的解析结果。
+
+#### 修复：三份选择器收敛为一个共享常量
+
+| 位置                                   | 修复前                                            | 状态       |
+| -------------------------------------- | ------------------------------------------------- | ---------- |
+| `use-overlay.onAfterEnter`（聚焦首个） | 无 `:disabled` 排除                               | ← 缺陷所在 |
+| `use-overlay.trapFocus`（Tab 循环）    | 有 `:not(:disabled)`，但与另两份措辞不同          | 收敛       |
+| `use-focus-trap.FOCUSABLE_SELECTOR`    | `button` 排除、`input/textarea/select` **未**排除 | 补全       |
+
+现在 `FOCUSABLE_SELECTOR` 是唯一来源，三处共用：
+
+```ts
+export const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+```
+
+`use-focus-trap` 这一份**本身也是有缺陷的**（`textarea` / `input` / `select` 未排除禁用），只是它的调用方多在 `focusFirst` 且容器里通常有其它可用控件，才没有暴露。
+
+#### 回归测试（`tests/focus-trap-disabled.test.ts`，4 个）
+
+跳过禁用的首个 button（并对照旧选择器确实选中它、`focus()` 确实失败）；跳过禁用的 input/textarea/select；正常控件仍取首个（对照组）；`tabindex="-1"` 仍被排除（对照组）。
+
+负向验证：回退 `FOCUSABLE_SELECTOR` → 「跳过禁用的 input/textarea/select」红、其余三条绿（button 那条测的是旧选择器本来就有的能力，分工明确）。
+
+#### 同轮排查（非缺陷）
+
+`useFocusTrap.handleTabKey` / `focusFirst` 自身有完整空值保护（容器不存在、无可用控件均安全返回）。`popconfirm` / `artifacts-panel` 的 `await nextTick()` 后写状态属同一 tick 的 DOM 就绪等待，非网络异步，无卸载竞态。
+
+#### 门禁
+
+`pnpm check`（28 守卫）· `pnpm test`（528 文件 / 7908 用例）· `pnpm build` · `validate:exports` · `validate:entry-closure`（5 入口字节级微增，模块数未变，基线已更新）· `validate:size`（+4.71 kB raw / +2.16 kB gz）· `validate:types` · `validate:types:docs` · `validate:consumer-types` 全绿。
+
+### 🔢 第三十三轮严格审计：`YdPinInput` 改 `length` 清空已输入内容（2026-11-23）
+
+#### 缺陷（P2 · 动态长度是文档化用法，改一次就丢数据）
+
+`pins` 由单个 `watchEffect` 重建，而它**同时依赖 `props.length` 与 `props.modelValue`**：
+
+```ts
+watchEffect(() => {
+  const len = props.length;
+  const val = props.modelValue;
+  pins.value = Array.from({ length: len }, (_, i) => val?.[i] || "");
+});
+```
+
+非受控用法（父组件不把 `update:modelValue` 回写进 prop——纯 DOM 输入是最常见形态）下，`modelValue` 恒为旧值，`length` 一变就用旧值整体覆盖。实测：
+
+```
+4 位输入 "12"  → dom ["1","2","",""]
+length 改 6    → dom ["","","","",""]     ← 用户输入被抹掉
+```
+
+`length` 是公开 prop（默认 `6`），从 4 位验证码切到 6 位、或按渠道动态下发长度都是合理用法。
+
+#### 修复：拆成两个职责单一的 watch
+
+```ts
+// 受控输入：modelValue 变化时整体重建
+watch(
+  () => props.modelValue,
+  (val) => {
+    pins.value = Array.from({ length: props.length }, (_, i) => val?.[i] || "");
+  },
+  { immediate: true },
+);
+
+// 长度变化：保留已输入的字符，只补齐 / 截断
+watch(
+  () => props.length,
+  (len) => {
+    const cur = pins.value;
+    if (cur.length === len) return;
+    pins.value = Array.from({ length: len }, (_, i) => cur[i] ?? "");
+  },
+);
+```
+
+**关键是长度分支不再读 `props.modelValue`** —— 一旦读了，非受控场景就会再次用陈旧值覆盖。
+
+#### 回归测试（`tests/pin-input-length-change.test.ts`，4 个）
+
+变长保留已输入 + 尾部补空；变短截断保留前缀；受控回写优先（对照组）；外部重写 `modelValue` 仍整体覆盖（对照组）。
+
+负向验证：回退成 `watchEffect` → 前两条红、两个对照组绿（证明判别力精准，不是靠把功能改没换来的绿）。
+
+`docs/components/pin-input.md` 的 `length` 行补上「运行时变化会保留已输入字符」。
+
+#### 同轮排查（全库仅剩 2 处 `watchEffect`，均非缺陷）
+
+- `transfer.vue:343`：把模板 DOM ref 桥接进 `useVirtualList` 的内部 `containerRef`，必须响应式跟随，无写回覆盖
+- `table-column.vue:384`：多源同步 + `changeSignature()` 指纹做幂等，重复触发不会产生额外 `touch()`
+
+#### 门禁
+
+`pnpm check`（28 守卫）· `pnpm test`（527 文件 / 7904 用例）· `pnpm build` · `validate:exports` · `validate:entry-closure`（4 入口字节级微增，模块数未变，基线已更新）· `validate:size`（+4.10 kB raw / +1.98 kB gz）· `validate:types` · `validate:types:docs` · `validate:consumer-types` 全绿。
+
+### 🔌 第三十二轮严格审计：`YdModal`/`YdDrawer` 的 `ref.open()` 污染受控状态（2026-11-23）
+
+#### 缺陷（P2 · 通过 ref 打开后 v-model 再也关不掉）
+
+`defineExpose` 的 `open()` / `close()` 直接写内部 `visibleValue`，绕过了 `useOverlay` 的三件事：回写 `update:modelValue`、切换 body 滚动锁、与外部 `modelValue` 对齐。实测（`modelValue=false` 起步，`ref.open()` 后）：
+
+```
+before:        modelValue=false  body.overflow=""
+after open():  modelValue=false  body.overflow=""      ← 父状态没变、页面没上锁
+parent 置 false -> 仍渲染? true                          ← 关了
+```
+
+四个可独立观察的后果：
+
+| #   | 现象                                         | 根因                                                            |
+| --- | -------------------------------------------- | --------------------------------------------------------------- |
+| ①   | 父组件 `v-model` 停在 `false`                | 没有 `emit("update:modelValue")`                                |
+| ②   | **之后父组件写 `false` 关不掉弹窗**          | `watch(modelValue)` 值未变 ⇒ 不触发；`visibleValue` 仍是 `true` |
+| ③   | 弹窗打开但页面还能滚                         | 滚动锁只挂在 `watch(modelValue)` 上                             |
+| ④   | `:modelValue` 单向绑定场景 UI 与状态永久错位 | 同上                                                            |
+
+② 是最严重的一条：**打开过的弹窗会变成关不掉的状态**，且没有任何报错。
+
+#### 修复：`useOverlay` 新增 `setVisible()`，作为唯一的状态变更出口
+
+```ts
+function setVisible(on: boolean): void {
+  // 幂等判据只看内部状态：`modelValue` 要等父组件回写并重新渲染才追上，
+  // 同一个 tick 内连续两次 open() 时它仍是旧值，用它判断会重复 emit。
+  if (visibleValue.value === on) return;
+  visibleValue.value = on;
+  // 解锁统一交给 onAfterLeave（带过渡动画，此刻节点还在）
+  if (on) setScrollLock(true);
+  if (modelValue.value !== on) emitUpdate(on);
+}
+```
+
+`modal.vue` / `drawer.vue` 的 `open()` / `close()` 改为调用它。`open` 事件仍由 `onAfterEnter` 发出（不重复），解锁仍由 `onAfterLeave` / `onBeforeUnmount` 负责。
+
+**幂等判据必须是 `visibleValue` 而不是 `modelValue`**：同一个 tick 内连续两次 `open()`，此时父组件的回写还没经 prop 传回子组件，`modelValue` 仍是旧值——用它判断会重复 emit。负向验证：改回 `visibleValue === on && modelValue === on` → 「重复 open() 只回写一次」用例红（`expected 2 to be 1`）。
+
+#### 回归测试（`tests/overlay-ref-open-sync.test.ts`，8 个）
+
+Modal / Drawer 各 4 条：`open()` 回写 v-model 并上锁、`close()` 回写、`open()` 后父组件置 false 能真正关闭、连续两次 `open()` 只回写一次。
+
+负向验证：回退 `modal.open/close` → Modal 的 4 条全红、Drawer 保持绿（两侧互不干扰，证明作用域精准）。
+
+#### 同步修正一处「测试锁死 bug」
+
+`tests/modal-extra.test.ts` 的 `defineExpose open/close toggle visibility` 原本断言 `close()` **不**回写 `update:modelValue` —— 这正是本次修复的缺陷行为被写成了契约（与第 14 轮 `tokens.radius.sm = "3px"` 同一类）。已改为断言 `open()` 回写 `true`，并新增一条 `modelValue: true` 起步的 `close()` 回写 `false` 用例（后者在 `modelValue` 本来就是 `false` 时不发 emit 是正确行为，旧断言把两种场景混在一条里）。
+
+#### 同轮排除（非缺陷，勿重复审）
+
+- **`YdPopover` / `YdDropdown`**：内部没有受控 `modelValue`（纯内部 `visible`），`show/hide/toggle` 不涉及外部状态同步
+- **下拉类组件的 `visible.value = …`**（cascader / date-picker / color-picker 等 20 余处）：同一个组件内的面板开合状态，不是对外契约
+- **`close()` 后 `body.overflow` 在测试里仍为 `hidden`**：happy-dom 不执行 CSS 过渡，`onAfterLeave` 不触发；真实浏览器正常，且组件卸载时 `onBeforeUnmount` 有 `setScrollLock(false)` 兜底
+
+#### 门禁
+
+`pnpm check`（28 守卫）· `pnpm test`（526 文件 / 7900 用例）· `pnpm build` · `validate:exports` · `validate:entry-closure`（index / layout/index / feedback/index 各 +1 KB，基线已更新）· `validate:size`（+3.90 kB raw / +1.75 kB gz）· `validate:types` · `validate:types:docs` · `validate:consumer-types` 全绿。
+
+### 🖱️ 第三十一轮严格审计：`useBodyScrollLock` 在 SSR 下直接崩溃（2026-11-23）
+
+#### 缺陷（P2 · 服务端渲染直接抛错）
+
+`lockBodyScroll` 无条件读写 `document.body.style.overflow`，而 `useBodyScrollLock` 用 `immediate: true` 挂 watch —— setup 阶段就会执行。凡是**首帧为 `true` 的受控 prop**，在服务端渲染时都会把整个页面渲染打挂：
+
+| 组件            | 触发条件                 |
+| --------------- | ------------------------ |
+| `YdSourcePanel` | `visible` 初值 `true`    |
+| `YdMarkdown`    | `fullscreen` 初值 `true` |
+| `YdCopilot`     | `modelValue` 初值 `true` |
+
+`YdModal` / `YdDrawer` 走 `useOverlay`，而那里的 watch **没有** `immediate`（只在 `modelValue` 变化时上锁），因此首帧为 `true` 不触发；实测两者 `modelValue: true` 在服务端正常渲染。`YdImage`（`preview` 初值恒为 `false`）、`YdMermaid`（`zoomed` 内部态）、`YdCodeBlock`（`fullscreen` 内部态）同理不命中。
+
+判定方式：把守卫移除后重跑同一组 SSR 探针，三个崩溃点与「OK」对照组上表一致。
+
+实测（`@vitest-environment node`，真实无 `document`）：
+
+```
+[source-panel visible=false] SSR OK, len=1463
+[source-panel visible=true ] SSR THREW: ReferenceError: document is not defined
+[markdown  fullscreen=false] SSR OK, len=565
+[markdown  fullscreen=true ] SSR THREW: ReferenceError: document is not defined
+```
+
+对比同仓 `chrono`/`chat-export` 的既有约定（`typeof document === "undefined"` 提前返回），滚动锁是唯一的例外。
+
+#### 修复：无 `document` 时跳过且不计数
+
+```ts
+export function lockBodyScroll(): void {
+  // SSR 没有 body：直接跳过，且**不计入 lockCount**。
+  // ⚠️ 顺序不能反：先计数再跳过会在模块级留下一个永远无人解锁的名额，
+  // 客户端首次 unlock 就会把它当成别的持锁者，body 从此再也滚不动。
+  if (typeof document === "undefined") return;
+  …
+}
+
+export function unlockBodyScroll(): void {
+  if (lockCount === 0) return;
+  lockCount--;
+  if (lockCount === 0 && typeof document !== "undefined") {
+    document.body.style.overflow = savedOverflow;
+  }
+}
+```
+
+**计数位置是这次修复的核心**：SSR 若也 `lockCount++`，虽然不抛错了，但会在模块级留下一个永远等不到 unlock 的名额；客户端首个真实持锁者关闭时计数从 2→1 而不是 1→0，`body` 永久 `overflow: hidden`——从一个显性崩溃换成一个隐性死锁。
+
+#### 回归测试（8 个）
+
+- `tests/body-scroll-lock-ssr.test.ts`（node 环境，3 个）：确认环境真的无 `document`；`lock`/`unlock` 不抛错且不计数（用临时 `document` 桩反证 `lockCount === 0`）；首帧 `active=true` 的组件可完成服务端渲染。
+- `tests/body-scroll-lock.test.ts`（happy-dom，5 个）：挂载即锁/卸载即解；两个持锁者先关的不解锁；恢复首个锁之前的**内联原值**（而非清空）；`active` 往返翻转不泄漏计数（watch 与 `onBeforeUnmount` 对同一 `false` 各调一次不压穿计数）；多余 `unlock` 是 no-op。
+
+**⚠️ 环境分离是必须的**：happy-dom 里全局 `document` 存在，「服务端」也会真的上锁，无法复现 SSR 条件——最初合在一个文件里，两个用例持续失败正是这个原因。
+
+#### 负向验证
+
+| 回退项                      | 结果                                                 |
+| --------------------------- | ---------------------------------------------------- |
+| 删掉 `typeof document` 守卫 | 2 个用例红（`ReferenceError`）                       |
+| 守卫保留但 `lockCount++`    | 「不计数」用例红（`expected 'auto' to be 'hidden'`） |
+
+另经实验确认：`useBodyScrollLock` 里 `locked = on` 的写法在 SSR 下**不需要**改成 `locked = lockBodyScroll()` —— 客户端水合会重新执行 setup、创建全新闭包，SSR 期间的 `locked` 标记随实例丢弃。该改动已回退，避免留下无测试支撑的防御性代码。
+
+#### 门禁
+
+`pnpm check`（28 守卫）· `pnpm test`（525 文件 / 7891 用例）· `pnpm build` · `validate:exports` · `validate:entry-closure`（+0 KB 字节级增长，基线已更新）· `validate:size`（+2.90 kB raw / +1.25 kB gz）· `validate:types` · `validate:types:docs` · `validate:consumer-types` 全绿。
+
+### 🧩 第三十一轮严格审计（续）：`YdArtifactsPanel` 在 `artifacts` 缺省时 setup 崩溃（2026-11-23）
+
+#### 缺陷（P2 · 异步加载的常规用法必崩）
+
+同轮排查滚动锁时发现的独立问题：`artifacts` 声明为**必填**，setup 第一行就索引它：
+
+```ts
+const innerActiveId = ref(props.artifacts[0]?.id ?? "");
+```
+
+消费方的产物列表几乎总是异步到来的（`ref<ArtifactItem[]>()` 在请求返回前是 `undefined`），此时抛出：
+
+```
+TypeError: Cannot read properties of undefined (reading '0')
+    at setup (artifacts-panel.vue:196:33)
+```
+
+注意 `?.` 挡不住这一层——可选链作用于 `[0]` 之后的 `.id`，数组本身是 `undefined` 时索引就先失败了。报错发生在 **setup** 而非渲染，连空状态都渲染不出来，且堆栈只指向组件内部，消费方很难归因。
+
+实测三种入参：
+
+```
+artifacts: []          → OK len=2868   （空状态本来就有）
+artifacts: undefined   → THREW Cannot read properties of undefined (reading '0')
+完全不传                → THREW 同上
+```
+
+#### 修复：默认 `[]`，与同库数组 prop 约定一致
+
+```ts
+defineProps<{ artifacts?: ArtifactItem[]; … }>(),
+{ artifacts: () => [], split: true },
+```
+
+`YdCopilot` 的 `messages`、`YdConversationSidebar` 的 `conversations` 都是这个写法。`docs/components/artifact.md` 的 prop 表同步标注「默认 `[]`」。
+
+#### 回归测试（`tests/artifacts-panel-empty-artifacts.test.ts`，5 个）
+
+不传 / 显式 `undefined` / 空数组均能挂载（空状态可见）；有数据时正常渲染（对照组）；`undefined → 有数据` 的 props 变更能正常更新。
+
+负向验证：回退默认值后 3 个用例红（`Cannot read properties of undefined (reading '0')`）。
+
+#### 同类排查（均无需修改）
+
+静态扫出全库仅 3 个「必填数组 prop」：除本组件外，`FlowToast.toasts` 只用 `v-for`（Vue 对 `undefined` 安全），`KgMinimap.entities` 是未导出的内部件、父组件恒传值。`YdImage` / `YdMermaid` / `YdCodeBlock` 等滚动锁调用点的开关都是内部 `ref(false)`，不命中。
+
+### ⏱️ 第三十轮严格审计：`YdConversationSidebar` 相对时间导致水合不一致（2026-11-23）
+
+#### 缺陷（P3 · 真实水合警告）
+
+`formatTime` 在模板里直接调用、且内部读 `Date.now()`：
+
+```html
+<div v-if="showTimestamp && conv.updatedAt">{{ formatTime(conv.updatedAt) }}</div>
+```
+
+「刚刚 / N 分钟前」是**渲染时刻**的函数，而服务端与浏览器不可能在同一毫秒渲染。只要两端相隔跨过 60 秒边界，同一份数据就会渲染出两种文案。
+
+实测（同一 `updatedAt`，服务端 `+30s` / 客户端 `+61s`）：
+
+```
+server: 刚刚
+client: 1 分钟前
+[Vue warn]: Hydration text content mismatch on <div class="yd-conversation-sidebar__time">刚刚</div>
+            - rendered on server: 刚刚 - expected on client: 1 分钟前
+Hydration completed but contains mismatches.
+```
+
+#### 修复：首帧输出空串，挂载后再计算
+
+```ts
+const mounted = ref(false);
+onMounted(() => {
+  mounted.value = true;
+});
+
+function formatTime(value) {
+  if (!mounted.value) return ""; // 服务端 + 客户端首次渲染都走这里 → 逐字相同
+  /* …原相对时间逻辑不变… */
+}
+```
+
+不改 props、不改 UI 语义、不引入新依赖。首帧到 `onMounted` 之间时间文案为空（同一帧内完成），代价可忽略。
+
+#### 回归（2 例，`tests/conversation-sidebar-ssr-time.test.ts`）
+
+① 服务端 SSR 输出的时间节点文本为空，挂载后不为空（保证没有把功能改没）；② **真实 `createSSRApp(...).mount()` 水合**，服务端与客户端时刻相差 31 秒，断言 `Hydration` 相关警告数为 0。
+
+负向验证：删掉 `if (!mounted.value) return ""` → 两条同时变红（`expected '刚刚' to be ''` / `expected [ …(2) ] to deeply equal []`）。
+
+#### 同轮排除（非缺陷）
+
+- `captcha.vue` `Math.random()`、`upload.vue` 模拟进度、`use-group` / `use-clipboard` / `use-stencil` 的 `Date.now()` id 生成、`use-chat` / `chat store` 的 `createdAt` / `updatedAt`、`use-export` 的文件名 —— 全部在**事件处理**中执行，非渲染期
+- `calendar.vue:128` 模板里的 `new Date().getMonth()/getFullYear()` 只影响「当前月」类名，且跨月边界才可能不一致（组件同时用 setup 期冻结的 `currentYear`/`currentMonth` 作为主判定）；属低概率显示差异，不在本轮范围
+- `conversation-sidebar.vue:148` 的 `toLocaleDateString()` 依赖浏览器时区/locale，但服务端与客户端通常一致（同一 user-agent），且仅在超过 24 小时的条目上出现
+
+### 🖥️ 第二十九轮严格审计：`YdMarkdown` 的 `fullscreen` 只能单向（2026-11-23）
+
+#### 缺陷（P2 · 父组件改了 prop，界面不响应、Esc 也关不掉）
+
+`fullscreen` 是**双向绑定 prop**（`markdown.md` 同时列了 `fullscreen` 属性与 `update:fullscreen` 事件），但实现只在 `onMounted` 读一次：
+
+```ts
+const isFullscreen = ref(props.fullscreen); // 只在此刻播种
+onMounted(() => {
+  if (props.fullscreen) {
+    isFullscreen.value = true; /* 挂 Esc */
+  }
+});
+```
+
+之后父组件把 `fullscreen` 改 `true` → 根元素**没有** `is-fullscreen` 类，全屏样式不生效；改回 `false` → 组件仍停在全屏。而且 Esc 监听只在「挂载时已为 true」的路径上挂，父组件后续开启的全屏**按 Esc 关不掉**（弹层锁死）。
+
+实测（父组件持 `v-model:fullscreen`）：
+
+| 操作                        | 修复前                   | 修复后                      |
+| --------------------------- | ------------------------ | --------------------------- |
+| 父组件 `fullscreen = true`  | 根类名无变化             | 出现 `is-fullscreen`        |
+| 再按 Esc                    | 无反应，`flag` 仍 `true` | 退出全屏，`flag` 回 `false` |
+| 父组件 `fullscreen = false` | 仍停在全屏               | 正常退出                    |
+
+#### 修复：单一落实点 + 响应父组件变更
+
+- `syncFullscreenListener(on)` —— 唯一决定「是否挂着 Esc 监听」的地方，带 `typeof document === "undefined"` 的 SSR 守卫
+- `setFullscreen(next)` —— 幂等（同值直接 return）、同时更新内部状态 + `emit("update:fullscreen")` + 同步监听器
+- `toggleFullscreen()` 与 `handleEscapeKey()` 都改为走 `setFullscreen`，不再各自 `add/removeEventListener`
+- 新增 `watch(() => props.fullscreen, (val) => setFullscreen(val))` —— 父组件后续变更才真正生效；`onMounted` 只负责把初始值对应的监听器挂好
+
+#### 回归（2 例，`tests/markdown-fullscreen-binding.test.ts`）
+
+① 父组件改 `true` → 根元素出现 `is-fullscreen`，Esc 退出并把 `flag` 回传为 `false`；② 父组件改回 `false` → 正常退出。
+
+负向验证：删掉新增的 `watch` → 两条用例同时变红（`expected false to be true` / `expected true to be false`）。
+
+#### 同轮排除（非缺陷）
+
+- **模块级 / 长寿命缓存**：`icon.vue` `sanitizeCache`（上限 200 · FIFO）、`streaming-markdown` `blockCache`（上限 500 · LRU）、`use-bezier-route` `pathCache`（上限 500）、`upload.vue` `thumbnailCache`（按 uid 增删 + 卸载 `clear()`）—— 全部有界
+- **事件监听重入**：`audio-message` `setup()` 先 `teardown()`、`config-provider` `startMediaQueryTracking()` 有 `if (mediaQueryCleanup) return`、`code-block` / `markdown` 全屏切换均成对 `add/remove` —— 反复触发不叠加
+- **双向绑定 prop 缺 watcher 的全库扫描**：仅 `artifacts-panel.vue` 的 `artifacts` 命中，但它的选中态 `innerActiveId` 只作辅助、实际数据全部直读 `props.artifacts`（含失效回退 computed），非缺陷
+
+### 🌳 第二十八轮严格审计：`YdTree` 懒加载静默改写父组件数据（2026-11-23）
+
+#### 缺陷（P2 · 子组件改了父状态，且 Vue 不警告）
+
+`handleLoadComplete` 把懒加载结果**直接写回 `props.data`**：
+
+```ts
+const rebuilt = attach(props.data);
+props.data.splice(0, props.data.length);
+for (const node of rebuilt) props.data.push(node);
+```
+
+`props.data` 是父组件持有的数组。改数组**内容**而非属性引用，Vue 的「Avoid mutating a prop」警告不会触发 —— 但父数据确实变了。
+
+实测：
+
+```
+父数据 before: [{"key":"root","title":"Root","isLeaf":false,"children":[]}]
+父数据 after : [{"key":"root",...,"children":[{"key":"child","title":"Child","isLeaf":true}]}]
+```
+
+**后果**：父组件若把该数据同时用于表单提交、导出、`JSON.stringify` 快照或另一棵树，会看到从未请求过的懒加载子节点；父组件自己重新赋值 `data` 时又会把这份污染当成用户数据继续用。
+
+#### 修复：内部缓存覆盖层，绝不写 props
+
+- 新增 `lazyChildren: ref<Map<string, TreeNodeType[]>>`，`handleLoadComplete` 只往里写（换新 Map 触发 ref 失效）
+- `normalizedData` 由 `applyLazyChildren()` 合并：**只重建命中路径上的节点对象**，未命中的保持原引用（避免整棵树每次渲染都换身份并连带子树重渲染）；缓存为空时直接返回原数组，不开懒加载的场景零额外开销
+- 新增 `watch(() => props.data)`：父组件整体替换数据时清空缓存，防止旧 key 的子树串到新树
+
+#### 回归（2 例，`tests/tree-lazy-load-immutability.test.ts`）
+
+① 展开懒加载节点后**父数组 JSON 快照一字未变**，且子节点确实渲染（`Child` 出现在 DOM —— 保证没把功能改没）；② 父组件换成同名 key 的全新节点后，旧缓存的子节点不得出现在新树上。
+
+负向验证：把 `handleLoadComplete` 还原成原 `splice` 实现 → 第 ① 条立即变红（`expected '[{"key":"root"...' to be '[{"key":"root"...'`）。
+
+#### 同轮排除（非缺陷 · `v-for` 索引用 key / 原地改数组族）
+
+- `use-table-sort.ts:285` `const data = [...dataSource]`、`chart-funnel.vue:145` `const copy = [...props.data]`、`use-tab-bar-drag.ts:85` `const tabs = [...mergedTabs.value]`、`chart-bar.vue:561` `[...frame.data].sort(...)` —— 全部先复制再改
+- `tree-utils.ts:113` `path.reverse()` 作用于函数内新建的 `path` 数组
+- 其余 `splice` 站点（cascader / select / tree-select / transfer / prompt-input / message / modal / notification / chat store 等）改的都是组件内部 `ref` 或工厂持有的实例表，非 props
+
+### ⌨️ 第二十七轮严格审计：输入法组合期间的回车被当成选择指令（5 组件）（2026-11-23）
+
+#### 缺陷（P2 · 中文/日文用户打字确认候选词，下拉项被顺手选中）
+
+`YdSelect` / `YdTreeSelect` / `YdCascader` / `YdMention` / `YdTimePicker` 的键盘处理器都把回车当作「选中/展开/关闭」，且**先 `preventDefault()` 再做判断**。IME 组合期间按回车是「确认候选词」，浏览器依赖该键的默认行为；被 `preventDefault` 后候选词确认被吞，同时组件执行了选择。
+
+实测（`isComposing=true` 的 Enter）：
+
+| 组件                         | 修复前行为                                                    |
+| ---------------------------- | ------------------------------------------------------------- |
+| `YdSelect`（filterable）     | `update:modelValue` 派发 `["apple"]`，`defaultPrevented=true` |
+| `YdTreeSelect`（filterable） | 选中节点 `"a"`                                                |
+| `YdCascader`（filterable）   | 展开并选中 `["zj"]`                                           |
+| `YdMention`                  | 输入框 `"@"` 被替换为 `"@alice "`                             |
+| `YdTimePicker`               | 面板被关闭                                                    |
+
+**修复**：五个 `handleKeydown` / `onKeydown` 入口统一加守卫
+
+```ts
+if (e.isComposing || e.keyCode === 229) return;
+```
+
+`isComposing` 是标准判定；`keyCode === 229` 兜底部分旧版 IME / Safari（这些环境 `isComposing` 可能为 false）。守卫放在 `isDisabled` 之后、任何 `preventDefault` 之前 —— 顺序很重要，否则仍然吞键。
+
+`YdDatePicker` / `YdDateRangePicker` 的 `<input>` 是 `readonly`，用户无法在其中触发 IME，**不在本次范围**。`YdAutoComplete` / `YdInputTag` / `YdPromptInput` 已有各自的组合态守卫，无需改动。
+
+#### 回归（5 例，`tests/ime-composition-guard.test.ts`）
+
+每个组件都带**正反对照**：同一路径上 `isComposing=false` 必须派发、`isComposing=true` 必须不派发且 `defaultPrevented=false`。只写否定断言会空验证 —— tree-select 的首版用例在**守卫被移除后仍然通过**，补上对照组才暴露出判别力缺口。
+
+负向验证：逐个移除守卫 → select / mention / tree-select / cascader / time-picker 五条用例全部变红。
+
+#### 同轮排除（非缺陷）
+
+- **静态监听配对**（51 处 add / 63 处 remove）：唯一「未配对」的 2 处是 `collapse.vue` 的 `transitionend`，均带 `{ once: true }` 且挂在待回收元素上
+- **暗色硬编码**：333 处十六进制字面量中，**0 处**用于「浅色表面直接渲染」；仅在 `var(--x, fallback)` 中作回退，或用于饱和度/棋盘格等与主题无关的几何
+- **未定义 CSS 变量**：17 个无回退引用全部由运行时提供（`--shiki-*` 由 token 内联样式、`--i` 由 JS 设置、`--yd-layout-sidebar-width` 由 `layout.vue` 根元素绑定）
+- **`v-for` 以索引用 key**（36 处）：全部是无内部状态的渲染（骨架行、刻度、tooltip 条目）
+- **`JSON.parse`**（13 处）：用户输入路径均有 try/catch 或由调用方统一包装
+- **layout-settings 语言切换**：`setLocale("en-US")` 后标题实测从「主题 / 字体大小 / 侧边栏宽度」变为「Theme / Font Size / Sidebar Width」，`computed` 写法正确建立 `localeVersion` 依赖
+
+### 🎯 第二十四轮严格审计：消费者的 class 静默消失（5 组件）+ 第 28 个守卫（2026-11-23）
+
+#### 缺陷（P2 · 传了 class，屏幕上什么也没发生）
+
+两类失效都由 `vue-tsc`、`prop-drift` 与全部既有守卫放行——属性名合法、类型也合法，只是**运行时被丢弃**，不报错、不警告。
+
+**① `inheritAttrs: false` 却没绑 `$attrs`（4 个组件）**
+
+显式关掉自动继承后必须自己把 `$attrs` 绑到根元素。实测修复前：
+
+```
+<YdCrudPage class="my-cls" data-x="1">  →  <div class="yd-crud-page">        ← 全丢
+```
+
+受影响的 4 个组件：`YdCrudPage`、`YdFilterCriteria`、`YdTreeSelect`、`YdColorPicker`。布局类（`col-span-2` / `h-full`）与测试选择器（`data-testid`）因此完全失效。
+
+修复：三者根元素加 `v-bind="$attrs"`；`YdColorPicker` 用 `restAttrs` 并**剔除 `id`** —— 它已由 `mergedId` 消费并落到内部 `<input>`，同时透传到根 div 会让同一 id 在文档里出现两次。
+
+**② 真 fragment 根（1 个组件）**
+
+`YdImage` 的模板有两个同时渲染的根（主 `<div role="img">` + `<Teleport to="body">`），Vue 判定为 fragment 并丢弃全部非 props 属性，只留一条开发期警告：
+
+```
+[Vue warn]: Extraneous non-props attributes (class) were passed to component
+            but could not be automatically inherited because component renders
+            fragment or text or teleport root nodes.
+```
+
+`<YdImage class="w-32 h-32">` 的尺寸类因此完全失效。修复：`inheritAttrs: false` + 主 div 绑 `$attrs`，警告同时消失。
+
+#### 第 28 个守卫 `check-attrs-passthrough.js`
+
+两条通道（`inheritAttrs: false` 未绑 / 真 fragment 根），扫描 158 个组件。
+
+**自动豁免**：模板只转发插槽的**无渲染组件**（`YdTableColumn` 的模板只有 `<slot name="columns" />`）—— 给它们绑 `$attrs` 会把属性落到插槽内容上，反而是错的。
+
+**必须区分的合法结构**：`v-if` / `v-else` 的顶层分支是互斥单根语义，attrs 正常继承（`table-header` 的 `<thead v-if>` / `<div v-else>`）。首版扫描器不区分，报了 2 个假阳性。
+
+**实现上踩的两个坑**（都写进脚本注释）：
+
+- **注释剥离只能作用于 `<script>` 段**。首版把 `//` 规则套到整个文件，`checkbox.vue` / `spin.vue` 的 SVG 路径数据与文本里的 `//` 被剥掉后标签结构损坏，深度扫描把内层元素判成顶层 → 报出 2 个假 fragment。
+- **判定 `inheritAttrs: false` 前必须剥注释**。组件给这行写解释性 JSDoc 是常态（`image.vue` 就有），不剥会让「已移除该选项」的组件仍被判为显式处理后跳过，整条检测失效——负向验证时实测踩到。
+
+**负向验证**：两条通道各独立触发（移除 `YdImage` 的 `inheritAttrs: false` → 报 fragment；移除 `YdCrudPage` 的绑定 → 报未绑），恢复后 158 组件 0 处。
+
+#### 回归测试 6 例（`tests/attrs-passthrough.test.ts`）
+
+5 个组件断言 `class` 与 `data-testid` 保留，另加一例断言 `YdColorPicker` 不与 `mergedId` 重复产出 id。**负向验证**：一次回退 4 处绑定 → 4 例同时红。
+
+#### 同轮排除（非缺陷，勿重复审）
+
+- **`YdTableColumn` 不绑 `$attrs`** —— 无渲染组件，`inheritAttrs: false` 是设计意图，已在守卫里自动豁免。
+- **`table-body` / `table-header` / `tab-bar` / `menu-item-content`** —— 静态扫描报多根，实为 `v-if` / `v-else` 互斥分支，Vue 正常继承 attrs。
+- **`knowledge-chip`** —— 同上（`<button v-if>` / `<span v-else>`），运行时实测 class 保留。
+- **`textarea` / `color-picker` 的 `useAttrs`** —— textarea 把所有 attrs 透传到内部 `<textarea>`（`mergedAttrs`），是标准做法；color-picker 原只取 `id`，本轮已补齐其余属性。
+
+#### 验证结果
+
+- `pnpm check`（lint + format + **28 守卫**）EXIT 0
+- `pnpm test` **518 文件 / 7867 用例全部通过**（较上轮 +1 文件 / +6 用例）
+- `pnpm build` → `validate:exports` → `validate:entry-closure`（14 入口模块数未变，`data-display/index` 字节级微增已更新基线）→ `validate:consumer-types` → `validate:types` → `validate:types:docs` → `validate:size` 全绿
+- 体积 248 文件 · 4724.57 kB raw / 1152.52 kB gz（+0.68 raw / +0.66 gz）
+
+### 🧬 第二十三轮严格审计：SSR 水合 id 不稳定导致 aria idref 断裂与 SVG 引用失效（2026-11-23）
+
+#### 缺陷（P2 · 服务端渲染的每一处 id 在客户端都会变）
+
+`generateId()` 在**渲染期**被调用时，服务端与客户端各生成一次，两次必然不同（`crypto.getRandomValues` 或 `Math.random`）。实测：
+
+```
+服务端: <input id="yd-form-input-yd-26493y6b">
+客户端: <input id="yd-form-input-yd-3r3l0247">   ← 水合后
+```
+
+Vue 报 `Hydration attribute mismatch on <label for=...>` + `Hydration completed but contains mismatches`，随后**丢弃并重建整棵子树**。三类实际后果：
+
+1. **`aria-*` idref 断裂** —— `aria-controls` / `aria-labelledby` / `label[for]` 指向的 id 在水合瞬间失效；
+2. **SVG `url(#id)` 引用失效** —— 渐变、箭头 marker、网格图案静默消失（flow-chart / chart-line / chart-heatmap）；
+3. **水合重建** —— 客户端挂载后才存在于 DOM 的状态（滚动位置、焦点、第三方脚本标记）被丢弃。
+
+**已修 10 处，全部改用 `useId()`**（Vue 3.5，按调用顺序确定性生成，SSR 与客户端一致）：
+
+| 组件                                          | 原 id                                       | idref 用途                        |
+| --------------------------------------------- | ------------------------------------------- | --------------------------------- |
+| `form-item`                                   | `yd-form-input-${generateId()}` / `-error-` | `label[for]` / `aria-describedby` |
+| `modal`                                       | `yd-modal-title-${generateId()}`            | `aria-labelledby`                 |
+| `tool-ui`                                     | `generateId("yd-tool-ui-body")`             | `aria-controls`                   |
+| `inline-citation`                             | `generateId("yd-inline-citation-preview")`  | `aria-describedby`                |
+| `reasoning`                                   | `generateId("yd-reasoning")`                | `aria-controls`                   |
+| `sources`                                     | `generateId("yd-sources")`                  | `aria-controls`                   |
+| `tool-call`                                   | `generateId("yd-tool-call")`                | `aria-controls`                   |
+| `agent-workflow`                              | `aw-${Math.random()}`                       | `aria-controls`（步骤体）         |
+| `feedback-buttons`                            | `yd-fb-panel-${Math.random()}`              | `aria-controls`                   |
+| `message-actions`                             | `yd-ma-panel-${Math.random()}`              | `aria-controls`                   |
+| `chart-heatmap` / `chart-line` / `flow-chart` | `generateId(...)`                           | SVG `url(#...)`                   |
+
+同时修正 `tests/form-item.test.ts` 的 id 唯一性用例：两个实例必须挂在**同一 app**，`useId` 计数器按 app 作用域递增，两次独立 `mount()` 都从 `v-0` 起，跨 app 比对是假绿。
+
+#### 回归测试（`tests/ssr-safety.test.ts` +6 例）
+
+新增 `SSR — render-time ids are deterministic` 组：对 8 个受影响组件（form-item / sources / reasoning / tool-call / agent-workflow / feedback-buttons / message-actions / flow-chart）各渲染两次，断言 id **逐字相同**；另加一例断言 flow-chart 的每个 `url(#...)` 都指向真实存在的 id。
+
+⚠️ 不加「像不像随机串」的概率判据 —— 首版写了 `/-(?=[a-z0-9]{8}$)/`，把 `v-0-arrowhead-animated` 误判成随机串。随机 id 两次渲染必然不同，「逐字相同」本身就是确定性的充分证据。
+
+**负向验证**：把 `form-item` 的 `inputId` 改回 `generateId()` → 立即红（`yd-form-input-yd-3x49105w` ≠ `yd-form-input-yd-2j1u6a1x`），恢复后 14/14 通过。
+
+#### 同轮排除（非缺陷，勿重复审）
+
+- **`flow-chart` 的 4 条 `Hydration node mismatch`** 来自内部三个 `<teleport to="body">` 子件（flow-toast / shortcut-help-overlay / flow-node-tooltip）。SSR 下 Teleport 的真实水合需要 `Teleport` SSR 容器，探针把服务端 HTML 直接塞进普通容器必然错位。**与 id 无关，非本轮引入**。
+- **`use-watermark.ts` 的 `generateId("wm_")`** 在 `onMounted` 后的 DOM 操作里赋值，不在渲染期，SSR 不会执行，无需改。
+- **`flow-chart/use-group.ts:86` 的 `group-${Date.now()}-${random}`** 在用户交互（创建分组）时生成，是事件处理而非渲染期，属正确用法。
+- **`upload.vue` 的 `uid: generateId("upload")`** 是上传任务的内部标识，不进入 DOM 属性。
+
+#### 验证结果
+
+- `pnpm check`（lint + format + **27 守卫**）EXIT 0
+- `pnpm test` **517 文件 / 7861 用例全部通过**（较上轮 +9：ssr-safety 5 → 14）
+- `pnpm build` → `validate:exports` → `validate:entry-closure`（14 入口全在基线内，**无需更新**）→ `validate:consumer-types` → `validate:types` → `validate:types:docs` → `validate:size` 全绿
+- 体积 248 文件 · 4723.72 kB raw / 1151.86 kB gz（**−0.68 raw / −0.20 gz**，`useId` 从 vue 引入，省掉了 generateId 调用链）
+
+### ♿ 第二十二轮严格审计：Select 选项 id 冲突 + 默认形态缺 aria-activedescendant（2026-11-23）
+
+#### 无障碍修复（P2 · 读屏完全失效，无任何报错）
+
+- **同页两个 `YdSelect` 的选项 id 完全相同**
+  选项 id 与 `aria-activedescendant` 都用裸 `` `yd-select-option-${flatIndex}` ``，而每个实例的 `__flatIndex` 都从 0 起 ⇒ 两个实例产出 `yd-select-option-0` / `-1` … 一字不差。HTML 要求 id 全文档唯一；`aria-activedescendant` 指向重复 id 时读屏会播报**另一个实例**的选项，或干脆不播报 —— 属完全静默的无障碍失效。
+  **修复**：用 `useId()`（Vue 3.5）生成实例 uid，id 改为 `yd-select-option-${uid}-${flatIndex}`（select.vue:246-259）。`controlId` 本就是同一支 uid，本次把选项 id 一并挂上。
+
+- **非 `filterable` 形态的 `div[role="combobox"]` 完全没有 `aria-activedescendant`**
+  该属性此前只写在 `filterable || remote` 分支的 `<input>` 上（select.vue:34）。而**默认形态**（不传 `filterable`）渲染的是 `div[role="combobox"]`，键盘上下键能移动高亮，但读屏**永远不播报当前选项** —— 视觉正常、行为正常、屏幕朗读静默。已补齐（select.vue:49）。
+
+#### 回归测试 3 例（`tests/select-option-id-uniqueness.test.ts`）
+
+- 同一 app 内两个实例的选项 id **互不重叠**（跨 app 比较无意义：`useId` 计数器按 app 作用域递增，两次独立 `mount()` 都从 `v-0` 起）
+- `aria-activedescendant` 能解析到真实存在的 `role="option"` 元素
+- 默认（非 filterable）形态的 `div[role=combobox]` 同样暴露该属性
+
+**负向验证**：① 把 id 前缀里的 `${uid}` 去掉 → 第 1 例立即红（id 重叠）；② 删掉 div 分支的绑定 → 第 2、3 例同时红。
+
+#### 同时修正的测试度量缺陷（非产品缺陷）
+
+`tests/streaming-block-render.test.ts` 的「文档翻倍 ≤ 2.5×」闸门在**并发跑全量时稳定误报**（实测 c1 从 ~1930 掉到 ~502，比值 3.5×）。根因是等待条件 `getRenderedHtml().length > 0` 在第一个 chunk 渲染后恒为真，后续 `setProps` 在 `setTimeout(0)` 触发前反复 `clearTimeout`，把多个 chunk 合并成一次渲染 —— debounce 的正常语义，但让「累计 parse 字符量」的度量严重失真。
+
+改为每次 `setProps` 后显式让出一个宏任务（`setTimeout(20)`），确保每 chunk 都真正渲染一次。验证：并发连跑 3 次全绿（此前 3 次全红）；**负向验证**把每块计费改成累计全文长度（模拟 O(n²)）→ 立刻红（6.6M > 4.1M），证明闸门判别力仍在。
+
+#### 验证结果
+
+- `pnpm check`（lint + format + **27 守卫**）EXIT 0
+- `pnpm test` **517 文件 / 7852 用例全部通过**（较上轮 +3 文件 / +3 用例）
+- `pnpm build` → `validate:exports` → `validate:consumer-types` → `validate:types` → `validate:types:docs` → `validate:size` 全绿
+- `validate:entry-closure`：**14 入口模块数全未变**；5 个入口字节级微增（+454 B / 入口，select 模板多一行属性），基线已更新
+- 体积 248 文件 · 4724.40 kB raw / 1152.06 kB gz（+3.15 raw / +1.11 gz）
+
+### 🔴 第二十一轮严格审计：消毒兜底层的 XSS 放行（P1）+ 事件载荷守卫（2026-11-23）
+
+#### 安全修复（P1 · 真实 XSS 漏洞）
+
+- **`sanitizeHtml` 的 DoomPurify 失效兜底层会原样放行危险 HTML**
+  `src/utils/sanitize-html.ts` 的 `filterByAllowlist` 在「配置里没有 `ALLOWED_TAGS`/`ALLOWED_ATTR`」时第 76 行直接 `return html`。而全库有 **5 个调用点**落在这一形态：
+  - 无任何配置：`flow-node.vue:372`（`htmlContent` 走 `v-html`）、`menu-item-content.vue:65`、`menu.vue:469`（`iconFallback` 走 `v-html`）
+  - 只有 `FORBID_TAGS`/`FORBID_ATTR`：`modal-factory.ts:101`、`modal-factory.ts:307`
+
+  **触发条件**是 DOMPurify 不按白名单工作 —— 已实测存在于 happy-dom（`dompurify 3.4.18 + happy-dom 21`），而 happy-dom 同时是 Vitest 与 **VitePress 预渲染**的宿主环境。实测输出：
+
+  ```
+  sanitize('<p>safe</p><script>alert(1)</script>')  → '<p>safe</p><script>alert(1)</script>'   ← 原样放行
+  sanitize('<p>a</p><img src=x onerror="alert(1)">') → '<p>a</p><img src=x onerror="alert(1)">' ← 原样放行
+  ```
+
+  原有测试没发现，是因为它们都把 payload 放在**首位** —— 坏 DOMPurify 恰好会把第一个顶层元素脱壳，于是 `<script>alert(1)</script>` 变成 `alert(1)`，"偶然"通过。把 script 挪到第二位即翻红。
+
+  **修复**：把 `filterByAllowlist` 重写为 `filterByConfig`，支持三种形态 —— 白名单（原有）、黑名单（新增）、无名单（新增）。无名单时使用 `EXECUTABLE_TAGS`（script/iframe/object/embed/form/base/applet/frame/frameset）兜底并剥除全部 `on*` 属性，同时补 `xlink:href` 的协议检查。
+
+  ⚠️ **刻意不把 `style`/`link`/`meta` 放进兜底黑名单**：`mermaid` 的 `USE_PROFILES` 配置下 `<style>` 是合法产物，误删会让图表静默丢失配色（本轮实测确认，第一版实现就踩了这个坑）。
+
+- **回归测试 5 例**（`tests/sanitize-html.test.ts`）：无配置下 script 第二位 / img onerror / iframe javascript、`FORBID_*` 形态保留良性兄弟节点、`ALLOWED_TAGS` 形态无回归。**负向验证**：把旧行为 `if (!allowedTags && !allowedAttrs) return html;` 注回 → 4 例立即变红，移除 → 11/11 通过。
+
+#### 验证结果
+
+- `pnpm check`（lint + format + **27 守卫**）EXIT 0
+- `pnpm test` **516 文件 / 7849 用例全部通过**（较上轮 +5）
+- 安全相关测试专项：122 例全绿（sanitize-html / icon-security / markdown-security / mermaid-sanitize / url-sanitize-consistency / mermaid-render）
+- `pnpm build` EXIT 0；`validate:exports` / `validate:entry-closure` / `validate:consumer-types` / `validate:size` / `validate:types` / `validate:types:docs` 全部 EXIT 0
+- 体积：TOTAL **4723.82 kB raw / 1151.84 kB gz**（248 文件），较上轮 runtime **+2.16 kB**（兜底层实现），dts 不变
+- **`entry-closure-baseline.json` 已更新**：14 入口模块数**全部未变**，字节增量来自兜底层。核对过程发现该基线自 HEAD 起从未随前几轮提交更新（前几轮只改 docs/scripts，不进入口闭包，故此前一直能过）；本轮首次改动 `src/**` 才暴露。**负向验证**：人为压低 `base/chat` 10 KB → 守卫立即报红，确认约束力未削弱
+
+### 🔍 第二十轮严格审计：锚点断裂 + 事件载荷类型漂移 + 两个新守卫（2026-11-23）
+
+#### 修复
+
+- **P2 · 文档锚点断裂 2 处（点击跳不过去，构建全绿）**
+  VitePress 的 dead-link 检查在比对文件前执行 `url.replace(/[?#].*$/, "")`，把 fragment 整段剥掉 —— 只要目标 `.md` 存在，**锚点写错一个连字符也永远不会报错**。实测：
+  - `docs/components/table.md:225` 写 `#深度筛选filterdeep`，真实 id 是 `深度筛选-filterdeep`（缺连字符）；
+  - `docs/components/table.md:1224` 写 `#宽度约束-minwidth--maxwidth`，真实 id 是 `宽度约束-minwidth-maxwidth`（多连字符）。
+    两处点击都只是「回到页首」，页面本身渲染正常，人工极难发现。
+
+- **P2 · `YdDropdown` 的 `select` 事件载荷类型文档错误（消费者拿到 `[object Object]`）**
+  `docs/components/dropdown.md` 的事件表写 `select | (key: string)`，源码是 `(e: "select", item: DropdownItem)`。消费者照文档写 `@select="(key) => loadByKey(key)"`，`loadByKey` 实际收到整个菜单项对象，运行时无报错、类型检查也看不见（文档不是代码）。同页的 playground 用法（`handleDropdownSelect(item)` 取 `item.label`）反而是对的，说明缺陷只在文档侧。已修正事件表并同步「基本用法」示例的形参名。
+
+#### 新增守卫（`pnpm guard` 25 → 27 项）
+
+- **`check-doc-anchors.mjs`** —— 校验 docs 内全部 `[t](path#frag)` 的锚点在目标页真实存在。**比对基准是 VitePress 渲染器产出的 HTML `id`，不是手写 slugify**：本库标题大量含中文、全角括号与行内代码，全角 `（）` 要经 NFKD 分解成 ASCII 括号后才被 `rSpecial` 替换，手写近似在 `宽度约束（minWidth / maxWidth）` 上就会算错。关掉代码高亮（`highlight: () => ""`）后渲染 199 页约 1.1s。口径：只查围栏外的内联链接；目标文件不存在时跳过（构建期 dead-link 负责）；外链跳过；`--list <页面>` 可列出该页真实 id。负向验证：向 `table.md` 追加 `#这个锚点绝对不存在-xyzzy` → 精确报 `table.md:1587`，还原 → 通过。
+
+- **`check-doc-event-payload.mjs`** —— 补 `audit-emits` 的盲区：后者只比对事件**名字**，从不看事件表「参数」列的类型。本守卫比对文档参数列与源码 emit 签名的**类型族**（object / array / primitive）。⚠️ 刻意不比对参数名：全库 24 处「参数名不一致」中 23 处是 `keys` vs `value` 这类纯命名差异（类型都是 `string[]`），对消费者无影响；只有 dropdown 的形状是真错。判不出的类型归 `unknown` 直接跳过，宁可漏报不误报。实测 135 个可判定事件全部一致，0 误报，**零基线**落地。负向验证：把 dropdown.md 改回 `(key: string)` → 精确报 `文档=primitive / 源码=object`，还原 → 通过。
+
+#### 验证结果
+
+- `pnpm check`（lint + format + **27 守卫**）EXIT 0
+- `pnpm test` **516 文件 / 7844 用例全部通过**
+- `pnpm build` EXIT 0（`dist/style.css` + `styles/` 156 文件 + style-map 140 条目）
+- `validate:exports` / `validate:entry-closure` / `validate:consumer-types` / `validate:size` / `validate:types` / `validate:types:docs` 全部 EXIT 0
+- 体积：TOTAL **4721.65 kB raw / 1151.05 kB gz**；较第十九轮 runtime **+0.05 kB** / dts **+0.35 kB**（仅新增两个 `scripts/` 守卫，不进产物）
+
+### 🔍 第十九轮严格审计：尺寸继承链断点 + 文档默认值漂移 + 表格结构自查（2026-11-23）
+
+**P1 —— `ConfigProvider` / `Form` 的 size 继承在 16 个组件上完全失效**
+
+- `withDefaults` 里写 `size: "medium"` 会让 `props.size ?? formContext?.size?.value ?? configSize.value` 里的 `??` **永远不走后半段** —— prop 已是非空值，`ConfigProvider size="large"` 与 `Form size` 都无法下传
+- 用 `mount` 实测确认：`<YdConfigProvider size="large"><YdInput /></YdConfigProvider>` 输入框仍是 `--medium`，而同场景下 `YdButton`（`size: undefined`）正确变为 `--large`
+- `checkbox` / `rate` / `switch` 的文档**明确承诺**「未传时回落 Form 上下文 / ConfigProvider」，承诺与实现相反
+- 修法：15 个组件把 `size: "medium"` 改为 `size: undefined` —— `use-config.ts:31` 的 `DEFAULT_SIZE = "medium"` 保证实际取值不变，只恢复继承链。`avatar` / `cascader` / `chat-page` / `checkbox` / `color-picker` / `input` / `input-number` / `rate` / `select` / `slider` / `switch` / `textarea` / `tree-select` / `progress` / `loading-bar`
+- `tag` **刻意不改**：其文档写明默认 `'small'`，不参与 size 继承
+- 新增 `tests/config-provider-size-inheritance.test.ts`（10 例）：8 个组件的类名断言 + `loading-bar` 经 Teleport 渲染的断言（用暴露的 `start()` 触发，`document.body` 查询）+ 显式传参优先级的反向断言
+- **负向验证**：把 `switch` 改回 `size: "medium"` → 对应用例精确失败；恢复 → 通过
+
+**P2 —— 文档默认值与源码不一致（6 处）**
+
+- `image.md`：`fit` 写 `'fill'`（源码 `'cover'`）、`preview` 写 `false`（源码 `true`）
+- `layout.md`：`showBreadcrumb` 写 `false`（源码 `true`）；`layout` 那一行把 `'auto' | 'classic' | 'masonry'` 的 `|` 未转义，Markdown 把一行拆成两列，后半段成为独立「列」
+- `layout-sidebar.md`：同一条 `layout` 行的未转义 `|`
+- 其余候选逐条核实为误报：`Z_INDEX.DROPDOWN` = 1000、`DEFAULT_LAYOUT_SIZE` 的 200/48/40、以及由 `configSize` 派生出的默认值，文档写的是**运行期结果**而非源码字面量，不算漂移
+
+**P2 —— 未转义竖线静默破坏表格结构（5 行）+ 新增第 25 个守卫**
+
+- Markdown 表格单元格内的 `|` 必须写成 `\|`。漏写时 VitePress **不报任何错误**，只是把该行拆成多余列 —— 后半段内容在渲染结果里错位或消失
+- 实际踩中的 5 处：`cascader.md:38`、`file-manager.md:47`、`token-counter.md:93`、`layout.md`、`layout-sidebar.md`（外加 `docs/reviews/OPTIMIZATION_PLAN.md:266` 一行完全重复的行）
+- 新增 **`scripts/check-doc-tables.js`（第 25 个守卫，无基线，纯事实比对）**：扫 `docs/**/*.md`，跟踪代码栅栏状态（跳过 ``` / ~~~ 内的内容），对每张表比对「表头列数 vs 每行列数」，转义竖线 `\|` 计入同一单元格
+- 首次运行即扫出上述 5 处，修完后 **780 张表 0 错位**
+- **负向验证**：写 `.tmp-probe/break-table.mjs` 精确制造一处列数错位 → 守卫报 `badge.md:28 7 / 6` 并 exit 1；还原 → exit 0
+
+**同轮修复的自伤缺陷（审计产物本身的问题）**
+
+- 上一轮用 `JSON.stringify(pkg, null, 2)` 重写 `package.json`，**静默丢掉 9 个 script**（`guard:naming` / `guard:prop-drift` / `guard:unused-props` / `guard:events` / `guard:config` / `guard:tests` / `guard:z-index` / `fix:junctions` / `guard:rtl`）并打乱键序。已从 `git show HEAD:package.json` 重建，逐个断言「HEAD 的 52 个 script 全部存在」，现为 54 个（+2 个本轮之前新增的 `validate:consumer-types` / `verify:browser:mermaid`）
+- 顺带修掉 `simple-git-hooks.pre-commit` 里重复的 `pnpm guard` —— `pnpm check` 已是 `vp check && pnpm guard`，HEAD 的钩子却把它追加了第二遍，25 个守卫每次提交跑两轮。`CODING_STANDARDS.md:566` 明确写着「不要再重复追加」
+- `AGENTS.md` 的守卫数量 23 → 25（上一轮改为 24 时漏改这一处），并补 `doc-tables` 到清单
+
+**P2 —— `audit-emits` 的事件表解析只取第一张（第二张表完全失明）**
+
+- `docEventNames` 用 `lines.findIndex(...)` 找第一个事件标题，`checkbox.md` 的 `## Checkbox 事件` 与 `## CheckboxGroup 事件`、`radio.md` 的同构两张表里，**第二张从未被幻影通道检查过**
+- 两张表当前恰好都写 `change`，所以尚未产生误判 —— 但只要任一张写出不同事件名，就完全看不见
+- **负向验证**：往 `## CheckboxGroup 事件` 表注入不存在的 `ghostEvent` → 修复前守卫 exit 0（完全失明），修复后精确报 `checkbox::ghostEvent` 并 exit 1
+- 修法：改为扫**所有**匹配标题（与 `check-doc-slots-methods.js` 第十六轮的修法同源，本文件当时漏改）
+- 连带修正 `checkbox.md:81` 的参数类型漂移：`change` 写 `(string | number)[]`，源码 `checkbox-group.vue` 是 `(string | number | boolean)[]`
+
+**P2 —— `check-docs` 的属性解析器吞掉整张表（login 覆盖率被误算成 65%）**
+
+- `documentedPropNames` 遇到任何标题就 `inPropsSection = /(?:属性|Props)/.test(title)`。`login.md` 的结构是 `## 属性` → `### 组件专属`（15 个真 prop）→ `### 通用属性（…）`，第二个子标题不含「属性」⇒ **第一张表整张丢失**
+- 后果：`login` 长期显示 28/43（65%），文档里那 15 行 prop 白写了，覆盖率门禁也因基线记录了这个数字而一直「通过」
+- 修法：三层判据（`##` 硬边界 + 子标题形态 + 表头白名单）。同时挡住三个反向陷阱 —— `### AnchorItem` / `### SkeletonConfig` / `### SelectOption 类型` / `### MergeCell（…）` 是**嵌套类型字段表**，`### 尺寸档位` 表头是 `size | 按钮盒 | 图标`（尺寸映射）。首版漏判这三种，一次性制造 60 个假幻影 prop
+- **负向验证**：把 `### 组件专属` 改成 `### ComponentOnly` → login 覆盖数立刻从 43 掉到 28，守卫 exit 1；还原 → 通过
+- 修复后 `login` 28/43 → **43/43**
+
+**P2 —— 组件有 prop、文档属性表没写（14 个页面，逐个补齐）**
+
+- 反向通道原本由 `check-docs` 的覆盖率基线把守（阈值 0.6），**低于阈值只警告、不低于基线就放行** —— 所以「基线记录过的缺失」永远不会推动补齐
+- 逐个核实并补进属性表（全部对照源码 `Props` 与 `withDefaults` 确认语义、类型、默认值）：
+  - `table` **+7**：`fillContainer` / `headerHeight` / `cellHeight` / `currentPage` / `currentPageSize` / `proxyConfig` / `toolbarConfig`。其中 `headerHeight` / `cellHeight` 在整页中**零次出现**，而源码有完整 JSDoc
+  - `chat-bubble` **+3**：`variant`（`default` / `compact`，后者与 `YdChatPage` 消息区同视觉）/ `bordered` / `avatarSize`
+  - `button` **+3**：`iconPosition` / `iconSize` / `title`（纯图标按钮的无障碍名称）
+  - `config-provider` **+2**：`persist` / `storageKey`（主题持久化，默认 key `yd-admin-theme`）
+  - `tabs` **+1**：`type` —— 9 种取值（`line` / `card` / `segment` / `border-card` / `chrome` / `rounded` / `minimal` / `envelope` / `glass`）在文档中零次出现
+  - 其余各 +1：`tree-select.dropdownHeight`（240）、`split.paneOverflow`（`auto`）、`statistic.bgDecorColor`、`knowledge-graph.engine`（可插拔布局引擎）、`upload.list-type`（`text` / `picture`）、`input-tag.size`、`attachment-preview.variant`（`card` / `chip`）、`select.allowCreate`
+- 覆盖率基线整体上移（**全部为收缩，13 项**）：`table` 65/72 → 72/72、`chat-bubble` 7/10 → 10/10、`button` 12/15 → 15/15、`crud-page` 27/29 → 29/29、`login` 28/43 → 43/43，其余 8 项同向
+
+**P1 —— `size: undefined` 修复引发的类型回归（自查发现并修复）**
+
+- 15 个组件把 `size: "medium"` 改为 `undefined` 后，三处使用点仍按「非空」处理，`vue-tsc` 报错：
+  - `loading-bar.vue`：`internalSize` 的 `ref<ComponentSize>` 收窄失败 → 改为 `ref<ComponentSize | undefined>`；`getSize` 由返回 `internalSize.value` 改为返回 `resolvedSize.value`（接口 `LoadingBarInstance` 承诺返回非空 `ComponentSize`，返回解析后的真实尺寸才是正确语义）
+  - `chat-page.vue:207`：`ns.m(props.size)` 传入可选值 → 改用已有的 `childSize`（`props.size ?? "medium"`，源码第 386 行本就有兜底）
+- `tests/instance-expose-runtime.test.ts` 11/11 通过（含 `getSize() === "large"` 的断言）
+
+**验证**
+
+- `pnpm check` ✅（`vp check` 0 error + 25 守卫全绿：`Doc-tables guard passed（780 张表，0 处列数错位）` · `Docs guard passed（119 组件 / 143 页）`）
+- `pnpm test` ✅ · `config-provider-size-inheritance` 10/10
+- `pnpm build` + `validate:exports` + `validate:entry-closure`（14 入口全在基线内）+ `validate:consumer-types`（根入口 + 15 子路径）全绿
+- `validate:types` ✅ 0 error · `validate:size` ✅ 248 files · raw +0.39 kB / gzip +0.05 kB
+- 五个分表守卫的计数均未变化：`Doc slots/methods 0 处新增` · `Emits 0 新增` · `Prop-value 292 处全部合法` · `Doc-types 0 缺失` · `Test-quality 0 恒真`
+
+### 🔍 第十八轮严格审计：示例代码里的插槽用法（2026-11-23）
+
+**前几轮补的是「插槽表」，这一轮量的是「示例里真的在用的插槽名」——两条独立通道**
+
+- 「## 插槽」表只证明**声明被文档写过**，不证明**示例代码调用的名字对**。`check-prop-drift` 覆盖 prop 名、`check-event-listeners` 覆盖 `@foo`，唯独 `<template #foo>` 无人查
+- 全库实测 382 处 `#slot` 写法（63 个 md 文件），剔除十六进制色值（`#f5f5f5` 被误读为插槽名）与动态插槽后，得到 5 处真实漂移
+
+**修掉的 5 处（示例写了组件根本没有的插槽名 ⇒ 内容静默丢弃）**
+
+- `button-group.md` 3 处 `<YdButton><template #icon>` —— `YdButton` **只有默认插槽**，图标能力是 `icon` prop。示例里的 `<IconBold />` 本身也未定义，整段跑不起来。改为 `icon="bold|italic|strikethrough"`
+- `list.md` 2 处 `<YdList><template #item>` —— `YdList` 的插槽是**默认作用域插槽**（`<slot :item :index>`），具名 `#item` 不存在；同页「## 插槽」表自己写的就是 `default`。改为 `#default`
+
+**同族扫描扩到 `src/**` 后，抓出 2 个库内死链（P1，比文档错误更严重）**
+
+- 🔴 `layout-header.vue:42` 向 `YdTabs` 透传 `#context-menu` —— `YdTabs` **从未声明这个插槽**，内部直接渲染 `YdTabContextMenu`。后果：`YdLayoutHeader` 文档承诺的 `tab-context-menu` 插槽**永远不渲染**，消费者填了自定义右键菜单也只会看到内置项
+  - 修法选「补实现」而非「删声明」：`YdTabs` 增加 `context-menu` 插槽（作用域 `{ tab, actions }`）并转发到 `YdTabContextMenu` 的默认插槽。实测验证：传插槽 → 内置项让位；不传 → 内置项照旧
+  - `docs/components/tabs.md` 补进「## 插槽」表（含 `default` 与 `context-menu`）
+- 🔴 `layout.vue:115` 把 `$slots.header` 透传给 `YdLayoutHeader` 的 `#header` —— 后者 10 个插槽里**没有 `header`**。用 `mount` 实测：传 `header` 插槽后 `.probe-header` 元素不存在（`false`），内容被静默丢弃
+  - 该透传自首个提交（`72dcbca`）就在，全库无任何调用方；`YdLayout` 对外已有 `header-wrapper`（替换整块头部）与 `header-prefix` / `header-actions`（局部内容），`header` 无独立语义 ⇒ **删除死代码**
+- 修复后重跑同族扫描：`src/**` 可疑项 12 → 0，docs/playground 侧 7 条全部核实为误报（`YdFlowChart` 的 `#node-{type}`/`#edge` 与 `YdTableColumn` 的 `#default` 都经 `useSlots()` 动态消费，静态解析不可见）
+
+**守卫自身的第五个陷阱：跳过与「查过没问题」长得一模一样（P2）**
+
+- 反向插槽通道遇到动态插槽名（`<slot :name="slotName">`）时 `continue`，**不记入 `skipped` 也不打印**。`YdLayout` 就因一行 `<slot :name="slotName" />`（给 `YdLayoutSettings` 的 `#custom` 转发）让整页 10 个具名插槽逃过反向比对，而 `--report` 显示「跳过 0 页」
+- 修复：新增 `anySlotsSkipped` 数组，`--report` 单列一节打印。实测暴露 4 页（`collapse` / `timeline` / `schema-form` / `layout`），逐个核实确为真动态插槽
+- 与前三轮的同族教训一致：**每条反向通道的第一版实现都是坏的**（`Set.length` → `undefined`、`RegExp` 塞进模板字符串带 `/…/`、整页 `includes`、跳过不报告），只有负向验证能把它们逼出来
+
+**验证**
+
+- `pnpm check` ✅（24 守卫全绿）· `pnpm test` ✅ 515 文件 / 7834 用例（新增 `tests/tabs-context-menu-slot.test.ts` 2 例，双向断言）
+- `pnpm build` + `validate:exports` + `validate:consumer-types` + `validate:types` + `validate:types:docs` 全绿
+- `validate:size` ✅ 248 文件 / 4721.68 kB raw（+0.42 kB）· `validate:entry-closure` ✅（`navigation/index` +237 字符 = 新增插槽转发代码，基线已同步并在下方记录归因）
+
+### 🔍 第十七轮严格审计：事件第三条通道（2026-11-22）
+
+**`audit-emits` 只查两个方向，漏掉「组件 emit 了、文档没写」（P2）**
+
+- 原守卫：① 死事件（声明了从不 emit）② 幻影事件（文档写了组件不 emit）。**反向** —— 组件真的 emit 了、文档事件表里没有 —— 无人覆盖
+- 第十六轮实测 `YdLayoutHeader` 的 14 个事件全缺，当时只手工补了文档，**没有守卫防回归**
+- 新增第三条通道，输出 `page::event`，基线文件 `scripts/emits-undoc-baseline.json`（当前为空 = 0 条，纯防回归）
+
+**判据上踩了三个坑，逐个修正（都是实测出来的）**
+
+- ① **比对范围必须限定在「## 事件」章节**：整页 `includes` 会被属性表里的同名词误命中（第十六轮在插槽上演过同样的错误）
+- ② **聚合页不能把演示组件的事件算成自己的**：`layout-footer.md` 为展示完整布局 import 了 `layout-header.vue`，首版把 header 的 14 个事件全记在 footer 页上 → 79 条里 19 条是这一条造成的。改为三级判定：页面有同名组件且它声明了事件 ⇒ 只比它；页面**在源码里有同名文件但该文件没有 emits** ⇒ 跳过；页面完全没有同名源文件（`crud-page.md` 这类聚合页）⇒ 回落到 import 目标
+- ③ **`update:modelValue` 不要求进事件表**：Vue 惯例由 `v-model` 表达。但**组件自定义**的 `update:foo` 仍要求出现（消费者必须写 `v-model:foo` 才能用），判据是页面是否出现 `v-model:foo`
+
+**结果**
+
+- 79 条 → 3 条（`update:modelValue` × 3）→ 0 条
+- 负向验证：删掉 `layout-header.md` 的「## 事件」标题 → 精确报出 13 条（`tab-change` / `drag-end` / `context-menu` …），exit 1；还原 → 0 条
+- `tests/emits-undocumented.test.ts`（3 条）：守卫通过 / header 14 事件在表内 / 聚合页不误挂 header 事件
+
+**验证**
+
+- `pnpm check` ✅（24 守卫全绿）· `pnpm test` ✅ 514 文件 / 7832 用例
+- `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:size` 全绿
+
+### 🔍 第十六轮严格审计：插槽反向通道 + 方法表标题漏配（2026-11-22）
+
+**方法表标题只认「…方法」结尾，`## 暴露` / `## 暴露方法` 整页从未被检查过（P2）**
+
+- 🐛 `METHOD_HEADING` 原为 `/^#{2,4}\s*(?:[\w一-龥]+\s+)?方法(?:（[^）]*）)?$/` —— `## 暴露` 不含「方法」、`## 暴露方法` 的「方法」前有「暴」而 `[\w一-龥]+\s+` 要求空白分隔，两者都漏配
+- 后果是**正反两条通道同时失明**：`table.md` 的 61 个方法、`modal.md` 4 个、`conversation.md` 4 个、`copilot.md` 3 个方法从未被任何一条通道比对过
+- 修复：改为显式分支 `(?:…(?:暴露)?方法|暴露|Expose\s*方法)`。注意不能用「所有组都可选」的写法 —— 那会匹配任意 `## xxx` 标题，把属性表当成方法表读
+
+**插槽侧补齐反向通道，并发现 12 个页面整节缺失（P2）**
+
+- 第十五轮只给 `defineExpose` 做了反向通道，插槽仍是单向。补上后发现这些公开组件的具名插槽**文档一次都没提**：
+  - `YdCalendar` 6 个（`header` / `date-cell` / `day` / `event` / `week-number` / `footer`）
+  - `YdLayoutHeader` 10 个、`YdTree` 8 个、`YdStatistic` 4 个
+  - `YdBreadcrumb.separator` / `YdInputTag.tag` / `YdMention.option` / `YdProgress.format` / `YdPromptInput.toolbar` / `YdTabs.empty` / `YdTooltip.content` / `YdSegmented.item` / `YdImage.fallback` / `YdChatBubble.actions` / `YdResult.icon|extra` / `YdSpin.indicator` / `YdDrawer.footer` / `YdModal.footer` / `YdLogin.logo|footer` / `YdLoginCentered.logo|footer` / `YdLayoutSidebar.trigger|logo|sider|footer` / `YdKnowledgeGraph.empty` / `YdChartBar|Heatmap|Line.empty`
+- 全部补进各自文档的「## 插槽」表；`YdCalendar` 另缺「## 方法」（5 个公开方法只在 `Composables` 章节讲内部实现）
+
+**判据必须限定在章节内 —— 负向验证抓出的第一个版本缺陷**
+
+- 首版用整页 `text.includes(key)` 比对。删掉 `drawer.md` 的「## 插槽」标题做负向验证，守卫**仍然通过** —— 因为 `footer` 这个词在属性表与正文里也出现，整节删掉也判「已写」
+- 改为 `sectionBodies()`：从标题行到下一个同级或更高级标题之间才算比对范围。再跑同一负向验证 → `undoc-slot-section:drawer::1`，exit 1
+- 同样地，`undoc:` 的提示文案按插槽 / 方法分开，不再统一说「方法」
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- `YdMessage` / `YdNotification` 的 `destroy` 事件：内部子组件生命周期事件，函数式 API 不对外暴露，不在文档范围
+- `update:modelValue` 未在「事件」表出现：各页均以 `v-model` 形式在「基本用法」说明，属合法写法
+
+**验证**
+
+- `pnpm check` ✅（24 守卫全绿，`doc-slots-methods` 0 漂移）
+- `pnpm test` ✅ 513 文件 / 7829 用例
+- `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:size` 全绿（体积 vs 基线 +0.02 kB gz，无新增文件）
+- 负向验证：删 `drawer.md` 插槽标题 → exit 1；还原 → exit 0
+
+### 🔍 第十五轮严格审计：文档「方法」守卫补反向通道（2026-11-22）
+
+**`check-doc-slots-methods` 只查一个方向，暴露了却没人知道（P2）**
+
+- 🐛 守卫原文只判定「文档写了、组件没有」（幻影方法 / 幻影插槽）。反方向 —— **组件 `defineExpose` 暴露了、文档没写** —— 完全空白：消费者不知道能调用什么，`vue-tsc` 也不看文档，属纯静默的可发现性缺陷
+- 实测缺口：`YdLogin` / `YdLoginCentered` 各暴露 `refreshCaptcha` / `resetForm` 两个方法，两页文档**连「## 方法」章节都没有**
+- 修复：两页补「## 方法」表 + `ref` 调用示例；`login.md` 额外注明 `refreshCaptcha()` 与 `send-captcha-code` / `captcha-click` 事件等价，区别仅是由宿主主动调用
+
+**守卫新增反向通道（`undoc:` / `undoc-section:` 两类键）**
+
+- 判据：只看**有同名文档页**的组件（内部件如 `YdTableBody` 无文档页，天然跳过）；页面已有「## 方法」小节 ⇒ 逐键比对，输出 `undoc:<page>::<key>`；整节都缺 ⇒ 输出 `undoc-section:<page>::N 个方法无「## 方法」小节`
+- 键名用**逐字包含**而非 `\b${k}\b`（`\b` 在键名与中文/标点相邻时不可靠，且键名未转义直接拼进 `new RegExp` 有崩溃风险）
+- 错误提示按两个方向分别输出，不再共用「文档写了但组件没有」的措辞
+
+**实现期踩到的两个静默失效（已修，并写入测试注释）**
+
+- `if (!keys.length)` —— `keys` 是 `Set`，`.length` 恒为 `undefined`，整段循环被跳过，通道**输出 0 条却看起来像「没有缺口」**
+- `new RegExp(\`^##\\s*${METHOD_HEADING}\`)`——`RegExp`插进模板串会带上`/…/` 定界符，拼出的模式永远匹配不到
+- **负向验证**：把 `tabs.md` 的 `addTab` 全部改名为 `addTabRenamed` → 守卫同时报出 `method:tabs::addTabRenamed` 与 `undoc:tabs::addTab`，exit 1；还原 → exit 0
+
+**同一轮补文档与测试**
+
+- `tests/doc-methods-reverse.test.ts`（3 条）：守卫当前通过 / login 两页方法表存在 / `--report` 无 `undoc:` 条目
+
+**验证**
+
+- `pnpm check` ✅（24 个守卫全绿，`doc-slots-methods` 0 漂移）
+- `pnpm test` ✅ 513 文件 / 7827 用例
+- `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:types` + `validate:types:docs` + `validate:size` 全绿（体积 4721.26 kB raw / 1150.97 kB gz，vs 基线 +0.02 kB gz）
+
+### 🔍 第十四轮严格审计：设计令牌三层同源（2026-11-22）
+
+**`affix` z-index 令牌只有 CSS 一处，三处 JS 面全缺（P3）**
+
+- 🐛 `--yd-z-index-affix: 1000` 在 `tokens/spacing.css` 有定义，`back-top.css` 在用（`z-index: var(--yd-z-index-affix, 1000)`），但 `tokens.zIndex` / `cssVar.zIndex` / `Z_INDEX` 三处 JS 面**都没有 `affix`** —— 消费者想写 `cssVar.zIndex.affix` 或 `Z_INDEX.AFFIX` 会得到 TS 报错，尽管令牌确实存在且是公开 API 的一部分
+- 修复：三处补 `affix` / `AFFIX`（值 1000，与 CSS 一致）
+
+**`radius` 家族两处漂移（P3）**
+
+- 🐛 `cssVar.radius` 缺 `xs` / `xl` —— CSS 有 `--yd-radius-xs: 2px` / `--yd-radius-xl: 12px`，且 `chat-bubble.css`、`flow-chart.css`、`ai.css` 三处在用 `var(--yd-radius-xl)`
+- 🐛 `tokens.radius.sm` 是 **`3px`**，而 CSS 在 **2026-11-06 的收敛**中已把它并入 4px（`--yd-radius-sm: 4px`，注释写明「合并 radius-sm(3px) 与 radius-base(4px)」）。**只改了 CSS，TS 侧从未跟进** —— 用 `tokens.radius.sm` 做内联样式的消费者拿到的是过时的 3px
+- 修复：`tokens.radius` 补 `xs`，`sm` 改 `4px`；`cssVar.radius` 补 `xs` / `xl`
+- ⚠️ **连带发现一个固化了错误值的测试**：`tests/styles.test.ts` 的 `expect(tokens.radius.sm).toBe("3px")` 一直把错误值当成契约。已改为 `4px` 并补 `xs` / `xl` 断言 —— 这类「测试锁死 bug」是修复后必须一起改的，否则修复本身会失败
+
+**门禁加固：`check-tokens` 增加「三层同源」检查（第 4 项）**
+
+- 原守卫只查单向：组件 CSS 引用的 `--yd-*` 是否已在 `src/styles/` 定义。反向（CSS 有令牌、JS 面没有）完全空白 —— 上面两处正是从这一侧漏掉的
+- 新增：对 `z-index` 与 `radius` 两个家族，比对 CSS 令牌键集合与 `tokens.<family>` / `cssVar.<family>` /（z-index 额外）`Z_INDEX` 的键集合，任一方向不符即失败，并区分「JS 缺 → 消费者无法引用」与「JS 多 → cssVar 指向未定义变量」两种提示。当前 z-index 11 项 / radius 8 项全部对齐
+- **负向验证两次**：删 `tokens.zIndex.affix` → exit 1；删 `cssVar.radius.xl` → exit 1；恢复 → exit 0
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **`zh-Hant` 是真实繁体**：926 条目中用「简体专有字」表（这/为/个/们/时/间/开/关…，避开制/製、后/後等多形字）扫描，**0 处简体残留**
+- **`en-US` 无中文残留**：926 条目 0 处含 CJK 字符；反向检查 `zh-CN` 里 7 条纯拉丁文本全是合法的（版权声明、`Ctrl+F` 类快捷键、示例 URL、语言名 `English`）
+- **`fontSizes` / `fontWeights` 的令牌名不匹配是命名约定差异**：CSS 用单数 `--yd-font-size-*` / `--yd-font-weight-*`，TS 家族名是复数，不是缺失
+- **其余 44 个大写常量导出**：`SAFE_DATA_IMG` / `UNSAFE_URI` 的 `{}` 只是 `JSON.stringify` 对 RegExp 的结果，实为正则对象；`Z_INDEX` / `BREAKPOINT_VALUES` 等值与 CSS/文档一致
+
+**验证**
+
+- `pnpm check`（24 守卫，`check-tokens` 现 4 个检查项）✅ · `validate:types` / `validate:types:docs` ✅ · 全量 **512 文件 / 7824 用例通过**（较上轮 +5，新增 `tokens-parity.test.ts`）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:size` ✅
+- `entry-closure-baseline.json` 更新：10 个入口**字节级微增**（显示 +0 KB，**模块数全未变**），源于 `tokens.ts` 新增 4 个键
+- size：**248 文件 · 4721.25 kB raw / 1150.95 kB gz**（raw +0.34 kB / gz **−0.02 kB**）
+
+### 🔍 第十三轮严格审计：日历无障碍标签与语言包空值（2026-11-22）
+
+**周视图单元格的 `aria-label` 手工拼接，英文下是乱码（P3，无障碍）**
+
+- 🐛 `calendar.vue` 里同一个组件有两种日历单元格：月视图（第 176 行）用 `calendar.dateFormat` 占位符模板（`zh: {year}年{month}月{day}日` / `en: {month}/{day}/{year}`），**周视图（第 250 行）却手工拼接** `${year}${t('datePicker.year')}${month}${t('datePicker.month')}${day}${t('datePicker.day')}`
+- 英文下渲染成 `2025Year11Month22`（单词首字母还大写）—— 读屏软件念出来是「二零二五 Year 十一 Month 二十二」，日期本身无法辨认。中文下侥幸能读（`2025年11月22日`），所以只在切英文时暴露，而测试只跑默认语言
+- 修复：周视图改用与月视图相同的 `calendar.dateFormat` + `calendar.todaySuffix`，两种视图的读屏文案一致
+
+**`en-US` 的 `datePicker.day` 是空字符串（P3，数据缺陷）**
+
+- 同一批 key 里 `week: "Week"` / `month: "Month"` / `year: "Year"` 都有值，唯独 `day: ""` —— 漏填。空串不会触发任何现有检查（key 存在、三语言 key 集合一致、占位符一致全部通过），只会让 `t()` 返回空文案
+- 修复：补为 `"Day"`。修复后该 key 已无读取点（周视图改用 `dateFormat`），但它是公开语言包的一部分，消费者可能覆盖，因此保留而非删除
+
+**门禁加固：语言包空值检查并入 `check-locales`**
+
+- 原先只检查 key 同步、重复键、占位符一致、组件引用的 key 存在、数组项误用 —— **空字符串完美通过全部五项**
+- 新增空值通道：任一语言包任一叶子值为空串（或纯空白）即失败，逐条打印 `lang` / 扁平 key / 文件。**负向验证**：把 `"day": "Day"` 改回 `""` → exit 1；恢复 → exit 0
+- 三语言（`zh-CN` / `en-US` / `zh-Hant`）各 926 key，当前 0 空值。本轮同时确认：三语言 key 集合严格相等、占位符集合零漂移（此前只比过两套，`zh-Hant` 是第三个包）
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **emit 载荷形状**：探针用正则统计 emit 参数个数，但嵌套括号/对象字面量里的逗号会被误计（`insert` 报 15 个、`update-filter-operator` 报 20 个都是解析噪声），且合法可选参数（`stop: [step?: WorkflowStep]` 配 `emit("stop")`）会被误判。**正则探测该类别不可靠，结论作废** —— 载荷类型本就由 `defineEmits<T>()` 的 TS 类型在 vue-tsc 下约束，不在门禁盲区
+
+**验证**
+
+- `pnpm check`（24 守卫，`check-locales` 现为 6 通道）✅ · `validate:types` / `validate:types:docs` ✅ · 全量 **511 文件 / 7819 用例通过**（较上轮 +2，`calendar.test.ts` 17 例）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:size` ✅
+- 体积：raw +0.00 kB / gz **−0.09 kB**（手工拼接改为模板调用后略减），files +0；entry-closure 基线无需更新
+
+### 🔍 第十二轮严格审计：prop 取值域与失真的「已知盲区」记录（2026-11-22）
+
+**`YdButtonGroup` 文档示例的 size 取值全部非法（P3）**
+
+- 🐛 `docs/components/button-group.md` 的尺寸示例写 `size="sm"` / `"md"` / `"lg"`，而 `ComponentSize` 只有 `mini | small | medium | large`。**同页 API 表格写的却是正确值** —— 示例与表格自相矛盾，且现有四道属性门禁全绿
+- 后果：`size="sm"` 不会报错、不会 warn，Vue 照常渲染并生成 `yd-button-group--sm` —— 而这个 BEM 修饰类在 CSS 里**不存在**。button-group 的圆角粘连靠 `--mini/--small/--large` 三个类的 `:first-child/:last-child` 规则实现，非法值 = 整组失去粘连样式，静默退化
+- 修复：三处示例改为 `small` / `medium` / `large`
+
+**为什么属于「必须补门禁」而非「改个笔误」**
+
+- `check-prop-drift` 明确只比对**名字**（AGENTS.md 自己写过：「prop 名对而值错只有 vue-tsc 能拦」），而 `strictTemplates` 关闭、docs 的 tsconfig 对 `.md` 里的代码块本就无能为力 —— 这个类别的错误在现有体系里是**结构性不可见**
+- 新增 **第 24 个守卫 `check-prop-values`**：从源码解析每个组件 prop 的字符串字面量 union（含引用 `src/types/*.ts` 的全局类型别名），扫描 docs / playground / src 的静态属性 `prop="value"`；`:` 绑定与含 `{}$` 的值跳过（表达式交给 vue-tsc）。**负向验证**：把一处 `size="small"` 改回 `"sm"` → exit 1；恢复 → exit 0
+- 首跑覆盖 89 个组件 / 292 处静态属性取值，除上述 3 处外全部合法（探针阶段的第 4 条 `breakpoint="handleBreakpoint"` 是事件监听 `@breakpoint` 的误报，守卫的正则要求前置空白已排除）
+
+**修正一处失真的文档记录（不涉及代码）**
+
+- AGENTS.md 此前写着「⚠️ 已知盲区：`walkFiles` 跳过点目录，playground 的 ~446 处 `Yd*` 标签用法不在属性漂移扫描范围」—— **该描述已失效**。`scripts/check-prop-drift.js:526` 早已显式纳入 `docs/.vitepress/theme/playground`，实测扫描 149 组件 / 907 绑定 props / 987 静态属性 / 0 skipped
+- 负向验证确认覆盖真实有效：向 `ThemeToggle.vue` 注入 `bogusAttr="x"` 立即报红并列出 `YdButton` 的 15 个合法 prop。记录已更正，避免后续审计重复排查
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **`withDefaults` 默认值键 vs `Props` 声明**：108 个可解析组件，默认值键不在 `Props` 里（拼写错误 → 静默失效）**0 处**
+- **70 个 composable 在纯 Node 无 DOM 环境调用**：环境缺失类崩溃（`document is not defined` 等）**0 例**；18 个抛错均为签名本就要求必填参数（`useCalendarGrid(options)` 等），签名声明可选（`options?` / `= {}`）却无参即崩的 **0 例**
+- **`check-prop-drift` 的 playground 覆盖**：见上，已被纳入且有效
+
+**验证**
+
+- `pnpm check`（**24 守卫**）✅ · `validate:types` / `validate:types:docs` ✅ · 全量 **511 文件 / 7817 用例通过**（较上轮 +4，新增 `button-group-size-values.test.ts`）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:size` ✅
+- 本轮只改文档与脚本，**体积零变化**（raw +0.00 kB / gz +0.03 kB，files +0）；entry-closure 基线无需更新
+- ⚠️ `scripts/check-prop-values.js` 是**新增未跟踪文件**，与 `check-env-access.js` / `validate-consumer-types.mjs` 一样，提交时必须纳入
+
+### 🔍 第十一轮严格审计：文档运行时导入 ↔ 导出面对齐（2026-11-22）
+
+**文档教消费者 `import { X } from "yd-admin"`，导出面里没有 X（P2）**
+
+四类真实漂移，消费者照抄会得到 `undefined`（运行时 TypeError）或 `TS2614`：
+
+- 🐛 **`YdMessage` / `YdNotification` 不存在** —— 二者是 **functional API**（`Message.success()`），真实导出名无 `Yd` 前缀。`docs/components/message.md` 三处教 `import { YdMessage }`，`docs/ai/index.md` 的组件表把 `YdNotification` 列进「通用」一类 —— 照抄后在浏览器里 `YdMessage.success(...)` 直接抛 `TypeError: Cannot read properties of undefined`。已改为 `Message` / `Notification`，并从 AI 组件表移除该条目（该表列的是组件，functional API 不属于）
+- 🐛 **`createCryptoJsAdapter` 从未导出** —— `crypto-adapter.ts` 定义了完整的自定义加密适配器（含 `CryptoAdapter` 接口、`createWebCryptoAdapter`、`webCryptoAdapter` 实例），`initSecureStorage({ crypto })` 的形状依赖它，`secure-storage.md` 的「完整示例」教消费者导入 —— 但整个文件从未进入 `utils` barrel。已导出 3 个值与 `CryptoAdapter` 类型
+- 🐛 **`useTabFullscreen` 从未导出** —— `use-tab-fullscreen.ts` 的 composable 与 `UseTabFullscreenOptions` 均未进入 `composables` barrel，而 `docs/guide/tab-fullscreen.md` 有两处教学代码 + 一节 API 参考。已导出
+- 修复后实测：根入口新增 **4 个值 + 2 个类型**，全部可从包名解析
+
+**为什么四道门禁都没拦住**
+
+- `check-doc-types`（守卫 #11）只扫 `import type { X }`，**运行时值导入完全在盲区**；其标注扫描（C 通道）还显式跳过所有 `Yd*` 名字（那里当作组件名看待），正好放过了 `YdMessage` / `YdNotification`
+- `package-entry.test.ts` 做对了「文档 import → 入口导出」的比对，但 ① `DOC_FILES` 只硬编码了 3 个文件（README + flow-chart 两处），`message.md` / `tab-fullscreen.md` / `secure-storage.md` 从未被扫到；② 其类型通道 `locallyExportedNames` 用 `export\s+(?:type\s+)?\{` 也只能看到声明，对值的可见性靠 `name in packageEntry` —— 但检查范围决定了它看不到这些文件
+- `validate:consumer-types` 只探测**已知**的公开 API（`Column` / `YdButton` / 15 条子路径），不可能覆盖「文档里编造的名字」
+
+**门禁修复（两处，缺一不可）**
+
+- `check-doc-types` 新增 **D 通道**：`collectValueExports` 从入口出发收集可运行时导入的名字（含 `export *` 穿透、`export { default as YdXxx }` 别名取右侧、跳过 `export type` 与 `export { type A }` 中的纯类型项、就地声明的 `function/const/class/enum`），再与 `docs/**` 的运行时导入逐名比对。**负向验证**：临时写 `docs/components/__negtest.md` 含 `import { YdMessage }` → 立刻报出并 exit 1
+- `package-entry.test.ts` 的 `DOC_FILES` 从 3 个硬编码文件改为**递归扫描 `docs/**` 全量**（排除 `changelog-archive.md` 与点目录），并新增 2 个用例：此前漏导出的 6 个名字可解析、`YdMessage`/`YdNotification` 确实不存在且 `Message.success` / `Notification.success` 是函数。**负向验证**：临时删除 `composables/index.ts` 的 `export { useTabFullscreen }` → 两处独立断言同时变红
+- 两处修复互为独立验证：守卫是脚本级静态解析，测试是真实 ESM 命名空间（`import * as packageEntry from "../src/index.ts"`），任何一个解析器写错都会被另一方发现
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **resolver 的 598 条 `sideEffect` 路径**：逐条 `statSync` 全部存在（154 个不同 CSS 文件，0 缺失）
+- **`STYLE_MAP` 残留键**：与根导出逐键比对，`YdTableBody` / `YdTableHeader` 不是独立组件（是 `YdTable` 的内部件，不对外导出）—— 正常；其余 140 个组件条目全部有对应导出
+
+**验证**
+
+- `pnpm check`（23 守卫）✅ · `validate:types` / `validate:types:docs` ✅ · 全量 **510 文件 / 7813 用例通过**（较上轮 +2，新增的 2 例在 `package-entry.test.ts`）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:size` ✅
+- 产物层消费探针（只从包名导入，走真实 `exports` → `types` 链）：8 个名字 + 2 个类型全部解析成功
+- `entry-closure-baseline.json` 更新：`index` **2450 → 2452 KB**（模块 42 → 42）、`layout/index` 字节级微增（37 → 37）。**14 个入口模块数全部未变**，增量来自 `crypto-adapter` 与 `use-tab-fullscreen` 两个新模块进入闭包
+- size：**248 文件 · TOTAL 4720.91 kB raw / 1150.97 kB gz**，较基线 +6.16 kB raw / +2.27 kB gz（runtime +3.48 / dts +2.68）—— 即两个新导出模块的完整代价
+
+### 🔍 第十轮严格审计：依赖契约与 katex 样式耦合（2026-11-22）
+
+**katex 的 CSS 导入失败会拖垮 katex 本体，公式退化为源码（P2）**
+
+- 🐛 `math-render.ts` 的 `loadKatex` 把 `import("katex")` 与 `import("katex/dist/katex.min.css")` 放进同一个 `Promise.all`。样式导入在**纯 Node / SSR** 下必定抛 `ERR_UNKNOWN_FILE_EXTENSION` —— 实测 `Promise.allSettled` 显示 katex 侧是 `fulfilled`、CSS 侧是 `rejected`，但 `Promise.all` 整体 reject
+- 后果分两层：① SSR 下数学公式**永远**无法渲染（只留源码回退）；② 浏览器侧若打包器不处理 CSS 动态导入（或 CSP 拒绝），同样退化为源码 —— 而调用方 `hydrateMathMarks` 的 `catch` 只注释「katex 未安装」，把「katex 可用但样式不可用」误判成前者，错误信息会误导排查方向
+- 修复：两条导入各自独立，只有 katex 本体的成败决定结果（`const cssReady = import(...).catch(() => undefined)`）。样式拿不到时公式照常渲染，只是缺少排版样式 —— 这是可接受的降级，而公式消失不是
+- 回归测试 2 例（`math-render.test.ts`）：CSS 导入 reject 时仍产出 katex HTML；katex 本体缺失时仍然 reject（对照，防止守卫写宽）。**负向验证**：回退为 `Promise.all([...])` 后第一例立即变红
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **peer 下界与实际 API 的匹配**：产物用了 `useId`（Vue **3.5.0** 引入）/ `toValue`（3.3+），peer 声明 `vue: ^3.5.0` —— 下界正确。逐个核对全部 peer 的安装版本（pinia 4.1.0 / vue-router 5.5.1 / vue-i18n 11.4.23 / marked 18.2.1 / shiki 4.6.0 / mermaid 11.17.2 / katex 0.19.1 / dompurify 3.4.18 / async-validator 4.2.5）均在声明范围内
+- **深路径子模块导入**：产物中 58 条 peer 深路径（`shiki/langs/*.mjs` 53 条、`shiki/themes/*.mjs` 2 条、`shiki/core`、`shiki/engine/javascript`、`katex/dist/katex.min.css` 等）逐条实测可解析。**关键验证**：`shiki@4.0.0` 与 `katex@0.16.0`（两者 peer **下界**）都已带 `"./*"` 通配符出口，说明这些路径在声明的最低版本上同样成立，无需收紧 peer
+- **`new Marked(...)` 调用形式**：marked 自 v4 起稳定支持，peer `^18` 无兼容风险
+
+**验证**
+
+- `pnpm check`（23 守卫）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm test` 全量 **510 文件 / 7811 用例全通过**（exit 0）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:consumer-types` + `validate:size` ✅
+- 本轮新增回归 **2** 例（7809 → 7811）
+- `entry-closure-baseline.json` 更新：5 个入口各 **+63 B**（`index` / `base/index` / `data-display/index` / `form/index` / `layout/index`，都是含 markdown 的闭包），**14 个入口模块数全部未变**
+- size：**248 文件 · TOTAL 4716.88 kB raw / 1149.62 kB gz**，较基线 +2.13 kB raw / +0.93 kB gz（本轮修复 +0.06 kB）；files +0
+
+### 🔍 第九轮严格审计：补齐产物类型面的消费方门禁（2026-11-22）
+
+**新增 `validate:consumer-types` —— 补上「产物类型面从未被消费方视角验证」的盲区**
+
+- 现有两道类型检查**都走源码**：`validate:types` 的 tsconfig 把 `paths["yd-admin"]` 指到 `./src/index.ts`，`validate:types:docs` 检查 docs 目录 —— **没有任何一道读过 `dist/*.d.ts`**，而后者才是 npm 用户真正拿到的类型面
+- 该盲区的历史事故正好是文档记录过的两类：`data-display/index.ts` 绕开子 barrel 直接 `from "./x/x.vue"` 导致 table 的类型传不上去（源码可见、产物不可见）；以及 `export *` 撞名让类型在根 barrel 上**静默消失**（TS 不报错）
+- 实现：生成临时消费方工程（`node_modules/yd-admin` 软链到仓库根），**只从包名导入**，用 `tsc` 走真实的 `exports` → `types` 解析链。覆盖三件事：① 根入口公开类型必须**能赋值**（`const cols: Column[] = [...]`，而不只是 import 成功）；② `h(YdButton, {...})` / `h(YdTable, {...})` 的 props 形状可推导；③ `exports` 里每条 JS 子路径可解析（本次 15 条）
+- **两次负向验证**：① 把 `exports["./form"]` 指向不存在的文件 → 报 `TS2307 Cannot find module 'yd-admin/form'`；② 把 `dist/index.d.ts` 里的 `Column` 改名为 `ColumnX`（模拟类型没传到根 barrel）→ 报 `TS2724 has no exported member named 'Column'`
+- 必须在 `vp pack` 之后运行（与 `validate:exports` / `validate:entry-closure` 同类），**不进 `pnpm guard`**（那条链不构建）；临时目录会自动清理，另在 `.gitignore` 加 `.tmp-consumer-types/` 兜底中断残留
+
+**同轮排除的候选（审计结论，非缺陷）**
+
+- **`dist` 的 CSS 变量**：428 个变量在 `styles/*.css` 中被 `var()` 引用，其中 55 个不在 `tokens.css` —— 逐一核对后确认：多数由组件自有 CSS 就地定义（局部变量），其余如 `--yd-copilot-width` / `--yd-ai-action-button-size` 都是**带回退值的公开可覆盖变量**（`var(--yd-copilot-width, 420px)`）。**「既未定义又无回退」的变量为 0 个**
+- **CSS 类名与产物 JS 的一致性**：725 个类选择器中，456 个 `--modifier` 与 111 个 `*-enter/-leave-*` 分别是 `ns.m()` 拼接与 Vue transition 运行时生成；过滤后仅剩 3 个（`yd-input-wrapper` / `yd-textarea-wrapper`），查证为 `ns.b("wrapper")` 动态生成 —— **无死 CSS**
+- **非 Vite 打包器语义**：`import.meta.env?.DEV` 在没有 `define` 替换的消费方（webpack/Rollup 默认、浏览器原生 ESM）中短路为 `undefined` → 走生产语义，不会因本轮修复而改变行为
+
+**验证**
+
+- `pnpm check`（23 守卫）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm test` 全量 **510 文件 / 7809 用例全通过**（exit 0）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + **`validate:consumer-types`** + `validate:size` ✅
+- 消费方探针另做了三项人工验证（同样以 `dist` 为解析目标）：18 个 `docs/**` 真实引用的类型全部可解析；14 条子路径入口逐个 import 成功；`defineComponent` + `h()` 的真实渲染函数写法通过类型检查
+- size 与基线差异不变（+2.07 kB raw / +0.87 kB gz，`files +0`）；**entry-closure 无需更新**（本轮只新增 scripts 与 docs）
+
+### 🔍 上一轮：产物在纯 Node 下导入即崩（2026-11-22）
+
+**`import.meta.env` 未被替换，`dist` 全部入口在非 Vite 环境导入即崩溃（P1）**
+
+- 🐛 打包（`vp pack` → tsdown）只替换**显式配置**的 env 键（`pack.env` / `pack.define`），未列出的 `import.meta.env.*` 原样留在产物里。本库 13 个入口共散落 31 处属性访问，实测：
+  - `node --input-type=module -e "await import('./dist/index.js')"` → `TypeError: Cannot read properties of undefined (reading 'DEV')`，**模块求值阶段**抛错；
+  - 同一入口的 `dist/logger-*.js` 第 10 行即 `level: import.meta.env.DEV ? …`，13 个入口（`index` / `base` / `form` / `layout` / `navigation` / `feedback` / `config-provider` / `data-display/*` / `stores/chat` / `resolver` / `engines/kg-force`）**无一可导入**；
+  - 影响面：SSR（`vue/server-renderer` 不经 Vite 的 `define` 链）、Node 脚本、单测直接引包、以及 webpack 等**不定义 `import.meta.env`** 的打包器。而文档此前已声明 SSR 兼容（`table.md`「首帧 / SSR 下…不会白屏」、`chat-store.md`「无 document 的环境返回 false 而不抛错」），声明与产物矛盾
+- 修复：全部改为**可选链** `import.meta.env?.X`（31 处 / 16 文件）。选它而非「访问器函数」或「`pack.env` 硬编码」的原因：
+  1. Vite 的 `vite:define` 正则显式把 `.` 转成 `\??\.`（`node.js:21662`），**带可选链的写法仍会被静态替换** —— 实测最小探针 `import.meta.env?.DEV ? "dev" : "notdev"` 构建后输出字面量 `"notdev"`，`?.VITE_STORAGE_KEY || ""` 输出 `""`，开发期告警分支照常被 tree-shake；
+  2. 纯 Node 下 `undefined?.DEV` 短路为 `undefined`，不抛错，语义退化为「非开发模式」，不会把 debug 日志开到生产；
+  3. 不改变消费方注入方式：`import.meta.env` 一旦被包成对象固化进产物，消费者自身的 `VITE_*` 定义就再也替换不进去了
+- 未采用 `pack.env: { DEV: false, PROD: true }`：那会把「本库是开发构建」写死，消费者开发期拿不到任何诊断告警（本库 20 处 `import.meta.env.DEV` 全部是开发期提示），且消费者无法覆盖
+
+**`YdStatistic` 在 SSR 下抛 `requestAnimationFrame is not defined`（P2）**
+
+- 🐛 `statistic.vue` 的 `watch(() => props.value, …, { immediate: true })` 在 **setup 阶段**就执行，而 `animateValue` 无条件调用 `performance.now()` 与 `requestAnimationFrame()`。`animation` 默认 `true`、`value` 默认 `0`（数字）⇒ **任何** `YdStatistic` 在无 rAF 的环境（SSR、纯 Node 渲染）必定抛错。实测 `renderToString(h(YdStatistic, { value: 1234 }))` → `TypeError: requestAnimationFrame is not defined`
+- 修复：`animateValue` 开头加能力守卫，无 rAF 时直接把 `animatedValue` 置为终值（服务端输出本就无需动画）
+- 该缺陷是在**修复 env 崩溃后**才暴露的 —— 此前 `dist` 连导入都失败，SSR 探针跑不起来
+
+**`KgLegend` 在 schema 只声明一半时渲染崩溃（P3）**
+
+- 🐛 `kg-legend.vue` 两个 computed 只判 `if (!props.schema)`，随后直接 `Object.entries(props.schema.entityTypes)` / `.relationTypes`。由于 `resolveEntityType` / `resolveRelationType` 自身用的是 `schema?.entityTypes?.[type]`（**设计上允许子字段缺失**），图例是唯一没跟上该约定的地方。实测 `schema: { entityTypes: {...} }` 与 `schema: {}` 均抛 `TypeError: Cannot convert undefined or null to object`，整个图渲染失败 —— 图谱数据常来自后端 JSON / 用户配置，漏字段是常态
+- 守卫下沉到子字段：`if (!props.schema?.entityTypes) return result`；同时把 `Object.entries` 改为 `Object.keys`（原实现用 `void cfg` 丢弃了 value，属残留写法）
+- 回归测试 `tests/kg-legend-partial-schema.test.ts` 5 例（只有实体 / 只有关系 / 空对象 / 无 schema / 完整 schema 对照）；**负向验证**：回退守卫后 2 例立即变红，且「只有实体」一例仍绿 —— 证明测试精确锁定了两处缺陷而非笼统兜底
+
+**新增 `check-env-access` 守卫（第 23 个），锁死同类回归**
+
+- 零容忍、无基线：`src/**` 出现裸 `import.meta.env.X` 立即失败；同时禁止 `(import.meta.env as …)` / `(import.meta.env ?? {})` 这类**整体取出再取属性**的写法（会丢失构建期静态替换）。注释中的提及不算（先剥注释再匹配）
+- **负向验证**：临时新增 `src/utils/__envtab.ts` 写 `export const flag = import.meta.env.DEV` → 守卫 exit 1 并点名文件行号；还原后 exit 0
+- 守卫本身也做了产物级负向验证：把 `src/utils/logger.ts` 的 `?.` 改回 `.` 重新构建，`import('./dist/index.js')` 精确复现原来的 `TypeError`（报错文件与行号一致），还原后 456 个导出全部可加载
+
+**验证**
+
+- `pnpm check`（**23 守卫**）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm test` 全量 **510 文件 / 7809 用例全通过**（exit 0）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:size` ✅
+- 产物实测：13 个入口逐个 `import()` 成功（`index` 456 / `base` 82 / `data-display/flow-chart` 88 / `layout` 21 / `feedback` 15 / `navigation` 10 / `form` 6 / `knowledge-graph` 6 / `table` 4 / `stores/chat` 3 / `resolver` 2 / `config-provider` 1 / `engines/kg-force` 1 个导出）
+- SSR 实测：对全部 **137 个 `Yd*` 组件**用 `vue/server-renderer` 空 props 泛洪，9 个报错中 8 个是探针自身缺陷（`schema` / `node` / `treeContext` / `call` / `artifact` / `message` 等必填 prop 未给）；**唯一真实缺陷是 `YdStatistic`**（无 rAF）。补上合法 props 后其余全部可渲染
+- 新增回归用例 **11** 个（7798 → 7809）：`env-access-safety.test.ts` 4（可选链不抛错 / 缺失时真值退化为生产语义 / `||` 兜底可用 / 源码零裸访问）· `kg-legend-partial-schema.test.ts` 5 · `statistic.test.ts` +2（无 rAF 落地终值 + 浏览器内仍走动画的对照）
+- 环境敏感用例专项复跑 **88 个**全绿（`logger` / `crypto-extended` / `secure-storage` × 2）—— 确认 `?.` 未改变 Vitest 下 `vi.stubEnv` 的语义
+
+**基线同步**
+
+- `scripts/entry-closure-baseline.json` 更新两次：先补 `?.` 的语法增量（13 个入口 +2~+30 B），再补本轮两处修复（3 个入口各 **+114 B**）。两次更新 **14 个入口模块数全部未变**
+- `size` 在容差内：**248 文件 · TOTAL 4716.82 kB raw / 1149.55 kB gz**（runtime 3944.25 / 934.53，dts 772.57 / 215.02），较基线 +2.07 kB raw / +0.85 kB gz，其中 `?.` 约 +1.96 kB、两处修复约 +0.11 kB；无需存盘
+
+### 🔍 第七轮严格审计修复批次（圈选清选中 / 触摸缩放守卫 / 下载锚点泄漏）（2026-11-22）
+
+**知识图谱拖拽圈选后立即被清空（P2）**
+
+- 🐛 `knowledge-graph.vue` 的 `onCanvasClick` 用 `if (marquee.active.value) return` 想「圈选刚结束不要触发空白点击」，但 `marquee.handlePointerUp` 在 pointerup 时就把 `active` 置为 false，浏览器随后派发的 `click` 到达时该判断**恒为假** —— 框选出的实体会被立刻清空，同时误发 `canvas-click`。实测复现：框选完成后 `canvas-click` 被派发一次
+- 改为 `handlePointerUp` 返回「本次手势是否真的拖动过」（屏幕像素距离 > 2px，不受画布缩放影响），vue 侧用 `suppressCanvasClick` 一次性抑制紧随的 click；原地点击仍正常派发 `canvas-click`
+
+**flow-chart：`pannable=false` 时触摸端捏合缩放一并失效（P3）**
+
+- 🐛 `handleTouchStart` 用 `if (!pannable.value) return` 同时挡掉了单指平移与双指捏合，而鼠标滚轮缩放只检查 `zoomable` —— 文档明确 `zoomable` 控滚轮缩放、`pannable` 控拖拽平移，是两个独立开关。`pannable=false && zoomable=true` 时触摸端无法缩放、桌面端正常，行为不一致
+- 改为 `if (!pannable.value && !zoomable.value) return`，单指分支独立判 `pannable`；`handleTouchEnd` 的「捏合松回单指」同样补 `pannable` 守卫，避免 `pannable=false` 时把 `isTouchPanning` 置真
+
+**导出下载失败时泄漏 DOM 锚点与 Object URL（P3）**
+
+- 🐛 `downloadChatExport`：`anchor.click()` 抛错（无用户手势被拦截）时，catch 只回收 URL，**已 appendChild 的 `<a>` 留在 body 里** —— 每次失败泄漏一个隐藏锚点。改为 `anchor` 在 try 外创建、`finally` 中 remove
+- 🐛 `use-table-export` 的 `downloadBlob`：完全没有 try/catch，`click()` 抛错会同时泄漏 URL 与 `<a>`，异常还会穿透到导出调用方。同样改为 catch 回收 + finally 移除
+
+**`sanitizeFilename` 未处理 Windows 保留名与结尾点（P3）**
+
+- 🐛 该工具同时服务于会话导出与表格导出，文件名常直接取自会话标题 / 表格名（用户输入）。`CON`、`NUL`、`COM1`、`LPT9` 等保留设备名在 Windows 上无法写入，结尾的点与空格会被系统静默丢弃 —— 两者都会让下载落成非预期文件名或直接失败
+- 补齐：先裁首尾空白与结尾的点，再替换非法字符；保留名与 `.`/`..` 加 `_` 前缀。纯非法字符输入返回空串，由调用方兜底命名
+
+**知识图谱虚拟渲染把大节点整块裁掉（P3）**
+
+- 🐛 `use-virtual-render` 的可见范围固定外扩 80，而网格只遍历与该范围相交的格子 —— 当 schema 配了 `size` 超过 160 的实体时，节点中心落在远处格子、可见部分却在视口内，**整块不会被遍历到**，表现为拖近时节点突然出现/消失
+- 改为按「最大实体半径」与 80 取较大值作为外扩量（`getRadii` 由 `knowledge-graph.vue` 从 schema 推导，避免与 `renderedEntities` 形成循环依赖）。**注意**：逐点判定用同一组已外扩的边界，因此不需要再加半径判断（那会与 pad 重复）；单测负向验证过：只回退 `pad = margin` 即变红
+
+**验证**
+
+- `pnpm check`（22 守卫）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm test` 全量 **508 文件 / 7798 用例全通过**（exit 0）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` + `validate:size` ✅
+- 本轮新增回归用例 **46** 个（7752 → 7798）：`kg-marquee.test.ts` 9（圈选命中 / 增量 / 指针 id 失配 / **拖动判定阈值** / 缩放不影响阈值 / cancel）· `kg-canvas-click.test.ts` 2（**圈选后 click 不清选中** + 原地点击仍派发）· `use-canvas-events.test.ts` 2（**pannable=false 时捏合仍缩放** + 单指不平移）· `chat-export.test.ts` 13（文件名清理边界 / 默认命名 / 下载成功与失败路径）· `use-table-export.test.ts` 1（**点击失败不留锚点**）· `flow-toolbar-interactions.test.ts` 8（缩放编辑确认/取消/越界/blur · 搜索展开收起/快捷键/导航按钮显隐）· `kg-virtual-render.test.ts` 11（阈值短路 / 视口裁剪 / **半径外扩** / 网格缓存与 `markGridDirty`）
+- 五处核心修复均做了负向验证：回退后对应用例立即变红（圈选清选中、触摸缩放、两处锚点清理、半径外扩各验证一次）；其中半径修复第一次只回退了逐点判断（与 pad 冗余），确认实际生效的是 pad 后重做了负向验证
+
+**基线同步**
+
+- `scripts/entry-closure-baseline.json` 两次更新，**14 个入口模块数全部未变**：首轮 5 个入口 +0~1 KB（`index` 2449→2450、`layout/index` 2256→2257、`data-display/index` 1291→1292、`data-display/table` 431→432、`data-display/flow-chart` 534→534）；末轮 3 个入口字节级微增（`index` / `layout/index` / `data-display/index`），均为上述修复代码
+- `size` 基线在容差内（runtime +1.31 kB / gz +0.61 kB · dts +0.20 kB），无需存盘
+
+### 🔍 第六轮严格审计修复批次（跨时区日期解析 / Web Crypto 守卫 / emits 守卫失明）（2026-11-22）
+
+**`parseDate` 纯日期串按 UTC 解析，非 UTC 时区整体偏移一天（I · P3）**
+
+- 🐛 `src/utils/date.ts` 的 `parseDate` 直接 `new Date("2024-01-15")` —— 按 ECMAScript 规范纯日期串解析为 **UTC 午夜**，而 `formatDate` / `isSameDay` / 日历网格全部用本地 getter。实测（`TZ=America/New_York`）：`getDate()` 返回 **14**，选中项永不命中 `isSameDay`（高亮丢失），且 `maxDate="2024-01-15"` 会**禁用自己那一天**
+- 改为先用 `/^(\d{4})-(\d{1,2})-(\d{1,2})$/` 识别纯日期串并构造本地 `Date`，再用 `getFullYear/getMonth/getDate` 回读校验（`2024-02-31` 归零为 `null`，与 `new Date` 的宽容行为不同）；带时间的字符串与 ISO 串仍走原生解析
+- `tests/date-timezone-and-id-guard.test.ts` 新增用例：以 `TZ=America/New_York` 子进程断言 `selectedDay===15` / `sameDay===true` / `maxDisablesItsOwnDay===false` / `roundTrip==='2024-01-15'`
+
+**缺少 Web Crypto 时 `generateId` / 验证码生成直接抛错（J · P3）**
+
+- 🐛 `src/utils/core.ts` 的 `generateId` 无条件调用 `crypto.getRandomValues`、`captcha.vue` 的 `secureRandom` 同理。在非安全上下文（`http:` 非 localhost、旧 WebView、被裁剪的运行时）`crypto` 或该方法不存在 → `TypeError: Cannot read properties of undefined (reading 'getRandomValues')`，所有依赖 id 的组件（Tree / Upload / Notification …）在创建时即崩溃
+- `generateId` 增加能力守卫，缺失时退回 `时间戳-随机片段`；验证码改用 `Math.random` 并在注释说明「验证码是公开的视觉挑战而非凭据」，不承担密码学随机性要求
+- 同文件新增用例：临时置 `globalThis.crypto = undefined` 生成 200 个 id 断言唯一
+
+**`audit-emits` 的事件名正则漏掉 `:`，v-model 事件族对幻影守卫完全失明（P3）**
+
+- 🐛 `scripts/audit-emits.mjs` 的 `docEventNames` 注释写明「可含 `:` 的 v-model 形式」，正则却是 `^[A-Za-z_$][\w$-]*$` —— **全部 `update:*` 行被静默丢弃**。实测 46 个文档页的解析结果少 1–7 项，`emits-phantom-baseline.json`（阻断式）因此对 v-model 事件族零覆盖：文档写 `update:foo`、组件却从未声明，守卫一样绿
+- 字符类改为 `[\w$:-]`。**负向验证**：修复后守卫立刻报出 `tree::load-complete` —— 证明此前是真正失明，而非恰好无事
+- 顺带补齐三处文档漏记：`tree-node.md` / `tree.md` 的 `load-error`、`dropdown.md` 的 `open` / `close`、`upload.md` 的 `progress`、`popover.md` 的 `update:visible`。`tree.md` 不转发 `load-complete`（`YdTree` 只消费该事件更新数据，`loadMethod` 的 Promise 由调用方自己持有），已确认不补
+
+**文档尺寸枚举照抄 Tailwind 词表，按钮尺寸写了无法生效的值（P3）**
+
+- 🐛 `config-provider.md` / `button-group.md` / `filter-criteria.md`（2 处）把 `ComponentSize` 写成 `'xs' | 'sm' | 'md' | 'lg' | 'xl'`，真实类型是 `'mini' | 'small' | 'medium' | 'large'`（`src/types/base.ts`）。照文档写 `size="md"` 不会报错也不会生效——静默退回默认尺寸。`config-provider.md` 的默认值同时由 `'md'` 更正为源码的 `'medium'`
+- `filter-criteria.md` 的 `queryButton` / `resetButton` 默认文案由硬编码「查询 / 重置」改为源码的 `t("common.query")` / `t("common.reset")`（切语言时不会跟着变）
+
+**YdCrudPage 分页/筛选/选中十项接线缺陷（P3）**
+
+- 🐛 **翻页不回写 `update:page`**：`handlePageChange` 只 `emit("change")`，从不写 `internalPage` —— 受控 `v-model:page` 完全失效，点击第 2 页后分页器立刻弹回第 1 页（实测高亮停在 1）。`handlePageSizeChange` 早已有同样回写，翻页路径漏了。改为先 `internalPage.value = page` 再发 `change`
+- 🐛 **外部清空 `v-model` 不会清空筛选值**：`useCrudPageFilter` 的 `watch(props.modelValue)` 用 `Object.assign` 浅合并 —— 只能新增/覆盖键。父级 `model = {}` 后输入框仍显示旧值（实测清空后仍为 `"Alice"`），重置父级状态对表单无效。改为「先删内部有、外部没有再赋」的替换式同步
+- 🐛 **动态移除筛选项后 query 仍带幽灵参数**：`getActiveFilterValues` 不校验字段是否还在 `props.filters` 里，`enabledFilters` 也只增不减。删除一个筛选项后 `query` 仍发出 `status: "b"`，后端收到不存在的条件。两处均改为以当前 `filters` 为白名单
+- 🐛 **`CrudPageAction.icon` 声明了却从未渲染**：公开类型与文档都有该字段，模板只绑了 `variant/size/props`，传 `icon` 是静默无效。补 `:icon="action.icon"`
+- 🐛 **`size` 未传给分页器**：`YdPagination` 支持 `size` 且 crud-page 声明「组件尺寸」，但模板没绑 —— 表格与按钮变小、分页器仍是 `medium`
+- ✨ **自定义筛选插槽无写入通道**：`filter-{field}` 只给 `value`（数据值），拿不到 setter，自定义筛选控件无法把值写回 `filterValues`。补 `setValue` 作用域属性并调用 `handleFilterChange`（同时触发 `filter-change`）
+- 🐛 **换页后选中残留**：`selectedKeys` / `selectedRows` 只在 `selection-change` 时更新，翻页后不会重置 —— 实测翻到第 2 页后点批量操作，`action.onClick` 仍收到第 1 页的 key，后端会按已不可见的行执行。补 `watch([internalPage, internalPageSize])` 清空选中（`selectionConfig.reserve === true` 时跳过）。**不监听 `data` 引用**：排序、行内编辑回写都会换引用，那时清空选中是错的；与 `YdTable` 自身的清空时机保持一致
+- 🐛 **`showSelection` 完全没实现**：模板写 `:show-selection="showSelection"`，但 `YdTable` 没有这个 prop（真实开关是 `checkboxColumn`）—— 属性作为 fallthrough 落到表格根元素，**多选列永远不会出现**，`selection-change` 也就无从触发。改为 `:checkbox-column="showSelection"`
+- 🐛 **重置快照漏掉从未赋值的筛选字段**：`handleReset` 只遍历 `Object.keys(filterValues)`，从未出现在 `v-model` 里的字段不会被清空 —— 消费方拿到 `{ name: undefined }` 而非 `{ name: undefined, created: undefined }`，把快照直接发给后端时旧条件会被保留。改为以已声明 `filters` 为准重建快照
+- 🐛 **仅用工具栏插槽时整块被丢弃**：`showActionsBar` 只判断「有 action」或「有查询/重置按钮」，`toolbar-left` / `actions-left` / `actions-right` / `query` 插槽的内容在两者皆无时**根本不渲染**。改为同时判断这四个插槽是否存在
+- 文档同步修正 `crud-page.md`：`bordered` 默认值 `false`→`true`、`size` 枚举由 `'small' | 'default' | 'large'` 改为真实 `ComponentSize`、`paginationShowTotal/SizeChanger/QuickJumper` 默认值 `—`→`true`、补 `showFilterToggle` / `defaultFiltersCollapsed` / `CrudPageFilter.width`、`filter-change` / `filter-toggle` 参数由「两个位置参数」更正为单个对象、补 `actions-right` 与表格插槽白名单说明、注明重置会连发 `query`+`change`（勿重复拉取）
+- 测试同步：修正 `crud-page.test.ts` 里 `actions: [{ text, type: "primary" }]` 的无效字段（`type` 不存在）；新增 12 条回归用例（逐条做过负向验证：去掉修复后对应用例立即失败），分布见下方「验证」小节
+
+**全量文档默认值比对：两处默认值写错（P3）**
+
+- 以「文档『默认值』列 × 源码 `withDefaults` 字面量」逐项比对 115 个组件 / 1048 个 prop（按表头锚定列位置，跳过类型列与嵌套结构），确认两处真实错误：
+- 🐛 `watermark.md` 的 `zIndex` 默认值写 `1`，源码是 **`9999`** —— 照文档理解会误判水印与内容的层级关系
+- 🐛 `result.md` 的 `status` 默认值写 `success`，源码是 **`info`**；同页类型列写成 `string`，漏掉组件实际支持的 `'404' | '403' | '500'`，一并更正
+- 其余候选逐条人工核对后均为解析噪声（类型列被当成默认值、单元格内转义竖线、子组件表里的同名 prop、`undefined` 由运行时兜底解析），未改动
+
+**验证**
+
+- `pnpm check`（含 22 守卫，`audit-emits --check` 在正则修复后仍全绿）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm test` 全量 **503 文件 / 7752 用例全通过**（exit 0）✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` ✅
+- 本轮新增回归用例 **12** 个（7740 → 7752）：`crud-page.test.ts` 1（action icon）· `crud-page-extra.test.ts` 5（插槽 `setValue` / 翻页清选中 / `reserve` / `checkboxColumn` 接线 / 工具栏插槽渲染）· `use-crud-page-filter.test.ts` 4（清空 `v-model` / 单字段删除 / 动态移除筛选 / 重置快照）· `use-crud-page-pagination.test.ts` 1（`update:page` 回写）· `pagination-semantic-events.test.ts` 1（受控分页高亮保持）
+
+**基线同步**
+
+- `scripts/entry-closure-baseline.json` 两次更新，**14 个入口模块数全部未变**（均为真实功能代码增量，非重依赖）：
+  - 首轮：10 个入口各 +1 KB 或 +0 KB（`index` 2446→2447、`base/index` 929→930、`form/index` 982→983、`layout/index` 2253→2254 等），增量来自 `parseDate` 的纯日期串分支与 `generateId` 的 Web Crypto 守卫
+  - 末轮：`index` 2447→2449、`layout/index` 2254→2256（各 +2 KB / 模块 42→42 · 37→37），增量来自 crud-page 的 `useSlots` / 选中清空 `watch` / 自定义插槽 `setValue` 等接线代码
+- `scripts/size-baseline.json` 重新存盘：248 files · TOTAL 4714.75 / 1148.70（gz），runtime +44.26 kB · dts +9.73 kB。`validate:size` 通过
+- 📝 **口径勘误**：`size-report.js` 与 `check-entry-closure.js` 均用 `n / 1024` 换算却标注 `kB`（实为 KiB）。AGENTS.md 原先的 2026-11-22 体积数字（4772.62 / 1162.97）是按十进制 `n / 1000` 写的，与同文件 2026-11-02 记录（4558.37 = `4667775 / 1024`）互相矛盾。已在 AGENTS.md 统一为脚本口径并加注说明，历史数字不受影响
+- `use-escape-layer.ts` 同步清理：删除未参与任何比较的 `order` 字段与其计数器；修正文件头用法示例（原示例写了并不存在的 `onClose` 参数）
+
+### 🔍 第五轮严格审计修复批次（表单校验挂起 / 懒加载泄漏 / Escape 栈序 / 文档类型面）（2026-11-22）
+
+**YdSchemaForm 自定义 validator 抛出后 submit 静默挂起（A · P3）**
+
+- 🐛 `useFormSchema` 的 `validate()` 用手工 Promise 包 `rule.validator`，且只在该 Promise 内调 `resolve` —— validator **同步 throw 或 async reject** 时外层 Promise 永不 settle，`submit()` 拿到的是永久 pending 的 Promise：用户点了提交没有任何反馈，控制台也安静（unhandled rejection 都不一定有）。改为统一 `settle` 出口：同步 throw、返回的 Promise 拒绝都归一为一条校验错误
+- `FormRule.validator` 返回类型放宽为 `void | Promise<unknown>`（仅为收窄上述挂起风险；「必须走 callback 报错」的语义不变）
+- 新增 `schemaForm.validatorError` 三语言 key（zh-CN / zh-Hant / en-US），用于错误对象不是 `Error` 也没有 message 的兜底文案
+- `tests/use-form-schema.test.ts` 新增 2 用例：同步 throw（用 `Promise.race` 超时把「挂起」变成失败）、async reject
+
+**YdTree 懒加载 promise 拒绝泄漏 unhandled rejection（B · P3）**
+
+- 🐛 `tree-node.ts` 的 `handleExpand` 只有 `try/finally`，`loadConfig.loadMethod` 拒绝时异常从 async 事件回调逃逸 —— 网络失败的懒加载会变成未处理的 rejection（Node 环境下可直接终止进程）
+- 新增 `load-error(key, error, node)` 事件（`YdTreeNode` 内部 emit，`YdTree` 三个渲染分支转发并声明），错误交由使用方处置；`isLoading` 仍由 `finally` 复位
+- `tests/tree-components.test.ts` 新增用例：拒绝时发出 `load-error` 且不产生 `unhandledRejection`
+
+**YdSplit `moving` 事件的 `event` 字段类型不实（C · P3）**
+
+- 🐛 Emits 声明 `event: MouseEvent | TouchEvent`（非可选），但键盘 / `Home` / `End` 路径根本不产生指针事件 —— 源码靠 `event!` 非空断言骗过编译器，使用方按声明读 `e.event.clientX` 会在键盘操作时抛 TypeError。类型改为可选并在文档标注何时为 `undefined`，去掉非空断言
+
+**async-validator 校验器抛出触发库内 uncaught 重抛（D · P3）**
+
+- 🐛 `async-validator@4.2.5` 在规则 `validator` 同步 throw 时用 `setTimeout(() => { throw error })` **重新抛出**（`dist-node/index.js:1256`）—— 这发生在库代码里，任何 `try/catch` 拦不住，Node 下直接崩溃。4 个调用点（`use-form-validate` / `form-item` / `useDynamicForm` 的 `validate` 与 `validateField`）统一传 `{ suppressValidatorError: true }`：重抛被抑制，结构化拒绝（`cb(error.message)`）与其 `console.error` 保持不变，调用方逻辑无需改动
+- `tests/use-form-validate.test.ts` 新增用例：抛出的 validator 返回结构化错误，且宏任务跑完后没有 `uncaughtException`
+
+**日期族组件星期标签与 i18n 月份语言混排（E · P3）**
+
+- 🐛 `YdDatePicker` / `YdDateRangePicker` / `YdCalendar` 的星期缩写硬编码 `props.locale || "zh-CN"`，而月份标题走 `t()` —— 切到 `en-US` 后同一个月面板里出现「January + 周一/周二」。改为缺省回落到 `getCurrentLocale()`（`computed` 内读 vue-i18n 的 locale ref，天然响应式）
+- `YdCalendar` 的 `locale` prop 默认值由 `'zh-CN'` 改为 `undefined`（否则回落分支永远走不到）；文档同步
+- `tests/date-weekday-locale.test.ts` 新增 5 用例（小日历 / 大日历 / 两个选择器 / 显式 `locale` 优先）
+
+**Escape 无层级协调：一次按键关闭多层（H · P3）**
+
+- 🐛 实测复现两个缺陷：① Modal 内打开 `YdSelect`，按一次 Escape → **下拉与 Modal 同时关闭**；② 两层 Modal 叠开，按一次 Escape → **两层一起关闭**。根因是 Modal/Drawer 的焦点陷阱在 `document` 上监听 Escape、下拉在自身元素上监听，彼此不知情
+- ✨ 新增 `useEscapeLayer`（`src/composables/use-escape-layer.ts`）：可 Escape 关闭的层在打开时入栈、关闭时出栈（随响应式状态自动配对），Escape 只由**最近打开的一层**消费；`claim(event)` 把消费结果记在事件对象上，避免「上层关闭后同步出栈、下层监听看到新栈顶」导致同一次按键连关两层
+- 接入范围：`useOverlay`（Modal / Drawer 共用，覆盖所有弹窗）、`usePopper`（Popover / Tooltip / Popconfirm / InlineCitation）、`YdSelect` / `YdCascader` / `YdDatePicker` / `YdDateRangePicker` / `YdTimePicker` / `YdTreeSelect`
+- 公开 API：`useEscapeLayer` / `getEscapeLayerDepth` / `getTopEscapeLayerId`
+- `tests/escape-layer.test.ts` 新增 5 用例（入出栈 / 栈顶判定 / 单次认领 / 卸载出栈 / 上述两个集成场景）
+- ⚠️ `tests/use-overlay.test.ts` 的 2 个 Escape 用例同步调整：层级栈只在**已打开**时入栈，用例原本在 `modelValue === false`（未打开）状态下直接调 `handleEscape()` 期望关闭 —— 那是旧行为（无状态即可 Escape）。改为先打开再按 Escape，并在用例内卸载以释放模块级滚动锁（否则污染同文件后续的锁断言）
+
+**文档类型面与 API 记录（F、G · P3）**
+
+- 🗑️ `docs/components/use-config.md` 整页曾是幽灵 API：`updateConfig` / `resetConfig` / `YdAdminConfig` 在源码里**都不存在**（真实返回 `ConfigContext`，且是只读消费，写路径只有 Provider 的 `setTheme`）。按真实实现重写，并将 `ConfigContext` 从 `composables/index.ts` 导出（此前消费者无法 `import type`）
+- ✨ 补齐 16 个组件文档页缺失的「方法（通过 ref 调用）」小节：`auto-complete` / `input-number` / `pin-input` / `textarea` / `select` / `upload` / `popover` / `dropdown` / `date-picker` / `drawer` / `split` / `layout`（10 个方法 + 4 个全屏 API）。此前 35 个 `defineExpose` 组件中有 10 个的方法在文档里零记录 —— 守卫只拦「文档写了、组件没有」的方向
+- `YdSplit` 的 `moving` 事件参数说明、日期族 `locale` 默认值说明同步更新
+
+**死代码清理**
+
+- 🗑️ `YdDatePicker` 的 `blurTimer` / `cancelBlur`：`blurTimer` 在 git 全历史中**从未被赋值**，`cancelBlur` 因而恒为空操作（面板的 `@mouseenter` / `@mouseleave` 挂的是一对空函数）。模板绑定与函数一并移除
+
+**验证**
+
+- `pnpm check`（含 22 守卫）✅ · `pnpm test` 全量 **502 文件 / 7731 用例全通过**（exit 0）✅ · `validate:types` / `validate:types:docs` ✅ · `pnpm build` + `validate:exports` + `validate:entry-closure` ✅
+- 本轮新增回归用例 15 个（A 2 · B 1 · D 1 · E 5 · H 5 · 其余为既有用例覆盖）
+
+**基线同步**
+
+- `scripts/entry-closure-baseline.json`：`index` +4 KB、`base/index` / `form/index` / `layout/index` / `feedback/index` +3 KB、`base/chat` +2 KB，**模块数 14 个入口全部未变**。增量来自本轮 `use-escape-layer` 的接线（6 个下拉族组件 + `useOverlay` + `usePopper` 各多一个 import 与闭包），属真实功能代码而非意外带入的重依赖
+
+### 🔍 第四轮严格审计修复批次（下载时序 / 预览无障碍 / 拖拽监听作用域）（2026-11-22）
+
+**YdArtifactsPanel 下载 Blob URL 时序（P3-A）**
+
+- 🐛 `downloadActive()` 在 `link.click()` 之后**同步** `URL.revokeObjectURL(url)`——部分浏览器在下载真正开始前就 revoke，AI 工件下载会拿到 0 字节文件。改为宏任务延迟（`setTimeout(…, 0)`），对齐本仓规范（`chat-export.ts` 注释明确记载该坑；全库 15 处 revoke 唯一违例）
+- `tests/artifact.test.ts` 新增回归用例：同步阶段 URL 仍有效（revoke 未跑）、宏任务后 revoke 才执行
+
+**YdImage 预览弹层对话框无障碍（P3-B）**
+
+- 🐛 Teleport 到 body 的全屏预览（关闭/上一张/下一张按钮俱全）此前**没有** `role="dialog"` + `aria-modal`、焦点圈闭、Escape 关闭、body 滚动锁、关闭后焦点还原——键盘用户点开预览后焦点留在遮罩后面，Tab 会滚动背景页。补齐全套 WAI-ARIA dialog pattern，与 `attachment-preview.vue` / `modal.vue` 同一模式（`useFocusTrap` + `useBodyScrollLock` + Escape + 焦点归还 `<img tabindex="-1">`）
+- `t("image.preview")` 新增可访问名 key（zh-CN / zh-Hant / en-US 三语言同步）
+- `tests/image.test.ts` 新增 2 用例（dialog 语义 + 滚动锁跟随开关、焦点还原），并修复既有用例的**滚动锁计数泄漏**：打开预览后不解挂会让模块级 `lockCount` 跨用例残留，后续用例的锁断言读到错误状态（该泄漏此前被 afterEach 手动清 overflow 掩盖）
+
+**useSidebarResize 监听作用域（P3-C）**
+
+- ♻️ `mousemove`/`mouseup` 从 composable 创建即常驻 document 改为**拖拽期间动态挂/卸**：空闲时页面零全局监听，dragEnd/unmount 双路径都注销。行为不变（有 `draggable` 早退守卫），消除布局侧栏空闲开销
+- `tests/use-sidebar-resize.test.ts` 新增守卫用例：用 `getActiveListenerCount()` 断言「空闲 0 订阅 → 拖拽中挂上 → 松开/卸载后归零」
+
+### 🔍 第三轮严格审计修复批次（canvas 竞态 / 暗色令牌 / 文档事件表）（2026-11-22）
+
+**YdWatermark canvas 竞态（P2-1）**
+
+- 🐛 画布从**模块级共享**改为**实例级**：图片水印的 `onload` 是异步回调，两个水印实例共用一块画布时，后到的渲染会 resize+重绘整块画布，迟到的 `onload` 再画再取就是脏图（canvas 缺陷在 happy-dom 测试与全部 8 个 browser-verify 脚本里均不可见——`getContext` 返回 null 渲染整体跳过，只能靠结构修复消除竞态本身）
+- 🐛 迟到的 `onload` / `onerror` 按 **renderToken 世代号丢弃**：渲染期间 props 再变或组件已卸载时，回调直接返回，不再覆盖新渲染的产出；`onload` 内自带一次完整重建（resize 重置变换矩阵），不依赖外层调用留在 ctx 上的变换状态
+- `tests/watermark-canvas-race.test.ts` 新增 5 用例（document.createElement 替身注入 fake canvas + 可编程 Image 桩）：实例隔离 / 正常图片帧 / token 丢弃 / onerror 回退文本帧 / 卸载后迟到回调不写状态
+
+**KnowledgeGraph 暗色令牌双块声明（P2-2）**
+
+- 🐛 `--yd-knowledge-graph-*` 8 个 token 只声明在 `[data-theme="dark"]` 块——**OS 深色 + `theme="auto"`（或无 `data-theme` 属性）**的子树拿不到定义，组件侧 CSS 回退浅色字面量（白底/深字落在暗色画布上）。补 `:root, [data-theme="light"]` + `[data-theme="dark"]` 双块，与 PromptInput 主题化令牌同一纪律（每主题子树对同名声明重新求值）
+
+**layout.md 事件表修正（P3-1/P3-3）**
+
+- 🗑️ 删除幻影事件行 `update:modelValue`——`layout.vue` Emits 接口 26 个事件里没有它（页面示例用的也是 `:active-key` + `@menu-click`）
+- 修复 `update:popupAlign` 行参数列未转义的 `|`（`"trigger" | "container"` 把表格列切错位）
+
+**audit-emits §③ 报告解析器降噪（P3-2）**
+
+- ✨ 报告分支（`############ 3`）弃用自有宽松解析，**复用阻断侧 `docEventNames` 的三条降噪规则**（标题锚定 `/事件$/` + 事件名标识符过滤 + 只取第一张连续表）——此前 16 个页面的表头单元格「事件」被当成事件名（`❌ 文档有、组件没声明: 事件`）、`calendar.md` 抓错「事件类型样式」节、`voice-input.md` 把 payload 字段表读成事件表；降噪后报告里 ❌ 幻影行归零，真实漂移不再淹没在噪声里。阻断路径（`--check`）与基线不变
+
+**基线同步**
+
+- `scripts/entry-closure-baseline.json`：`index` 等入口 +0~13 KB——本轮 watermark 竞态修复（drawTile 重建路径 + token 守卫）为真实功能代码增量，模块数不变
+
+### 🔍 第二轮严格审计修复批次（包体积卫生 / 定时器泄漏 / 孤儿文案）（2026-11-22）
+
+**CHANGELOG 幽灵版本归档（npm 包体积 −367 KB）**
+
+- 🗑️ 核对 npm registry：13 个历史版本段（`0.4.0`–`0.4.3` / `0.4.5` / `0.4.6` / `0.4.9` / `0.6.0`–`0.6.4` / `0.0.0`，361,184 B）**从未发布过**，却随文件被强制打进 npm 包（`files` 白名单拦不住 CHANGELOG）；另有一份未发布的重复 `[0.5.0]`（2026-09-27 草稿，正式发布版是 2026-11-01）。全部原文归档至 [docs/changelog-archive.md](./docs/changelog-archive.md)（docs/ 不入包），`CHANGELOG.md` 648,849 → 281,489 B；文首补「版本核对说明」。`0.1.0`–`0.1.2` 曾发布后撤回，历史真实，保留在主文件
+- 守卫配套：`check-prop-drift` / `check-event-listeners` / `check-doc-types` 将 `docs/changelog-archive.md` 加入报告类排除——历史段落记录的是**当时**的 API 面（含已删除的 prop/事件/类型），不是当前调用点或当前承诺，原文保留不改写
+
+**定时器 / 防抖泄漏修复（8 处）**
+
+- 🐛 `YdFlowChart`：fitView / fitSelected / minimap 导航共用一条 `animatedTransition` 轨道，旧动画未取消就被新动画覆盖会两路 rAF 同时写 zoom/pan——新增 `runViewTransition` 包装：启动前 `cancel()` 旧轨道，卸载时取消
+- 🐛 `useMenuInteractive` / `YdDropdown`：滚动防抖 trailing 定时器在卸载后仍触发（写入已卸载组件的 ref），`onUnmounted` 补 `.cancel()`
+- 🐛 `YdWatermark` / `useWatermark`：同型防抖泄漏，卸载 / `cleanup()` 补 `.cancel()`
+- 🐛 `useTableTooltip`：节流 trailing 定时器卸载后仍写 tooltip 位置 ref，补 `.cancel()`
+- 🐛 `YdToolCall`：复制复位定时器跨 input/output 字段共享但从不清理——连续复制两个字段时旧定时器会在 2s 后把新复制的字段提前复位；改为切换字段先清旧定时器，卸载时清理
+- 🐛 `YdMarkdown` / `YdStreamingMarkdown`：复制按钮复位定时器持有的按钮在块重渲染/卸载后脱离文档，写它是 GC 垃圾；记录定时器句柄，覆盖与卸载时清除
+
+**孤儿 locale 键清理（947 → 924 键 × 3 语言包）**
+
+- 🗑️ 删除零引用的 3 组键：`button`（15 键，组件内文案已由 `common` 族承担）、`result`（7 键，YdResult 文案走 props + 默认值）、`list`（1 键）；删除前对 src/docs/tests 做过全量 `t()` 引用扫描确认无消费方
+
+### 🔍 发版前全量审计修复批次（select 交互 / i18n 守卫 / kg 中断 / 文档类型面）（2026-11-22）
+
+**Select 交互与加载态**
+
+- 🐛 **YdSelect 非过滤模式键盘不可达**：显示区此前无 `keydown` 监听，不启用 `filterable` 时整个组件只有鼠标一条路。补 Enter/Space 开合、ArrowUp/Down 开启并聚焦、Escape 关闭；filterable 模式不受影响（Space 属输入内容）
+- 🐛 **YdSelect 远程加载死状态**：`remoteMethod` 返回 Promise 时组件自动接管 loading（settle 含拒绝都清除；150ms 防抖内只认最新一次查询的结算，过期请求不再把新请求的 loading 关掉）；`remoteMethod` 签名放宽为 `=> void | Promise<unknown>`，同步用法行为不变
+- `tests/select-extended.test.ts` 新增键盘 6 用例 + loading 生命周期 3 用例（Teleport 到 body，断言走 `document.body`）
+
+**locales 守卫与占位符**
+
+- 🐛 `zh-CN.json` 的 `table.sortBy` 占位符与调用方不符（`{column}` vs 实传 `{label}`），排序 aria 提示渲染为空 —— 修正并对齐三语言包
+- ✨ `check-locales.js` 新增**占位符审计**：以基准语言为参照逐 key 比对各语言 `{name}` 插值名集合，缺名/多名即失败（key 集合差集守卫对这类漂移是盲的）；负向验证确认能拦住 sortBy 型漂移
+
+**KnowledgeGraph 指针中断族**
+
+- 🐛 `pointercancel`（触摸板滚动 / 系统手势 / 笔中断）不打断画布平移、实体拖拽、框选三种交互的 pointer 序列——`pointerup` 永不到来，状态卡死：画布平移监听 `pointercancel` 复位；实体拖拽结束时按最终位置重建网格（此前只在 pointerup 重建）；框选新增 `marquee.cancel()` 并在 svg 上接 `@pointercancel` 分发；`useCanvasEvents` 导出 `handlePointerCancel`（复位 dragging + 释放指针捕获）
+- `tests/kg-pointercancel.test.ts` 5 用例（window 监听计数 shim），负向验证 3 用例在修复前失败
+
+**文档类型面守卫（check-doc-types 标注扫描）+ 类型导出补齐**
+
+- ✨ `check-doc-types.js` 新增**反引号标注扫描**：docs/components + docs/guide 里 `` `Name` `` / `` `Name[]` `` 形式的类型标注承诺了 `import type { Name }` 可达，扫不进导出闭包即失败（首跑抓出 33 个，键盘键 / Web API / TS 内建 / 运行时常量走允许清单）
+- 🐛 **同名类型静默冲突真例**：树组件与树形表格各自定义 `TreeConfig`，根 barrel 上互相遮蔽 —— 树组件侧改名 **`YdTreeConfig`**（table 侧先占名，符合先到先得惯例），文档同步并注明缘由
+- 补导出（此前「文档教 import，导出面却没有」的 TS2614 项）：`StepItem`（stepper/steps 统一定义，steps 不再重复声明）、`AnchorItem` / `BreadcrumbItem` / `TimelineItem` / `CollapseItem`、`SelectConfig` / `CheckConfig` / `DragConfig` / `ExpandConfig` / `LoadConfig` / `VirtualConfig` / `TreeContext`（tree 族）、`MarkLineConfig` / `MarkPointConfig`（chart 族统一到 `chart/types.ts`，bar/line 两个 SFC 不再各自定义同名接口）、`CheckboxOption` / `FormRule`（form）、`RadioOption`（base）、`FilterCriteriaButtonConfig`、`MenuFieldMapping` / `UserInfoFieldMapping`（layout）、`LoginBaseProps` / `Feature` / `SocialOption` / `TabOption`（login 族）
+- 文档修正虚构/过时类型名：`crud-page.md`（`CrudColumn`→真实 `Column[]`；删除源码已不存在的 `LegacyButtonVariant`/`toButtonVariant` 行）、`filter-criteria.md`（同上 legacy 行）、`select.md`（`Option`/`Group`→真实 `SelectOption`/`SelectGroup`）、`tree.md`（`TreeConfig`→`YdTreeConfig`）、`chat-message.md`（历史事故描述不再以类型名形式出现）、`task-queue.md` / `use-config.md` / `prompts.md` / `thought-chain.md`（组件名 / 对位名去标注化）、`tree-node.md`（`KeySet` 非真实类型名改散文描述）、`flow-chart.md`（`Arrow` 快捷键归入键盘键允许清单）
+
+**类型面小债**
+
+- `base/chat.ts` 镜像补 5 个 AI 族类型（`ChatPageMessage` / `SuggestionItem` / `PromptContextItem` / `ModelMeta` / `ModelOption`），与 `base/index.ts` 重新对齐（barrel 一致性守卫通过）
+- `WatermarkProps` 维持不导出：文档零引用、无消费者承诺，不为导出而导出
+
+**孤儿页清理**
+
+- 🗑️ 删除 `docs/playground.md`（10 行 stub，渲染 PlaygroundApp 却无任何侧边栏/文档入口 —— 与 docs-sidebar 守卫的孤儿页判例同类）；正式交互实验场在 `/ai/playground`，8 个 browser-verify 脚本均指向该地址。`PlaygroundApp` 仍由 theme 全局注册供开发使用
+
+### ✨ 定位升级：AI-first 组件库 + YdPrompts 提示集 + 质量防线补齐（2026-11-22）
+
+**定位与叙事（聚焦 AI 赛道）**
+
+- README / 文档站首页 / npm description / keywords 全面重定位：**AI-first Vue 3 组件库**——40+ AI 对话组件与 Agent 运行时编排提为第一卖点，通用后台组件转为附带能力
+- npm keywords 补 `ai` / `agent` / `chat` / `chatbot` / `copilot` / `llm` / `streaming` / `mcp` 等赛道词
+- README 按模块引入示例补 `yd-admin/base/chat` 精简入口（不连带通用组件）；组件列表 AI 族置顶
+- 文档侧边栏 AI 分组（通用/唤醒/表达/确认/反馈/Agent 层）提升到组件侧边栏首位；footer 文案同步
+
+**新组件：YdPrompts 提示集**（AI 族唯一真缺口，Ant Design X `Prompts` 对位）
+
+- 新增 `src/components/base/prompts/`：`PromptItem`（text/value/icon/description）+ `direction`（wrap/vertical）+ `label`（兼作 list 可访问名称）+ `disabled`；`select` 事件回传完整 item
+- `YdChatWelcome` 建议区内部改为消费 `YdPrompts`（`suggestions: string[]` 快捷形态经 `promptItems` computed 转换），对外 props/事件契约不变
+- 导出接线：`base/index.ts` + `base/chat.ts` 双入口（barrel 一致性守卫通过）、`plugin.ts` 全局注册、resolver 自动映射（`Yd*` 前缀通用规则）、三语言包新增 `prompts.itemsLabel`、`styles:build` 闭包新增 prompts.css
+- 新增 `docs/components/prompts.md`（含基本用法 / 竖排列表 / 与 ChatWelcome 关系章节）与侧边栏「唤醒」分组条目；`tests/prompts.test.ts` 7 用例
+
+**质量防线补齐（第二批债务）**
+
+- ✨ 新增 `scripts/browser-verify-mermaid.mjs`（`pnpm verify:browser:mermaid`）：真实 Edge 内核验 mermaid 渲染链路 26 项——三类图 viewBox 合理性（htmlLabels 爆框特征）、呈现尺寸写入、inline max-width 剥离、SVG 消毒（foreignObject / on* / javascript: 三路为零）、ARIA role 保留、语法错误双降级路径（fallback 源码块 / 错误文案）、暗色主题渲染、页面零未捕获异常。**全部 26 项通过，mermaid 12 升级决策的验证前置条件就此成立**
+- ✨ `check-prop-drift` 扫描范围补齐 `docs/.vitepress/theme/playground/**/*.vue`（此前 walkFiles 跳过点目录，~446 处 Yd* 标签是盲区）：立即抓出 4 处真实漂移并修复——`YdButton type="primary"`→`variant`（×2，type="danger" 会渲染出无效 `<button type="danger">`）、`YdPopover content` 属性→`#content` 插槽（内容此前整体丢失）、`YdModal size="large"`→`width="720px"`
+
+**验证**：`pnpm check`（22 守卫）/ `pnpm test` 全量 / `verify:browser:mermaid` 26/26 / 文档守卫全绿；docs 覆盖率基线收录 prompts（4 props）。入口闭包基线更新（12/14 入口 +2~6 KB、模块数全部不变）：YdPrompts 组件与样式闭包（base/index、base/chat 各 +2 KB）+ 本轮在途的 table / tree / notification 修复批次代码增量，已归因收录。
+
+## [1.0.0] - 2026-11-22（待发布）
+
+### 🎉 首个稳定版 —— 公开 API 冻结承诺
+
+自 2026-07 首发 0.1.4 起历经 5 个 minor 线、多轮全量审计（表格 / 事件 / emits / a11y / 规范合规 / 安全与健壮性）、22 项静态守卫与完整门禁链验证后，公开 API 达到稳定标准。**自本版本起遵循语义化版本：minor 只加不改，破坏性变更只在 major 版本发生**并附迁移指南。
+
+### 公开 API 面（冻结承诺范围）
+
+- **组件**：118 个组件目录（40+ AI 对话组件 / 80 后台管理组件），从根入口或分类子路径导入
+- **类型**：根 barrel 导出的全部类型（`dist/index.d.ts` 为准，`check-doc-types` 守卫把关）
+- **子路径入口**：`yd-admin/base` / `base/chat` / `form` / `layout` / `data-display`（含 `chart` / `flow-chart` / `knowledge-graph` / `table`）/ `navigation` / `feedback` / `config-provider` / `stores/chat` / `resolver` / `engines/kg-force` / `tokens.css` / `styles/*.css`
+- **组合式函数与工具**：`useChat` / `useChatStore` / `useOverlay` / `useDropdown` 等 composables 与 `cn` / `debounce` 等叶子模块导出
+
+### 兼容性说明
+
+- 组件 props / 事件 / 插槽 / expose 的**删除或改名**不再发生于 minor/patch 版本
+- 新增 props / 事件 / 插槽走 minor；缺陷修复走 patch
+- 样式类名（BEM）与 Design Token 名属于半公开面：优先通过 `--yd-*` token 定制，直接引用内部类名的做法不承诺兼容
+
+### 🐛 表格 / 树组件族缺陷修复与键盘可达性（2026-11-22，Unreleased 内容一并随 1.0.0 首发收录）
+
+**P0 功能缺陷**
+
+- 🐛 **YdTable 选择在默认 rowKey 下整表串键**：`useTableSelection` 全部直读 `row[rowKey]`，默认 `__key` 不存在于业务数据时所有行的键都是 `undefined` —— 勾选任意一行等于勾选全表（radio 同理）。选择 composable 新增可选 `getRowKey`（与渲染层同源 `resolveRowKey`），`table.vue` 接线传入；虚拟模式的 `{...row}` 拷贝行按 `__virtualIndex` 还原回原始行再解析，避免拷贝行全部落到 `__row_unknown` 二次串键。DEV 告警条件从「启用编辑」扩展为「编辑或选择」
+- 🐛 **YdTree 右键菜单是空壳**：`handleContextMenuSelect` 为空函数——菜单能弹出、能交互，点选后静默无动作，`contextMenuNode` 存了从未消费。新增 `context-menu-select` 事件（参数 `item, node`），点选后关闭菜单；文档事件表同步
+- 🐛 **YdTreeSelect 虚拟+过滤时容器高度不收缩**：`totalHeight` 只按全量 `flatNodes` 计算，过滤态渲染 `filteredNodes` 导致搜索命中少数节点时滚动区下方大片空白。抽 `activeList` computed（搜索时 filteredNodes、否则 flatNodes），`totalHeight` / `visibleCount` / 分块渲染 limit 统一按生效列表计算；`activeList` 变化时分块渲染重新调度
+
+**P2 稳健性**
+
+- 🐛 `YdTree` 懒加载写回 `splice(0, len, ...rebuilt)` 在根级节点极多时超 JS 参数上限（~1e5 抛 RangeError），改 splice 清空 + 循环 push
+- 🐛 `YdTree` 的 `default*Keys` watcher 在父组件重渲（props 数组引用变化）时会把用户运行期的展开/勾选/选中**整体重置**；新增 `_userInteracted` 脏标记（点击/键盘/expose setter 置位），交互后 defaults 不再覆盖运行期状态
+- 🗑️ `YdTreeNode` 死 prop `parentExpanded`：声明并传递但从未读取，连同 `tree-node.md` 属性表条目一并删除
+- 🐛 `YdTreeSelect` 的 `expandedKeys` 初始化直接持有 `props.defaultExpandedKeys` 数组引用（`checkedKeys` 已拷贝而它漏了），改为浅拷贝，防运行期改写污染调用方数据
+
+**键盘可达性（YdTable 内联右键菜单）**
+
+- ✨ 补齐键盘导航：ArrowUp/Down 循环移动高亮（跳过分隔线与禁用项）、Home/End 跳首末、Enter/Space 触发；键盘高亮与鼠标悬停共用 `--active` 样式（新增 `context-menu-item--active`）
+- ✨ 菜单定位加视口 clamp：右键点靠近右/下边缘时菜单向内收，不再溢出视口（右键点固定估测尺寸 160×180 收边，不做翻转避免闪烁）
+
+**验证**：`pnpm check`（22 守卫）/ 全量测试 7684 用例 / `validate:types` / `validate:types:docs` 全绿；新增 `tree-context-menu-and-defaults.test.ts`（4 用例钉 P0-2 与 P2-2 行为）与 useTableContextMenu 键盘导航 7 用例、useTableSelection 串键回归 2 用例。
+
+### ✨ PromptInput @ 上下文引用 + 全量 token 大扫除 + 文档修复（2026-11-22）
+
+**PromptInput 上下文引用（@ 引用）**
+
+- 新增 `PromptContextItem` 类型与 `matchPromptContext` 纯函数（`prompt-context.ts`，镜像 `prompt-command.ts` 段落匹配）
+- 组件新增：`@` 触发候选菜单（键盘方向键/Enter/Tab/Esc）、工具行引用按钮、已选引用 chip 行（`v-model:context` 受控/非受控双支持）、`contextLength` 传入后底栏显示 YdTokenCounter 上下文占用条（超 75%/90% 自动警示色）
+- 新 props：`contextItems` / `contextTrigger` / `context` / `contextLength`；新事件：`update:context` / `select-context`
+- 三语言包同步 4 个新 key；`styles:build` 闭包新增 token-counter.css；入口闭包基线 +9 KB（12 入口同源，token-counter 依赖合法增量）已归因更新
+
+**token 大扫除（活值漂移清零）**
+
+- `table.css`：暗色主题 element 蓝 rgba 遗留全部接 themes.css 已有暗色 token（`--yd-color-primary-50` / `--yd-color-error-alpha-10` / `--yd-color-success-alpha-10` 等）；固定列渐变改 `color-mix(var(--yd-color-fg))` 暗色自动加深；6 处暗色覆盖块删除；transition 接 fast/base token
+- `calendar.css`：10px 硬编码字号、6 组过渡时长、rgba 底色全部 token 化
+- `knowledge-graph.css`：14 处字号接 xs/sm/base/lg/xl token；minimap/toast 颜色接 token
+- flow-chart 9 个 CSS：59 处 0.15s/0.2s 过渡接 `--yd-transition-fast/base`
+
+**文档修复**
+
+- `chat-page.md` / `use-chat.md`：`/chart.png` `/spec.pdf` 死链改占位路径
+- `mermaid.md`：3 个实时 demo（流程/时序/饼图）+ 页面级 script setup
+- `prompt-input.md`：新增「上下文引用」章节、props/事件表、`PromptContextItem` 结构
+
+**发布链验证**：`validate:exports` / `validate:size` / `validate:entry-closure`（负向验证守卫仍报红后恢复）/ `validate:types` / `check` 22 守卫 / 全量测试全绿；修复 `PromptContextItem` 类型未从分类 barrel 导出的发布阻塞（`src/components/base/index.ts`，根 `dist/index.d.ts` 此前不可达）。
 
 ### 📦 依赖与工具链升级（2026-11-22）
 
@@ -1010,47 +6764,6 @@ DOMPurify 是否真的在工作，不工作时用 `DOMParser` + 显式白名单�
   语义改为方向键边界循环（Tab 不再被拦截，避免键盘陷阱）。隐藏列不参与键盘导航
   与剪贴板粘贴（筛选仍按全量列工作，有意为之）。
 
-## [0.4.9] - 2026-10-22
-
-### 优化（登录组件设计 · 按钮尺寸协调性 / 暗色预设 / 无障碍）
-
-- **主操作按钮对齐输入框**：提交按钮此前实际高度 25px，与 40px 的输入框明显不协调 ⇒
-  `min-height: 40px` + `line-height: 1`；`.yd-login__form` 节奏统一到 `--yd-spacing-lg`。
-- **`type="dark"` 预设此前零样式**（无背景、无卡片）：改为在根节点嵌套 `data-theme="dark"`，
-  走语义 token（`--yd-color-bg` / `bg-elevated` / `border`）。同时修掉暗色下 `theme--default`
-  引用反转 neutral 色阶导致的近白底。
-- **输入框边框上移到 wrapper**：`YdInput` 的 prefix/suffix 是 wrapper 的兄弟节点，图标与
-  验证码按钮此前落在边框外；登录页作用域内把边框 / 焦点环 / 最小高度收到 `.yd-input-wrapper`，
-  输入本体去边框，视觉连成整体。
-- **无障碍**：tabs 与密码切换补 `aria-pressed`，密码切换 / 社交按钮补 `aria-label`，
-  错误区 `role="alert"`，提交按钮 `aria-busy`，装饰性图标 `aria-hidden`，复选框 `accent-color`，
-  六个交互元素补 `focus-visible` 焦点环。
-- **动效回退**：补 `prefers-reduced-motion`（背景形状动画与 hover 位移），拆解 `transition: all`。
-- **行为变更 · `YdLogin.showTabs` 默认值 `false` → `true`**：与 `getLoginBaseDefaults()` 统一；
-  tabs 可见时标题改用新增的 `login.formTitle`（登录 / 登錄 / Sign In，三语言对齐），
-  避免与「账号登录」tab 重复；`.yd-login` 改用 `align-items: safe center` + `overflow-y: auto`，
-  小屏不再裁切。
-
-### 修复（`YdChartDonut` 的 `center` 插槽 SSR hydration mismatch）
-
-- 插槽内容此前被渲染进 SVG `<text>`，块级 HTML 会被浏览器解析器移出 `<text>`，
-  水合时 DOM 对不上 ⇒ 报 `Hydration completed but contains mismatches`。
-  现改为容器内绝对定位的 HTML 浮层（`.yd-chart-donut__center`），`centerText` 仍走 `<text>`；
-  新增单测锁住「插槽内容不得进入 SVG `<text>`」。
-
-### 修复（文档站 demo 预览区空白 + demo 自身失效示例）
-
-- **补齐 demo 预览插件的 vite 侧**：此前只注册了 markdown 侧，容器渲染出的 `<VirtualXxx />`
-  永远没有实现 ⇒ 预览区空白。同时把 transform 收窄到含围栏式 demo 或 `src=` demo 的页面
-  —— 否则内联 demo 在重新序列化时会被转义成 `\<YdButton>`，Vue 编译报 `Invalid end tag`。
-- 虚拟模块 id（`virtual:xxx.md.<hash>.vue`）没有真实路径，`../../../src` 按项目根解析会找不到文件
-  ⇒ 补绝对路径别名；`:::demo` 代码围栏编译成独立虚拟模块，页面级 import 无效 ⇒ 主题层全局注册组件库。
-- **修正失效示例**：`crud-page` / `table` 的 `src=` 路径改为相对 docs 根目录；`layout` 移除 demo 内的
-  相对导入；`chat-bubble` 的 `new Date()` 示例加 `ClientOnly`；`popover` 的 `delay="500"` 改为 `:delay="500"`；
-  `image` 改用 `:width` / `:height`；`audio-message` 引用了不存在的 `demo-audio.mp3`（404）⇒
-  新增 3.2s 示例音频 `docs/public/demo-audio.wav`，demo 改为实测读取元数据。
-- 新增站点图标 `docs/public/logo.svg`；`docs/vite.config.ts` 清空并注明配置统一在 `.vitepress/config.ts`。
-
 ## [0.4.8] - 2026-10-19
 
 ### 修复（第十二批 · 第二条基线例外的实证 + 抖动用例治理）
@@ -1463,2034 +7176,6 @@ D-1 把「可见性」修到了渲染面，但**交互侧**仍传全量 `leafCol
   （本轮前 8725 ⇒ +15 例，与上面 time-picker 6 + date-picker 4 + schema-form 5 精确吻合）；
   `audit-emits` 基线由 4 项收缩为 3 项（`schema-form.vue::reset` 已不再是死事件）。
 
-## [0.4.6] - 2026-10-15
-
-> 本轮主题：**`YdTable` 装配层收口 —— 把「子组件 props 形状」收敛为单一事实来源，
-> 并修掉一条「可选 prop 名字漂移完全静默」的失效路径**。
->
-> 承接 `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md` 的 B4-6（该计划里唯一被标记
-> 「大工程，**单独一批 + 单独评审**」的项）。独立评审与执行记录见
-> `docs/reviews/B4-6_INDEPENDENT_REVIEW_2026-10-15.md`。
-
-### 重构（B4-6 · `table.vue` 装配段外移）
-
-- ♻️ **装配段 158 行 → 58 行**（`table.vue` 2542 → 2442 行）：`useTableSubComponentProps({...})`
-  的入参从「逐字段 getter」改为「**源**」（`TableSubPropsSources`：`props` 对象本身 /
-  `Ref` / 函数），解包（`.value`）一律下沉到 composable 的 `computed` **内部**。
-- ♻️ **由此把「不许传取值快照」从注释级约束升级为类型级保证**：`computed` 只在**求值过程中
-  读取**的属性上建立依赖，传 `stripe: props.stripe` 这类快照会让 computed 对该 prop
-  **零依赖** ⇒ 运行期改 prop 子组件不更新（静默）。现在裸值不可赋值给 `Ref<T>`，**写不出来**。
-
-### 重构（子组件 props 收敛为单一事实来源）
-
-- ♻️ `TableHeaderProps`（27 字段）/ `TableBodyProps`（50 字段）从 `table-header.vue` /
-  `table-body.vue` 的**内联** `defineProps<{...}>()` 上移到 `table/types.ts`，两个子组件改为
-  `defineProps<导入类型>()`；装配器的输出类型 `TableHeaderOutput` / `TableBodyOutput` 由它们
-  **派生**。字段名从此只有 `types.ts` 一处来源，**两边结构上不可能漂移**。
-- ♻️ `RowKeyGetter` / `RowDragEndParams` 一并上移到 `table/types.ts`（避免
-  `types → composables` 的反向依赖）。
-
-### 修复
-
-- 🐛 **「可选 prop 名字漂移」原本完全静默**：装配器与子组件各自手写一份 props 形状，
-  子组件侧声明为**可选**的字段（body 36/50、header 12/27）改名后，`vue-tsc` 的 `v-bind`
-  展开检查（只覆盖「缺**必填** prop」）、lint、全部守卫**都不报**，功能静默失效
-  （子组件拿到 `undefined`，值 fallthrough 成根元素属性）。派生之后，同一条漂移在
-  `validate:types` 上**三处报错**（已做变异验证：改前 exit 0，改后 exit 2）。
-
-### 测试
-
-- ✅ 新增「**子组件 runtime props 键集 ≡ 装配器输出键集**」2 例 —— 这是
-  「`defineProps<导入类型>()` 在 SFC 编译期解析失败会**静默**退化成无 runtime props」这条
-  路径的**唯一**运行期判据（`vue-tsc` / lint / 守卫都不报）。用例已**证伪**
-  （把 props 声明清空即精确变红）。
-- ✅ `tests/use-table-sub-component-props.test.ts` 17 → **19 例**。
-
-### 注意（踩坑记录）
-
-- ⚠️ **派生类型不能用同态 `-?`**：`{ [K in keyof T]-?: T[K] }`（以及 `Required<T>`、
-  `{ [K in keyof T as K]-?: ... }`）会把可选属性隐含的 `| undefined` **一并剥掉**，
-  导致装配器合法传 `undefined` 的字段（如 `checkboxConfig`）编译不过。改用**别名约束**
-  `{ [K in Keys]-?: ... }`（`type Keys = keyof T`）后 `undefined` 原样保留。依据见
-  `table/types.ts` 的注释。
-- ⚠️ `check-prop-drift` 守卫**覆盖不到**这两个兄弟子组件：它的目录遍历只取
-  `<cat>/<name>/<name>.vue`，`table-header.vue` / `table-body.vue` 是 `table/` 下的兄弟文件，
-  **从未进入扫描集合**（既非 parsed 也非 skipped）。搬迁**不改变**这一点（实测改前后均为
-  `111 parsed / 2 skipped`）。属**独立遗留缺口**，本版未动。
-
-### 验证
-
-- `pnpm check`：`Found no warnings or lint errors in 544 files` + `All 1421 files are correctly
-  formatted` + 15 项守卫全过。
-- `validate:types` / `:demo` / `:docs` / `:exports`：4/4 exit 0。
-- 回归子集 **90 文件 / 2256 例**；全量 **434 文件 / 8786 例**全绿。
-- `vp pack --clean` exit 0；`validate:size` 通过（`find dist -type f | wc -l` = 报告数）。
-
-## [0.4.5] - 2026-10-09
-
-> 本轮主题：**修掉两条「声明了但不生效」的静默缺陷，并把 emits 声明纳入门禁**。
->
-> 承接同日完成的 emits 全量审计（`docs/analysis/emits-audit-2026-10-09.md`，119 组件 / 536 条声明）。
-> 三个发现，按「已存在的 bug → 整条门禁空转」递进：
-
-> **追加（2026-10-10）**：以 vxe-table 4.22.3 为参照，对 `YdTable` 做了六轮能力补齐 ——
-> 第 1 步纯算法（排序查表 / 筛选枚举收敛 / 选择行索引）、第 2 步 P0（ResizeObserver 修
-> `visibleCount` / 虚拟滚动自动启用阈值 / `YdConfigProvider` 新增 `table` 域）、
-> 第 3 步 P1（`filterMethod` / `sortConfig` / `selection.reserve`）、
-> 第 4 步 P2（固定列宽度语义：`%` / `auto` 不再被当作同数字的 px；树形 `defaultExpandAll` 生效时机）、
-> 第 5 步 P2+（日期筛选：字符串包含 → 区间 + 日期语义比较）、
-> 第 6 步 P2+（树形受控展开 `expandRowKeys` / 树扁平转树 `transform` / 加载态 `loading` 插槽）。
-> 研读报告与功能点对照表见 `docs/analysis/vxe-table-4.22.3-*.md`。
-
-### 新增（YdTable · 声明式列 `<YdTableColumn>` · D10 · 2026-10-14）
-
-> 对标 vxe-table 的 `<vxe-column>`：列声明从 `columns` 数组扩展到模板，多级表头、
-> 自定义单元格原地写槽，不必再维护一份 JS 数组。全部结案后 vxe-table 对标矩阵
-> **D 层清零**。
-
-- **新组件 `YdTableColumn`**（`src/components/data-display/table/table-column.vue`）：
-  挂载时经 `provide/inject` 把自己注册进表格，`YdTable` 合并 `props.columns` + 声明式列得到
-  **唯一列源 `mergedColumns`**，下游列宽拖拽 / 列排序 / 列显隐 / 导出 / 自动列宽 / 单元格编辑
-  / 具名插槽白名单全部改读它 —— 不是「两条腿各走一半」。
-- **`mergedColumns` 无声明式列时返回 `props.columns` 原引用**（不复制数组），
-  老用法的渲染路径零变化。
-- **`#default` / `#header` / `#edit` 三个槽**分别映射到 `renderCell` / `renderHeader` /
-  `renderEdit`（后两者为 `Column` 新增字段）。**槽优先于 prop**（与数组列
-  「`renderCell > slots`」的优先级相反，特此写进文档）。
-- **`Column.renderEdit` 仍需显式声明 `editable` + `editor`**：`table-body.vue` 只在编辑器
-  分支取用 `renderEdit`，自定义编辑器要自己把值写回数据。
-- 属性与 `Column` 同名字段一一对应；`key` 是 Vue 保留属性、组件上写不了，故用
-  **`field` / `columnKey`**（同时给出时 `columnKey` 优先）。无 `field` 但有子列时自动生成
-  `__yd_group_N` 分组键 —— `table-header.vue` 的分组表头用列 `key` 作 `:key`，
-  两个空串键会撞车。
-- **子列必须写在自己的 `#columns` 槽里**。表格的**默认插槽是单元格内容**、会被转发进每个
-  单元格：把 `<YdTableColumn>` 写进去等于每个单元格挂载一个实例、各自重复注册 →
-  `Maximum recursive updates exceeded`（**这不是使用习惯问题，是结构性约束**，
-  已注入缺陷复现并写进文档告警）。
-- 测试 `tests/table-column-declarative.test.ts`（**19 例**）：声明式列渲染 / 文档序 /
-  `field`≡`columnKey` / 追加在数组列后 / 宽度贯通 / `key==="columns"` 不被当单元格内容 /
-  三个槽 / 槽优先于 prop / 仅 prop 的 `renderCell` / 内联 `formatter` 不卡死 /
-  嵌套两行表头 / 两个匿名分组列键唯一 / `v-if` 增删 / 响应式 `title`/`width` /
-  排序打通 / 独立挂载与缺 `field` 的 DEV 告警。
-
-  **两条递归地雷（均已证伪）**：
-
-  1. `renderCell` / `renderHeader` / `renderEdit` 存的是**读 props 的稳定包装闭包**，
-     不是内联箭头 prop 本身 —— 父组件每次渲染都是新函数引用，`watchEffect` 触发
-     `touch()` → 重渲染 → 新引用，无限循环。换成裸 prop 引用 → 挂载即卡死。
-  2. `touch()` 由**签名指纹**把关（标量/对象/数组 prop 的 `JSON.stringify` + 透传函数 prop 的
-     `Function.prototype.toString()`），签名没变不通知表格。去掉守卫 →
-     「内联 `formatter`（每次渲染新引用）不卡死表格」一例挂住。
-
-  **其余证伪**：`mergedColumns` 忽略声明式列 → **16/17 红**；`forwardedColumnSlots` 的
-  `names.delete("columns")` 移到填充循环之前 → 卡死（`key==="columns"` 用例）；
-  `column.children` 不同步 → 2 红（两条嵌套用例）；去掉匿名分组键生成 → 2 红（同两条）。
-  以上均已恢复。
-
-### 修复 + 优化（`YdTable` 综合审计 B1~B3 结案 · 2026-10-14）
-
-> 对约 14.2k 行的表格子系统做了一轮「安全 / 数据正确性 / 性能 / 抗性 / 语义一致性」综合审计
-> （`docs/reviews/CODE_REVIEW_2026-10-14.md`），按 P0→P1→P2 三批执行，共 **24 项**结案
-> （P0×2、P1×9、P2×13，其中 1 项经校验判定与既有设计决策冲突、不实施）。
-> 全部遵循「先写复现测试确认红 → 改码 → 转绿」，执行记录见
-> `docs/reviews/TABLE_AUDIT_FIX_PLAN_2026-10-14.md`。
-
-**P0（正确性，2 项）**
-
-- `remoteTotal` 改为引用传递（`number` → `Ref<number>`）：旧签名在 setup 时把值冻结成快照，
-  远程分页/筛选后总数永不更新 → 分页条与数据不一致。
-- 非虚拟分支补齐展开行 `<tr>` 渲染，`YdTableBody` 显式转发 `#expand` / `#row-drag-handle`
-  插槽：此前 `#expand` 内容被静默丢弃（声明了但不生效）。
-
-**P1（安全与数据正确性，9 项）**
-
-- **CSV 导出公式注入**：表头与数据格共用同一「中和 + 引号包裹」口径（`= + - @` 前缀中和）；
-  三个导出入口的 `filename` 过 `sanitizeFilename`；`URL.revokeObjectURL` 延后一个宏任务
-  （立即撤销会中止部分浏览器的下载）。
-- **导入回调双发**：回调收敛到 `importFromString` 单一漏斗（props 渠道 / 组件事件渠道各一次）。
-- **CSV 解析重写为字符级状态机**：引号内逗号/换行、`""` 转义、CRLF 归一、BOM 剥离、空行跳过；
-  数字转换仅当 `String(Number(v)) === v` 才转（`"007"` 保持字符串，不丢前导零）。
-- **校验错误键**改为「行稳定键 + NUL + 列键」：排序/筛选/翻页后错误不再错位高亮；
-  `pattern` 先转文本再测（数字列此前形同虚设）。
-- **分页边界**：新增 `effectivePageSize`（非有限/≤1 → 1）、`totalPages` 下限 1、
-  切片夹到最后一页、非受控模式下页码越界自动回收。
-- `safeRowHeight()`：`rowHeight` 为 0 / 非有限值时不再除零白屏。
-- `isAllExpanded` 改集合判等，删除 `expandedCount` 死状态。
-- `setSelection` / `setRadioValue` 补发事件（与 clear 对称）+ 幂等早退（防受控回写循环）。
-- **a11y**：`aria-sort` 从排序按钮移到列头单元格（`role="columnheader"` 上才会被读屏识别），
-  筛选按钮补 `aria-expanded`。
-
-**P2（性能与抗性，13 项，12 项实施）**
-
-- **spanMethod 覆盖判定 O(n²m) → 增量单遍 O(nm)**：按行预算 hidden 集合，800 行 `spanMethod`
-  挂载 **~11.5s → 2.56s**；顺带修复 2×2 合并**斜对角格漏渲染**缺陷。
-- **auto 列宽批量测量**：`naturalWidthOf` 从「每格 append + 量宽」改为「克隆体批量挂载 /
-  统一量宽 / 统一移除」，N×M 次强制 reflow → 1 次。真机几何探针 **19/19** 通过
-  （jsdom 无布局引擎，`getBoundingClientRect()` 恒 0，只能测接线与算术）。
-- **虚拟横切改二分**（`upperBound` / `lowerBound`）替换线性扫描。
-- **筛选缓存键结构化**（`JSON.stringify` 分型序列化）：消除不同筛选生成同一键的撞键静默旧数据。
-- **列显隐 watch 按当前 `leafKeys` 重建**：剔除已删列的残留条目（`hiddenCount` 虚高、
-  localStorage 无界膨胀）。
-- **筛选徽标与页码**：`0` 是合法筛选值（旧口径 `!!value` 少算，而数据其实已被过滤）；
-  `clearFilter` 在非远程模式下复位到第 1 页（与 apply/clearAll/reset 同口径）。
-- **粘贴解析**：`split(/\r?\n/)` 吞掉 Windows TSV 的 `\r`；空行即停而非剔除
-  （剔除会让后续数据整体上移到错误的行）。
-- **合并跨度归一**（`merge-layout.ts`）：非正整数 → 1 + DEV 告警（`Infinity` 旧实现是死循环，
-  `1e9` 是十亿次空转）；超过上限夹紧；展开总量设乘积天花板；重复锚点 / 重复列 key 告警。
-- **触底判定并入 rAF**：与 `scrollTop` 同频，消除一帧内连发多个「加载更多」请求。
-- **语义一致**：键盘列索引缓存改 key + length 双校验（调用方原地增删列时引用不变）；
-  懒加载失败告警改实例级（模块级单例会烧掉其余实例的告警）；`afterEdit` 改为「保存即回调」
-  （与「值真的变了才发 `edit` 事件」刻意区分）；固定 `cell-click → 收尾编辑 → edit-start`
-  顺序并写成契约注释。
-
-**测试**：新增 4 个测试文件 / **36 例**，既有 15 个测试文件追加 **49 条**用例
-（含 3 条「把缺陷写成期望」的旧断言重写）。验证链：`pnpm check`（0 error / 0 warning +
-15 项 guard）、5 项 `validate`（exports / types / types:demo / types:docs / size）全过、
-**全量 433 文件 / 8765 用例全绿**。
-
-### 修复（真机探针共享层 · 2026-10-13）
-
-> 本轮不动 `src/`。上轮把审计脚本收敛到 `scripts/lib/cdp-browser.mjs` 时**漏改了
-> 8 个脚本**，且共享层自身带回一个静默缺陷；另外撞上一个存量偶发的假红。
-
-- **共享层里 `Cdp.on()` 少了一行** —— 抽模块时把 `if (!has) this.listeners.set(method, [])`
-  里的 `set` 丢了：首次注册抛 `TypeError`，把 `if` 去掉就变成**静默 no-op**，
-  监听永远不注册。派遣端 `for (const handler of listeners.get(method) ?? [])` 看着是通的，
-  所以这条链「看起来接了、实际没接」—— 正是本仓反复踩的静默缺陷形态。
-  已修回来，并补 `tests/scripts-lib-cdp-browser.test.ts`（19 例）。
-- **8 个真机脚本迁到共享层**（5 个 `browser-verify-*` + `browser-verify.mjs` +
-  2 个一次性探针）：删掉各自抄的启动逻辑，净减 **366 行**。原来 7 个脚本手写随机端口、
-  1 个写死 `9411`；现在端口全部由 Edge 自选。迁移后**逐个真跑复验**：
-  auto-width 19/19、row-height 25/25、table-fixed 13/13、tree-line 13/13、
-  virtual-x 18/18、playground 7/7、两个探针全过。
-- **证伪**（两臂都中，已恢复）：把 `on()` 换回带 bug 的版本 → 4 条注册派遣用例红；
-  换成「每次注册都 `set([])` 重置数组」的变体 → 「多个 handler 按序收到」精确报红；
-  把探针页的自证全局改名 → `assertGlobals` 报「疑似连到残留的 Edge 实例」。
-- **顺带修掉场景 5 的存量假红**（先做基线对照：`ef72bf8` 连跑 3 轮红 2 轮，症状逐字相同
-  ⇒ 存量抖动，非本轮回归）。根因两条叠加：① `recorder.start()` 不带 timeslice，
-  录音期间**没有任何能证明「已有音频样本」的活信号**（`liveSeconds` 是 JS 定时器驱动的），
-  而 headless 假设备下首帧样本到达时间随机；② 重试时点的是**禁用中的按钮** ——
-  组件收尾期 `:disabled="disabled || isFinalizing"`，程序化 `.click()` 静默无效。
-  修法：**判据一步没让**（仍要求产出 > 0 字节音频），只把「尝试」本身重试且窗口逐轮放宽
-  （2s → 5s → 8s），并在每次点击前等按钮重新可用；第几次才录到样本会写进结果详情，
-  抖动在输出里可见而非被吞掉。失败文案也修了 —— 原前缀硬编码「均产出 0 字节」，
-  在「有音频但既无文本也没降级」这种形态下会与实读值自相矛盾。
-
-**⚠️ 未解决（存量，需决策）**：本轮跑全量 `vp test` 发现 **15 文件 / 121 用例失败**，
-排除本轮改动后数字完全一致 ⇒ 全部来自 `ef72bf8`（该提交新增 35 个测试文件但从未跑过全量）。
-根因是**工具链级**的：`vi.mock` 对 `src/` 源码**静默失效**（mock 工厂从不执行，
-对 node_modules 包正常）—— 已实证排除扩展名组合 / `vi.doMock` / 导入来源 / 最小配置 /
-直跑 `vitest` / 三种 pool。`tests/chat-store.test.ts` 头注记录过它**曾是生效的**。
-修它需要先定位是哪一侧回归（vitest 4.1.11 或 vite-plus 1.0.0-rc.1），
-不宜靠重写 15 个文件的 mock 策略去掩盖。
-
-> **订正（2026-10-13 晚，依赖升级时复核）**：该批失败**已不复现** —— 升级前重跑全量
-> `vp test` 得 **427 文件 / 8618 用例全绿**，且 `tests/table-data-pipeline-hotpath.test.ts`
-> （用 `vi.mock` 拦 `src/` 模块 + 计数断言 + 正对照）**通过** ⇒ 当时记的
-> 「`vi.mock` 对 `src/` 静默失效」在本机**不可复现**，不应再当硬约束使用。
-> 另：本次升级已把 `vitest` 与 vite-plus 内置的 `@vitest/*` 收敛到同一版本
-> （见下节「适配」第 1 条），当年怀疑的「版本劈叉」成因已从结构上消除。
-
-### 依赖与工具链升级（2026-10-13）
-
-> 本轮主题：**把 vite-plus 及其周边依赖升到最新，并按 v4 → v5 的破坏性变更适配代码**。
-> 全程遵守「先基线、再改动、后证伪」—— 升级前先跑一次全量测试留对照，改完逐项比对。
-
-**版本变更**（`pnpm-workspace.yaml` 的 catalog + `package.json` 的 devDependencies）：
-
-| 依赖                                                                                                          | 旧                               | 新                                                                                   | 备注                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `vite-plus`                                                                                                   | `1.0.0-rc.1`                     | `1.1.0`                                                                              | 内置 vite 8.3.3 / rolldown 1.2.12 / tsdown 0.23.0                                                     |
-| `vite`（→ `@voidzero-dev/vite-plus-core`）                                                                    | `1.0.0-rc.1`                     | `1.1.0`                                                                              | 必须与 `vite-plus` 同版                                                                               |
-| `vitest` / `@vitest/coverage-v8`                                                                              | `4.1.11`                         | `5.0.3`                                                                              | **不能取 5.0.4**：vite-plus 1.1.0 按 `=5.0.3` 锁定，且 `@vitest/coverage-v8` 的 peer 是精确 `"5.0.3"` |
-| oxlint / oxfmt / oxlint-tsgolint 的 win32 绑定                                                                | `1.83.0` / `0.68.0` / `7.0.2001` | `1.87.0` / `0.72.0` / `7.0.2003`                                                     | 必须等于 vite-plus 内置的那一档                                                                       |
-| `@voidzero-dev/vite-plus-win32-x64-msvc`                                                                      | `0.3.3`                          | `1.1.0`                                                                              | 旧值是个错误残留（应随 `vite-plus` 走）                                                               |
-| `unplugin-vue`                                                                                                | `7.2.0`                          | `8.0.0`                                                                              | 要求 `vite ^8.3.0`，与 vite-plus-core 1.1.0（vite 8.3.3）匹配                                         |
-| `happy-dom`                                                                                                   | `20.14.5`                        | `21.0.1`                                                                             | 测试环境                                                                                              |
-| `vitepress`                                                                                                   | `2.0.0-alpha.18`                 | `2.0.0-alpha.20`                                                                     | `postcssIsolateStyles` 仍在导出                                                                       |
-| `vue-tsc`                                                                                                     | `3.3.11`                         | `3.3.13`                                                                             | 见「适配」第 4 条                                                                                     |
-| `katex` / `marked` / `shiki` / `dompurify` / `vue-i18n` / `vue-router` / `@types/node` / `@vitejs/plugin-vue` | —                                | `0.19.0` / `18.1.1` / `4.5.0` / `3.4.17` / `11.4.14` / `5.4.0` / `26.6.5` / `6.0.10` |                                                                                                       |
-
-**刻意不升**：`typescript` 锁 `^6.0.3`（6.x 最新即 6.0.3；7.x 是 Go 重写版，不在本轮范围）；
-`mermaid` 是 peer 且锁 `^11.0.0`（12 会改默认布局引擎并抬高 Node 要求）。
-pnpm 另按自身的 `minimumReleaseAge` 策略自动往 `minimumReleaseAgeExclude` 追加了
-`dompurify@3.4.17` 与 `marked@18.1.1` 两条（新包尚未过发布冷却期）。
-
-**适配**（`src/` 未改动）：
-
-1. **消掉 vitest / vite-plus 的「版本劈叉」** —— 本次最有价值的一处结构修正。
-   旧状态下 `overrides.vitest@*` 把 `vitest` 钉在 4.1.11，而 vite-plus 自带的
-   `@vitest/mocker` / `@vitest/utils` / `@vitest/spy` 仍是 5.0.1 ⇒ 同一棵树里
-   **runner 是 4.x、mock 实现是 5.x**。新状态下两者都是 5.0.3。
-2. **`vitest` 不再是直接依赖** —— vite-plus 通过 `vite-plus/test*` 转出上游 vitest，
-   node 模式无需单独安装。`tests/table-dead-events-emit.test.ts` 里唯一一处
-   `import ... from "vitest"` 已改为 `vite-plus/test`（也符合 AGENTS.md 的既有约定）。
-3. **`vite.config.ts` 曾补 Vitest v5 兼容项 `clearMocks: false`，翻覆验证后已移除** ——
-   v5 起 `clearMocks` 默认为 `true`（每个用例前清空**所有** mock 的调用历史）。
-   按官方清理判据翻覆实测（2026-10-13）：默认值下全量 **427 文件 / 8618 用例全绿**
-   （含依赖计数断言的 `tests/table-data-pipeline-hotpath.test.ts`）⇒ 本库**并无**用例
-   依赖 v4「计数在文件内累积」语义，兼容钉已删，行为回到上游默认。判据链接：
-   https://viteplus.dev/guide/vitest-v5#remove-unneeded-compatibility-settings
-4. **`apps/demo/src/App.vue` 一处内联箭头处理器改为具名函数** ——
-   `@select="(item) => Notification.info(...)"` 在 `vue-tsc` 3.3.13 下报
-   `TS2339: Property 'value' does not exist`。
-   **① 先做基线对照**（`git worktree` + 旧 lockfile）：3.3.11 通过、3.3.13 报错
-   ⇒ 确认由升级引入。**② 再用一次性探针钉死触发条件**（A 导入绑定 + 显式箭头 /
-   B 导入绑定 + 非箭头 / C script 内普通对象 + 箭头 / D script 内 ref + 箭头 /
-   E 箭头只调本地函数）：**只有 A 报错** ⇒ `@vue/language-core` 把 `setup-maybe-ref`
-   的导入绑定一律按 ref 解包（生成 `.value`），而 `Notification` 是普通对象；
-   运行时走 `_unref()`，代码本身是对的 —— 属该补丁版的**类型侧假阳性**。
-   修法 = 把处理器挪进 script（与项目「模板里别写 TS 构造」同款处置），
-   并在原地留注释阻止改回内联箭头。
-5. **`oxfmt` 0.70 → 0.72 带来的存量格式变更**：6 个文件被判红（`CHANGELOG.md`、
-   `docs/components/tree.md`、`docs/components/tree-select.md`、
-   `docs/guide/design-tokens.md`、`src/components/data-display/flow-chart/README.md`、
-   本轮新增的一次性探针）。逐一确认为**存量**（`git diff` 为空、`CR` 计数为 0）后
-   按显式路径修，差异都是机械的（容器围栏 `:::` 不再缩进、续行缩进、超长联合类型换行）。
-
-**验证**（升级后全部重跑）：
-
-- `pnpm check` → 格式 1409 文件全绿 · lint **0 warning / 0 error**（542 文件 / 150 规则）·
-  15 项 guard 全绿。
-- `vp test` → **427 文件 / 8618 用例全绿**，与升级前基线**逐项一致**；耗时 1270s → 1128s。
-- `vp pack --clean` → 81 文件（`find dist -type f` 计数与报告一致，无残留旧产物）。
-- `validate:exports` / `validate:types` / `validate:types:demo` / `validate:types:docs` /
-  `validate:size` 全绿（体积 3626.28 kB raw / 834.04 kB gz，在门禁阈值内）。
-
-**环境备忘（非本次改动引起）**：`.bin/vp lint` 在 **Git Bash** 下报
-`Failed to spawn tsgolint … os error 231（所有管道范例都在使用中）`；
-**同一个二进制从 PowerShell / cmd 调用则正常**（type-aware 规则照跑，0/0）。
-即该报错是 Git Bash 的进程派生问题，与配置和依赖无关 —— 遇到时改用 PowerShell 跑
-`pnpm check`，或走 `npx --no-install vp lint`。
-
-> 本轮仍不动 `src/`，只修**分析文档的引用**与**验证工具**。
-
-- **实证：`docs/analysis/vxe-table-4.22.3-feature-matrix.md` 38 处 `` `file:L-L` `` 行号引用里，
-  至少 5 处是凭印象写的假引用**（vxe `body.ts:313-328` —— vxe 里查无 pre-empty 符号，
-  该处实为单元格高度计算；vxe `table.ts:4421` 实为行分组展开事件，`gt` 的真实用法在
-  `4216/4233`；vxe `table.ts:2040-2139` 实为 `calcCellHeight`，列宽 auto 的真实位置是
-  `computeAutoWidthColumnList`/`calcCellWidth`；`table.ts:505-523` 实为 `423`；
-  `table.ts:1516` 实为 `1392`），另有十余处被后续改动顶歪。
-  引用错了比没有引用更糟 —— 它会被当成「已实证的结论」传递下去。
-- **修法 = 行号引用 → 符号引用**（38 处全改）。行号天生会随每次改动漂移，符号不会。
-  顺带订正两条**判定**：**B5 单元格 pre-empty 本仓其实已实现**（`isCellHidden` /
-  `buildMergedCovered`，含 2×2 合并的斜对角；语义与 vxe 不同 —— vxe 支持
-  `rowspan/colspan = 0` 显式置空，本仓用覆盖集），B5 由「待办」改判 ✅；
-  **B8 确为真待办**（vxe 有 `computeIsBodyRenderOptimize`，本仓无）。
-- **新增第 15 项守卫 `scripts/check-matrix-citations.js`**（已挂进 `pnpm guard`）：
-  ① 分析文档**不得再写行号引用**；② 每个符号引用必须在该文件里真实存在
-  （按 basename 或相对路径解析；`symbol()` 的调用括号、测试标题、标注「已删除」的
-  历史引用都有专门处理）。当前 **26 处本仓符号引用全部解析**。
-- **vxe 侧引用另由一次性探针 `scripts/_probe-matrix-citations.mjs` 核验**（需联网取
-  vxe 4.22.3 源码，故不进 guard）：用「双边存在性」判据 —— token 必须在 vxe 源或本仓源里出现。
-  它当场抓出一处**我自己新写的错引**（`filterOpts.filterMethod` —— vxe 里是解构
-  `filterMethod: allFilterMethod`，字面点号不存在），已改为 `allFilterMethod`。
-  最终 **21 个 token 确认存在于 vxe 源**，其余为本仓符号。
-- **证伪**（两臂都中）：注入一个行号引用 → 守卫报「行号引用禁止」；把
-  `customSortMethods` 改成 `customSortMethodsTypo` → 守卫报「符号在文件里查不到」；
-  两者恢复后均回绿。
-
-**附带实证收获**：从 vxe 4.22.3 源码确认 `sortOpts` 的解构里**确有 `chronological`**
-（`table.js:2255`），佐证 A4 的语义对齐方向；`sortMethod` 同为 `allSortMethod`。
-
-### 文档订正（验证链 / 覆盖率阈值 / 目录形态 · 2026-10-13）
-
-> 随 v0.4.5-dev.3 之后的审计：逐条比对 `AGENTS.md` / `CODING_STANDARDS.md` 与仓库现状，共 6 处漂移。**无行为变更。**
-
-- `AGENTS.md`：验证链不再声称「mirrors CI」—— 真实 CI（`.github/workflows/ci.yml`）跑 `pnpm check` → `pnpm test` → `pnpm build` → `pnpm validate:exports` → `pnpm validate:types` → `ls dist/*.d.ts`；`validate:types:demo` / `validate:types:docs` / `validate:size` 是**本地补强，CI 不覆盖**（原文档把前三者列入「CI 顺序」却漏了 size）。
-- `AGENTS.md` / `CODING_STANDARDS.md`：覆盖率阈值订正为行/函数/语句 80、**分支 79**，且**仅 `--coverage` 时生效**（默认不采集；CI 的 `pnpm test` 不触发覆盖率门禁）。
-- `AGENTS.md`：`tests/` 目录非扁平——已有 `base/`、`composables/`、`data-display/`、`helpers/` 四个子目录。
-- `AGENTS.md`：根级散落脚本清单（`_test.mjs` / `check-page*.mjs` / `debug-cdp.mjs` / `test-alignment.mjs`）**均已不存在**，全部收敛到 `scripts/`（19 个 `.mjs`）。
-- `scripts/size-report.js`：头注 `--save` 写入路径 `snapshots/` → 实际 `scripts/size-baseline.json`。
-- **实测闭环**：`maxWorkers` 3→4 翻覆无收益（4 worker 全量 427 文件 / 8618 全绿，但 1055.10s vs 基线 1018s / 1085s 噪声带内；每 worker 启动 3.95s → 5.16s，并行增益被启动争用抵消），维持 3，配置注释中的「待重新实测」TODO 关闭。
-
-### 工程决策（覆盖率门禁定案：降级为本地工具 · 2026-10-13）
-
-> 承接同日「文档订正」中记的「覆盖率仅 `--coverage` 时生效」。本轮把它从**悬置状态**收口为**明确决策**：不设 CI 门禁，降级为本地按需工具。**`src/` 零改动。**
-
-- **前置障碍已消除**：`vp test --coverage` 自 2026-09-20 起一直跑不动，成因是 vitest / vite-plus 版本劈叉（`assertCoverageProviderVersionMatch` 用 vite-plus 内置常量断言），该劈叉已在同日 vite-plus 1.1.0 / vitest 5.0.3 升级中消除 ⇒ **覆盖率首次可测**。
-- **首次实测**（全量 427 文件 / 8618 用例全绿，18m37s）：statements **87.84%**（23167/26374）· branches **80.76%**（15355/19012）· functions **85.67%**（5570/6501）· lines **89.40%**（20683/23135）。四项均高于阈值（80 / 79 / 80 / 80），**但 branches 余量仅 +1.76pp**。数字已用 `coverage-final.json` 独立重算，与 vitest 文本报告逐项一致。
-- **决策依据**：`.github/workflows/ci.yml` **从未运行过** —— 唯一远端是 Gitee（`gitee.com/yuandingjyd/yd-admin`），仓库没有 Gitee Go 流水线（`.workflow/`）。把 `--coverage` 加进该文件的实际执法力为零，只会再造一个「看起来有门禁、实际空转」；经确认**不做 CI**，故明确降级为本地工具并写进文档。
-- **顺带查实（未改，属遗留）**：该 CI 文件自身也是坏的 —— 矩阵 `node-version: [18, 20, 22]`，而 `vite-plus@1.1.0` 的 engines 是 `^22.18.0 || ^24.11.0 || >=26.0.0`（`vite` 同族），18 / 20 必挂；`package.json` 的 `engines.node: ">=18.0.0"` 同样与实情不符。修不修由后续决定。
-- **CI 决策入规范**：`CODING_STANDARDS.md` 新增 **§6.3「持续集成（CI）：暂不接入」** —— 写明「**不要假设 CI 会拦住**」、门禁一律以本地链为准、以及将来若要接入**必须先修**的配置（矩阵 node 版本与 `vite-plus@1.1.0` engines 不符、`package.json` 的 `engines.node` 不符）。
-- **改动**：`package.json` 新增 `test:coverage` 脚本；`vite.config.ts` 覆盖率块补决策与基线注释（含沙箱绕法）；`agents.md` 验证链段落改为「CI 不运行 + 本地链才是有效门禁」、Commands 增 `pnpm test:coverage` 条目；`CODING_STANDARDS.md` 去掉「覆盖率门禁不通过」的误导表述并新增 §6.3。**版本号不动**（工具 + 文档，沿用 `v0.4.5-dev.3`）。
-
-### 工程决策（删除失效 CI 流水线 · 2026-10-13）
-
-> 承接同日覆盖率决策里的查实：那份流水线**从未触发过**、且自身是坏的。留着只会让人以为
-> 「有 CI 会拦住」。**`src/` 零改动。**
-
-- **删除 `.github/workflows/ci.yml`**（70 行 / 2 个 job：`lint-and-test` + `build`）与随之变空的
-  `.github/workflows/` 目录；`.github/ISSUE_TEMPLATE/`（3 个模板）**保留**。
-- **理由**：远端只有 Gitee，该 GitHub Actions 文件永不触发 ⇒ 门禁执法力为零；且其
-  `node-version: [18, 20, 22]` 矩阵与 `vite-plus@1.1.0` 的 engines
-  （`^22.18.0 || ^24.11.0 || >=26.0.0`）不符，18 / 20 本就跑不起来。
-- **同步订正 3 处引用**（删文件后不留悬空描述）：`CODING_STANDARDS.md` §6.3 改为「仓库没有任何
-  CI 流水线」（标题去掉「暂」）、`agents.md` 验证链告警段、`vite.config.ts` 覆盖率块注释。
-- **仍属遗留**：`package.json` 的 `engines.node: ">=18.0.0"` 与实情不符，**本轮未动** ——
-  已列入 §6.3 的「将来接入 CI 前必须先修」清单。
-
-### 新增（宿主 i18n 复用 —— `YdAdminPluginOptions.i18n` 真正生效 · 2026-10-13）
-
-> 修掉一条典型的「声明了但零读取点」缺陷：`YdAdminPluginOptions.i18n` 早在类型上公开，
-> 但 `setupI18n()` 从来没看过它 —— 调用方按文档传了宿主实例，组件库**照样自己 `createI18n`**，
-> 于是宿主切换语言时库内文案不跟随，而配置项看起来「已经传了」。
-
-- **`setupI18n` 新增宿主分支**：传入 `host` 时**不 `app.use`、不接管缺失 key 告警**，
-  只把库内语言包**合并**进宿主实例（`mergeLocaleMessage`，**不是** `setLocaleMessage` ——
-  后者会把宿主自己的文案整块替换掉）。
-- **`locale` 的语义随之分层**：走宿主分支时**只有显式传 `locale` 才覆盖宿主语言**；
-  不传则跟随宿主。`plugin.ts` 里 `locale` 的默认值从 `"zh-CN"` 改为 `undefined`
-  （否则「没传」会被静默当成「要求切到中文」，把宿主的语言选择覆盖掉）。
-- **`YdAdminPluginOptions.i18n` 收窄为 `HostI18n`**（只暴露 `global.locale` / `global.t` /
-  `global.mergeLocaleMessage`）：**刻意不暴露 `setLocaleMessage`** —— 传进来的宿主实例不该
-  被用来「整块替换文案」，API 面不提供就不会有人踩。
-- **`provide` 的 `locale` 改为 computed**：`locale: computed(() => locale ?? getCurrentLocale())`。
-  硬编码回落 `"zh-CN"` 会让 `dt` / `nf` 的格式化语言与 i18n 状态**分叉**（复用宿主实例时尤其明显）。
-- 改动：`src/locales/index.ts`（`HostI18n` / `I18nLike` / `adaptHost` / `mergePacksFor` /
-  `ensureI18nInstance`）、`src/plugin.ts`、`tests/locales-index.test.ts`（新增 6 例宿主分支，
-  含「不覆盖宿主语言」「合并而非替换」「`setLocaleMessage` 是诱饵函数、不得被调用」）、
-  `docs/guide/getting-started.md`（新增「插件选项」表 + 「国际化」小节与复用配方）。
-- **证伪**：把宿主分支条件改成 `if (false && host)` → **5 条用例红**（宿主 `t` 未被使用 /
-  语言包未合并 / 显式 `locale` 未覆盖 / 缺失 key 告警被误接管 / 实例非宿主），对照组全绿；已恢复。
-
-### 新增（YdTable · 表尾合并 `mergeFooterItems` · A30 · 2026-10-13）
-
-> 补齐 vxe `mergeFooterItems`（矩阵 A30）。**只做横向跨列**，纵向跨行**不提供字段** ——
-> 见下「为什么没有 `rowspan`」。
-
-- **新增 `MergeFooterItem[]` 与 `mergeFooterItems` prop**：每条给出 `footerData` 里一个合并区的
-  锚点（`row` 表尾行下标 + `col` 列 key）与 `colspan`，组件自动隐藏被覆盖的表尾格。
-- **与表体 `mergeCells` 同一实现**：新增 `merge-layout.ts`（`buildMergeSpanMap` /
-  `buildMergedCovered` / `NO_MERGE`），`table-body.vue` 的**内联实现改为调用它**。
-  抽这一层不是为了好看 —— 「斜对角被覆盖格」（2×2 合并里既不在锚点行、也不在锚点列的那一格）
-  必须**一次性展开成显式集合**，两份实现里迟早有一份漏掉它。
-- **虚拟滚动模式同样支持**：虚拟模式表尾是 `display: flex` 的 `div` 行、**没有 `colspan` 可用**，
-  锚点格宽度改为**各跨列宽度求和**（`parseColumnWidthToPx(getColumnWidth(col))`）——
-  与固定列偏移、横向切片**同一像素解析**，因此 `%` / `rem` / `auto` 的近似口径完全一致，
-  不会比既有行为更差。
-- **⚠️ 为什么没有 `rowspan`**：虚拟模式下的跨行单元格**结构上无法表达**。若提供该字段，
-  它会在普通模式生效、虚拟模式静默失效 —— 正是本仓最忌讳的缺陷形态。
-  故 `MergeFooterItem` 不含该字段（写上去被 TS 拦下，不是静默 no-op）；
-  需要跨行表尾请用 `#footer` 插槽自行渲染。已列入矩阵「明确不采纳」表并附理由。
-- **B8 渲染优化同步降级**：`renderOptimizeBlockedBy` 新增 `mergeFooterItems` 判据
-  （表尾合并格按「跨列宽度之和」定宽，折叠掉跨列中任一列都会让这个和不成立），
-  复用既有 `merged-cells` 原因，未新增联合类型成员。
-- 改动：`merge-layout.ts`（新）、`table/types.ts`（`MergeFooterItem`）、`table.vue`（prop /
-  两个渲染分支 / `renderOptimizeBlockedBy`）、`table-body.vue`（改用共享算法）、
-  `docs/components/table.md`（「表尾合并」小节 + 属性表 + 条件降级表）、
-  `src/components/data-display/table/README.md`、矩阵 A30 行与路线图。
-- **测试**：`tests/table-merge-footer.test.ts`（12 例：普通模式 9 + 虚拟模式 3），
-  并在 `tests/table-virtual-x.test.ts` 补 2 例降级护栏（含 `renderOptimize: true` 强制折叠的对照）。
-- **证伪（三轮，均已恢复）**：① 覆盖集传 `undefined` → **8 红**，剩下的 4 条全是「无合并」对照组
-  （不传 prop / 跨度 1 / 锚点列不存在 / 虚拟模式对照）；② 宽度求和不生效 → **精确 1 红**
-  （「锚点宽度 = 各跨列宽度之和」）；③ 降级判据去掉 `mergeFooterItems` → **精确 1 红**
-  （新增的降级护栏）。
-  ⚠️ 其中「普通模式与虚拟模式渲染格数一致」一例在证伪 ① 下**仍是绿的** —— 两条分支都渲染 3 格时
-  「数量一致」恒成立，是一条永远绿的假测试；已补钉「确实发生了合并（3 列 → 2 格）」后它才转红。
-
-### 新增（国际化 · 第三种语言包 `zh-Hant` + 语言包列表去硬编码 · D8 · 2026-10-13）
-
-> 补齐矩阵 D8。重点不在「多一个语言」，而在**把两处写死的语言列表拆掉** ——
-> 它们各自都能让「第三种语言」静默失效。
-
-- **新增 `src/locales/langs/zh-Hant.json`**（870 key，与基准包 `zh-CN` **完全一致**）：
-  由简体包经 OpenCC **`s2t` 字符级转换**生成，**不含地区特定用词**，故用**文字**子标签
-  （`zh-Hant`）而不是地区子标签（`zh-TW` / `zh-HK`）—— 文字标签才是对内容的准确描述；
-  需要某地区用词请**另开地区包**，不要就地改它（它同时服务所有繁体使用者）。
-  生成脚本**一次性使用、未入库**；产物已用「key 集合双向差集 + 占位符 `{label}` 原样保留」
-  自证。
-- **⚠️ `scripts/check-locales.js` 的语言包列表从写死改为发现**：此前硬编码
-  `zh-CN` / `en-US` 两个文件 —— **新增第三种语言时守卫会自动漏掉它**（新包 key 少一半照样绿）。
-  现改为 glob `src/locales/langs/*.json`，以 `zh-CN` 为基准做**双向**差集（缺 / 多都报），
-  并逐语言打印 key 数；`zh-CN` 缺失时显式报错（它是基准）。
-  反向检查（组件 `t("…")` 的 key 是否存在）同样改为「必须在**每一个**包里都存在」。
-- **⚠️ `mergePacksFor` 不再只合并「当前语言 + 兜底语言」**：写死列表的代价是
-  **宿主语言是第三种语言时那个包根本进不了宿主实例** —— 宿主切过去后文案全变 key 原文，
-  而本库这边毫无信号。改为合并**全部**已加载的包（逐包写进各自的 locale store，幂等且互不覆盖）。
-- `supportedLocales` 增 `{ label: "繁體中文", value: "zh-Hant" }`；
-  `CODING_STANDARDS.md` §8.1 改为「**新增语言包 = 一个文件 + 一条登记**」并写明两处去硬编码的理由；
-  `docs/guide/getting-started.md` 新增「内置语言包」表与 `changeLocale` 用法；矩阵 D8 行由 ⏸ 改 ✅。
-- **测试**：`tests/locales-index.test.ts` 新增「D8 语言包」describe（5 例：语言包列表、
-  **逐包** key 集合与基准一致、繁体验证 + 占位符保留、`changeLocale("zh-Hant")` 后真的解析出繁体
-  并在 `finally` 里还原、宿主语言为 `zh-Hant` 时其包确实被合并）；
-  `tests/branch-push-5.test.ts` 的 `supportedLocales` 断言由 2 改 3。
-- **证伪（两轮，均已恢复）**：① `mergePacksFor` 换回写死的两语言列表 → **精确 1 红**
-  （新增的「宿主语言是 zh-Hant」用例）；② 从 `zh-Hant.json` 删掉 `common.delete` →
-  守卫报「key 仅存在于 zh-CN（zh-Hant 缺）: common.delete」并 **exit 1**，同时 **4 条用例红**。
-
-### 变更（Node 版本声明对齐工具链 · 2026-10-13）
-
-- `package.json` 的 `engines.node` 由 `">=18.0.0"` 改为 **`"^22.18.0 || ^24.11.0 || >=26.0.0"`**，
-  与 `vite-plus@1.1.0` 自己的 `engines` **逐字一致**（照抄而非另写，防止再次漂移）；
-  `.nvmrc` `18` → `22`；`README.md` 与 `docs/guide/getting-started.md` 的环境要求同步；
-  `CODING_STANDARDS.md` §6.3 与 `agents.md` 的 CI 段落相应更新（原「将来接入 CI 前必须先修」的
-  遗留项据此结案）。
-
-### 文档（优化清单结案 · CSS 死代码扫描可行性实测 · 2026-10-13）
-
-- `docs/optimization-plan.md` 的「第三轮（未来优化方向）」6 项**逐项结案**：路由死类型（第七轮 R7a）、
-  `beforeLeave`（R7b）、`filterMenuItems`（R7c 保留）、`dompurify`（R7d 保留）、
-  `tabs.vue !important`（第二轮 R6b 已清零，实测 `!important` 计数 = 0）。
-- **PurgeCSS 式「全局 CSS 死代码扫描」→ 实测后判为「不采纳」**：`src/` 下 162 个 `.css` /
-  23,419 行；BEM class 名由 `useNamespace` 在**运行时**拼装（`ns.e("th")` → `yd-table__th`，
-  该字面量在源码中从不出现），按字面量扫描的误报率约 83%（1839/2219）；
-  改成**命名空间感知**后仍有 1998 个「查无引用」—— 因为仓库刻意保留了面向使用者的公开工具类
-  （`yd-button` / `yd-icon` / `yd-input--mini` / `yd-calendar` …），基于**名字**的扫描
-  结构性地无法区分「真死代码」与「对外承诺的公开类」。要真做只能走渲染期覆盖（成本远高于收益）。
-  一次性探针用完即删（**未提交**）。
-- `docs/reviews/OPTIMIZATION_PLAN.md` 订正 4 条明细：P3-1 / P3-2 / P3-6 / P3-7 原先仍标 🟢 待办
-  且引用**已迁移的旧路径** `src/components/table.vue`，与文末汇总表「✅ 已完成」自相矛盾。
-  按实测逐条改为已完成并订正路径（P3-1 的实现其实**存在**且已做「按依赖字段增量重算」，
-  并非文末所写的「文件不存在」）。
-
-### 新增（YdTable · vxe-table 对标 · 渲染优化开关 B8 · 2026-10-13）
-
-> vxe 的 `computeIsBodyRenderOptimize` 思路是**条件降级**：先判定「当前场景能不能安全优化」，
-> 不能就退回完整渲染。本仓把它落到**横向虚拟滚动的折叠**上（`virtualXConfig.renderOptimize`）。
-
-- **新增 `VirtualXConfig.renderOptimize`**（三态）：`undefined`（默认）= 自动判定；
-  `true` = 跳过判定强制折叠；`false` = 永不折叠。
-- **自动判定的两个「不可安全折叠」场景**（各自对应一条实测到的错误布局）：
-  ① **单元格合并**（`spanMethod` / `mergeCells`）—— 合并格可能跨越被折叠的列，渲染出的
-  `colspan` 会大于实际渲染的列数；② **非像素列宽**（`%` / `rem` / `calc()`）—— 占位列宽度
-  只能按默认列宽回落，「占位列 + 渲染列」的总宽与实际不符 → 滚动条长度随滚动位置漂移。
-  不安全时**自动降级为全量渲染**（只损失性能、不损失正确性），并经 `renderOptimizeBlockedBy`
-  上报原因（硬开时也上报，便于诊断）。
-- **⚠️ 顺带修掉一条既有缺陷（虚拟模式表头拿错列）**：`table-header.vue` 的虚拟模式分支是
-  **单层**表头（按 `columns` 逐个出 `th`、只认叶子列），但接线传的是**列树** —— 于是
-  「分组表头 + 虚拟滚动」渲染成 3 个组头 vs 15 个表体格，**整表错位**（实测 `expected 3 to be 15`）。
-  已按**渲染路径**分流：虚拟模式 → 叶子列；普通 `<table>` 模式 → 列树（`buildHeaderRows`
-  靠 `children` 生成多级表头）。⇒ 因此**分组表头不构成降级理由**（照搬 vxe 的「无分组表头」
-  条件反而会制造错位），该条件已在实现中剔除并写明原因。
-- **`enabled` 与「本次是否折叠」解耦**：子组件拿列的判据从 `getVirtualXEnabled` 改为
-  `getVirtualXActive`（= `enabled && renderOptimize && 容器宽已知`）—— 否则「场景不安全而降级」
-  会被下游误读成「用户没开虚拟滚动」，排查时去翻用户的配置而真因被藏起来。
-- 改动：`use-table-virtual-x.ts`（新增 `RenderOptimizeBlockReason` / `renderOptimize` /
-  `renderOptimizeBlockedBy` / `active`）、`table-column-width.ts`（新增 `isNonPixelColumnWidth`）、
-  `use-table-sub-component-props.ts`（表头列来源分流 + 判据更名）、`table.vue`（安全判定装配）、
-  `table/types.ts`（`renderOptimize`）、`docs/components/table.md`（新增「条件降级」小节）。
-- **`auto` 列宽显式豁免**（`isNonPixelColumnWidth` 里的一条 `return false`，附理由）：
-  `auto` 由实测回填像素值，且实测在 `onMounted` 里**同步**跑、容器尺寸要等 `ResizeObserver`
-  异步回调 ⇒ 正常路径下实测先于切片完成。唯一例外是**数据晚于容器尺寸到位**（首帧无行可测
-  → 该次测量被跳过），只有**一帧**占位列宽偏差、`onUpdated` 补测后自愈。
-  **不把「auto 尚未实测」列为降级条件** —— 因为无法区分「还没测」与「测不出来」
-  （容器零尺寸 / 隐藏标签页 / 无布局引擎的 jsdom），据此降级会让后一种情形**永久**关掉
-  横向虚拟滚动，损失大于收益。该取舍已由护栏用例钉住（见下）。
-- **测试**：`tests/table-virtual-x.test.ts` 31 → **47 例**（新增 16）。先写测试确认 **11 红**
-  （5 条新 API 未定义 / 1 条判定缺失 / 5 条该降级却折叠），实现后全绿；每组场景均配
-  **正对照**（`renderOptimize: true` 强制折叠），并以两条护栏防止一刀切关掉虚拟滚动：
-  「普通宽表仍折叠」+「`auto` 列宽仍折叠」。
-- **补共享层契约测试**：`isNonPixelColumnWidth` 是新的导出判据，其 JSDoc 声明的
-  「三类豁免」（`undefined` / `auto` / 数字与 px）此前无任何测试覆盖 —— 而该判据判错的
-  方向性后果不对称（误判成不安全 ⇒ 虚拟滚动被静默关掉；误判成安全 ⇒ 布局错误）。
-  `tests/table-column-width-consistency.test.ts` 17 → **20 例**：豁免三类逐类单列、
-  不安全取值成组断言（含 `true` 侧，否则 `() => false` 实现也能全绿），
-  外加一条「`auto` 判据与 `table-column-auto-width.ts` **同源**」的不变式。
-
-### 修复（mermaid 消毒真机审计链 · 2026-10-13）
-
-> 本轮不动 `src/`，只修**验证工具自身**。三条缺陷同源：**验证工具抄了一份被测配置 /
-> 抄了一份启动逻辑，抄的那份与实现漂移后，工具开始测空气。**
-
-- **`scripts/audit-sanitize-allowlist.mjs` 永久报红（失效的审计）**：脚本在页内硬编码了
-  `USE_PROFILES: { html: true, svg: true, svgFilters: true }`，而 `sanitizeMermaidSvg`
-  早在审计 #8 时就已收紧为 `svg` 档 + `ADD_ATTR: ["role"]`；更糟的是 4 条 `foreignObject`
-  案例的期望写着「应保留」—— 按收紧后的正确行为它们**必须被剥除**，于是这 4 条
-  **永远报 ❌**。永久红的审计 = 报警疲劳，真回归会被淹没。
-- **`scripts/audit-profile-tightening.mjs` 结论行与现状矛盾**：仍写「⚠️ 8 类图有差异 →
-  需保留 html 档」。实测那 8 处差异**全部只是根 `<svg>` 上的 `role` 属性**
-  （`lostTags` 全空、原始产物 HTML 标签数全 0）—— 按这个结论会为了一个属性
-  保留整档 HTML 攻击面。正解（`svg` 档 + `ADD_ATTR: role`）其实早已落地。
-  现在判据改成「**生产配置产物 === 宽档产物**（逐字节）」+「原始产物 0 个 HTML 标签」，
-  两者都满足才判「收窄零代价」。
-- **探针注入的是字符串，不是配置对象**（上一项的根因之一）：`JSON.stringify(objText)`
-  把**源码文本**塞进了 `sanitize(svg, <string>)`，DOMPurify 收到字符串配置会**静默回落默认档**，
-  而默认档恰好 ≈ 宽档 → 探针显示「生产档 == 宽档」全绿，实际测的是默认档。
-  由 `sortConfig` 那句证伪抓到（注入 `FORBID_TAGS` 后探针仍绿）。
-- **固定调试端口 → 偶连残留实例的旧页面**：`--remote-debugging-port=9223/9224/9225/9226`
-  在上次异常退出后会连到**没有执行过 setup 的旧页面**，表现为莫名的
-  `window.__xxx is not a function`。实测踩到过两次（其中一次被误判为「重构把脚本改坏了」）。
-
-**结构性修复（共享实现，杜绝再抄一份）**：
-
-- 新增 `scripts/lib/mermaid-sanitize-config.mjs` —— 从 `src/utils/mermaid-render.ts`
-  **提取**真实消毒配置（花括号配对取具名函数体；剥注释器与「像一份真配置」两道自证；
-  提取不出来一律 throw，宁可红不可测空气），并生成页内消毒函数源码
-  （⚠️ 必须注入 `JSON.stringify(config)` 对象，理由见上）。
-- 新增 `scripts/lib/cdp-browser.mjs` —— Edge headless + CDP 启动共享层：
-  `--remote-debugging-port=0` 自选端口、从 `DevToolsActivePort` 读回、
-  连上后由 `assertGlobals` 断言 setup 真的落地（连到旧页面时报人话）。
-- 四个 `scripts/audit-*.mjs` 全部切到上述共享模块，删掉各自的 CDP 类与硬编码配置
-  （合计净减约 500 行重复实现）。
-
-**验证**：四个审计脚本全部复跑通过（结论见各自输出）；两次证伪记录在案 ——
-摘掉 `ADD_ATTR` → 提取器自证抛错（退出码 2）；注入 `FORBID_TAGS: ["style"]` →
-8/8 变红、退出码 1（修好注入前的同一个注入**不会**红，正是它暴露了「注入字符串」这个根因）；
-停用 setup → 断言以可读报错拦下。另新增一次性探针
-`scripts/_probe-dompurify-style.mjs`（真机确认 `<style>` 在各档下的去留与
-`FORBID_TAGS` 是否被尊重；happy-dom 下 DOMPurify 直接返回空串，不可用）。
-
-### 新增（YdTable · `sortConfig.chronological` 多列排序时序 · 2026-10-12）
-
-- **`sortConfig.chronological`** —— 决定多列排序时**谁的优先级高**（即表头角标 `1` / `2`）。
-  - `true`（**默认**）：按**点击先后** —— 先点的列先比（本仓历史行为，行为不变）；
-  - `false`：按列在表格中的**左右顺序** —— 与点击先后无关。
-  - ⚠️ 运行时切换会**立即重排**已有排序状态（排序顺序与角标同步更新），
-    不是等下一次点击才生效。
-  - 实现要点：点击先后单独存一份 `clickSeq`（`false` 会把数组排成列顺序，
-    点击序就丢了 → 翻回 `true` 无法还原）；顺序与 `priority` 由 `applySortOrder` 统一落地，
-    且**顺序与名次都没变时返回同一引用** —— `sortedData` 的 fast-path 靠引用相等短路，
-    每次返回新数组会让它恒失效。
-  - 无列信息（未传 `columns`）时 `false` 退回原顺序，不抛错、不丢列。
-  - 文档：`docs/components/table.md` 的「排序配置（`sortConfig`）」节新增字段行 + 用法示例。
-  - 测试：`tests/use-table-sort.test.ts`（10 条）+ `tests/table-sort-chronological.test.ts`
-    （端到端 2 条，挂真实 `YdTable` 点表头后断言渲染行序）。两次证伪分别得 **5 红 / 2 红**，
-    与预测逐条一致。
-
-### 新增（YdTable · 表级 `sortMethod` · 2026-10-12）
-
-- **表级 `sortMethod`** —— 列级 `Column.sortMethod` 的**兜底**，与表级 `filterMethod` 完全对称。
-  解析顺序：**列级 `sortMethod` → 表级 `sortMethod` → 内置比较**（`localeCompare` + 数值感知）。
-  - 语义：`sortMethod` 是**升序**比较器（返回负数 / `0` / 正数），降序由组件对结果取反 ——
-    **不需要**在方法里判断方向。
-  - ⚠️ 请传**稳定引用**（模块级常量）：函数身份参与「每个排序列只解析一次」的预解析，
-    内联箭头函数会让预解析每次重建。
-  - 性能约束不退化：比较器内**只查预解析出的 `Map`**（O1 的既有约定），
-    故本项不引入 O(n·log n × 列数) 退化；实测「表级方法每个排序列只解析 1 次」。
-  - 文档：`docs/components/table.md` 新增「自定义排序方法（`sortMethod`）」节 + 属性表行。
-
-### 优化（YdTable · 删除三个从未生效的树形 prop + 补齐文档承诺的实例方法 · 2026-10-12）
-
-- **删除 3 个「声明 → 传递 → 零读取」的死 prop**（`YdTableBody`）：
-  `treeData` / `treeGetIndent` / `treeExpandedKeys`。
-  它们一路从 `table.vue` → `useTableSubComponentProps` → `YdTableBody`，但**子组件从未读过**
-  —— 典型 C 类静默缺陷（守卫 `config-consumers` 只抓「零读者」，抓不到「读到了但输入没有出口」）。
-  最典型的是 `treeGetIndent`：看起来是「按层级算缩进」，实际模板把同样的算式**内联**了
-  （`table-body.vue`：`row._treeLevel * (treeConfig.indent || 20)`）。
-  同步删掉 `useTableSubComponentProps` 的对应选项与 `bodyProps` 字段、`table.vue` 的三个 getter，
-  以及只被这条死链读过的 `useTableTree.getIndent`。
-  **行为零变化**（这些 prop 从未生效），属 `0.x` 内的清理。
-- **修复：文档承诺了却不存在的实例方法 `getTreeExpandedKeys()`**。
-  `docs/components/table.md` 一直写「只想**读**当前展开集，用实例方法 `getTreeExpandedKeys()`」，
-  但 `YdTable` 实例上从来没有它（第五类静默缺陷：文档承诺、类型里没有）。
-  本轮补成真实 API：扁平方法 `getTreeExpandedKeys()` + 分组入口 `tree.getExpandedKeys`
-  （**同一函数引用**），返回**副本**（非受控给内部展开集、受控给 `expandRowKeys` 快照，
-  非树形表格返回 `[]`）。`TableInstance` 与 `defineExpose` 双向对齐，编译期契约零漂移。
-
-### 新增（YdTable · vxe-table 对标 · 2026-10-10）
-
-- **表级 `filterMethod` + 列级 `Column.filterMethod`** —— 业务自定义筛选匹配
-  `(value, row) => boolean`。解析顺序：**列级 → 表级 → 内置匹配**。
-  ⚠️ 某列一旦解析到 `filterMethod`，该列的**内置匹配（text/number/date/select）被整体短路**，
-  包括 `filterType: 'select'` —— 此时不再按「选中值集合成员」判断，也不再走倒排索引快路径。
-  ⚠️ 函数身份即缓存键：请传稳定引用，内联箭头函数会让筛选结果缓存反复失效。
-- **表级 `sortConfig`**（`multiple` / `orders` / `remote`）—— 排序行为可配：
-  免 Shift 多列排序、自定义点击循环顺序（`orders` 含 `null` 才循环到「取消排序」）、
-  只派发事件不本地排序（`remote` 只影响排序，与表级 `remote` 的筛选/分页语义互不干扰）。
-- **`Column.multipleSortable`** —— 点击本列时不清理其它列排序。
-  ⚠️ 该字段此前只存在于 `docs/components/table.md` / `TableDemo.vue` / 组件 README，
-  `Column` 类型里没有、也从未接线（「文档承诺了但功能不存在」），本次补全。
-- **`CheckboxConfig.reserve`** —— 翻页 / 改每页条数时是否保留已选中行（默认 `false`）。
-- **树形受控展开 `TreeConfig.expandRowKeys` + `tree-expand-change` 事件** ——
-  传入 `expandRowKeys` 即进入**受控**模式：展开集只由该数组决定，组件不再自行修改内部状态，
-  所有变更通过 `tree-expand-change` 上报，父组件回写该字段即可（`v-model` 风格的受控用法）。
-  - **判据是「有没有传」而不是真值**：显式传 `[]` = 「受控且全部折叠」，与「不传」（非受控）是两种语义。
-  - 受控模式下 `defaultExpandAll` **不生效**（避免「两个来源打架」），
-    `expandAll()` / `collapseAll()` 也只派发事件、不改内部状态。
-  - 事件载荷 `{ row, expanded, expandedKeys }`；`row` 为 `null` 表示「展开全部 / 折叠全部」，
-    `expandedKeys` 是**完整**集合，可直接回写。
-  - ⚠️ `initExpandState`（`defaultExpandAll` 落定）**不派发**该事件 —— 初始化不是用户操作。
-  - ⚠️ 内部模块 `useTableTree` 的签名由 `(data, treeConfig)` 变为
-    `(data, treeConfig, emit)`（emit 必填，与 `useTableExpand` 同范式）；该模块未从包根导出，
-    对组件消费者无影响。
-- **树形扁平数据 `TreeConfig.transform` + `TreeConfig.parentField`** —— `transform: true` 时
-  `data` 是「每行带父 id」的**扁平**数组，组件先按 `rowField` + `parentField` 构建成树再渲染，
-  **不修改用户数据**（内部浅拷贝构建）。默认 `false`（`childrenField` 嵌套结构，历史行为不变）。
-  容错：父字段缺失 / 指向不存在的行 / 指向自身 → 归为根；父链成环 → 断开一条边
-  （否则展开后 DFS 会死循环 = 页面假死）。与 `expandRowKeys` / `defaultExpandAll` 正交。
-- **加载态自定义：`loading` 插槽** —— 加载遮罩内的内容可由插槽整体替换；不传时仍是
-  `YdSpin` + `loadingText`（默认行为不变，状态优先级 `skeleton` > `loading` > `empty` > 数据行不变）。
-  顺带补齐文档：`empty` 插槽**早已实现**却从未写进 `docs/components/table.md`
-  （矩阵 B10 记的「仅 `emptyText`」不准确）→ 本轮新增「插槽」小节，把 `toolbar` / `empty` /
-  `loading` / `footer` 与状态优先级一并写明（README 同步）。
-- **树形懒加载 `TreeConfig.lazy` + `TreeConfig.loadMethod`** —— 树形最后一项高价值能力。
-  `lazy: true` 时 `childrenField` 缺失的节点**不再被视为叶子**：展开它触发
-  `loadMethod(row)`（返回 `TableRow[]` 或 `Promise<TableRow[]>`），把子节点写回该节点后子行自然出现，
-  展开图标在请求期间显示 **loading 转圈**。
-  - **开关两态的唯一差异**：`lazy: false`（默认）时 `childrenField` 缺失的节点按**叶子**处理
-    （无展开图标 / 点击无效）；这是与历史行为完全一致的正对照。
-  - `loadMethod` 返回非数组 / 抛错 → **只警告一次**、节点按「无子节点」处理、不阻塞展开，
-    loading 自动清除、可再次点击重试（`warnedLoadFailed` 模块级去重，避免刷屏）。
-  - **同一节点并发点击只发一次请求**（`loadingKeys` 去重）；已加载（`childrenField` 已是数组，含 `[]`）
-    的节点再展开**不再**调用 `loadMethod`。
-  - 写回路径与单元格编辑同源：嵌套树按 `rowField` 递归定位 + 不可变重建（`findTreePath` /
-    `getAtPath` / `replaceAtPath`，已从 `use-table-cell-editing` 抽成 `table-tree-path` 复用）；
-    `transform` 扁平树则把子行按 `parentField` 追加回数据。
-  - 与受控展开正交：受控模式下 `toggleExpand` 仍只上报 `tree-expand-change`，但取数照常进行。
-  - ⚠️ `useTableTree` 签名再扩一位：`(data, treeConfig, emit, onLoadChildren?)`，新增的
-    `onLoadChildren` 是「取到子节点后写回」回调；该模块未从包根导出，对组件消费者无影响。
-- **声明式单元格合并 `mergeCells`** —— `spanMethod` 的**数据版**：数组描述若干合并区，
-  每条给出左上角锚点（`row` 行下标 + `col` 列 key）与跨度（`rowspan` / `colspan`，缺省 `1`）。
-  组件自动隐藏被覆盖的单元格。
-  - **与 `spanMethod` 二选一**：`spanMethod` 存在时优先，`mergeCells` 仅在未提供 `spanMethod` 时生效。
-  - **修正既有 `isCellHidden` 的斜对角盲区**：原「同行回扫 colspan / 同列回扫 rowspan」的启发式
-    抓不到 2×2 合并里**既不在锚点行、也不在锚点列**的那一格 → `mergeCells` 改为**一次性展开被覆盖集合**
-    做 O(1) 判定（`spanMethod` 路径保持不变，既有合并语义与性能均未动）。
-  - ⚠️ `row` 是**当前渲染数据**（排序 / 筛选 / 分页后）的行下标 —— 数据重排后同一份配置指向的行会变；
-    动态数据请改用 `spanMethod`（可按 `rowKey` 计算）。`mergeCells` 与 `spanMethod` 均**支持运行期变更**
-    （见下方「修复 · 子组件 props 运行期响应式」）。
-
-### 新增（YdTable · 筛选重置 / 恢复 · 2026-10-11）
-
-- **`Column.filterDefault` + `resetFilter` / `recoverFilter`** —— 对齐 vxe-table 4.22.3 的
-  `filterResetMethod` / `filterRecoverMethod` 能力：把筛选**重置到声明的默认值**（而不是清空），
-  并支持**撤销**上一次重置。
-  - **`Column.filterDefault`**：该列「重置」的目标状态（`Partial<FilterState>`，不含 `key`；
-    省略 `type` 时回落到列的 `filterType`）。声明后筛选面板底部出现「重置」按钮
-    （i18n 新增 `table.filterReset`）；**未声明的列不显示该按钮** —— 此时「重置」与「清除」
-    完全等价，摆两个只会误导。
-  - **`tableRef.resetFilter(key?)`**：重置某列（省略 `key` 则所有列）到 `filterDefault`；
-    该列无默认值时为清空 —— 即**默认行为与既有 `clearFilter` 完全一致**，属纯增量。
-  - **`tableRef.recoverFilter(key?)`**：撤销上一次重置，回到重置前的状态。
-    省略 `key` = 整体恢复且**消费**快照；带 `key` = 只恢复该列且**保留**快照（可逐列恢复）。
-  - **深拷贝**：`filterDefault` 深拷贝进筛选状态（含 `dateRange` / `selectedValues`）——
-    面板改动不会反向污染列声明，同一个默认值可反复重置。
-  - **快照失效规则**：任何其它筛选变更（`applyFilter` / `clearFilter` / `clearAllFilters`）都会
-    清空「重置前快照」，避免「恢复」把用户刚做的操作覆盖掉。
-  - 两个方法同时进入扁平 expose（48 个）与 `filters` 分组（`reset` / `recover`），
-    `TableInstance` 与编译期契约同步。
-  - 新增 `tests/table-filter-reset.test.ts`（16 条：composable 语义 + 面板按钮 + 端到端）。
-    证伪两轮：① `resetFilter` 空转 → **13 红 / 3 绿**（绿的是「无快照时空操作」与两条面板按钮
-    用例，本就不依赖 `resetFilter`）；② 去掉嵌套深拷贝 → **5 红**（深拷贝用例 + 4 条被共享列声明
-    污染的下游用例）。
-  - ⚠️ 与 vxe 的实现路径不同：vxe 把两者做成**渲染器钩子**，绑定在其
-    `filters: [{ label, value, checked, resetValue }]` 的「选项列表」模型上；本仓筛选模型是
-    「每列一份 `FilterState`」，没有选项列表，故改为原生 API + 列级默认值。
-- **顺带修正矩阵文档的两处陈旧行**：`A19`（树懒加载）实际已于 0.4.5 落地，但总表行仍写「无 / ➕」。
-
-### 新增（YdTable · 树深度筛选 · 2026-10-11）
-
-- **`TreeConfig.filterDeep`** —— 对齐 vxe-table 4.22.3 的 `filterConfig.isDeep`（`XEUtils.searchTree`）：
-  树形模式下筛选**深入每一层**，而不是只筛根层级。默认 `false`（历史行为不变）。
-  - **保留规则**：节点保留 ⟺ ① 自身命中 或 ② 有任一后代命中（作为通往命中项的路径保留）；
-    自身命中的节点其**整棵子树**一并保留。语义取自 `searchTree` 的 `isEvery: false` +
-    `original: true` 组合（读 `xe-utils@3.5.30/searchTree.js` 源码确认，非照搬文档）。
-  - **两种数据形态各自实现**：嵌套（`childrenField`）用显式栈后序 DFS，扁平（`transform: true`）
-    用 `parentField` 建索引后双向标记（自底向上标祖先 + 自顶向下标子树）；两者都不递归
-    （树深由用户数据决定，递归会爆栈），扁平形态对父链成环 / 自引用按 key 去重天然免疫。
-  - **不改动传入数据**：未命中但有后代命中的节点返回**浅拷贝**，自身命中的节点返回**原对象**
-    —— 与 vxe 一致。
-  - **筛选结果缓存键补上树配置判别段**（`deep:<off|nested|flat>:childrenField:rowField:parentField`）：
-    运行期切换 `filterDeep` / `transform` / `childrenField` / `rowField` / `parentField` 会自动重算。
-    ⚠️ 这一段是**语义必需**而非微优化：`filteredData` 的引用被 `watch(filteredData, …)` 的
-    `initExpandState` 按 `Object.is` 比较，返回新引用会**重置树的展开状态**。
-  - 实现落在 `use-table-data-pipeline.ts`，故 `total` / `totalPages` / `displayData` /
-    树形扁平化 / 编辑写回**全部自动一致**，无需各消费点单独适配。
-  - 新增 `tests/table-tree-filter-deep.test.ts`（22 条：嵌套 / 扁平两形态的保留规则、
-    「自身命中保留整支」、不改动原数据 / 自身命中零拷贝、无命中为空、无筛选直通、
-    父链成环与自引用不死循环、三条运行期缓存键切换、4 条端到端）。
-    证伪三轮：① 关掉深度分支 → **9 红 / 11 绿**；② 从缓存键去掉树判别段 → **3 红**；
-    ③ 去掉扁平形态的子树保留 → **2 红**。
-    ⚠️ 第三轮**首测只红了 1 条**（假绿）：原用例用 `contains: "Alpha"`，子节点 `Alpha-1`/`Alpha-2`
-    也被命中，于是「整支保留」在子树标记被删掉后依然成立 → 改用 `operator: "equals"` 的
-    精确匹配重新构造，才稳定红 2 条。
-  - ⚠️ vxe 的 `isDeep` 只对**虚拟树**（`treeConfig.transform: true`）有意义，`transform: false`
-    时会告警 `reqSupportProp(['transform=false', 'filter-config.isDeep=false'])`；本仓两种形态都支持。
-
-### 新增（YdTable · 树连接线 · 2026-10-11）
-
-- **`TreeConfig.showLine`** —— 对齐 vxe-table 4.22.3 的 `tree-config.showLine`：为每个树节点
-  渲染层级连接线（`├` / `└` / 竖线）。默认 `false`（历史行为不变）。
-  - **槽位规则**：第 L 层节点有 L 个槽位（每个宽 `indent`）。末位槽位画 `├`（还有后续兄弟）
-    或 `└`（最后一个）；更靠外的槽位在该层祖先还有后续兄弟时画**竖线**，否则**留空**。
-    新增内部字段 `TreeNode._treeLineFlags`（**仅 `showLine` 时挂**）承载它：
-    `_treeLineFlags[i]` = 「本行在第 `i+1` 层的祖先是否还有后续兄弟」，
-    由 `useTableTree.flatData` 的 DFS 栈帧逐层追加（`父标记 ++ [自己是否还有后续兄弟]`）。
-  - **几何完全不变**：缩进宽度仍为 `level × indent`、`_treeLevel` 不变、行高不变。
-    连线是**绝对定位的覆盖层**（`.yd-table__tree-lines`），`.yd-table__tree-indent` 占位照旧存在。
-  - **竖线纵向铺满整行**（`top: 0; bottom: 0`），相邻行的竖线首尾相接；接缝恰好是行分隔线，
-    而两者用的是**同一个颜色令牌**（`--yd-color-border`），视觉上连续无断口。
-  - **纯装饰**：`pointer-events: none` + `aria-hidden`，不挡单元格的点击 / 双击编辑 / 右键菜单。
-  - 与 `transform` / `lazy` / `filterDeep` / 受控展开**正交**，可任意组合。
-  - ⚠️ **不实现 vxe 的 `treeConfig.showRootLine`**（默认 `true`）—— 根节点无父可连，
-    为其再画一条贯穿竖线只增加视觉噪声；本仓 `showLine: true` 的视觉等价于
-    vxe 的 `showRootLine: false`。理由记入矩阵 A20 行与 `docs/components/table.md`。
-  - 新增 `tests/table-tree-show-line.test.ts`（15 条：标记语义逐行核对、默认关闭正对照、
-    两条独立闸门（槽位渲染 / 定位容器类）、扁平形态等价、运行期切换、槽位宽度与缩进几何、
-    `aria-hidden` 与空元素、不改动用户数据）。
-  - ⚠️⚠️ **本项的核心结论只能真机量**：新增 `scripts/browser-verify-tree-line.mjs`
-    （`pnpm verify:browser:tree-line`），自带静态服务 + import map 直引 `dist`，
-    同时挂 `showLine` 开 / 关两份表做对照，用 `getBoundingClientRect` /
-    `getComputedStyle` 核验 13 项（行高不变、缩进不变、竖线铺满、接缝 = 行分隔线、
-    `├/└` 横线在行中线、`└` 竖线只画上半段、槽位横向位置与宽度、`pointer-events: none`、
-    关闭态零槽位……），并**先量两个「已知正确样本」自证测量链路**。
-  - ⚠️⚠️ **真机当场推翻了一版实现**：最初用
-    `.yd-table__tree-lines { display: inline-flex; height: 100%; padding-block: …; margin-block: -… }`
-    想让竖线铺满行高 —— **真机量出来高度是 0**（td 的高度由表格布局决定，百分比高度不解析），
-    竖线整条不显示，而 jsdom 没有布局引擎、单测全绿。改为 `position: absolute; top: 0; bottom: 0`
-    后 13/13 通过。**这是「几何结论读 CSS 文本 / 靠单测一律不可信」的又一实例。**
-  - 证伪三轮：① `_treeLineFlags` 末位恒为 `true`（永远「还有后续兄弟」）→ **3 红 / 11 绿**；
-    ② 去掉槽位渲染的 `showLine` 闸门 → **1 红 / 14 绿**；③ 去掉定位容器类的 `showLine` 闸门
-    → **1 红 / 14 绿**（②③ 落在**不同**用例上，证明两个闸门各自承重）。
-
-### 新增（YdTable · 横向虚拟滚动 `virtualXConfig` · 2026-10-12）
-
-- **`virtualXConfig`（横向虚拟滚动 / 列虚拟化）** —— 对齐 vxe-table 4.22.3 的 `virtualXConfig`：
-  宽表横向滚动时**只渲染视口内的列**，视口左右两侧被折叠的列由**占位列**补足宽度。
-  默认 `undefined`（自动：虚拟滚动已开 且 列数 > `threshold`）。
-  - **`enabled` 是三态**：`true` 强制开 / `false` 强制关 / `undefined` 自动（`threshold` 默认 `20`）。
-  - **宽度守恒是核心不变式**：占位列的宽度 = 被折叠列的宽度之和，因此
-    **列位置、表头/表体对齐、`scrollWidth`（滚动条长度）与全量渲染逐像素一致**。
-  - ⚠️⚠️ **占位列必须是真实元素，不能用 `margin`**：`margin` 只把后续 flex 项推位
-    （列位置看着是对的），但它**不产生盒子、不计入滚动容器的可滚动溢出区** ——
-    真机实测 `scrollWidth` 从 `3000` 掉到 `800`，横向滚动条随之变短且**滚不到末尾**。
-    改用真实占位列后 `scrollWidth` 回到 `3000`。**jsdom 无布局引擎，这条缺陷单测一条都测不出来。**
-  - 占位列的**身份用 `WeakSet` 判定**，不做 key 匹配 —— 用户自己声明一个同 key 的列不会被误当成占位。
-  - **固定列不参与折叠**（`splitByFixed` → 表头 / 中间 / 表尾），始终渲染并钉在容器两侧。
-  - **表头与表体吃同一份切片**（`use-table-sub-component-props` 单一来源），结构上不可能错列。
-  - ⚠️ **视口 → 列坐标换算**：`viewLeft = max(0, scrollLeft - leadingOffset)`，
-    `viewRight = viewLeft + max(0, containerWidth - 左固定宽 - 右固定宽)`。
-    **左固定宽必须从 `viewLeft` 里去掉**（固定列与非固定块一起右移，两者相消）——
-    早期把左固定宽加进左界，会**跳过一列**并留出一条空白。
-    另有 `leadingOffset`（序号 60 / 勾选 50 / 单选 50 / 展开 40 的**字面宽度**）需扣掉，
-    否则前几列滚动时 `viewLeft` 不为 0、首个数据列会被提前折叠。
-  - ⚠️ **量不到容器宽度时（首帧 / SSR，`clientWidth === 0`）不切片**，退化为全量渲染 + 零占位，
-    否则整表渲染成空白。
-  - ⚠️ **只在虚拟滚动模式下生效**：普通 `<table>` 模式依赖浏览器原生横向滚动，不做列虚拟化。
-  - 新增 `tests/table-virtual-x.test.ts`（31 条）：纯函数层（全量直通、单侧 / 双侧占位、`overscan`、
-    零宽视口、全固定 / 空列、**`WeakSet` 身份**、固定列不切片、`leadingOffset` 相消、
-    **宽度守恒扫描**（各滚动位置 / 各 `overscan` 下总宽恒定））+ composable 层（三态、阈值、
-    容器宽为 0 的退化、容器宽变化、滚动驱动）+ 组件层（控制组、自动启用、表头/表体同切片、
-    占位宽度、滚动后切换、固定列恒渲染、非虚拟模式不受影响）。
-  - 证伪五轮：① 纯函数直接返回全量 → **13 红 / 16 绿**；② 占位宽度返回 `undefined` →
-    **3 红 / 26 绿**；③ 表头改用未切片列（表头/表体不同切片）→ **4 红 / 25 绿**；
-    ④ 左占位恒为 0 → **7 红 / 22 绿**；⑤ 固定列也参与切片 → **5 红 / 24 绿**。
-  - 新增真机核验 `scripts/browser-verify-virtual-x.mjs`（`pnpm verify:browser:virtual-x`）：
-    静态服务 + import map 直引 `dist`，同页挂 4 份表（全量基准 / 切片 / 固定列 / **未开横向虚拟滚动的宽表基线**），
-    核验 17 项并**先量两个「已知正确样本」自证测量链路**。
-
-### 修复（YdTable · 虚拟模式下宽表 + 固定列「钉不住」· 2026-10-12）
-
-> 由上一项的真机核验**顺带照出来**的缺陷，与横向虚拟滚动**无关**（见下方基线对照）。
-
-- **虚拟模式下，列总宽 > 视口宽时，固定列（`position: sticky`）会被内容一起带走** ——
-  表头 `.yd-table__virtual-header` 与表体行都是 `display: flex; width: 100%`，
-  而 `100%` 解析到的是**视口宽**（`.yd-table__virtual-container` 的宽），不是列总宽；
-  列总宽 > 视口宽时这些列是**溢出**在盒子外面的，于是这两个盒子的**内容盒只有视口那么宽**。
-  而 `sticky` 的活动范围 = 「最近包含块」∩「滚动视口」，横向滚到最右时二者**不再相交**，
-  `sticky` 退化成「钉在包含块边缘」→ 固定列随内容滚走。
-  - 真机实测（视口 676px、列总宽 3240px、滚到 `scrollLeft = 2564`）：
-    **修复前 `L.left = -1996.0`**（= 包含块右缘 `-1876` − 列宽 `120`），容器左缘 `12.0`；修复后 `12.0`。
-  - ⚠️ **`R` 列修复前「看起来正常」只是巧合**：滚到最右时末列的自然位置**恰好**落在容器右缘，
-    并不能证明 `sticky` 生效 —— 只测右侧固定列会漏掉这条缺陷。
-  - ⚠️⚠️ **该缺陷与横向虚拟滚动无关，是虚拟模式本来就有的**：探针里的 `#vxOff`
-    （`virtualXConfig: { enabled: false }`、全量渲染 32 列）复现出**完全相同**的 `-1996.0`。
-  - **修法**：`.yd-table__virtual-header` 与虚拟模式的行都补 `min-width: max-content`。
-    用 `min-width` 而不是 `width: max-content` —— 列很少（内容比视口窄）时仍需撑满视口，
-    否则表头底色 / 表体 hover 底色只铺到内容宽度。
-  - ⚠️ 同一根因还有一个**未修**的旁支（本次不动，另记）：虚拟模式的展开行 `.yd-table__expand-row`
-    也是 `width: 100%`，横向滚动时它的底色只铺到视口宽；它没有固定列、不是 flex，
-    修它需要「表格总宽」这个量，属于另一轮的事。
-
-### 新增（YdTable · 变高行 `autoRowHeight` · 2026-10-12）
-
-- **`autoRowHeight`（变高行 / 自动行高）** —— 对齐 vxe-table 4.22.3 的
-  `rowHeightStore` + `getRowMaxHeight()`：行内容换行 / 多行文本 / 自定义插槽导致行高不一致时，
-  实测每一行的真实高度并按**前缀和**排布后续行。默认 `false`。
-  - **语义：`rowHeight` 变成「最小行高」**（下界），数值上等价于 `max(实测, 配置)` ——
-    与 vxe 的 `getRowMaxHeight()` 同语义。组件对自适应行写的是 `min-height: rowHeight`
-    而非 `height`，因此**实测值必然 ≥ `rowHeight`**，矮内容行不会比关闭时更矮，
-    两套模式共用同一视觉基线。
-  - **`rowHeight` 是「下界」而不是「初值」**：未实测的行按 `rowHeight` 估位，实测行取实测值，
-    两套数字不会互相矛盾。⚠️ 不要改成「实测优先、可以比 `rowHeight` 小」。
-  - **行位置 = 前缀和**（`table-row-height.ts` 的 `buildRowOffsets`）：
-    `offsets[i]` = 第 `i` 行（含）之前的高度之和，长度 `count + 1`，`offsets[0] === 0`。
-  - **起始行 = 二分查找**（`findRowAtOffset`）：固定行高时「第几行」是一行除法，
-    变高行时只能二分 —— 行数上万时线性扫描每帧跑不起。上取中位避免死循环。
-    ⚠️ **非自适应路径保留原除法公式**（逐像素不变），只有自适应走二分：
-    两种算法在「行高恰好整除 / 视口底部压在行边界」等相位上会差 1 行，
-    统一成二分会让既有精确断言集体改数。
-  - ⚠️ **滚动锚定**：测量会改变前缀和 → 视口内容整体跳动。做法是先记下「视口顶部那一行」
-    在视口内的相对偏移，重算后把 `scrollTop` 补回去，让该行**原地不动**。
-    锚定后**同步回写** `scrollTop.value`，否则下一帧 `handleScroll` 会用容器旧值把它冲掉。
-  - **实测缓存按行下标**，`Map` 而非 `reactive`（滚动中高频写入，逐键建依赖收益为零）：
-    偏移表记忆化键 = **(数据引用, 版本号, 行数, 回落行高)**。⚠️ 键里**必须**含数据引用 ——
-    清空 `Map` 不改任何响应式状态，只按后三者做键会在换数据后（行数恰好相同）命中旧缓存。
-  - ⚠️ **数据变更作废必须惰性判断**，不能写成 `watch(() => getDisplayData(), …)`：
-    `watch` **创建时即求值**数据源，而 `useTableVirtual` 在 `table.vue` 中的调用点
-    **早于** `displayData` 的声明（它要到 `useTableDataPipeline` 返回后才解构出来）→
-    直接撞 TDZ（`ReferenceError: Cannot access 'displayData' before initialization`）。
-    改为在取用偏移表时惰性比对数据引用（`syncMeasuredData`）。
-  - ⚠️ **实测到 0 不能当成「这行没高度」**：行元素刚挂载 / `display: none` / 内容为空时
-    `getBoundingClientRect()` 会给 0，当作真实高度会让偏移表**塌陷**（出现负偏移、后续行重叠）。
-  - **0.5px 容差**：亚像素抖动（浏览器缩放 / 小数高度）会不断触发「测量 → 重算 → 重排」，
-    表现为滚动时持续抖动；实测值稳定后必须停止上报。
-  - ⚠️ **只在虚拟滚动模式下生效**（`autoRowHeight` 计算属性同时判「显式开启」与「虚拟滚动已开」）：
-    非虚拟模式走浏览器原生流式布局，行本来就自适应。
-  - **`measureRow` 传的是「高度」而不是「元素」**：测量时机（DOM 是否已接入文档、是否已布局）
-    只有持有行元素的表体判断得准，故测量落在 `table-body.vue`，`table.vue` 只做转发。
-  - ⚠️⚠️ **测量不能放在行元素的 `ref` 回调里**（本轮真机核验抓出的真实缺陷）：
-    Vue 挂载 DOM 是**自底向上**插入的 —— 行元素 `ref` 触发时，它的祖先很可能**还没接入文档**
-    （整棵树要等根节点插入才连通），此时 `getBoundingClientRect()` **恒为 0**。
-    0 会被 `measureRow` 当成「还没布局」丢弃，而此后若没有别的重渲染就**再也不会补测** →
-    变高行**静默失效**：容器总高停在 `行数 × rowHeight`，而行本身已按内容变高 → 行行重叠。
-    真机实测：`ref` 回调里 **24 次测量全部返回 0**；修复前该核验 **6 红 / 18 绿**。
-    **修法**：把测量移到 `onMounted` / `onUpdated` —— 两者都在「本次 DOM 更新完成且已接入文档」
-    之后才跑，`getBoundingClientRect()` 必然拿到真实布局，且天然按帧合并（不会每行一次强制重排）。
-    ⚠️ 单测**结构上抓不到**这条：`getBoundingClientRect` 被桩成非零时，`ref` 回调路径是「绿」的。
-  - `scrollToRow` 改走 `getRowOffset()`（自适应取前缀和，非自适应退化为 `index × rowHeight`），
-    变高行下用乘法会跳到错误位置。
-  - 新增 `tests/table-row-height.test.ts`（34 条，三层）：纯函数层（前缀和哨兵 / 等差 / 混合 /
-    长度不变式 / 0 与负数回落 / 单调不减；二分的边界 / 越界 / 负值 / 变高 / 零高行）+ composable 层
-    （非自适应逐像素不变 / 总高 / 每行 top / 未开启时 `measureRow` 无操作 / 非虚拟下恒 `false` /
-    实测后后续行下移 / 幂等 / 非法输入 / 二分区间 / `overscan` 外扩 / `getRowOffset` /
-    换数据作废 / `rowHeight` 变化 / 滚动锚定）+ 组件层（对照组固定 `height`、自适应 `min-height`、
-    实测进入偏移表、**不换数据时内容变高也会重新实测**、非虚拟模式不生效、`scrollToRow` 用前缀和）。
-  - 证伪七轮（每项独立回退、独立跑，逐条记录）：① 自适应 `startIndex` 二分 → 除法 →
-    **2 红 / 31 绿**；② 自适应行 `top` → `i × rowHeight` → **2 红 / 31 绿**；
-    ③ 行 `min-height` → `height` → **1 红 / 32 绿**；④ `buildRowOffsets` 的 `> 0` 守卫 →
-    **1 红 / 32 绿**（实测输出 `[0, 0, -5, 35]`，负偏移暴露塌陷）；⑤ `measureRow` 的滚动锚定 →
-    **1 红 / 32 绿**（`scrollTop` 停在 400 未补正到 500）；⑥ 数据变更作废失效 →
-    **1 红 / 32 绿**（总高 960 而非 800）；⑦ 偏移表缓存键去掉数据引用 → **1 红 / 32 绿**（同为 960）。
-    另加两轮针对**测量时机**：⑧ 去掉 `onUpdated` → **1 红 / 33 绿**（不换数据的内容变高不再重测）；
-    ⑨ 去掉 `onMounted` → **3 红 / 31 绿**（总高停在 160、`scrollToRow` 停在 120）。
-  - 新增真机核验 `scripts/browser-verify-row-height.mjs`（`pnpm verify:browser:row-height`）：
-    静态服务 + import map 直引 `dist`，同页挂**两张表、同一份数据**（固定行高作几何基准 / 变高行），
-    行高由**列插槽**渲染的声明高度 `div` 产生（内容高是探针自己写下的已知量），核验 **24 项**并
-    **先量三个「已知正确样本」自证测量链路**。⚠️ 两条探针自身的坑（都踩过并已内建断言）：
-    ① 页面上有**两层** `.yd-table__virtual-container`（外层含 sticky 表头、内层含行），
-    取错会让每行 top 都多算一个**表头高度**（实测恒定 `+31px`，极易误读成布局错乱）；
-    ② 生产构建里 DOM 上没有 `__vueParentComponent`，取组件实例必须走探针自己的 `ref`。
-  - ⚠️ **行高必须在真实浏览器里测量**：jsdom 无布局引擎、`getBoundingClientRect()` 恒为 0，
-    该能力的正确性单测**结构上无法覆盖**（组件层用例靠 `getBoundingClientRect` 桩驱动）——
-    本轮的测量时机缺陷正是单测全绿、真机全红。
-  - ⚠️ 两个夹具层面的坑（都踩过）：`table.vue` 是 **default export**，写 `import { YdTable }`
-    会拿到 `undefined`，而 VTU 报的是 `TypeError: Invalid value used as weak map key`（指不到病根）；
-    `scrollContainer` 的赋值触发**异步 watcher** → 容器尺寸要 `await nextTick()` 才读得到，
-    否则 `clientHeight` 恒为 0、`visibleCount` 静默回落到 400 的兜底值（断言照样「通过」，但是假绿）。
-
-### 性能 + 修复（YdTable · 行索引兜底 / `auto` 误告警 · 2026-10-12）
-
-> 承接 2026-10-10 的「性能（vxe-table 对标）」：当时收敛了**选择**侧的
-> `getData().indexOf(row)`，但 `resolveRowKey` 的下标兜底被漏掉了；顺带修掉
-> 列宽 `auto` 引入的一条**误导性告警**。
-
-- **性能 · `resolveRowKey` 的下标兜底不再逐行线性扫描。**
-  该函数被 `table.vue` 的 `getRowKey` **逐行**调用，而默认 `rowKey`（`__key`）通常并不存在于
-  业务数据里 → 每行都会走下标兜底；原先每次都 `source.indexOf(row)`，一屏渲染即
-  「行数 × 全集」→ 全表 `O(n²)`（1 万行 ≈ 1 亿次比较）。
-  现改为**惰性索引**（`WeakMap<source, { map, length }>`）：以 `source` 的**数组引用**为键
-  （写入侧一律整体替换新数组；`shallowRef` 同引用赋值本就不触发更新），另存 `length` 作纵深防御
-  —— 万一有 `triggerRef` 配合原地 `push` / `splice`，长度不一致会强制重建，不会给出陈旧下标
-  （陈旧下标会让新行退化成 `__row_unknown`，与其它定位失败的行撞 key → 勾选 / 高亮串行）。
-  至此 `src/` 里已**无任何** `indexOf` 线性扫描（`grep -rn "indexOf" src/` 只剩注释）。
-  ⚠️ 判别器刻意**不数 `indexOf` 调用次数**：把实现改成「每次调用都重建索引」同样是 `O(n²)`，
-  却一次 `indexOf` 都不调 → 会假绿。改数**元素读取次数**：实测 200 行 = 20100 次（≈ n²/2），
-  修后 < 800（≈ n）。
-- **修复 · `width: "auto"` 不再打印「无法解析为像素值」告警。**
-  `auto` 是**受支持**的列宽（实测自适应），像素值要等渲染后测量；测量就绪前按默认列宽回落是
-  **预期行为**。但 `parseColumnWidthToPx` 原先会走告警分支，等于把一个正常用法报成配置错误 ——
-  只在该列**同时固定**时才触发（此时 `computeFixedOffsets` 才会被求值），场景窄但提示完全误导。
-  现由 `isAutoColumnWidth` 豁免；该判据**下沉到 `table-column-width.ts` 作单一实现**
-  （`table-column-auto-width.ts` 再导出，公共引用路径不变），避免「解析器认的 `auto`」与
-  「分配器认的 `auto`」两份实现漂移。告警文案同步去掉 `auto`。
-- **文档 · 固定列偏移与 `auto` 的关系写明。** `useTableFixed` 收到的是 `leafColumns`
-  （= `getLeafColumns(effectiveColumns)`，`auto` 已解析为**实测像素值**），故 `auto` 固定列的
-  偏移**自动拿到实测宽**，不会回落 `100px`；仅「测量未就绪的首帧」短暂回落。
-  真机新增 `#autofixed` 表（`auto` 列同时固定）钉死这条不变式：`w2.left` 期望 `容器宽 − 200`，
-  而若误用原始声明会回落成 `80 + 100 = 180`（相差 320px，判别力充足）。
-
-### 新增（YdTable · 列宽 `auto` 自适应 · 2026-10-12）
-
-- **`Column.width: "auto"`（列宽内容自适应）** —— 对齐 vxe-table 4.22.3 的「实测 + 均值分配」：
-  列宽由**内容固有宽**决定，剩余空间**均分**给各 `auto` 列（于是整行**撑满容器**）。无新增 prop。
-  - **算法**（`src/composables/table-column-auto-width.ts`，纯函数）：① 各列取「表头 + 已渲染单元格」
-    的**内容固有宽最大值**；② 若所有 `auto` 列固有宽之和 < 可用宽（= 容器宽 − 定宽列 − 行首特殊列），
-    余量**均分**；③ 内容更宽时保持固有宽（横向滚动）；④ `minWidth` / `maxWidth`（可解析为像素时）
-    为下界 / 上界，且**某列触顶后余量继续分给未触顶的列**（水位填充循环）—— 只分一轮会让整行
-    短于容器、右端留白。
-  - **只在虚拟模式实测**：普通（真实 `<table>`）模式由 `table-layout: auto` **原生**承担
-    「按内容排 + 撑满容器」，组件**不写像素宽**（保持既有语义、零干预）。
-    ⚠️ 虚拟模式的行是 flex 容器，**没有**浏览器那套算法 —— 每个单元格会按**自己那一行**的内容定宽。
-    真机证伪实测（关掉本能力）：同一列各行宽度 = `[144,114,84,134]`（各自 = 本行内容 + padding）、
-    表头 `47.7`、整行总宽 `175.4`（容器 700）—— 即**列与列跨行错位 + 不撑满容器**，本能力正是修它。
-  - **测量技术：克隆真实单元格**（`use-table-auto-width.ts`）—— 深克隆单元格 → 抹掉行内样式 →
-    置 `width: max-content` → 量 `getBoundingClientRect().width` → 取各列最大。
-    ⚠️ **不用 `Range.getBoundingClientRect()`**：它对纯文本很准（真机自证：被 `overflow: hidden`
-    裁到 86px 的单元格，Range 仍给出 252px 的内容宽，与未裁剪的对照单元格**逐像素一致**），
-    但单元格里一旦是 `width: 100%` 的块级子元素，Range 量到的就是**单元格自身宽**
-    → 自适应退化成「原样不变」且**不报错**。
-    ⚠️ **不用 `scrollWidth`**：内容比列窄时 `scrollWidth === clientWidth`（真机：内容宽 14px 的
-    单元格 `scrollWidth` 给 144），拿不到固有宽。
-  - **测量时机刻意保守**：只在「容器宽 / 可用宽 / 各 `auto` 列的 `minWidth`·`maxWidth` / 数据引用」
-    变化时重测，**滚动时绝不重测** —— 虚拟模式只渲染可视行，跟着滚动重测会让列宽随可视内容抖动。
-    代价是「首屏没渲染到的超长内容不参与实测」，已在 `docs/components/table.md` 声明。
-  - 被**拖拽调过宽**的 `auto` 列退出 `auto`（用户显式意图优先），此后按普通定宽列参与分配。
-  - 实测宽度经 `effectiveColumns` 落到 `col.width`，于是**表头 / 表体 / 骨架屏 / 汇总行 / 表尾 /
-    固定列偏移 / 横向虚拟滚动切片**全部同源生效（不再各自按「默认列宽 100px」回落）。
-  - `data-col-key` 属性：`th` / `td` / 虚拟表头 `[role=columnheader]` / 虚拟单元格 `[role=cell]`
-    都挂上列 key，作为测量的**锚点**（无此属性时测量会静默跳过）。
-  - 新增测试 `tests/table-column-auto-width.test.ts`（**30 条**，三层：纯函数 16 / composable 9 / 端到端 5）。
-  - 新增真机核验 `scripts/browser-verify-auto-width.mjs`（`pnpm verify:browser:auto-width`）：
-    静态服务 + import map 直引 `dist`，同页挂**三张表、同一份数据**（全定宽作几何基准 / `auto` 列 /
-    非虚拟模式），`auto` 列内容由**列插槽**渲染的**声明宽度** `div` 产生（内容固有宽是探针自己
-    写下的已知量），核验 **14 项**，含 3 项自证与 1 项回归守卫。
-  - **证伪十轮**（逐项独立回退、独立跑）：
-
-    | #   | 改动                                           | 结果             |
-    | --- | ---------------------------------------------- | ---------------- |
-    | 1   | 关掉剩余均分                                   | 10 红 / 20 绿    |
-    | 2   | `maxWidth` 触顶后不再分配（水位填充只跑一轮）  | 1 红 / 29 绿     |
-    | 3   | 去掉防御性 `auto` 过滤（普通列也会被实测改写） | 1 红 / 29 绿     |
-    | 4   | 去掉「首帧没有单元格就不记账」守卫             | 1 红 / 29 绿     |
-    | 5   | 重测指纹去掉数据引用                           | 1 红 / 29 绿     |
-    | 6   | 去掉卸载时的测量容器清理                       | 1 红 / 29 绿     |
-    | 7   | 关掉 `auto` 实测解析（回落到列自身 `width`）   | 4 红 / 26 绿     |
-    | 8   | 非虚拟模式也解析 `auto`                        | 1 红 / 29 绿     |
-    | 9   | **真机**：关掉 `auto` 实测解析                 | **5 红 / 9 绿**  |
-    | 10  | **真机**：关掉均分                             | **2 红 / 12 绿** |
-
-  - ⚠️ 证伪 7 首轮只红 2 条（预测 4 条）→ 反查发现**两条测试自身有缺陷**并已修：
-    ① `toContain("width: 40px")` 会被 `max-width: 40px` **假命中**（断言必须按 `;` 切分后比对
-    属性名全等）；② 「跨行同宽」只断言「各行相同」，关掉能力后各行同样是 `auto`（照样绿）→
-    补「确实是像素值」的断言。修完重跑证伪 7 → **4 红 / 26 绿**，与预测一致。
-  - ⚠️ 夹具坑（已修）：用例在 `unmount()` 之前断言失败时组件不卸载 → 测量容器泄漏在 `body` 里 →
-    **下一条**用例的 `document.querySelector` 查到它，出现「级联红」。改为 `afterEach` 兜底卸载。
-  - ⚠️ 重命名（内部工具，不从 barrel 导出）：`parseColumnMaxWidthToPx` → `parseOptionalColumnWidthToPx`
-    —— `auto` 列宽的分配需要同时解析 `minWidth` 与 `maxWidth`，原名只提「Max」会误导。
-
-### 修复（测试 · `table-css-invariants` 守卫锚点脆弱 · 2026-10-12）
-
-- **B2 留下的文本守卫 `虚拟模式的行必须同时有 width: '100%' 与 minWidth: 'max-content'` 由绿转红**，
-  而它要守的修复（`virtualRowStyle` 里的 `minWidth: "max-content"`）**一直完好** —— 问题在守卫自身：
-  它用 `source.indexOf("position: 'absolute'")` 当锚点取 900 字符窗口，有**两个**脆弱点：
-  - ⚠️ **依赖字符串引号风格**：格式化把 `'` 规范成 `"` 就失配；
-  - ⚠️ **取的是「首次出现」**：同一个字面量在别处也有（模板里**展开行**的 `:style`），
-    虚拟行的内联样式被抽成 `virtualRowStyle` 之后，锚点就**静默漂到展开行**上，
-    窗口里自然找不到 `minWidth`。**红的是守卫，不是代码。**
-  - **修法**：锚「**具名函数体**」—— 按花括号配对取出 `function virtualRowStyle(...) { … }`，
-    再做**引号无关**匹配（`/minWidth:\s*["']max-content["']/`）。与引号风格、与函数在文件中的
-    位置都无关。同时补齐 `position` / `display` / `width` 的自证，避免「函数体取空 → 空转全绿」。
-  - 证伪：把 `minWidth: "max-content",` 注释掉 → **1 红 / 9 绿**（守卫仍承重）。
-  - 教训：**文本守卫的锚点必须锚在「语义结构」上，不能锚在「字面量 + 首次出现位置」上**；
-    否则格式化或一次无害的代码抽取就能让它静默失效（或反过来误报）。
-
-### 修复（YdTable · 子组件 props 运行期响应式 · 2026-10-11）
-
-- **一批「表级 prop」运行期变更不生效（静默缺陷）** —— `table.vue` 曾把
-  `useTableSubComponentProps` 的选项写成**取值快照**（`hover: props.hover`），
-  而 `headerProps` / `bodyProps` 是 `computed` —— 快照对 computed 不构成依赖，
-  于是**运行期改这些 prop 子组件不重算**：`columns` / `stripe` / `hover` / `rowHeight` /
-  `showOverflowTooltip` / `rowClassName` / `cellClassName` / `rowStyle` / `headerClassName` /
-  `headerStyle` / `headerHeight` / `cellHeight` / `seqColumn` / `checkboxColumn` / `radioColumn` /
-  `checkboxConfig` / `footerData` / `spanMethod` / `mergeCells` / `editConfig` / `editRules` /
-  `treeConfig` / `customConfig` / `keyboardConfig` / `rowDrag` / `size` / `stickyHeader` / `expandable`
-  全部受影响（`data` / 筛选 / 排序 / 选择等走 getter 的项不受影响）。
-  - **修法**：把上述选项在 `table.vue` 一律写成 **getter 属性**（`get hover() { return props.hover; }`），
-    computed 读取 `options.x` 时才惰性求值 → 追踪到 `props`（或 `resolvedXxx` computed）。
-    `useTableSubComponentProps` 的接口与既有测试**均无需改动**。
-  - 新增 `tests/table-props-reactivity.test.ts`（7 条，含 `data` 正对照）：改 prop → 断言子组件重算；
-    证伪：把 getter 还原成快照 → **6 条红、正对照绿**。
-- **同类缺陷：另 4 处 composable 选项也是取值快照** —— 同样改为 getter（读取时才求值）：
-  - `useTableExpand.expandable`（在 `isAllExpanded` computed 里读）、
-  - `useTableCellEditing.rowKey` / `editConfig`（在编辑回调里读）、
-  - `useTableRowHandlers.editConfig` / `rowDrag`（在事件回调里读）、
-  - `useTableExport.filename`：该 composable **在 setup 里解构** `const { filename } = options`，
-    单纯传 getter 无效 → 改为**不解构 `filename`**、在导出方法调用时读 `options.filename`。
-  - 新增 `tests/use-table-export.test.ts` 用例（filename 运行期变更 → 导出用最新值）；
-    证伪：还原解构 → 该用例红。
-
-### 变更（YdTable · vxe-table 对标 · 2026-10-10）
-
-- **`CheckboxConfig.reserve` 默认 `false`（对齐 vxe-table / Element Plus）：翻页即清空选中。**
-  此前选中 key 会静默跨页残留 —— 而 `getSelectedRows()` 只返回**当前页**内的行，
-  残留 key 既不显示也无法取回，属于「看不见的状态」。需要跨页保留请显式写 `reserve: true`。
-  ⚠️ 这是本批唯一的**行为变更**。
-- **`sortConfig` 未传时排序行为与历史版本完全一致**（单列、多列需按 Shift、`asc → desc → 取消`）。
-  `sortConfig.orders` 显式给出时才改变循环；`orders` 为空数组视为未配置。
-- ⚠️ **「取消排序」的边界**：`sortStates` 中出现 `order: null` 的条目时，单列模式下的处理
-  由「移除」改为「推进到 `orders` 的下一项」。该状态在本库内不可达（`useTableSort` 只写入
-  `asc` / `desc`，且 `sortStates` 未对外暴露写入通道），故无实际影响。
-
-### 性能（YdTable · vxe-table 对标 · 2026-10-10）
-
-- **排序**：`sortMethod` 解析移出比较器 —— 排序前一次性建 `Map<key, SortMethod>`，
-  比较器内 O(1) 查表。原先在比较器里递归遍历列树 → 整体退化为 `O(n·log n × 列数)`。
-- **筛选**：唯一值枚举范围收敛到「可筛选列」（未声明可筛选列时保留原有退化分支）；
-  `filterMethod` 每个激活筛选列**只解析一次**（若放进逐行扫描会退化成 `O(行数 × 列树遍历)`）。
-- **选择**：`getData().indexOf(row)` 改为一次性建 `WeakMap<row, index>` 索引
-  （`isRowDisabled` / `isRowRadioDisabled` 在模板里逐行调用 → 原先全表 `O(n²)`）。
-
-### 修复（YdTable · 固定列宽度 · 2026-10-10）
-
-- **固定列的 `%` / `auto` 宽度不再被当成「同数字的 px」**
-  （`use-table-fixed.ts` / `use-table-column-resize.ts`）。
-  旧实现用 `parseFloat(width.replace("px", ""))` 求像素宽：`"50%"` → 50、`"1.5rem"` → 1.5、
-  `"Infinitypx"` → `Infinity`。这些值一旦进入固定列偏移的**累加**，就会让其后的每一列错位，
-  且**没有任何信号**（`"Infinitypx"` 更会把其后所有列的偏移污染成 `Infinity`）。
-  现语义：只有「宽度字符串本身能确定的像素值」（有限非负数字 / `120` / `120px`，大小写与首尾空白容错）
-  才参与累加，其余一律回落默认列宽 `100px`，并在开发期提示一次（同一取值只提示一次，避免多实例刷屏）。
-  ⚠️ **这是行为变更**：`width: '50%'` 的固定列，其偏移由 `50` 变为 `100`
-  （两者都是近似值，但后者确定、可解释、且与「未声明宽度」一致）。
-  ⚠️ **约束**：固定列请使用数字或 `px` 字符串 —— `%` / `auto` / `rem` / `calc()` 的真实像素宽
-  取决于容器宽度与字号，必须渲染后测量才能得知，composable 层拿不到。
-  已写入 `docs/components/table.md`（「固定列宽度约束」）。
-  **非固定列不受影响**：宽度仍原样透传给样式，浏览器照常渲染 `%`。
-- **拖拽调宽的起点**同样改用该解析（列 `resizable`）：`%` 列拖动时以默认列宽 `100px` 为起点，
-  而不是被误当作 50px。
-
-### 修复（YdTable · 固定列在骨架屏 / 汇总行 / 表尾未钉住 + 两条真机才暴露的 CSS 覆盖缺陷 · 2026-10-12）
-
-> 承接上一条优化：把「固定列」这条链上**剩下三处没接线的单元格**补齐，并修掉两条
-> **只有真机才暴露**的 CSS 覆盖缺陷（jsdom 没有布局引擎 → 单测全绿也看不出来）。
-
-- **骨架屏 / 汇总行 / 表尾的固定列此前完全没有 `position: sticky`。**
-  `getFixedStyle(col)` 只产出 `left` / `right` 偏移，`sticky` 全靠 `.yd-table__{th,td}--fixed-*` 这个类；
-  而这三处的单元格用的是自己的类（`skeleton-cell` / `summary-cell` / `footer-cell`），
-  **没有任何一处声明 `sticky`** → 偏移写进去也无效，横向滚动时它们跟着表体一起滑走
-  （表头 / 表体正常）。现补 `position: sticky` + 层级，并各自带上**不透明底色**
-  （sticky 元素必须有底色，否则横向滚动时下层内容会透上来；汇总行的底色原本在**行**上，
-  固定单元格必须自带同色）。**不复用 `td--fixed-*`**：那个类的 `background: var(--yd-color-bg)`
-  会把汇总行 / 表尾的 muted 冲成白的。
-- **⚠️ 修复：后置的 `position: relative` 规则把固定列的 `sticky` 静默覆盖。**
-  `.yd-table__th--resizable`（拖拽手柄）、`.yd-table__th`（筛选下拉定位）、
-  `.yd-table__virtual-header .yd-table__th`（虚拟表头）、`.yd-table__td--modified`（修改标记）
-  这四条都要为「绝对定位的装饰层」建立定位上下文，与 `.yd-table__*-fixed-*` **特异性相同或更高**、
-  声明更靠后 → `sticky` 被覆盖成 `relative`，`left` 退化成「相对自身平移」，
-  表头 / 表体固定列**整体错位**（真机实测 `th` 的计算值就是 `relative`）。
-  四条统一加 `:not(.yd-table__*-fixed-left):not(.yd-table__*-fixed-right)` 排除固定列
-  （装饰层锚定 `sticky` 元素同样成立，无副作用）。**默认路径即中招**（`stickyHeader` 默认 `false`）。
-- **⚠️ 修复：真实 `<table>` 内汇总行 / 表尾行的盒类型写错，把整张表撑爆。**
-  `.yd-table__summary-row` / `.yd-table__footer-row` 的 `display: flex` 是为**虚拟模式**
-  （同一个 class 挂在 `<div>` 上）准备的；普通模式下它们分别挂在 `<tfoot>` 与 `<tr>` 上。
-  - `table .yd-table__summary-row { display: table-row }` 用在 `<tfoot>` 上是错的
-    （`<tfoot>` 的正确盒类型是 `table-row-group`）→ `<tfoot>` 变成「行」、其子 `<tr>` 被包进匿名单元格；
-  - `<tr class="yd-table__footer-row">` 直接吃到了 `display: flex`，且**没有**对应的 `table` 作用域覆盖。
-    两者都会让浏览器包出「只有 1 个单元格」的匿名行 → 第 0 列被迫吞掉全部余量。
-    **真机实测**：600px 的表被撑到 1100px、col0 由 100px 变 600px、`scrollWidth` 600 → 1100；
-    汇总行 / 表尾与表体**按列全部错位**，且**固定列的 `left` 偏移一并失效**
-    （固定列不再钉住、随滚动一起走）。现按 `table` 作用域纠正为 `table-row-group` / `table-row`；
-    虚拟模式不在 `<table>` 内 → 两个模式互不干扰。
-- **测试**：
-  - 新增 `tests/table-css-invariants.test.ts`（6 例）—— 静态解析 `table.css` 的**文本守卫**：
-    ① 每条作用于单元格的 `position: relative` 规则必须排除固定列、或有更高特异性的 `sticky` 兜底；
-    ② 骨架屏 / 汇总行 / 表尾的固定列类必须声明 `sticky`；
-    ③ `table` 作用域内汇总行 / 表尾行的盒类型必须是 `table-row-group` / `table-row`（虚拟模式仍是 `flex`）。
-    ⚠️ 它只能拦「被改回去」，**替代不了真机验证**（jsdom 没有布局引擎）。
-  - 新增 `scripts/browser-verify-table-fixed.mjs`（`pnpm verify:browser:table-fixed`）——
-    挂**真实 `YdTable`**（普通模式 + 骨架屏各一份），CDP 读回几何，13 项断言：
-    五类固定单元格的 `position` 必须都是 `sticky`、横向滚动 150px 后**都不动**、
-    第 2 列相对第 1 列的偏移必须等于列宽、非固定列必须精确位移 −150、
-    汇总行 / 表尾与表体**按列对齐**、表宽必须等于列宽合计。含 2 个**已知正确样本**自证测量链路。
-    **证伪记录**：把两条修复还原成缺陷形态 → 13 项中 6 项变红（含 `th0/th1 = relative`、
-    表宽 1100、col0 = 600、固定列漂移、汇总/表尾错位），自证对照组保持绿。
-
-### 优化（YdTable · 宽度样式单一实现 + 死代码清理 + `maxWidth` / `tableLayout` · 2026-10-12）
-
-> 承接下一条修复：把「列宽」这条链上**残留的重复实现**一并收敛，并补齐 issue ② 的配置能力。
-
-- **宽度样式收敛为单一实现** `columnWidthStyle(col)`（`table-column-width.ts`）：
-  表头 `th`、表体 `td`、骨架屏、汇总行、表尾、虚拟表头**全部**改用它。
-  此前存在两条并行实现且语义不一致：
-  - `minWidth`：表体用 `col.minWidth`、**其余全部忽略**（改用 `col.width`）——
-    同一个 `{ width: 100, minWidth: 200 }` 的列，表头 `min-width: 100px`、表体 `min-width: 200px`；
-  - **普通模式的汇总行单元格完全没有宽度样式**（虚拟模式有）——「同一功能两处实现、其中一处漏写」。
-  - ⚠️ **行为变更**：`minWidth` 现在在表头 / 骨架屏 / 汇总行 / 表尾**也生效**（此前被忽略）。
-- **删除死代码 `useTableFixed.getVirtualHeaderStyle`**：它被返回，却**没有任何产品消费者**
-  （表头自己实现了 `virtualHeaderWidthStyle`），只有 3 个测试在直接调用它 —— 测试在测死代码。
-  相关测试改走等价入口 `getVirtualCellStyle`，保留分支覆盖。该 composable 未从包根导出，**对消费者无影响**。
-- **新增 `Column.maxWidth`**（与 `minWidth` 对称）：
-  - 渲染时写入 `max-width`，与 `width` / `minWidth` 同源；
-  - **拖拽调宽会被钳制**在可解析为像素的 `maxWidth` 以内（`%` / `auto` 表达不出像素上限 → 不钳制，交给 CSS）。
-- **新增表级令牌 `--yd-table-layout`**（默认 `auto`）：在任意祖先元素上覆盖为 `fixed`，
-  即可让列宽严格按 `Column.width` 分配（`table-layout: var(--yd-table-layout, auto)`）。
-  走**令牌**而非新增 prop —— 纯样式开关，符合本库既有约定。
-- **拖拽热路径**：`mousemove` 每帧不再无条件写入覆盖表 ——
-  取整后与上一帧同宽时跳过写入，避免鼠标静止时的整链空转重算。
-- **文档**：`docs/components/table.md` 新增「宽度约束（`minWidth` / `maxWidth`）」与
-  「表格布局（`--yd-table-layout`）」两节；`Column` 参数表补 `maxWidth`。
-
-### 修复（YdTable · 列宽拖拽未接入渲染 + 表头/表体偏移双实现 · 2026-10-11）
-
-- **拖拽调宽（`resizable`）此前完全没进入渲染链路**：拖拽结果只写进
-  `useTableColumnResize` 的内部状态、且**仅被固定列偏移的累加读取**，
-  而 `th` / `td` 的宽度一律读 `Column.width`。后果：
-  ① 普通列拖拽**零视觉反馈**（只有 `mouseup` 时发出 `column-resize`）；
-  ② 拖**固定列**时，被拖列自身宽度不变、但**其后固定列的表体偏移**按新宽度累加
-  → 表头与表体错位（实测 100px → 220px 时错位 120px）。
-  现由 `table.vue` 的 `effectiveColumns` 把拖拽覆盖落到列定义上，
-  **所有**宽度消费者（表头 th / 表体 td / 骨架屏 / 汇总行 / 表尾 / 固定列偏移）
-  自动生效 —— 单一入口，不再有「改了没反应」的分支。
-- **表头自带一套固定列偏移解析**（`parseFloat(width.replace("px",""))`）：
-  0.4.5 的固定列宽度修复只迁移了 `use-table-fixed.ts`、**漏了表头**。
-  同一个 `"50%"` 固定列在表头按 **50px**、表体按 **100px** 累加 → 表头表体错位 50px，
-  且只有表体打印了回落告警。现两处共用 `computeFixedOffsets`（唯一实现），
-  并统一传**叶子列 + 有效列**，从结构上保证表头与表体偏移一致。
-- **虚拟模式汇总行的宽度拼接非法**：`col.width + 'px'` 对字符串宽度会产出
-  `"50%px"` / `"120pxpx"`，整条声明被浏览器丢弃（宽度失效）。改用统一的 `columnWidthStyle()`。
-- **拖拽覆盖的失效规则**（避免引入新的陈旧状态）：覆盖记录「起点声明宽度 → 拖拽后宽度」，
-  外部把 `Column.width` 改成与起点不同的值即视为外部接管、覆盖失效；
-  外部回写 `column-resize` 给出的宽度则渲染值不变（无跳变）。
-- **测试**：`tests/table-body-deep.test.ts` 的 resize 用例此前是**假绿**
-  （`expect(wrapper.emitted("column-resize") || true).toBeTruthy()` —— `|| true` 恒真），
-  这正是本缺陷长期漏网的原因；已改为真拖一次并断言事件载荷。
-  新增 `tests/table-column-width-consistency.test.ts`（13 例）：拖拽后 th/td 同步且一致、
-  px / `%` / 拖拽后三种情形下**表头与表体固定列偏移相等**、多级表头一致、
-  未声明宽度不设置宽度、虚拟汇总行宽度合法。
-- **语义变更（需注意）**：拖拽现在是**非受控**的 —— 不接 `column-resize` 也会生效。
-  需要持久化请回写 `Column.width`；不希望可拖拽则不要声明 `resizable`。
-
-### 修复（YdTable · 树形 `defaultExpandAll` 生效时机 · 2026-10-10）
-
-- **`TreeConfig.defaultExpandAll` 在异步数据下静默失效**：`initExpandState()` 只在 `onMounted`
-  调用一次，而 `expandAll()` 是「按**当时**的数据收集所有父节点 key」——挂载那一刻数据通常还是 `[]`，
-  于是收集到空集合、展开态为空，**数据到达后再也不会展开**（而异步加载恰恰是树形表格的常态）。
-  现改为「**树数据首次非空时**应用一次」：
-  - `table.vue` 新增 `watch(filteredData, () => treeCtx.initExpandState())`。
-    ⚠️ 必须放在 `useTableDataPipeline` **之后** —— `watch` 会在创建时立即求值数据源，
-    放在 `useTableTree` 附近会撞上「`filteredData` 尚未初始化」的循环依赖（挂载即抛
-    `ReferenceError`）。⚠️ 监听 `filteredData` 而非 `internalData`：数据已到达但被筛选
-    临时清空时，清除筛选后 `internalData` 不再变化、只有 `filteredData` 会变，此时仍需展开。
-  - `useTableTree.initExpandState` 内加**一次性落定**标志（数据为空时不落定），
-    保证「只应用一次」——用户手动折叠后刷新数据**不会**被强行重新展开；
-    需要重新全展开请显式调 `expandAll()`。
-- **文档修正**：`TreeConfig.expandIconSize` 文档写 `12`、实现为 `14`；`expandIcon` 文档写 `-`、
-  实现默认 `'expand-right'`。已按实现改正，并补「`defaultExpandAll` 的生效时机」小节。
-
-### 修复（YdTable · 日期筛选语义 · 2026-10-10）
-
-- **日期筛选由「字符串包含」改为「区间 + 日期语义比较」**。
-  旧实现是 `strValue.includes(String(filter.value))`，两个方向都错：
-  - **假阴性**：`2026-1-1` 的单元格匹配不到筛选值 `2026-01-01`（字面格式不同即失配）；
-  - **假阳性**：筛选值 `"1"` 会命中所有含 `1` 的日期。
-    实际只在「单元格与筛选值字面完全一致」这一种情况下可用。
-- **`FilterState` 新增 `dateRange?: { start?: string; end?: string }`**，日期筛选改为**区间**：
-  只填一端即只约束该端，两端同一天即「精确到该天」。下拉由单值输入改为 `起 ~ 止` 两个
-  `input[type=date]`（复用数值筛选的 `.filter-range` 布局），并补 `aria-label`（新增
-  `table.filterDateStart` / `table.filterDateEnd` 两个 key，中英同步）。
-- **匹配语义**（新内部模块 `src/composables/table-date-value.ts`，不从 barrel 导出）：
-  - 单元格值支持 `Date` / 毫秒时间戳 / 十位秒级时间戳串 / `YYYY-M-D`（`-` `.` `/` 分隔，
-    可带 `HH:mm[:ss]`）/ 八位 `YYYYMMDD` / 任何 `Date.parse` 认得的串；
-  - 边界**不含**时间部分 → 按**本地日历日**比较，**含边界日**；
-    边界**含**时间部分 → 按**毫秒**比较；
-  - 单元格值不是日期 → **不**命中；
-  - 边界无法解析 → 忽略该边界并 DEV 告警一次（同一值只提示一次）；
-    **两端都无法解析 ≡ 未设置筛选**（不误滤非日期行）。
-- ⚠️ **行为变更**：`type: "date"` 的匹配**只读 `dateRange`，不再读 `value`**。
-  远程模式下 `filter-change` 载荷中日期列由 `value` 变为 `dateRange`，请相应调整取值路径
-  （`filters.<key>.dateRange`）。这是本批第二个**行为变更**。
-- ⚠️ 三处容易连带出错的接线已一并修正（每一处都足以让「改了没反应」）：
-  1. `filteredData` 的 `activeFilters` 闸门原先按 `value` 判定日期筛选是否激活 ——
-     不改则「闸门说激活、匹配器不读 `value`」错位，空转一轮逐行扫描却过滤不掉任何行；
-  2. **筛选结果缓存键**原先对日期列拼的是 `f.value`（恒 `undefined`）——
-     不改则**只改区间会命中旧缓存**，返回上一次的结果（已补用例钉死）；
-  3. `useTableFilter.isColumnFiltered` 原先按 `value` 判定 ——
-     不改则区间筛选不计入「已启用 N 个筛选条件」徽标、`getActiveFilterCount()` 少算。
-- ⚠️ **时区**：`YYYY-M-D` 形态一律用 `new Date(y, m - 1, d, …)` 按**本地时区**构造，
-  不用 `new Date("2026-01-01")`（后者是 **UTC** 零点，在 UTC-5 这类负时区会落到前一天）。
-  另：`Date` 构造函数会把越界值**静默进位**（`2026-02-30` → 3 月 2 日），
-  故解析后回读分量核对，不存在的日期一律判为不可解析。
-- **新增测试**：`tests/table-date-value.test.ts`（35 条，含「本地时区而非 UTC」「不存在的日期」
-  「短数字不得被 `Date.parse` 宽松当成日期」等）、`tests/table-date-filter-integration.test.ts`
-  （9 条，挂真实 `YdTable` 走完 下拉 → 表头 → 表 → handler 四段事件链，防「监听不存在的事件」静默 no-op）。
-  证伪记录：新用例在旧实现下 **9 红 / 58 绿**（管线层），红值与我预测一致。
-
-### 性能（YdTable · 日期筛选边界只解析一次 · 2026-10-10）
-
-- **解析与匹配拆成两步 API**，把「不许在逐行扫描里重复解析边界」从注释约定升级为**类型约束**：
-  - `resolveDateRange(range)` —— **每个筛选列调用一次**，产出 `ResolvedDateRange`
-    （`constrained` / `startTime` / `endTime` / `startHasTime` / `endHasTime` / 两端的本地日键）；
-  - `matchDateFilter(cellValue, resolved)` —— **逐行调用**，只接受**已解析**对象，
-    单元格值只解析一次，日键惰性求值（`??=`）。
-- **原因**：把边界解析写在逐行匹配里，1 万行 × 2 边界 = 2 万次正则 + 2 万次 `Date` 构造 +
-  2 万次边界日键字符串拼接。`useTableDataPipeline` 现在在 fast-path **之后**、逐行扫描**之前**
-  按列预解析（缓存命中时一次都不解析）。
-- **证伪**：`tests/table-date-filter-resolve-once.test.ts` 用模块级调用计数钉死调用次数 ——
-  把解析挪回逐行路径后，500 行 → **501** 次（预测 1+500）、两列 × 200 行 → **402** 次（预测 2+400）；
-  还原后 4/4 复绿。非日期筛选 / 空 `dateRange` → **0** 次。
-
-### 性能（YdTable · 筛选热路径惰性求值 · 2026-10-10）
-
-- **`matchesFilter` 不再在谓词开头无条件做「字符串化 + 数值转换」**，改为**只在对应分支内**求值。
-  该谓词**逐行**调用，而 `stringifyCellValue` 只有 `text` 分支用、`Number()` 只有 `number` 分支用 ——
-  只启用 `number` / `date` 筛选时，原先每行都白做一次 `String()`（单元格是对象则 `JSON.stringify`），
-  1 万行即 1 万次无用序列化。
-- **可失败的断言**：`tests/table-data-pipeline-hotpath.test.ts`（模块 mock 计数）——
-  日期筛选 500 行 / 数值筛选 500 行 / 日期+数值 300 行 → **0 次**；
-  文本+数值 100 行 → **100 次**（只有文本列那次需要字符串化）；文本筛选 50 行 → 50 次（**正对照**，
-  证明计数真的有效）。**证伪记录**：改动前跑该文件 **4 红 / 4 绿**，红值与预测一致
-  （500 / 500 / 600 / 200）；正对照与「远程短路」「filterMethod 短路」三条本来就绿。
-- **顺带修掉一条假绿用例**：`tests/use-table-data-pipeline.test.ts` 的
-  `"repeated reads return the cached result reference"` 连读两次，命中的其实是 Vue `computed`
-  自身的备忘，**对闭包缓存无区分力**。已补真判别器「筛选状态换成**等价新对象**触发重算后仍返回
-  同一数组引用」（语义前提：`table.vue` 的 `watch(filteredData, () => treeCtx.initExpandState())`
-  按 `Object.is` 比较，重算返回新数组会让树的展开状态反复重置）。
-  证伪：注入 `false &&` 让 fast-path 永不命中 → 新用例 **1 红 / 40 绿**，而旧的假绿用例**仍绿**。
-
-### 修复（YdTable · 筛选下拉区间布局 · 2026-10-10）
-
-- **`.yd-table__filter-range` 此前只有 `--mini/--small/--large` 覆盖、没有基础规则**，
-  真机 `getComputedStyle` 实测 `display: block`、`.filter-input` 无宽度约束 →
-  区间两栏**上下换行**（日期 `top` 差 25px、数值筛选同样中招），`~` 分隔符孤立在第一行末。
-  已补基础样式：`display: flex` + `gap` + **`min-width: 0`**
-  （flex 子项默认 `min-width: auto` 等于内容固有宽度，`input` 的 `size=20` ≈ 177px 会顶住不让收缩）。
-- 真机复测（Edge headless + CDP 读 `getBoundingClientRect`，探针
-  `scripts/_probe-filter-range-layout.mjs`，可用 `PROBE_TABLE_CSS` 复现修复前）：
-
-  |                    | 修复前                | 修复后      |
-  | ------------------ | --------------------- | ----------- |
-  | 区间容器 `display` | `block`               | `flex`      |
-  | 日期两栏 `top`     | 78.8 / 104（换行）    | 76.3 / 76.3 |
-  | 数值两栏 `top`     | 93 / 118（换行）      | 90.5 / 90.5 |
-  | 区间输入宽         | 日期 112.3 / 数值 177 | 均 125.5    |
-  | 区间下拉宽         | 220px                 | 294px       |
-
-- ⚠️ 这是**既有缺陷**（数值筛选一直如此），修法同时改变数值筛选的布局。属**使用效果变更**。
-- ⚠️ 顺带补的 `.filter-input / .filter-select { width: 100%; min-width: 0 }` 还会让**文本筛选**
-  的两个控件由「参差宽」（`select` 49px、`input` 177px）变为**等宽铺满**（均 194px，下拉宽不变 220px）。
-  真机实测无溢出；这是**使用效果变更**，一并记录。
-
-### 新增
-
-- **`YdPagination` 增加语义事件 `page-change(page, pageSize)` / `size-change(pageSize, page)`**。
-  与既有 `update:currentPage` / `update:pageSize`（v-model 通道）**在同一次交互中同时触发**。
-  语义通道给业务查询用，v-model 通道给受控绑定用 —— **同一件事请二选一监听，同时监听会导致重复请求**。
-  改每页条数时页码会重置为 `1`，故 `size-change` 携带的 `page` 恒为 `1`。
-
-### 修复
-
-- **`YdCrudPage` 的 `@size-change` 是一条死接线**：`YdPagination` 从未声明该事件，
-  监听器落进 `$attrs`、被当成**原生 DOM 事件**挂到根元素 → **永不触发**。
-  实测后果：改每页条数后 `internalPageSize` 不变、`change` 不触发（选择器视觉上变了、数据没变）。
-  现改用语义事件接线；并让 `useCrudPagePagination.handlePageSizeChange` 补发 `update:pageSize`
-  （该事件在 `YdCrudPage` 上此前**声明了却不可达** —— `internalPageSize` setter 从无人调用，
-  受控 prop 因此不回写、分页器会回弹旧值）。
-- **`vp lint` / `vp check` 完全不读根目录 `oxlintrc.json`** → 整套 lint 规则（含 vue 插件）
-  **从未生效过**。实测：一个含 `any`（本应 error）与 `console.log`（本应 warn）的 `.ts` 文件报 **0 问题**；
-  把同样的规则写进 `vite.config.ts` 的 `lint` 字段后立即生效。
-  配置已迁入 `vite.config.ts`，`oxlintrc.json` 删除。
-
-- **收口 5 个「文档已承诺、但全库从未发射」的死事件**（emits 审计的延续；基线 9 → 4）：
-  - `YdTable` 4 个事件在**自然完成点**补发真实 emit，由对应 composable 的**可选回调**驱动，
-    不破坏既有调用方（既有调用用 2~3 参形式，新增的第 3/N 参皆可选）：
-    - `cell-focus` ← `useTableKeyboard` 新增 `onCellFocus`，`focusCell` 落焦时触发；
-    - `cell-validate` ← `useTableValidation` 新增 `onCellValidated`，`validateCell` 完成某格校验时触发；
-    - `import` ← `useTableImport` 新增 `onImported`，`importFromString` 解析完成时触发；
-    - `proxy-data-load` ← `useTableProxy` 新增 `onLoaded`，`loadData` 落库（setData/setTotal）时触发。
-  - `chat-page.update-conversation` **从 API 与文档下线**：该组件是受控透传（不持有会话数据），
-    无自然发射点、零消费方、零 demo。按「不造假事件」原则，不补发假事件，改为删 `Emits` 声明
-    - 删 `docs/components/chat-page.md` 事件表对应行。
-  - 守卫同步（两条 emit 守卫经 `pnpm guard` 串联）：`audit-emits.mjs --check`（声明 → 发射，
-    查死事件）+ `check-event-listeners.js --check`（监听 → 声明，专抓 `@size-change` 这类落到
-    `$attrs` 的死监听）**全绿**：164 组件 / 500 非原生监听 / 0 漂移；基线收敛到 4 条**未文档化**的
-    历史遗留（`cascader::clear` / `login::tab-change` / `login-centered::captcha-click` /
-    `schema-form::reset`），用户明确选择暂不处理。
-  - 新增回归测试 `tests/table-dead-events-emit.test.ts`（4 例，经 `wrapper.vm` 真实挂载 `YdTable`
-    并断言 `emitted()`）。全量 `vp test` 由 8190 升至 **8194 passed / 8194**，EXIT 0；
-    `vue-tsc`（src / demo / docs）三项门禁均 EXIT 0。
-
-### 变更
-
-- **lint 生效范围收敛为库源码 `src/**`**（与既有守卫边界一致：`check-naming` 等也只扫
-  `src/components` + `docs/components`）。`tests/**` / `apps/**` / `docs/**` / `scripts/**`
-  暂不纳入 —— 它们在配置生效前积累了 **1427 处 `no-explicit-any`**（占全库 error 的 78%），
-  一次性清理会把「启用 lint」变成全库重构。启用后 `src/**` 余 134 条 warning（0 error），作为可见债务保留。
-- **删掉 7 条 oxlint 1.85 里不存在的 vue 规则**：`no-unused-emit-declarations` /
-  `no-mutating-props` / `no-undef-components` / `no-useless-v-bind` /
-  `require-toggle-inside-transition` / `no-multi-spaces` / `prefer-true-attribute-shorthand`。
-  oxlint 1.85 的 vue 插件共 46 条规则，原配置 9 条里只有 `define-emits-declaration` /
-  `define-props-declaration` 真实存在；**写在生效配置里会让 oxlint 直接
-  `Failed to parse oxlint configuration file` 整体失败**（此前不生效反而掩盖了这一点）。
-  「声明了但从未 emit」这类改由 `scripts/audit-emits.mjs --check` 兜底。
-- 修掉 5 处 `no-explicit-any`：`use-node-interaction.ts` 的 `connectionRenderData: Ref<any[]>` →
-  结构化 `ConnectionRenderItem[]`；`code-block.vue` 的 `shallowRef<any>` →
-  `typeof import("highlight.js").default`；`use-mcp.ts` 的 `rpc(): Promise<any>` → 泛型 `rpc<T>()`。
-
-### 文档
-
-- **`stepper.md` 整页重写**：原文档描述的是一个**不存在的数字步进器**（`v-model` / `min` / `max` /
-  `step` / `disabled`，事件 `update:modelValue`）。真实 `YdStepper` 是**步骤条**
-  （`items` / `current` / `direction` / `clickable` / `readonly`，emit `change` / `click`），
-  原 demo `<YdStepper v-model="stepperValue" />` 只会渲染空步骤条。
-- **`layout-sidebar.md` 属性表整体漂移**：真实 prop 是 `menuItems` / `expandedWidth` /
-  `collapsedWidth` / `activeKey`…，原文档写的 `items` / `width` / `sider-width` / `show-title`
-  大多不存在；demo 的 `:items` 也因此渲染不出菜单 —— 属性表、事件表、demo 一并重写。
-- `login.md` / `login-centered.md`：`@login` → `@submit`（`login` 是死监听，demo 点了没反应），事件表补全。
-- `table.md`：`update:pageSize` → `update:currentPageSize`（与实现一致）。
-- `pagination.md`：补「事件」章节与完整属性表；demo 的 `v-model` 修正为 `v-model:current-page`
-  （组件只有 `update:currentPage`，`v-model` 不成立）。
-
-### 门禁
-
-- 新增 `scripts/audit-emits.mjs --check`（`pnpm guard` / `pnpm guard:emits`）+
-  `scripts/emits-baseline.json`：把「`defineEmits` 声明了但全库零发射」的**死事件**钉成
-  **只能收缩**的基线（当前 9 条）。已证伪：注入一个死事件 → 退出码 1。
-- 新增 `tests/pagination-semantic-events.test.ts`：用**真实** `YdPagination` 挂载 `YdCrudPage`
-  （既有 `crud-page.test.ts` 把 `YdPagination` 整个 stub 掉，**这正是死接线长期无人发现的原因**），
-  并含「改条数只发一次 `change`」的次数断言（证伪实验确认旧接线会发 **2 次**，其中一次带过期 `pageSize`）。
-
-> 本轮主题：**把「手写实例类型」这条门禁盲区彻底封掉**。
->
-> 此前只给 4 个接口加了编译期契约。验收复查时用一次性探针**实测全部 23 个 `*Instance`**，
-> 结果 **11 个有漂移** —— 而且漂移分两类，**只有一类能用类型系统抓**：
->
-> - **A 类「声明了，但运行时不存在」**（高危）：消费者按类型写 `ref.value.xxx()` 能编译，
->   运行时拿到 `undefined`。→ 编译期契约可抓。
-> - **B 类「运行时存在，但类型没声明」**：消费者拿不到类型。→ **类型系统抓不到**
->   （`keyof InstanceType<typeof Comp>` 混入 `$attrs` / `$props` / `DefaultKeys<…>` /
->   `keyof ComponentCustomProperties`，无法与「expose 的键」区分）→ 改用文本守卫。
->
-> 本轮同时暴露并修掉了上述契约的两个能力边界（见下「方法论增量」）。
-
-### 破坏性变更（`0.x` 内按 patch 发布）
-
-- **`TreeInstance` 删除 4 个从未生效的数据成员**：`selectedKeys` / `checkedKeys` /
-  `expandedKeys` / `indeterminateKeys`。它们**从未被 `defineExpose` 暴露过** ——
-  声明里有、运行时取到 `undefined`。请改用 `getSelectedKeys()` / `getCheckedKeys()` /
-  `getExpandedKeys()` / `getIndeterminateKeys()`。
-- **`BackTopInstance.visible` 类型由 `Ref<boolean>` 改为 `boolean`**。组件此前**从未 expose** 它；
-  本轮选择**补 expose**（而不是删声明），而实例代理解包 `ref`，故类型是**快照值** `boolean`
-  （与 `TableInstance.isZoomed` 同一约定）。⚠️ 它不是响应式引用。
-- **`ConversationInstance.isAtBottom: Ref<boolean>` 删除** —— 从未 expose，实际是
-  `getIsAtBottom(): boolean`。
-- **`SelectInstance.getValue` 由 `() => unknown` 收紧为
-  `() => string | number | (string | number)[] | undefined`**（与 `props.modelValue` 实际类型一致）。
-
-### 新增
-
-- **`src/types/instance-contracts.ts` 覆盖范围由 4 个扩到全部 23 个 `*Instance`**。
-  新增 19 个契约（`LoginInstance` / `InputInstance` / `SelectInstance` / `TextareaInstance` /
-  `AutoCompleteInstance` / `PinInputInstance` / `DatePickerInstance` / `CalendarInstance` /
-  `UploadInstance` / `ConversationInstance` / `ModalInstance` / `DrawerInstance` /
-  `PopoverInstance` / `LoadingBarInstance` / `TabsInstance` / `BackTopInstance` /
-  `LayoutInstance` / `TreeInstance` / `ListInstance`），加上原有的
-  `TableInstance`（在 `table-instance-contract.ts`）共 23 个。
-- **`scripts/check-instance-expose.js`（新建，已并入 `pnpm guard` → 12 项）**：
-  文本层**双向**键集合比对（声明 ↔ `defineExpose`）。
-  它从两个契约文件里**解析出「接口 ↔ 组件」映射**，因此「新增 `*Instance` 但忘写契约」本身也会报错。
-
-### 修复
-
-**A 类（声明了但运行时不存在）—— 6 处：**
-
-| 接口                   | 假成员                                                                | 处置                           |
-| ---------------------- | --------------------------------------------------------------------- | ------------------------------ |
-| `TreeInstance`         | `selectedKeys` / `checkedKeys` / `expandedKeys` / `indeterminateKeys` | 删除（改用 `get*Keys()`）      |
-| `ConversationInstance` | `isAtBottom`                                                          | 删除（改用 `getIsAtBottom()`） |
-| `BackTopInstance`      | `visible`                                                             | **补 expose**（不是删声明）    |
-
-**B 类（运行时存在但类型没声明）—— 13 处：**
-
-| 接口                   | 补上的成员                                                                 |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `ConversationInstance` | `followIfAtBottom` · `getIsAtBottom` · `preserveScroll`                    |
-| `ModalInstance`        | `getDragOffset` · `getFullscreen`                                          |
-| `DrawerInstance`       | `focusFirst`                                                               |
-| `LoadingBarInstance`   | `getSize` · `getColor`                                                     |
-| `LayoutInstance`       | `enterFullscreen` · `exitFullscreen` · `isFullscreen` · `fullscreenTabKey` |
-| `TreeInstance`         | `getIndeterminateKeys`                                                     |
-
-**签名级漂移 —— 9 处（⚠️ 这一层探针看不到，只有编译器能抓）：**
-
-| 接口               | 声明                                           | 实现实际                                                                 | 处置                                          |
-| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
-| `InputInstance`    | `focus` / `blur` / `select: () => void`        | `() => void \| undefined`（箭头简写 + 可选链的副产物）                   | 改组件为**块体**（公开契约保持 `() => void`） |
-| `TextareaInstance` | `focus` / `blur: () => void`                   | 同上                                                                     | 同上                                          |
-| `SelectInstance`   | `getValue: () => unknown`                      | `() => string \| number \| (string \| number)[] \| undefined`            | 对齐声明                                      |
-| `TreeInstance`     | `scrollToNode: (key: string) => void`          | `(key: string) => Promise<void>`（内部要 `await nextTick`）              | 对齐声明                                      |
-| `TreeInstance`     | `setSelectedKeys: (keys: string[]) => void`    | `(keys, options?) => Promise<void>`（`expandParents` / `scroll`）        | 对齐声明                                      |
-| `ListInstance`     | `scrollTo: (options: ScrollToOptions) => void` | 实现多写了个冗余联合 `\| { top?, left? }`（是 `ScrollToOptions` 的子集） | 简化组件签名（行为中性）                      |
-
-**顺带订正（同批文档/守卫）：**
-
-- `docs/components/back-top.md` / `tree.md` / `loading-bar.md` / `list.md` 的实例方法表与实现对齐。
-- `docs/components/loading-bar.md` 的 `dispose()` 行**原本就错**：它是 composable `useLoadingBar`
-  的返回值，**不是组件实例方法** → 移出实例表并加说明。
-- `agents.md` 的 `pnpm guard` 计数由 `10`（早已过期）更新为 `12`，并补 `check-instance-expose` 的说明。
-
-### 验证
-
-- `npx vue-tsc --noEmit` **EXIT 0 / 0 error**（23 个契约全部零漂移）。
-- 一次性探针复测：**23 个接口 / 23 一致 / 0 漂移**。
-- `pnpm guard` **12/12 全绿**；config-consumers `4234 处字段声明，1806 个字段名，2 个已知无消费者 = 基线，0 个新增`。
-- **新增运行时集成测试 `tests/instance-expose-runtime.test.ts`（11 个用例）**：
-  静态门禁过 ≠ 功能可用 —— 用**父组件模板 ref**（`h(Comp, { ref })` → `child.value`）真实挂载
-  本轮改动的 11 个组件，逐个调用修正后的成员。断言落在「因该行为而改变」的量上
-  （`focus()` 返回 `undefined` 且 `document.activeElement` 真变、`scrollToNode()` 真是 `Promise`、
-  3 条回归防线断言已删的假成员 `in api === false`）。
-  **⚠️ 关键陷阱：`wrapper.vm.xxx` 是假绿** —— VTU 的 `vm` 直接暴露 `<script setup>` 的 setup 状态，
-  即便组件**完全没有** `defineExpose` 也能读到；这正是 `BackTopInstance.visible`
-  「声明很久、`tests/back-top.test.ts` 一直绿、却从未 expose」的根因。
-- **该测试的证伪实验**：删掉 `back-top.vue` 的 `defineExpose` 里的 `visible,` →
-  **恰好只有 back-top 那一条红**（`expected false to be true`），其余 10 条保持绿；
-  同缺陷下 `check-instance-expose.js` 点名 `BackTopInstance.visible` 且 **EXIT=1**。
-  ⇒ 证明 harness 真的读 `defineExpose`（不是假绿），且运行时测试与文本守卫**交叉一致**。还原后 `diff` 为空。
-- 全量回归：`vp check` **1352 文件**格式全对（0 error / 2 warning，余 2 条预存于 `check-prop-drift.js`）；
-  `vp test` **400 文件 / 8182 用例**全绿；`validate:types:docs` EXIT 0。
-- **新守卫的证伪实验 9/9 符合预期**（6 个红例全红 / 3 个负对照保持绿 / 每轮还原后 `diff` 核验）：
-  红例 = 注入假成员、删掉已 expose 的声明、`...标识符` 展开、`...({})` 展开、漏写契约、计算键；
-  负对照 = 接口内多行泛型 `Map<\n string,\n boolean\n>`、多行方法参数、`defineExpose` 加注释与调序。
-
-### 方法论增量
-
-- **「探针只比键集合」是能力边界，不是等价物**：本轮 7 个键集合漂移之外，
-  **另有 5 个接口只有签名漂移**（`Input` / `Select` / `Textarea` / `Tree` / `List`），
-  探针全报 ✅。⇒ 键集合守卫与编译期契约**必须成对存在**，不能互相替代。
-- **编译器的报错不会一次列全漂移键**：`DriftedKeys` 是联合类型，TS2344 只点名其中一个
-  （`InputInstance` 实际 `focus`/`blur`/`select` 三处都漂，只报了 `select`）。
-  ⇒ **不能把「修完这一条就绿了」当成「只剩这一条」**，要按接口逐个打印真实类型核对。
-- **一次性探针必须先拿「已知正确样本」自证**：本轮探针错了两次（先漏简写属性 `scrollToNode,`，
-  再漏单行 `defineExpose`），两次都是**假阳性** —— 差点去改本来正确的代码。
-  靠「4 个已被契约覆盖的接口应报 ✅」这条正对照才发现。**假阳性比漏报更危险。**
-- **静态解析源码结构的守卫，必须对语法变体做穷举**：简写属性 / 单行字面量 / 展开运算符 /
-  嵌套对象 / 注释 / **多行泛型** / **多行参数**。漏任何一种都会产生系统性偏差。
-  本轮证伪时抓到守卫自身一个真缺陷：`...({})` 曾被**静默丢弃**（正则只认 `...标识符`）→
-  注入该缺陷后守卫照样报绿。**修法 = 认不出来的段一律报错，绝不静默跳过。**
-- **接口体要跟踪 `<>` 深度，对象字面量不能**：接口里方法签名会多行换行
-  （`Map<\n string,\n FilterState\n>`、`foo: (\n a: number,\n) => void`），不跟踪 `<>`
-  就会被换行切碎；而对象字面量里有运行时比较运算符（`if (a < b)`），跟踪 `<>` 会让深度永久卡死。
-- **⚠️⚠️ `wrapper.vm.xxx` 是假绿陷阱，验证实例 API 必须用父组件模板 ref**：
-  VTU 的 `vm` 直接暴露 `<script setup>` 的 setup 状态，**即便组件完全没有 `defineExpose` 也能读到**。
-  ⇒ 一条断言「某实例成员可用」的用例，如果走 `wrapper.vm`，在 `defineExpose` 缺失时**照样绿**。
-  唯一可靠路径 = `h(Comp, { ref: child })` 的 `child.value`（`defineExpose` 的公开代理）。
-  **且 harness 本身必须先证伪**：注入「删掉 expose」的缺陷，确认该断言**真的会红** ——
-  否则「11/11 通过」可能只是 11 条假绿。
-
-> 本轮主题：**收掉此前结尾列的「记录但未修」三项** —— ① `keyboardConfig` 整组不可达；
-> ② `selection-change` / `radio-change` 重复发射；③ 基线里 29 项库内遗留死配置。
-> 三项都按「穷尽核实 → 判定 → 实现或删除 → 补回归测试 → 同步文档与守卫基线」走完，
-> 且**每一项都做了证伪**（注入缺陷 → 确认该红的是否真的红了 → 还原）。
->
-> 核心判据仍是此前提出的四分类：**A 零读取 + 功能不存在（删）· B 零读取 + 功能恒开（接线「关掉」开关）·
-> C 有读取点但输入恒为字面 `undefined`（接线）· D 零读取 + 子系统整体不可达（接线或删）**。
-> 本轮新增**第三类守卫误判**的识别：**透传字段**与**外部协议载荷**（见下）。
-
-### 新增
-
-- **`useTableKeyboard` 暴露 `isEnabled()` / `focusFirstCell()`**，供组件侧接线
-  （前者决定根元素是否可聚焦，后者供「无焦点格时按 Enter 进入」）。
-- **`tests/table-keyboard-wiring.test.ts`（11 例，组件级接线测试）**。**为什么必须有它**：
-  `useTableKeyboard` 的单元测试在此前就一直存在且全绿 —— 因为缺陷根本不在 composable 里，
-  而在「`handleKeydown` 从未被绑到任何 DOM 事件上」。单元测试测不到「有没有接线」，
-  只有挂载真实组件、断言 `document.activeElement` 与 `tabindex` 才能发现。
-  覆盖：默认不可聚焦（负例**带正对照**）/ `enabled: true` 时 `tabindex="0"` /
-  点击单元格后 `document.activeElement === 根元素` / 未启用时不产生焦点环 /
-  ArrowRight 右移 / ArrowDown 下移 / 无焦点格时方向键**不** `preventDefault` /
-  **Tab 不被拦截** / Escape 退出 / Enter 进入 / `loop: true` 首列左绕末行末列。
-- **`src/types/instance-contracts.ts`（新建）**：编译期契约，钉死 `DropdownInstance` /
-  `SplitInstance` / `FlowChartInstance` 三个手写公开类型与组件实际 `defineExpose` 形状**逐成员一致**
-  （键存在 + 类型等价 + **参数个数一致**）。复用 `table-instance-contract.ts` 的 `Equals` 惯用法。
-  该文件不导出任何被消费的东西，唯一产物是 `vue-tsc` 的报错。
-- `src/types/table-instance-contract.ts` 的 `Equals` / `DriftedKeys` / `AssertNoDrift` 由 `type` 改 `export type`（供新契约复用）。
-
-### 修复
-
-#### 1. `keyboardConfig` 整组接线（此前「未修但已标注」）
-
-此前核实到 `handleKeydown` 被当 prop 传给 `YdTableBody` 却**从未绑定到任何 DOM 事件**。
-本轮接线，并在过程中定清了此前留下的四个待定问题：
-
-- **焦点如何进入**：单元格是普通 `<div>`，点击**不设焦点** → keydown 事件目标是 `body`，
-  冒泡不到根元素。⇒ 绑定改到 `table.vue` 的**根元素**（不是 body 内部），
-  并在 `handleCellClickWithFocus` 里 `focus()` 根元素。**焦点进入是接线的必要条件**。
-- **`enabled` 默认值改为 opt-in（`=== true`）**：原判 `!== false`（默认开），但那条路径
-  从未接线 → 「默认开」只是纸面语义。若保持默认开，接线后所有用户的方向键 / 滚动都会被拦。
-- **刻意不处理 `Tab`**：吞掉 Tab 会让表格变成**键盘陷阱**（WCAG 2.1.2），用户无法再用 Tab 离开。
-  标准 grid 语义是「Tab 进出、方向键在内部移动」。⇒ 删掉整个 `case "Tab"`。
-- **子控件放行**：容器 `@keydown` 会收到内联编辑器 / 表头按钮冒泡上来的事件 →
-  用 `target.closest("input, textarea, select, button, a[href], [contenteditable]")` 在最前面放行。
-- **无焦点格时方向键一律不 `preventDefault`**（只有 Enter 会 `focusFirstCell()`），
-  避免「没进导航态却吞掉页面滚动」。
-
-**同步更新了两个「把缺陷写成期望行为」的既有测试文件**（它们断言的是旧语义）：
-
-- `tests/composables-max.test.ts`（`use-table-keyboard — uncovered branches`）：
-  4 例用 `setup()` **不传 config**，即依赖旧的「未配置 = 默认开」。改为显式
-  `config: { enabled: true }`，并补 1 例**负例正对照**（未开启时方向键不被拦截）。
-- `tests/ts-branch-push-3.test.ts`（`useTableKeyboard branch coverage`）：
-  2 例断言「`Tab` 横向移动焦点 + 跨行环绕」。该行为不仅**从未在组件里可达**
-  （handler 没绑 DOM），而且**接上去就是键盘陷阱**。改为断言**新语义**
-  （`Tab` / `Shift+Tab` 焦点不动、`preventDefault` 不被调用），并把原本由它们覆盖的
-  `moveFocusRight` / `moveFocusLeft` **跨行环绕分支**改用 `ArrowRight` / `ArrowLeft` 保留覆盖。
-
-#### 2. `selection-change` / `radio-change` 重复发射
-
-`use-table-selection.ts` 内部 emit 一次，`use-table-selection-handlers.ts` 的 wrapper **又 emit 一次**
-→ 一次成功勾选收到 **2 条**完全相同的事件；被 `disabled` / `beforeCheck` 拦下的点击
-composable 提前 return（不发），wrapper 却**无条件照发 1 条**（payload 是未变化的集合）。
-
-修法 = **发射点唯一原则**：事件必须在「真的知道状态变了没有」的那一层（`useTableSelection`）发射，
-包装层只做委托。wrapper 删掉 `emit` 参数与 `isAllChecked` / `selectedKeys` / `radioValue`
-三个「不再需要读」的状态入参（函数签名由 2 参变 1 参）。
-`tests/table-config-consumers.test.ts` 从「取最后一次 payload」升级为 `toHaveLength(1)`，
-并新增 describe「YdTable 选择事件发射点唯一」3 例（勾选 1 条 / 全选 1 条 / `beforeCheck` 拦下 **0 条**）。
-
-#### 3. `CheckConfig.showIndeterminate` 接线
-
-`tree-node.ts` 的 `checkbox.indeterminate` 此前恒被写入 → 开关无效。
-接线后 `visibleIndeterminate = showIndeterminate && isIndeterminate`，三处消费点统一改用它
-（`checkboxRef.indeterminate` 赋值 / `watch` 源 / `slots.checkbox` 的 `indeterminate` 入参）。
-⚠️ 只影响**渲染**，不改 `checkedKeys` 的实际状态。
-
-#### 4. 四个实例接口与实现对齐（类型撒谎）
-
-`src/components/types.ts` 里这些接口是**手写**的公开类型，`validate:types` 只保证自身语法合法，
-不会发现它们与实现脱节 —— 按类型写能编译，运行时拿到 `undefined` 或行为完全不同：
-
-| 声明（旧）                                                                       | 实现实际                                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `DropdownInstance.isOpen: Ref<boolean>`                                          | `getVisible: () => boolean`                                         |
-| `SplitInstance.isCollapsedFirst/Second: ComputedRef<boolean>`                    | `getCollapsedFirst/Second: () => boolean`                           |
-| `FlowChartInstance.exportPng/exportSvg: () => void`                              | `() => Promise<boolean>`                                            |
-| `FlowChartInstance.layoutNodes/applyForceLayout/applyCircularLayout: () => void` | `() => FlowNode[]`                                                  |
-| `FlowChartInstance.getSelectedNodes/getSelectedConnections: () => FlowNode[]`    | `() => string[]`（实为 **id 数组**）                                |
-| `FlowChartInstance.addNodeFromStencil: (stencilNode: unknown) => void`           | `(template: StencilNode, x: number, y: number) => FlowNode \| null` |
-| `FlowChartInstance.pasteClipboard: () => void`                                   | `() => string[]`                                                    |
-| `FlowChartInstance.importJSON: (json: string) => void`                           | `() => void`（**参数从未被读取**，实际是弹文件选择器）              |
-| `FlowChartInstance.clipboardHasContent`                                          | `getClipboardHasContent`                                            |
-| `FlowChartInstance.canUndo` / `canRedo`                                          | `getCanUndo` / `getCanRedo`                                         |
-| `FlowChartInstance.isVirtualRendering`                                           | `getIsVirtualRendering`                                             |
-
-其中 `importJSON` 最典型：文档与类型都说「传入 JSON 字符串即可导入」，实现却是零参的
-`handleJsonImport`（打开文件对话框）—— 传进去的字符串被**静默丢弃**。
-已对齐实现并在 JSDoc 注明「需要从内存字符串导入请直接用 `useJsonSerializer().deserialize()`」。
-`flow-chart/README.md` 与 `docs/components/flow-chart.md` 的过期返回类型注释（`// string[] | null`）同步修正。
-
-#### 5. `table/README.md` 虚构 composable 入口
-
-文档写 `import { useTableKeyboard } from "yd-admin/composables"` —— 该子路径在
-`package.json` 的 `exports` 里**根本不存在**，`src/composables/index.ts` 也不含任何 `useTable*`。
-⇒ 改为 23 行「职责表」并加 `::: warning 它们不是公开 API :::` 块（按图索骥会直接 import 失败）。
-
-### ⚠️ 破坏性变更（基线 29 → 2）
-
-`config-consumers-baseline.json` 从 **29 项收缩到 2 项**。逐项核实后分四类处置：
-
-**A. 真删除（基线 22 项 + 顺带 1 项非基线）** —— 零读取且功能不存在，按旧写法写会**在 `vue-tsc` 阶段报错**：
-
-| 已删除                                                                                                  | 理由                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TableRow.__expanded` / `__level` / `__children`                                                        | 树形实际用 `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded`（保留 `__key` / `__virtualIndex`）                                                                                                        |
-| `TableRow<T>` 的**类型参数 `T`**（非基线项，顺带）                                                      | 它此前只被 `__children?: TableRow<T>[]` 使用，该字段删除后已无作用；而 `TableRow<MyRow>` 会让人误以为行字段被约束成 `MyRow`，**实际不产生任何约束**。需要行类型请用 `TableColumn<T>` 的 `render(value, row: T, index)` |
-| `PaginationConfig.pageSizeRender`                                                                       | 无渲染点                                                                                                                                                                                                               |
-| `ModalConfig.okLoading` / `DrawerConfig.nested`                                                         | 无读取点                                                                                                                                                                                                               |
-| `MenuItem.defaultOpen`                                                                                  | 无读取点                                                                                                                                                                                                               |
-| `TabsProps.persistHandler`                                                                              | 无读取点                                                                                                                                                                                                               |
-| `RouteMeta.tabAffix`、`CreateRouterOptions.publicPath` / `notFoundPath`、**整个 `ResolverConfig` 接口** | 无读取点（`ResolverConfig` 三个成员全无消费者，连同接口与 `src/router/index.ts` 的导出一并删）                                                                                                                         |
-| `BaseFieldSchema.colProps` / `GroupSchema.defaultCollapsed`                                             | 无读取点                                                                                                                                                                                                               |
-| `FormValidateResult.failedFields`                                                                       | 无读取点                                                                                                                                                                                                               |
-| `DataZoomOptions.maxSpan`                                                                               | 无读取点                                                                                                                                                                                                               |
-| `TreeConfig.parentField` / `hasChildField`、`SelectConfig.highlightCurrentRow`、`DragConfig.onDrag`     | 无读取点                                                                                                                                                                                                               |
-
-**B. 接线（1 项）**：`CheckConfig.showIndeterminate`（见上）。
-
-**C. 改名对齐（4 项，非删除）**：`DropdownInstance.isOpen`、`SplitInstance.isCollapsedFirst` /
-`isCollapsedSecond`、`FlowChartInstance.clipboardHasContent` —— 基线点的是**旧名**，
-实现早已用 `getXxx` 形态，属「声明未跟上改名」。
-
-**D. 有意保留（2 项，**不是**待办）** —— 它们是守卫的**已知结构性盲区**，删掉才是错的：
-
-- `FormRuleExtra.whitespace`：整对象透传给 `async-validator`，**无属性读取 → 实际生效但守卫看不到**。
-- `McpTool.inputSchema`：由 MCP 服务端下发的**外部协议载荷**，删掉会让类型与真实载荷不符。
-
-⇒ `scripts/check-config-consumers.js` 头部新增「第三类已知误判：数据形状字段 / 透传字段」，
-判据 = **「这个字段是『我们承诺的行为』还是『我们搬运的数据』？」**
-两条保留项均补 `@remarks` 说明，避免后人当死配置误删。
-
-### 顺带修复（核实过程中发现）
-
-- `tests/tree-deep.test.ts` 有一例名为 `"highlightCurrentRow highlights active node"` 的测试，
-  标题指向一个**已被删除的配置**（`SelectConfig.highlightCurrentRow`），实际断言的是
-  `defaultSelectedKeys` 产生的 `--selected` 类 —— **用例名撒谎**。已改名并新增
-  `"checkConfig.showIndeterminate 默认开、可关（此前接线）"`（含 `expect("indeterminate" in el)` 防假绿）。
-
-### 证伪记录（逐条注入缺陷 → 跑 → 记录哪条红 → 还原）
-
-| 注入的缺陷                                                      | 结果                                                                 |
-| --------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 根元素删掉 `:tabindex`                                          | ✅ 红：`enabled: true` 时无可聚焦属性                                |
-| `handleCellClickWithFocus` 不调 `focus()`                       | ✅ 红：`document.activeElement` 不是根元素                           |
-| `isEnabled` 改回 `!== false`（默认开）                          | ✅ 红：未配置时方向键被 `preventDefault`                             |
-| wrapper 恢复 `emit`（原缺陷形态）                               | ✅ 红 3 例：`selection-change` 变 2 条 / `beforeCheck` 拦下仍发 1 条 |
-| `showIndeterminate` 恒 `true`                                   | ✅ 红：`false` 时仍写 `indeterminate`                                |
-| `instance-contracts.ts` 换回旧声明（`isOpen: Ref<boolean>` 等） | ✅ 红：TS2344 逐个报出漂移键名                                       |
-
-还原核验：涉及文件逐一 `grep -c` 均回到预期值；`npx vue-tsc --noEmit` **EXIT=0 / 0 error**。
-
-### 验证
-
-- `pnpm check`（`vp check && pnpm guard`）**完整通过**：格式 `All 1348 files are correctly
-  formatted`，lint **0 error / 2 warning**（余 2 条均在 `scripts/check-prop-drift.js`，
-  属**预存**，非本轮引入）。
-- `pnpm guard` **11/11 全绿**；config-consumers 输出
-  `4226 处字段声明，1797 个字段名，2 个已知无消费者 = 基线，0 个新增`。
-- `npx vue-tsc --noEmit` 零 error（含新契约文件）；`validate:types:demo` 零 error。
-- `vp test` **399 文件 / 8171 用例全绿**（对比此前基线 398/8147：**+1 文件、+24 用例**）。
-- `vp pack --clean` **82 files / 3.59 MB**，磁盘实为 **82**（= 报告数，本次 `--clean` 已清干净）。
-- `validate:exports` ✅ / `validate:size` ✅（82 files / 3504.96 kB raw / 789.63 kB gz，
-  较此前基线的 3500.67/786.88 微增 —— 来自 `components/types.ts` 的实例类型对齐与新契约）。
-
-### 附带：清掉了仓库预存的格式债
-
-`vp check` 报出 **19 个**格式问题文件，**逐个单跑确认全部为真**（判据：同目录
-`check-tokens.js` / `check-naming.js` 同为 CRLF 却未被报 → 不是行尾假阳性）。
-对 19 个**显式路径** `--fix`（**不是**全库 `--fix` —— 那会改写全库行尾），
-逐个 `diff` 审查确认**纯格式**（表格对齐 / 换行 / 引号 / JSON 单行化），
-并逐文件核验 **CRLF 数 == 总行数**（行尾零污染）。
-其中 7 个是本轮改动文件；另外 12 个是此前明确「未动」的预存问题 ——
-本轮一并修掉，使 `pnpm check` 的格式步骤转绿（此前长期为红，而它是验证链第一步）。
-
-> 本轮主题：**消灭 YdTable 里「声明了但不生效」的配置**，并加一道守卫防复发。
-> 起因是此前遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
-> **11 个字段 + 3 个非字段缺陷**，且原清单漏掉了最严重的一类。
-> 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](docs/analysis/table-config-audit-2026-10-09.md)。
-
-### 新增
-
-- **表级 `checkboxConfig` / `radioConfig` 两个 prop**（配合 `checkboxColumn` / `radioColumn`）。
-  此前 `table.vue` 给 `useTableSelection` 传的是**字面 `undefined`**，注释写着
-  「Will be passed via column config」—— 那个 TODO 从未实现。后果是
-  **`disabled`（禁用行选择）/ `beforeCheck`（勾选前拦截）两个文档功能根本不存在**，
-  `RadioConfig.disabled` 同理，且全程零警告。
-  复选框/单选框列由布尔 prop 开关、**不在 `columns` 数组里**，所以配置只能在表级给。
-
-- `scripts/check-config-consumers.js`（已接入 `pnpm guard`，共 11 项）：扫描 `src/**` 所有
-  `interface` 的顶层字段，要求「声明处之外至少 1 个读取点」（**先剥注释** ——
-  否则注释里的谎言本身就成了消费）。库内历史遗留 29 项写入基线
-  `config-consumers-baseline.json`，**只允许收缩**（同 `check-naming` 的做法）。
-  新增 `guard:config` / `guard:config:update` 两个 script。
-
-- `tests/table-config-consumers.test.ts`（9 例）。**为什么必须有行为测试**：新守卫只能抓
-  「零读者」，抓不到「有读者、输入恒 `undefined`」这一类（需要数据流分析）——
-  本轮最严重的缺陷恰属后者。
-
-### 修复
-
-- **`checkboxConfig.showAll` 从不生效**：全选复选框恒渲染，缺的是「关掉」的开关。
-  接线后 `showAll: false` 只关表头全选，**行复选框保留**（不是关掉整列）。
-- **`editConfig.showInsertStatus` 从不生效**：`td--inserted` 恒渲染。接线后可用 `false` 关闭。
-  ⚠️ 只拦**渲染**，`markInserted` 记录的行 key 仍由 `getInsertedRows()` / `getEditRecords()` 返回
-  —— 关高亮不等于抹掉「这是新增行」这个事实。
-- `useTableSelection` 的 `checkboxConfig` / `radioConfig` 改为 `MaybeRefOrGetter`。
-  原本在 setup 里 `const { checkboxConfig } = options` 解构 → 拿到的是**快照**，
-  父组件之后替换 `disabled` / `beforeCheck` 函数永远看不到。组件侧改为传
-  `() => props.checkboxConfig`。
-
-### ⚠️ 破坏性变更（删除从未生效的字段）
-
-以下字段在 `types.ts` 里声明、在文档里被写成可用功能，但**整条链路零读取**。删除后
-按旧写法写会**在 `vue-tsc` 阶段报错**（好过静默失效）：
-
-| 已删除                                         | 替代 / 理由                                                                                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Column.defaultSortOrder`                      | 表级 `defaultSort: { key, order }`（本就在用，功能完整、有测试）——再实现逐列入口等于制造第二套入口                                   |
-| `Column.checkboxConfig` / `Column.radioConfig` | 改为表级 `checkboxConfig` / `radioConfig`（原声明错位：复选框列不在 `columns` 里）                                                   |
-| `Column._rowSpan`                              | 无替代。注释声称「由组件内部计算」，实测多级表头跨行用的是**局部对象**（`table-header.vue:531/534`），从未写回列定义 —— 注释也是假的 |
-| `EditConfig.editLock`                          | 无替代。「不并发编辑」是现状（单个 `editingCell` ref），不存在可关的开关；唯一有意义的值 `false` 需要另一套多编辑器架构              |
-| `KeyboardConfig.editOnNavigate`                | 无替代。见下                                                                                                                         |
-
-### ⚠️ 未修但已标注：`keyboardConfig` 整组不可达
-
-核实过程中发现：`useTableKeyboard` 的 `handleKeydown` 被 `table.vue` 当作
-`keyboardHandleKeydown` prop 传给 `YdTableBody`，但 **`table-body.vue` 从未把它绑定到任何
-DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没有任何 `@keydown`）。
-⇒ 方向键 / Enter / Tab / Escape 都不触发，`enabled` / `loop` / `enterAction` 在组件内
-**同样观察不到效果**。
-
-第一版实现曾把 `editOnNavigate` 接进 `handleKeydown`，核实后**回退并删除该字段** ——
-给一个不可达的 handler 再挂一条配置，只会制造第二条「读得到但跑不到」的路径。
-
-修它需先定清：焦点如何进入（点击单元格目前**不**设焦点）、根元素是否 `tabindex`、
-单元格 a11y role、`preventDefault` 作用范围（`enabled` 实际默认是**开**，与文档写的
-`false` 相反）。属子系统级改动，已在 `types.ts` 的 `KeyboardConfig` 与文档中留显式警告。
-
-### 文档
-
-- `docs/components/table.md`：修正 `EditConfig` / `KeyboardConfig` / `Column` 三张表；
-  新增表级 `checkboxConfig` / `radioConfig` 两行；`showInsertStatus` 的「仅登记，未参与渲染」
-  已过时（功能一直在渲染，只是关不掉）→ 改为准确描述；顶部加迁移警告块。
-- `table/README.md`：**Props 表此前列出 7 个组件里根本不存在的 prop**
-  （`sortConfig` / `filterConfig` / `exportConfig` / `tooltipConfig` / `contextMenuConfig` /
-  `columnResizeConfig` / `fixedConfig`），另有 `field`（真名 `key`）、
-  `editor?: "text" | "number"`、`type?: … | "expand"`、composable 数量 16（实际 23）等错误
-  → 重写为「分组入口 + 指向 `docs/components/table.md`」，不再复制整张表（消除漂移源）。
-
-### 记录但未修（留给独立立项）
-
-- **`selection-change` / `radio-change` 重复发射**：`use-table-selection.ts` 内部发一次，
-  `use-table-selection-handlers.ts` 的 wrapper **又发一次** → 一次成功勾选收到 **2 条**完全相同的事件；
-  被 `beforeCheck` 拦下的点击**仍会发 1 条**（payload 是未变化的集合）。
-  它有自己的契约决策（emit 该归哪一层）与独立测试，本轮不动；
-  新测试**改用可观察状态断言**（`selection.getRow()`），避免把「发 2 条」固化成期望行为。
-
-### 证伪记录（逐条注入缺陷 → 跑 → 记录哪条红 → 还原）
-
-| 注入的缺陷                                          | 结果                                                                        |
-| --------------------------------------------------- | --------------------------------------------------------------------------- |
-| `checkboxConfig` 改回字面 `undefined`（原缺陷形态） | ✅ 红 3 例：`disabled` 行未置灰 / `beforeCheck` 未被调用 / 换 prop 后不生效 |
-| `showAllCheckbox` 改成恒 `true`                     | ✅ 红 1 例：`showAll: false` 仍渲染全选                                     |
-| 去掉 `showInsertStatus !== false` 守卫              | ✅ 红 1 例：`showInsertStatus: false` 仍渲染 `td--inserted`                 |
-| getter 换成裸值（快照，丢响应性）                   | ✅ 红 1 例：挂载后替换 `checkboxConfig` 不生效                              |
-| `headerProps` 不转发 `checkboxConfig`               | ✅ 红 1 例：`showAll: false` 仍渲染全选                                     |
-
-还原核验：四个文件逐一 `grep -c` 均回到 1；重跑本文件 9/9 绿。
-
-### 已知守卫盲区（写进脚本头部，避免误以为「全覆盖」）
-
-1. **常见词字段名**：判据是 `\b<名>\b` 计数，`type` / `order` / `key` / `disabled` /
-   `showAll` 这类名字会被无关命中淹没。实证：`Column.type` **是活的**（4 处读取），
-   本轮一度打算连它一起删，全库 grep 后撤回。
-2. **「有读者、输入恒 `undefined`」**（即本轮 C 类）：静态判定需要数据流分析，做不到，
-   只能靠行为测试兜底。
-
-**结论：守卫过了 ≠ 配置都生效了。**
-
-> 本轮主题：**`useTableProxy` 服务端模式的三个 P1 缺陷**（重复请求 / 卸载后仍请求 / 乱序覆盖）。
-> 三条都是运行时行为修正，`proxyConfig` 用户可直接受益；非 proxy 用户不受影响。
-
-### 修复
-
-- **⚠️ 改 `pageSize` 会发出两次参数完全相同的请求**。
-  根因：`use-table-data-pipeline` 的 `handlePageSizeChange` 先写 `localPageSize`
-  再**同步**写 `currentPage = 1`，而 `useTableProxy` 用**两个独立 watcher**分别监听这两者
-  → 同一 tick 各触发一次。修法：合并为 `watch([currentPage, localPageSize], debouncedLoad)`，
-  靠 Vue 的批处理收敛成一次回调。
-
-  实测：`pageSize` 从 10 改到 50，修复前 `请求次数=2`（两次参数完全一致），修复后 `=1`。
-
-  ⚠️ 附带的行为变化：改 `pageSize` 现在也走 `debounce`（此前该分支绕过防抖、立即请求）。
-  设了 `debounce` 的项目会看到这一次请求被延迟到防抖窗口结束 —— 与翻页/排序/筛选一致。
-
-- **⚠️ 组件卸载后防抖计时器仍会到期并发请求**。`useTableProxy` 缺 `onUnmounted` 清理，
-  卸载前 100ms 内改过分页 → 计时器到期仍会打接口。修法：`onUnmounted` 里清掉计时器，
-  并把请求序号 +1 让在途请求的结果失效（不再往已销毁组件的状态里写数据）。
-
-- **⚠️ 乱序返回时慢的旧请求会覆盖新请求的结果**。没有请求序号，用户翻到第 3 页后
-  第 2 页的响应后到 → 界面停在第 2 页的数据上。修法：每次发起 `const seq = ++requestSeq`，
-  `await` 之后 `if (seq !== requestSeq) return` 丢弃整批结果。
-
-  附带修掉一个更隐蔽的：**`finally` 里也必须判 seq**。否则旧请求返回时会关掉
-  **新请求**的 `loading` —— 界面闪一下「加载完成」，而新请求其实还在飞。
-  实测（旧请求先返回）：修复前 `proxyLoading = false`，修复后仍为 `true`，直到新请求落地。
-
-### 内部
-
-- 新增 `tests/use-table-proxy-lifecycle.test.ts`（5 例）。**为什么必须新开一个文件**：
-  原 `tests/use-table-proxy.test.ts` 只断言 `toHaveBeenCalledWith`（**不断言调用次数**），
-  也不测卸载与乱序返回 —— 上面三个缺陷都能在它 12 例全绿的情况下存在。
-  判据：**验证「不该发生的事」必须断言次数 / 序列，而不是「调用过」**。
-- 新用例的每个「不该发生」断言都带**正对照**，否则「没发生」可能只是因为前置条件
-  压根没建立：卸载用例先断言 `vi.getTimerCount() === 1`（证明计时器确实挂上了）；
-  竞态用例先断言 `query` 确实被调用了 2 次（证明真有两个在途请求）。
-
-### 证伪记录（逐条还原 → 跑 → 记录哪条红）
-
-| 还原哪一处                             | 结果                                                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 拆回两个独立 watcher                   | ✅ 红 2 例，均为 `expected 1 times, but got 2 times`；其余 3 例保持绿                                                                 |
-| 去掉 `onUnmounted` 里的 `clearTimeout` | ✅ 红 1 例，`expected 1 to be +0`（卸载后 `getTimerCount()` 仍为 1）                                                                  |
-| 去掉两处 `seq` 判定 + `finally` 守卫   | ✅ 红 2 例：`expected [ 'NEW', 'OLD' ] to deeply equal [ 'NEW' ]`（覆盖新结果）与 `expected false to be true`（loading 被旧请求关掉） |
-
-> 本轮主题：**YdTable 结构优化（阶段 1）+ 修正一处大规模类型契约漂移**。
-> ① 为 table 加独立子路径入口，非 table 用户 gzip 体积 68.47 → 23.96 kB；
-> ② `defineExpose` 追加 12 个分组视图；
-> ③ 发现并修正 `TableInstance` 与实现脱节的 24 处签名，并加编译期守卫防复发。
-
-### ⚠️ 破坏性变更（仅类型层，运行时行为不变）
-
-- **`TableInstance` 修正 24 处与实现不符的签名**。该接口是手写的，此前从未与组件实际
-  `defineExpose` 对齐过 —— 按旧类型写代码能编译，运行时行为完全不同：
-
-  | 旧声明                                                          | 实际                                                                   |
-  | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-  | `validateAll: () => Promise<boolean>`                           | `() => ValidationError[]`（**同步**返回，`await` 得到的是数组）        |
-  | `validateRow(row)` / `validateCell(row, col)`                   | 均以 `rowIndex: number` 开头，返回 `ValidationError[]`                 |
-  | `getCellErrors(row, col) => string[]`                           | `(rowIndex, col) => ValidationError[]`                                 |
-  | `startRowEdit(row)` / `cancelRowEdit(row)` / `saveRowEdit(row)` | `startRowEdit(rowIndex: number)` / 后两者**无参**                      |
-  | `focusCell(row, col)` / `startEdit(row, col)`                   | `focusCell(rowIndex, col)` / `startEdit()`（**无参**，编辑当前聚焦格） |
-  | `pickAndImport(file: File) => Promise<void>`                    | `() => Promise<TableRow[]>`（**无参**，组件自开选择器）                |
-  | `importFromString(data)`                                        | `(content: string, type: "csv" \| "json") => TableRow[]`               |
-  | `isZoomed: () => boolean`                                       | `boolean`（组件暴露 `Ref`，实例代理已解包）                            |
-  | `filterStates: Ref<...>`                                        | `getFilterStates: () => Record<string, FilterState>`                   |
-  | `loadData(data: unknown[]) => void`                             | `() => Promise<void>`（**无参**，走 `proxyConfig` 服务端查询）         |
-  | `setSelection(rows: unknown[])`                                 | `(keys: (string \| number)[])`（**行 key，不是行对象**）               |
-  | `exportToCSV/Excel/JSON: () => void`                            | 均接受可选 `customFilename?: string`                                   |
-  | `getData/getDisplayData/setData` 用 `Record<string, unknown>[]` | 实际是 `TableRow[]`                                                    |
-
-  最危险的是 `isZoomed`：旧类型 `() => boolean`，实际是布尔值 → `t.isZoomed()` 直接抛
-  「isZoomed is not a function」。以及 `startRowEdit(row)`：传对象进去，实现按 `rowIndex`
-  索引，会**静默编辑到错误的那一行**。
-
-### 新增
-
-- **`yd-admin/data-display/table` 子路径入口**。table 是 `data-display` 内体积最大的单体
-  （23 个 `use-table-*` composable），此前未拆包。实测：`dist/data-display-*.js`
-  **319.97 kB → 115.76 kB**，gzip **68.47 → 23.96 kB**（-65%）；table 独立成
-  `table-*.js`（205.01 kB / 45.07 kB gz）。`data-display/index.ts` 仍原样导出 `YdTable`，
-  **现有用法零影响**。
-
-  ```diff
-  - import { YdTable } from "yd-admin/data-display"        // 仍可用
-  + import { YdTable } from "yd-admin/data-display/table"  // 只拉 table
-    import { YdCard }  from "yd-admin/data-display"        // 不再连带 table
-  ```
-
-- **`defineExpose` 追加 12 个分组视图**（纯追加，46 个扁平方法全部保留且未改名）：
-  `selection` / `edit` / `rows` / `cols` / `sort` / `filters` / `tree` / `validation` /
-  `keyboard` / `export` / `import` / `view`。每个成员与对应扁平方法是**同一函数引用**
-  （`t.selection.clear === t.clearSelection`），仅用于按域发现 API。
-
-  ```ts
-  tableRef.value.selection.getRows(); // === getSelectedRows()
-  tableRef.value.edit.getModified(); // === getModifiedRecords()
-  tableRef.value.rows.set(next); // === setData(next)
-  ```
-
-  ⚠️ 分组名**不得与 prop 同名**：数据域叫 `rows`、列域叫 `cols`，因为 `data` / `columns`
-  已被 prop 占用 —— 同名会让实例类型变成 `TableRow[] & {...}` 这种交集，
-  消费者写 `t.data.map()` 能编译、运行时报错。
-
-### 修复
-
-- **`getFilterStates` 与 `filters.getStates` 统一为同一函数引用**（原先两处各写一个
-  箭头函数，`t.getFilterStates !== t.filters.getStates`，「指向同一实现」无从断言）。
-
-### 内部
-
-- 新增编译期契约 `src/types/table-instance-contract.ts`：用严格相等
-  （`(<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)`）逐成员比对
-  `TableInstance` 与 `InstanceType<typeof YdTable>`，**零漂移才算过**。比双向 `extends`
-  更严 —— 后者会放过「参数个数不同但互相可赋值」这类漂移（`loadData` 正是如此）。
-  该文件不导出任何被消费的东西、不被任何模块导入，唯一产物是 `vue-tsc` 的报错；
-  放在 `src/` 下是因为主 `tsconfig.json` 的 `include` 只有 `["src", "docs/.vitepress/theme"]`，
-  `tests/**` 不在其中 —— **「在测试里写断言」根本拦不住类型漂移**。
-- 新增 `tests/table-expose-groups.test.ts`（3 例）：分组存在性 / 成员与扁平方法引用相等 /
-  分组覆盖全部方法（未覆盖者须显式登记）。用引用相等而非「是函数」，
-  因为后者区分不出「指向另一个同签名的函数」。
-
-### 证伪记录
-
-| 实验                                            | 预期         | 结果                                                                                    |
-| ----------------------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
-| `validateAll` 改回 `() => Promise<boolean>`     | 类型检查变红 | ✅ 红，错误信息直接点名 `"validateAll"`                                                 |
-| `loadData` 改回 `(data: unknown[]) => void`     | 类型检查变红 | ✅ 红，点名 `"loadData"`（普通 `extends` 会漏掉这条）                                   |
-| `filters.getStates` 指向 `getActiveFilterCount` | 分组测试变红 | ✅ 红，报 `filters.getStates !== getFilterStates`；覆盖测试保持绿（两条断言测不同性质） |
-| 新增 `zzFakeFlatMethod` 但不进分组              | 覆盖测试变红 | ✅ 红，报 `["zzFakeFlatMethod"]`                                                        |
-| 分组名沿用 `data` / `columns`                   | 类型检查变红 | ✅ 红，实例类型变成 `TableRow[] & {...}`                                                |
-
-> 本轮主题：**YdTable 数据回传 API 对齐主流组件库**。把上一轮新增的 `syncData` 开关去掉，
-> 改为 Vue 原生的 `v-model:data` 语义；并补上 `dataIsolation` 解决「嵌套引用共享导致父子
-> 静默不一致」这个真实缺陷。
-
-### ⚠️ 破坏性变更
-
-- **移除 `syncData` prop**。此前引入的布尔开关在主流组件库里没有对应物：
-  antd / Element / PrimeVue 一律是「绑了 `v-model:xxx` 就是双向，不绑就是单向」，
-  不需要额外开关。现在**直接绑 `v-model:data`（或监听 `@update:data`）即可**：
-
-  ```diff
-  - <YdTable v-model:data="rows" :columns="columns" sync-data />
-  + <YdTable v-model:data="rows" :columns="columns" />
-  ```
-
-  内部改为「emit 前检查 `vnode.props["onUpdate:data"]` 是否存在」——未绑定时不触发，
-  也不产生拷贝开销。`update:data` 事件名本身未变。
-
-### 新增
-
-- **`dataIsolation?: 'shared' | 'deep'` prop（默认 `'shared'`）**：控制内部副本的拷贝深度。
-  - `'shared'`：维持浅拷贝（只复制顶层行对象），嵌套对象 / 数组与父组件共享引用，
-    对齐 antd / vxe-table / PrimeVue 的通行契约 —— 父组件须用不可变更新。
-  - `'deep'`：递归深拷贝，两侧完全隔离，就地修改嵌套字段不再互相影响。
-- 新增模块 `components/data-display/table/clone-rows.ts`（`deepCloneRows`）：递归剥掉
-  Vue 响应式代理后复制所有容器；`Date` / `RegExp` / `Map` / `Set` / `ArrayBuffer` /
-  循环引用按 `structuredClone` 语义还原；类实例保留原型；稀疏数组的洞原样保留；
-  遇到函数 / DOM 节点等不可复制值时**保留原引用并标记降级**，而不是让整份数据拷贝失败。
-  （`structuredClone` 不能直接吃 Vue 的响应式 `Proxy`，实测抛 `DataCloneError`。）
-
-### 修复
-
-- **⚠️ 嵌套引用共享导致「数据变了但界面没变」**：内部副本是浅拷贝，父组件对嵌套字段做
-  就地修改（`row.children.push(...)`）会**静默穿透**进组件内部；而内部是 `shallowRef`
-  - 非深度 watch，感知不到变更 → 表格不重渲染，父子状态静默不一致。
-    **对照实验**（同一份树形数据）：改顶层字段 `data[0].name` 不穿透（浅拷贝挡住）；改嵌套
-    `data[0].children.push(...)` 后内部 `getData()` 的 `children.length` 由 1 变 2，但 DOM
-    行数不变。`dataIsolation="deep"` 可彻底消除该缺口；默认 `'shared'` 保留契约行为
-    （对齐主流），并在文档中明确写出。
-- `getData()` 的拷贝深度现在跟随 `dataIsolation`（原先恒为浅拷贝）。
-
-### 测试
-
-- 新增 `tests/table-data-isolation.test.ts`（13 例）：`deepCloneRows` 单元 7 例（嵌套复制 /
-  `Date`·`RegExp`·`Map`·`Set` 原语义 / 循环引用 / `NaN`·`Infinity`·`undefined` / 类实例原型 /
-  函数降级 / 稀疏数组）+ `dataIsolation` 集成 6 例（shared 穿透契约、shared 顶层不穿透、
-  deep 嵌套隔离、deep 的 `getData()` 隔离、deep 的回抛载荷隔离、deep 编辑链路完整）。
-- `tests/table-edit-sync.test.ts`：`syncData` 相关 3 例改为「绑定 `update:data` 即双向」。
-- **证伪记录**：① 把 `deriveRows` 的 deep 分支短路成浅拷贝 → 3 条 deep 隔离用例立刻红
-  （`expected 2 to be 1`），shared 与单元用例不受影响；② 反向短路成永远深拷贝 → shared
-  契约用例红（引用断言失败）。两轮证伪确认断言能区分两种模式。另发现原「deep 编辑写回」
-  用例**两轮证伪都不红**（只断言写回的话浅拷贝下同样成立，属恒真断言）→ 补上「嵌套仍隔离」
-  断言后才具备区分能力。
-
-> 本轮主题：**YdTable 单元格编辑的数据回传链路修复 + 双向同步能力**。全部结论均由
-> 真实组件 `mount` 实测得到（不是读代码推断），并逐条做了证伪实验。
-
-### 新增
-
-- **`syncData` prop（默认 `false`）与 `update:data` 事件**：开启后任何内部数据变更
-  （单元格编辑、行拖拽、插入、删除、`setData()`、代理加载）都会回抛最新完整数组的
-  **浅拷贝**，配合 `v-model:data` 即可让绑定变量自动跟随。内部通过「最近一次由 props
-  派生的数组引用」区分外部变更与内部编辑，前者不回抛，因此不会形成
-  `props → 内部 → emit → props` 更新回环（已用测试断言回抛恰好一次）。
-- **数据读取方法**（`defineExpose`）：`getData()`（全量浅拷贝，未排序/筛选/分页/树扁平化）、
-  `getDisplayData()`（当前显示顺序）、`setData(rows)`、`getModifiedRecords()`
-  （含 `oldValue` / `value` / 整行）、`getInsertedRows()`。
-  `getEditRecords()` 扩展为返回 `{ editingCell, editingRow, modified, inserted }`
-  （原 `editingCell` 字段保留，向后兼容）。
-- 新增类型 `ModifiedRecord` / `TableEditRecords`（`yd-admin/data-display` 类型链可用）。
-- 新增导出工具 `pickExplicitKey` / `resolveRowKey`（行唯一标识解析的单一实现）。
-
-### 修复
-
-- **⚠️ 树形表格完全不可用（挂载即抛错）**：`displayData ⇄ treeCtx.flatData` 构成循环依赖，
-  Vue 的 computed 在重入时返回初始 `undefined`，`use-table-tree.ts` 里 `data.value.length`
-  抛 `TypeError: Cannot read properties of undefined (reading 'length')`。
-  修法 = 把 `useTableTree` 的数据源从 `displayData` 换成 pipeline 上游的 `filteredData`。
-  **证伪记录**：回退该行后，新增的树形用例立刻红在
-  `use-table-tree.ts:49`，调用栈清晰显示 `table.vue → data-pipeline → table.vue` 的环。
-- **⚠️ 树形子节点编辑写不进数据**：`displayData` 是扁平化副本，而写回只在**顶层数组**
-  做 `findIndex`，子节点 `idx === -1` 被静默丢弃；且扁平副本携带的
-  `_treeLevel` / `_treeParentKey` / `_treeIsLeaf` / `_treeExpanded` 会一起写进数据、
-  并泄漏到 `edit` 事件载荷。修法 = 按 `rowField` 在嵌套结构里递归定位 + 沿路径重建数组，
-  以**命中的原节点**为基底构造新行。
-- **⚠️ `rowKey` 字段缺失时编辑写错行**：`getRowKeyStr` 无兜底，字段不存在时所有行的
-  key 都是 `undefined`，`findIndex` 恒命中 **0** —— 编辑第 3 行会改写第 1 行。
-  修法 = 行定位改为「显式 key → 对象引用」两级，**绝不用 `undefined` 参与比对**；
-  并把 `table.vue` 的 `getRowKey` 与编辑标记 key 收敛到同一个 `resolveRowKey`，
-  消除两套实现的漂移。开发环境下对缺失 rowKey 给一次性提示。
-- **⚠️ 切换单元格时静默丢弃已输入内容**：`autoClear` 原先传的是**旧值**
-  （`curRow[curCol.key]`），编辑器里的草稿只存在于子组件局部状态，直接关闭编辑态即丢值。
-  修法 = 子组件暴露 `commitPendingEdit()`，切换前先落库；`autoClear` 语义细化为
-  `'commit'`（默认）/ `'discard'` / `false`。
-- **编辑器取值类型不保真**：`select` 的数值型 `option.value` 经 DOM 回写成字符串
-  （实测 `2` → `"2"`）；`number` 清空因 `Number("") === 0` 而永远清不空（实测回传 `0`）。
-  修法 = 草稿一律存 DOM 原样字符串，提交时按列类型还原（`select` 反查原始类型，
-  `number` 空串/非法值 → `null`），同时顺带修掉「输入 `1.` 中间态被提前抹平」。
-- **整行编辑（`editConfig.mode === 'row'`）整行显示空值**：所有格子共用同一个
-  `editorValue` ref。修法 = 草稿按 `行下标:列key` 分别保存。
-
-### 测试
-
-- 新增 `tests/table-edit-sync.test.ts`（16 例）：树形挂载/扁平化、树形子节点写回、
-  无 rowKey 时的写回定位、`autoClear` 三态、Escape 放弃、`select`/`number` 取值保真、
-  整行编辑取值、`syncData` 回抛与回环防护、`getData`/`setData`/`getModifiedRecords`。
-- `tests/use-table-cell-editing.test.ts` 增补 9 例：行标识解析、无 rowKey 写回定位、
-  树形递归写回与 `_tree*` 不泄漏、`modifiedRecords` 明细。
-- **移除 2 处「缺陷纪念碑」**：`tests/branch-push-8.test.ts` 的 treeConfig 用例原先用
-  `try { mount } catch { /* circular dependency may throw *\/ }` 把挂载失败吞掉，
-  断言永不执行、用例恒绿。现改为真实断言（3 行 / 2 行）。
-
 ## [0.4.4] - 2026-09-29
 
 > 本轮主题：**组件库全量质量审计（门禁拦不到的静默缺陷）**。审计覆盖了每个组件
@@ -3533,837 +7218,6 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
   （保留「未传 vs 空数组」契约，判据改 `props.suggestions !== undefined`）。
 - **新增 `YdPinInput` 的 `autoFocus` prop**（默认 `false`）+ `onMounted` 聚焦第 1 格，
   配套 3 条测试（含 `attachTo: document.body`），两轮证伪。
-
-## [0.4.3] - 2026-09-29
-
-> 本轮主题：**给 `apps/demo` 补上类型检查门禁**。此前 `apps/demo/**` 不在任何
-> tsconfig 的 `include` 内，模板里写错 `Yd*` 标签、传错 prop、类型漂移都不会有任何反馈
-> —— 这是「demo 一直渲染成空壳」那类缺陷能长期存活的根本原因。
-> 接上 `validate:types:demo` 后**当场暴露 41 个真实类型错误**，全部修完。
-
-### 新增
-
-- **`pnpm validate:types:demo`** = `vue-tsc -p apps/demo/tsconfig.json --noEmit`。
-  补齐「`apps/demo` 不在任何类型检查覆盖内」这个长期缺口。已并入验证链（`AGENTS.md`）。
-- **`pnpm guard:demo-tags`** = `scripts/check-demo-tags.js`（第 9 项守卫，已并入 `pnpm guard`）。
-  纯 Node、不依赖 `vp`，静态核对 demo 模板里每个 `Yd*` 标签是否可解析
-  （`<script setup>` 导入，或被 `components.d.ts` 声明），并反向报出「导入但未用」
-  （`noUnusedLocals` 会报 `TS6133` 的那类）。**背景**：`apps/demo/components.d.ts`
-  只声明**无前缀**名（`Button` / `Table`…），**不声明 `YdButton`** —— 所以 demo 模板里的
-  `<YdXxx>` 只能靠显式 import 解析。这是接入类型检查后第一个必须解释清楚的坑。
-- **新增类型导出**：`UploadFile`（`base`）· `CalendarEvent`（`base`）·
-  `ContextMenuActionItem` / `ContextMenuSeparatorItem`（`feedback`）。
-
-### 修复
-
-- **补齐 2 个缺失的 barrel 类型导出**（`import type { X } from "yd-admin"` 此前不可达）：
-  - `src/components/feedback/index.ts` 新增 `export type { ContextMenuItem }`。
-    原因：`YdContextMenu` 组件导出了，但它的 `types.ts` 类型没有。
-    **「组件可从 barrel 导入」≠「其 types 也可从 barrel 导入」是两条独立门禁。**
-  - `src/components/navigation/index.ts` 新增 `export type { MenuRenderItem }`。
-    原因：`YdMenu.items` 的 prop 类型此前完全不可达。⚠️ 该类型内部名叫 `MenuItem`，
-    与 `layout/types.ts` 的 `MenuItem` **同名不同构**（menu 的多 `badge`/`badgeType`/`image`）
-    —— 两者若同时经 `export *` 透出，会因同名冲突**静默丢符号**（TS 不报错）。
-    故对外改名 `MenuRenderItem`（内部名保留），在 `use-menu-renderer.ts` 加文档说明。
-
-### 修复（首轮收口：`validate:types:demo` 实跑又抓出 7 个）
-
-首轮 41 个修完后，用户本地实跑 `node .\node_modules\vue-tsc\bin\vue-tsc.js -p apps/demo/tsconfig.json --noEmit`
-又抓出 7 个 —— 全部是**接入门禁前 100% 隐形**的真实缺陷。
-
-- **`App.vue` 用了 `<YdArtifactsPanel>` 但从未 import**（模板 @4293）。
-  该 tag 能显示，是因为 `apps/demo/vite.config.ts` 的 `YdAdminResolver` **把任意 `Yd*` 名
-  都映射到 `yd-admin`** —— 运行时正常，但**类型检查完全失守**（`components.d.ts` 是生成物，
-  只声明实际扫到的无前缀名）。这正是 `check-demo-tags` 存在的理由，也是它**唯一的真阳性**。
-  修法 = 显式 import（与 `AIComponentsDemo.vue` 的既有写法一致）。
-- **`layout` 的 `MenuItem` 漏声明 `badge` / `badgeType`** —— 导致「运行时能渲染、
-  编译期 TS2353 拦截」的类型盲区。渲染链 `YdMenu` → `menu-item-content.vue`
-  （`ns.e('badge--' + (item.badgeType || 'primary'))`）**本来就完整支持**，
-  且 `layout-sidebar.vue` 早已用 `as` 断言把 layout items 硬转给 YdMenu。
-  修法 = 补齐这两个字段，让 layout 类型与它实际委派的 `YdMenu.MenuItem` 对齐。
-- **`UploadFile` 未从 barrel 透出**，demo 自建了同形字面量
-  `{ name; status?; url? }` → 漏掉必填的 `uid` / `size` → `v-model:file-list` 报 TS2322。
-  修法 = `upload.vue` 的 `UploadFile` 加 `export`，经 `base/index.ts` 与
-  `upload/index.ts` 透出，demo 改用官方类型。（自建副本会随组件演进静默漂移。）
-- **`CalendarEvent` / `CalendarDay` 未从 barrel 透出**。补时发现：`CalendarEvent` 无冲突，
-  可直接透出；**`CalendarDay` 会撞名** —— `composables/use-calendar-grid.ts` 另有一份
-  同形声明，且该文件也经 composables barrel 到达根 barrel → **两条 `export *` 链同名冲突
-  → TS 静默丢符号**。故只透出 `CalendarEvent`，demo 的 `CalendarDay` 走深路径
-  （与 `Column` / `SuggestionItem` 同一约定）。
-- **`ContextMenuItem` 的 `label` 用判别联合重构**：分隔线不渲染文字
-  （`v-if="item.separator"` 只输出一个 `<div>`），但 `label: string` 是必填 →
-  `{ separator: true }` 报 TS2741、而 `{ separator: true, label: "" }` 才是「合法但撒谎」的写法。
-  改为 `ContextMenuActionItem | ContextMenuSeparatorItem`（以 `separator` 判别）：
-  分隔线写 `{ separator: true }`，普通项仍必须给 `label`。
-  ⚠️ 联合类型使 5 处既有 `{ separator: true, label: "" }` 变成 excess-property 错误
-  （`flow-chart/use-context-menu.ts` 4 处 + 1 处 `mergeItems`），已一并改为裸分隔线。
-  同文件删掉了与 `types.ts` 重复的本地 `ContextMenuItem` 声明（会漂移）。
-- **`context-menu.vue` 新增 `renderItems` 归一化层**：判别联合改成 `separator?: false` 之后，
-  模板侧遇到一个 TS 的细节 —— **可选**的判别属性在 `v-if/v-else` 里**不做成员收窄**
-  （只有必选判别属性才行）。于是 `<div v-if="item.children?.length">` 这类「已出 `v-else`
-  作用域」的位置拿不到收窄，第一版方案是给每处字段访问都补 `asActionItem(item)!`
-  —— 同一表达式在模板里出现 12 次，且每次都是「人肉保证非空」。
-  改为在 `computed` 里一次性归一化：`{ key, separator: boolean, action? }`，
-  模板只遍历 `renderItems`、字段全部定型；`interactableItems` 与 `ArrowRight`
-  分支也统一从它派生。
-  ⚠️ 顺带修正一处**既有索引基准 bug**：`ArrowRight` 原用
-  `props.items.filter(i => !i.separator)`（**未排除 disabled**），而 `focusedIndex`
-  是按 `interactableItems`（**排除 disabled**）推进的 —— 两套基准 → 有 disabled 项时
-  ArrowRight 会张冠李戴。现统一到 `interactableItems`。
-  ⚠️ 连带收紧两个函数签名：`isSubmenuOpen(item: ContextMenuActionItem)`（原收
-  `ContextMenuItem` 却访问 `item.key`，靠可选字段侥幸通过）、`getSubmenuStyle()`
-  改无参（原形参 `_item` 从未使用，签名却在声称「按项定位」）。
-- **新增 `tests/context-menu-render-items-wiring.test.ts`**：`renderItems` 是纯中间层，
-  删掉它不会让**任何既有测试**变红（渲染结果恰好一致）。该文件用 `ArrowRight`
-  这个唯一能区分两种实现的观察面做**端到端接线断言**，并配一条负向对照
-  （同在非末项按 ArrowRight 必须不开子菜单）。
-  ⚠️ 写入时排除了两个假绿陷阱：① `ArrowDown` 后的 `document.activeElement`
-  **不能**用来验证 `interactableItems` —— `focusItem()` 会用 DOM 再过滤一遍，
-  集合被污染时落点看不出区别；② 不能用 `if (active) { expect(...) }` 包断言 ——
-  focus 失败时会整体跳过、恒真。
-  ⚠️ 该文件已通过**两轮证伪实验**：把 `interactableItems` 的 disabled 过滤删掉 →
-  只有 ArrowRight 那条红（`expected null not to be null`），其余 4 条绿 ——
-  同时证实了①断言有效 ②另外 4 条**确实不能**捕捉这类回退（文件头已如实标注，
-  不假装覆盖）；把 `renderItems` 的 `key: item.key` 改成 `key: undefined` →
-  **全绿**，说明 `RenderEntry.key` 在当前实现下**不可观察**（子菜单开合读的是
-  `entry.action.key`；`entry.key` 只喂模板 `:key`，而菜单项是纯静态 `div`，
-  按 key / 按 index 复用无差异）→ 已把一条**自称验证「key 透传」但实际没验证到的用例**
-  改名并加注，不留撒谎的用例名。
-- **`tree.vue` 的 `ContextMenuItem` 导入路径修正**（TS2614）：上一轮删掉
-  `context-menu.vue` 里与 `types.ts` 重复的类型声明后，`tree.vue` 那条
-  `import { ContextMenuItem } from ".../context-menu.vue"` 立刻失效 ——
-  它在删除之前完全正常，属**重构引入的新错**。改从 `.../context-menu/types` 导入。
-  **判据 = 删任何重复声明的同一轮，就要列出「谁从这个位置导入它」（grep 的是导入路径，不是词）。**
-
-### 修复（首轮 41 个）
-
-- **`apps/demo` 41 个类型错误全清零**（`App.vue` 29 / `ChatDemo.vue` 11 / `KnowledgeGraphDemo.vue` 1），
-  归为 8 类：`noUncheckedIndexedAccess` 取模索引（5）· `noUnusedLocals` 死变量（3）·
-  字面量宽化未标类型（~15）· 缺必填字段（`Column` 无 `field`，数据键就是 `key`）·
-  用了不存在的字段（`Column.field` / `CrudPageAction.type`，真实为 `key` / `variant`）·
-  枚举值非法（`KgEntityShape` 无 `"rounded-rect"`）· 跨类型不兼容（`ChatDemo` 的 `#message` slot）·
-  slot 解构不存在的 prop（表格 action slot 无 `size`）。
-- **`apps/demo` 的显式 `any` 全清零**（`App.vue` 12 处 + `ChatDemo.vue` helper 收窄）：
-  登录 4 handler → `interface LoginSubmitData`；表格 2 handler → `TableRow` + `Column` + `unknown`；
-  日历 2 handler → `CalendarEvent` / `CalendarDay`（签名与 `calendar.vue` 逐字核对）；
-  `(Message as any)[type]` / `(Notification as any)[type]` → `Record<MessageType, …>` 具名分派；
-  树异步加载 / 上传文件 / `@select` 内联回调各自补齐形状。
-  ⚠️ 这些 `any` 此前 `vue-tsc` 不报（`any` 合法），但 **oxlint 的 `no-explicit-any` 必须报**
-  —— 它们是靠 `validate:types:demo` 接入后才被看见的。
-- **`ChatDemo.vue` 的 `#message` slot 适配**：`AiChatMessage` 与 `YdChatMessage` 契约不同
-  （role 含 `tool`、content 是 `string | AiMessagePart[]`）→ 新增
-  `toChatMessageRole` / `toMessageText` / `toChatMessageToolCalls` 三个收窄 helper。
-  其中 `toChatMessageToolCalls` 的 `status` 原写成 `string`，与 `ToolCallStatus`
-  （`"pending" | "running" | "success" | "error" | "approval"`）不可赋值 →
-  改为 `const` 数组 + `find()` 收窄。另复用官方 `TableRow<T>`，删掉 demo 里自建的同名副本。
-- **顺手修掉 `check-demo-tags.js` 的一个假阳性**：`extractTemplateTags` 原用
-  **贪婪** `/<template>([\s\S]*)<\/template>/` —— demo 模板内有大量 `<template #slot>`
-  / `</template>` 对，贪婪匹配会一路吃到**最后一个** `</template>`，把 `<script>` 区
-  也卷进扫描。改为带 `m` 标志的**锚定 + 非贪婪**：`/^<template(?:\s[^>]*)?>([\s\S]*?)^<\/template>/m`
-  （顶层 `<template>` / `</template>` 恒在行首 column 0），并给标签正则加
-  `(?=[\s/>])` 前瞻、跳过 HTML 注释内的匹配。
-  **教训**：「文本级替代编译器」的守卫必须用**编译器的结论**做一次交叉验证 ——
-  本次就是守卫报 1 项、`vue-tsc` 报 0 项，顺着矛盾查下去查出的是守卫自己错。
-
-### 文档
-
-- `AGENTS.md` Architecture 节新增「**Type exports are a separate gate from component exports**」，
-  记录三种缺口形态：`export *` 同名类型静默不可达（改名避让）· `.vue` `<script>` 内定义的
-  类型必须手工 re-export（如 `SuggestionItem` / `UploadFile`）· 新增类型后必须验证它
-  **经 `export *` 仍存活**。
-- `AGENTS.md` Architecture 节另补两条：**同名不同构的菜单项类型**（layout 与 menu 各一份，
-  `layout-sidebar.vue` 用 `as` 桥接 → 给一侧加字段会造成「运行时能渲染、编译期报错」）；
-  **判别联合的字段不可传空串**（`{ separator: true, label: "" }` 应为 `{ separator: true }`）。
-- `AGENTS.md` Notes 节补明：resolver 在运行时映射**任意** `Yd*` 名，所以漏 import
-  **不会**让 demo 在浏览器里坏掉，只会静默丢掉类型检查 —— 这正是 `guard:demo-tags` 的立足点。
-- `AGENTS.md` Commands 节补入 `validate:types:demo` 与 `guard:demo-tags`，验证链更新为
-  `vp check` → `vp test` → `vp pack` → `validate:exports` → `validate:types` → `validate:types:demo`。
-
-## [0.4.2] - 2026-09-28
-
-> 本轮主题：**AI 族收敛版**（对标 Ant Design X 的 RICH 范式，做「补全 / 增强 / 优化」）。
-> 完成六批：i18n 与幻影 prop 修复 → 键盘可达性 → 类型收紧 → 令牌迁移 → emit 收敛 → 文档与增强。
-> **含 3 处破坏性变更**（下面已单独标注）。
-
-### 审计修复（2026-09-28 全量审计复检）
-
-> 审计报告：`docs/analysis/code-audit-2026-09-28.md`。以下修复均**真机或测试证伪**过。
-
-- **🔒 安全**：`normalizeSvgViewBox` 此前把**未消毒**的 SVG 直接写入 `innerHTML` 再挂到
-  `document.body`。真机 CDP 实证 `img-onerror` / `fo-img-onerror` / `animate-onbegin`
-  三类载荷可执行。现改为**赋值前先 `sanitizeMermaidSvg`**，把安全性收进函数内部
-  （与库内「判断与取值必须同一次调用」同源）。新增 `tests/mermaid-sanitize-order.test.ts`。
-- **⚡ 性能**：`YdChatPage` 的虚拟滚动 `keys` 由 `computed(() => allMessages.map(m => m.id))`
-  改为**身份稳定**实现。原写法在流式输出时（只改最后一条正文）每次也返回新数组，
-  导致前缀和 `prefix` 每个 token 全量重算 **O(n²)**。实测 30 次纯正文更新产生 30 个
-  不同数组引用。新增 `tests/chat-page-keys-stability.test.ts` 并证伪。
-- **🐛 响应式**：4 处 `watch(() => [a, b], cb)` 恒触发/恒失效修正为多源数组形式
-  `watch([() => a, () => b], cb)`（`YdLogin`、`YdLoginCentered`、`YdCaptcha`、`YdWatermark`）。
-  其中 `YdLogin` / `YdLoginCentered` 属**功能静默失效**（登录方式切换不生效）。
-- **📄 文档 prop 漂移**：`form`（`:model`→`:model-value`）、`progress`（`:percentage`→`:percent`）、
-  `context-menu`（`:menus`→`:items`）、`auto-complete`（`:suggestions`→`:options`）、
-  `steps`（`:active`+幻觉 slot → `:items`）、`tabs`（`:tabs`→`:items`）、
-  `statistic`（幻觉 `:formatter` → 真实的 `precision`/`groupSeparator`）。
-- **📄 demo prop 漂移**：`YdStreamingText`（`:text`/`:speed` 幻影 prop → 默认 slot）、
-  `YdReasoning`（`:loading`→`:streaming`）、`YdSuggestion`（`:items`→`:suggestions`）、
-  `YdUpload`（移除无效 `:auto-upload`）、`YdColorPicker`（`:predefined-colors`→`:preset-colors`）、
-  `YdTreeSelect`（移除无效 `:filter-debounce`）、`YdChatBubble`（正文改 slot）、
-  `YdConversation`（`:items`/`v-model:active` 幻影 → slot）。
-- **🛡️ 新增第 8 项守卫 `check-prop-drift.js`**：扫描 `docs/**` 与 `apps/demo/**` 中所有
-  `<YdXxx :prop>` 用法，与组件 `interface Props` 成员比对，拦截「传了组件不认的 prop」
-  这类静默空壳缺陷。已并入 `pnpm guard`，另提供 `pnpm guard:prop-drift` 单跑。
-  守卫落地后**又当场发现 8 处人工审计漏报的漂移**（见上条）。
-- **🧩 `YdLogin` / `YdLoginCentered` 新增受控 `loading` / `error` prop**：
-  此前这两个 prop **未声明**，模板里的裸 `loading` 是靠在 `$attrs` 透传里"恰好"取到
-  —— 能跑，但无类型检查、`error` 会作为原生 DOM 属性渲染出去、文档无从描述。
-  现改为显式声明的受控 prop，并**单向同步**进内部表单状态（`immediate: true`，
-  保证挂载时的初值生效）。新增 `tests/login-controlled-state.test.ts`（10 用例）并证伪。
-- **🧪 修正一个「把缺陷写成期望行为」的测试**：`tests/login-components.test.ts` 原有用例
-  `"error prop is accepted but not rendered in template"` **明确断言 `error` 不生效** ——
-  即该缺陷被测试固化了，修好反而变红。已改写为断言正确行为（`error` 渲染 + 空串清除）。
-- **⏱️ 修正一处全量并发下的假超时**：`tests/i18n-hardcode.test.ts` 的 markdown 用例内层
-  `waitForCondition` 允许 60s，但全局 `testTimeout` 是 30s，全量并发时先在 30s 被 kill
-  （单跑仅 6.7s 通过）。已按项目惯例补 per-test `}, 60000)`。
-
-### 审计修复（2026-09-29 收尾：审计报告 #8 / #9 / #10）
-
-- **🔒 安全 + ♿ 无障碍：`sanitizeMermaidSvg` 白名单收窄为 SVG 档**。
-  原配置 `USE_PROFILES: { html, svg, svgFilters }`，注释理由是「边标签可能产出
-  `foreignObject`，故保留 html 档」。真机 CDP 实测（`scripts/audit-foreignobject-impact.mjs`）
-  **该假设不成立**：`htmlLabels:false` 下 **12 类图**（flowchart / sequence / pie /
-  class / state / er / gantt / journey / mindmap / quadrant / gitgraph）的
-  `foreignObject` 计数恒为 **0**，源码 HTML 元素计数恒为 **0**
-  → html 档带来的是纯攻击面（可放行 `<iframe>` / `<form>` / `<input>` / `<object>` /
-  `<embed>` / `<table>`）。
-  **但不能直接改成 svg-only**：真机核验（`scripts/audit-profile-tightening.mjs`）发现
-  svg-only 会连带丢掉 mermaid 写在 `<svg>` 上的 ARIA `role="graphics-document document"`
-  —— html 档的**唯一实际作用**就是顺带保住它。
-  现改为 `{ svg: true, svgFilters: true }` + `ADD_ATTR: ["role"]`；
-  `scripts/audit-allowlist-role-fix.mjs` 实测 **12 类图 ARIA 逐字节等价、HTML 放行数 0、
-  6 类 XSS 载荷（on\* 事件 / `javascript:` URI / `foreignObject` 内 img、iframe、script）
-  全部剥除且零执行**。新增 `tests/mermaid-sanitize-allowlist.test.ts`（7 用例，逐条证伪）。
-- **🛡️ `check-registration` 增加「未导出组件」反向检测**：原守卫从类别 barrel 出发，
-  **一个组件目录若压根没写进 barrel 就不在检查集合里** —— 新增组件忘加 `index.ts`
-  导出时静默放过。现从文件系统反向核对「顶层组件文件（`<类>/<目录>/<目录>.vue`）
-  是否被任何 barrel 可达」。**证伪对照**：把 `YdAvatar` 从 `base/index.ts` 移除后，
-  旧守卫报告 `EXIT=0` 通过、新守卫 `EXIT=1` 准确报出该文件。
-  （顺带修掉一个自身缺陷：解析 `./x/index.js` 这类 **TS 的 ESM 风格说明符**时，
-  实际文件是 `index.ts`，原解析器会拼成 `index.js.ts` 而误判「未导出」。）
-- **🛡️ `check-contrast` 增加检查项自动发现**：`CHECKS` 原为手工枚举，
-  新加一对 `--yd-*-fg` / `-bg` 配色**永不被覆盖**。现自动扫描令牌文件发现
-  fg/bg 兄弟对，未覆盖即报错（宁严勿宽：默认报错而非放行）。
-  上线后当场发现 **9 组从未被检查的真实配色对**（`--yd-code-*`、`--yd-tooltip-*`、
-  `--yd-popover-*`、`--yd-layout-sidebar-*`、`--yd-layout-sidebar-active-*`、
-  `--yd-chat-assistant-avatar-*`、`--yd-ai-code-*`、`--yd-prompt-input-selection-*`）。
-  已全部补为正式断言防回归。
-- **♿ 自动发现当场抓出 3 处真实 a11y 失败**（此前从未被任何断言检查过）：
-  - **`--yd-chat-assistant-avatar`（浅 4.50:1 / 暗 4.52:1，均贴着 AA 4.5 边缘）**。
-    根因是**级联**：`component.css` 里该对是 `#2563eb` on `#eff6ff`（4.75，达标），
-    但 `ai.css` 的别名层加载更晚（component → legacy → ai），`:root` 特异性相同时
-    **后声明者赢** → 实际生效的是 `var(--yd-ai-accent-soft)`（浅 `rgba(37,99,235,0.1)`
-    / 暗 `rgba(96,165,250,0.14)`），混底后比不透明底**更浅**，于是对比度被压到门槛下。
-    修法：前景改指 `--yd-ai-accent-strong` → **浅 5.83:1 / 暗 6.38:1**。
-  - **`--yd-layout-sidebar-active`（浅色 4.24:1 / 暗色 4.42:1，两态皆不达标）**：
-    侧边栏**当前选中项**的菜单文字一直不可读。此前「侧边栏」那对
-    （`--yd-layout-sidebar-fg/-bg`）管的是常态文字，激活态是**另一对配色**，从未被检查。
-    修法：浅色前景 `primary-600`→`primary-700`、暗色 `#60a5fa`→`primary-300`（`#93c5fd`）
-    → 实测 **5.49 / 6.26**。
-  - **`check-contrast` 现支持 `color-mix()`**：`--yd-prompt-input-selection-bg` 写作
-    `color-mix(in srgb, var(--yd-color-primary) 20%, transparent)`。原解析器只认
-    `#hex` / `rgb()`，遇到 `color-mix` 会把内层 `var()` 单独抠出来并 `return`，
-    **静默丢掉 20% 的混合比例**（真实值 ≈ `#d8e6fd` 亮度 0.783 vs 漏算值 `#3b82f6`
-    亮度 0.261，对比度差 3 倍以上）→ 可能假失败也可能假通过。
-    已加 `color-mix` 分支（支持 `in srgb` + `transparent` 形态，其它形态返回
-    「无法解析」而非给出错误数字）。该对实测 浅 14.07 / 暗 9.83，达标。
-- **♿ 顺带修 `corporate` 主题同款缺陷（4.24 → 8.65）**：该主题不在守卫扫描范围
-  （守卫只判 root/dark）。其侧边栏激活态是白字压在 `rgba(255,255,255,0.2)` 混
-  `#0060ab` 上，实测 4.24:1。**修法反直觉 —— 不能加大白色 alpha**
-  （白底高亮让底更亮：0.2 → 4.24、0.3 → **3.44**，越改越差），
-  正解 = 改用**更深的实心品牌色** `#004d8a`。
-
-### 破坏性变更
-
-- **`YdChatPage` / `YdCopilot` 的 `size` 收窄为 `ComponentSize`**：
-  由裸 `string` 改为 `"mini" | "small" | "medium" | "large"`。非法值（如 `size="tiny"`）
-  此前会静默落空（类名生成但无对应样式），**现在是编译错误**。
-- **`YdChatPage` / `YdChatBubble` 已直连 `--yd-ai-*` 令牌**：
-  两文件对 `--yd-chat-*` 的引用已清零（`user-bubble-*` 9 处除外，其语义无 1:1 对应）。
-  用 `--yd-chat-bg` / `--yd-chat-sidebar-bg` / `--yd-chat-assistant-msg-bg` 覆盖样式的项目，
-  请改用 `--yd-ai-surface-elevated` / `--yd-ai-surface` / `--yd-ai-border`
-  （`--yd-chat-*` 别名保留一个版本）。**已用真机 CDP 实测新旧计算样式逐字节相同，零色差。**
-- **`YdModelSelector` 的 `change` 载荷由 `ModelOption` 改为 `string`**：
-  与 `YdSelect` / `YdCheckbox` 等库内其余组件统一。需要完整 `ModelOption`
-  （含 `provider` / `meta`）请改用**新增的 `option-change`** 事件。
-
-### 新增
-
-- `--yd-ai-content-width`（消息流 / 输入区阅读列宽，768px）与
-  `--yd-ai-workspace-width`（工作区右列宽 `minmax(360px, 42%)`）两个**主题无关**的
-  AI 布局令牌，由 `--yd-chat-*` 收编而来，使 AI 尺寸命名空间自洽。
-- `YdModelSelector` 的 `option-change` 事件。
-- `YdChatWelcome` 的 `suggestionIcon` / `suggestionDisabled` 属性（透传给 `YdButton`）。
-- 语言键 `chatWelcome.suggestionsLabel`（zh「建议问题」/ en「Suggested prompts」）。
-
-### 修复
-
-- **`YdChatMessage` 传了不存在的 prop**：`:show-copy="true"` → `:copyable="true"`
-  （`YdCodeBlock` 只认 `copyable`）。属「声明了但没渲染」类静默缺陷。
-- **`YdToolUi` 折叠头无法键盘操作**：`<div @click>` → 原生 `<button>`，
-  补齐 `aria-expanded` / `aria-controls` 与 `:focus-visible` 样式。
-- **`YdThoughtChain` 的折叠按钮 aria-label 硬编码英文且无状态**：
-  改为 i18n（`thoughtChain.expand` / `collapse`）并补 `aria-expanded`。
-- **`YdChatPage` 消息选择按钮的 aria-label 只截 20 字**：改为 i18n 化并放到 60 字，
-  读屏用户能听到更有区分度的预览。
-- **`YdCopilot` 文档/注释提到不存在的 `#body` 插槽**：实为默认插槽，已改正。
-
-### 无障碍
-
-- `YdChatWelcome` 建议区改为 `role="list"` + `aria-label` 分组，卡片 `role="listitem"`，
-  读屏可定位该组并得知建议条数。
-- `YdThoughtChain` 折叠按钮、`YdToolUi` 折叠头补齐展开态语义（`aria-expanded`）。
-
-### 文档
-
-- `docs/ai/index.md` 新增「混合界面（Hybrid UI）的取舍」节：
-  给出「对话流 / 工作区 / 内联生成式 UI / 可中断任务」四级落点表与判断法则；
-  RICH 表的 **Role** 行据实校正为「部分」（`YdChatWelcome` 可表达身份与开场，
-  但无 persona / system prompt 组件 API）。
-
-### Mermaid 图表展示优化（`YdMermaid` / `YdMarkdown`）
-
-> 用户反馈：「图形分割太开，看不出整体」。根因不在 CSS，而在 mermaid 的输出。
-
-- **根因：mermaid 每个 SVG 都带内联 `style="max-width: Npx;"`**。
-  内联样式优先级高于任何样式表，组件里写的 `width:100%` / `min-width` / `max-width:100%`
-  **全部失效** —— SVG 宽度被永久钉死在自身固有宽度上。实测：108px 的图放进 720px 容器，
-  宽度利用率只有 **0.14**（宽图时序图 0.90 正常，窄图 TD 流程图 0.12~0.15 异常）。
-  真机 dump 证实 `useMaxWidth` 传 true/false/不传**三者输出完全相同**
-  （mermaid 11.x flowchart 里该配置已不生效），只能由渲染层剥离。
-- **新增 `stripMermaidInlineMaxWidth`**（`src/utils/mermaid-render.ts`）：在 sanitize 之后
-  剥掉根 `<svg>` 的内联 `max-width` 与空 `style=""`。此改动落在 JS 字符串通道，
-  **同时覆盖 `YdMermaid` 与 `YdMarkdown` 的 v-html 两条渲染路径**。
-- **新增按宽高比自适应的尺寸计算**（`resolvePresentSize` / `applyPresentSize`）：
-  纯 CSS 读不到图的宽高比 —— 单写 `width:100%` 会让高度飙到 1956px，
-  单写 `max-height` 会让宽度塌成 96px，`min-width`+`max-height` 又会裁切。
-  改为从 `viewBox` 读原始尺寸，按 `maxWidth: 640 / maxHeight: 520` 等比缩放后
-  写死 `width`/`height` 属性，**保证永不被裁切**；窄图（宽高比 < 0.6）放宽到 260px。
-  ⚠️ 缩放比例**不做 `min(...,1)` 上界** —— 那会禁止放大，窄图永远救不回来（已有测试钉死）。
-- **新增放大层**：图表右上角新增「放大」按钮，点击后 Teleport 到 `body` 全屏查看，
-  复用 code-block 全屏范式（ESC / 退出按钮 / `useBodyScrollLock` 滚动锁）。
-  新增 `zoomable` 属性（默认 `true`）可关闭。
-- `src/components/base/mermaid/mermaid.css` 与 `markdown.css` 移除硬编码
-  `max-height: 560px`，改为容器 `max-height: 70vh`；SVG 尺寸交由 JS 属性控制。
-- 新增语言键 `mermaid.zoom` / `mermaid.exitZoom`（zh「放大 / 退出放大」，en「Zoom in / Exit zoom」）。
-- **真机实测改进**：`YdMarkdown` 四张图的宽度利用率 `0.15/0.12/0.90/0.14`
-  → `0.23/0.36/0.89/0.13`，裁切图数 `1/4` → `0/4`。
-  demo 流程图 110px → 165px，小图 89px → 260px，时序图封顶 640px，均无裁切。
-
-### 修复：demo 里图表「显示不全」的真因
-
-> 用户反馈：「demo 中 Mermaid 图表显示不全，分析一下是组件问题还是展示问题」。
-> 逐个证伪后落到**三个组件缺陷 + 一个内容形态问题**，与上一节的展示层优化互补。
-
-- **⚠️⚠️ 组件缺陷 ①（最关键）：mermaid 自己把 `viewBox` 算小了，右侧/下侧内容被硬切**
-  （`src/utils/mermaid-render.ts` 新增 `normalizeSvgViewBox` / `expandViewBox`）。
-  真机实测（mermaid 11.17.2，`htmlLabels: false`）——**声明值系统性地小于真实内容**：
-  `graph LR` 3 节点声明右边 `332`、内容实际到 `421`（漏 **89**）；
-  `graph TD` 3 节点声明右边 `75.5`、内容到 `102`（漏 **26.5**）。
-  与是否有回边、方向均无关，**是 mermaid 的普遍行为**。
-  后果很隐蔽：`resolvePresentSize` 忠实地按这个「小了」的 viewBox 等比缩放，
-  于是**在任何尺寸下右侧都被切掉** —— 观感是「图显示不全」，但**问题不在尺寸、在 viewBox 本身**。
-  修法：把 SVG 挂进隐藏但有尺寸约束的容器，读 `getBBox()`（用户坐标系真实内容盒），
-  与声明 viewBox **取并集**后写回。**并集语义保证正常图是 no-op**：
-  时序图 `450×271`、饼图 `526×450` 实测**逐字节不变**，只在 mermaid 漏算时扩张。
-  ⚠️ 必须「已挂载 + 有尺寸」才量 —— detached 节点 `getBBox()` 返回全 0；
-  `getBBox()` 不含 `diagramPadding`，故**只能取并集、不能覆盖**。
-- **组件缺陷 ②：`extractMermaidFence` 不兼容 CRLF 行尾**（`src/utils/mermaid-render.ts`）。
-  `content` prop 里带 `\r\n` 时按 `\n` 切分，每行都尾随 `\r`，而闭合围栏判定写成
-  `^ {0,3}```` {n,}[ \t]*$` —— ` ```\r ` 匹配失败 → 整块被判「未闭合」→
-  **明明闭合的 mermaid 围栏退化成普通 `<pre>` 代码块，图表根本不出现**。
-  实测 `#streamingmarkdown` 的 `mermaidTotal` 恒为 0。修法 = 提取前先 `normalizeEol`
-  （`\r\n?` → `\n`），一次性解决「开栏行结尾 / 闭合行结尾 / 正文混入 `\r`」三处。
-  ⚠️ 块切分器（`streaming-block-split.ts` 的 `isFenceClosing`）用的是 `\s*`，本就 CRLF 安全，
-  所以这个 bug 只在「围栏识别」这一层，**不是切分层的锅**。
-- **组件缺陷 ③：`.yd-markdown__content` 缺 `flex: 1`，内容列收缩包裹**（`markdown.css`）。
-  该列是 flex 子项却写成 `flex: 0 1 auto` → 在 860px 的容器里**只撑到固有宽度 490px**，
-  图表列最多只能到 458px，**连组件自己的 640px 呈现上限都够不着**。
-  实测：补 `flex: 1 1 auto; min-width: 0` 后内容列 490 → 860，图表宽 458 → 828。
-- **内容形态问题（非缺陷）：窄高图的真实约束是高度，不是宽度**。
-  `graph TD` 的 3 节点图宽高比 0.381，`maxWidth` 给 260 / 640 / 802 **结果完全相同**
-  （都是 `198×520`）—— 宽度上限根本没参与计算，是 `maxHeight` 在定尺寸。
-  因此把 `PRESENT_DEFAULTS.maxHeight` 由 `520` 提到 `600`，并把 demo 的
-  `graph TD` 改成 `graph LR`（源码形状决定图形状，`TD` 竖排 → 108×366；
-  `LR` 横排 → 426×102），从根上让 3 节点流程横向铺开、宽度利用率回到可用区间。
-  新增两条测试钉死该约束（`maxWidth` 三档结果相同 / 抬 `maxHeight` 才变宽）。
-- **真机实测改进**：`#markdown` 宽度利用率 `0.25` → **`0.77`**（viewBox `387` → `457`，
-  内容溢出 `89` → **`0`**）；`#streamingmarkdown` 由「渲染成 `<pre>`、0 张图」
-  → **`0.74`、正常出图**。两个节点/路径 / 内容均**完整落在 viewBox 内**（`fits: true`）。
-- **测试补强**：新增 `tests/mermaid-viewbox-wiring.test.ts`，专门覆盖
-  「`renderMermaidSvg` → `normalizeSvgViewBox` 是否真被调用」——
-  已验证：删掉这行调用时，**其余 74 个用例全部照过**（「声明了但没接线」类静默缺陷），
-  该文件的断言是唯一能抓住它的。`expandViewBox` 的并集 / no-op / 浮点阈值另有 8 条单测。
-
-## [0.6.4] - 2026-09-28
-
-> 本轮主题：**Mermaid 图表布局畸变根因修复**。
-> 用户反馈：「Mermaid 图表这个显示感觉有问题，综合分析一下，看看怎么优化」。
-> 用 21 个 CDP 诊断脚本逐层二分，定位到 mermaid `htmlLabels` 在 Chromium 下的
-> `foreignObject` 默认视口缺陷，修完又在真实浏览器复核了三种图类型。
-
-### 修复
-
-- **Mermaid 图表被撑成竖直长条（`viewBox` 高度数千 px）**：
-  一个 4 节点 TD 流程图实测产出 `viewBox="-54 -51 2062 4281"`，容器高 897px、
-  节点纵向间距 ~2109（本应约 130×342、间距 ~140）。逐层定位结论：
-
-  1. mermaid 的 dagre 布局按 `getBBox()` 量出的**节点尺寸**决定间距；
-  2. `htmlLabels: true`（默认）时节点文字放在
-     `<foreignObject><div style="display:table-cell">`，mermaid 用
-     `div.getBoundingClientRect()` 量它，再把结果写回 `graph.setNode(width/height)`；
-  3. mermaid 渲染时把 SVG 挂进临时容器 `<div id="d{id}">`——**无 `width`/`height`、
-     无 `viewBox`**，此时 Chromium 把该 `foreignObject` 解析成 **SVG 默认视口
-     2000×2000**（已实测 `getComputedStyle(fo).width === "2000px"`），
-     于是每个节点被测成 ~2042×2043；
-  4. dagre 据此排布 → 间距被放大到 ~2109。
-
-  **修复**：`utils/mermaid-render.ts` 的 `initialize` 显式下发 `htmlLabels: false`，
-  让 mermaid 改走 `text.getBBox()`（SVG 文本测量，不经过 `foreignObject` 的默认视口）。
-  实测 viewBox 恢复 `-55 -49.5 130.5 342.5`。
-
-  ⚠️ 同批修掉一个**静默失效**：原 `applyTheme` 按 `theme === currentTheme` 去重，
-  而 `initialize` 是全局单例状态——首次之外的 render 根本拿不到新配置（改完不改观、
-  但也不报错）。现改为 `initialized` 标志，确保**至少下发一次**。
-  已加回归守卫测试（改坏 `htmlLabels` → 精确报 `expected true to be false`）。
-
-- **纵深防御**：`.yd-mermaid__svg` / `.yd-md-mermaid__svg` 内的 `svg` 增加
-  `max-height: 560px` + `width/height: auto`。根因已在渲染层修掉，这一层保证
-  任何未来的异常产物都不会把消息流撑爆（超限由容器 `overflow:auto` 接管滚动）。
-
-### 变更
-
-- `YdMermaid` 的 `src-btn` / `error-msg` 硬编码 `font-size: 13px` 收敛为
-  `var(--yd-font-size-sm)`，与组件库字号口径一致。
-
-## [0.6.3] - 2026-09-27
-
-> 本轮主题：**聚焦特效移除 · 输入区高度回调 · ModelSelector 对标重做 · AgentWorkflow 字号收敛**。
-> 用户第四轮反馈：「提示输入框能不能不要有聚焦后的特效……高度是不是也可以设置高一些；
-> 里面的模型选择的大小与其他一行上的图标也要保持一致；ModelSelector……对标一下呢，现在太丑了；
-> AgentWorkflow……相关展示的字体是不是应该小一些更好」。
-> 全部改动先用真机 CDP 读到计算样式/几何再落笔，改完再读一次复核。
-
-### 修复
-
-- **`YdSelect` 的 `prefix` 插槽此前完全不渲染**（模板里根本没这一段，`<template #prefix>`
-  被静默吞掉）：不报错、不警告，宿主只看到「图标没出现」。`YdModelSelector` 的模型图标
-  与提供商品牌圆点因此一直没显示过。现补上插槽与 `.yd-select__prefix` 样式
-  （带前缀时输入框左内边距自动收窄），并加两条 DOM 断言测试钉死
-  （已逐条证伪：去掉插槽 → 精确报 `expected false to be true`）。
-
-### 变更
-
-- **`YdPromptInput` 移除容器聚焦特效**：删除 `.yd-prompt-input__container:focus-within`
-  的主色混合描边与半透明 ring（上一版加的「柔和 ring」用户仍认为是有特效）。
-  键盘可达性下放到文本域自身的 `:focus-visible`——**鼠标点击不出现，Tab 进入才出现**。
-  真机实测聚焦前后 `border-color` 与 `box-shadow` 完全一致。
-- **`YdPromptInput` 文本域高度 `24px` → `40px`**：上一版收到 24px 后单行态过于扁平
-  （像一条细缝）。现回到约两行呼吸感；容器总高约 `86px`（4 + 40 + 4 + 32 + 4 + 2），
-  真机分解实测确认。
-- **`YdModelSelector` 触发区高度按尺寸档位钉死**：`mini`/`small` → 28px、
-  `medium` → 32px、`large` → 40px，直接复用 `--yd-ai-control-*`，
-  与同行图标按钮同一把尺子，且不再因选中项文字变长而长高。
-- **`YdModelSelector` 信息卡与参数区重做**：由「无边界的纯灰块 + 8px 圆角」
-  改为「`--yd-ai-surface` 低对比表面 + 发丝描边 + `--yd-ai-radius`」；
-  能力标签改胶囊（`--yd-ai-radius-pill`）并与 `YdChatPage` 的 tag 观感统一。
-- **`YdModelSelector` 去硬编码**：`gap: 8px` / `padding: 12px` / `border-radius: 4px`
-  等一律换成 `--yd-spacing-*` / `--yd-ai-radius-*` 令牌（改主题标尺时不再漏掉这里）。
-- **`YdAgentWorkflow` 展示字号整体下调一档并令牌化**：步骤标题 `14px` → `--yd-font-size-sm`(12px)、
-  步骤摘要/描述 `12px` → `--yd-font-size-xs`(11px)、概览标题 `14px` → 12px、
-  状态徽标 `11px` → 11px（改走令牌）、时间线标签与错误块同步收敛。
-  尺寸变体跟着下移（`--small` 不再大于 base），同时把残留的硬编码 `font-size` 全部清掉。
-
-### 文档
-
-- `docs/components/prompt-input.md`：视觉规范表更新（文本域 40px / 单行约 86px / 聚焦表现为「无」），
-  新增「工具栏内放 ModelSelector」用法（`size="small"` + 关闭信息区）。
-- `docs/components/model-selector.md`：新增「视觉规范」段（触发区高度档位表 + 构成说明）。
-- demo：`ModelSelector` 演示处 `:models` → `:options`（**该 prop 不存在，此前 demo 渲染为空**），
-  并补齐 `provider` / `description` / `meta` 以展示分组、品牌圆点与信息卡。
-
-## [0.6.2] - 2026-09-27
-
-> 本轮主题：**`YdPromptInput` 视觉打磨 —— 圆角体系、卡片高度、聚焦表现、文字选中高亮**。
-> 用户第三轮反馈：「这个组件样式有点丑……边框圆角；输入框展示不要出现选中后的效果，
-> 相关图标大小位置，整体都要优化」。
-> 本轮不再改结构（v0.6.1 已定布局），只做**几何与视觉精修**，全部有真机截图对比。
-
-### Changed
-
-- 🎨 **圆角建立内外层级关系**：容器 `12px → 10px`，内部控件（附件按钮 / 附件条 /
-  命令菜单项）统一走 `--yd-prompt-input-radius-inner`(6px)。
-  - **原问题**：容器 12px 与内部按钮 6px 差一倍，内部控件像"贴上去的方块"，不成体系。
-  - **对标**：与 Ant Design v5「容器 `border-radius-lg`(8) / 内部按钮 6」同一层级法 ——
-    **内外差一档**而非差一倍。
-- 🎨 **卡片高度大幅收紧（真机实测 105px → 70px）**：`textarea` 的 `min-height`
-  `44px → 24px`（= 一行的 `line-height` 1.5 × 16px）。
-  - **原问题**：`min-height: 44px` 是按「两行」给的，单行态在文字下方留下约 20px 死区，
-    整张卡片下半大片空白 —— 这是"丑"的最主要来源。
-  - 呼吸感改由容器 `padding` 提供；`__main` 的 `align-items` 由 `flex-end` 改 `stretch`
-    （单行时不再把文本框压到底部）。
-- 🎨 **聚焦表现由「亮蓝硬描边」改「柔和 ring」**：`border-color: primary` →
-  `color-mix(primary 45%, border)` + `box-shadow: 0 0 0 3px color-mix(primary 14%, transparent)`。
-  - **原问题**：饱和品牌色 1px 描边在浅色卡片上过于生硬，且与柔和的投影语言打架。
-  - **对标**：Ant v5（`box-shadow: 0 0 0 2px rgba(primary,.1)`）与 shadcn/ui（`ring-2`）
-    都是用**半透明外扩环**表达聚焦，而非换掉描边颜色。
-- 🎨 **文字选中高亮统一为主色低饱和底**：新增 `::selection` 样式
-  （`--yd-prompt-input-selection-bg` = `color-mix(primary 20%, transparent)`）。
-  - **原问题**：全库此前**没有任何 `::selection` 规则**，选中文字用的是**各端不一致的系统蓝**
-    （用户反馈「输入框展示不要出现选中后的效果」）。现统一为主色 20% 半透明底 + 常规字色，
-    明暗自动适配（`primary` 与 `text-primary` 都已随主题覆盖，无需额外 dark 分支）。
-- 🎨 **光标色**：`caret-color` 由系统黑改主色。
-- 🎨 **图标尺寸与颜色**：附件图标 `14px → 16px`（14px 在 28px 按钮里视觉偏小、四周显空）；
-  常态字色由 `text-tertiary` 提到 `text-secondary`（原太浅，看着像"禁用"）。
-- 🎨 **按钮间距**：工具行 `gap: --yd-spacing-xs(2px) → --yd-spacing-sm(4px)`
-  （原先图标与相邻文字几乎贴在一起）；`__controls`(发送区) 同步 `xs → sm`。
-
-## [0.6.1] - 2026-09-27
-
-> 本轮主题：**`YdPromptInput` 布局重排 —— 所有按钮统一收敛到最底一行、整体尺寸再收一档**。
-> 起因是用户连续两轮反馈「提示词输入组件太丑」→「按钮能不能统一放最底部，尺寸默认也小一些」，
-> 是 v0.6.0 输入器重新设计的**收尾**（v0.6.0 解决了配色与容器质感，本轮解决结构与尺度）。
-
-### Changed
-
-- 🎨 **`YdPromptInput` 按钮全部收敛到底部一行**：附件按钮**从输入区移入底部工具行**，与业务插槽同级。
-  - **原结构的问题**：附件按钮挂在 `.main`（`align-items: flex-end` 的大文本行）里，形成「上半区一个大按钮 / 下半区一堆小按钮」的**重心失衡**；且它跨在输入区上，视觉上像是文本域的一部分。
-  - **新结构**：文本域**独占上方全宽**；底部一行 = `[附件] + 业务工具栏(插槽)` … `[发送/停止]`。附件按钮成为工具行的**第一个**控件，语义上也更准确（它与模型/权限选择器同属「给这次提问加料」的动作族）。
-  - 顺带清掉 `hasToolbar` 判空（工具行现在恒在——至少要放附件按钮），移除不再使用的 `useSlots`。
-  - **真机核验**：新增 `scripts/_verify-prompt-input.mjs`（CDP 读几何 + 计算样式），**10/10 通过**，断言含「附件按钮位于底部操作栏内」「不再位于输入区内」「与提交按钮同一水平带（中心差 0px）」「文本域独占输入区」等结构不变量。
-- 🎨 **输入器同区尺寸统一为一档**：原先同一底座混排三档 —— 附件按钮 `32px`(`--yd-ai-control`)、发送按钮 `36px`、业务工具按钮 `28px`（chat-page 工具栏），**这是「组件都偏大、不协调」的直接来源**。
-  - 附件按钮 `32px → 28px`（`--yd-ai-control-sm`），图标 `16 → 14px`，圆角 `radius-md(6)` → `ai-radius-sm(6)`，与 chat-page 工具栏**同一尺度**；
-  - 发送/停止圆钮 `36px → 32px`（`--yd-ai-control`）—— 主操作靠「实心主色 + 圆形」表达，不再靠比邻居大一圈；图标 `18 → 16px`；
-  - 文本域 `min-height: 52px → 44px`；底部操作栏 `min-height: 32px → var(--yd-ai-control-sm)`（给到 28px 基准，实际由 32px 主操作决定）；
-  - 操作栏左内边距用 `-2px` 抵消图标按钮自身的视觉内边距，使**附件图标左缘与文本域文字左缘对齐**。
-- 🎨 **附带的观感微调**：容器纵向 `gap` 与内边距统一为 `--yd-spacing-sm(4px)`、左内边距给到 `--yd-spacing-base(12px)`（与文本域首行对齐）；工具行与发送区之间 `gap` 给到 `--yd-spacing-md(8px)`。
-
-## [0.6.0] - 2026-09-27
-
-> 本轮主题：**「令牌名撒谎」与「Shiki/Mermaid 主题脱钩」两类静默缺陷的集中清算**，
-> 外加用户反馈的一批视觉协调问题。所有改动都有守卫或测试钉死。
-
-### Fixed
-
-- 🐛 **`--yd-color-bg-primary` 名字撒谎，导致 5 处组件渲染成蓝色实心块（本轮最高杠杆的修复）**：该令牌的 `bg` 后缀明确表示「背景/表面」，与同族的 `--yd-color-bg-secondary`(elevated 白) / `--yd-color-bg-tertiary`(overlay 灰) 同类；但 `legacy.css` 把它指向了 `--yd-color-primary-500`（**#3b82f6 纯蓝**）。于是 5 处「当成白色表面消费」的组件全部变成蓝块：
-  - `YdAttachmentPreview` 的 chip 胶囊与删除圆钮 → 用户反馈的**「附件删除按钮全是蓝色，看不出图标」**（图标 `color: inherit` 继承蓝字，压在蓝底上）。
-  - `YdToolCall` 的**审批按钮** → 用户反馈的**「审批按钮深蓝色背景很奇怪」**（蓝底 + 绿/红字，语义全无、对比度不达标）。
-  - `YdPromptInput` 命令菜单、`YdConversation` 回底浮钮、`YdAiFeedbackPanel` 浮层 → 蓝色面板/浮钮。
-  - **修法**：把 `--yd-color-bg-primary` 改指 `--yd-color-bg-elevated`（一次纠正全部 5 处），并把消费侧改为**显式**的表面令牌（`--yd-color-bg-elevated` / `--yd-ai-surface-elevated`）。
-  - **新增守卫**：`check-contrast.js` 增加「令牌语义」断言——以 `-bg-` 为语义片的令牌，解析结果对白底对比度必须 < 1.5（blue-500 = 3.68 必触发）。**已证伪**：改回 `primary-500` → 精确报 `3.68:1 —— 这是品牌色，不是表面色`。
-- 🐛 **Shiki 高亮「亮一大片」**：`streaming-markdown.css` / `markdown.css` 的 `.yd-shiki pre` 用了 `background-color: var(--shiki-*-bg)` —— 那是 Shiki **编辑器整块底色**（github-light `#fff`、github-dark `#24292e`），叠在代码块容器自身的 `--yd-ai-code-block-bg` 上会**盖掉容器底色**，暗色下就是一整块 `#24292e`。附带缺陷：暗色块里 `background: transparent` 被紧随的 `background-color: var(--shiki-dark-bg)` **覆盖**（死声明）。**修法**：背景统一 `transparent`，让 Shiki 只贡献 **token 字色**，底色交回外层容器令牌。
-- 🐛 **代码块行号贴左边界**：`.yd-code-block__lines` 只有 `padding-right` 而无**宽度**，被行号内容撑成最小宽并贴合左边缘；`text-align: right` 只能在那个极窄盒内右对齐。**修法**：行号列**定宽 44px**（容 4 位数字的等宽字宽 + 左右呼吸）+ `text-align: center` + `tabular-nums`，位数变化不顶动布局。
-- 🐛 **Mermaid 图表在暗色主题下显示异常**：`mermaid-render.ts` 恒用 `initialize({ theme: "default" })`（浅色）—— mermaid 的主题是**渲染期烘焙进 SVG 的硬编码颜色**，CSS **覆盖不到**，暗色页面里就会出现一块刺眼的浅色图。**修法**：① `renderMermaidSvg` / `renderMermaidSvgCached` 接受 theme 参数，按当前主题在 `default` / `dark` 间切换（`applyTheme` 全局下发）；② 缓存键**带上 theme**（否则切主题后命中旧主题的图，静默串色）；③ `YdMermaid` 与 `markdown.vue` 水合均解析当前主题态（显式 `data-theme=dark` / OS 暗色 / 浅色三态）后传入；④ `YdMermaid` 监听 `[data-theme]` 属性与系统暗色偏好的变化**重渲染**；⑤ 给 SVG 容器补**卡片表面**（底色 + 描边 + 内边距 + 居中），不再是漂在页面上的零碎线框。
-- 🐛 **隐藏的附件删除按钮可聚焦**：`YdAttachmentPreview` card 变体的 `.remove-btn` 默认 `opacity: 0`，仅靠父级 `:hover` 显形——键盘 Tab 会聚焦到「看不见」的按钮。补 `:focus-within` 与 `:focus-visible` 分支（既有 a11y 约定）。
-
-### Changed
-
-- 🎨 **用户气泡由「饱和实心底」再调为「浅底深字」**：v0.5.0 为修对比度把气泡压成实心 `#2563eb`（白字 5.17 ✅），但**深蓝实心块在浅色页面里过于抢眼**（用户反馈「深蓝色作为部分对话背景太突兀，浅蓝色更好」）。改 **`blue-50 #eff6ff` 底 + `blue-800 #1e40af` 字 = 8.01:1**（暗色侧 `rgba(37,99,235,0.18)` 底 + `#bfdbfe` 字 = 8.79:1），对比度富余且视觉重量轻。新增 `--yd-chat-user-bubble-fg` / `-border`；`--yd-chat-user-bubble-start/end` 保留为同值别名。守卫检查项的 `fg` 同步从 `--yd-ai-on-accent` 改为 `--yd-chat-user-bubble-fg`。
-- 🎨 **`YdPromptInput` 重新设计（对标 ChatGPT / Claude / Qoder 输入器）**：① 容器由**灰底**改**白卡**（灰底让人以为"还不可用"）+ 细描边 + 柔和投影；② 悬停与聚焦分态（常态极淡描边、聚焦才显主色 + 光晕），层级靠投影而非一根常驻醒目边框；③ **去掉上下行之间的硬分隔线**（改为自然留白分区，减少线条噪声）；④ 发送/停止圆钮由 40px 收到 **36px**、去掉 `transform: scale(1.05)` 悬停放大（会顶动相邻元素），改用加深底色表达悬停；⑤ 命令菜单与附件条底色收敛到显式表面令牌。新增 `--yd-prompt-input-*` 令牌组。
-- 🎨 **审批按钮配色重构**：由「蓝实心 + 语义字」改为 **muted 语义底 + 深/浅语义字**（复用 `--yd-tool-status-{success,error}-{bg,fg}`），与 `YdToolUi` 状态胶囊**同一模式**、天然主题感知。守卫新增 4 对检查（批准/拒绝 × 明暗），**已证伪**。
-- 🎨 **ChatPage 底部工具行尺寸收敛**：工具行按钮 32px → **28px**（`--yd-ai-control-sm` 档）、间距收紧、字号 `sm` → `xs`——原 32px 高 + 宽间距在输入器底部块头偏大，且与发送钮比例失调（用户反馈「图标和组件都比较大」）。
-
-### Added
-
-- ✨ **对比度守卫扩至 18 对 + 新增「令牌语义」断言**：见上文 Fixed 首条与 Changed。守卫现覆盖用户气泡（明暗）、审批按钮（明暗）、Copilot 悬浮球、工具状态胶囊（5 态 × 明暗）。守卫扫描器补读 `legacy.css`（否则兼容别名会被误报为"无法解析"）。
-
-## [0.5.0] - 2026-09-27
-
-> ⚠️ **此版本从未发布到 npm**（内部迭代号；紧随其后的 0.6.0–0.6.4 系列同样未发布，版本号随后回退到 0.4.x 线继续）。实际发布的 0.5.0 见本文件顶部 [0.5.0] - 2026-11-01。
-
-### Added
-
-- ✨ **对比度守卫 `scripts/check-contrast.js`（已接入 `pnpm guard`，第 6 项）**：把「文字色 vs 背景色」的 WCAG 2.1 对比度检查提前到构建期，当前 **14 对全部 ≥ AA**。**为什么必须有这一层**：`tests/` 里此前**零对比度断言**（无 visual / snapshot 回归），而 `happy-dom` 不计算样式——把白字放到浅紫底上，**没有任何测试会变红**，这类 a11y 缺陷可以静默存活到生产。
-  - **设计原则：绝不恒真自证。** 反例（错误做法）是 `expect(contrast("#2563eb", "#fff")).toBeGreaterThan(4.5)`——实现与断言硬编码同一个值，改坏了也永远为真。本守卫改为：从**真实 CSS 令牌文件**正则解析出颜色 → 递归展开 `var()` 直到字面量 → 拿**解析结果**算对比度。令牌名是断言目标（实现必须提供），颜色值全部来自解析，故改坏令牌必失败。
-  - **支持渐变**（取**最亮**停靠点作为最坏情形）、**半透明底**（按 alpha 混到主题基色）、**`-50`/`-100` 等 muted 档**。
-  - **三个自身踩过的坑（都已修，记下来防重犯）**：① `:root:not([data-theme])` 字面含 `[data-theme]`，语义却是「**未**显式设主题 + 系统暗色」——是本仓库的**第三种主题态**；早先的判据 `/\[data-theme=["']?dark/` 不匹配它，暗色值**污染浅色基线**，把 success 的 4.79 **误算成 1.31**。② 半透明底未混基色 → 同样得出荒谬比值。③ 块切分需先剥 `/* */`，否则注释会被当成「选择器」。
-  - **证伪记录**（守卫必须能抓错，否则是空壳）：把 `--yd-tool-status-success-fg` 改回 `-500` → 捕获 2.18:1；把 `--yd-chat-user-bubble-bg` 改回 `#a78bfa` → 捕获 **2.72:1**（与 CDP 真机读到的值**完全吻合**，说明「令牌解析」与「真机计算样式」两条路径互相印证）；还原后 14/14 通过。
-- ✨ **`--yd-chat-workspace-width` 令牌（`--yd-chat-*` 布局尺寸层）**：`chat-page.css` 的三列栅格右列宽此前写死 `minmax(360px, 42%)`，下游想收紧/放宽只能改组件源码。提为令牌后成为**可覆盖的布局旋钮**，且**不新增 prop**（`workspaceWidth` 这类风格参数表违反「组件不内置风格参数表」的既有约定）。
-
-### Changed
-
-- 🎨 **用户消息气泡改为纯色 `#2563eb`（原为 `135deg` 品牌渐变）——这是 a11y 修复，不是观感取舍**：暗色下原渐变是 `#818cf8 → #a78bfa`（浅紫）配 `color: #ffffff`，WCAG 计算白字对比度仅 **2.72 ~ 2.98:1**，**连大字阈值 3.0 都不到**（浅色侧为 4.23 ~ 4.47，同样不达正文 4.5）。根因是**浅色浅底在暗色被提亮后无法承载白字**，与具体色值无关。改纯色后 **5.17:1** ✅。
-  - 取值 `blue600` 而非 `indigo600` 的理由：与 `--yd-ai-accent`（`#2563eb`）**完全同源**，一处改全族一致；`indigo600` 会引入第三组端点。`--yd-chat-user-bubble-start/end` **保留为同值别名**，外部覆盖点不动。
-  - 新增 `--yd-chat-user-bubble-bg`；`[data-theme="dark"]` 块**刻意与 `:root` 同值**（这是修复的结果而非漏改，源码注释已注明）。
-- 🎨 **`YdChatWelcome` 标题去掉渐变文字（`background-clip:text` 三件套）**：该写法在**不支持引擎上会渲染成整块渐变色块**（文字消失），而 `color: transparent` 让文字在任何降级路径下都不可见——是「优雅降级失败」的典型形态。且它同样绑定 `--yd-chat-user-bubble-*`，不一起改会出现「气泡已纯色、标题仍渐变」的**新的不同源**。改用普通前景色（继承 `--yd-color-neutral-900`）。
-- 🎨 **落实 README 早已宣称的「去除玻璃拟态」——4 处 `backdrop-filter` 浮层收敛**（`YdChatPage` 的选区工具条 / 批量操作栏 / 滚动浮钮 + `YdChatWelcome` 建议卡）：`--yd-ai-glass-bg/-border` → `--yd-ai-surface-elevated` + `--yd-ai-border`，删除 `backdrop-filter` / `-webkit-backdrop-filter`。三重理由：① README 已对外承诺（v0.2.1），兑现成本低于撤回；② `backdrop-filter` 让浮层落在**滚动热路径**上（每帧重新采样背景）；③ `happy-dom` 不计算 `backdrop-filter` → **无法被任何测试锁住**，属"不可验证的视觉资产"。死令牌 `--yd-ai-glass-bg / -border / -blur` 随之删除（保留注释说明「有意移除」而非「漏定义」）。
-- 🎨 **`YdToolUi` 状态胶囊改为「muted 底 + 深/浅字」的 tag 模式（P2-5，同类 a11y 缺陷组）**：原为「饱和实心底 + 白字」，实测白字对比度 **1.74 ~ 4.83**，**5 个状态中 4 个不达标**（success `#4ade80` 最差 **1.74**、approval `#f59e0b` **2.15**、running 3.68、error 3.76）。压深底色到 `-600` 也救不回（success 3.30 / warning 3.19）→ 说明**问题在"亮色实心 + 白字"这个模式本身**。改为 `-50` 底 + `-800` 字（浅色 **5.30 ~ 13.34**）/ `-100` 半透明底 + `-700` 浅字（暗色 **5.70 ~ 8.40**），全部达标。
-  - 新增令牌组 `--yd-tool-status-{neutral,success,error,running,approval}-{bg,fg}`（置于 `component.css` 的 tag 语义色层）。**天然主题感知**——`themes.css` 的 dark 块已为 `-50`→半透明、`-700`/`-800`→浅色预备好，故**无需写 dark 覆盖**。
-  - 未复用既有 `--yd-tag-*-color`：那是 `-600` 档（success 仅 3.15，仍不达标）。
-- 🔧 **补齐 `--yd-color-success-800` / `--yd-color-error-800` 两个缺失档位**（`semantic.css`）：`success` 此前**没有** `-800`，muted 底 + 深字的写法只能退到 `-700`（`#389e0d`）→ 对 `-50` 底仅 **3.31:1** 不达标。同批补 `--yd-color-success-100`，并在 `themes.css` 的 **两套暗色作用域**（`[data-theme="dark"]` 与 `:root:not([data-theme])` OS 暗色镜像）同步补齐 `success-100` / `success-800` / `error-800` 的反转值（暗色下 `-800` 取同色族**浅**档，与既有 `warning-800: #fbbf24` 同一策略）。
-
-### Fixed
-
-- 🐛 **`--yd-tool-status-*` 等「muted 底 + 深字」组合在暗色下取不到值的问题（守卫发现）**：见上「补齐色阶」。这是**存量缺口**——`themes.css` 的暗色块早已重声明 `success-700` / `error-700` 等，但 `success-800` 一类在浅色侧从未定义，暗色覆盖指向的是**不存在的基值**。
-
-## [0.4.1] - 2026-09-27
-
-### Added
-
-- ✨ **AI 交互实验场 `/ai/playground`（补 R23 遗留的「逐项浏览器实测」）**：`/ai/showcase` 是只读展示，而主计划的验收要求「长回答流式（选区不丢）、审批续跑、branch 切换、引用 hover、语音转写」**逐项浏览器实测并记录**——只读 demo 没法点，也就没法测。新页把这五条链路做成 5 个可点场景（`docs/ai/demos/`）：`StreamingSelectionDemo`（流式期间划选，实时显示「选区字数 / 锚点是否仍挂载」）、`ApprovalResumeDemo`（`useChat` + 纯内存假后端：`requiresApproval` → 挂起 → 批准 → 续跑追加到同一条消息）、`BranchSwitchDemo`（发送 / 重新生成 / `1/3 ‹ ›` 切版本）、`CitationHoverDemo`（hover 与键盘聚焦等价展开预览卡）、`VoiceInputDemo`（录音 → 识别文本，或按预期降级为纯附件）。每个场景都把内部状态暴露成 `data-*` 属性，既方便人肉观察也供脚本断言
-- ✨ **真机核验脚本 `scripts/browser-verify.mjs`（`pnpm verify:browser`）**：自带静态服务托管 `docs/.vitepress/dist`，用系统 Edge 的 headless 模式 + 远程调试端口打开 `/ai/playground`，通过 CDP **真实点击 / 悬停 / 按 Tab / 录音**（语音场景加 `--use-fake-device-for-media-stream` 提供假麦克风），再读回 `data-*` 状态做断言；5 个场景 + 「页面无未捕获异常」+「console 无新增报错」共 7 项，任一项失败即 exit 1。**为什么必须单独有这一层**：`docs/ai/**` 的 demo 不在 `tests/**` 里、`tsconfig.json` 的 include 也不含 `docs/**`，所以 `pnpm check`（六项守卫）与 `vp test` **都拦不住**「传了不存在的 prop」「交互没接线」——它们只在真浏览器里表现为静默失效（空盒子 / 点了没反应），R23 的 `:content` 事故就是这么漏出去的。**七项均已逐条证伪**（破坏手法见 `.omo/plans/ai-optimization-master-plan.md` 的「总体验收 · 浏览器实测记录」），且每次都确认「只挂该挂的那一项」
-
-### Changed
-
-- ⚡ **vitest 并发上限改为顶层 `maxWorkers`（本机 6 核 → `3`）**，并**修正了一个静默失效数月的配置**：本项此前写作 `poolOptions.threads.maxThreads`，但该选项在 **vitest 4 已被移除**（`poolOptions` 整体扁平化为顶层选项，见 https://v4.vitest.dev/guide/migration 的「Pool Rework」），运行时只打一条 `DEPRECATED` 警告、**实际静默失效** —— 真正生效的是 vitest 内部默认 `Math.min(12, numCpus - 1)`（本机 6 核 → **5 线程**），比想要的 3 还激进。**因此本节此前记录的「限并发 vs 不限并发」对比数据（`1054.36s` / `984.46s` / `1040.45s`）全部是同一套未限流配置下的轮间噪声，不构成有效对照，已作废。** 改为顶层 `maxWorkers: 3`（`minThreads` 无对应项，一并删除）后警告消失、配置真实生效。
-  - **生效后的实测（同机全量 387 files / 7993 tests，全绿）**：`environment` 累计耗时 **2036.75s → 1443.26s（降 29%）**，`import` **773.60s → 525.38s（降 32%）** —— 这是配置真正生效的端到端证据，也说明此前「限流」从未起作用。
-  - ⚠️ 3 只是压平首挂载争用的**起始经验值**，不是调优结论；核更多的机器上可调大或直接删除该配置。
-- 🔧 **`tests/flow-chart-perf.test.ts` 的三处墙钟断言改造为比值型（2026-09-27）**：原先三处是绝对阈值（`expect(elapsed).toBeLessThan(3000 | 2000 | 1200)`，标题却写 `<50ms` / `<50ms` / `<30ms` —— 标题与实际阈值早已脱节），被反复放宽到「拦不住任何东西、只会在负载波动时误报」。本机负载会剧烈波动（同一套用例三轮全量跑，vitest 报的 `environment` 累计耗时分别为 1090s / 2284s / 3258s，即 1x / 2x / 3x），绝对耗时随之放大数倍。改为**比值型**后机器速度被约掉，天生抗负载差异：
-  1. `useVirtualRender` —— **同一次运行内「全扫描 vs 空间索引」的比值**（各平移 20 次）。实测索引 ≈7ms、扫描 ≈80~~110ms、比值 8.8~~16.7；断言 `scanned > indexed * 3`。
-  2. `useLayout` —— **规模比值**（500 vs 2000 节点，4× 输入）。线性约 4×、平方级约 16×，断言 `< 12`。
-  3. `useBezierRoute` —— **规模比值**（200 vs 800 连线，4× 输入）。同上，断言 `< 12`。
-  - **三条断言均已逐条证伪**（破坏手法与结果）：① 把 `const grid = spatialGrid.value` 改成 `const grid = null`（强制全扫描）→ 比值掉到 ~1，`expected 85.3 to be greater than 242.4` 精确变红；② 给 `useLayout` 注入 `O(N²)` 冗余循环 → `expected 30629 to be less than 20328`；③ 给 `useBezierRoute` 注入 `O(N²)` 冗余循环 → `expected 4185 to be less than 3098`。三处还原后各 9/9 全绿，连跑 3 轮稳定。
-  - **⚠️ 改造途中踩到一个坑值得记下**：第一版 `useVirtualRender` 用的是「平移 vs 首次构建」的比值，实测脏实现（破坏缓存）比值 0.77~~0.92、干净实现 0.11~~0.24 —— 中间只隔 0.7 一条线，且「平移」一侧耗时接近 0、被噪声淹没，**证伪不出可靠区分**。换成「同一次运行内两种配置」的比值后两侧才拉开到 3 倍余量。**比值型断言的前提是分子分母都是「有意义的量级」**，一边趋近 0 时比值不再稳定。
-
-### Fixed
-
-- 🐛 **`YdMarkdown` 的动态依赖缓存从未命中——每个组件实例都重新加载 `highlight.js`（数 MB）**：`getImportedModules()` 与 `importCache` 原先写在 `markdown.vue` 的 **`<script setup>`** 内（注释还自称 "Module-level cache for dynamic imports"），但 `<script setup>` 的顶层代码**每个组件实例的 setup 都会重新执行**，因此 `importCache` 每次都从 `null` 起步、**缓存一次都没命中过**。测试里实测单次首挂载要 **~8s**（`import("highlight.js")` 的真实加载开销），全量并发下直接顶破用例超时。
-  - **修法**：抽出 `src/components/base/markdown/markdown-deps.ts`，把 `getImportedModules()` 与模块级 `importCache` 移入（该目录已有 `use-markdown-editor.ts` 等外部模块先例）。**只移无 props 依赖的部分**：`depsCache`（缓存 `markedInstance`，其 `Renderer.code` 按 `props.highlight` / `props.highlighter` / `props.codeBlock` 定制）**特意留在 `<script setup>` 内保持实例级**。
-  - **为什么不加一个普通 `<script>` 块**（更直觉的做法）：`<script>` 与 `<script setup>` 共存时，volar 会为普通块生成 `__VLS_export`，与 `defineProps<Props>()` 的私有类型冲突，`vue-tsc` 直接报 `TS4025: Exported variable '__VLS_export' has or is using private name 'Props'`（实测确认，且把接口 `export` 出去也无效——报的是 `Props` 而非接口名）。抽成外部模块可彻底避开。
-  - **收益（实测）**：`i18n-hardcode.test.ts` 的 markdown 用例单跑耗时 **8959ms → 4032ms**（降 55%）。`validate:size` 的「重依赖隔离检查」仍通过（`highlight.js / shiki / katex 仅以动态 import 形式出现`），证明外移未破坏动态 import 隔离性；产物体积 76 files / 3408 kB（较基线 +6.34 kB raw / +1.68 kB gz，即新模块的正常增量）。
-  - **顺带修掉同源的另一半：同一实例内 `highlight` / `highlighter` / `codeBlock` 变更不生效**。重渲染此前**只由 `watch(localValue)` 触发**，于是 `setProps({ highlight: false })` 后 DOM 完全不变——`renderer` 里那段「按 `props.highlight` 决定是否走 hljs」的分支永远看不到新值。这是「prop 声明了、改了却没反应」的静默缺陷，与 R7c 修的「highlight prop 声明未读取」同源（那次修的是**首次渲染**这一半，这一半管**变更**）。修法：加多源 `watch([highlight, highlighter, codeBlock])`，变化时清 `depsCache` 并重投 `debouncedRender`。**⚠️ 必须用多源形式 `watch([s1, s2, s3], cb)`，不能写成 `watch(() => [a, b, c], cb)`**——后者每次返回新数组，`Object.is` 恒判不等，会在任意 re-render 时空触发。
-  - **证伪记录（两条，逐条单独做）**：① 整体移除该 `watch` → 新增用例精确变红（30029ms 命中 `testTimeout`，因为连重渲染都没触发）；② 只保留重渲染、把 `depsCache = null` 去掉 → **用例仍然通过**。第 ② 条是个**诚实的反例**：它说明当前实现下「renderer 缓存」其实无害，因为 `renderer.code` 回调里读的是 `props.xxx` 的**实时值**而非构造快照。我们**仍然保留** `depsCache = null`，作为**防御性**选择——不让正确性依赖「回调永不缓存 props 快照」这个**没有测试保护**的隐式契约（谁加一行 `const hl = props.highlight` 提前取值就会静默回退）；代价仅限 props 真正变化时重建一次 renderer。该判断已写进源码注释，避免后人误以为这一行是多余的。
-
-- 🐛 **3 个 markdown/i18n 测试文件的等待上限过紧（全量并发下假失败）+ `flow-chart-perf` 的比值测量被单次噪声污染**：
-  - **`i18n-hardcode` / `markdown-codeblock` / `markdown-shiki`**：此前它们是「每轮全量偶发失败、单跑全通过」的三例，一直被归因为「并发时序抖动」。本次用**分阶段计时探针**定位到真实机制：不是等待条件写错，而是 **happy-dom 事件循环的长阻塞把 `setTimeout(25)` 拖到 1120ms**（探针实测某轮 `sleep=1120`），多轮累加即 ~8s。三个文件里耗时最长的用例单跑就要 **7.5~10.2s**（`markdown-codeblock` 的 mermaid 围栏用例 10167ms、`i18n-hardcode` 的 markdown 错误条 8959ms、`markdown-shiki` 的 shiki mermaid 7552ms），而等待上限只设了 **15s —— 余量仅 1.5~2 倍**，全量并发一放大必然爆。修法：统一抬到 **60s**（与两文件内既有 mermaid 用例的 60s 显式放宽对齐，也与 `non-vue-functions` 的 plugin 导入同类处置），并给等待函数加**超时带上下文**（含已轮询轮数：轮数少 = 每轮慢，轮数多 = 条件不成立，两者排查方向不同）。同时把 `i18n-hardcode` 里那条「只 `nextTick` 不 `flushPromises`、上限仅 1s」的手写轮询收敛为同款（`flushPromises` 是必须的——marked 走动态 import，只推 nextTick 动不了 import 的 promise 链）。
-  - **`flow-chart-perf` 的 `useLayout` 规模比值断言**：`large < small * 12` 偶发失败（实测 `expected 1168.29 to be less than 812.12`，即比值虚高到 ~17.3，逼近平方级区间）。**先排除算法退化**：单跑 9/9 通过，且用证伪法测得真实比值 **≈3.37**（`small≈28ms` / `large≈96ms`），与线性实现（4×）完全吻合。**根因是测量噪声**：原实现 `small` 只测一次，被测到 67ms 的冷态值——单次测量只会被噪声**拉长**（GC / CPU 抢占只会让耗时变大），分母偏小就使比值虚高（与「分母趋近 0 时比值不稳」同一条规则）。修法：改为 **best-of-5 取最小值**（最小值最接近「无干扰时的真实能力」），两侧都稳定后比值反映真实复杂度，阈值 12 **保持不变**（不去放宽阈值——那正是本文件顶部注释已批判过的老路）。连跑 5 轮全绿，阈值余量约 3.5 倍。
-
-- 🐛 **5 个加密族测试文件依赖本地 `.env` 才能通过（CI 上必然失败）**：`secure-storage` / `secure-storage-extended` / `crypto-adapter` / `non-vue-functions`（SecureStorage 段）/ `chat-store` 共 **33 个用例**在缺 `.env` 的机器上全红，症状是 `setItem` 后 `getItem` 返回 `null`（`expected null to deeply equal { value: 42 }`）。
-  - **根因两段式叠加，第二段让排查变得困难**：① `src/utils/crypto.ts` 的 `getCryptoSalt()` 在 `VITE_CRYPTO_SALT` 未配置时**直接 `throw`**；② `secure-storage` 的 `setItem` 把加密异常**静默吞掉**（`catch` 里只有 `logger.storage.warn`）→ 最终表现为「写入报告成功、localStorage 却为空、读回 `null`」，**没有任何可见报错**。真正的错误串只有直接调 `encrypt()` 才看得到：`[crypto] 加密盐值未配置…请设置 VITE_CRYPTO_SALT`。
-  - **为什么此前"一直是绿的"**：这条依赖靠仓库根目录的 `.env` 提供（走 `import.meta.env` 注入），而 `.env` 被 `.gitignore` 排除（密钥不入库是**正确**做法）。于是本地有该文件的机器全绿，**CI（`actions/checkout` 拿不到 `.env`）从来没绿过**——`.github/workflows/ci.yml` 里没有创建 `.env` 的步骤。这是典型的「靠开发者机器状态才成立的测试」。
-  - **修法：测试自备 salt，不改源码**（源码行为是对的——生产环境缺 salt 就该报错）。5 个文件各加 `vi.stubEnv("VITE_CRYPTO_SALT", "vitest-crypto-salt")` 使测试自包含。⚠️ **stub 的放置位置因文件钩子而异，放错会「只过第一个用例」**：
-    - `secure-storage-extended.test.ts` 的 `afterEach` 调了 `vi.unstubAllEnvs()` 会反注册所有 env stub → **必须放 `beforeEach`**（最初放模块顶层时只有首个用例生效）。
-    - `chat-store.test.ts` 的 `beforeAll` 会**预热加密链路**（真实发起一次 AES-GCM 写入）→ stub **必须在模块顶层且早于该 `beforeAll`**，否则预热本身就抛错、白跑。
-    - 另需注意 `vi.restoreAllMocks()` **不清理 `stubEnv`**（两者生命周期独立），故 `afterEach` 只有 `restoreAllMocks` 的文件放顶层即可。
-  - **证伪记录**：把 `secure-storage.test.ts` 的 `VITE_CRYPTO_SALT` stub 注释掉后，**精确复现原来的 9 个失败用例**（用例名逐条一致），还原后重新全绿——这是因果关系的硬证据，而非「改完碰巧绿了」。
-  - **同批排除的假线索**（记下来避免后人重走）：曾探针确认 happy-dom 下 Web Crypto **可用**（`subtle` + `importKey` 均正常），故不是运行环境不支持加密。
-
-- 🐛 **26 处硬编码可访问文案清零（`literal-i18n-attr` 基线归零）**：`scripts/naming-baseline.json` 里挂账的 26 条 `literal-i18n-attr` 全部改为 `t()` 绑定，基线从 **26 条收缩到 0 条**（语言包 831 → 854 键，zh-CN / en-US 完全对称）。这是 R21 遗留的**非 AI 家族**存量债务——naming §9 只拦「新增」，这 26 条一直被基线豁免着。**为什么它值得单独修**：`aria-label="Clear selection"` 这类**字面量英文**既不会被 lint 抓（§8 只拦 CJK）、也不会被任何测试覆盖，中文界面下读屏念出的是一串英文，且**零报错**——只有真的用读屏走一遍才会发现。
-  - 覆盖 13 个文件：`captcha`（3）、`date-picker`（5）、`input`（2）、`color-picker`、`tree-select`、`image`（3）、`table-header`、`message`、`notification`、`layout-header`（3）、`layout-sidebar`（2）、`back-top`、`breadcrumb`、`tab-bar`（2）、`flow-property-panel`。
-  - **顺带收敛了 4 处「同类但未被守卫拦到」的字面量**——它们因含 `?` / `:` / 空格而落在 `PROSE_LIKE` 正则之外，属于同一个 bug 的另一半：`input` 的「Show/Hide password」、`layout-sidebar` 的「Expand/Collapse sidebar」、`color-picker` 的 `'Color picker'` fallback。只修被基线记录的那 26 条等于「照着守卫的漏洞打补丁」，故一并改掉。
-  - 新增 23 个语言键分落 12 个已有分区（含 2 个新建分区 `image` / `breadcrumb` / `backTop`）。`t()` 一律用模块级直接导入（与 `captcha` / `date-picker` 既有写法一致），**不用 `useI18nSafe()`**——后者返回的 `t` 在 setup 外求值会退化成 fallback，而模块级 `t` 在 SSR 与 hydration 两侧取值路径相同，不引入新的不一致面。
-  - **验证**：naming 守卫 `26 current → 0 current`，六项守卫全绿；`vue-tsc --noEmit` 通过。**⚠️ 一条工具链陷阱**：`vp check --fix` 会把**全库 184 个文件**的行尾统一改写（内容零差异），`git status` 因此显示 199 个改动文件——而 `git diff` 对这些文件**只报 `LF will be replaced by CRLF` 警告、正文空白**，极易被误判为「无改动」而放过。必须用 `git diff --numstat --ignore-cr-at-eol` 把「纯行尾」与「实质改动」分开，再 checkout 掉前者（本次 181 个），否则提交里会混进一堆噪音。**`--fix` 的副作用范围是全库，不是本次触及的文件。**
-
-- 🐛 **`YdStatistic` 的 `bgDecor` 安全判定收敛到共享 `safeHref`**：该组件此前自带一份**私有**的 `isSafeUrl` —— 黑名单只认 `javascript:` / `data:` 两个前缀，外加「`new URL()` 解析得动即放行」。而全库链接场景（R18 起）走的是 `src/utils/safe-href.ts` 的「归一化 + 黑名单」：先剥掉控制字符 / 空白符再判前缀。两套判定的差异不是风格问题，是**可绕过**：只要在协议前塞一个空格或 `\t`（`"  javascript:alert(1)"`），前缀判定就失效，而 `new URL()` 照样解析成功 → 载荷被原样写进 `background-image`。`vbscript:` 这类**黑名单没枚举到**的协议同样直接放行。现改为统一调用 `safeHref`，与全库同源。
-  - **证伪记录（含一条重要教训）**：新用例**只能在值本身能通过 happy-dom CSS 解析时**才证伪得出来。带 `\t` / `\u0000` 的值确实能被 `new URL` 接受、也确实被新实现拒绝，但 happy-dom 的 CSS 解析器会把这类值**整个丢弃**（`style.backgroundImage` 恒为空串）——断言对两种实现都成立，等于没测。最终保留的 DOM 用例是 `"  data:text/html,x"`（前导空格 + 无控制字符，happy-dom 会保留），**注入旧实现后该用例精确变红**（`expected 'background-image: url("data:text/html…' to be undefined`）。其余混淆形态（`vbscript:` / `\t` / `\n` / `\u0000` / `data:image/svg+xml`）在 `safeHref` 函数层用表驱动钉死——并**在注释里显式声明**它是共享函数的守卫、不是组件边界的证伪（换回旧实现这组仍会绿），避免后人误以为它拦得住回退。
-- 🐛 **K2：带 `:::demo` 的文档页在生产构建下报 `Hydration completed but contains mismatches.`**：根因在 **`@vitepress-code-preview/plugin` 的容器渲染器**——它无条件往容器末尾拼一个 `<${virtualId?.replace('-','')} />`，而 `virtualId` 只在**带代码块**的 `:::demo` 上有值。文档里大量用的是「内联写法」（`:::demo` 后紧跟一行 `<Comp />`，不带代码块），这类容器拿不到 `virtualId` → 拼出 **`<undefined />`**：SSR 侧 Vue 把它当**未知自定义元素**（渲染为 `<!---->` 注释锚点），客户端 hydration 时按元素解析 → 每个内联 `:::demo` 贡献一条 `Hydration node mismatch`。新增 `docs/.vitepress/plugins/demo-container-hydration-fix.ts`，包裹 `container_demo_open` 渲染器，在 `virtualId` 为空时把尾部的 `<undefined />` 剥掉；在 `docs/.vitepress/config.ts` 里于 `md.use(demoPreviewPlugin, …)` **之后**注册（顺序反了会被后者覆盖）。**修复后 `/ai/playground`、`/ai/showcase`、`/components/streaming-markdown`、`/components/chat-page` 等全部内联 demo 页重新 `docs:build` 后 hydration 零 mismatch**。
-  - **附：`YdChatPage` 的 `--enter` 标记从「computed 内副作用」改为 `ref + watch`（防御性重构，非 K2 根因）**：`--enter` 消息入场标记原先由一个带副作用的 computed getter 计算（读一次改一次 Set），改为 `ref` + `watch(renderMessages, …, { immediate: true })` 并在每轮**整体替换** Set。**诚实结论**：SSR 与 hydration 是**两个独立组件实例**、各自持有独立的 `enteringMessageIds`，两种实现实测**可观测等价**（SSR / hydrate / 同 id 新数组 / 追加新行四条路径返回值逐字相同），因此它**并非**上述 mismatch 的来源，本次改动只是把「getter 求值即改状态」这个反模式收敛掉。**唯一可证伪的契约是「一次性标记必须每轮整体替换」**：写成 `if (fresh.size > 0) enteringMessageIds.value = fresh` 时，`tests/chat-page.test.ts` 新增的两条 K2 用例中「无新行的下一轮必须清空」精确变红（`expected [ true, true ] to deeply equal [ false, false ]`）。
-  - **测试教训**：原先那条 K2 回归用例是**恒真假绿**——它只用 `mount()` 跑两轮 `setProps`，全程没有 SSR↔hydration 环节，脏实现在纯客户端下天然自洽，断言永远成立。重写为两条：① 用 `renderToString(createSSRApp(…))` 得到 SSR 首帧 HTML、再用 `createSSRApp(…).mount(container)` **真 hydrate**，断言首帧 `--enter` 类名一致；② 断言「一次性标记在无新行的下一轮必须清空」。⚠️ 顺带记一个陷阱：**`createApp(...).mount()` 是「替换内容」而非 hydrate**，用它测 hydration 恒绿（零警告）——必须 `createSSRApp`。
-- 🐛 **`pnpm verify:browser` 语音场景（场景 5）首轮偶发假失败**：停录音前写死 `delay(1200)`，但「进入录音态」只代表 `start()` 已返回，此刻 `MediaRecorder` 往往还没开始吐数据。而 `getUserMedia` + 编码器协商在**全新 profile 的首次调用**明显更慢——实测**同样等 1200ms，首轮产出 0 字节、第二三轮 11~12KB**，于是首轮停在一个还没产出 chunk 的 recorder 上，`onstop` 里 `new Blob([])` 就是 0 字节。**是测法问题，不是组件缺陷**（与本仓「首次 AES-GCM 写入 762ms、之后 2~3ms」同一类根因：绝对值型等待被一次性开销整段吃掉）。改为**状态型等待**：demo 新增 `data-live-seconds` 活探针（`blobSize` 要 `stop` 之后才有值，不能拿来当录音中的同步点），脚本等到 ≥ 2 秒再停。修复后连跑 3 轮稳定产出 `25210` 字节，并已重做证伪（仍只挂场景 5）。**注：`useAudioRecorder` / `useVoiceChat` 本身无改动**，纯核验脚本侧修正
-
-- 🐛 **R23 AI 指南三个 Markdown demo 渲染为空盒子**：`MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo` 误把 `YdMarkdown` 的入参写成 `:content="content"`，而该组件的入参是 **`modelValue`（`v-model`）**——错误的 prop 被 Vue **静默忽略**，`YdMarkdown` 收到空内容后正常渲染出一个空容器：**不报错、不告警、`pnpm check`（含 docs 守卫）与 `vp test` 全绿，单测也看不见**（happy-dom 不执行真实渲染管线，demo 也没有单测）。只有把 `pnpm docs:build` 产物用**真浏览器打开**才暴露。三处统一改为 `:model-value="content"`（对齐 `docs/components/demos/MarkdownReadonlyDemo.vue` 的既有用法）。
-  - **真机核验方式**：系统 Edge headless 打开 `docs/.vitepress/dist/ai/showcase.html` 并 `--dump-dom` 取渲染后 DOM，逐条确认产物而非只看像素——shiki 输出 44 个带 `--shiki-light:#…` 着色变量的 `span`、mermaid 输出 `aria-roledescription="flowchart-v2"` 的 SVG、KaTeX 输出 `class="katex"` / `katex-display` / `katex-html` 节点、三处 `yd-markdown__content` 均非空。同批核验另外五个 AI 页：`streaming-architecture`（flowchart）、`agent-loop`（`aria-roledescription="sequence"` 时序图）、`copilot`（`yd-chat-bubble` + `yd-prompt-input`）、`security`（3 × `yd-markdown`，内嵌 mermaid + KaTeX 均已渲染）、`index`（纯文案，无 demo）。
-  - **教训**：docs 守卫只查「属性表标题 + 每页最多一个顶层 `<script setup>`」，**查不出 demo 传了不存在的 prop**；`tests/**` 又不参与 `validate:types`。这类「传错 prop 被静默忽略」的缺陷目前**整条验证链都拦不住**，只能靠真机渲染——`pnpm verify:browser` 就是为此补的。
-
-## [0.4.0] - 2026-09-25
-
-### BREAKING CHANGES
-
-本版本为**破坏性版本**。版本号决策：`0.3.0` 已于 2026-08-30 发布（`0.3.x` 已耗尽），0.x 段按语义化版本以 **minor 位承载破坏**，故本次发 `0.4.0`。此前散落在 [Unreleased] 的三项 🧨 变更在此收敛承载：
-
-1. **Upload `action` prop 移除（R11-3）**：该 prop 自始未接入请求逻辑，传了等于没传。真实上传通道只有 `custom-request`；需要演示假上传请改用 `mockUpload`（见第 2 条）。迁移：删除模板上的 `action="..."`，改为配置 `custom-request`。
-2. **Upload 假上传默认废止（R5.1）**：未配置 `customRequest` 时条目直接置 `error`（`errorMessage` 提示未配置处理器）并输出 `console.warn`，不再 `setTimeout` 假成功。迁移：演示环境显式传 `:mock-upload="true"`；生产环境必须提供 `custom-request`。
-3. **`AiChatMessage.content` 类型扩展（R13-1）**：类型由 `string` 变为 `string | AiMessagePart[]`。**运行时影响面很小**——无附件消息仍以 `string` 形态存储（`buildMessageContent()` 保证）；**类型层面**直接按字符串使用 `content` 的消费方（`msg.content.length` / `msg.content.slice()` / 赋给 `string` 变量等）需改为 `getMessageText(msg.content)` 投影。导入路径零破坏（原路径保留并 re-export）。
-
-非破坏变更（R19~R23：token 估算、模型参数编辑、a11y 专项、i18n 硬编码清零、体积门禁、AI 指南文档与 showcase）随本版本一并发布，明细见下方 Added / Changed / Fixed。
-
-### Added
-
-- ✨ **体积门禁（R22）**：`validate:size` 不再是「只打印不拦截」——它现在跑 `scripts/size-report.js --check`，两条线都失败即退出 1。① **总量天花板**：gzip / raw / files 任一超过基线 `size-baseline.json` 的 1.5× 即红（防失控增长，例如有人把 `highlight.js` 从动态 import 改回静态、gzip 会瞬间 +500KB）；② **重依赖隔离**：直接查 `src/**` 源码契约，`highlight.js` / `shiki` / `katex` 只允许动态 `import("x")`，**不得**静态 `import x from "x"`（那会把库打进默认 chunk）——`.d.ts` 里的类型 import 因被编译擦除而放行。基线已更新到当前真值（76 files / 3.48 MB / 748 kB gz）。**两条线均已逐条证伪**：临时塞入静态 import → 红；把基线 gzip 改小到 100KB → 三条天花板全红；还原后全绿
-- ✨ **AI 界面文档与 Showcase（R23）**：Vitepress 新增「AI 指南」分组（`/ai/` 路由，独立侧边栏 + 导航项，规避组件页「必须含 `## 属性` 表」的文档守卫要求）。6 个概念页：`index`（总览与组件对号入座）、`streaming-architecture`（块级增量原理图 + 最小示例）、`agent-loop`（interrupt/resume 时序图 + 关键不变式）、`copilot`（三步最小接入）、`security`（三层消毒 + 沙箱）、`showcase`。demo 组件统一放 `docs/ai/demos/*.vue`（沿用 `MarkdownPreviewDemo.vue` 的「独立 .vue + md 导入渲染」惯例，每页 ≤1 个顶层 `<script setup>` 以过文档守卫）：`StreamingDemo`、`ArchDiagramDemo`（YdMermaid 流程图）、`AgentLoopDemo`（YdMermaid 时序图）、`CopilotDemo`（YdChatBubble + YdPromptInput）、`MarkdownShikiDemo` / `MarkdownMermaidDemo` / `MarkdownKatexDemo`、`ApprovalFlowDemo`（YdConversation + YdChatBubble 待审批态）。**真机 Chrome 手测（R16/R17 转交）仍挂账**：demo 随 `pnpm docs:build` 已编译通过，但视觉效果需真机核验
-- ✨ **新增性能/体积测试（R22）**：`tests/use-chat-scroll-virtual.test.ts`（5 例，覆盖测高缓存 `measureItem` 写入、前缀和 + 二分定位 `indexAtOffset`、key 跟随缓存错位、`estimatedItemHeight` 兜底、未传 `keys` 时的 `cacheKeyOf` 退化）+ `tests/streaming-block-render.test.ts` 补「文档翻倍时累计 parse 字符量近似翻倍、拒绝平方级」线性增长断言（钉死 R6 规格，回退 O(n²) 必炸）
-- ✨ **naming 守卫新增第 9 条 `literal-i18n-attr`（R21）**：扫描模板上 `placeholder` / `title` / `label` / `aria-label` / `alt` / `empty-text` / `description` 的**未绑定字面量英文**文案。§8 只拦 CJK，**英文硬编码此前完全静默通过**——`aria-label="Clear selection"` 这类写法既不会被 lint 抓到、也不会被快照覆盖，只有真的用读屏走一遍才会发现，而那时它已经在线上跑很久了。三个刻意设计：① 只匹配**未绑定**属性，`:aria-label="t(...)"` 因为属性名前是 `:` 而被正则的 `\s` 天然排除，不会误报；② 值要过一层「像散文」判定，`#ffffff` / `rgba(...)` / `100%` 这类符号型占位被豁免；③ 存量 26 处（全部在**非 AI 家族**）显式记进 `scripts/naming-baseline.json` 记账，基线**只能收缩、不能新增**——AI 家族必须为零，另有测试钉死这条
-- ✨ **新增 i18n 键（R21）**：`markdown.renderFailed` / `markdown.dismissError`、`chatPage.selectionActions`、`artifact.previewFrame`、`mermaid.loading`，zh-CN + en-US 同步
-
-- ✨ **流式输出区 live region（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 新增 `live` prop（`'polite' | 'off'`，默认 `'polite'`），开启时根节点挂 `role="log"` + `aria-live="polite"` + `aria-busy`，`aria-busy` 跟随「是否还在流」。`YdConversation` 新增 `ariaBusy` prop（与既有 `ariaLive` 命名对称），`YdChatPage` 改为 `:aria-busy="streaming"`。**用 `aria-busy` 而不是自己写节流定时器**：`aria-busy="true"` 会让辅助技术**挂起播报**、翻回 `false` 时把这段时间的更新**整体播报一次**，这恰好就是「流式不刷屏、结束后念一遍」；而「什么时候该念」是辅助技术自己的判断，组件只需给对信号。⚠️ **不能用「流式中把 `aria-live` 设成 `off`、结束时设回 `polite`」替代**——切换 live region 的**取值不会播报已有内容**，播报只在该区域生效**之后**发生的变化上触发，那样写的结果是全程静音、结束时也不播（`YdChatPage` 原先正是这么写的，本轮修正）
-- ✨ **滚动锁抽为 `src/composables/use-body-scroll-lock.ts`（R20）**：导出 `lockBodyScroll` / `unlockBodyScroll` / `useBodyScrollLock(active)`。`useOverlay` 的引用计数此前是**私有**的，其他浮层无法参与，各自直接写 `body.style.overflow` → 两个浮层同时打开时**先关的那个会把后关的解锁**，背后重新变成可滚动。现在全局共用同一个计数，且还原的是**首次上锁之前**的原值（而不是无条件写 `""`）。顺带修掉 `useOverlay` 的一个计数泄漏：`watch` 里写的是 `if (val) { lockBodyScroll(); didLockScroll = true; }`，`modelValue` 往返 `true → false → true` 时会重复上锁而只在 `onAfterLeave` 解锁一次，计数永久不为零、`body` 从此再也滚不动；改为按「当前是否持锁」的状态翻转去重
-- 🎨 **新增 i18n 键（R20）**：`inputNumber.increase` / `inputNumber.decrease`（加减按钮可访问名）、`select.clear`（清空选择）、`attachmentPreview.removeGeneric` / `previewGeneric`（无文件名时的通用可访问名），zh-CN + en-US 同步
-
-- ✨ **token 启发式估算 `src/utils/token-estimate.ts`（R19）**：新增 `TOKEN_LATIN_CHARS_PER_TOKEN`（`4`）/ `TOKEN_OTHER_PER_CHAR`（`1`）/ `estimateTokens(text)` / `resolveTokenCount(input)`。给 `YdTokenCounter` 在拿不到后端真实用量时兜底，也供消费方在发请求前预估用量。优先级 **`count` → `tokenizer(text)` → 内置启发式**；`tokenizer` 抛错或返回非法值时**回退启发式而不是让渲染崩掉**，且回退后 `estimated` 仍为 `true`——回退不是静默降级。两个「合法值被当成缺省」的坑已主动规避：`count: 0`（本轮一条都没用）用 `typeof count === "number" && Number.isFinite(count)` 判定，写成 `if (count)` 会掉进估算分支把「0 token」显示成文本长度；文本长度用 `for...of` 按**码点**迭代，`text.length` 会把代理对（emoji、CJK 扩展 B）算成两个字符。**这是估算不是分词**，整体 ±30% 量级，凡是展示给用户的地方都必须带估算标记
-- ✨ **`YdTokenCounter` 内置估算（R19）**：`count` 变为可选，新增 `text`（待估算文本）与 `tokenizer`（外部真分词器，优先于内置启发式）。估算值前渲染 `≈`（`aria-hidden`）**并**附一段仅读屏可见的说明——**只挂 `title` 不够**，键盘与触屏用户根本触发不到 tooltip。估算出的 count 同时参与上下文占用条，不是两套数
-- ✨ **`YdModelSelector` 参数编辑（R19）**：新增 `params`（`v-model:params`）与 `paramSchema` 两个 prop、`update:params` / `params-change` 两个事件（均回传**完整对象**），以及 `src/utils/model-params.ts` 的 `ModelParamSchema` 与 `defaultParamValue` / `resolveParams` / `clampParamNumber` / `coerceParamValue` / `isSameParams` / `resetParams` / `precisionFromStep` / `isParamDefault`。`type` 决定控件（`number` → `YdInputNumber`、`boolean` → `YdSwitch`、`enum` → `YdSelect`），小数位数由 `step` 推导；**不传 `paramSchema` 就整块不渲染**（不是渲染成空壳）。**组件不内置任何厂商的参数表**——内置表一定会过期，而且过期时不报错，只是静默给出错误的值。三个语义坑各有专门断言：① `params` 里的 `0` / `false` / `''` 是合法值，**不得被 schema 的 `default` 覆盖**；② **schema 之外的键原样保留**（挂在 `params` 上的 `seed` / `stop` 等厂商专有参数不能因为用户动了一下温度就消失，那会表现为「保存后行为变了」但零报错）；③ 外部 `params` / `paramSchema` 变化同步本地状态时带 `isSameParams` 去重，否则消费方传内联对象字面量时每次渲染身份都变，会「边输边被重置」。`ModelOption` 新增 `providerColor` 用于完全自定义品牌色
-- ✨ **提供商品牌色 token（R19）**：`src/styles/tokens/ai.css` 新增 `--yd-ai-provider-default` 与 `--yd-ai-provider-openai` / `anthropic` / `google` / `mistral` / `cohere`（含暗色提亮变体）。组件只把 `provider` 归一成 slug（小写、非字母数字换 `-`）后取 `var(--yd-ai-provider-<slug>, var(--yd-ai-provider-default))`——**新增厂商只需加一条 token，不必改组件代码**
-- 🎨 **新增 i18n 键（R19）**：`tokenCounter.estimatedHint`（估算说明）、`modelSelector.params` / `modelSelector.paramsReset`（zh-CN + en-US 同步）
-
-- ✨ **`YdInlineCitation` 预览卡（R18）**：`[n]` 上标引用新增 hover / 键盘聚焦预览卡（标题 + 摘要 + URL + 「按 Enter 打开来源」提示）。新增 `summary` 与 `placement` prop（默认 `'top'`，视口不足自动翻转，箭头跟**翻转后**的方位）。**刻意自用 `usePopper` + `usePopperPosition` 而不复用 `YdTooltip` / `YdPopover`**：`YdTooltip` 是 `role="tooltip"` 语义且 `interactiveHover: false`（鼠标一移开就关，正好），但 `YdPopover` 的 `__wrapper` 是 `display: inline-block`，套在上标上会改变基线对齐。卡片**只放文本、不含任何可点击元素** —— `role="tooltip"` 的语义前提就是内容非交互，否则键盘用户会聚焦进 tooltip 内部却无法用 `Escape` 退出。展开期间触发元素带 `aria-describedby` 指向卡片 `id`（只在展开时挂，避免指向不存在的 id）；`title` / `summary` / `url` 全空时不弹卡（空 tooltip 对读屏是纯噪音）；`<Transition>` 复用 R9 动效基座（只过渡透明度 —— 位置由内联 `transform` 决定，过渡 `transform` 是死代码）
-- ✨ **`YdTokenCounter` 上下文占用条（R18）**：新增 `contextLength` prop，**单位千 token**，与 `ModelMeta.context_length` 同单位、可直接 `:context-length="option.meta?.context_length"` 透传。渲染为 `role="progressbar"` + `aria-valuemin/max/now` + `aria-valuetext`（`64k / 128k（50%）` 形式，纯数字对用户无意义）；未传 `label` 时以 i18n「上下文占用」作 `aria-label`。按占用率分档着色（`< 75%` / `75%~90%` / `>= 90%`）。**窗口未知时整条不渲染** —— 一根 0% 的条会被读成「窗口很大、几乎没用」，与「不知道窗口多大」是两件事
-- ✨ **`YdKnowledgeChip` 支持从 model meta 取占用（R18）**：新增 `usedTokens` + `contextLength` 两个 prop，省去调用方自己算百分比；`contextUsage` 仍然保留且**显式给定即优先**（跨轮累计、含系统提示词的口径得由调用方掌握）。占条按占用率分档着色，阈值与 `YdTokenCounter` **同源**；窗口未知时同样不渲染。占条显式 `aria-hidden` —— 可点击变体里它位于 `<button>` 内部，按钮内容对读屏是呈现性的，嵌套 `progressbar` 语义不成立，占用情况由 `contextLabel` 承担
-- ✨ **上下文窗口共享纯函数 `src/utils/context-window.ts`（R18）**：`CONTEXT_LENGTH_UNIT`（`1000`，`context_length` 的单位是千 token）/ `CONTEXT_USAGE_WARNING_PERCENT`（`75`）/ `CONTEXT_USAGE_DANGER_PERCENT`（`90`）/ `ContextUsageLevel`，以及 `resolveContextWindow` / `clampPercent` / `contextUsagePercent` / `contextUsageLevel` / `formatTokenCount`。`token-counter`、`knowledge-chip`、`model-selector` 三处共用同一份换算与阈值 —— 此前 `ModelMeta.context_length` 只有 model-selector 的展示在读，占条数据全靠调用方手工算，单位与阈值没有单一来源时同一份数据会画出两种东西，而且不会报错，只是颜色悄悄不对。非法值（缺省 / `NaN` / `Infinity` / `<= 0`）统一返回 `0`，由调用方判定「窗口未知」
-- ✨ **链接场景的统一「校验 + 取值」`safeLinkHref`（R18）**：新增于 `src/utils/safe-href.ts`（并从 `utils/index` 导出）。不安全时返回 `""`、安全时返回可直接绑到 `href` 的串 —— **判断与取值必须是同一次调用**。同时把「剥离空白 / 控制字符混淆」抽成 `normalizeUri` 并导出，因为白名单前缀判定也必须基于归一化形态（见 Fixed）。`allowRelative` 参数显式承载「是否放行 `#锚点` / `/站内路径`」，这是 `YdInlineCitation`（不放行）与 `YdSources` / `YdSourcePanel`（放行）之间**唯一**的白名单差异
-- ✨ **`YdModelSelector` 导出 `ModelMeta` / `ModelOption`（R18）**：`ModelMeta` 此前是组件内私有接口，消费方拿到 `change` 事件的 `meta` 后无法给变量标注类型。现从组件与 `model-selector/index.ts` barrel 一并导出；`context_length` 的字段注释写明单位为千 token
-- 🎨 **新增 i18n 键（R18）**：`inlineCitation.openHint`（预览卡「按 Enter 打开来源」）、`tokenCounter.contextUsage`（占用条 `aria-label`）、`tokenCounter.usageValue`（`aria-valuetext` 模板），zh-CN + en-US 同步
-
-- ✨ **语音链路组合式 `useVoiceChat`（R17）**：新增 `src/composables/use-voice-chat.ts`，把 `useAudioRecorder`（录音）与 `useVoice`（Web Speech 识别）**合成一条链**——录音与识别并行开跑，停止后两路各自异步收尾，到齐才产出 `VoiceChatResult`。**必须单独抽一层的原因**：`MediaRecorder.onstop` 与 `SpeechRecognition.onend` 谁先到不确定（识别可能因静音早就自己结束了），直接在组件里写「先停录音再等识别」会在任一路先行时丢数据；用 `audioSettled` / `waitingForSpeech` / `speechFailed` 三个标志把两条回调都汇到同一个 `maybeFinish()`，**任意顺序、任意次数触发都收敛到同一次产出**。`phase` 三态（`idle` / `recording` / `finalizing`）——`finalizing` 是必需的第三个状态：按下停止后两路还在收尾，界面需要显示「识别中…」而不是立刻回待机。**降级**：无 `SpeechRecognition` 时录音照常、走**纯附件**路径（`text=""`、`fallbackToAttachment=true`）；识别中途报错**立刻停止等待**（规范上 `onerror` 后通常补一个 `onend`，但实现不一致，赌错会让链路永远卡在「识别中…」），已识别片段仍保留、录音照常产出——识别是**加分项**，它任何一步失败都不该让录音白录。选项 `lang` / `transcribe`（`MaybeRefOrGetter`，置 `false` 等价于「只录语音条」）/ `barCount` / `levelInterval` / `mimeTypes` / `transformTranscript` / `onResult` / `onError` / `onPhaseChange`
-- ✨ **录音组合式 `useAudioRecorder` 与三个可单测纯函数（R17）**：新增 `src/composables/use-audio-recorder.ts`，把原先写在 `YdVoiceInput` 里的 MediaRecorder 逻辑抽出来（`useVoiceChat` 也要用；`AnalyserNode` 采样循环需要自己的生命周期，塞在组件里会让组件同时管渲染和 Web Audio 资源）。返回 `supported` / `recording` / `duration` / `levels` / `usingAnalyser` / `error` / `start` / `stop` / `cancel`，在组件或 `effectScope` 内使用时作用域停止会自动 `cancel()` 释放麦克风。导出三个**不依赖任何浏览器 API**的纯函数：`pickAudioMimeType(isTypeSupported?, candidates?)`（按优先级协商可用 MIME，全不支持返回 `""` 表示「不指定」）、`computeAudioLevels(data, barCount)`（**时域**采样 → 每段 RMS，0~1，**不做显示增益**）、`createIdleLevels(barCount?)`（无 `AudioContext` 时的确定性待机波形）。常量 `AUDIO_MIME_CANDIDATES`（6 个候选：opus/webm/ogg/mp4/mpeg）/ `AUDIO_RECORDER_ERRORS` / `AUDIO_RECORDER_BAR_COUNT` / `AUDIO_RECORDER_LEVEL_INTERVAL`
-- ✨ **`YdVoiceInput` 支持语音识别与真实振幅波形（R17）**：新增 `transcribe` prop（默认 `false`，既有消费方行为零变化）。组件内部**统一走 `useVoiceChat`**，不再自己管 MediaRecorder——默认（`transcribe=false`）即等价于「只录语音条」，开启后 `stop` 事件额外携带识别文本。波形从「按 `i` 算的假高度 + CSS `bounce` 动画」换成 `AnalyserNode` **真实振幅驱动高度**（呈现层增益 3，`transition: height 100ms` 平滑），无 `AudioContext` 时退化为确定性待机波形。`finalizing` 阶段按钮与取消键禁用、波形降透明度。MIME 类型改走 `MediaRecorder.isTypeSupported` 协商
-- ✨ **`YdAudioMessage` 进度 seek 与换源重载（R17）**：波形同时是进度条——**已播放部分**按 `currentTime / duration` 染色（`.yd-audio-message__bar--played`）；**点击**任意位置按比例跳转；**键盘** `←` / `→` 步进 5 秒、`Home` / `End` 到两端、`空格` / `回车` 切换播放。进度条带 `role="slider"` + `tabindex="0"` + `aria-valuenow` / `aria-valuemax` / `aria-valuetext`（`00:12 / 01:40` 形式），无关按键（如 `Tab`）不吞默认行为。**`src` 变化时重建播放器**并复位进度与播放态——AI 场景里消息重生成、切换版本都会换源，不重建就会继续播旧音频；`loop` 变化则即时生效、不重建。新增 `error` 事件（`src` 失效 / 格式不支持）
-- ✨ **`docs/components/voice-chat.md`（R17）**：`useVoiceChat` + `useAudioRecorder` 完整文档——链路图、为什么需要单独一层（两路 join 竞态）、选项与返回表、`VoiceChatResult` 字段表、三个纯函数的取舍说明（为什么用**时域** RMS、为什么待机波形**不**归一化到 0~1）、降级矩阵、浏览器支持。已接入 VitePress 侧边栏（AI 界面分组，紧随 `useChatStore`）
-- ✨ **会话持久化 store `useChatStore`（R16）**：新增 `src/stores/chat/index.ts`——一个 **pinia setup store**，管**多条**会话的归属 / 落盘 / 导入导出，与管「**一条**对话的消息流转」的 `useChat` **并列、不互相包**（`useChat` 保持零 pinia 依赖；pinia store 里跑流式副作用很难测；消费方经常只用其一）。接线由消费方完成：`watch(chat.messages, (m) => store.setMessages(session.id, m))`。**持久化默认关闭**，必须显式 `enablePersistence()` 才建立 `watch` 订阅——这是 R16 的安全约束，也是不复用 `secureStoragePlugin` 的原因（插件的模型是「在 store 名单里就自动持久化」，没有运行时开关，且会把运行时字段与派生状态一起写进去）。落盘一律走 `secureLocal`（AES-GCM，**绝不明文写 localStorage**）。API：状态 `sessions` / `activeId` / `persistenceEnabled`，派生 `activeSession` / `sessionCount`，CRUD `findSession` / `touch` / `createSession` / `deleteSession` / `renameSession` / `setActiveSession` / `setMessages` / `appendMessages` / `updateSession` / `clearAll`，持久化 `enablePersistence`（`key` / `debounce` / `restore` 三选项，返回是否恢复成功）/ `disablePersistence` / `restoreFromStorage` / `saveNow` / `clearPersisted`，导入导出 `exportSessions` / `exportSnapshot` / `importSessions`（`replace` | `merge`，失败走 `{ ok: false, error }` 不抛异常）。**以子路径 `yd-admin/stores/chat` 发布，主 barrel 不导出它**：pinia 是 `optional: true` 的 peerDependency，主 barrel 目前对 pinia 只有 `import type`、产物里没有 `from "pinia"` 的运行时 import——不装 pinia 也能用本库的组件，把 `defineStore` 挂进主 barrel 会断掉这条
-- ✨ **会话文件类型与纯函数 `src/types/ai-session.ts`（R16）**：定义 `AiChatSession` / `AiChatSessionFile` / `AiChatSessionSnapshot` 与格式常量 `AI_CHAT_SESSION_FORMAT`（`"yd-admin.chat-session"`）/ `AI_CHAT_SESSION_VERSION`（`1`）/ `AI_CHAT_SESSION_TITLE_MAX`（`30`）。纯函数：`createChatSession()`、`deriveSessionTitle()`（取**首条 user 消息**文本、压缩空白、超 30 字截断补 `…`）、`isEphemeralUrl()`、`sanitizeAttachmentUrl()`、`sanitizeMessageForStorage()`（剥掉 `interrupt` 运行时状态、`pending` / `streaming` 归一为 `aborted`、附件 URL 打失效标记）、`sanitizeSessionForStorage()`、`serializeChatSessions()` / `serializeChatSnapshot()` / `parseChatSessions()` / `parseChatSnapshot()`（解析失败给原因码 `invalid-json` / `invalid-shape` / `format-mismatch` / `version-unsupported`，版本比当前新时**不猜测**直接拒绝）。另加三条编译期守卫：`_SessionSerializable`（会话链路不得含 `File` / `Blob` / 函数）、`_ExpiredFlagsAgree`、`_SessionMessagesAreChatMessages`。`_Equals` / `_Expect` 由 `ai-message.ts` 改为 `export type` 供本文件复用**同一份**定义——各文件自带一份实现会随时间漂移，而这类工具类型一旦不一致，守卫的结论就不可比
-- ✨ **附件失效标记 `expired`（R16）**：`AiImagePart` / `AiFilePart` / `AiFileItem` 新增可选 `expired?: boolean`，表示「这个 URL 在当前会话里已经取不到了」，供 UI 显示占位而不是裂图。落盘清洗规则：`blob:` 保留原串 + `expired: true`（objectURL 生命周期绑定创建它的 document，刷新后必然失效，但保留原串便于调试）；`data:` **剥离**（`undefined`）+ `expired: true`（base64 体积可能极大，且等价于把文件内容写进存储）；`http(s):` 等原样保留。`File` / `Blob` 对象本身**从不入库**，只存元数据
-- ✨ **会话导出下载工具 `downloadChatExport`（R16）**：新增 `src/utils/chat-export.ts`，从包入口导出。`YdChatPage` 的 `export-messages` 事件只派发**文本**、不做副作用（组件不碰 `window` / 不碰 DOM 下载，单测里就不必 mock 一堆浏览器 API），「默认实现」因此落在工具函数里：`@export-messages="(format, payload) => downloadChatExport(payload, { format })"`。`format` 决定扩展名与 MIME（`json` | `markdown`）；无 `document` / `URL.createObjectURL` 的环境（SSR、部分测试环境）返回 `false` 而**不抛错**；`revokeObjectURL` 放在宏任务里而不是 `click()` 之后立即调用（部分浏览器在下载真正开始前释放 blob 会拿到空文件）。配套 `sanitizeFilename()` 替换 `/ : * ? " < > |` 与控制字符——消费方常拿会话标题当文件名，而标题来自用户输入
-- ✨ **`docs/components/chat-store.md`（R16）**：`useChatStore` 完整文档——与 `useChat` 的职责对照表、基本用法与接线示例、安全约束表（默认关闭 / 加密 / 关闭后不再写 / 运行时状态不入库 / 失效附件不入库）、状态与计算属性表、CRUD / 持久化 / 导入导出方法表、`enablePersistence` 选项表、存储格式与版本、附件失效标记规则、`downloadChatExport` 参数表。已接入 VitePress 侧边栏（AI 界面分组，紧随 `useChat`）
-- ✨ **多版本回答 `AiChatVersion`（R15）**：`AiChatMessage` 新增 `versions?: AiChatVersion[]` 与 `activeVersion?: number`。版本只承载「会随重新生成而变化的负载」（`content` / `status` / `reasoning` / `toolCalls` / `sources` / `usage` / `files` / `error` / `createdAt`），**不含** `id` / `role` / `versions` 自身，因此不存在递归、可直接 JSON 序列化（R16 持久化要用）。**消息顶层字段恒为 `versions[activeVersion]` 的镜像**，旧消费方读 `msg.content` 完全不变（纯新增字段，非破坏）。镜像不变式由 `useChat` 单点维护，所以流式增量也会落到版本里。`interrupt`（R14 审批挂起点）**刻意不属于版本**：它绑定「当前正在跑的回合」，是运行时状态。配套纯函数：`getMessageVersionCount()`（无 `versions` / 空数组视为 1）、`getActiveVersionIndex()`（越界 / `NaN` 夹取）、`versionToMessagePatch()`、`createVersionFromMessage()`、`setActiveMessageVersion()`（就地切版本，返回是否**真的**发生切换）、`pushMessageVersion()`（追加并切过去，首次追加先把当前负载快照成版本 0）、`replaceMessageText()`（替换文本、保留图片 / 文件分片）。`versionToMessagePatch()` 的返回类型写成由 `AI_CHAT_VERSION_PAYLOAD_KEYS` 映射出的**精确**形状而非 `Partial<AiChatMessage>`：漏写任何字段都会在字面量处报 TS2741，而不是悄悄退化成「可选所以可以不写」；另加两条编译期守卫把「负载清单 ↔ `AiChatVersion` ↔ `AiChatMessage`」钉死，两个方向都已证伪
-- ✨ **`useChat` 版本与分支 API（R15）**：`regenerate()` **语义变更**——不再把回答整条裁掉重建（旧行为会让「上一版说了什么」永久丢失），而是在**同一条** assistant 消息上**追加一个版本**并切过去；消息 `id` 不变、列表不增删，UI 切 `activeVersion` 即可在两版之间来回看。新增 `switchVersion(messageId, index): boolean`（越界夹取；**流式期间直接拒绝**——否则后续增量会写进刚切过去的旧版本，污染那一版的内容）与 `editMessage(messageId, content)`（编辑用户消息并重跑：同一槽位追加 user 版本，紧随其后的 assistant 消息追加回答版本，**单层分支树**；附件沿用原消息，编辑只改文本；空文本 / 非 user / 未知 id / 流式中一律静默忽略）。`retry()` 语义保持不变（原地覆盖当前版本，**不产生新版本**）——三种重跑语义的对比见 `docs/components/use-chat.md`
-- ✨ **`YdMessageActions` 版本切换器（R15）**：新增 `versionCount`（默认 `1`）/ `versionIndex` / `versionsDisabled` 三个 prop 与 `version-change(index)` 事件，`versionCount > 1` 时在操作区末尾渲染 `< 2/3 >`（左箭头 / 计数 / 右箭头）。首版禁用「上一版」、末版禁用「下一版」，越界下标夹取；分组带含当前 / 总数的 `aria-label`，计数区 `aria-live="polite"`；计数用等宽字体 + 定宽，`9/10 → 10/10` 时不会顶动两侧按钮。新增 i18n 键 `messageActions.versions` / `previousVersion` / `nextVersion`（zh-CN + en-US 同步）
-- ✨ **`YdChatPage` 多版本接线与滚动位置保持（R15）**：assistant 消息由 `YdMessageActions` 承载切换器；用户消息不走 `YdMessageActions`，改为一个与编辑入口同几何（26px 盒 / 同圆角与悬停态）的紧凑切换器。新增 `switch-version(messageId, index)` 事件（**只派发事件、不修改 `messages`**，与 `retry` / `regenerate` 同一约定），消息行新增 `data-message-id` 供锚定定位，`#message-actions` 细粒度插槽新增 `version-count` / `version-index` / `switch-version` 三个插槽 prop。切换时**保持视口锚点**：先量该消息根节点的 `top`，改完数据后按位移校正 `scrollTop`——浏览器只保证 `scrollTop` 不变，一旦被切消息**上方**高度变化，整个视口就会被推移。该能力由 `YdConversation` 新增的 `preserveScroll(anchor, mutate)` 承担（校正结果按可滚动范围夹取，校正后同步「是否在底部」状态；锚点缺失 / 已不在容器内时只执行 `mutate`）
-- ✨ **工具审批闭环 interrupt / resume（R14）**：`useChat` 新增 run-loop——流里出现 `requiresApproval: true` 的 `tool_call` 分片时，把该工具调用置为 `approval` 态、在消息上写 `interrupt`，然后**挂起当前回合**（消息 `status` 仍为 `streaming`，`isStreaming` 仍为 `true`）；`approve(toolCallId?, result?)` / `reject(toolCallId?, reason?)` 落下决议（`success` + `output` / `error` + `error`）后，把决议交给 `resume` 回调并消费其返回的分片，**追加到同一条 assistant 消息**（不新增气泡）。续跑段再次需要审批会继续挂起，`while` 循环支持「一段流里连续两次审批」。新增选项 `resume`（缺省复用 `request`——对无状态后端这已足够：重读 `messages` 时最后一条 assistant 的 `toolCalls` 已带决议结果），返回值新增 `pendingInterrupt` / `approve` / `reject`。对标 Qoder / Trae 的权限确认闭环，**对后端零假设**（不要求长连接，也不要求服务端能暂停）。新增 `AiChatResumeRequest` 类型（签名与 `AiChatStreamRequest` 一致，多一个 `decision`）
-- ✨ **工具调用类型与决议纯函数（R14）**：`types/ai-message` 新增 `AiToolCallStatus`（由 `AiNodeStatus` 窄化出 5 值）、`AiToolCall`（含 `requiresApproval` / `approvalReason`）、`AiMessageInterrupt`（消息上的挂起点）、`AiToolDecision`（一次决议），以及纯函数 `applyToolDecision()`（把决议落到工具调用数组；未命中 `toolCallId` 时**原样返回入参引用**，不制造无谓新数组）与 `getPendingApprovalToolCall()`（按 `interrupt.toolCallId` 定位挂起项）。`AiChatStreamChunk` 的 `tool_call` 变体补 `requiresApproval` / `approvalReason`，`AiChatMessage` 补 `interrupt?`
-- ✨ **`YdChatPage` 渲染工具调用与审批入口（R14）**：消息的 `toolCalls` 逐条渲染为 `YdToolCall`（**复用其自带的 `approval` 态 UI**：盾牌图标 + 批准 / 拒绝按钮），按下标自动编号；挂起时卡片上方显示琥珀色提示条（新增 i18n 键 `chatPage.approvalRequired`，zh-CN + en-US 同步）并**默认展开**该卡片（折叠的话按钮等于不存在），`approvalReason` 显示为副标题。点击派发 `approve(messageId, toolCallId)` / `reject(messageId, toolCallId)`，**组件只派发事件、不修改 `messages`**（与 `retry` / `regenerate` 同一约定）。工具调用卡刻意排在**正文之上**：审批入口必须显眼，排在长正文之后用户很可能看不到
-- ✨ **消息生命周期状态 `AiChatMessageStatus`（R13-1）**：新增 `src/types/ai-message.ts`，定义 `pending | streaming | complete | error | aborted` 五态，配套 `AI_CHAT_MESSAGE_STATUSES` / `AI_CHAT_MESSAGE_TERMINAL_STATUSES` 常量、`getAiChatMessageStatusKind()`（idle/active/terminal 三分类）、`isAiChatMessageTerminal()`，以及跨映射到 `AiNodeStatus` 的 `toAiNodeStatus()`（`aborted` 在节点侧无对应语义 → `null`）。此前只有 `error?: string` + 全局 `isStreaming`，**被 `stop()` 中断的消息与正常完成的消息在数据上无法区分**——`stop()` 现在会立即把当前 assistant 置 `aborted` 并保留已收到的部分内容。**该枚举刻意与 `AiNodeStatus`（节点执行态）并存而非合并**：`streaming` / `aborted` 在节点侧没有对应语义，强行并入会稀释两者。`getMessageStatus(message)` 提供缺省推导（无 `status` 时按 `error` 推导），老数据零改动即可读
-- ✨ **多模态消息分片 parts（R13-1）**：`AiChatMessage.content` 由单一 `string` 扩展为 `string | AiMessagePart[]`，分片含 `text` / `image` / `file` 三类。设计要点是**文本消息仍以 `string` 形态存储**——`buildMessageContent()` 在无附件时返回纯字符串，把破坏面收窄到「真的用了多模态」的场景。附件按 `type` 前缀自动归类（`send("看图", { files })` 或直传分片数组）。读取侧统一走投影函数 `getMessageText()` / `getMessageImageParts()` / `getMessageFileParts()` / `getMessageFiles()`。顺带解决了 `AiChatMessage.files` 长期**只写不读**的问题（与 R11-3 的 `ThoughtNode.icon` 同类死字段）：现由 `content` 分片派生，新代码请直接读分片
-- ✨ **`useChat` 新增 `retry(messageId?)` 原地重跑（R13-2）**：与既有的 `regenerate()` 形成两种不同语义——`regenerate` 回溯到最近一条用户消息并**新建** assistant；`retry` 复用**同一条** assistant 消息 id，清空上一轮产物后原地重跑（不新增消息、不闪烁），典型场景是 `status === "error"` 后点重试。`stop()` / 出错均通过 `settleAssistant()` 落终态，已定稿（含被中止）的消息不会被后续回调改判（上游请求在 abort 之后才调 `setError` 也不会把 `aborted` 覆盖成 `error`）
-- ✨ **`YdChatPage` 多模态分片渲染与状态 UI（R13-3）**：`image` 分片渲染为缩略图网格（正文之上，懒加载），`file` 分片复用 `YdAttachmentPreview variant="card"`（正文之下，替换掉此前手写但从未被读取的 `files` 旁路）；`status === "error"` 渲染红色错误条（`role="alert"`，`msg.error` 为空时回落 i18n `chatPage.errorFallback`）+「重试」按钮并 emit `retry(messageId)`，`status === "aborted"` 渲染灰色「已中止」标记，其余状态不渲染状态条。新增 i18n 键 `chatPage.retry` / `aborted` / `errorFallback` / `imageAlt`（zh-CN + en-US 同步）。组件内 7 处 `msg.content` 字符串直读全部改为 `getMessageText()` 投影；纯文本消息渲染路径与 DOM 结构完全不变
-- ✨ **`YdCopilot` 内置默认组合：业务零拼装（R12-2）**：此前 `YdCopilot` 只是个空抽屉，内容必须由消费方自己塞 `YdChatPage` + `YdPromptInput`。现在**不传默认插槽即内置「抽屉 + ChatPage（含 PromptInput）」组合**——只给 `messages` / `streaming` / `placeholder` 等数据即可对话，对标 CopilotKit / assistant-ui 的开箱形态。数据层仍由业务掌握（Copilot 不持有 `useChat`），保持本库「组件层 / 数据层分离」的既有约定；需要侧边栏、多选、Artifact 工作区等更强能力时，传默认插槽即完全接管（Copilot 不再渲染内置组合）。新增透传属性 `messages` / `streaming` / `streamingContent` / `placeholder` / `disabled` / `model` / `models` / `size`，与转发事件 `send` / `stop` / `regenerate` / `select-model`。`models` **非空时**才显示模型选择器（无需额外开关）
-- ✨ **`YdCopilot` 新增 `variant` 形态（R12-2）**：`'panel'`（默认，右侧全高抽屉，与改前一致）｜`'popover'`（右下角悬浮卡片，锚定在触发球上方，不铺遮罩底色、仅借透明遮罩层捕获外部点击）。配套新增 `closeOnEsc`（默认 `true`）、`showTrigger`（默认 `true`，关闭后由业务自行控制开合）、`showHeader`（默认 `true`，**内置组合下强制不渲染**——标题与关闭按钮并入 `YdChatPage` 自己的头部，避免出现上下两条标题栏）、`open` / `close` 生命周期事件，以及 `focusFirst` / `open` / `close` 三个 expose
-- ✨ **新增 token 守卫 `scripts/check-tokens.js`**（已接入 `pnpm guard`）：静态校验组件 CSS 引用的每个 `--yd-*` 都能在库内找到定义（定义位置不限 `src/styles/`，组件自身 CSS 与 `<script setup>` 内联 style 同样计入）。`var(--yd-x, <fallback>)` 的 fallback 会掩盖「token 根本不存在」——CSS 不报错、浏览器静默使用 fallback，若 fallback 是浅色字面量则**暗色主题下恒为浅色**且无从察觉。守卫落地即清出 15 个幽灵 token，见 Fixed
-- ✨ **`app.use(YdAdmin)` 全局注册补漏 + 注册守卫（R12-1）**：`src/plugin.ts` 的注册清单长期停留在早期快照，**34 个已导出组件从未全局注册**——AI 家族整条线（`YdCopilot` / `YdChatMessage` / `YdChatWelcome` / `YdConversationSidebar` / `YdMessageActions` / `YdFeedbackButtons` / `YdThoughtChain` / `YdToolCall` / `YdToolUi` / `YdGenerativeUi` / `YdMermaid` / `YdStreamingMarkdown` / `YdAgentWorkflow` / `YdAgentStatusBar` / `YdAttachmentPreview` / `YdAudioMessage` / `YdInlineCitation` / `YdInputTag` / `YdKnowledgeChip` / `YdMention` / `YdSegmented` / `YdSourcePanel` / `YdStopButton` / `YdTokenCounter` / `YdVoiceInput` / `YdFileManager` / `YdFolder`）加上 `YdAffix` / `YdDescriptions` / `YdTreeNode` / `YdFilterCriteria` / `YdTour` / `YdArtifact` / `YdArtifactsPanel`。ESM 具名导入不受影响，但**只按文档写 `app.use(YdAdmin)` 的消费方此前必然在运行时拿到 "Failed to resolve component"**（`resolver` 自动导入与 `import { YdX }` 两条路径掩盖了这个缺口，所以一直没有暴露）。现全部补齐，注册数 96 → 130（与类别 barrel 导出数一一对应）
-- ✨ **新增注册守卫 `scripts/check-registration.js`**（已接入 `pnpm guard`）：静态校验「类别 barrel 导出的每个 `Yd*` 都进了 `plugin.ts` 的 `components` 数组」且「数组里每个组件的源文件确实声明了同名 `name`」——安装循环是 `if (comp.name) app.component(...)`，缺 `name` 会被**静默跳过**，这正是本次漏注册能长期潜伏的根因。守卫会穿透 `export * from` / `export { default as }` 子 barrel 定位声明文件，并对内部基件维护白名单。另新增运行时侧 `tests/plugin-registration.test.ts`（`app.use` 后逐个 `app.component(name)` 取回校验，并断言注册名与导出名一致），与静态守卫互补：守卫查源码声明，测试查真实注册结果
-- ✨ **文档守卫新增「单脚本块」检查（R12 收口）**：`pnpm docs:build` 此前在 `docs/components/copilot.md` 上直接构建失败——`Single file component can contain only one <script setup> element`。根因是 demo 预览插件的约定：**整个 md 页面编译成一个 SFC**，`@vitepress-code-preview/plugin` 只把 demo 虚拟模块注入「最后一个」顶层 `<script setup>`，多出来的脚本块会原样留在模板里。而写在 `:::demo` 内的 `<script setup>` 在 remark AST 中同样是顶层 html 节点、一样会被计入——**内联 demo 必须共享页面级脚本**（脚本块提到页面顶部只写一份），这与「`:::demo` 内嵌 ` ```vue ` 代码块」（每块独立成组件、可各带脚本）是两种不同模式，很容易混淆。`scripts/check-docs.js` 现新增该检查（围栏感知，代码块内的脚本不计入），已用双脚本块探针页证伪（正确报出第 3、13 行并忽略围栏内的第 21 行）
-
-- ✨ **`ThoughtNode.icon` 落地渲染（R11-3）**：该字段此前只在类型里声明、从未被读取（死字段），也没写进文档。现于状态点与标题之间渲染 `YdIcon`（装饰性，带 `aria-hidden`），不传则不占位、原有 DOM 结构不变（**非破坏**）。`docs/components/thought-chain.md` 补齐 `ThoughtNode` 字段表
-- ✨ **`useCopyAction` 组合式（R11-2）**：把「写剪贴板 + 已复制反馈态」收敛为单一实现（`src/composables/use-copy-action.ts`），`YdFeedbackButtons` 与 `YdMessageActions` 各自内联的同名逻辑随之删除。语义：仅在复制**成功**时进入反馈态；`resetDelay`（默认 2000ms）后自动复位；**重复点击重置计时而非叠加**（旧实现每次点击都新起一个定时器，连点两下会在第一个定时器到点时提前复位）；卸载时清理计时器
-- ✨ **YdMessageActions 反馈入口（R11-2）**：新增 `showFeedback`（默认 `false`，既有消费方视觉零变化）与受控 `liked`，开启后追加点赞 / 点踩按钮，点踩展开反馈浮层；新增 `like` / `dislike` / `feedback` 三个事件。反馈浮层复用与 `YdFeedbackButtons` 同一份实现，不新增文案键（沿用 `feedback.*`）
-- ✨ **统一 AI 节点状态枚举 `AiNodeStatus`（R11-1）**：新增 `src/types/ai-status.ts`，定义单一状态联合 `AiNodeStatus = 'pending' | 'running' | 'success' | 'error' | 'warning' | 'approval'`，并导出 `AI_NODE_STATUSES`（全量有序常量）、`AI_NODE_TERMINAL_STATUSES`（终态：success/error/warning）与 `getAiNodeStatusKind()`（idle/active/terminal 三分类，供样式与逻辑统一判态）。`ThoughtStatus`(4) / `ToolCallStatus`(5) / `StepStatus`(6) 三处各自为政的枚举改为 `Extract<AiNodeStatus, ...>` 的**窄化别名**——**字面量集合与取值语义完全不变（零破坏）**，但收敛到单一来源，后续新增状态只需改一处。编译期收敛守卫刻意放在 `src/`：`tsconfig.json` 的 `include` 仅含 `src` 与 `docs/.vitepress/theme`，`tests/**` **不参与** `validate:types`，放在测试里等于没有守卫。守卫**导入三组件的真实状态类型**做精确相等断言（而非只比较 `AiNodeStatus` 自身子集——那样是自证的，组件漂移不会报错），已用「故意把 `ThoughtStatus` 收窄为 2 值 → `validate:types` 立即报 TS2344」实证；`import type` 完全擦除，不引入运行时循环依赖（`vp pack` 产物 70 文件/3.26 MB 不变）
-- ✨ **YdAttachmentPreview chip 变体（R10）**：新增 `variant: 'card' | 'chip'`（默认 `'card'`，零破坏）。`chip` 为单行紧凑胶囊（28px 缩略图 / 6px gap / `--yd-ai-radius-lg` / 文件名单行省略 / `close` 图标移除按钮），不参与 `size` 档位、不支持点击预览弹窗（仅 card 支持）。`YdPromptInput` 输入框上方的附件条改由该变体渲染——此前该组件手写了完全等价的胶囊，且 `YdAttachmentPreview` 全库零引用；替换后视觉一致，缩略图 object URL 的创建与回收随之下沉到组件内部（`onUnmounted` 统一 revoke）
-- ✨ **Chat 会话上下文 `YD_CHAT_KEY`（R10）**：新增 `provide/inject` 上下文（`streaming` / `model` / `size` 三个 `ComputedRef`）与组合式读取 `useChatContext()`（无 `YdChatPage` 祖先时返回 `null`，子组件仍可独立使用），子组件停止逐层透传 props
-- ✨ **YdChatBubble `compact` 变体与 `#actions` 插槽（R10）**：新增 `variant`（`default`｜`compact`）、`border`、`avatarSize` 三个 prop 与 `#actions` 插槽。`compact` 承载会话流气泡视觉（收紧内边距、`--yd-ai-radius` 圆角、描边、宽度约束、markdown 排版覆盖）；`role` 联合类型扩展 `'tool'`
-- ✨ **YdChatPage 细粒度消息插槽（R10）**：新增 `#message-content` 与 `#message-actions`。二者为**部分接管**语义——覆写 `#message-content` 保留消息行结构 / 头像 / 操作区，覆写 `#message-actions` 保留正文与流式光标；`#message` 全接管契约不变
-- ✨ **Shiki 可选高亮适配层（R7d）**：`YdMarkdown` / `YdStreamingMarkdown` 新增 `highlighter: 'hljs' | 'shiki'` prop（默认 `'hljs'`，默认路径输出与既有版本完全一致）。开启 shiki 时由新增 `utils/shiki-render` 承担渲染：renderer 只产出 `.yd-shiki` 占位（内嵌转义 `<code>` 保底），v-html 提交后异步水合为 TextMate 精度产物；按需加载 core/引擎/双主题与 28 种高频语言语法（`js`/`ts`/`py` 等别名自动归一，未收录语言保持纯文本），加载失败清缓存可重试、只回退不抛错；产物为 `--shiki-light`/`--shiki-dark` 双主题 CSS 变量，主题切换由容器 `data-theme` 驱动、无需重渲染；走独立 DOMPurify 窄白名单（仅 `pre/code/span` + `class/style/tabindex`），不放宽组件主消毒配置；结果按「语言 + 代码原文」缓存 100 条并以 `data-yd-shiki-done` 幂等。流式侧与 second-pass 高亮闸门同义（流式期纯文本、完成态才水合），`getRenderedHtml` 契约不变（返回含转义原文的占位 HTML）；`mermaid` 围栏不走该通道，与 `codeBlock` 同时开启时 shiki 优先。shiki 声明为 optional peerDependency（`>=4`），`validate:size` 确认不进默认 chunk；demo 两处示例并真浏览器验证
-- ✨ **KaTeX 数学公式渲染（R8 补全）**：`YdMarkdown` / `YdStreamingMarkdown` 新增 `math` prop（默认 `false`，关闭时输出与既有版本完全一致）。开启后解析行内 `$..$`、`\(..\)` 与块级 `$$..$$`、`\[..\]`（定界符须行首；内侧留白不算公式，货币文本 `$5 和 $6` 不误伤；未闭合定界符不解析，流式半截天然保持字面文本）。新增共享工具 `utils/math-render`：marked 数学扩展只产出安全占位（tex 原文放 `<code>` 回退文本，吸取 R8 `SAFE_FOR_XML` 属性剥除教训）、katex 单例懒加载（失败清缓存可重试）、产物走独立 DOMPurify 白名单（span/svg/MathML + 内联 style，不放宽组件主消毒配置）、结果按 tex+模式缓存（上限 100）、v-html 提交后按 `data-yd-math-done` 逐节点异步水合，katex 未安装/渲染失败保留原文回退不闪空。katex 声明为可选 peerDependency（动态 import，默认 chunk 零体积，`validate:size` 核实）。demo 两组件各加数学示例并真浏览器验证行内/display 渲染、KaTeX 字体加载与货币文本、mermaid/codeBlock 既有通道无回归；流式测试同时暴露并加固 `markdown-codeblock` 套件固定时长等待的并发时序脆弱（改轮询）
-- ✨ **Markdown 代码块接管为 YdCodeBlock（R7c）**：`YdMarkdown` 新增 `codeBlock` prop（默认 `false`，关闭时输出与既有版本完全一致）。开启后预览中的围栏代码块经 `.yd-md-code` 占位挂载为 `YdCodeBlock`（行号、复制按钮、语言标签），高亮仍由 `highlight` prop 统一控制；` ```mermaid ` 围栏不参与接管；内容重渲染时旧接管实例先卸载再提交新 HTML，不泄漏组件实例；语言标记经 `encodeURIComponent` 走安全短值传递、代码原文从 `<code>` 文本读回（规避 R8 发现的 `SAFE_FOR_XML` 属性值剥除）。demo 新增接管示例并真浏览器验证双块挂载与标签/行号渲染
-- ✨ **mermaid 围栏自动接管 + SVG 消毒（R8）**：`YdStreamingMarkdown` 已闭合的 ` ```mermaid ` 稳定块自动交由 `YdMermaid` 渲染（流式期照常显示代码，半行未提交不接管防闪烁；`getRenderedHtml` 契约不变，仍返回代码块 HTML）；`YdMarkdown` 输出 `.yd-md-mermaid` 代码块占位、渲染后异步水合为图表，失败/未安装保留代码块回退。新增共享工具 `utils/mermaid-render`：围栏提取（反引号/波浪号、闭栏后仅空行、防误匹配 `mermaidx`）、mermaid 模块单例懒加载（失败清缓存可重试，`securityLevel: "strict"`）、SVG 产物 DOMPurify 消毒（显式 `USE_PROFILES: {html, svg, svgFilters}`）、按代码原文缓存渲染结果（上限 50）。`YdMermaid` 接入真实渲染并补 `code` 变化 300ms 防抖 + 渲染序号竞态保护。demo 两处示例并真浏览器验证图表渲染与 `onload`/`javascript:`/`script`/`foreignObject` 载荷剥除；测试另暴露并修复：mermaid 代码经 `data-*` 属性传递会被 DOMPurify `SAFE_FOR_XML` 剥除（值含 `-->`），水合契约改为读回退 `<code>` 文本
-- ✨ **YdCodeBlock 三态操作 UI（R7a）**：`collapsible` 展开/收起（`aria-expanded`，折叠限高 240px）、`applyable` 应用/插入按钮（emit `apply`/`insert` 携带原文）、新增 `fullscreenable` 全屏按钮（`aria-pressed`，进入挂 window ESC 监听、退出与卸载即摘除不泄漏）；文案走 `codeBlock.*` i18n（补齐原「有 API 无实现」的死键 `apply/insert/fullscreen`，新增 `exitFullscreen/expand/collapse` zh+en）；demo 新增三态用例并真浏览器验证按钮渲染与交互
-- ✨ **YdChatPage 深度交互**：新增选区浮动工具条（选中助手文本浮现「问 / 改 / 释」玻璃拟态 pill，触发 `selection-action`）、消息内联编辑与分支（用户气泡铅笔进入编辑态，提交触发 `edit-message-commit`）、回到底部玻璃浮钮（离开底部淡入）、快捷键体系（`⌘K` 聚焦、`⌘↵` 发送、`Esc` 退出编辑）、长对话虚拟滚动（`virtualThreshold` 默认 200，变高窗口化渲染 + 实测高度缓存）
-- ✨ **YdArtifactsPanel 版本滑杆**：多版本 Artifact 底部滑杆，切换 `versions` 快照并 `emit("update:artifacts")`
-- ✨ **新增 composables**：`useChatKeymap`（快捷键注册/注销）、`useChatScrollVirtual`（变高虚拟滚动，rAF 合帧 + 高度缓存 + `measuredVersion` 驱动重算）
-- ✨ **YdChatPage 消息多选与批量操作**：头部按钮进入多选模式，支持全选、导出 Markdown / JSON（`export-messages`）与批量删除（`delete-messages`）
-- ✨ **YdArtifactsPanel 版本对比（diff）**：基于 LCS 的行级 diff（新增 `utils/text-diff`），展示增删统计与逐行高亮
-- ✨ **虚拟滚动增强**：`ResizeObserver` 动态测量条目高度（内容变化自动校正）+ 按会话记忆/恢复滚动位置
-- 🎨 **新增图标**：`git-compare`、`list-checks`
-- 🎨 **demo 增强**：ChatPage 演示升级为完整双向交互示例，新增 Artifacts 版本滑杆/对比演示
-
-### Changed
-
-- 🔧 **AI 家族四处硬编码英文改为走语言包（R21）**：`YdMarkdown` 渲染失败的错误条正文 `"Markdown rendering failed"` → `t('markdown.renderFailed')`；错误条关闭按钮（唯一内容是装饰性 `×`）补 `:aria-label="t('markdown.dismissError')"` 且把 `×` 包进 `aria-hidden` 的 `span`；`YdChatPage` 选区浮动工具条的 `aria-label="selection actions"` → `t('chatPage.selectionActions')`；`YdArtifact` 的 html 沙箱 `iframe` 的 `title="artifact-preview"` → `t('artifact.previewFrame')`；`YdMermaid` 骨架屏的 `aria-label="loading"` → `t('mermaid.loading')` 并补 `role="status"`（`aria-label` 挂在无 `role` 的 `div` 上会被忽略）。⚠️ `YdMarkdown` 里的 `t` 是从 `src/locales` 直接导入的**非响应式**版本（文件内既有 11 处同款用法），错误条是瞬时状态、不随语言切换重渲染，**这是可接受的取舍**而非遗漏
-- 🔧 **`YdChatBubble` 根节点语义由 `listitem` 改为 `article`（R20）**：气泡挂在 `YdConversation` 里，而它的根节点是 `role="log"`、**不是** `role="list"` —— 孤立的 `listitem` 属于**无效 ARIA**，辅助技术会直接忽略它，既拿不到列表语义也拿不到可访问名。现改为 `role="article"` + `aria-label`（取 `name`，未传时按角色取 i18n 文案），并把可访问名从无语义的 `__bubble` div 提到根节点（挂在无 `role` 的 div 上会被忽略）。头像容器补 `aria-hidden="true"`。⚠️ 纯 ARIA 语义调整，**不改视觉、不改 DOM 结构层级**
-- 🔧 **`YdInputNumber` / `YdSelect` 新增 `ariaLabel` prop 并接到内层可聚焦元素（R20，向后兼容）**：`YdInputNumber` 同时挂到内层 `<input>` 与 `role="group"` 的控件容器（容器复用同一个名字，读屏念「增加数值」时才知道加的是哪个字段）；`YdSelect` 接到内层 `<input>` / `div[role="combobox"]`。`YdSelect` 的可访问名解析改为 **`ariaLabel` > `label` > `placeholder` > 语言包兜底**，并把 `label[for]` 关联到控件 `id`（点可视标签即可聚焦控件）。不传 `ariaLabel` 时行为与改前一致
-- 🔧 **`YdStreamingText` / `YdStreamingMarkdown` / `YdAttachmentPreview` / `YdArtifactsPanel` 的模态浮层接入焦点圈闭（R20）**：`YdAttachmentPreview` 的图片预览浮层、`YdArtifactsPanel` 的全屏浮层此前只声明了 `aria-modal="true"` 却没圈闭焦点 —— 键盘用户 Tab 会漏到浮层背后的页面，关闭后焦点还掉回 `body`。现两处接 `useFocusTrap`：打开后聚焦浮层内第一个可聚焦元素、`Tab`/`Shift+Tab` 在浮层内循环、`Esc` 关闭、关闭后把焦点**归还给触发元素**（WAI-ARIA dialog pattern 的收尾要求）。`YdArtifactsPanel` 全屏额外用 `useBodyScrollLock` 锁定 `body` 滚动。⚠️ **声明了 `aria-modal="true"` 就必须真的圈闭焦点，否则比不声明更糟**
-
-- 🔧 **`YdModelSelector` 的提供商配色去硬编码（R19）**：`getProviderColor` 里的 5 个 hex（`#10a37f` / `#d97757` / `#4285f4` / `#ff6d00` / `#39594d`）改为 token 查找，组件不再认识任何具体厂商。要自定义品牌色请传 `ModelOption.providerColor`，或在自己的主题里定义 `--yd-ai-provider-<slug>`
-- 🔧 **`YdTokenCounter` 的 `count` 变为可选（R19，向后兼容）**：此前 `count` 是必填，拿不到后端用量时调用方只能自己估一个数（于是界面上出现一个看起来精确、实则拍脑袋的数字）。现在可改传 `text`，由组件估算并显式标注 `≈`。既有只传 `count` 的用法行为完全不变
-
-- 🔧 **引用 / 来源链路的 URL 白名单收敛到单一实现（R18）**：`YdInlineCitation`、`YdSources`、`YdSourcePanel` 曾各自维护一份「黑名单 + 白名单」——`safeHref` 的剥离逻辑抄了三份，白名单正则也抄了三份，任何一处放宽都会造成「同一个 URL 在列表里被拒、在面板里被放行」，而且**不会报错**。现三处统一调用 `safeLinkHref`，白名单差异只剩 `allowRelative` 一个参数。顺带把 `YdSources` 的 `href` 由原串改为 `safeLinkHref(...)` 的返回值：判断与渲染从此是同一个表达式（`YdSourcePanel` 此前只做布尔判断却把原串绑到 `href`，属双输入漂移）
-- 🔧 **token 数量格式化去 `.0`（R18）**：`YdTokenCounter` 的 `x.xk` / `x.xM` 改为整数不带小数（`2000` → `2k`，此前为 `2.0k`），与 `YdModelSelector` 上下文标签显示的 `128k` 对齐；`1234` → `1.2k`、`1500000` → `1.5M` 不变。非有限值与非正数统一为 `0`
-- 🔧 **`YdInlineCitation` 移除原生 `:title`（R18）**：无 URL 时的 `<button>` 此前挂 `:title="title"`，现在有了自绘预览卡，两者会叠成「先原生后自绘」两个 tooltip。`aria-label` 保持不变
-- 🔧 **`YdVoiceInput` 的 `stop` payload 扩展（R17，向后兼容）**：由 `{ blob, duration }` 变为完整的 `VoiceChatResult`——新增 `mimeType`（实际协商出的类型）、`text`（识别文本，未开启 `transcribe` 或环境不支持时为空串）、`fallbackToAttachment`（`true` = 没有可用文本，应当作附件上传）。既有解构 `{ blob, duration }` 的消费方**不受影响**。同时 `error` 事件的载荷语义明确为**机器码**（`"Recording not supported"` / `"Microphone access denied"` / `"Recorder unavailable"`，以及识别侧的 Web Speech error code），不再是硬编码文案，消费方自行决定怎么展示
-- 🔧 **`useVoice` 新增 `abort()` 与 `onError`，`reset()` 补清 `error`（R17）**：`stop()` 与 `abort()` 语义分开——`stop` 保留已识别的结果（`onresult` / `onend` 照常触发），`abort` **丢弃**在途结果（取消场景必须用它，否则取消后还会冒出一段文本）。新增 `onError` 回调：规范上 `onerror` 之后引擎**通常**会补一个 `onend`，但实现并不一致，组合方需要一个「不再可能产出有效结果」的信号来决定是否停止等待。`reset()` 此前只清 `transcript` / `interim`，不清 `error`，导致上一轮的错误会挂到下一轮
-- 🔧 **`YdAudioMessage` 去掉波形 `bounce` 动画，改为进度染色（R17）**：`.yd-audio-message__bar--active`（缩放动画）下线，改由 `.yd-audio-message__bar--played` 按真实进度染色。原来的 `scaleY` 动画与「进度可视化」是两种互斥的表达——动画会让所有柱子同步缩放，看不出播到哪了
-- 🎨 **新增 i18n 键 `audioMessage.seek`（R17）**：进度条的 `aria-label` 文案（zh-CN + en-US 同步）
-
-- 📦 **新增子路径导出 `yd-admin/stores/chat`（R16）**：`package.json` 的 `exports` 增补该入口，`vite.config.ts` 增补对应 build entry（`src/stores/chat/index.ts`）。**主 barrel 不导出它**，理由见 Added 首条（保住「不装 pinia 也能用组件」）。另从包入口新增导出 `downloadChatExport` / `sanitizeFilename` / `buildChatExportFilename`（经 `src/utils/index.ts` → `src/index.ts` 的 `export *`），以及 `src/types/index.ts` 的会话类型（`AiChatSession` / `AiChatSessionFile` / `AiChatSessionSnapshot` / `AiChatSessionParseError` / `AiChatSessionParseResult` / `AiChatSnapshotParseResult`）与格式常量
-- 🧨 **`AiChatMessage.content` 类型扩展（R13-1，破坏性，计入下一破坏版本清单）**：类型由 `string` 变为 `string | AiMessagePart[]`。**运行时影响面很小**——`buildMessageContent()` 保证无附件时仍是 `string`，只有真的带图片 / 文件才会变成数组；但**类型层面**直接按字符串使用 `content` 的消费方（`msg.content.length`、`msg.content.slice()`、把 `content` 赋给 `string` 变量等）需改为 `getMessageText(msg.content)`。全库内部读取点共 7 处、全在 `chat-page.vue`，已一并改完；`use-chat` 原导入路径的类型导出全部保留（改从 `types/ai-message` re-export），**导入路径零破坏**。⚠️ 版本口径：`0.3.0` 已于 2026-08-30 发布（当前 `package.json` 为 `0.3.2`），本条需由下一个破坏版本承载
-- ♿ **`YdCopilot` 交互与无障碍硬化（R12-2）**：补 `Esc` 关闭（`closeOnEsc` 可关）、**焦点圈闭**（复用 `useFocusTrap`，与 `YdDrawer` / `YdModal` 同一实现）、打开时焦点移入面板首个可聚焦元素、**关闭时归还触发球**（键盘用户不丢位置）；悬浮球补 `aria-haspopup="dialog"` 与随状态翻转的 `aria-expanded`，面板补 `role="dialog"` + `aria-modal` + `aria-label`。宽度从内联 `style.width` 改为内联 **CSS 变量 `--yd-copilot-width`**，移动端（≤768px）由媒体查询接管为全宽——内联 `width` 会压过媒体查询，不换承载方式就无法响应式。`panel` 遮罩改走 `--yd-overlay-bg`、面板底色改走 `--yd-color-bg-elevated`，与 Drawer/Modal 一致
-- 🎨 **`YdCopilot` 悬浮球去硬编码品牌色（R12-2）**：`background` 由 `var(--yd-ai-gradient, linear-gradient(135deg, #6366f1, #8b5cf6))` 收敛为 `var(--yd-ai-gradient)`——原 fallback 是**过期的 indigo→紫**渐变（真实 token 是 `120deg` 蓝→紫），token 一旦缺失就会静默渲染成另一个品牌色。投影光晕新增 token `--yd-ai-float-glow` / `--yd-ai-float-glow-strong`（呼吸动画的两个端点），替换原先散在 `box-shadow` 与 `@keyframes` 里的 `color-mix(... #6366f1 ...)` 字面量；副作用是 `prefers-reduced-motion` 下的静态光晕从 45% 透明度对齐到动画静止态的 35%，属**刻意归一**（此前静止态与动画静止态并不一致）
-- 🧨 **Upload `action` prop 移除（R11-3，破坏性，计入下一破坏版本清单）**：该 prop 自始未接入请求逻辑（R5.1 已核实并标注弃用），传了等于没传。现从 `Props` 与默认值中删除，同步清理 demo 残留（`apps/demo/src/App.vue` 的 `action="/upload"`，同处本就开着 `mock-upload`）与文档属性表行。**真实上传通道只有 `custom-request`**；`docs/components/upload.md` 已无 `action` 条目。⚠️ 版本口径：`0.3.0` 已于 2026-08-30 发布（当前 `package.json` 为 `0.3.2`），故本条与 R5.1 的假上传行为变更**不能再落 0.3.0**，需由下一个破坏版本承载
-- ♻️ **copy/regenerate 收敛到内部共享基件（R11-2）**：新增库内部基件 `YdAiActionButton`（图标按钮：模板 + hover/active/focus/disabled 样式 + 几何参数）与 `YdAiFeedbackPanel`（反馈浮层），二者**均不从 `components/base/index.ts` 导出**，仅供库内复用。`YdFeedbackButtons`（6 个按钮）与 `YdMessageActions`（3 个按钮 + 反馈入口）改由基件渲染，两组件 CSS 只保留容器与分隔线（合计净减约 130 行重复样式）。**注意内部 BEM 类名随之下线**：`.yd-feedback-buttons__btn` / `.yd-message-actions__btn`（含 `--active`、`--mini/--small/--large` 尺寸规则）不再存在，若有外部样式覆盖这两个类名，请改用 `.yd-ai-action-button`（几何由内联 CSS 变量 `--yd-ai-action-button-size` / `--yd-ai-action-button-radius` 驱动）。**几何差异以 prop 显式传入，双方渲染结果与改前逐像素一致**——feedback-buttons 为 24/26/28/32px 盒 + 12/14/14/16px 图标（该映射原写在 CSS `svg{width}` 里、现由组件内 `SIZE_GEOMETRY` 表给出并被测试锁定），message-actions 为 32px 盒 + 16px 图标 + `--yd-ai-radius-sm` 圆角。基件的 `aria-pressed` 采用「不传即不输出」语义：复制 / 重新生成 / 编辑这类一次性动作按钮不再可能被误渲染成切换按钮
-- ♻️ **chat-page 气泡与列表收敛（R10）**：`YdChatPage` 消息渲染改用 `YdChatBubble variant="compact"`（头像 + 气泡 + `#actions` 由该组件承载），删除 chat-page 自有 `__message-bubble` / `__message-avatar` 及 13 条 `.yd-markdown__content` 覆盖**共约 110 行**重复样式；侧边栏会话列表改用 `YdConversationSidebar`（`@select` / `@new-conversation` / `@delete` 直接对接既有 handler），删除 `__conversation-list` / `__conversation-row` / `__conversation-item` / `__conv-icon` / `__conv-info` / `__conv-title` / `__conv-delete` / `__sidebar-header` 共 8 组样式。**底部用户区保留在 chat-page**（`YdConversationSidebar` 不含该区域）。`__message` / `__message--enter`（R9 动效）/ `__message--user` / `__message-content` / `__streaming-cursor` 契约保留不变
-- 🎨 **动效基座整改（R9）**：折叠展开统一改走全局 `<Transition name="yd-expand">`（`grid-template-rows: 0fr→1fr` 测高方案，内层 `.yd-expand-inner` 承担 padding/overflow），替换 reasoning / tool-call / sources / agent-workflow 四处互相冲突的本地 `.expand-*` 定义（同名过渡四份、加载顺序覆盖，系折叠跳变根因；agent-workflow 旧定义为纯 opacity/transform、高度瞬跳）。新增时长/缓动分离的动效 token 体系：`--yd-motion-duration-fast/standard/emphasis/spring`（150/200/300/450ms）+ `--yd-motion-easing-standard/emphasis/spring`，34 个 AI 组件 css 的全部裸时长字面量按档位归位（循环类动画不占交互档位，改用 `--yd-ai-spin-duration`/`--yd-ai-blink-duration`/`--yd-duration-pulse`/`--yd-ai-flow-duration`/`--yd-ai-breathing-duration` 专用 token，spinner/光标闪烁/shimmer 实测节奏不变）；`--yd-chat-user-bubble-*` 与 `--yd-ai-breathing-duration` 的 ai.css/component.css 双定义收敛为单一来源。`prefers-reduced-motion` 兜底从 12 个组件补到全量 34 个 AI css（新增 22 块，全局 `*` 兜底保留）。`YdChatPage` 消息行新增一次性 `fade+translateY(4px)` 入场动画（按消息 id 标记，虚拟滚动窗口外重挂载不重播，防滚动闪烁）。新增 `tests/ai-motion.test.ts` 静态审计（reduced-motion 全覆盖 + 无裸时长 + 折叠接线 + token 单一来源），真浏览器验证四处折叠展开/收起高度平滑无跳变、reduced-motion 环境降级生效
-- ⚡ **StreamingMarkdown 块级增量渲染（R6，本计划核心项）**：流式期间不再对整篇文本逐 tick 重 parse。新增顶层块增量切分器 `createStreamingBlockSplitter`（`utils/streaming-block-split`，行级状态机：围栏/ATX/bullet 打断、loose 列表与多段引用合并，半行不提交起点保证与 marked 块边界一致）；`YdStreamingMarkdown` 改为块级 `v-for + v-html`（key=块起始偏移，`display: contents` 包装层不扰排版/选区），稳定块按「高亮模式+原文」缓存 parse+sanitize 结果，尾块每 tick 仅对尾部 `fixBrokenMarkdown` 重解析。闸门测试（4000 字 × 30 chunk）：流式阶段 parse 调用 ≤ 块数 + chunk 数、累计 parse 字符量 < 全量重扫的 1/4，final 高亮二阶段再 + 块数。`content/streaming/final/done` API 与 `getRenderedHtml` 契约不变
-- 🔧 **chat-page 消息契约统一（R4a）**：`YdChatPage` 的 `messages` 由内联 `Message`（role 仅 user/assistant）收敛为与 `useChat` 共用的 `AiChatMessage`（单一类型来源，role 兼容扩展至 system/tool，非破坏）；新增 `toAiFileItem` / `toAiFileItems` 适配函数（浏览器 `File` → `AiFileItem`，url 由调用方补填）并从包入口与 `./base` 子路径导出 `ChatPageMessage` 类型别名。导出 JSON 仍收窄为 `{role, content}`，模板与样式未动
-- 🧨 **Upload 假上传默认废止（R5.1，破坏性，计入下一破坏版本清单）**：未配置 `customRequest` 时不再 `setTimeout` 假成功，条目直接置 `error`（`errorMessage` 提示未配置处理器）并输出 `console.warn`；演示行为改由新增 `mockUpload` prop 显式开启。`action` 核实为死 prop（从未接入请求逻辑），文档标注弃用、处置归入 R11（R11-3 已移除）。demo 两处用法已补 `:mock-upload="true"`，`docs/components/upload.md` 重写属性/事件表
-- 🔧 **mermaid 声明为 optional peerDependency**：动态 import + 降级策略不变，使用方按需安装
-- 🐛 **artifact 图表 series 归一化**：`ArtifactSeriesItem` 在组件边界映射为图表 `SeriesItem`（`name` 必填、`data` 归一为 `number[]`），修复联合类型不兼容
-- 🐛 **useVoice 结果访问守卫**：`SpeechRecognitionResult` 索引访问补 `undefined` 守卫，消除 TS18048/TS2532
-
-### Fixed
-
-- 🐛 **图标名写错时静默渲染为空（K1）**：图标注册表历史上 kebab / camel 混存（`chevron-left` 与 `chevronDown` 并存），而 `getIcon()` 是纯字面量查表、零归一化——名字写错（如 `pencil`、`x`、`alertTriangle`）时返回空串，`<svg>` 不渲染、slot 也无内容，**按钮只剩可点区域、控制台零报错**。三层修复：① `getIcon()` 加 kebab ↔ camel 归一化兜底（精确键优先）；② 修正 14 处错名调用（`x→close`、`pencil→edit`、`checkCircle→success-circle`、`xCircle→error-circle`、`alertTriangle→alert-circle`、`expand→maximize`、`chevron-up/down→chevronUp/Down`）；③ 注册表补齐 `calendar` / `download` / `hash` / `tool` / `clock` 5 个此前被引用却不存在的图标。另新增**第 6 个守卫 `check-icons`**（已接入 `pnpm guard`）：全部字面量图标名按 getIcon 同款归一化解析，落空即阻断——这个缺陷此前 lint / tokens / naming 守卫全都看不见，与「幽灵 token」同类
-- 🐛 **虚拟滚动测高组合式在「不传 `keys`」时崩溃（R22）**：`use-chat-scroll-virtual.ts` 的 `cacheKeyOf` 写成 `keys?.value[index] ?? index`，`?.` 只保护了 `keys` 本身却没保护 `keys.value`——当 `keys` 省略（类型上它可选）时 `keys.value` 直接抛 `Cannot read properties of undefined (reading '0')`，整个虚拟滚动失效且**零报错**。改为 `keys?.value?.[index] ?? index`。这个 bug 是本轮补单测时暴露的，现已用「未传 keys」用例钉死
-- 🐛 **中文界面下有五处控件对读屏念英文（R21）**：markdown 渲染失败时错误条整句是英文、关闭按钮只有一个 `×`（读屏念「乘号」或干脆不念）、选区工具条念 "selection actions"、artifact 沙箱 iframe 念 "artifact-preview"、mermaid 骨架屏念 "loading"。这类缺陷**没有任何报错、视觉上也看不出来**，只有切到中文 + 开读屏才会暴露。根因是 naming 守卫 §8 只把 CJK 当硬编码，**英文被当成了「合法默认值」**
-- 🐛 **流式输出对读屏完全静音（R20）**：`YdStreamingText` / `YdStreamingMarkdown` 此前没有任何 live region 声明，读屏用户听不到回答在生成；`YdChatPage` 试图用 `:aria-live="streaming ? 'off' : 'polite'"` 防刷屏，但**切换 live region 的取值不会播报已有内容**（播报只在该区域生效**之后**发生的变化上触发），实际结果是全程静音、结束时也不播。现改为 `aria-live` 常驻 `polite`、用 `aria-busy` 控制播报时机。另修正 `YdStreamingMarkdown` 的「还在流」判定：必须用 `streaming && !final`，只判 `streaming` 会让「已 `final` 但 `streaming` 尚未复位」的那一帧仍显示 `aria-busy="true"`，辅助技术于是永远不播报
-- 🐛 **流式光标被读屏念出来（R20）**：光标字符（`|` / `▋`）是纯装饰，未加 `aria-hidden` 时会被念成「竖线 / 黑色方块」，且每次块重渲染都念一遍。两处光标均已隐藏
-- 🐛 **图标按钮没有可访问名（R20）**：`YdAttachmentPreview` 的移除按钮、`YdArtifactsPanel` 的工具栏按钮只挂了 `title` —— `title` 在触屏与部分读屏下不呈现，读屏只能念出「按钮」。现补 `aria-label`（带文件名 / 走 i18n），`title` 保留供鼠标悬停提示
-- 🐛 **图片缩略图对键盘完全不可达（R20）**：`YdAttachmentPreview` 的缩略图带 `@click` 打开预览，但 `<img>` 既不可聚焦也不响应键盘 —— 鼠标能点、键盘用户完全用不了。现补 `role="button"` + `tabindex="0"` + `Enter`/`Space` 处理（`<img>` 不能直接当按钮用，只能显式声明语义）并加可见焦点环
-- 🐛 **移除按钮聚焦时不可见（R20）**：`YdAttachmentPreview` 的移除按钮默认 `opacity: 0`，只靠父级 `:hover` 显形 —— 键盘用户 Tab 过来时会聚焦到一个**看不见**的按钮（能按但不知道按了什么）。现补 `:focus-within` / `:focus-visible` 让聚焦时也显形
-- 🐛 **清空按钮键盘不可达（R20）**：`YdSelect` 的清空按钮是 `role="button"` + `@click`，但没有 `tabindex`，键盘用户 Tab 不到，等于「清空」功能对键盘完全不可用。现补 `tabindex="0"` 与 `Enter`/`Space` 处理
-- 🐛 **可访问名硬编码英文（R20）**：`YdInputNumber` 的 `aria-label="Decrease"` / `"Increase"`、`YdSelect` 的 `aria-label="Clear selection"` 写死英文，中文界面读屏念的是英文。现全部改走语言包（zh-CN / en-US 同步）
-- 🐛 **`YdSelect` 的可访问名等于视觉提示（R20）**：此前是 `t('select.placeholder', { label: '' })`，渲染成「请选择」—— 读屏念出来的和界面上的占位文字一模一样，却完全没说「选什么」，等于没名字。现按 `ariaLabel` > `label` > `placeholder` > 兜底解析
-- 🐛 **`aria-label=""` 会抹掉其他命名来源（R20）**：可选的 `ariaLabel` 若直接 `:aria-label="ariaLabel"`，未传时（默认 `''`）会渲染出 `aria-label=""` —— 空串会**覆盖** `label[for]` / `placeholder` 等一切命名来源，控件反而变成无名。现统一写 `:aria-label="x || undefined"`，未传时不渲染该属性
-- 🐛 **附件可访问名出现「移除附件 附件」（R20）**：无文件名时若把通用词填进 `remove` / `preview` 的 `{name}` 占位符，读屏会念出「移除附件 附件」。现改用不带占位符的 `removeGeneric` / `previewGeneric`
-- 🐛 **`<template>` 顶层注释使组件退化为多根 fragment（R20）**：`YdChatBubble` 的模板以一段说明注释开头，Vue 会把「注释 + 元素」当作两个根节点 → 组件变成 fragment，**`$attrs` 不再透传到根元素**，且 `@vue/test-utils` 的 `attributes()` 读不到根节点属性（`vm.$el` 指向 fragment 锚点）。说明注释已移入 `<script>`
-- 🐛 **滚动锁在多个浮层之间互相踩踏（R20）**：见 Added 中的 `use-body-scroll-lock` 条目 —— `useOverlay` 的私有计数导致「先关的浮层把后关的解锁」，且 `modelValue` 往返会重复上锁泄漏计数
-
-- 🐛 **模型选择器的品牌色圆点在暗色主题下几乎看不见（R19）**：`getProviderColor` 内置的 5 个 hex 是亮色主题的取值，暗色下**不会跟着变**——深色底上一颗暗色圆点，而且不报任何错。现改为 token 查找，`--yd-ai-provider-*` 在 `[data-theme="dark"]` 下统一提亮一档
-- 🐛 **token 估算把代理对算成两个字符（R19）**：若用 `text.length` 迭代，`👍`（UTF-16 代理对）会被算成 2 个 token、CJK 扩展 B 汉字同理。现按**码点**迭代（`for...of`），一个 emoji 计 1
-
-- 🐛 **协议相对地址 `//evil.com` 被当作「站内路径」放行（R18）**：`YdSources` / `YdSourcePanel` 的相对地址白名单是 `/^(?:#|\/)/`，`//` 同样命中 —— 而 `//evil.com` 是**协议相对**的绝对地址（浏览器解析为 `https://evil.com`），等于给「只允许 http(s)/mailto + 站内路径」的白名单开了个通往任意外部主机的后门。现收紧为 `/^(?:#|\/(?!\/))/` 并在 `safeLinkHref` 里统一承担；`tests/url-sanitize-consistency.test.ts` 的 `//evil.com/x` 用例锁定该行为
-- 🐛 **带前导空白的合法 URL 被静默降级为纯文本（R18）**：白名单前缀判定此前直接跑在 `safeHref` 的返回值上，而 `safeHref` 在判定安全时**返回原串**（只把剥离控制字符后的副本用于判定）——于是 `"  https://example.com"` 匹配不上 `^https?://`，链接消失、没有任何报错。现白名单判定改走归一化形态（新增并导出 `normalizeUri`），绑到 `href` 的仍是原串
-- 🐛 **`YdSourcePanel` 详情链接「判断一个值、渲染另一个值」（R18）**：`isSafeUrl(url)` 做布尔判断、`href` 绑 `selectedSource.url` 原串，两处输入不同源 —— 任何一处正则的疏忽都直接变成可点击的载荷。现由 `safeLinkHref` 合并为一次调用，判断与取值同源
-- 🐛 **`docs/components/model-selector.md` 的 `showInfo` 默认值写反（R18）**：正文写「传入 `showInfo`（默认开启）」，而组件默认值是 `false`、属性表里也写着 `false`。已按代码更正
-- 🐛 **`YdInlineCitation` 测试用例中途失败会级联污染后续用例（R18）**：预览卡 Teleport 到 body，断言失败会跳过结尾的 `unmount()`，残留实例仍持有 `visible=true` 且仍监听 `document` —— 后续用例一按 `Escape` 就会让残留卡片重新插回 body，把本来能过的用例也带崩。现统一登记 + `afterEach` 兜底卸载（已用同一处缺陷实证：修前 2 例失败、修后只 1 例）
-- 🐛 **`useVoice` 的 final 识别文本重复累积（R17）**：`onresult` 从下标 0 开始遍历 `e.results`，但该数组是**累积**的（已 final 的结果会一直留在列表里）——每轮都会把历史 final 结果重新追加一遍，多轮识别得到的是「第一句第一句第二句」。现从 `e.resultIndex`（本次事件中第一个发生变化的结果下标）开始遍历；字段缺失时按 0 处理（等于「全都当新的」，与旧行为一致，不会更糟）。已在 `use-voice-chat` 链路测试里用「两轮 final 结果」直接锁定
-- 🐛 **`useVoiceChat` 在识别报错后永远卡在 `finalizing`（R17）**：规范上 `onerror` 之后引擎**通常**会补一个 `onend`，但实现并不一致——赌错就会让链路永远停在「识别中…」，录音也拿不回来。为此给 `useVoice` 新增 `onError` 回调，链路收到后置 `speechFailed = true` 并立刻收口。已识别到的片段仍保留在 `transcript` 里，录音照常产出（识别是加分项，不该让录音白录）
-- 🐛 **`YdAudioMessage` 的 `play` / `pause` / `loadedmetadata` 监听摘不掉（R17）**：老实现给这三个事件挂的是**匿名箭头函数**，`onUnmounted` 里 `removeEventListener` 用另一个函数引用，等于没摘——`src` 变化重建播放器时会叠加出多份监听，表现为「一次播放触发 N 次 `play` 事件」。现全部改为具名函数统一解绑；`teardown()` 也改成**先解绑再 `pause()`**（顺序反了会在卸载时多派发一个 `pause` 事件）
-- 🐛 **`YdVoiceInput` 硬编码 `audio/webm`（R17）**：原实现把 `audio/webm` 写死在两处（构造 `MediaRecorder` 与兜底 `Blob`），在 Safari 上会直接抛 `NotSupportedError`（Safari 只认 `audio/mp4`）。现按 `AUDIO_MIME_CANDIDATES` 逐个问 `MediaRecorder.isTypeSupported` 协商；全不支持时**整个省略 options**（不能传空串 `mimeType`，部分实现会抛错），协商说支持但构造仍失败时退化为不带选项再试一次
-- 🐛 **`UseVoiceReturn` 的字段类型凭空多出 `undefined`（R17）**：原声明用 `ReturnType<typeof ref<T>>`，而 `ref` 是**重载函数**——`ReturnType` 只取**最后一个**重载（`ref<T = any>(): Ref<T | undefined>`），于是 `transcript` 变成 `string | undefined`，`useVoiceChat` 直接报 6 个 TS 错误。改为显式 `Ref<T>`。同类：`Uint8Array` 在 TS 5.7+ 带缓冲区泛型，裸写会推成 `Uint8Array<ArrayBufferLike>`，而 `getByteTimeDomainData` 要求 `Uint8Array<ArrayBuffer>`
-- 🐛 **R9 动效审计抓到的 2 处新违规（R17）**：`audio-message.css` 缺 `prefers-reduced-motion` 兜底（去掉 `scaleY` 动画时误删了整块，但组件里仍有 `transition`）；`voice-input.css` 出现裸时长 `transition: height 100ms`（改走 `--yd-motion-duration-fast`）。「去掉动画」不等于「不需要 reduced-motion 兜底」——`transition` 同样受该偏好约束
-
-- 🐛 **`useChatStore.createSession()` 返回游离副本（R16）**：初版直接返回 `createChatSession()` 的产物，但 pinia 的 `ref` 会把数组元素包成**响应式代理**——原始对象与 store 内的不是同一个引用。调用方 `session.title = "x"` 改的是游离副本：store 不变、界面不更新、持久化也看不到，而且**完全不报错**（`store.findSession(s.id) === s` 为 `false` 是唯一症状）。现改为从 `sessions.value` 里取回再返回
-- 🐛 **`disablePersistence()` 无法取消在途写入（R16）**：`secureLocal.setItem` 内部要做 AES-GCM，是**异步**的——落盘期间用户可能已经关掉持久化，此时那次写入仍会落地，表现为「关了之后还写了一次」，是很难被发现的隐私问题（测试里则表现为跨用例的幽灵数据）。新增自增代次号 `saveEpoch`：`saveNow` 发起前记下当前代次，落盘后若代次已变则 `secureLocal.removeItem()` 把这次写入撤掉；`disablePersistence()` / `clearPersisted()` 递增代次
-- 🐛 **会话测试里的三条假断言（R16）**：
-  1. 「明文不出现在 localStorage」用 `not.toContain("s1")` 探明文——`"s1"` 只有 2 个字符，在几百字符的 base64 密文里**几乎必然**作为子串出现，该断言会假失败；反过来真正漏了明文也照样能通过。改为用有辨识度的长串（`"secret-session-id-9f3a"`）并补上会话正文
-  2. 两条「写入 / 读取抛错时安全降级」用例用 `vi.spyOn(Storage.prototype, ...)` 注入失败。实测（happy-dom）`Storage.prototype.setItem` 是 **bound function**（`localStorage.setItem !== Storage.prototype.setItem`），原型 spy **拦不到 `secureLocal` 内部发起的调用**——异常根本不会被抛出，用例看似通过、实际什么都没测。现改为在**协作方**边界注入：`vi.spyOn(secureLocal, "setItem" | "getItem")` + `mockRejectedValue`，并补「失败后依赖恢复仍能正常落盘 / 内存会话不被清空」的断言
-  3. 两条计数用例（防抖只写一次 / 重复 enable 不重建订阅）同样依赖原型 spy，计数恒为 0。改为**观测断言**：AES-GCM 每次加密用新的随机 IV，所以「有没有第二次写入」可以直接从密文看出来——密文不变即只写了一次；再断言那一次写入包含的是**合并后的最终状态**（防止「只写一次」靠「后面的改动全丢了」蒙混过关）。另注：`vi.spyOn(localStorage, "setItem")` 虽能拦到，但 `vi.restoreAllMocks()` 在本环境**恢复不掉**实例上的 spy，会泄漏到同文件后续用例，故一并弃用。陷阱与准则写进了 `tests/chat-store.test.ts` 文件头
-- 🐛 **`YdChatPage` 切换版本不再可能「静默无反应」（R15）**：`handleSwitchVersion` 最初写成 `await conversationRef.value?.preserveScroll(anchor, emit)`——可选链在 `YdConversation` 被替换 / stub 成没有该方法时**短路**，回调永不执行，表现为「点了切换但什么都没发生」且完全无报错。现改为显式判断 `preserveScroll` 是否存在，缺失时降级为直接派发事件。已加回归护栏用例（用不带 `preserveScroll` 的 stub 断言事件照常派发）
-- 🐛 **`preserveScroll` 的「锚点是否还在容器内」判定不能用 `isConnected`（R15）**：初版用 `anchor.isConnected` 守卫，而 `@vue/test-utils` 默认把组件挂到**游离节点**上（不 `attachTo`），`isConnected` 恒为 `false`，于是校正被整体静默关掉——`scrollTop` 校正的断言全部拿到 `0`。改用 `container.contains(anchor)`：只看父子关系，语义也更准（要防的是「锚点已被卸载」，此时 rect 全 0、校正会算出垃圾位移）。已用 `scrollTop 300 → 360`、越界夹取到 `800` 两条实测用例锁定
-- 🐛 **`YdChatPage` 用户消息的编辑按钮实际不可见（既有问题）**：编辑入口写的是 `YdIcon name="pencil"`，但图标注册表里没有 `pencil`（只有 `edit`）——`getIcon()` 返回空串，`<svg>` 渲染为空，按钮**只剩可点区域没有图标**。已改为 `edit`。⚠️ 顺带审计出全库另有 10 余处同类「图标名不在注册表」的拼写不一致（`x` / `clock` / `calendar` / `download` / `hash` / `tool` / `chevron-down` / `chevron-up` / `alertTriangle` / `checkCircle` / `xCircle` 等，`chevron-left` 与 `chevronDown` 两种命名风格并存），已作为独立事项记入优化计划，本轮不动
-- 🧪 **`secure-storage-plugin` 跨用例定时器泄漏（既有问题，R14 全量跑时暴露）**：该文件在全量跑里偶发挂 1 例（`stores outside the config are not touched`，单跑 157ms 全通过）。**线索是断言收到的 payload 不属于本用例**——报出的是 `localSetItem("cfg", { count: 5 })`，而该用例操作的是 `other` / `n`；`{ count: 5 }` 只出现在第一个用例的水合数据里。机制：插件的 `$subscribe` 在**水合**（状态被整体替换）时也会触发，从而排入一个 **300ms 真实定时器**写回；用例 1 结束时它尚未到期，于是跨用例存活，在用例 3 的 `advanceTimersByTime(500)` + `flushPromises()` 窗口里落地，污染 `not.toHaveBeenCalled()`。平时用例 1→3 只需十几毫秒、定时器没到期，**全量并发下相邻用例总耗时超过 300ms** 才会偶发。已加一条探针用例证伪（fake timers + `advanceTimersByTime(400)`，确认水合后确实写回 `{ count: 5 }`）并保留为行为护栏；修正方式是在相关用例结束时调用插件已提供的 `store.$$secureStorageDispose?.()`，确定性取消挂起定时器。⚠️ **这与「测试超时」是两类问题**：超时类是余量不足，这条是跨用例状态泄漏，靠提超时永远修不掉
-- 🧪 **绝对墙钟护栏再次放宽（`flow-chart-perf` / `perf-regression`）**：本机负载波动极大——同一套用例的三轮全量跑，vitest 报的 `environment` 累计耗时分别是 **1090s / 2284s / 3258s**（1x / 2x / 3x）。三轮全量跑分别挂在**三个不同文件**，且全部单跑通过：第 1 轮 `secure-storage-plugin`（跨用例定时器泄漏，见上）、第 2 轮 `markdown-codeblock` / `markdown-shiki`（mermaid 动态 import，已提到 60s）、第 3 轮 `flow-chart-perf`（800ms 护栏在 3x 负载下量到 1444ms）。本次按「拦数量级回归」定位放宽：`flow-chart-perf` 800→3000 / 500→2000 / 300→1200ms，`perf-regression` 400→1500 / 300→1200ms，并在 `flow-chart-perf` 文件头写明这些数字**只是冒烟护栏**——真正防回归的是同批用例里的功能性断言（`initialVisible > 0`、`visibleConnections.length < connections.length` 等），以及比值型断言（`tail < head × 6`）。后续若要收紧，应把绝对值改造成比值型
-- 🧪 **mermaid 相关用例超时 30s → 60s**：mermaid 的**动态 import + 首次渲染**是全套件最重的一步——两个 markdown 文件同时动态 import mermaid 时实测 13.7s / 14.7s（单跑独占机器仅约 0.3s）。30s 在这种叠加下余量不足。涉及 `markdown-codeblock`（mermaid 围栏接管用例）与 `markdown-shiki`（mermaid 通道用例 + 两个 describe 的首挂载用例）。与 `non-vue-functions` 的 plugin barrel 导入同类处置：真正更重的用例单独给 60s
-- 🐛 **`useChat` 分片更新不再替换消息对象身份（R14）**：`patchMessage` 原用 `messages.value.splice(index, 1, { ...current, ...patch })`，**每收到一个分片都会换掉该消息的对象身份**。任何在流式过程中捕获过该消息引用的一方——消费方模板里缓存的行对象、以消息对象为 key 的 `Map`、测试里的 `messages.value[i]`——都会永远读到旧快照。R13 的单段流不容易暴露，R14 的多阶段链路（挂起 → 决议 → 续跑）把它放大成「决议看起来没落地」：捕获于挂起时的引用会一直读到 `status: 'approval'`。现改为 `Object.assign(current, patch)` **就地更新**（`clearInterrupt` 同理改为真正 `delete` 键）——Vue 3 的 `ref` 是深响应，就地赋值同样触发更新，且省掉每分片一次数组 `splice` 与一次对象分配
-- 🐛 **`pnpm docs:build` 被 3 个死链阻断（既有问题，非 R12 引入）**：`docs/guide/tab-fullscreen.md` 的「相关资源」把组件文档写成了同级相对路径（`./tabs.md`、`./layout.md`，而页面实际在 `docs/components/`），第三条 `../guide/composables.md` 指向一个从未存在的页面（仓库里唯一成文的组合式函数文档是 `docs/components/use-chat.md`）。三处均来自提交 `451b226`。前两条改为 `../components/*.md`；第三条改为源码指引 `src/composables/use-tab-fullscreen.ts`（比指向一个语义不符的页面更诚实）。修复后 VitePress 完成 150 个页面渲染
-- 🧪 **测试超时改为全局 30s（`vite.config.ts`），终结逐用例补漏**：本库每个测试文件的**首个用例**要承担该组件 `.vue`（markdown / shiki / 130 组件 barrel 等重依赖）的编译与 transform 开销，**单跑就普遍要 1~3s**（`tests/non-vue-functions.test.ts` 的 plugin 导入单跑 20.6s），而 vitest 默认超时是 5s —— 余量本就不足，全量并发（374 文件 / 7519 用例）下 CPU 争用再放大数倍，于是「每轮偶发 2~~3 例超时、每轮失败的用例都不同、单跑全通过」。此前已逐个放宽 20 处（10~~60s），但每轮仍会冒出新用例，属治标。现把 `testTimeout` 默认值提到 **30000ms**（对单跑 ~3s 的首挂载用例留约 10 倍余量），需要更长的用例仍可显式指定（plugin 注册 60s）。**注意显式值会覆盖默认值**，故同步把 10 处低于 30s 的显式超时（10/15/20s）与 1 处 `{ timeout: 15_000 }` 提到 30s，并清理注释里过时的「默认 5s」表述
-- 🧪 **语言包守卫新增「重复键」检查（`scripts/check-locales.js`）**：`JSON.parse` 对同一对象内的重复键**静默取最后一个**——前一条值永远不会生效，且不会有任何报错。这与 R12-3 的「幽灵 token」同类（配置写错了却完全无声），翻译或合并冲突时极易踩到。守卫原用 `JSON.parse` 读取，因此天生看不见；现增加一个只关心结构、不构造值的极简递归下降扫描器，逐个对象校验键唯一性并报出 dot-path。**本次即在 `flowChart` 中发现并清除了 3 个既有重复键**（`nodeProperties` / `connectionProperties` / `nodeLabelPlaceholder`，zh-CN 与 en-US 各一份，重复项取值相同故无用户可见影响）。证伪：向 `chatPage` 注入重复的 `retry` → 守卫精确报出 `chatPage.retry` 并 exit 1
-- 🧪 **全量并发下的测试抖动与过紧的墙钟阈值（既有问题，非 R12 引入）**：全量跑（373 文件 / 7488 用例，约 11 分钟，本机 environment 累计近 1000s）时每轮偶发 2 例失败，且**两轮失败的是不同用例**，单跑均通过 —— 属并发装载/时序抖动而非回归：
-  - `tests/markdown-shiki.test.ts` 首个挂载 `YdStreamingMarkdown` 的用例要承担该 `.vue` 的编译/transform 开销（单跑约 3s），并发下顶破默认 5s 超时。按本库既有惯例（`branch-push-11` / `base/chat-page` / `tool-call` 同类）加注释并显式放宽到 15s。
-  - `tests/secure-storage.test.ts`「设置过期时间后正确存储」原用 `expiresIn: 1`（1 秒）后立刻读回，而本机一次加密存储读写本身就要数百 ms（单跑 setItem+getItem ≈ 780ms），并发下往返超过 1s 就会在「立即读取应存在」这一步先过期（实测 `expected undefined to be 1`）。TTL 放宽到 5s、等待 5.2s 并显式 20s 超时，保留「过期前可读 / 过期后为 `null`」的原意，留约 6 倍余量。
-  - `tests/non-vue-functions.test.ts` 三个 `YdAdmin` plugin install 用例：首个用例 `import("../src/plugin")` 会拉起**全部 130 个组件**（transform 约 19s），**单跑就要 20.6s**，而原超时只给了 30s —— 全量并发下仅剩约 9s 余量必被 CPU 争用顶破（实测 2 例同时超时）；另两个走默认 5s，但 `install()` 仍要逐个 `app.component()` 注册 130 个组件。分别放宽到 60s / 30s / 30s（单跑 73/73 通过）。
-  - **绝对墙钟断言整体放宽到「拦数量级回归」定位**（`tests/flow-chart-perf.test.ts` 3 处 + `tests/perf-regression.test.ts` 2 处）：实测 `useLayout` 500 节点 144ms（原阈值 100ms）、`useBezierRoute` 200 连线 50.3ms（原阈值 50ms）、20k 行 select 筛选单跑即 **321ms**（原阈值 150ms，即**不并发也过不去**）。分别放宽到 800 / 500 / 300 / 400 / 300ms，并注明这些用例的真正价值在功能性断言（可见节点数、缓存复用、SVG path 合法性、末段/首段耗时比），计时只作冒烟护栏；精确基准请单独跑该文件。
-- 🐛 **15 个幽灵 token 导致暗色主题下多处面板恒为浅色（R12-3，新守卫查出）**：组件 CSS 里存在一批**全库从未定义**的 `--yd-*` 变量，全靠 `var(--x, <fallback>)` 的 fallback 撑着——CSS 不报错，于是没人发现。fallback 多为浅色字面量（`#fff` / `#f5f6f7` / `#eef2ff`），因此这些表面**在暗色主题下依旧是浅色**，且因为「token 看起来存在」而不会有任何 lint 报警。共两类处置：
-  - **补齐 token 定义**（引用方零改动、渲染零变化）：`--yd-color-success-200` / `--yd-color-warning-200` / `--yd-color-error-200` / `--yd-color-info-200`（色阶早年只落到 `-50`/`-500`，组件却按 `-200` 写，现按原 fallback 值补齐档位，`tag` 的四个语义色边框写法随之对称）；`--yd-flow-chart-bg-secondary`（flow-chart token 块漏了 `-secondary`，值为 `--yd-color-muted`）；`--yd-knowledge-graph-marquee-fill` / `--yd-knowledge-graph-marquee-stroke`（圈选矩形，指向 primary 色）；以及 `semantic.css` 的历史命名别名 `--yd-color-text-disabled` / `--yd-color-background` / `--yd-color-danger-600` / `--yd-font-family` / `--yd-font-family-code` / `--yd-font-family-mono`——其中 `--yd-font-family` 在 `inline-citation` 里**连 fallback 都没写**，整个 `font-family` 声明一直是无效的（实际继承宿主字体），现收敛到 `--yd-font-sans`
-  - **换用真实 token**（亮色基本同值、暗色修复）：`--yd-color-bg-container`（4 文件 6 处）→ `--yd-color-bg-elevated`；`--yd-color-bg-mask` → `--yd-overlay-bg`；`--yd-color-bg-spring` → AI 组件用 `--yd-ai-surface-muted`（该 token 有暗色覆盖，值 6% 品牌色透明底）、`mermaid` 骨架屏渐变用 `--yd-color-muted`
-  - 已知的可见变化（均为修复方向）：`chat-page` 等 4 处面板底色暗色下由白转 `#1f2937`；`flow-property-panel` 的危险色由 `#cb2634` 对齐到 `--yd-color-error-600`（`#dc2626`）；`thought-chain` 状态点由写死 `#cbd5e1` 变为主题感知的 `--yd-color-fg-subtle`
-- 🐛 **9 个组件缺 `defineOptions({ name })`，全局注册静默失效（R12-1）**：`YdCopilot` / `YdFileManager` / `YdFolder` / `YdGenerativeUi` / `YdToolUi` / `YdMermaid` / `YdThoughtChain` / `YdArtifact` / `YdArtifactsPanel` 未声明组件名。它们本就没进注册数组，且 `plugin.ts` 的安装循环以 `if (comp.name)` 为条件——**即使加进数组也会被无声跳过**，所以「补注册」必须与「补 name」同时做才有效。现全部补齐，并由注册守卫长期锁死。注意 `YdThoughtChain` 的 `thought-item.vue` 为组件内部件（未从 barrel 导出），不在此列
-- 🐛 **R9 动效审计跨行漏检，7 处裸时长漏网（R11-2 发现）**：`tests/ai-motion.test.ts` 的 `motionShorthands()` 按行匹配 `transition/animation` 声明，而 `[^;{]+` 要求冒号后**同行**有内容，于是跨行写法整条逃过检查：
-  ```css
-  transition:
-    background-color 150ms,
-    color 150ms;
-  ```
-  （`transition:` 行冒号后为空 → 匹配不上）。改为先把 CSS 折叠成单行再匹配；修完立刻暴露 7 个文件此前漏网的裸时长——`agent-workflow` / `chat-welcome` / `inline-citation` / `markdown`（×2）/ `prompt-input` / `source-panel` / `stop-button`。按 R9 既定档位归位（150ms→`--yd-motion-duration-fast`，200ms→`--yd-motion-duration-standard`；120ms→fast、0.18s→standard 就近归入），缓动函数原样保留、不动效曲线。审计用例数 74 → 81
-- 🐛 **YdCodeBlock default slot「有文档无实现」（R7b）**：文档声称默认插槽与 `code` 属性等价，但模板没有插槽出口、代码读取自非响应式的 `codeRef.textContent`（更新永不生效）。现补隐藏插槽出口并按内容变化响应式同步（`onMounted`/`onUpdated`），行号/高亮/复制 payload 统一取 `rawCode = props.code || slot 文本`，`code` 属性同传时优先
-- 🐛 **YdCodeBlock 复制写死英文且无降级（R7b）**：按钮文案 `"Copy"/"Copied!"` 硬编码未走 i18n，且直接调 `navigator.clipboard` 在非安全上下文/权限拒绝时静默失败。文案迁入 `codeBlock.copy/copied`（zh+en）；写入改走 `copyText` 工具（`navigator.clipboard` 优先、隐藏 textarea + `execCommand` 降级），失败输出日志不谎报成功
-- 🐛 **YdMarkdown `highlight` prop 声明未读取（R7c）**：renderer 的 code 分支从未消费 `props.highlight`，传 `false` 不生效（`<script setup>` 顶层闭包读取 props 已核实安全，setup 顶层变量为每实例一份）。现按 prop 分支高亮（`highlightAuto` 无语言时用 relevance 阈值防误判）
-- 🐛 **StreamingMarkdown 白名单缺标签（真实浏览器验证发现）**：`DOMPURIFY_CONFIG` 的 ALLOWED_TAGS 缺少 `div/span/button/input`、ALLOWED_ATTR 缺少 `target/type/disabled/checked`，真浏览器 DOMPurify 严格执行白名单，代码块头部与复制按钮、任务清单 checkbox、外链 `target="_blank"` 在线上全部被剥（happy-dom 的过滤不稳定恰好掩盖了该回归）。补齐后浏览器实测 code chrome 恢复；demo `App.vue` 的 StreamingMarkdown 示例另修复模板属性内 `\`\`\`` 反斜杠字面量导致围栏不渲染的既有问题
-- 🐛 **Artifact markdown 预览恒空**：`artifact.vue` 向 `YdMarkdown` 误传 `:content`（组件仅认 `modelValue`），改为 `:model-value` 后 markdown 类型产物正常渲染
-- 🐛 **AgentWorkflow 单步时间线定位 NaN**：`getTimelineStepStyle` 在仅 1 步时按 `index/(length-1)` 算出 `left:NaN%`，改为固定居中 50%
-- 🐛 **流式期间历史消息误入流式态**：`YdChatPage` 的 Reasoning `:streaming` 条件由 `streaming && !!msg.reasoning` 收紧为 `streaming && msg.id === 'streaming'`，仅末条占位消息进入流式态（光标/自动展开不再波及历史消息）
-- 🐛 **fade 过渡类名污染宿主**：chat-page / conversation / model-selector 三处全局裸类 `.fade-enter/leave` 分别更名为 `yd-chat-fade` / `yd-conversation-fade` / `yd-model-fade`，消除相互覆盖与宿主泄漏
-- 🐛 **Mention 调试日志残留**：删除 `select()` 内两处 `console.log`
-- 🐛 **ArtifactsPanel 版本对比与标签切换回归**（0.3.2 后引入）：diff 在 `versionIndex=0` 时与自身比对恒为空，改为固定对比最新两版（与滑杆预览解耦）；`activeId` 非受控用法缺少内部回退态导致点击标签不生效，补 `innerActiveId` 回退
-- 🐛 **useStream 中止不断流**：`AbortController` 从未关联 reader，`abort()` 实际无法结束挂起的 `read()`；改为直接 `reader.cancel()`，abort 后异步迭代自然结束且丢弃半截 buffer
-- 🐛 **useStream SSE 撕裂**：尾部残留 flush 逻辑位于读取循环内，跨分片的半条事件被逐轮当作完整 payload 解析（`safeJson` 兜底产出撕裂 chunk 且清空缓冲丢数据）；移至流自然结束后仅执行一次，NDJSON 同步支持无结尾换行的末行
-- 🐛 **useChat stop 后继续写入**：`consumeStream` 的 `for await` 无退出条件，不协作的上游流在 `stop()` 后仍持续改写消息；新增 `stopped` 写保护（`updateAssistant` 与消费循环双闸，`runAssistant` 复位）。既有 stop 测试依赖旧缺陷时序，已按正确语义修正
-- 🐛 **虚拟滚动高度缓存按索引错位**：`useChatScrollVirtual` 以数组索引为缓存 key，删除/前插消息后既有条目索引位移，padding 与窗口定位使用错位的旧高度；改为支持按稳定 key（消息 id）缓存（新增 `keys` 选项，缺省退回索引），`YdChatPage` 已接入。同时前缀和改为仅在 count/keys/测量变化时重建、滚动定位由 O(n) 线性扫描改为二分（O(log n)），长列表高频滚动不再全量累加
 
 ## [0.3.2] - 2026-09-09
 
@@ -6059,34 +8913,3 @@ DOM 事件上**（全库 grep 只有「传入」与「声明 prop」两处，没
 - Tree-shaking 支持
 - Vue 外部化（peer dependency）
 - TypeScript 类型定义自动生成
-
-## [0.0.0] - 2026-04-04
-
-### Added
-
-- 项目初始化
-- Vite+ 构建配置
-- 基础目录结构
-
----
-
-## 🔄 迁移指南
-
-### 从 v0.1.15 迁移至 v0.1.19
-
-> 此版本无 Breaking Changes，可直接升级。
-
-```bash
-vp add yd-admin
-```
-
-### 从 v0.1.9 迁移至 v0.1.10+
-
-> 如果使用安全存储插件，注意以下变更：
-
-- ✅ `secureStoragePlugin` API 保持不变
-- ✅ `initSecureStorage` API 保持不变
-
-### 历史迁移
-
-- 从 v0.0.x 迁移至 v0.1.x：API 有较大变化，建议参考各组件文档重新集成

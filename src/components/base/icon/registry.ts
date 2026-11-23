@@ -345,13 +345,13 @@ export function registerIcon(name: string, svg: string) {
   if (!name || typeof name !== "string") return;
   if (typeof svg !== "string") return;
   if (Object.hasOwn(iconRegistry, name)) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.warn(`[yd-admin] registerIcon("${name}") rejected: name already exists in registry`);
     }
     return;
   }
   if (Object.keys(iconRegistry).length >= MAX_ICONS) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.warn(
         `[yd-admin] registerIcon("${name}") rejected: registry capacity limit (${MAX_ICONS}) reached`,
       );
@@ -359,7 +359,7 @@ export function registerIcon(name: string, svg: string) {
     return;
   }
   if (DANGEROUS_SVG_RE.test(svg) || JS_PROTOCOL_RE.test(svg) || EVENT_ATTR_RE.test(svg)) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.warn(`[yd-admin] registerIcon("${name}") rejected: potentially unsafe SVG content`);
     }
     return;

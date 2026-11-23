@@ -2,7 +2,7 @@
 
 `YdTreeNode` 是 `YdTree` 的**低层渲染单元**：负责单个节点的缩进、图标、复选框、标题、前后缀、拖拽与右键菜单，并把交互以事件形式上抛。
 
-> **通常不需要直接使用它。** 绝大多数场景用 [`YdTree`](/components/tree) 即可 —— `YdTree` 内部会为每个可见节点渲染一个 `YdTreeNode`，并自动注入 `treeContext` 与各类 `KeySet`。
+> **通常不需要直接使用它。** 绝大多数场景用 [`YdTree`](/components/tree) 即可 —— `YdTree` 内部会为每个可见节点渲染一个 `YdTreeNode`，并自动注入 `treeContext` 与各类 key 集合（`Set<string>`）。
 > 只有在自建树容器（虚拟滚动、自定义扁平化策略、把树节点嵌进别的布局）时才需要手动渲染它。
 
 ## 与 YdTree 的关系
@@ -67,7 +67,6 @@ interface TreeContext {
 | indeterminateKeySet | `Set<string>`  | `undefined` | 半选集合；优先于 `indeterminateKeys`                                      |
 | showIndeterminate   | `boolean`      | `true`      | 是否**渲染**半选态；关掉只影响 DOM 与 `checkbox` 插槽字段，不影响勾选计算 |
 | isLastChild         | `boolean`      | `false`     | 是否同级最后一个（供连接线样式使用）                                      |
-| parentExpanded      | `boolean`      | `true`      | 父级是否展开；`false` 时不渲染子级                                        |
 | searchMatchKeys     | `Set<string>`  | `undefined` | 命中搜索的 key 集合，用于标题内 `<mark>` 高亮                             |
 
 ### TreeNodeType
@@ -91,17 +90,18 @@ interface TreeContext {
 
 ## 事件
 
-| 事件名           | 回调参数                                       | 说明                                             |
-| ---------------- | ---------------------------------------------- | ------------------------------------------------ |
-| select           | `(node: TreeNodeType)`                         | 点击节点内容                                     |
-| toggle           | `(node: TreeNodeType)`                         | 点击展开/收起箭头                                |
-| check            | `(key: string, checked: boolean)`              | 点击复选框                                       |
-| load-complete    | `(key: string, children: TreeNodeType[])`      | 懒加载完成                                       |
-| drag-start       | `(node: TreeNodeType)`                         | 开始拖拽                                         |
-| drag-over        | `(node: TreeNodeType)`                         | 拖拽经过                                         |
-| drag-end         | `()`                                           | 拖拽结束                                         |
-| drop             | `(node: TreeNodeType, position: DropPosition)` | 放下；`position` 为 `before` / `after` / `inner` |
-| node-contextmenu | `(event: MouseEvent, node: TreeNodeType)`      | 右键（需 `treeContext.contextMenuItems` 非空）   |
+| 事件名           | 回调参数                                            | 说明                                             |
+| ---------------- | --------------------------------------------------- | ------------------------------------------------ |
+| select           | `(node: TreeNodeType)`                              | 点击节点内容                                     |
+| toggle           | `(node: TreeNodeType)`                              | 点击展开/收起箭头                                |
+| check            | `(key: string, checked: boolean)`                   | 点击复选框                                       |
+| load-complete    | `(key: string, children: TreeNodeType[])`           | 懒加载完成                                       |
+| load-error       | `(key: string, error: unknown, node: TreeNodeType)` | `loadFunction` 抛错 / reject；不向外冒泡         |
+| drag-start       | `(node: TreeNodeType)`                              | 开始拖拽                                         |
+| drag-over        | `(node: TreeNodeType)`                              | 拖拽经过                                         |
+| drag-end         | `()`                                                | 拖拽结束                                         |
+| drop             | `(node: TreeNodeType, position: DropPosition)`      | 放下；`position` 为 `before` / `after` / `inner` |
+| node-contextmenu | `(event: MouseEvent, node: TreeNodeType)`           | 右键（需 `treeContext.contextMenuItems` 非空）   |
 
 ## 插槽
 

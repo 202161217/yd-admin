@@ -259,3 +259,99 @@ describe("isEmptyObject", () => {
     expect(isEmptyObject({ a: 1 })).toBe(false);
   });
 });
+
+/**
+ * 延时参数非有限值时，防抖/节流必须**仍然生效**（第八十九轮）。
+ *
+ * 默认参数只在 `undefined` 时生效，`NaN` / `Infinity` / 负数会原样进 `setTimeout`，
+ * 浏览器把非法延时钳到 ≈0ms —— 于是 `debounce(fn, NaN)` 每次调用都立刻执行，
+ * `throttle(fn, NaN)` 的窗口期直接消失。两者都是**静默**反转语义：
+ * 消费方以为加了保护，实际把保护关掉了，且没有任何报错。
+ *
+ * 判据用 `advanceTimersByTime(0)`：真防抖下此时一次都不该执行。
+ */
+describe("延时参数归一（NaN / Infinity / 负数）", () => {
+  test("debounce(fn, NaN) 仍按默认 300ms 防抖，连点三次只执行一次", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const debounced = debounce(fn, Number.NaN);
+    debounced(1);
+    debounced(2);
+    debounced(3);
+    vi.advanceTimersByTime(0);
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(DEBOUNCE_DEFAULTS.default);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledWith(3);
+  });
+
+  test("debounce(fn, Infinity) 同样回落到默认值（不能瞬间执行）", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    debounce(fn, Number.POSITIVE_INFINITY)(1);
+    vi.advanceTimersByTime(0);
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(DEBOUNCE_DEFAULTS.default);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  test("debounce(fn, -100) 负延时回落到默认值", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    debounce(fn, -100)(1);
+    vi.advanceTimersByTime(0);
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(DEBOUNCE_DEFAULTS.default);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  test("debounce(fn, 0) 仍是合法值（显式要求下一个宏任务）", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    debounce(fn, 0)(1);
+    vi.advanceTimersByTime(0);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * ⚠️ 判据必须是「两次调用之间推进 0ms」：同步连点区分不出两种实现——
+   * `inThrottle` 只在 trailing 里重置，`advanceTimersByTime(0)` 恰好把排队的那次补发。
+   * 真正失效的表现是**窗口期消失**：非法延时被钳到 0，第二次调用时窗口已经结束。
+   */
+  test("throttle(fn, NaN) 窗口期内仍只执行一次（旧实现退化为直通）", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const throttled = throttle(fn, Number.NaN);
+    throttled(1);
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(0);
+    throttled(2);
+    // 真节流：0ms 远未走完 300ms 窗口 ⇒ 第二次仍在排队，不同步执行
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(THROTTLE_DEFAULTS.default);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(fn).toHaveBeenLastCalledWith(2);
+  });
+
+  test("throttle(fn, Infinity) 同样回落到默认窗口期", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const throttled = throttle(fn, Number.POSITIVE_INFINITY);
+    throttled(1);
+    vi.advanceTimersByTime(0);
+    throttled(2);
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(THROTTLE_DEFAULTS.default);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  test("throttle(fn, -100) 负窗口期回落到默认值", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const throttled = throttle(fn, -100);
+    throttled(1);
+    vi.advanceTimersByTime(0);
+    throttled(2);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});

@@ -331,6 +331,26 @@
   --yd-prompt-input-selection-fg: var(--yd-color-text-primary);
 }
 
+/* 知识图谱组件变量（KnowledgeGraph）—— 主题化令牌，双块声明（引用语义令牌）。
+   只在 dark 块声明时，OS 深色 + theme=auto / 无 data-theme 的子树拿不到定义，
+   组件侧回退浅色字面量 —— 深底浅字错位。与 PromptInput 同一纪律：
+   每主题子树对同名声明重新求值。 */
+:root,
+[data-theme="light"] {
+  --yd-knowledge-graph-canvas-bg: var(--yd-surface-default, #ffffff);
+  --yd-knowledge-graph-border: var(--yd-border-default, rgba(15, 23, 42, 0.12));
+  --yd-knowledge-graph-entity-label: var(--yd-text-default, #334155);
+  --yd-knowledge-graph-relation-stroke: var(--yd-text-muted, #94a3b8);
+  --yd-knowledge-graph-relation-active: var(--yd-color-primary-500, #3b82f6);
+  --yd-knowledge-graph-selected-ring: var(--yd-color-primary-500, #3b82f6);
+  --yd-knowledge-graph-marquee-fill: color-mix(
+    in srgb,
+    var(--yd-color-primary-500) 12%,
+    transparent
+  );
+  --yd-knowledge-graph-marquee-stroke: var(--yd-color-primary-500);
+}
+
 /* 暗色主题 - 组件级 token 覆盖 */
 [data-theme="dark"] {
   /* Chat Page 暗色适配 */

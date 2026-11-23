@@ -243,43 +243,67 @@ export function useTableSort(
   // Cache for sorted data to avoid unnecessary array copies
   let _cachedDataSource: TableRow[] | null = null;
   let _cachedSortStates: SortState[] | null = null;
+  let _cachedRemote = false;
+  let _cachedMethods: Array<[string, SortMethod | undefined]> = [];
   let _cachedSortedData: TableRow[] | null = null;
 
   const sortedData = computed(() => {
     const dataSource = getDataSource();
     const currentSortStates = sortStates.value;
+    const remote = isRemoteSort();
 
-    // Fast path: check if both data source and sort states are unchanged
+    /**
+     * ⚠️ 比较器必须在缓存判定**之前**解析，并作为缓存键的一部分。
+     *
+     * 旧实现只比对 `dataSource` 与 `sortStates` 两个引用，于是有两件事同时失效：
+     * ① 父组件运行时替换列的 `sortMethod`（或表级 `sortMethod`）后，排序状态没变、
+     *    数据也没变 ⇒ 命中快速路径返回**旧顺序**，表格看起来「换了方法不生效」；
+     * ② computed 在快速路径上从不读取 `getColumns()`，列变化连重算都不触发。
+     * 实测：把 `asc` 的 `sortMethod` 换成 `desc` 后仍返回 `a,b,c`。
+     *
+     * 每个 key 只解析一次（要递归遍历列树），结果同时供缓存比对与比较器查表使用。
+     */
+    const resolvedMethods: Array<[string, SortMethod | undefined]> = [];
+    for (const state of currentSortStates) {
+      if (!state.key || state.order === null) continue;
+      resolvedMethods.push([state.key, getSortMethodForKey(state.key)]);
+    }
+
+    const sameMethods =
+      resolvedMethods.length === _cachedMethods.length &&
+      resolvedMethods.every(
+        ([key, method], i) => _cachedMethods[i]?.[0] === key && _cachedMethods[i]?.[1] === method,
+      );
+
+    // Fast path: data, sort states, resolved comparators and remote flag all unchanged
     if (
       dataSource === _cachedDataSource &&
       currentSortStates === _cachedSortStates &&
+      remote === _cachedRemote &&
+      sameMethods &&
       _cachedSortedData !== null
     ) {
       return _cachedSortedData;
     }
 
-    if (isRemoteSort()) {
-      _cachedDataSource = dataSource;
-      _cachedSortStates = currentSortStates;
+    _cachedDataSource = dataSource;
+    _cachedSortStates = currentSortStates;
+    _cachedRemote = remote;
+    _cachedMethods = resolvedMethods;
+
+    if (remote) {
       _cachedSortedData = [...dataSource];
       return _cachedSortedData;
     }
 
     if (currentSortStates.length === 0) {
-      _cachedDataSource = dataSource;
-      _cachedSortStates = currentSortStates;
       _cachedSortedData = [...dataSource];
       return _cachedSortedData;
     }
 
-    // 先把每个排序列的自定义 sortMethod 解析一次（每个 key 只查一次列树）。
-    // ⚠️ 不能在比较器内调用 `getSortMethodForKey`：它要递归遍历 `columns`，
-    // 而比较器会被调用 ~n·log n 次 → 整体退化为 O(n·log n × 列数)。
     const customSortMethods = new Map<string, SortMethod>();
-    for (const state of currentSortStates) {
-      if (!state.key || state.order === null) continue;
-      const customSort = getSortMethodForKey(state.key);
-      if (customSort) customSortMethods.set(state.key, customSort);
+    for (const [key, method] of resolvedMethods) {
+      if (method) customSortMethods.set(key, method);
     }
 
     const data = [...dataSource];

@@ -16,8 +16,8 @@
     <!-- Rectangle node -->
     <template v-else-if="node.type === 'rect'">
       <rect
-        :width="node.width || 120"
-        :height="node.height || 60"
+        :width="nodeW"
+        :height="nodeH"
         :rx="8"
         :class="ns.e('node-shape')"
         :style="{
@@ -26,8 +26,8 @@
         }"
       />
       <text
-        :x="(node.width || 120) / 2"
-        :y="(node.height || 60) / 2"
+        :x="nodeW / 2"
+        :y="nodeH / 2"
         :class="ns.e('node-text')"
         text-anchor="middle"
         dominant-baseline="middle"
@@ -47,8 +47,8 @@
         }"
       />
       <text
-        :x="(node.width || 80) / 2"
-        :y="(node.height || 80) / 2"
+        :x="nodeW / 2"
+        :y="nodeH / 2"
         :class="ns.e('node-text')"
         text-anchor="middle"
         dominant-baseline="middle"
@@ -60,7 +60,7 @@
     <!-- Circle node -->
     <template v-else-if="node.type === 'circle'">
       <circle
-        :r="node.radius || 30"
+        :r="nodeR"
         :class="ns.e('node-shape')"
         :style="{
           fill: node.color || 'var(--yd-color-bg-elevated, #fff)',
@@ -81,8 +81,8 @@
     <!-- Start/End node (rounded rectangle) -->
     <template v-else-if="node.type === 'terminal'">
       <rect
-        :width="node.width || 100"
-        :height="node.height || 40"
+        :width="nodeW"
+        :height="nodeH"
         :rx="20"
         :class="ns.e('node-shape')"
         :style="{
@@ -91,8 +91,8 @@
         }"
       />
       <text
-        :x="(node.width || 100) / 2"
-        :y="(node.height || 40) / 2"
+        :x="nodeW / 2"
+        :y="nodeH / 2"
         :class="ns.e('node-text')"
         text-anchor="middle"
         dominant-baseline="middle"
@@ -113,7 +113,7 @@
         }"
       />
       <path
-        :d="gatewaySymbolPath(node.gatewayType || 'xor', node.width || 60, node.height || 60)"
+        :d="gatewaySymbolPath(node.gatewayType || 'xor', nodeW, nodeH)"
         :class="ns.e('gateway-symbol')"
         :stroke="node.borderColor || 'var(--yd-color-border, #bfbfbf)'"
         stroke-width="2"
@@ -124,8 +124,8 @@
     <!-- Ellipse node -->
     <template v-else-if="node.type === 'ellipse'">
       <ellipse
-        :rx="(node.width || 120) / 2"
-        :ry="(node.height || 60) / 2"
+        :rx="nodeW / 2"
+        :ry="nodeH / 2"
         :class="ns.e('node-shape')"
         :style="{
           fill: node.color || 'var(--yd-color-bg-elevated, #fff)',
@@ -167,8 +167,8 @@
     <!-- Image node -->
     <template v-else-if="node.type === 'image'">
       <rect
-        :width="node.width || 120"
-        :height="node.height || 80"
+        :width="nodeW"
+        :height="nodeH"
         :rx="4"
         :class="ns.e('node-shape')"
         :style="{
@@ -178,13 +178,13 @@
       />
       <image
         :href="node.imageUrl || ''"
-        :width="node.width || 120"
-        :height="node.height || 80"
+        :width="nodeW"
+        :height="nodeH"
         preserveAspectRatio="xMidYMid meet"
       />
       <text
-        :x="(node.width || 120) / 2"
-        :y="(node.height || 80) + 16"
+        :x="nodeW / 2"
+        :y="nodeH + 16"
         :class="ns.e('node-text')"
         text-anchor="middle"
         dominant-baseline="middle"
@@ -196,8 +196,8 @@
     <!-- HTML node (renders arbitrary HTML via foreignObject) -->
     <template v-else-if="node.type === 'html'">
       <rect
-        :width="node.width || 200"
-        :height="node.height || 100"
+        :width="nodeW"
+        :height="nodeH"
         :rx="8"
         :class="ns.e('node-shape')"
         :style="{
@@ -205,11 +205,7 @@
           stroke: node.borderColor || 'var(--yd-color-border, #d9d9d9)',
         }"
       />
-      <foreignObject
-        :width="node.width || 200"
-        :height="node.height || 100"
-        :class="ns.e('node-html')"
-      >
+      <foreignObject :width="nodeW" :height="nodeH" :class="ns.e('node-html')">
         <div
           xmlns="http://www.w3.org/1999/xhtml"
           :class="ns.e('node-html-content')"
@@ -221,8 +217,8 @@
     <!-- Default rectangle -->
     <template v-else>
       <rect
-        :width="node.width || 120"
-        :height="node.height || 60"
+        :width="nodeW"
+        :height="nodeH"
         :rx="4"
         :class="ns.e('node-shape')"
         :style="{
@@ -231,8 +227,8 @@
         }"
       />
       <text
-        :x="(node.width || 120) / 2"
-        :y="(node.height || 60) / 2"
+        :x="nodeW / 2"
+        :y="nodeH / 2"
         :class="ns.e('node-text')"
         text-anchor="middle"
         dominant-baseline="middle"
@@ -245,7 +241,7 @@
     <g
       v-if="validationSeverity"
       :class="ns.e('node-validation-indicator')"
-      :transform="`translate(${(node.width || 120) - 8}, -8)`"
+      :transform="`translate(${nodeW - 8}, -8)`"
     >
       <circle
         r="8"
@@ -301,7 +297,7 @@
         @mousedown.stop="$emit('resize-mousedown', $event, node, 'nw')"
       />
       <rect
-        :x="(node.width || 120) - 4"
+        :x="nodeW - 4"
         :y="-4"
         width="8"
         height="8"
@@ -311,7 +307,7 @@
       />
       <rect
         :x="-4"
-        :y="(node.height || 60) - 4"
+        :y="nodeH - 4"
         width="8"
         height="8"
         rx="1.5"
@@ -319,8 +315,8 @@
         @mousedown.stop="$emit('resize-mousedown', $event, node, 'sw')"
       />
       <rect
-        :x="(node.width || 120) - 4"
-        :y="(node.height || 60) - 4"
+        :x="nodeW - 4"
+        :y="nodeH - 4"
         width="8"
         height="8"
         rx="1.5"
@@ -329,14 +325,14 @@
       />
       <!-- Rotation handle -->
       <line
-        :x1="(node.width || 120) / 2"
+        :x1="nodeW / 2"
         :y1="-20"
-        :x2="(node.width || 120) / 2"
+        :x2="nodeW / 2"
         :y2="-8"
         class="yd-flow-chart__rotation-handle-line"
       />
       <circle
-        :cx="(node.width || 120) / 2"
+        :cx="nodeW / 2"
         :cy="-24"
         r="6"
         class="yd-flow-chart__rotation-handle"
@@ -431,10 +427,48 @@ const nodeClasses = computed(() => [
   { [ns.e("node--validation-warning")]: props.validationSeverity === "warning" },
 ]);
 
+/**
+ * ⚠️ 模板里有 30+ 处直接写 `node.width || 120` 这类表达式 —— `||` 兜不住
+ * `Infinity`（truthy）与负数（truthy），实测 `width: Infinity` 渲染出
+ * `rect width="Infinity"`（非法值被忽略、节点塌成 0 宽）且连线端点全为 `Infinity`。
+ * 两个 computed 按类型给出「归一后的尺寸」，模板统一改用它们；
+ * 默认值与 `utils.ts` 的 `DEFAULTS` 表保持一致。
+ */
+const NODE_DEFAULTS: Record<string, { width: number; height: number }> = {
+  rect: { width: 120, height: 60 },
+  diamond: { width: 80, height: 80 },
+  circle: { width: 60, height: 60 },
+  terminal: { width: 120, height: 60 },
+  gateway: { width: 60, height: 60 },
+  process: { width: 120, height: 80 },
+  document: { width: 120, height: 80 },
+  database: { width: 120, height: 80 },
+  text: { width: 120, height: 40 },
+  annotation: { width: 120, height: 60 },
+  group: { width: 200, height: 100 },
+  swimlane: { width: 200, height: 100 },
+};
+
+const nodeDefaults = computed(
+  () => NODE_DEFAULTS[props.node.type ?? "rect"] ?? { width: 120, height: 60 },
+);
+const nodeW = computed(() => {
+  const v = props.node.width;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : nodeDefaults.value.width;
+});
+const nodeH = computed(() => {
+  const v = props.node.height;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : nodeDefaults.value.height;
+});
+const nodeR = computed(() => {
+  const v = props.node.radius;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 30;
+});
+
 const nodeTransform = computed(() => {
-  const { x, y, width, height, radius, type, rotation } = props.node;
-  const w = type === "circle" ? (radius || 30) * 2 : width || 120;
-  const h = type === "circle" ? (radius || 30) * 2 : height || 60;
+  const { x, y, type, rotation } = props.node;
+  const w = type === "circle" ? nodeR.value * 2 : nodeW.value;
+  const h = type === "circle" ? nodeR.value * 2 : nodeH.value;
   const cx = w / 2;
   const cy = h / 2;
 
@@ -471,8 +505,8 @@ const polygonPointsStr = computed(() => {
     return pairs.join(" ");
   }
   // Default: regular hexagon centered at (0,0) with given width/height
-  const w = props.node.width || 120;
-  const h = props.node.height || 80;
+  const w = nodeW.value;
+  const h = nodeH.value;
   const rx = w / 2;
   const ry = h / 2;
   const points: string[] = [];

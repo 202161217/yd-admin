@@ -72,16 +72,25 @@ describe("useTableContextMenu", () => {
   test("Escape closes only a visible menu", () => {
     const { api } = setup();
     api.handleContextMenu(rightClick(), { key: "r0" });
-    api.handleContextMenuKeydown({ key: "Escape" } as KeyboardEvent);
+    api.handleContextMenuKeydown({
+      key: "Escape",
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
     expect(api.contextMenuState.value.visible).toBe(false);
-    api.handleContextMenuKeydown({ key: "Escape" } as KeyboardEvent);
+    api.handleContextMenuKeydown({
+      key: "Escape",
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
     expect(api.contextMenuState.value.visible).toBe(false);
   });
 
   test("other keys do not close the menu", () => {
     const { api } = setup();
     api.handleContextMenu(rightClick(), { key: "r0" });
-    api.handleContextMenuKeydown({ key: "Enter" } as KeyboardEvent);
+    api.handleContextMenuKeydown({
+      key: "Enter",
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
     expect(api.contextMenuState.value.visible).toBe(true);
   });
 
@@ -100,5 +109,80 @@ describe("useTableContextMenu", () => {
       column: { title: "c", key: "c" },
       rowIndex: 2,
     });
+  });
+
+  // ── 键盘导航（2026-11-22 新增：方向键 / Home / End / Enter）───────────────
+
+  function key(k: string): KeyboardEvent {
+    return { key: k, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+  }
+
+  test("ArrowDown moves highlight across items, wrapping at the end", () => {
+    const { api } = setup();
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    expect(api.contextMenuIndex.value).toBe(-1);
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(0);
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(1);
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(0);
+  });
+
+  test("ArrowUp wraps to the last item", () => {
+    const { api } = setup();
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("ArrowUp"));
+    expect(api.contextMenuIndex.value).toBe(1);
+  });
+
+  test("Home and End jump to first / last interactable item", () => {
+    const { api } = setup();
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("End"));
+    expect(api.contextMenuIndex.value).toBe(1);
+    api.handleContextMenuKeydown(key("Home"));
+    expect(api.contextMenuIndex.value).toBe(0);
+  });
+
+  test("navigation skips dividers and disabled items", () => {
+    const { api } = setup([
+      { label: "禁用", disabled: true },
+      { label: "分隔" as never, divider: true },
+      { label: "可用" },
+    ]);
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(2);
+  });
+
+  test("Enter activates the highlighted item", () => {
+    const { api, emit } = setup();
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    api.handleContextMenuKeydown(key("Enter"));
+    expect(emit).toHaveBeenCalledWith(
+      "context-menu",
+      expect.objectContaining({ item: { label: "编辑" } }),
+    );
+    expect(api.contextMenuState.value.visible).toBe(false);
+  });
+
+  test("Enter on a disabled item does not activate", () => {
+    const { api, emit } = setup([{ label: "禁用", disabled: true }]);
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(-1);
+    api.handleContextMenuKeydown(key("Enter"));
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  test("opening the menu resets the keyboard highlight", () => {
+    const { api } = setup();
+    api.handleContextMenu(rightClick(), { key: "r0" });
+    api.handleContextMenuKeydown(key("ArrowDown"));
+    expect(api.contextMenuIndex.value).toBe(0);
+    api.handleContextMenu(rightClick(30, 40), { key: "r1" });
+    expect(api.contextMenuIndex.value).toBe(-1);
   });
 });

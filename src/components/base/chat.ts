@@ -13,6 +13,7 @@
 
 // ── 会话与消息 ──
 export { default as YdChatPage } from "./chat-page/chat-page.vue";
+export type { AiChatMessage as ChatPageMessage } from "../../composables/use-chat";
 export { default as YdChatBubble } from "./chat-bubble/chat-bubble.vue";
 export { default as YdChatMessage } from "./chat-message/chat-message.vue";
 export type { ChatMessageProps } from "./chat-message/types";
@@ -23,11 +24,15 @@ export type { ConversationSidebarItem } from "./conversation-sidebar/conversatio
 // ── 唤醒 ──
 export { default as YdChatWelcome } from "./chat-welcome/chat-welcome.vue";
 export type { ChatWelcomeProps } from "./chat-welcome/types";
+export { default as YdPrompts } from "./prompts/prompts.vue";
+export type { PromptItem, PromptsProps } from "./prompts/types";
 export { default as YdSuggestion } from "./suggestion/suggestion.vue";
+export type { SuggestionItem } from "./suggestion/suggestion.vue";
 
 // ── 输入 ──
 export { default as YdPromptInput } from "./prompt-input/prompt-input.vue";
 export type { PromptCommand } from "./prompt-input/prompt-command";
+export type { PromptContextItem } from "./prompt-input/prompt-context";
 export { default as YdAttachmentPreview } from "./attachment-preview/attachment-preview.vue";
 export { default as YdVoiceInput } from "./voice-input/voice-input.vue";
 
@@ -78,6 +83,8 @@ export type { ToolRenderFn, ToolUiContext } from "./generative-ui/register-tool"
 export { default as YdCopilot } from "./copilot/copilot.vue";
 export type { CopilotProps } from "./copilot/types";
 export { default as YdModelSelector } from "./model-selector/model-selector.vue";
+// 定义在 .vue 的 <script> 块内 —— 手工 re-export（与 base/index.ts 同源同步）
+export type { ModelMeta, ModelOption } from "./model-selector/model-selector.vue";
 export { default as YdMcpPanel } from "./mcp-panel/mcp-panel.vue";
 export { default as YdPromptLibrary } from "./prompt-library/prompt-library.vue";
 export { default as YdTaskQueue } from "./task-queue/task-queue.vue";

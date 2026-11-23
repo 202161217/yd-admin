@@ -13,8 +13,8 @@
       v-if="mode === 'client' && !src"
       ref="canvasRef"
       :class="e('canvas')"
-      :width="width"
-      :height="height"
+      :width="safeWidth"
+      :height="safeHeight"
       role="img"
       :aria-label="t('captcha.image')"
     />
@@ -24,11 +24,15 @@
       :class="e('image')"
       :src="src"
       :alt="t('captcha.image')"
-      :width="width"
-      :height="height"
+      :width="safeWidth"
+      :height="safeHeight"
     />
     <!-- 验证码不可用（server 模式但未提供图片地址） -->
-    <div v-else :class="e('placeholder')" :style="{ width: width + 'px', height: height + 'px' }">
+    <div
+      v-else
+      :class="e('placeholder')"
+      :style="{ width: safeWidth + 'px', height: safeHeight + 'px' }"
+    >
       <YdIcon :class="e('placeholder-icon')" name="image-file" :size="20" />
       <span :class="e('placeholder-text')">{{ t("captcha.unavailable") }}</span>
     </div>
@@ -37,7 +41,7 @@
 
 <script setup lang="ts">
 import "./captcha.css";
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
@@ -89,14 +93,46 @@ const canvasRef = ref<HTMLCanvasElement>();
 const generatedCode = ref("");
 let ttlTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * 有效期的秒数换算成毫秒后交给 `setTimeout`。⚠️ 运行时会把延时**截断到 32 位有符号整数**：
+ * `Infinity` / `NaN` 越界后都被压成 **1ms**（Node 还会打印 `TimeoutOverflowWarning`），
+ * 于是"永不过期"的 `ttl=Infinity` 实际表现为**验证码在 1 毫秒后立即失效** ——
+ * 用户还没看清就已经被清空，而控制台只有一条容易被忽略的警告。
+ * 归一为"有限正数秒"，其余（0 / 负数 / NaN / Infinity / null）统一视为不过期。
+ */
+const safeTtlMs = computed(() => {
+  const v = props.ttl;
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return 0;
+  // 上限按 2^31-1 毫秒（约 24.8 天）截断，再大同样会被运行时收窄。
+  return Math.min(v * 1000, 2 ** 31 - 1);
+});
+
+/**
+ * 画布尺寸 / 字号直接进入 `fillRect`、坐标乘法与 `ctx.font` 字符串。
+ * `NaN` 让 `fillRect` 静默不绘制任何内容（画布纯白），`${NaN}px Arial` 是非法字体串
+ * 被浏览器忽略 → 字符按默认 10px 绘制；负尺寸则让 canvas 属性归 0，元素完全不可见。
+ * 三者都不抛错，只表现为"验证码空白/字很小"。
+ */
+function positiveNumber(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+const safeWidth = computed(() => positiveNumber(props.width, 120));
+const safeHeight = computed(() => positiveNumber(props.height, 40));
+const safeFontSize = computed(() => positiveNumber(props.fontSize, 24));
+const safeLength = computed(() => {
+  const v = props.length;
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(Math.trunc(v), 1) : 4;
+});
+
 function startTtlTimer() {
   clearTtlTimer();
-  if (props.ttl > 0 && props.mode === "client") {
+  if (safeTtlMs.value > 0 && props.mode === "client") {
     ttlTimer = setTimeout(() => {
       generatedCode.value = "";
       emit("change", "");
       draw();
-    }, props.ttl * 1000);
+    }, safeTtlMs.value);
   }
 }
 
@@ -109,6 +145,11 @@ function clearTtlTimer() {
 
 /** Secure random number in [0, 1) using Web Crypto API */
 function secureRandom(): number {
+  // 无 Web Crypto 的环境退回 Math.random：验证码本身是可公开的视觉挑战，
+  // 不能被当作安全凭证；先保证不抛错（六审 J）
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    return Math.random();
+  }
   const array = new Uint32Array(1);
   crypto.getRandomValues(array);
   return (array[0] ?? 0) / (0xffffffff + 1);
@@ -124,7 +165,7 @@ function randomColor(min: number, max: number) {
 function generateCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let result = "";
-  for (let i = 0; i < props.length; i++) {
+  for (let i = 0; i < safeLength.value; i++) {
     result += chars[Math.floor(secureRandom() * chars.length)];
   }
   return result;
@@ -136,8 +177,8 @@ function draw() {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const w = props.width;
-  const h = props.height;
+  const w = safeWidth.value;
+  const h = safeHeight.value;
 
   // 使用后端提供的答案或生成随机码
   const currentCode = props.code || generateCode();
@@ -167,10 +208,10 @@ function draw() {
   }
 
   // Characters
-  const charWidth = w / (props.length + 1);
+  const charWidth = w / (safeLength.value + 1);
   for (let i = 0; i < currentCode.length; i++) {
     ctx.save();
-    ctx.font = `${props.fontSize}px Arial`;
+    ctx.font = `${safeFontSize.value}px Arial`;
     ctx.fillStyle = randomColor(50, 120);
     ctx.textBaseline = "middle";
     const x = charWidth * (i + 0.5);

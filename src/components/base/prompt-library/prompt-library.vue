@@ -19,12 +19,21 @@
     />
 
     <!-- 分类筛选 -->
-    <div v-if="categories.length" :class="ns.e('tabs')" role="tablist">
+    <div
+      v-if="categories.length"
+      :class="ns.e('tabs')"
+      role="tablist"
+      :aria-label="t('promptLibrary.categories')"
+      @keydown="onTabsKeydown"
+    >
       <button
         type="button"
         role="tab"
+        :id="tabId(ALL_CATEGORY)"
         :class="[ns.e('tab'), activeCategory === null && ns.is('active')]"
         :aria-selected="activeCategory === null"
+        :aria-controls="tabControls"
+        :tabindex="activeCategory === null ? 0 : -1"
         @click="activeCategory = null"
       >
         {{ t("promptLibrary.all") }}
@@ -34,8 +43,11 @@
         :key="cat"
         type="button"
         role="tab"
+        :id="tabId(cat)"
         :class="[ns.e('tab'), activeCategory === cat && ns.is('active')]"
         :aria-selected="activeCategory === cat"
+        :aria-controls="tabControls"
+        :tabindex="activeCategory === cat ? 0 : -1"
         @click="activeCategory = cat"
       >
         {{ cat }}
@@ -46,7 +58,13 @@
       <YdAiLoader variant="dots" :aria-label="t('promptLibrary.loading')" />
     </div>
 
-    <ul v-else-if="visible.length" :class="ns.e('list')">
+    <ul
+      v-else-if="visible.length"
+      :id="panelId"
+      :class="ns.e('list')"
+      role="tabpanel"
+      :aria-labelledby="activeTabId"
+    >
       <li v-for="item in visible" :key="item.id" :class="ns.e('item')">
         <button type="button" :class="ns.e('card')" @click="pick(item)">
           <span :class="ns.e('name')">{{ item.title }}</span>
@@ -58,7 +76,7 @@
       </li>
     </ul>
 
-    <div v-else :class="ns.e('empty')">
+    <div v-else :id="panelId" :class="ns.e('empty')" role="tabpanel" :aria-labelledby="activeTabId">
       <slot name="empty">{{ t("promptLibrary.empty") }}</slot>
     </div>
   </section>
@@ -66,7 +84,7 @@
 
 <script setup lang="ts">
 import "./prompt-library.css";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
@@ -102,6 +120,9 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   size: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const templates = computed<PromptTemplate[]>(() => props.templates ?? []);
 
 const emit = defineEmits<{
   /** 选中模板；`content` 已把 {var} 占位符替换为 defaults 提供的值 */
@@ -122,15 +143,82 @@ const activeCategory = ref<string | null>(null);
 const categories = computed<string[]>(() => {
   if (props.categories) return props.categories;
   const seen = new Set<string>();
-  for (const tpl of props.templates) {
+  for (const tpl of templates.value) {
     if (tpl.category) seen.add(tpl.category);
   }
   return [...seen];
 });
 
+/**
+ * tab / tabpanel 的 id。
+ * WAI-ARIA tabs 模式要求 tab 与 panel 双向关联（`aria-controls` ↔ `aria-labelledby`），
+ * 双方都需要稳定 id；用 `useId()` 保证同页多个实例不撞。
+ * tab id 由分类名派生（不是索引）—— 分类顺序变化时关联不会错位。
+ */
+const uid = `yd-prompt-library-${useId()}`;
+const panelId = `${uid}-panel`;
+const ALL_CATEGORY = "__all__";
+function tabId(category: string): string {
+  return `${uid}-tab-${encodeURIComponent(category)}`;
+}
+/** 当前激活 tab 的 id（panel 的 aria-labelledby 指向它）；无分类分组时为 undefined */
+const activeTabId = computed(() =>
+  categories.value.length > 0 ? tabId(activeCategory.value ?? ALL_CATEGORY) : undefined,
+);
+
+/**
+ * tab 的 `aria-controls` 目标。
+ *
+ * ⚠️ 面板有两个渲染位（列表 / 空态）共用一个 id，但**加载态两者都不渲染** ——
+ * 此时 tablist 仍在，引用就成了悬空 idref。加载中返回 undefined。
+ */
+const tabControls = computed(() => (props.loading ? undefined : panelId));
+
+/**
+ * tablist 键盘导航（WAI-ARIA tabs 模式）。
+ * 只有激活 tab 是 `tabindex="0"`，方向键在其间移动并**同时切换选中**
+ * （自动激活 —— 本组件切换成本极低，没有理由要求用户再按一次 Enter）。
+ */
+function onTabsKeydown(event: KeyboardEvent): void {
+  const keys = [ALL_CATEGORY, ...categories.value];
+  if (keys.length === 0) return;
+  const currentKey = activeCategory.value ?? ALL_CATEGORY;
+  let index = keys.indexOf(currentKey);
+  if (index < 0) index = 0;
+
+  let nextIndex: number;
+  switch (event.key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      nextIndex = (index + 1) % keys.length;
+      break;
+    case "ArrowLeft":
+    case "ArrowUp":
+      nextIndex = (index - 1 + keys.length) % keys.length;
+      break;
+    case "Home":
+      nextIndex = 0;
+      break;
+    case "End":
+      nextIndex = keys.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  const nextKey = keys[nextIndex];
+  if (nextKey === undefined) return;
+  activeCategory.value = nextKey === ALL_CATEGORY ? null : nextKey;
+  // 焦点跟着选中走（roving tabindex 的必要一半）
+  nextTick(() => {
+    const tabEl = document.getElementById(tabId(nextKey));
+    tabEl?.focus();
+  });
+}
+
 const visible = computed<PromptTemplate[]>(() => {
   const q = query.value.trim().toLowerCase();
-  return props.templates.filter((tpl) => {
+  return templates.value.filter((tpl) => {
     if (activeCategory.value !== null && tpl.category !== activeCategory.value) return false;
     if (!q) return true;
     return tpl.title.toLowerCase().includes(q) || (tpl.description ?? "").toLowerCase().includes(q);

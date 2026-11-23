@@ -155,6 +155,20 @@ describe("useCrudPageFilter — query and reset", () => {
     expect(events.some((e) => e[0] === "reset")).toBe(true);
     expect(events.some((e) => e[0] === "query")).toBe(true);
   });
+
+  test("handleReset 的快照覆盖所有已声明筛选字段（含从未赋值的）", () => {
+    const { handleReset, events } = setup({
+      filters: [
+        { field: "name", type: "input" },
+        { field: "created", type: "daterange" },
+      ],
+      // created 从未出现在 v-model 中
+      modelValue: { name: "zhang" },
+    });
+    handleReset();
+    const upd = events.find((e) => e[0] === "update:modelValue");
+    expect(Object.keys((upd?.[1] ?? {}) as object).sort()).toEqual(["created", "name"]);
+  });
 });
 
 describe("useCrudPageFilter — watchers", () => {
@@ -163,5 +177,41 @@ describe("useCrudPageFilter — watchers", () => {
     props.modelValue = { name: "wang" };
     await nextTick();
     expect(filterValues["name"]).toBe("wang");
+  });
+
+  test("清空外部 modelValue 会清掉内部残留值（不只是合并）", async () => {
+    const { filterValues, props } = setup({ filters, modelValue: { name: "wang", status: "a" } });
+    expect(filterValues["name"]).toBe("wang");
+
+    props.modelValue = {};
+    await nextTick();
+    // 合并式同步会让旧值残留，父级清空 v-model 后表单看起来没被重置
+    expect(filterValues["name"]).toBeUndefined();
+    expect(filterValues["status"]).toBeUndefined();
+  });
+
+  test("外部删掉单个字段时该字段同步消失，其余字段保留", async () => {
+    const { filterValues, props } = setup({ filters, modelValue: { name: "wang", status: "a" } });
+    props.modelValue = { name: "wang" };
+    await nextTick();
+    expect(filterValues["name"]).toBe("wang");
+    expect(filterValues["status"]).toBeUndefined();
+  });
+
+  test("动态移除筛选项后，query 不再携带已删除字段的值", async () => {
+    const { props, handleQuery, events, enabledFilters } = setup({
+      filters: [
+        { field: "name", type: "input" },
+        { field: "status", type: "input" },
+      ],
+      modelValue: { name: "a", status: "b" },
+    });
+    props.filters = [{ field: "name", type: "input" }];
+    await nextTick();
+    handleQuery();
+
+    const query = events.find((e) => e[0] === "query");
+    expect(query?.[1]).toEqual({ page: 1, pageSize: 20, name: "a" });
+    expect(Object.keys(enabledFilters)).toEqual(["name"]);
   });
 });

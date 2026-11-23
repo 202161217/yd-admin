@@ -2,7 +2,9 @@
   <div class="yd-flow-chart__property-field">
     <div class="yd-flow-chart__property-label-row">
       <label class="yd-flow-chart__property-label">{{ title }}</label>
-      <button class="yd-flow-chart__property-add-btn" :title="addTitle" @click="add">+</button>
+      <button type="button" class="yd-flow-chart__property-add-btn" :title="addTitle" @click="add">
+        +
+      </button>
     </div>
     <div
       v-for="(a, idx) in modelValue"
@@ -45,6 +47,7 @@
       />
 
       <button
+        type="button"
         class="yd-flow-chart__property-remove-btn"
         :title="t('approvalFlow.removeAssignee')"
         @click="remove(idx)"

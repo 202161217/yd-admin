@@ -9,6 +9,7 @@
         {{ selectedNode ? t("flowChart.nodeProperties") : t("flowChart.connectionProperties") }}
       </h4>
       <button
+        type="button"
         class="yd-flow-chart__property-panel-close"
         :title="t('flowChart.closePanelTitle')"
         @click="$emit('close')"
@@ -391,6 +392,7 @@
         <div class="yd-flow-chart__property-label-row">
           <label class="yd-flow-chart__property-label">{{ t("flowChart.fieldPortGroups") }}</label>
           <button
+            type="button"
             class="yd-flow-chart__property-add-btn"
             :title="t('flowChart.addPortGroup')"
             @click="addPortGroup"
@@ -424,6 +426,7 @@
                 <option value="left">{{ t("flowChart.portLeft") }}</option>
               </select>
               <button
+                type="button"
                 class="yd-flow-chart__property-remove-btn"
                 :title="t('flowChart.removeGroup')"
                 @click="removePortGroup(idx)"
@@ -608,6 +611,7 @@
       <div class="yd-flow-chart__property-field yd-flow-chart__property-field--toggle">
         <label class="yd-flow-chart__property-label">{{ t("flowChart.fieldDashed") }}</label>
         <button
+          type="button"
           :class="[
             'yd-flow-chart__property-toggle',
             { 'yd-flow-chart__property-toggle--active': selectedConnection.dashed },
@@ -627,6 +631,7 @@
       <div class="yd-flow-chart__property-field yd-flow-chart__property-field--toggle">
         <label class="yd-flow-chart__property-label">{{ t("flowChart.fieldAnimated") }}</label>
         <button
+          type="button"
           :class="[
             'yd-flow-chart__property-toggle',
             { 'yd-flow-chart__property-toggle--active': selectedConnection.animated },
@@ -646,6 +651,7 @@
       <div class="yd-flow-chart__property-field yd-flow-chart__property-field--toggle">
         <label class="yd-flow-chart__property-label">{{ t("flowChart.fieldJumpover") }}</label>
         <button
+          type="button"
           :class="[
             'yd-flow-chart__property-toggle',
             { 'yd-flow-chart__property-toggle--active': !!selectedConnection.jumpover },
@@ -762,6 +768,17 @@ const props = withDefaults(defineProps<Props>(), {
   validationIssues: () => [],
   approvalAssigneeOptions: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const validationIssues = computed<
+  Array<{
+    ruleId: string;
+    severity: "error" | "warning" | "info";
+    message: string;
+    target: "node" | "connection" | "graph";
+    targetId?: string;
+  }>
+>(() => props.validationIssues ?? []);
 
 const emit = defineEmits<{
   close: [];

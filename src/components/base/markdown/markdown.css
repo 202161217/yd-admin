@@ -120,7 +120,7 @@
 .yd-md-toolbar__right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-inline-start: auto;
   flex-shrink: 0;
 }

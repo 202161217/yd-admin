@@ -1,5 +1,5 @@
 <template>
-  <div :class="ns.b()">
+  <div :class="ns.b()" v-bind="$attrs">
     <!-- ================================================================ -->
     <!-- Layer 1: Actions Button Group (整体右对齐, 支持动态扩展)          -->
     <!-- ================================================================ -->
@@ -14,6 +14,7 @@
             <YdButton
               :variant="action.variant"
               :size="action.size || size"
+              :icon="action.icon"
               v-bind="action.props"
               :disabled="resolveActionDisabled(action)"
               @click="action.onClick?.(selectedKeys, selectedRows)"
@@ -81,6 +82,7 @@
               :filter="filter"
               :value="filterValues[filter.field]"
               :enabled="enabledFilters[filter.field] !== false"
+              :set-value="(v: unknown) => handleFilterChange(filter.field, v)"
             />
           </div>
           <!-- Dynamic filter component: checkbox + label + actual input -->
@@ -124,7 +126,7 @@
             :row-key="rowKey"
             :selected-keys="selectedKeys"
             :checkbox-config="checkboxConfig"
-            :show-selection="showSelection"
+            :checkbox-column="showSelection"
             v-bind="tableProps"
             @selection-change="handleSelectionChange"
           >
@@ -143,6 +145,7 @@
             :page-size="internalPageSize"
             :total="total"
             :page-sizes="pageSizes"
+            :size="size"
             :show-total="paginationShowTotal"
             :show-size-changer="paginationShowSizeChanger"
             :show-quick-jumper="paginationShowQuickJumper"
@@ -157,7 +160,7 @@
 
 <script setup lang="ts">
 import "./crud-page.css";
-import { computed, markRaw, ref } from "vue";
+import { computed, markRaw, ref, useSlots, watch } from "vue";
 import type { Component } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useCrudPagePagination } from "../../../composables/use-crud-page-pagination";
@@ -292,8 +295,13 @@ const props = withDefaults(defineProps<Props>(), {
   showSelection: false,
   selectionConfig: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一；useCrudPageFilter 直接读 props.filters，因此把归一后的值一并传下去。
+const safeFilters = computed<CrudPageFilter[]>(() => props.filters ?? []);
+const actions = computed<CrudPageAction[]>(() => props.actions ?? []);
 
 const emit = defineEmits<Emits>();
+const slots = useSlots();
 
 // ===========================================================================
 // Pagination
@@ -318,7 +326,11 @@ const {
   toggleFilter,
   handleQuery,
   handleReset,
-} = useCrudPageFilter(props, emit as (event: string, ...args: unknown[]) => void, internalPage);
+} = useCrudPageFilter(
+  { ...props, filters: safeFilters.value },
+  emit as (event: string, ...args: unknown[]) => void,
+  internalPage,
+);
 
 function handleFilterToggle(field: string, value: boolean) {
   toggleFilter(field, value);
@@ -363,12 +375,28 @@ const checkboxConfig = computed(() => ({
 
 function handleSelectionChange(keys: (string | number)[]) {
   selectedKeys.value = keys;
-  // 从当前 data 中重建 selectedRows
-  selectedRows.value = props.data.filter((row) =>
+  // 从当前 data 中重建 selectedRows。`props.data` 显式传 null 时（接口未就绪的常态），
+  // 这里会抛 TypeError 让整条 selection-change 静默丢失 —— 归一后再 filter。
+  selectedRows.value = (props.data ?? []).filter((row) =>
     keys.includes((row as Record<string, unknown>)[props.rowKey] as string | number),
   );
   emit("selection-change", keys, selectedRows.value);
 }
+
+/**
+ * 页码 / 每页条数变化后清空选中（跨页保留由 `selectionConfig.reserve` 决定）。
+ *
+ * 选中 key 属于上一批数据：不清空时批量操作会把旧 key 发给后端
+ * （实测：翻到第 2 页后 `action.onClick` 仍收到第 1 页的 key）。
+ * 不监听 `data` 引用 —— 排序、行内编辑回写都会换引用，那时清空选中是错的；
+ * 与 `YdTable` 自身的清空时机（`currentPage` / `pageSize` 变化）保持一致。
+ */
+watch([internalPage, internalPageSize], () => {
+  if (props.selectionConfig?.reserve === true) return;
+  if (!selectedKeys.value.length) return;
+  selectedKeys.value = [];
+  selectedRows.value = [];
+});
 
 // ===========================================================================
 // Actions (Layer 1)
@@ -392,7 +420,7 @@ const forwardedTableSlots = computed(() => {
 });
 
 const resolvedActions = computed(() => {
-  return props.actions
+  return actions.value
     .filter((action) => {
       if (action.show === undefined) return true;
       if (typeof action.show === "function") return action.show();
@@ -416,10 +444,15 @@ function resolveActionDisabled(action: CrudPageAction): boolean {
 
 /**
  * Whether to show the actions bar.
- * Visible when there are visible custom actions or query/reset buttons.
+ * Visible when there are visible custom actions, query/reset buttons,
+ * or any of the toolbar slots is provided.
  */
 const showActionsBar = computed(() => {
-  return resolvedActions.value.length > 0 || showQueryBar.value;
+  return (
+    resolvedActions.value.length > 0 ||
+    showQueryBar.value ||
+    Boolean(slots["toolbar-left"] || slots["actions-left"] || slots["actions-right"] || slots.query)
+  );
 });
 
 // ===========================================================================

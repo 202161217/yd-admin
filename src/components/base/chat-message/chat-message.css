@@ -4,26 +4,26 @@
 }
 
 .yd-chat-message + .yd-chat-message {
-  margin-top: 16px;
+  margin-top: var(--yd-spacing-lg);
 }
 
 /* ===== R14 工具调用与审批 ===== */
 .yd-chat-message__tool-calls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-bottom: var(--yd-spacing-md); /* 8px */
 }
 
 .yd-chat-message__approval-hint {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px var(--yd-spacing-md); /* 8px */
-  border-radius: var(--yd-radius-md, 8px);
+  gap: var(--yd-spacing-sm, 6px);
+  padding: var(--yd-spacing-sm, 6px) var(--yd-spacing-md);
+  border-radius: var(--yd-radius-md);
   background: var(--yd-color-warning-50);
   color: var(--yd-color-warning-600);
-  font-size: 12px;
+  font-size: var(--yd-font-size-sm);
   line-height: 1.5;
 }
 
@@ -38,7 +38,7 @@
 .yd-chat-message__media-image {
   max-width: 100%;
   max-height: 240px;
-  border-radius: var(--yd-radius-md, 8px);
+  border-radius: var(--yd-radius-md);
   border: 1px solid var(--yd-color-border);
   object-fit: cover;
   background: var(--yd-color-fg-subtle);
@@ -48,7 +48,7 @@
 .yd-chat-message__attachments {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-bottom: var(--yd-spacing-md); /* 8px */
 }
 
@@ -90,13 +90,13 @@
 .yd-chat-message__error {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-top: var(--yd-spacing-md); /* 8px */
-  padding: 6px var(--yd-spacing-md); /* 8px */
-  border-radius: var(--yd-radius-md, 8px);
+  padding: var(--yd-spacing-sm, 6px) var(--yd-spacing-md);
+  border-radius: var(--yd-radius-md);
   background: var(--yd-color-error-50);
   color: var(--yd-color-error-600);
-  font-size: 12px;
+  font-size: var(--yd-font-size-sm);
   line-height: 1.5;
 }
 
@@ -114,10 +114,10 @@
 .yd-chat-message__aborted {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-top: var(--yd-spacing-md); /* 8px */
-  color: var(--yd-text-secondary, var(--yd-color-fg-muted));
-  font-size: 12px;
+  color: var(--yd-text-muted);
+  font-size: var(--yd-font-size-sm);
   line-height: 1.5;
 }
 

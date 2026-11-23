@@ -11,6 +11,8 @@ export { default as YdCheckbox } from "./checkbox/checkbox.vue";
 export { default as YdCheckboxGroup } from "./checkbox/checkbox-group.vue";
 export { default as YdRadio } from "./radio/radio.vue";
 export { default as YdRadioGroup } from "./radio/radio-group.vue";
+// radio.md 的 options 行以 RadioOption 作标注 —— 不转发则 import type 不可达
+export type { RadioOption } from "./radio/types";
 export { default as YdTag } from "./tag/tag.vue";
 export { default as YdAvatar } from "./avatar/avatar.vue";
 export { default as YdBadge } from "./badge/badge.vue";
@@ -22,10 +24,14 @@ export { default as YdTimePicker } from "./time-picker/time-picker.vue";
 export { default as YdCascader } from "./cascader/cascader.vue";
 export { default as YdAutoComplete } from "./auto-complete/auto-complete.vue";
 export { default as YdTransfer } from "./transfer/transfer.vue";
+// transfer.md 的 props/插槽表以 TransferOption 为参数类型 —— 不转发则 import type 不可达
+export type { TransferOption } from "./transfer/types";
 export { default as YdUpload } from "./upload/upload.vue";
 export type { UploadFile, CustomRequestContext } from "./upload/types";
 export { default as YdLogin } from "./login/login.vue";
 export { default as YdLoginCentered } from "./login/login-centered.vue";
+// login.md / login-centered.md 的 props 表以这些类型作参数标注 —— 不转发则 import type 不可达
+export type { LoginBaseProps, Feature, SocialOption, TabOption } from "./login/types";
 export { default as YdCaptcha } from "./captcha/captcha.vue";
 export { default as YdPinInput } from "./pin-input/pin-input.vue";
 export { default as YdTreeSelect } from "./tree-select/tree-select.vue";
@@ -54,6 +60,8 @@ export type { ConversationSidebarItem } from "./conversation-sidebar/conversatio
 // 【唤醒】欢迎态与建议
 export { default as YdChatWelcome } from "./chat-welcome/chat-welcome.vue";
 export type { ChatWelcomeProps } from "./chat-welcome/types";
+export { default as YdPrompts } from "./prompts/prompts.vue";
+export type { PromptItem, PromptsProps } from "./prompts/types";
 export { default as YdSuggestion } from "./suggestion/suggestion.vue";
 // 同上：定义在 .vue script 块内，docs/components/suggestion.md 以它为 props/事件参数类型
 export type { SuggestionItem } from "./suggestion/suggestion.vue";
@@ -61,6 +69,7 @@ export type { SuggestionItem } from "./suggestion/suggestion.vue";
 // 【表达】输入、附件、提及、语音
 export { default as YdPromptInput } from "./prompt-input/prompt-input.vue";
 export type { PromptCommand } from "./prompt-input/prompt-command";
+export type { PromptContextItem } from "./prompt-input/prompt-context";
 export { default as YdAttachmentPreview } from "./attachment-preview/attachment-preview.vue";
 export { default as YdVoiceInput } from "./voice-input/voice-input.vue";
 

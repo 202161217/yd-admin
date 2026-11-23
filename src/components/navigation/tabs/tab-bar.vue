@@ -58,11 +58,23 @@
                   [e('tab--touch-dragging')]: touchDragState.isDragging,
                 },
               ]"
-              v-memo="[modelValue === tab.key, tab.label, tab.disabled, tab.closable]"
+              v-memo="[
+                modelValue === tab.key,
+                tab.label,
+                tab.disabled,
+                tab.closable,
+                tab.icon,
+                tabbableKey === tab.key,
+                dragIndex,
+                placeholderIndex,
+                touchDragState.isDragging,
+              ]"
+              :id="tabDomId(tab.key)"
               role="tab"
               :aria-selected="modelValue === tab.key"
+              :aria-controls="panelDomId"
               :aria-disabled="tab.disabled"
-              :tabindex="modelValue === tab.key ? 0 : -1"
+              :tabindex="tab.key === tabbableKey ? 0 : -1"
               draggable="true"
               @click="handleTabClick(tab)"
               @contextmenu.prevent="handleContextMenu($event, tab)"
@@ -75,10 +87,12 @@
               @touchstart="handleTouchStart($event, visibleRange.start + idx)"
               @touchmove="handleTouchMove($event, visibleRange.start + idx)"
               @touchend="handleTouchEnd($event)"
+              @touchcancel="handleTouchCancel"
             >
               <span v-if="tab.icon" :class="e('icon')">{{ tab.icon }}</span>
               <span :class="e('label')" v-html="displayLabel(tab.label)" />
               <button
+                type="button"
                 v-if="tab.closable"
                 :class="e('close')"
                 :aria-label="t('tabs.closeTab', { label: tab.label })"
@@ -113,11 +127,23 @@
                   [e('tab--touch-dragging')]: touchDragState.isDragging,
                 },
               ]"
-              v-memo="[modelValue === tab.key, tab.label, tab.disabled, tab.closable]"
+              v-memo="[
+                modelValue === tab.key,
+                tab.label,
+                tab.disabled,
+                tab.closable,
+                tab.icon,
+                tabbableKey === tab.key,
+                dragIndex,
+                placeholderIndex,
+                touchDragState.isDragging,
+              ]"
+              :id="tabDomId(tab.key)"
               role="tab"
               :aria-selected="modelValue === tab.key"
+              :aria-controls="panelDomId"
               :aria-disabled="tab.disabled"
-              :tabindex="modelValue === tab.key ? 0 : -1"
+              :tabindex="tab.key === tabbableKey ? 0 : -1"
               draggable="true"
               @click="handleTabClick(tab)"
               @contextmenu.prevent="handleContextMenu($event, tab)"
@@ -130,10 +156,12 @@
               @touchstart="handleTouchStart($event, index)"
               @touchmove="handleTouchMove($event, index)"
               @touchend="handleTouchEnd($event)"
+              @touchcancel="handleTouchCancel"
             >
               <span v-if="tab.icon" :class="e('icon')">{{ tab.icon }}</span>
               <span :class="e('label')" v-html="displayLabel(tab.label)" />
               <button
+                type="button"
                 v-if="tab.closable"
                 :class="e('close')"
                 :aria-label="t('tabs.closeTab', { label: tab.label })"
@@ -163,6 +191,7 @@
       <!-- 新增按钮（在滚动容器外部，不随 tabs 滚动）
            有右侧箭头时隐藏，避免空间冲突 -->
       <button
+        type="button"
         v-if="editable && !showRightArrow"
         :class="e('add')"
         @click="$emit('add')"
@@ -253,6 +282,10 @@ interface Props {
   /** 右键菜单打开时，禁止 tooltip 弹窗 */
   suppressTooltip?: boolean;
   emptyText?: string;
+  /** tab 元素 id 前缀（`${prefix}-tab-${key}`），供 panel 的 aria-labelledby 指向 */
+  tabIdPrefix?: string;
+  /** tabpanel 的 id，每个 tab 的 aria-controls 都指向它 */
+  panelId?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -267,7 +300,22 @@ const props = withDefaults(defineProps<Props>(), {
   tooltipClose: true,
   suppressTooltip: false,
   emptyText: "",
+  tabIdPrefix: undefined,
+  panelId: undefined,
 });
+
+/**
+ * 某个 tab 的 DOM id。
+ * WAI-ARIA tabs 模式要求 tab 与 tabpanel 双向关联（`aria-controls` ↔ `aria-labelledby`），
+ * 双方都需要稳定 id。用 tab.key 派生而不是索引：拖拽重排 / 关闭后索引会变，key 不变。
+ * 没有 prefix（独立使用 YdTabBar）时不加 id，保持旧输出。
+ */
+function tabDomId(key: string): string | undefined {
+  return props.tabIdPrefix ? `${props.tabIdPrefix}-tab-${key}` : undefined;
+}
+
+/** tab 的 aria-controls 目标；无 panel（noContent / 无插槽）时为 undefined */
+const panelDomId = computed(() => props.panelId);
 
 interface Emits {
   (e: "tab-click", tab: TabItem): void;
@@ -283,6 +331,19 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const mergedTabs = computed(() => props.tabs);
+
+/**
+ * roving tabindex 的落点键：`modelValue` 命中且未被禁用时用它；
+ * 否则回落到首个可用 tab（未传 v-model / 值指向已关闭的 tab 都是常见用法，
+ * 那时若仍按 `modelValue === tab.key` 判定，整组 tab 全为 -1，键盘 Tab 不进来）。
+ * 虚拟滚动与普通分支共用同一个键，避免两处判定漂移。
+ */
+const tabbableKey = computed(() => {
+  const list = mergedTabs.value;
+  const active = list.find((tab) => tab.key === props.modelValue);
+  if (active && !active.disabled) return active.key;
+  return list.find((tab) => !tab.disabled)?.key;
+});
 
 // Refs
 const headerRef = ref<HTMLElement>();
@@ -303,6 +364,7 @@ const {
   handleTouchStart,
   handleTouchMove,
   handleTouchEnd,
+  handleTouchCancel,
 } = useTabBarDrag(headerRef, navRef, mergedTabs, emit);
 
 // Tooltip state
@@ -317,13 +379,22 @@ const hideTooltipTimer = ref<number | null>(null);
 // ===== Virtual Scroll =====
 const scrollOffset = ref(0);
 
+// `itemHeight` 参与**除法与乘法**，脏值让标签栏整片消失。实测（40 个标签 + `virtualScroll`）：
+// `itemHeight=0` / `NaN` / `null` → **渲染 0 个标签**（栏全空、零报错）；`-20` → 只渲染 4 个，
+// 且两侧 spacer 宽度成负数（`-1520px`，占位反向拉伸、布局错乱）。
+// ⚠️ 先判 `typeof`：`Number(null)` / `Number("")` 都是 **0**。
+const safeItemHeight = computed(() => {
+  const v = props.itemHeight;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 32;
+});
+
 const visibleRange = computed(() => {
   if (!props.virtualScroll || mergedTabs.value.length <= 10) {
     return { start: 0, end: mergedTabs.value.length };
   }
   const containerWidth = virtualContainerRef.value?.clientWidth ?? 800;
-  const visibleCount = Math.ceil(containerWidth / props.itemHeight) + 4;
-  const startIndex = Math.floor(scrollOffset.value / props.itemHeight);
+  const visibleCount = Math.ceil(containerWidth / safeItemHeight.value) + 4;
+  const startIndex = Math.floor(scrollOffset.value / safeItemHeight.value);
   const start = Math.max(0, startIndex - 2);
   const end = Math.min(mergedTabs.value.length, start + visibleCount);
   return { start, end };
@@ -331,12 +402,12 @@ const visibleRange = computed(() => {
 
 const leadingSpacerWidth = computed(() => {
   if (!props.virtualScroll) return 0;
-  return visibleRange.value.start * props.itemHeight;
+  return visibleRange.value.start * safeItemHeight.value;
 });
 
 const trailingSpacerWidth = computed(() => {
   if (!props.virtualScroll) return 0;
-  return (mergedTabs.value.length - visibleRange.value.end) * props.itemHeight;
+  return (mergedTabs.value.length - visibleRange.value.end) * safeItemHeight.value;
 });
 
 const visibleTabs = computed(() => {
@@ -643,7 +714,7 @@ function handleTooltipClose() {
 // ===== Label Display =====
 function displayLabel(label: string): string {
   if (!props.sanitizeLabel) {
-    if (import.meta.env.DEV && /<[^>]*>/.test(label)) {
+    if (import.meta.env?.DEV && /<[^>]*>/.test(label)) {
       console.warn(
         `[yd-tab-bar] Unsanitized HTML detected in tab label: "${label.slice(0, 50)}...". ` +
           "Enable sanitizeLabel or sanitize manually.",

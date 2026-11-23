@@ -5,10 +5,27 @@
       <!-- 高亮框 -->
       <div v-if="targetRect" :class="e('highlight')" :style="highlightStyle" />
       <!-- 面板 -->
-      <div :class="e('panel')" :style="panelStyle">
+      <div
+        ref="panelRef"
+        :class="e('panel')"
+        :style="panelStyle"
+        role="dialog"
+        aria-modal="true"
+        :aria-labelledby="step.title ? titleId : undefined"
+        :aria-label="step.title ? undefined : t('tour.ariaLabel')"
+        tabindex="-1"
+        @keydown="handleKeydown"
+      >
         <div :class="e('panel-header')">
-          <span :class="e('panel-title')">{{ step.title }}</span>
-          <button :class="e('panel-close')" :aria-label="t('modal.close')" @click="close">×</button>
+          <span :class="e('panel-title')" :id="titleId">{{ step.title }}</span>
+          <button
+            type="button"
+            :class="e('panel-close')"
+            :aria-label="t('modal.close')"
+            @click="close"
+          >
+            ×
+          </button>
         </div>
         <div v-if="step.description" :class="e('panel-description')">
           {{ step.description }}
@@ -16,10 +33,10 @@
         <div :class="e('panel-footer')">
           <span :class="e('panel-indicator')"> {{ current + 1 }} / {{ steps.length }} </span>
           <span :class="e('panel-actions')">
-            <button v-if="current > 0" :class="e('panel-btn')" @click="prev">
+            <button type="button" v-if="current > 0" :class="e('panel-btn')" @click="prev">
               {{ t("tour.prev") }}
             </button>
-            <button :class="[e('panel-btn'), e('panel-btn--primary')]" @click="next">
+            <button type="button" :class="[e('panel-btn'), e('panel-btn--primary')]" @click="next">
               {{ current === steps.length - 1 ? t("tour.finish") : t("tour.next") }}
             </button>
           </span>
@@ -31,9 +48,11 @@
 
 <script setup lang="ts">
 import "./tour.css";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { throttle } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { t } from "../../../locales/index.js";
 import type { TourEmits, TourProps } from "./types";
 
@@ -54,7 +73,20 @@ const emit = defineEmits<TourEmits>();
 const { b, e } = useNamespace("yd-tour");
 
 const visible = ref(props.modelValue);
-const current = ref(props.startCurrent);
+/**
+ * 起始步骤索引。模板是 `v-if="visible && step"`，而 `step = steps[current]` ——
+ * 索引一旦不是合法下标（`NaN` / `Infinity` / 负数 / 越界），`step` 为 `undefined`，
+ * **整个引导弹窗不渲染**：没有遮罩、没有面板、没有任何报错，调用方只会觉得「引导没弹出来」。
+ * `null` 也走同一路径（`steps[null]` 等于 `steps["null"]`）。故三处赋值点统一归一。
+ */
+function normalizeStepIndex(value: unknown): number {
+  const list = props.steps ?? [];
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  const last = list.length - 1;
+  if (last < 0) return 0;
+  return Math.min(Math.max(Math.trunc(value), 0), last);
+}
+const current = ref(normalizeStepIndex(props.startCurrent));
 const teleportEnabled = ref(true);
 const targetRect = ref<{
   top: number;
@@ -66,9 +98,53 @@ const targetRect = ref<{
 
 const step = computed(() => props.steps[current.value]);
 
+const panelRef = ref<HTMLElement | null>(null);
+const titleId = `yd-tour-title-${useId()}`;
+// 引导层是模态面板：声明 aria-modal 就必须真的圈闭焦点，并逐层响应 Escape
+const { handleTabKey, focusFirst } = useFocusTrap(panelRef);
+const escapeLayer = useEscapeLayer(() => visible.value);
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    if (!escapeLayer.claim(event)) return;
+    event.preventDefault();
+    close();
+    return;
+  }
+  handleTabKey(event);
+}
+
+// 切换步骤后目标元素随之变化，必须重新测量；「上一步」按钮在第一步会被移除，
+// 焦点若正落在它上面会掉回 body 并突破模态圈闭，这里一并兜底
+watch(current, () => {
+  measure();
+  nextTick(() => {
+    if (!panelRef.value?.contains(document.activeElement)) focusFirst();
+  });
+});
+
+/** 打开/切步后把焦点移入面板，关闭后归还到打开前的元素 */
+let previousFocus: HTMLElement | null = null;
+watch(
+  () => visible.value,
+  (on) => {
+    if (on) {
+      previousFocus = document.activeElement as HTMLElement | null;
+      nextTick(() => focusFirst());
+    } else if (previousFocus) {
+      previousFocus.focus?.();
+      previousFocus = null;
+    }
+  },
+  { immediate: true },
+);
+
 function syncFromProps() {
   visible.value = props.modelValue;
-  if (props.modelValue) current.value = props.startCurrent;
+  if (props.modelValue) {
+    current.value = normalizeStepIndex(props.startCurrent);
+    measure();
+  }
 }
 
 function measure() {
@@ -149,7 +225,7 @@ watch(
     if (val === visible.value) return;
     if (val) {
       visible.value = true;
-      current.value = props.startCurrent;
+      current.value = normalizeStepIndex(props.startCurrent);
       measure();
     } else {
       visible.value = false;

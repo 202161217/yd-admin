@@ -5,6 +5,12 @@
   width: 100%;
 }
 .yd-skeleton__avatar {
+  /* `avatar` 的文档口径是 `boolean | number | string`，而 `true` 不带任何尺寸 ——
+     此前该分支既不写内联尺寸、CSS 也没有默认值，占位块塌成 **0×0**、完全不可见
+     （骨架屏"正在加载"的视觉承诺直接消失）。默认值对齐 YdAvatar 的 medium = 40px；
+     数字/字符串尺寸仍由内联样式覆盖，优先级不受影响。 */
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--yd-color-muted);
   flex-shrink: 0;

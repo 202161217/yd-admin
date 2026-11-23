@@ -15,12 +15,14 @@
     <!-- Command menu -->
     <div
       v-if="showCommands"
+      :id="commandListboxId"
       :class="ns.e('commands')"
       role="listbox"
       :aria-label="t('promptInput.commandMenu')"
     >
       <button
         v-for="(command, index) in commandList"
+        :id="commandOptionId(index)"
         :key="command.key"
         :class="[ns.e('command'), activeCommandIndex === index && ns.em('command', 'active')]"
         role="option"
@@ -41,13 +43,42 @@
       </button>
     </div>
 
+    <!-- Context (@) menu：复用命令菜单的几何与键盘交互 -->
+    <div
+      v-if="showContextMenu"
+      :id="contextListboxId"
+      :class="ns.e('commands')"
+      role="listbox"
+      :aria-label="t('promptInput.contextMenu')"
+    >
+      <button
+        v-for="(item, index) in contextList"
+        :id="contextOptionId(index)"
+        :key="item.key"
+        :class="[ns.e('command'), activeContextIndex === index && ns.em('command', 'active')]"
+        role="option"
+        type="button"
+        :aria-selected="activeContextIndex === index"
+        @mousedown.prevent
+        @mouseenter="activeContextIndex = index"
+        @click="selectContext(item)"
+      >
+        <YdIcon v-if="item.icon" :name="item.icon" :size="14" :class="ns.e('command-icon')" />
+        <span :class="ns.e('command-info')">
+          <span :class="ns.e('command-label')">{{ item.label }}</span>
+          <span v-if="item.description" :class="ns.e('command-desc')">{{ item.description }}</span>
+        </span>
+        <span :class="ns.e('command-key')">{{ contextTrigger }}{{ item.key }}</span>
+      </button>
+    </div>
+
     <!-- Input container：上行文本域（全宽）+ 下行操作栏（所有按钮统一排在最底一行） -->
     <div :class="ns.e('container')">
       <!-- Attachments preview：v0.6.5 移入容器内部 —— 附件是"输入器里的内容"，
            不是与输入器并列的一张卡；ChatGPT/Claude 的附件 chip 都渲染在作曲卡内部。
            渲染基准是 localFiles 而非 files prop：父组件未绑定 update:files 时
            （非受控用法）拖入的文件也能立即显示，否则"拖了附件却看不到"。
-           受控用法不受影响 —— props.files 变化仍经 watch 同步进 localFiles。
+           受控用法不受影响 —— files.value 变化仍经 watch 同步进 localFiles。
            R10 改引 YdAttachmentPreview chip 变体，消灭手写胶囊重复 -->
       <div v-if="localFiles.length > 0" :class="ns.e('attachments')">
         <YdAttachmentPreview
@@ -60,6 +91,23 @@
         />
       </div>
 
+      <!-- Selected context chips：@ 引用选中后以 chip 形态固定在输入区顶部 -->
+      <div v-if="localContext.length > 0" :class="ns.e('contexts')">
+        <span v-for="(item, index) in localContext" :key="item.key" :class="ns.e('context-chip')">
+          <YdIcon v-if="item.icon" :name="item.icon" :size="12" />
+          <span :class="ns.e('context-label')">{{ item.label }}</span>
+          <button
+            type="button"
+            :class="ns.e('context-remove')"
+            :aria-label="t('promptInput.removeContext')"
+            :title="t('promptInput.removeContext')"
+            @click="removeContext(index)"
+          >
+            <YdIcon name="close" :size="12" />
+          </button>
+        </span>
+      </div>
+
       <!-- 文本域独占上方全宽 —— 附件等按钮不再侵入输入区 -->
       <div :class="ns.e('main')">
         <textarea
@@ -69,6 +117,10 @@
           :class="textareaClasses"
           :placeholder="placeholder || t('promptInput.placeholder')"
           :aria-label="t('promptInput.placeholder')"
+          aria-haspopup="listbox"
+          :aria-controls="activeListboxId"
+          :aria-activedescendant="activeDescendantId"
+          v-bind="formItemContext?.errorAriaAttrs?.value"
           :disabled="isDisabled"
           :rows="1"
           @input="handleInput"
@@ -106,10 +158,33 @@
             <YdIcon name="paperclip" :size="16" />
           </button>
 
+          <!-- Context (@) button：与附件按钮同排，点击在光标处插入触发前缀 -->
+          <button
+            type="button"
+            v-if="contextItems.length > 0"
+            :class="ns.e('action')"
+            :disabled="isDisabled"
+            :aria-label="t('promptInput.mentionTrigger')"
+            :title="t('promptInput.mentionTrigger')"
+            @click="triggerContext"
+          >
+            <YdIcon name="file-text" :size="16" />
+          </button>
+
           <slot name="toolbar" />
         </div>
 
         <div :class="ns.e('controls')">
+          <!-- Context token usage：传入 contextLength 后显示（token 数随文本/引用实时估算） -->
+          <YdTokenCounter
+            v-if="contextLength && contextLength > 0"
+            :text="tokenEstimateText"
+            :context-length="contextLength"
+            :label="t('promptInput.tokensUsed')"
+            size="small"
+            :class="ns.e('token-usage')"
+          />
+
           <!-- Stop button (streaming)：复用 YdStopButton 的 circle 形态，
                尺寸经 .yd-prompt-input__stop 注入 --yd-stop-button-size 对齐 submit 控制 -->
           <YdStopButton
@@ -138,10 +213,9 @@
       </div>
     </div>
 
-    <!-- Hidden file input -->
+    <!-- Hidden file input（不加 id：与 textarea 同 id 会让 label[for] 指向错误的元素） -->
     <input
       ref="fileInputRef"
-      :id="mergedId"
       type="file"
       :multiple="allowMultipleFiles"
       :accept="fileTypes"
@@ -153,7 +227,7 @@
 
 <script setup lang="ts">
 import "./prompt-input.css";
-import { ref, computed, watch, nextTick, inject, useAttrs } from "vue";
+import { ref, computed, watch, nextTick, inject, useAttrs, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -161,12 +235,15 @@ import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
 import YdAttachmentPreview from "../attachment-preview/attachment-preview.vue";
 import YdStopButton from "../stop-button/stop-button.vue";
+import YdTokenCounter from "../token-counter/token-counter.vue";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import type { FormItemContext } from "../../../constants/injection-keys";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { matchPromptCommands } from "./prompt-command";
 import type { PromptCommand } from "./prompt-command";
+import { matchPromptContext } from "./prompt-context";
+import type { PromptContextItem } from "./prompt-context";
 
 defineOptions({
   name: "YdPromptInput",
@@ -205,6 +282,14 @@ interface Props {
   commands?: PromptCommand[];
   /** 命令触发前缀 */
   commandTrigger?: string;
+  /** @ 引用候选项（传入后启用 @ 上下文引用） */
+  contextItems?: PromptContextItem[];
+  /** 引用触发前缀 */
+  contextTrigger?: string;
+  /** 受控的已选引用（v-model:context）。不传时组件内部维护 */
+  context?: PromptContextItem[];
+  /** 模型上下文窗口（千 token），传入后显示 token 占用条 */
+  contextLength?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -224,7 +309,15 @@ const props = withDefaults(defineProps<Props>(), {
   stopLabel: "",
   commands: () => [],
   commandTrigger: "/",
+  contextItems: () => [],
+  contextTrigger: "@",
+  context: undefined,
+  contextLength: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const files = computed<File[]>(() => props.files ?? []);
+const contextItems = computed<PromptContextItem[]>(() => props.contextItems ?? []);
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
@@ -235,6 +328,10 @@ const emit = defineEmits<{
   (e: "blur", event: FocusEvent): void;
   /** 选中斜杠命令时触发 */
   (e: "command", command: PromptCommand): void;
+  /** 已选引用变化（选中或移除时触发） */
+  (e: "update:context", items: PromptContextItem[]): void;
+  /** 选中一条 @ 引用 */
+  (e: "select-context", item: PromptContextItem): void;
 }>();
 
 const ns = useNamespace("yd-prompt-input");
@@ -251,12 +348,15 @@ const { size: configSize } = useConfig();
 const textareaRef = ref<HTMLTextAreaElement>();
 const fileInputRef = ref<HTMLInputElement>();
 const inputValue = ref(props.modelValue);
-const localFiles = ref<File[]>([...props.files]);
+const localFiles = ref<File[]>([...files.value]);
 const isFocused = ref(false);
 const isDragging = ref(false);
 const caret = ref(0);
 const activeCommandIndex = ref(0);
 const commandsDismissed = ref(false);
+const activeContextIndex = ref(0);
+const contextDismissed = ref(false);
+const localContext = ref<PromptContextItem[]>(props.context ? [...props.context] : []);
 
 let dragDepth = 0;
 
@@ -292,6 +392,75 @@ const showCommands = computed(
     commandList.value.length > 0,
 );
 
+/**
+ * combobox / listbox / option 的 DOM id。
+ *
+ * 命令菜单与上下文菜单是**互斥**的两个 listbox：`aria-controls` 只能指当前展开
+ * 的那个，指错（或指向未渲染的 id）会让读屏读到空列表。
+ */
+const a11yUid = useId();
+const commandListboxId = computed(() => `yd-prompt-input-cmd-listbox-${a11yUid}`);
+const contextListboxId = computed(() => `yd-prompt-input-ctx-listbox-${a11yUid}`);
+function commandOptionId(index: number): string {
+  return `yd-prompt-input-${a11yUid}-cmd-${index}`;
+}
+function contextOptionId(index: number): string {
+  return `yd-prompt-input-${a11yUid}-ctx-${index}`;
+}
+
+const contextMatches = computed(() =>
+  matchPromptContext(inputValue.value, caret.value, contextItems.value, props.contextTrigger),
+);
+const contextList = computed(() => contextMatches.value?.items ?? []);
+const showContextMenu = computed(
+  () =>
+    isFocused.value &&
+    !isDisabled.value &&
+    !props.streaming &&
+    !contextDismissed.value &&
+    contextList.value.length > 0,
+);
+
+/** 当前展开的 listbox（两者互斥；都未展开时为 undefined，不产生悬空 `aria-controls`） */
+const activeListboxId = computed<string | undefined>(() => {
+  if (showCommands.value) return commandListboxId.value;
+  if (showContextMenu.value) return contextListboxId.value;
+  return undefined;
+});
+
+/**
+ * 当前高亮项 id。
+ *
+ * 命令菜单与上下文菜单**同时**可能满足展开条件（各自的触发词并存时），但键盘
+ * 分支是「命令菜单优先、命中即 return」，读屏指向必须与键盘实际路径一致。
+ */
+const activeDescendantId = computed<string | undefined>(() => {
+  if (showCommands.value) {
+    return commandList.value[activeCommandIndex.value]
+      ? commandOptionId(activeCommandIndex.value)
+      : undefined;
+  }
+  if (showContextMenu.value) {
+    return contextList.value[activeContextIndex.value]
+      ? contextOptionId(activeContextIndex.value)
+      : undefined;
+  }
+  return undefined;
+});
+
+// token 估算文本 = 输入内容 + 已选引用的 key（近似真实发给模型的可见上下文）
+const tokenEstimateText = computed(() => {
+  const contextText = localContext.value.map((item) => item.key).join(" ");
+  return `${inputValue.value} ${contextText}`.trim();
+});
+
+watch(
+  () => props.context,
+  (val) => {
+    localContext.value = val ? [...val] : [];
+  },
+);
+
 watch(
   () => props.modelValue,
   (val) => {
@@ -300,7 +469,7 @@ watch(
 );
 
 watch(
-  () => props.files,
+  () => files.value,
   (val) => {
     localFiles.value = [...val];
   },
@@ -313,7 +482,9 @@ function handleInput(event: Event) {
   emit("update:modelValue", value);
   caret.value = target.selectionStart ?? value.length;
   commandsDismissed.value = false;
+  contextDismissed.value = false;
   activeCommandIndex.value = 0;
+  activeContextIndex.value = 0;
 
   if (props.autoResize) {
     adjustHeight();
@@ -321,8 +492,9 @@ function handleInput(event: Event) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  // IME 组合输入（中文/日文输入法选词）期间不触发命令/提交逻辑
-  if (event.isComposing) return;
+  // IME 组合输入（中文/日文输入法选词）期间不触发命令/提交逻辑。
+  // `keyCode === 229` 兜底个别旧版 IME / 浏览器：它们组合期间不置 `isComposing`。
+  if (event.isComposing || event.keyCode === 229) return;
   if (showCommands.value) {
     const list = commandList.value;
     if (event.key === "ArrowDown") {
@@ -354,6 +526,37 @@ function handleKeydown(event: KeyboardEvent) {
     }
   }
 
+  if (showContextMenu.value) {
+    const list = contextList.value;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      activeContextIndex.value = (activeContextIndex.value + 1) % list.length;
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      activeContextIndex.value = (activeContextIndex.value - 1 + list.length) % list.length;
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      const item = list[activeContextIndex.value];
+      if (item) selectContext(item);
+      return;
+    }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      const item = list[activeContextIndex.value];
+      if (item) selectContext(item);
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      contextDismissed.value = true;
+      return;
+    }
+  }
+
   // Enter 提交；Cmd/Ctrl+Enter 无条件提交，Shift+Enter 换行
   const isCmdEnter = event.metaKey || event.ctrlKey;
   if (event.key === "Enter" && (isCmdEnter || (props.submitOnEnter && !event.shiftKey))) {
@@ -365,7 +568,9 @@ function handleKeydown(event: KeyboardEvent) {
 function handleFocus(event: FocusEvent) {
   isFocused.value = true;
   commandsDismissed.value = false;
+  contextDismissed.value = false;
   activeCommandIndex.value = 0;
+  activeContextIndex.value = 0;
   const ta = textareaRef.value;
   caret.value = ta?.selectionStart ?? inputValue.value.length;
   emit("focus", event);
@@ -374,6 +579,7 @@ function handleFocus(event: FocusEvent) {
 function handleBlur(event: FocusEvent) {
   isFocused.value = false;
   commandsDismissed.value = true;
+  contextDismissed.value = true;
   emit("blur", event);
 }
 
@@ -413,6 +619,61 @@ function selectCommand(command: PromptCommand) {
       ta.focus();
       adjustHeight();
     }
+  });
+}
+
+function selectContext(item: PromptContextItem) {
+  const match = contextMatches.value;
+  if (!match) return;
+  // @ 引用选中后从输入文本中移除整段触发词，改为固定 chip
+  const nextValue =
+    `${inputValue.value.slice(0, match.start)}${inputValue.value.slice(match.end)}`.trimStart();
+  inputValue.value = nextValue;
+  emit("update:modelValue", nextValue);
+  caret.value = Math.min(match.start, nextValue.length);
+  contextDismissed.value = true;
+  activeContextIndex.value = 0;
+  addContext(item);
+  nextTick(() => {
+    const ta = textareaRef.value;
+    if (ta) {
+      ta.setSelectionRange(caret.value, caret.value);
+      ta.focus();
+      adjustHeight();
+    }
+  });
+}
+
+function addContext(item: PromptContextItem) {
+  if (localContext.value.some((existing) => existing.key === item.key)) return;
+  localContext.value = [...localContext.value, item];
+  emit("update:context", [...localContext.value]);
+  emit("select-context", item);
+}
+
+function removeContext(index: number) {
+  localContext.value.splice(index, 1);
+  emit("update:context", [...localContext.value]);
+}
+
+function triggerContext() {
+  if (isDisabled.value) return;
+  const ta = textareaRef.value;
+  if (!ta) return;
+  const trigger = props.contextTrigger;
+  const insertAt = ta.selectionStart ?? inputValue.value.length;
+  // 光标不在词首时先补一个空格，保证触发前缀作为独立单词生效
+  const needsSpace = insertAt > 0 && !/[\s]/.test(inputValue.value[insertAt - 1] ?? " ");
+  const prefix = (needsSpace ? " " : "") + trigger;
+  const nextValue = `${inputValue.value.slice(0, insertAt)}${prefix}${inputValue.value.slice(insertAt)}`;
+  inputValue.value = nextValue;
+  emit("update:modelValue", nextValue);
+  caret.value = insertAt + prefix.length;
+  contextDismissed.value = false;
+  nextTick(() => {
+    ta.setSelectionRange(caret.value, caret.value);
+    ta.focus();
+    adjustHeight();
   });
 }
 

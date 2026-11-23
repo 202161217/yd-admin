@@ -243,3 +243,46 @@ describe("useExport — download and exportAndDownload", () => {
     expect(click).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * `revokeObjectURL` 的时机契约（第九十轮）。
+ *
+ * 同库四处下载实现里有三处（`chat-export.ts` / `use-table-export.ts` /
+ * `artifacts-panel.vue`）都在注释里写明「必须延后一个宏任务，否则部分浏览器会在下载
+ * 真正开始前回收 blob，产出 **0 字节文件**」，唯独 flow-chart 的两处（`downloadBlob`、
+ * `downloadJSON`）在 `click()` 之后同步撤销 —— **同一行为两套相反实现**。
+ *
+ * 判据：`click()` 返回时（同步阶段）`revokeObjectURL` 必须**一次都没被调用**；
+ * 推完宏任务后才恰好调用一次。这个断言在旧实现下必然失败，与「注释声称」互相印证。
+ */
+describe("下载实现 — revokeObjectURL 必须延后到宏任务", () => {
+  test("downloadBlob：同步阶段不撤销，宏任务里撤销一次", async () => {
+    installDomMocks();
+    const api = makeHarness(null);
+    const revoke = vi.mocked(URL.revokeObjectURL);
+    // 清掉前面用例排入宏任务的残余调用，只观测本次 downloadBlob
+    await new Promise((r) => setTimeout(r, 0));
+    revoke.mockClear();
+
+    api.downloadBlob(new Blob(["x"]), "flow.png");
+    expect(revoke).not.toHaveBeenCalled();
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(revoke).toHaveBeenCalledTimes(1);
+  });
+
+  test("downloadBlob：程序化点击被拦截时仍在同步阶段回收（不留泄漏）", async () => {
+    installDomMocks();
+    const api = makeHarness(null);
+    const revoke = vi.mocked(URL.revokeObjectURL);
+    await new Promise((r) => setTimeout(r, 0));
+    revoke.mockClear();
+    const click = vi.spyOn(HTMLElement.prototype, "click").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+
+    api.downloadBlob(new Blob(["x"]), "flow.png");
+    expect(revoke).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+});

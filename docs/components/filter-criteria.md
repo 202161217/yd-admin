@@ -58,26 +58,25 @@ function handleReset() {
 
 ## 属性
 
-| 属性名      | 类型                                   | 默认值                                 | 说明               |
-| ----------- | -------------------------------------- | -------------------------------------- | ------------------ |
-| filters     | `CrudPageFilter[]`                     | `[]`                                   | 筛选条件配置       |
-| modelValue  | `Record<string, any>`                  | `{}`                                   | 筛选值（v-model）  |
-| showQuery   | `boolean`                              | `true`                                 | 是否显示查询按钮   |
-| showReset   | `boolean`                              | `true`                                 | 是否显示重置按钮   |
-| loading     | `boolean`                              | `false`                                | 是否加载中         |
-| size        | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | —                                      | 组件尺寸           |
-| queryButton | `FilterCriteriaButtonConfig`           | `{ text: '查询', variant: 'primary' }` | 查询按钮配置       |
-| resetButton | `FilterCriteriaButtonConfig`           | `{ text: '重置', variant: 'outline' }` | 重置按钮配置       |
-| hideToolbar | `boolean`                              | `false`                                | 是否隐藏工具栏区域 |
+| 属性名      | 类型                                       | 默认值                                            | 说明               |
+| ----------- | ------------------------------------------ | ------------------------------------------------- | ------------------ |
+| filters     | `CrudPageFilter[]`                         | `[]`                                              | 筛选条件配置       |
+| modelValue  | `Record<string, any>`                      | `{}`                                              | 筛选值（v-model）  |
+| showQuery   | `boolean`                                  | `true`                                            | 是否显示查询按钮   |
+| showReset   | `boolean`                                  | `true`                                            | 是否显示重置按钮   |
+| loading     | `boolean`                                  | `false`                                           | 是否加载中         |
+| size        | `'mini' \| 'small' \| 'medium' \| 'large'` | —                                                 | 组件尺寸           |
+| queryButton | `FilterCriteriaButtonConfig`               | `{ text: t("common.query"), variant: 'primary' }` | 查询按钮配置       |
+| resetButton | `FilterCriteriaButtonConfig`               | `{ text: t("common.reset"), variant: 'outline' }` | 重置按钮配置       |
+| hideToolbar | `boolean`                                  | `false`                                           | 是否隐藏工具栏区域 |
 
 ### FilterCriteriaButtonConfig
 
-| 属性名  | 类型                                                                                                                 | 默认值 | 说明                                                      |
-| ------- | -------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------- |
-| text    | `string`                                                                                                             | —      | 按钮文本                                                  |
-| variant | `'default' \| 'primary' \| 'success' \| 'warning' \| 'error' \| 'info' \| 'outline' \| 'dashed' \| 'text' \| 'link'` | —      | 按钮变体（标准名）                                        |
-| type    | `LegacyButtonVariant`（`@deprecated`，含 `"danger"`）                                                                | —      | 遗留别名，经 `toButtonVariant()` 归一化后映射到 `variant` |
-| size    | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'`                                                                               | —      | 按钮尺寸                                                  |
+| 属性名  | 类型                                                                                                                 | 默认值 | 说明               |
+| ------- | -------------------------------------------------------------------------------------------------------------------- | ------ | ------------------ |
+| text    | `string`                                                                                                             | —      | 按钮文本           |
+| variant | `'default' \| 'primary' \| 'success' \| 'warning' \| 'error' \| 'info' \| 'outline' \| 'dashed' \| 'text' \| 'link'` | —      | 按钮变体（标准名） |
+| size    | `'mini' \| 'small' \| 'medium' \| 'large'`                                                                           | —      | 按钮尺寸           |
 
 ## 事件
 

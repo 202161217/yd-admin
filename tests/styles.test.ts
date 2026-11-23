@@ -21,10 +21,13 @@ describe("Design Tokens", () => {
   });
 
   test("has radius system", () => {
-    expect(tokens.radius.sm).toBe("3px");
+    // 2026-11-06 收敛：radius-sm 与 radius-base 合并为 4px（此断言曾固化旧值 3px）
+    expect(tokens.radius.xs).toBe("2px");
+    expect(tokens.radius.sm).toBe("4px");
     expect(tokens.radius.base).toBe("4px");
     expect(tokens.radius.md).toBe("6px");
     expect(tokens.radius.lg).toBe("8px");
+    expect(tokens.radius.xl).toBe("12px");
   });
 
   test("has shadow system", () => {

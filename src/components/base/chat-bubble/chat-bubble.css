@@ -61,9 +61,7 @@
   background-color: var(--yd-ai-surface-elevated);
   border: 1px solid transparent;
   color: var(--yd-color-text-primary, #1a1a1a);
-  box-shadow:
-    var(--yd-ai-glow, 0 1px 2px rgba(0, 0, 0, 0.04)),
-    0 8px 24px rgba(99, 102, 241, 0.06);
+  box-shadow: var(--yd-ai-glow, 0 1px 2px rgba(0, 0, 0, 0.04)), var(--yd-shadow-base);
 }
 
 .yd-chat-bubble--user .yd-chat-bubble__bubble {

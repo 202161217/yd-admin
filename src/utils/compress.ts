@@ -22,12 +22,33 @@ function isCompressionSupported(): boolean {
  */
 const MAX_COMPRESSED_INPUT_SIZE = 50 * 1024 * 1024;
 
+/**
+ * 把任意字符串编码成「只含 0~255 码元」的 latin1 串，供 `btoa` 使用。
+ *
+ * ⚠️ 不能再用 `unescape(encodeURIComponent(data))`（第九十二轮）：
+ * `encodeURIComponent` 对**孤立代理项**（`"\uD800"` 单独出现，常见来源是
+ * 截断的 emoji / 按字节切的聊天分片 / 损坏的代理对）抛 `URIError: URI malformed`。
+ * `TextEncoder` 则在编码时把孤立代理项替换为 U+FFFD —— 不抛错、内容保真度
+ * 与原生 `CompressionStream` 路径一致（后者同样经 `TextEncoder`）。
+ * 也就是说：旧实现在「支持 CompressionStream」与「不支持」两种环境下
+ * 对同一输入会**一个成功一个抛错**，而这条降级路径恰恰只在老环境走。
+ */
+function toLatin1(data: string): string {
+  const bytes = new TextEncoder().encode(data);
+  let binary = "";
+  const CHUNK = 8192;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK) as unknown as number[]);
+  }
+  return binary;
+}
+
 export async function compressString(data: string): Promise<string> {
   if (data.length > MAX_COMPRESSED_INPUT_SIZE) {
     throw new Error("[compress] Input data exceeds size limit (50MB)");
   }
   if (!isCompressionSupported()) {
-    return `raw:${btoa(unescape(encodeURIComponent(data)))}`;
+    return `raw:${btoa(toLatin1(data))}`;
   }
 
   const encoder = new TextEncoder();
@@ -70,7 +91,19 @@ export async function compressString(data: string): Promise<string> {
  */
 export async function decompressString(data: string): Promise<string | null> {
   if (data.startsWith("raw:")) {
-    return decodeURIComponent(escape(atob(data.slice(4))));
+    /**
+     * ⚠️ `raw:` 分支必须与 `gz:` 分支**同样**吞掉解码错误（第九十二轮）。
+     * 本函数的契约是「不是（或不再是）可解压数据 → 返回 `null`」，调用方据此
+     * 「回落到原文」。旧实现这里裸调 `atob`：损坏的 base64 抛 `DOMException: Invalid character`
+     * —— 同一函数的另一个分支对同类输入返回 `null`，两条路径语义分裂；
+     * 而 `decodeURIComponent` 还会对**非法百分号序列**（`"%zz"` / `"%E4"` 半截 UTF-8）
+     * 抛 `URIError`。统一到 `null` 后，调用方的「不是压缩数据」兜底才真正成立。
+     */
+    try {
+      return decodeURIComponent(escape(atob(data.slice(4))));
+    } catch {
+      return null;
+    }
   }
 
   if (data.startsWith("gz:")) {

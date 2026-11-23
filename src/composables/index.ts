@@ -5,6 +5,9 @@
 
 export { useNamespace } from "./use-namespace.js";
 export { useConfig } from "./use-config.js";
+export { useEscapeLayer, getEscapeLayerDepth, getTopEscapeLayerId } from "./use-escape-layer.js";
+export type { UseEscapeLayerReturn } from "./use-escape-layer.js";
+export type { ConfigContext } from "./use-config.js";
 export { useDirection, mirrorPlacement } from "./use-direction.js";
 export type { UseDirectionReturn } from "./use-direction.js";
 export { useDropdown } from "./use-dropdown.js";
@@ -163,6 +166,8 @@ export type { FontSize } from "./use-font-size.js";
 // Popper position composable
 export { usePopperPosition } from "./use-popper-position.js";
 export type { UsePopperPositionOptions, UsePopperPositionReturn } from "./use-popper-position.js";
+// dropdown.md 的 scrollBehavior prop 以 PopperScrollBehavior 为类型标注 —— use-popper.js 此前未转发，import type 不可达
+export type { PopperScrollBehavior } from "./use-popper.js";
 
 // ResizeObserver lifecycle composable（单目标替换语义；SSR/无 RO 环境静默降级）
 export { useResizeObserver } from "./use-resize-observer.js";
@@ -176,8 +181,15 @@ export type { TranslationT } from "./use-i18n.js";
 export { useTabBarDrag } from "./use-tab-bar-drag.js";
 export { useTabPersistence } from "./use-tab-persistence.js";
 export type { UseTabPersistenceProps, UseTabPersistenceReturn } from "./use-tab-persistence.js";
+export { useTabFullscreen } from "./use-tab-fullscreen.js";
+export type { UseTabFullscreenOptions } from "./use-tab-fullscreen.js";
 
-export { useFocusTrap, FOCUSABLE_SELECTOR } from "./use-focus-trap";
+export {
+  useFocusTrap,
+  FOCUSABLE_SELECTOR,
+  getFocusableElements,
+  isTabbable,
+} from "./use-focus-trap";
 export { useChatKeymap } from "./use-chat-keymap.js";
 export type { ChatKeymapHandlers } from "./use-chat-keymap.js";
 export { useChatScrollVirtual } from "./use-chat-scroll-virtual.js";

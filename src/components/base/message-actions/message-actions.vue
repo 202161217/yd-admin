@@ -71,11 +71,14 @@
          放在操作区**末尾**而不是最前——复制/重新生成是高频动作，
          版本切换只在「重新生成过」之后才存在，不该抢占前几位。 -->
     <div
-      v-if="versionCount > 1"
+      v-if="resolvedVersionCount > 1"
       :class="VERSION_CLASSES.root"
       role="group"
       :aria-label="
-        t('messageActions.versions', { current: resolvedVersionIndex + 1, total: versionCount })
+        t('messageActions.versions', {
+          current: resolvedVersionIndex + 1,
+          total: resolvedVersionCount,
+        })
       "
     >
       <YdAiActionButton
@@ -88,7 +91,7 @@
         @click="emit('version-change', resolvedVersionIndex - 1)"
       />
       <span :class="VERSION_CLASSES.label" aria-live="polite">
-        {{ resolvedVersionIndex + 1 }}/{{ versionCount }}
+        {{ resolvedVersionIndex + 1 }}/{{ resolvedVersionCount }}
       </span>
       <YdAiActionButton
         icon="chevron-right"
@@ -96,7 +99,7 @@
         :box-size="GEOMETRY.box"
         :icon-size="GEOMETRY.icon"
         :radius="GEOMETRY.radius"
-        :disabled="versionsDisabled || resolvedVersionIndex >= versionCount - 1"
+        :disabled="versionsDisabled || resolvedVersionIndex >= resolvedVersionCount - 1"
         @click="emit('version-change', resolvedVersionIndex + 1)"
       />
     </div>
@@ -105,7 +108,7 @@
 
 <script setup lang="ts">
 import "./message-actions.css";
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useCopyAction } from "../../../composables/use-copy-action.js";
 import YdAiActionButton from "../ai-action-button/ai-action-button.vue";
@@ -175,15 +178,24 @@ const VERSION_CLASSES = {
 /**
  * 版本下标收敛（R15）：越界 / `NaN` 一律夹取。
  * 否则 UI 会出现 `3/2`、`0/2` 这类读不通的计数，上一版 / 下一版按钮的禁用态也会错。
+ *
+ * ⚠️ `versionCount` 本身也必须归一：`Math.max(Infinity - 1, 0)` 是 `Infinity`，
+ * 于是标签直接渲染 **`1/Infinity`**、且"下一版"永远可点（条件 `index >= Infinity - 1` 恒假）。
+ * `NaN` 只影响内部上限（被 `Math.min` 传导后落到 0），看起来像"只有一版" —— 同样是错的。
  */
+const resolvedVersionCount = computed(() => {
+  const v = props.versionCount;
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(Math.trunc(v), 1) : 1;
+});
+
 const resolvedVersionIndex = computed(() => {
-  const max = Math.max(props.versionCount - 1, 0);
+  const max = resolvedVersionCount.value - 1;
   const raw = Number.isFinite(props.versionIndex) ? Math.trunc(props.versionIndex) : 0;
   return Math.min(Math.max(raw, 0), max);
 });
 
 const showFeedbackPanel = ref(false);
-const feedbackPanelId = `yd-ma-panel-${Math.random().toString(36).slice(2)}`;
+const feedbackPanelId = `yd-ma-panel-${useId()}`;
 
 const { copied, copy } = useCopyAction({
   onCopied: () => emit("copy", props.content),

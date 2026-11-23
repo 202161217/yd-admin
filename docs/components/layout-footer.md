@@ -39,10 +39,10 @@ import YdLayoutFooter from '../../src/components/layout/layout/layout-footer.vue
 
 ## 属性
 
-| 属性名 | 类型               | 默认值     | 说明             |
-| ------ | ------------------ | ---------- | ---------------- |
-| height | `string \| number` | `60`       | 底部高度         |
-| tag    | `string`           | `'footer'` | 自定义 HTML 标签 |
+| 属性名 | 类型               | 默认值     | 说明                                   |
+| ------ | ------------------ | ---------- | -------------------------------------- |
+| height | `string \| number` | `60`       | 底部高度；数字非有限值 / 负数回落 `60` |
+| tag    | `string`           | `'footer'` | 自定义 HTML 标签                       |
 
 ## 插槽
 

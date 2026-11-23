@@ -376,7 +376,13 @@ function extractTagUsages(text) {
 /** 审计/分析类报告会**引用**错误用法当反例，必须排除 */
 function isReport(file) {
   const rel = relative(ROOT, file).split(sep).join("/");
-  return rel.startsWith("docs/analysis/") || rel.startsWith("docs/guide/audit");
+  return (
+    rel.startsWith("docs/analysis/") ||
+    rel.startsWith("docs/guide/audit") ||
+    // CHANGELOG 归档分卷同理：历史段落记录的是**当时**的事件面（含已删除的事件），
+    // 不是当前调用点。原文保留不做改写。
+    rel === "docs/changelog-archive.md"
+  );
 }
 
 const TARGETS = [

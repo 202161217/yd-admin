@@ -56,16 +56,16 @@
                 width="36"
                 height="20"
                 rx="4"
-                fill="var(--yd-flow-node-process, #e6f4ff)"
-                stroke="var(--yd-flow-node-process-border, #91caff)"
+                fill="var(--yd-color-primary-100, #e6f4ff)"
+                stroke="var(--yd-color-primary-300, #91caff)"
                 stroke-width="1.5"
               />
               <!-- diamond: rhombus -->
               <polygon
                 v-else-if="tpl.type === 'diamond'"
                 points="24,4 44,18 24,32 4,18"
-                fill="var(--yd-flow-node-decision, #fff7e6)"
-                stroke="var(--yd-flow-node-decision-border, #ffd591)"
+                fill="var(--yd-color-warning-50, #fff7e6)"
+                stroke="var(--yd-color-warning-100, #ffd591)"
                 stroke-width="1.5"
               />
               <!-- circle -->
@@ -74,8 +74,8 @@
                 cx="24"
                 cy="18"
                 r="14"
-                fill="var(--yd-flow-node-start, #f6ffed)"
-                stroke="var(--yd-flow-node-start-border, #b7eb8f)"
+                fill="var(--yd-color-success-50, #f6ffed)"
+                stroke="var(--yd-color-success-200, #b7eb8f)"
                 stroke-width="1.5"
               />
               <!-- terminal: capsule -->
@@ -86,8 +86,8 @@
                 width="36"
                 height="16"
                 rx="8"
-                fill="var(--yd-flow-node-end, #fff1f0)"
-                stroke="var(--yd-flow-node-end-border, #ffa39e)"
+                fill="var(--yd-color-danger-50, #fff1f0)"
+                stroke="var(--yd-color-danger-200, #ffa39e)"
                 stroke-width="1.5"
               />
               <!-- gateway: diamond + cross -->

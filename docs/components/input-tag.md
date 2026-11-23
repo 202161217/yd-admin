@@ -12,16 +12,17 @@
 
 ## 属性
 
-| 属性名          | 类型                                             | 默认值  | 说明                                |
-| --------------- | ------------------------------------------------ | ------- | ----------------------------------- |
-| modelValue      | `string[]`                                       | `[]`    | 标签值数组（v-model 双向绑定）      |
-| placeholder     | `string`                                         | `''`    | 占位提示                            |
-| maxTags         | `number`                                         | —       | 最大标签数，超出后阻止新增          |
-| allowDuplicates | `boolean`                                        | `false` | 是否允许重复标签                    |
-| clearable       | `boolean`                                        | `false` | 是否可清空                          |
-| disabled        | `boolean`                                        | `false` | 是否禁用                            |
-| readonly        | `boolean`                                        | `false` | 是否只读                            |
-| beforeAdd       | `(value: string) => boolean \| Promise<boolean>` | —       | 新增前校验钩子，返回 false 阻止添加 |
+| 属性名          | 类型                                             | 默认值     | 说明                                      |
+| --------------- | ------------------------------------------------ | ---------- | ----------------------------------------- |
+| modelValue      | `string[]`                                       | `[]`       | 标签值数组（v-model 双向绑定）            |
+| placeholder     | `string`                                         | `''`       | 占位提示                                  |
+| maxTags         | `number`                                         | —          | 最大标签数，超出后阻止新增                |
+| allowDuplicates | `boolean`                                        | `false`    | 是否允许重复标签                          |
+| clearable       | `boolean`                                        | `false`    | 是否可清空                                |
+| disabled        | `boolean`                                        | `false`    | 是否禁用                                  |
+| readonly        | `boolean`                                        | `false`    | 是否只读                                  |
+| beforeAdd       | `(value: string) => boolean \| Promise<boolean>` | —          | 新增前校验钩子，返回 false 阻止添加       |
+| size            | `ComponentSize`                                  | `'medium'` | 尺寸（回落 Form 上下文 / ConfigProvider） |
 
 ## 事件
 
@@ -44,3 +45,9 @@ import { ref } from "vue";
 
 const tags = ref([]);
 </script>
+
+## 插槽
+
+| 插槽名 | 说明                                       |
+| ------ | ------------------------------------------ |
+| tag    | 自定义每个标签的内容；作用域参数 `{ tag }` |

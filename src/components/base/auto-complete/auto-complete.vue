@@ -5,20 +5,30 @@
       :placeholder="placeholder || t('autoComplete.placeholder')"
       :disabled="disabled"
       :size="size"
+      role="combobox"
+      :aria-expanded="listboxOpen"
+      aria-haspopup="listbox"
+      aria-autocomplete="list"
+      :aria-controls="listboxOpen ? listboxId : undefined"
+      :aria-label="resolvedAriaLabel"
+      :aria-activedescendant="activeDescendantId"
       @input="handleInput"
       @focus="handleFocus"
       @keydown="handleKeydown"
     />
     <Teleport to="body">
       <div
-        v-if="visible && filteredOptions.length"
+        v-if="listboxOpen"
         ref="dropdownRef"
+        :id="listboxId"
         :class="e('dropdown')"
         :style="dropdownStyle"
         role="listbox"
+        :aria-label="resolvedAriaLabel"
       >
         <div
           v-for="(option, index) in filteredOptions"
+          :id="optionDomId(index)"
           :key="option.value"
           :class="[e('option'), { [e('option--active')]: index === activeIndex }]"
           role="option"
@@ -35,7 +45,7 @@
 
 <script setup lang="ts">
 import "./auto-complete.css";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import type { ComponentSize } from "../../../types";
 import YdInput from "../input/input.vue";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -112,6 +122,28 @@ const filteredOptions = computed(() => {
 // 选项过滤结果变化后重置高亮，避免 activeIndex 越界
 watch(filteredOptions, () => {
   activeIndex.value = 0;
+});
+
+/**
+ * combobox / listbox / option 的 DOM id。
+ *
+ * `aria-activedescendant` 是键盘高亮**唯一**的可播报通道 —— 高亮只改 CSS 类、
+ * 不移焦点。用 `useId()` 保证同页多个实例不撞 id（组件没有可复用的输入 id）。
+ */
+const a11yUid = useId();
+const listboxId = computed(() => `yd-auto-complete-listbox-${a11yUid}`);
+function optionDomId(index: number): string {
+  return `yd-auto-complete-${a11yUid}-opt-${index}`;
+}
+
+/** 列表真正可见的条件（模板与 aria 属性必须同源，否则会出现指向不存在 id 的引用） */
+const listboxOpen = computed(() => visible.value && filteredOptions.value.length > 0);
+
+const resolvedAriaLabel = computed(() => props.placeholder || t("autoComplete.placeholder"));
+
+const activeDescendantId = computed<string | undefined>(() => {
+  if (!listboxOpen.value) return undefined;
+  return filteredOptions.value[activeIndex.value] ? optionDomId(activeIndex.value) : undefined;
 });
 function handleInput(value: string | number) {
   // IME 组合输入（中文/日文输入法选词）期间不触发下拉过滤

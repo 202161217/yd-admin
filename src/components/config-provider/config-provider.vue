@@ -51,6 +51,7 @@ export interface Props {
 import "./config-provider.css";
 import { computed, provide, ref, watch, onMounted, onUnmounted } from "vue";
 import { cn } from "../../utils/core";
+import { getSafeStorage } from "../../utils/safe-storage";
 import { YD_CONFIG_KEY } from "../../constants/injection-keys";
 import { logger } from "../../utils/logger";
 import { Z_INDEX } from "../../styles/tokens";
@@ -73,9 +74,12 @@ const STORAGE_KEY = props.storageKey;
 type PersistedState = { theme: string };
 
 function readPersisted(): Partial<PersistedState> | null {
-  if (!props.persist || typeof localStorage === "undefined") return null;
+  if (!props.persist) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    // ⚠️ 不能写 `typeof localStorage === "undefined"` 守卫：`localStorage` 是 window
+    // 上的 getter，`typeof` 会触发读取，在 sandbox iframe / 屏蔽第三方 Cookie 的
+    // 上下文里抛 `SecurityError`（第九十三轮）。`getSafeStorage` 内部 try 住读取。
+    const raw = getSafeStorage("local")?.getItem(STORAGE_KEY);
     return raw ? (JSON.parse(raw) as Partial<PersistedState>) : null;
   } catch {
     return null;
@@ -87,12 +91,12 @@ const themeRef = ref<string | ThemeTokens>(persisted?.theme ?? props.theme);
 
 /** Persist current theme (no-op when persist is disabled) */
 function persistState() {
-  if (!props.persist || typeof localStorage === "undefined") return;
+  if (!props.persist) return;
   const state: PersistedState = {
     theme: typeof themeRef.value === "object" ? "custom" : (themeRef.value as string),
   };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    getSafeStorage("local")?.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     /* ignore quota / serialization errors */
   }
@@ -185,7 +189,17 @@ const providerStyle = computed(() => {
 // Auto-detect system preference for "auto" theme
 const systemTheme = ref<"light" | "dark">("light");
 
+/**
+ * 探测系统配色偏好。
+ *
+ * ⚠️ 调用点在 `watch(..., { immediate: true })` 里 —— **SSR 期间会执行**。
+ * 没有 `typeof window` 守卫时，`theme="auto"` 的服务端渲染直接抛
+ * `ReferenceError: window is not defined`，整页 500（第九十四轮）。
+ * `layout.vue` 的同名逻辑早已有守卫，这里是同族遗漏。
+ * 服务端无系统偏好可探测，保持默认 `"light"`，由客户端 onMounted 纠正。
+ */
 function detectSystemTheme() {
+  if (typeof window === "undefined" || !window.matchMedia) return;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   systemTheme.value = prefersDark ? "dark" : "light";
 }
@@ -194,6 +208,8 @@ let mediaQueryCleanup: (() => void) | null = null;
 
 function startMediaQueryTracking() {
   if (mediaQueryCleanup) return;
+  // 同 detectSystemTheme：immediate watch 会在服务端走到这里
+  if (typeof window === "undefined" || !window.matchMedia) return;
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   const handler = () => detectSystemTheme();
   mq.addEventListener("change", handler);
@@ -227,7 +243,7 @@ onMounted(() => {
   }
 
   // DEV 模式下校验 theme token 命名规范
-  if (import.meta.env.DEV) {
+  if (import.meta.env?.DEV) {
     const validTokenPrefixes = [
       "color",
       "sidebar",

@@ -19,7 +19,12 @@
         :go-today="goToToday"
       >
         <div :class="e('header-left')">
-          <button :class="e('nav-btn')" :aria-label="t('calendar.prevYear')" @click="prevYear">
+          <button
+            type="button"
+            :class="e('nav-btn')"
+            :aria-label="t('calendar.prevYear')"
+            @click="prevYear"
+          >
             <svg
               viewBox="0 0 24 24"
               width="16"
@@ -31,7 +36,12 @@
               <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
             </svg>
           </button>
-          <button :class="e('nav-btn')" :aria-label="t('calendar.prevMonth')" @click="prevMonth">
+          <button
+            type="button"
+            :class="e('nav-btn')"
+            :aria-label="t('calendar.prevMonth')"
+            @click="prevMonth"
+          >
             <svg
               viewBox="0 0 24 24"
               width="16"
@@ -53,8 +63,15 @@
           }}</span>
         </div>
         <div :class="e('header-right')">
-          <button :class="e('today-btn')" @click="goToToday">{{ t("datePicker.today") }}</button>
-          <button :class="e('nav-btn')" :aria-label="t('calendar.nextMonth')" @click="nextMonth">
+          <button type="button" :class="e('today-btn')" @click="goToToday">
+            {{ t("datePicker.today") }}
+          </button>
+          <button
+            type="button"
+            :class="e('nav-btn')"
+            :aria-label="t('calendar.nextMonth')"
+            @click="nextMonth"
+          >
             <svg
               viewBox="0 0 24 24"
               width="16"
@@ -66,7 +83,12 @@
               <path d="M9 18l6-6-6-6" />
             </svg>
           </button>
-          <button :class="e('nav-btn')" :aria-label="t('calendar.nextYear')" @click="nextYear">
+          <button
+            type="button"
+            :class="e('nav-btn')"
+            :aria-label="t('calendar.nextYear')"
+            @click="nextYear"
+          >
             <svg
               viewBox="0 0 24 24"
               width="16"
@@ -91,6 +113,7 @@
     >
       <div :class="e('year-grid')">
         <button
+          type="button"
           v-for="y in yearList"
           :key="y"
           :class="[
@@ -118,6 +141,7 @@
     >
       <div :class="e('month-grid')">
         <button
+          type="button"
           v-for="(_, i) in months"
           :key="i"
           :class="[
@@ -247,7 +271,7 @@
             ]"
             role="gridcell"
             :aria-selected="day.isSelected"
-            :aria-label="`${day.date.getFullYear()}${t('datePicker.year')}${day.date.getMonth() + 1}${t('datePicker.month')}${day.date.getDate()}${t('datePicker.day')}${day.isToday ? ` (${t('datePicker.today')})` : ''}`"
+            :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.isToday ? t('calendar.todaySuffix') : ''}`"
             tabindex="0"
             :data-day-key="day.key"
             @click="selectDay(day)"
@@ -305,7 +329,7 @@
         :current-year="currentYear"
         :current-month="currentMonth"
       >
-        <button :class="e('footer-today-btn')" @click="goToToday">
+        <button type="button" :class="e('footer-today-btn')" @click="goToToday">
           {{ t("calendar.backToToday") }}
         </button>
       </slot>
@@ -318,6 +342,7 @@ import "./calendar.css";
 import { ref, computed, toRef, watch } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { safeIntlLocale } from "../../../locales/index.js";
 import type { CalendarEvent, CalendarDay } from "./types";
 import { getWeekNumber, isWeekend, parseDate } from "../../../utils/date";
 import { useCalendarGrid } from "../../../composables/use-calendar-grid";
@@ -339,7 +364,7 @@ interface Props {
   minDate?: string;
   /** 最大可选日期 */
   maxDate?: string;
-  /** 语言环境 */
+  /** 语言环境；缺省跟随当前 i18n 语言 */
   locale?: string;
   /** 事件/待办数据 */
   events?: CalendarEvent[];
@@ -354,12 +379,11 @@ const props = withDefaults(defineProps<Props>(), {
   showFooter: true,
   minDate: "",
   maxDate: "",
-  locale: "zh-CN",
+  locale: undefined,
   events: () => [],
   maxEventsPerDay: 4,
   fullPage: false,
 });
-
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
   (e: "change", date: Date): void;
@@ -381,10 +405,11 @@ const currentMonth = ref(new Date().getMonth());
 // Months & Weekdays
 const months = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 const weekdays = computed(() => {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(2024, 0, 7 + i);
-    return new Intl.DateTimeFormat(props.locale, { weekday: "short" }).format(d);
-  });
+  // 月份标题走 t()，星期若固定 zh-CN 会中英混排；缺省跟随当前 i18n 语言（五审 E）
+  // ⚠️ 必须过 safeIntlLocale：非法标签（`en_US` / 空串）会让 Intl 构造器在**渲染期**
+  // 抛 RangeError，整个日历白屏。formatter 提到循环外，7 次格式化复用一个实例。
+  const formatter = new Intl.DateTimeFormat(safeIntlLocale(props.locale), { weekday: "short" });
+  return Array.from({ length: 7 }, (_, i) => formatter.format(new Date(2024, 0, 7 + i)));
 });
 
 const yearList = computed(() => {
@@ -396,7 +421,9 @@ const yearList = computed(() => {
 });
 
 // Composables
-const eventsRef = toRef(props, "events");
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 下游（useCalendarEvents）统一读这一份非空视图。
+const eventsRef = computed<CalendarEvent[]>(() => props.events ?? []);
 const maxEventsPerDayRef = toRef(props, "maxEventsPerDay");
 const fullPageRef = toRef(props, "fullPage");
 const minDateRef = toRef(props, "minDate");

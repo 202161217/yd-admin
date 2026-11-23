@@ -136,6 +136,9 @@ const props = withDefaults(defineProps<FileManagerProps>(), {
   uploadable: false,
   accept: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const data = computed<FileItem[]>(() => props.data ?? []);
 
 const emit = defineEmits<{
   (e: "select", node: FileItem): void;
@@ -158,7 +161,7 @@ const classes = computed(() => cn("yd-file-manager"));
 const currentChildren = computed<FileItem[]>(() => {
   const current = pathStack.value[pathStack.value.length - 1];
   if (current) return current.children ?? [];
-  return props.data;
+  return data.value;
 });
 
 function onSelect(node: FileItem) {

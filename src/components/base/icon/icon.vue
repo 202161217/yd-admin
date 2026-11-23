@@ -83,16 +83,26 @@ const svgContent = computed(() => {
 const iconStyle = computed(() => {
   let size: string;
   if (typeof props.size === "number") {
-    size = `${props.size}px`;
-  } else {
+    // 「尺寸」是几何基底：`${NaN}px` / `0px` / `-20px` 全都不合法或让图标塌陷。
+    const v = Number.isFinite(props.size) && props.size > 0 ? props.size : 16;
+    size = `${v}px`;
+  } else if (typeof props.size === "string") {
     // Numeric string (e.g. "16") needs unit; styled strings (e.g. "1rem") pass through
     size = /^\d+$/.test(props.size) ? `${props.size}px` : props.size;
+  } else {
+    // 显式 `null` 绕过 `withDefaults`：落到这里说明既不是数字也不是字符串，
+    // 直接透传会让 `width` 整个消失（图标按 CSS 默认尺寸渲染，与 `size=16` 的声明不符）。
+    size = "16px";
   }
+  // `rotate(Infinitydeg)` 是非法变换值，整条 `transform` 声明会被丢弃 ——
+  // 对外的表现是「转了 90° 的图标突然不转了」，而 `null` 走 falsy 分支碰巧与 0 同义。
+  const rotate =
+    typeof props.rotate === "number" && Number.isFinite(props.rotate) ? props.rotate : 0;
   return {
     width: size,
     height: size,
     color: props.color,
-    transform: props.rotate ? `rotate(${props.rotate}deg)` : undefined,
+    transform: rotate ? `rotate(${rotate}deg)` : undefined,
   };
 });
 

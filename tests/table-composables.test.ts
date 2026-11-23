@@ -295,6 +295,42 @@ describe("useTableSelection", () => {
     toggleRadio(data[0]);
     expect(emit).toHaveBeenCalledWith("radio-change", 1);
   });
+
+  // ── 行 key 解析（默认 __key 缺失时不串键）─────────────────────────────────
+
+  test("rows without the rowKey field do not share one selection key", () => {
+    const emit = vi.fn();
+    const noKeyData = [{ name: "A" }, { name: "B" }, { name: "C" }];
+    const { toggleRowSelection, isRowSelected, selectedKeys } = useTableSelection(
+      {
+        getData: () => noKeyData,
+        rowKey: "__key",
+        getRowKey: (row) => `__row_${noKeyData.indexOf(row)}`,
+      },
+      emit as any,
+    );
+    toggleRowSelection(noKeyData[0]!);
+    expect(selectedKeys.value.size).toBe(1);
+    expect(isRowSelected(noKeyData[0]!)).toBe(true);
+    expect(isRowSelected(noKeyData[1]!)).toBe(false);
+    expect(isRowSelected(noKeyData[2]!)).toBe(false);
+  });
+
+  test("radio does not cross-select when keys fall back to index", () => {
+    const emit = vi.fn();
+    const noKeyData = [{ name: "A" }, { name: "B" }];
+    const { toggleRadio, isRowRadioSelected } = useTableSelection(
+      {
+        getData: () => noKeyData,
+        rowKey: "__key",
+        getRowKey: (row) => `__row_${noKeyData.indexOf(row)}`,
+      },
+      emit as any,
+    );
+    toggleRadio(noKeyData[0]!);
+    expect(isRowRadioSelected(noKeyData[0]!)).toBe(true);
+    expect(isRowRadioSelected(noKeyData[1]!)).toBe(false);
+  });
 });
 
 // ── useTableFilter ────────────────────────────────────────────────────────

@@ -28,7 +28,7 @@
             role="progressbar"
             :aria-valuemin="0"
             :aria-valuemax="100"
-            :aria-valuenow="item.progress"
+            :aria-valuenow="clampProgress(item.progress)"
             :aria-label="item.title"
           >
             <span
@@ -109,6 +109,10 @@ const props = withDefaults(defineProps<Props>(), {
   size: undefined,
 });
 
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const items = computed<TaskQueueItem[]>(() => props.items ?? []);
+
 const emit = defineEmits<{
   /** 取消任务 */
   (e: "cancel", id: string): void;
@@ -130,7 +134,7 @@ function statusOf(item: TaskQueueItem): TaskQueueStatus {
 
 /** 待处理数量（queued + running） */
 const pendingCount = computed(
-  () => props.items.filter((i) => ["queued", "running"].includes(statusOf(i))).length,
+  () => items.value.filter((i) => ["queued", "running"].includes(statusOf(i))).length,
 );
 
 function canCancel(item: TaskQueueItem): boolean {
@@ -142,7 +146,13 @@ function canRetry(item: TaskQueueItem): boolean {
   return statusOf(item) === "failed";
 }
 
+/**
+ * 进度归一：宽度样式与 `aria-valuenow` 必须同源，否则同一元素上会同时出现
+ * `aria-valuenow="150"` 与 `width: 100%` 两条互相矛盾的事实。
+ * 非有限数（NaN / ±Infinity）按 0 处理 —— ARIA 不接受 "NaN"。
+ */
 function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, value));
 }
 </script>

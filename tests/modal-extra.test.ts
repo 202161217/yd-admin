@@ -149,9 +149,22 @@ describe("YdModal (extra)", () => {
     wrapper.vm.open();
     await wrapper.vm.$nextTick();
     expect(document.body.querySelector(".yd-modal-overlay")).not.toBeNull();
-    wrapper.vm.close();
+    // 暴露方法必须回写 update:modelValue，否则父组件的 v-model 永远停在 false，
+    // 之后父组件再写 false 不会触发 watch(modelValue)，弹窗无法关闭。
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([true]);
+    wrapper.unmount();
+  });
+
+  test("defineExpose close() 在受控打开时回写 false", async () => {
+    const wrapper = mount(YdModal, {
+      props: { modelValue: true, teleport: false },
+      attachTo: document.body,
+    });
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("update:modelValue")).toBeFalsy();
+    wrapper.vm.close();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
     wrapper.unmount();
   });
 

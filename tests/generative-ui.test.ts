@@ -90,11 +90,13 @@ describe("YdToolUi 折叠头键盘可达性", () => {
     expect(head.exists()).toBe(true);
     // 默认折叠（defaultExpanded 默认 false）
     expect(head.attributes("aria-expanded")).toBe("false");
-    const controls = head.attributes("aria-controls");
-    expect(controls).toBeTruthy();
-    // 展开后 aria-expanded 翻转
+    // 折叠时内容容器根本没渲染 —— 此时挂 aria-controls 就是指向不存在的 id
+    expect(head.attributes("aria-controls")).toBeUndefined();
+    // 展开后 aria-expanded 翻转，引用随之出现
     return head.trigger("click").then(() => {
-      expect(wrapper.find("button.yd-tool-ui__head").attributes("aria-expanded")).toBe("true");
+      const expanded = wrapper.find("button.yd-tool-ui__head");
+      expect(expanded.attributes("aria-expanded")).toBe("true");
+      expect(expanded.attributes("aria-controls")).toBeTruthy();
     });
   });
 

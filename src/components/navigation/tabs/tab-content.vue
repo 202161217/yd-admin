@@ -1,5 +1,11 @@
 <template>
-  <div v-if="hasContent" :class="e('content')" role="tabpanel">
+  <div
+    v-if="hasContent"
+    :id="panelId"
+    :class="e('content')"
+    role="tabpanel"
+    :aria-labelledby="activeTabId"
+  >
     <slot />
   </div>
 </template>
@@ -12,9 +18,17 @@ defineOptions({ name: "YdTabContent" });
 
 interface Props {
   noContent?: boolean;
+  /** 当前激活 tab 元素的 id（panel 通过 aria-labelledby 指向它） */
+  activeTabId?: string;
+  /** 本 panel 的 id（tab 通过 aria-controls 指向它） */
+  panelId?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), { noContent: false });
+const props = withDefaults(defineProps<Props>(), {
+  noContent: false,
+  activeTabId: undefined,
+  panelId: undefined,
+});
 
 const { e } = useNamespace("yd-tabs");
 const slots = useSlots();

@@ -1,6 +1,7 @@
 <template>
   <div :class="paginationClasses">
     <button
+      type="button"
       :class="e('btn')"
       :disabled="currentPage <= 1"
       :aria-label="t('pagination.prev')"
@@ -10,8 +11,11 @@
     </button>
 
     <template v-for="page in visiblePages" :key="page">
-      <button v-if="page === '...'" :class="[e('btn'), e('btn--ellipsis')]" disabled>…</button>
+      <button type="button" v-if="page === '...'" :class="[e('btn'), e('btn--ellipsis')]" disabled>
+        …
+      </button>
       <button
+        type="button"
         v-else
         :class="[e('btn'), { [e('btn--active')]: page === currentPage }]"
         :aria-label="t('pagination.page', { page })"
@@ -23,6 +27,7 @@
     </template>
 
     <button
+      type="button"
       :class="e('btn')"
       :disabled="currentPage >= totalPages"
       :aria-label="t('pagination.next')"
@@ -31,7 +36,9 @@
       <YdIcon name="chevron-right" :size="16" />
     </button>
 
-    <span v-if="showTotal" :class="e('total')">{{ t("pagination.total", { total }) }}</span>
+    <span v-if="showTotal" :class="e('total')">{{
+      t("pagination.total", { total: safeTotal })
+    }}</span>
 
     <select
       v-if="showSizeChanger"
@@ -116,7 +123,24 @@ watch(
   },
 );
 
-const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)));
+/**
+ * 总页数。
+ *
+ * `Math.max(1, …)` 只兜住下限，非有限值会穿透并**直接上屏**：
+ * `total=Infinity` → `"… Infinity"`、`total=NaN` → `"1NaN"`，
+ * `pageSize=0` 让商成为 `Infinity`（同样渲染 "Infinity"）。
+ * 这三种输入的现实来源是「后端还没返回总数」时把 `Number(undefined)` 直接传下来。
+ */
+const totalPages = computed(() => {
+  if (!Number.isFinite(props.total) || props.total < 0) return 1;
+  if (!Number.isFinite(props.pageSize) || props.pageSize <= 0) return 1;
+  return Math.max(1, Math.ceil(props.total / props.pageSize));
+});
+
+/** 「共 N 条」里的 N：与 `totalPages` 同源归一，否则会显示「共 Infinity 条」 */
+const safeTotal = computed(() =>
+  Number.isFinite(props.total) && props.total > 0 ? props.total : 0,
+);
 
 const visiblePages = computed(() => {
   if (props.simple) return [props.currentPage];

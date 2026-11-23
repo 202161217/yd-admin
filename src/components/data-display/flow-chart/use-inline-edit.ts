@@ -144,6 +144,11 @@ export function useInlineEdit(
 
   function handleKeydown(e: KeyboardEvent) {
     if (!editState.value.active) return;
+    // ⚠️ 内联编辑框是真实的 `<input>`，中文/日文/韩文输入法用 Enter 确认候选词时
+    // 同样派发 `key === "Enter"`。旧写法直接 confirmEdit —— 用户输入 `mingzi`
+    // 按 Enter 选词，节点名当场被提交成半截拼音并退出编辑态。
+    // `isComposing` 是标准判定；`keyCode === 229` 兜底个别旧版 IME / 浏览器。
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") {
       e.preventDefault();
       confirmEdit();

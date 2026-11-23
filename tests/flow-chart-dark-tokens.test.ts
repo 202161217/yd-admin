@@ -7,6 +7,13 @@
  * 1. 组件 token 必须映射到全局语义 token（暗色随 themes.css 自动生效）；
  * 2. themes.css 必须在暗色下为被依赖的语义 token 提供覆盖；
  * 3. 组件样式不得回退到硬编码主题色（var() 回退值除外）。
+ *
+ * ⚠️ 2026-11-23（第 35 轮）补上 `.vue`：模板里的 SVG `fill="var(--yd-…)"` 不经过
+ * 任何样式表，此前完全在守卫之外。实测 `flow-minimap.vue` / `stencil-panel.vue`
+ * 引用了 13 个全库未定义的 token，fallback 是硬编码浅色 → 暗色主题下 minimap
+ * 背景恒为 #f7f8fa，与画布 #111827 形成强反差。只校验 **var() 的 token 名**，
+ * 不校验模板里的裸 hex（`<input type="color">` 的初始值与 placeholder 是控件
+ * 取值域，不是主题着色）。
  */
 import { describe, test, expect } from "vite-plus/test";
 import { readFileSync, readdirSync } from "node:fs";
@@ -14,14 +21,46 @@ import { join } from "node:path";
 
 const FC_DIR = join(process.cwd(), "src/components/data-display/flow-chart");
 
-function readComponentCss(): string {
-  const files = [
+function cssFiles(): string[] {
+  return [
     "flow-chart.css",
     ...readdirSync(join(FC_DIR, "components"))
       .filter((f) => f.endsWith(".css"))
       .map((f) => join("components", f)),
   ];
-  return files.map((f) => readFileSync(join(FC_DIR, f), "utf8")).join("\n");
+}
+
+function vueFiles(): string[] {
+  return [
+    "flow-chart.vue",
+    ...readdirSync(join(FC_DIR, "components"))
+      .filter((f) => f.endsWith(".vue"))
+      .map((f) => join("components", f)),
+  ];
+}
+
+function readComponentCss(): string {
+  return cssFiles()
+    .map((f) => readFileSync(join(FC_DIR, f), "utf8"))
+    .join("\n");
+}
+
+/** 收集全库 `--yd-x:` 定义（含 .vue / .ts 的内联注入点） */
+function collectDefinedTokens(): Set<string> {
+  const defined = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== "node_modules") walk(p);
+      } else if (/\.(css|vue|ts)$/.test(e.name)) {
+        const text = readFileSync(p, "utf8");
+        for (const m of text.matchAll(/(--yd-[a-z0-9-]+)["']?\s*:/g)) defined.add(m[1]!);
+      }
+    }
+  };
+  walk(join(process.cwd(), "src"));
+  return defined;
 }
 
 describe("flow-chart theme token guard (dark-mode safety)", () => {
@@ -74,5 +113,21 @@ describe("flow-chart theme token guard (dark-mode safety)", () => {
     const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(noComments).not.toContain("data-theme");
     expect(noComments).not.toContain("prefers-color-scheme");
+  });
+
+  test("模板中 var(--yd-*) 引用的 token 必须真实存在（.vue 不在样式表守卫范围内）", () => {
+    const defined = collectDefinedTokens();
+    const dangling: string[] = [];
+    for (const rel of vueFiles()) {
+      const text = readFileSync(join(FC_DIR, rel), "utf8");
+      for (const m of text.matchAll(/var\(\s*(--yd-[a-z0-9-]+[^\s,)]*)\s*(,)?/g)) {
+        const name = m[1]!;
+        if (defined.has(name)) continue;
+        // 本文件内自建的局部变量也合法
+        if (new RegExp(`${name}\\s*:`).test(text)) continue;
+        dangling.push(`${rel}: ${name}${m[2] ? "" : "（裸用，无 fallback）"}`);
+      }
+    }
+    expect(dangling).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { defineComponent, h, ref } from "vue";
 import YdPagination from "../src/components/navigation/pagination/pagination.vue";
 import YdCrudPage from "../src/components/layout/crud-page/crud-page.vue";
 import type { Column } from "../src/components/data-display/table/types";
@@ -111,5 +112,39 @@ describe("YdCrudPage 分页真实接线", () => {
     expect(wrapper.emitted("change")).toEqual([[{ page: 2, pageSize: 20 }]]);
     // 翻页不应改 pageSize
     expect(wrapper.emitted("update:pageSize")).toBeFalsy();
+  });
+
+  test("翻页必须回写 update:page，否则受控 page 不更新、分页器弹回旧页码", async () => {
+    const wrapper = mountCrud({ pageSize: 20 });
+    const pageBtn = wrapper.findAll("button.yd-pagination__btn").find((b) => b.text() === "2");
+    expect(pageBtn, "应渲染出第 2 页按钮").toBeTruthy();
+    await pageBtn!.trigger("click");
+
+    // 与改 pageSize 路径同因：没有这条回写，v-model:page 完全失效
+    expect(wrapper.emitted("update:page")).toEqual([[2]]);
+  });
+
+  test("受控 v-model:page 下翻到第 2 页后高亮保持在第 2 页", async () => {
+    const Host = defineComponent({
+      setup() {
+        const page = ref(1);
+        return () =>
+          h(YdCrudPage, {
+            columns,
+            data: [],
+            total: 200,
+            pageSize: 20,
+            page: page.value,
+            "onUpdate:page": (v: number) => (page.value = v),
+          });
+      },
+    });
+    const wrapper = mount(Host, { global: { stubs } });
+    const pageBtn = wrapper.findAll("button.yd-pagination__btn").find((b) => b.text() === "2");
+    expect(pageBtn, "应渲染出第 2 页按钮").toBeTruthy();
+    await pageBtn!.trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find(".yd-pagination__btn--active").text()).toBe("2");
   });
 });

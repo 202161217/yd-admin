@@ -1,29 +1,45 @@
 <template>
-  <div
-    :class="cn('yd-date-range', `yd-date-range--${resolvedSize}`)"
-    ref="triggerRef"
-    tabindex="0"
-    @click="togglePanel"
-    @keydown="handleKeydown"
-  >
+  <div :class="cn('yd-date-range', `yd-date-range--${resolvedSize}`)" ref="triggerRef">
     <input
       :class="e('input')"
+      :id="formItemContext?.inputId"
       :value="displayValue"
       :placeholder="Array.isArray(placeholder) ? placeholder.join(' ~ ') : placeholder"
-      :disabled="disabled"
+      :disabled="isDisabled"
       readonly
+      tabindex="0"
       role="combobox"
       :aria-expanded="visible"
       aria-haspopup="dialog"
+      :aria-controls="visible ? panelId : undefined"
+      :aria-label="formItemContext?.labelId ? undefined : t('datePicker.rangePlaceholderText')"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
+      @click.stop="togglePanel"
+      @keydown="handleKeydown"
     />
-    <YdIcon :class="e('icon')" name="calendar" :size="16" />
+    <YdIcon :class="e('icon')" name="calendar" :size="16" @click.stop="togglePanel" />
     <Teleport to="body">
-      <div v-if="visible" :class="e('panel')" :style="panelStyle" @click.stop>
+      <div
+        v-if="visible"
+        ref="panelRef"
+        :id="panelId"
+        :class="e('panel')"
+        role="dialog"
+        :aria-label="t('datePicker.rangePlaceholderText')"
+        :style="panelStyle"
+        @click.stop
+      >
         <div :class="e('panels')">
           <!-- Left panel -->
           <div :class="e('panel-side')">
             <div :class="e('header')">
-              <button @click.stop="prevLeftMonth">‹</button>
+              <button
+                type="button"
+                :aria-label="t('datePicker.previousMonth')"
+                @click.stop="prevLeftMonth"
+              >
+                ‹
+              </button>
               <span
                 >{{ leftYear }}{{ t("datePicker.year") }}{{ leftMonth + 1
                 }}{{ t("datePicker.month") }}</span
@@ -35,6 +51,7 @@
             </div>
             <div :class="e('days')">
               <button
+                type="button"
                 v-for="day in leftCalendarDays"
                 :key="day.date.getTime()"
                 :class="[
@@ -64,13 +81,20 @@
                 >{{ rightYear }}{{ t("datePicker.year") }}{{ rightMonth + 1
                 }}{{ t("datePicker.month") }}</span
               >
-              <button @click.stop="nextRightMonth">›</button>
+              <button
+                type="button"
+                :aria-label="t('datePicker.nextMonth')"
+                @click.stop="nextRightMonth"
+              >
+                ›
+              </button>
             </div>
             <div :class="e('weekdays')">
               <span v-for="(d, idx) in weekdays" :key="idx">{{ d }}</span>
             </div>
             <div :class="e('days')">
               <button
+                type="button"
                 v-for="day in rightCalendarDays"
                 :key="day.date.getTime()"
                 :class="[
@@ -100,19 +124,23 @@
 
 <script setup lang="ts">
 import "./date-range-picker.css";
-import { computed, inject, onUnmounted, ref } from "vue";
+import { computed, inject, onUnmounted, ref, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
+import { restoreFocusFromPanel } from "../../../utils/restore-focus";
 import { useConfig } from "../../../composables/use-config";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { onEvent } from "../../../utils/event-registry";
 import { Z_INDEX } from "../../../styles/tokens";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
-import { t, tArray } from "../../../locales/index.js";
+import { t, tArray, safeIntlLocale } from "../../../locales/index.js";
 const { e } = useNamespace("yd-date-range");
 
 defineOptions({ name: "YdDateRangePicker" });
@@ -136,17 +164,26 @@ const props = withDefaults(defineProps<Props>(), {
   maxDate: "",
   size: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const modelValue = computed<[string, string]>(() => props.modelValue ?? ["", ""]);
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
+/** `<YdForm disabled>` 的全局禁用；同族 19 个控件都走这条链，本组件原先漏了 */
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+
+/** 面板 id（`aria-controls` 的目标；关闭时撤销引用） */
+const a11yUid = useId();
+const panelId = computed(() => `yd-date-range-panel-${a11yUid}`);
 
 const weekdays = computed(() => {
-  const locale = props.locale || "zh-CN";
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(2024, 0, 7 + i);
-    return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d);
-  });
+  // 未显式传 locale 时跟随当前 i18n 语言，避免与 t() 的月份文案语言混排（五审 E）
+  // ⚠️ 必须过 safeIntlLocale：非法标签在**渲染期**抛 RangeError 会让整个选择器白屏。
+  const formatter = new Intl.DateTimeFormat(safeIntlLocale(props.locale), { weekday: "short" });
+  return Array.from({ length: 7 }, (_, i) => formatter.format(new Date(2024, 0, 7 + i)));
 });
 
 interface Emits {
@@ -156,6 +193,27 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 const visible = ref(false);
+const panelRef = ref<HTMLElement>();
+
+/**
+ * 关闭面板并把焦点还给触发器（仅当焦点正在面板内 —— 点外部 / 滚动关闭时
+ * 焦点已移走，不应抢回）。判断必须在置 `visible=false` 之前，之后面板已卸载。
+ */
+function closePanel() {
+  restoreFocusFromPanel(panelRef.value, triggerRef.value?.querySelector("input"));
+  visible.value = false;
+}
+// 下拉独立成层：宿主弹层内按 Escape 只关下拉（五审 H）
+const escapeLayer = useEscapeLayer(() => visible.value);
+/** 面板走 Teleport（日内全是真实 button），焦点进入后触发器收不到 keydown */
+useDismissOnEscape(
+  () => visible.value,
+  (event) => {
+    event.stopPropagation();
+    closePanel();
+  },
+  escapeLayer.isTopmost,
+);
 const triggerRef = ref<HTMLElement>();
 const selecting = ref<"start" | "end">("start");
 const tempStart = ref("");
@@ -172,8 +230,8 @@ const rightYear = computed(() => {
 const rightMonth = computed(() => (leftMonth.value === 11 ? 0 : leftMonth.value + 1));
 
 const displayValue = computed(() => {
-  const s = props.modelValue[0];
-  const ed = props.modelValue[1];
+  const s = modelValue.value[0];
+  const ed = modelValue.value[1];
   if (s && ed) return `${s} ~ ${ed}`;
   // ⚠️ 数组型语言项不能走 t()（t() 返回 string，对数组会回落成 key 原文），
   //    下标取值会拿到 key 字符串的某个字符 —— 必须用 tArray()
@@ -301,21 +359,21 @@ function selectDate(day: { date: Date; disabled?: boolean }) {
     }
     emit("update:modelValue", [tempStart.value, tempEnd.value]);
     emit("change", [tempStart.value, tempEnd.value]);
-    visible.value = false;
+    closePanel();
     selecting.value = "start";
   }
 }
 
 function togglePanel() {
-  if (!props.disabled) {
+  if (!isDisabled.value) {
     visible.value = !visible.value;
     if (visible.value) {
-      tempStart.value = props.modelValue[0] || "";
-      tempEnd.value = props.modelValue[1] || "";
+      tempStart.value = modelValue.value[0] || "";
+      tempEnd.value = modelValue.value[1] || "";
       selecting.value =
-        props.modelValue[0] && props.modelValue[1]
+        modelValue.value[0] && modelValue.value[1]
           ? "start"
-          : props.modelValue[0]
+          : modelValue.value[0]
             ? "end"
             : "start";
       if (tempStart.value) {
@@ -352,7 +410,8 @@ const unsubscribeScroll = onEvent("scroll", () => {
 });
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && visible.value) {
-    visible.value = false;
+    if (!escapeLayer.claim(e)) return;
+    closePanel();
     e.stopPropagation();
   } else if (e.key === "ArrowDown" && !visible.value) {
     visible.value = true;

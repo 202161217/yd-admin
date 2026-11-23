@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="treeRoot"
     :class="cn('yd-tree', sizeClass, striped && 'yd-tree--striped', bordered && 'yd-tree--border')"
     :style="{
       height: virtualConfig?.enabled
@@ -9,6 +10,8 @@
         : undefined,
     }"
     role="tree"
+    :aria-label="ariaLabel"
+    :aria-multiselectable="selectConfig?.selectMode === 'multiple' ? 'true' : undefined"
     :tabindex="0"
     @keydown="handleKeydown"
   >
@@ -53,6 +56,7 @@
               @toggle="handleToggle"
               @check="handleCheck"
               @load-complete="handleLoadComplete"
+              @load-error="handleLoadError"
               @drag-start="handleDragStart"
               @drag-over="handleDragOver"
               @drag-end="handleDragEnd"
@@ -99,6 +103,7 @@
             @toggle="handleToggle"
             @check="handleCheck"
             @load-complete="handleLoadComplete"
+            @load-error="handleLoadError"
             @drag-start="handleDragStart"
             @drag-over="handleDragOver"
             @drag-end="handleDragEnd"
@@ -141,6 +146,7 @@
             @toggle="handleToggle"
             @check="handleCheck"
             @load-complete="handleLoadComplete"
+            @load-error="handleLoadError"
             @drag-start="handleDragStart"
             @drag-over="handleDragOver"
             @drag-end="handleDragEnd"
@@ -211,7 +217,7 @@ const { t } = useI18nSafe();
 
 // --- Interfaces ---
 
-interface TreeConfig {
+export interface YdTreeConfig {
   rowField?: string;
   childrenField?: string;
   defaultExpandAll?: boolean;
@@ -221,13 +227,13 @@ interface TreeConfig {
   renderMode?: "flat" | "recursive";
 }
 
-interface SelectConfig {
+export interface SelectConfig {
   selectable?: boolean;
   selectMode?: "single" | "multiple";
   defaultSelectedKeys?: string[];
 }
 
-interface CheckConfig {
+export interface CheckConfig {
   showCheckbox?: boolean;
   checkStrictly?: boolean;
   defaultCheckedKeys?: string[];
@@ -241,21 +247,21 @@ interface CheckConfig {
   showIndeterminate?: boolean;
 }
 
-interface DragConfig {
+export interface DragConfig {
   draggable?: boolean;
 }
 
-interface ExpandConfig {
+export interface ExpandConfig {
   defaultExpandedKeys?: string[];
   animate?: boolean;
 }
 
-interface LoadConfig {
+export interface LoadConfig {
   loadMethod?: (node: TreeNodeType) => Promise<TreeNodeType[]>;
   loadingText?: string;
 }
 
-interface VirtualConfig {
+export interface VirtualConfig {
   enabled?: boolean;
   height?: string | number;
   rowHeight?: number;
@@ -265,7 +271,7 @@ interface VirtualConfig {
 
 interface Props {
   data?: TreeNodeType[];
-  treeConfig?: TreeConfig;
+  treeConfig?: YdTreeConfig;
   selectConfig?: SelectConfig;
   checkConfig?: CheckConfig;
   dragConfig?: DragConfig;
@@ -281,6 +287,8 @@ interface Props {
   skeleton?: boolean;
   skeletonRows?: number;
   searchValue?: string;
+  /** 树的名称（`role="tree"` 要求可访问名），默认取 i18n `tree.ariaLabel` */
+  ariaLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -315,6 +323,8 @@ interface Emits {
   (e: "node-drag-end", node: TreeNodeType): void;
   (e: "node-drop", dragNode: TreeNodeType, dropNode: TreeNodeType, type: string): void;
   (e: "node-contextmenu", event: MouseEvent, node: TreeNodeType): void;
+  (e: "context-menu-select", item: ContextMenuItem, node: TreeNodeType): void;
+  (e: "load-error", key: string, error: unknown, node: TreeNodeType): void;
 }
 
 const emit = defineEmits<Emits>();
@@ -322,6 +332,7 @@ const emit = defineEmits<Emits>();
 // --- Core state ---
 
 const sizeClass = computed(() => `yd-tree--${props.size}`);
+const ariaLabel = computed(() => props.ariaLabel || t("tree.ariaLabel"));
 
 const renderMode = computed(() => {
   if (props.treeConfig?.renderMode) return props.treeConfig.renderMode;
@@ -330,6 +341,10 @@ const renderMode = computed(() => {
 
 const expandedKeys = shallowRef<string[]>(props.expandConfig?.defaultExpandedKeys ?? []);
 const selectedKeys = shallowRef<string[]>(props.selectConfig?.defaultSelectedKeys ?? []);
+
+// 用户已交互标记：一旦置位，default*Keys 的响应式变化不再覆盖运行期状态。
+// 交互入口 = 点击（select/toggle/check）、键盘导航、expose setter。
+let _userInteracted = false;
 
 const expandedKeySet = computed(() => new Set(expandedKeys.value));
 const selectedKeySet = computed(() => new Set(selectedKeys.value));
@@ -365,8 +380,64 @@ function normalizeTreeData(
   });
 }
 
+/**
+ * 懒加载得到的子树，按节点 key 缓存。
+ *
+ * ⚠️ 不能写回 `props.data`：那是父组件持有的数组，`splice` + `push` 会静默改写
+ * 父状态（父组件 data 快照凭空多出子节点，且 Vue 的 props 只读警告不触发）。
+ * 内部覆盖层同时让组件保持响应式：缓存变化 → normalizedData 失效 → 正常重渲染。
+ * 父组件替换 `props.data` 时清空缓存，避免旧 key 的新旧子树串味。
+ */
+const lazyChildren = ref(new Map<string, TreeNodeType[]>());
+
+/**
+ * 把懒加载缓存合并进归一化后的树。
+ *
+ * 缓存命中时用缓存子树替换节点 children，并**只重建命中路径上的对象**
+ * （未命中的节点保持原引用，避免整棵树每次渲染都换身份、连带子树重渲染）。
+ * 缓存为空时直接返回原数组 —— 不开懒加载的场景零额外开销。
+ */
+function applyLazyChildren(
+  list: TreeNodeType[],
+  cache: Map<string, TreeNodeType[]>,
+  rowField: string | undefined,
+  childrenField: string | undefined,
+): TreeNodeType[] {
+  if (cache.size === 0) return list;
+  let changed = false;
+  const next = list.map((node) => {
+    const children = node.children as TreeNodeType[] | undefined;
+    const patched = children?.length
+      ? applyLazyChildren(children, cache, rowField, childrenField)
+      : children;
+    const cached = cache.get(node.key);
+    if (cached) {
+      changed = true;
+      return {
+        ...node,
+        children: normalizeTreeData(cached, rowField, childrenField),
+      };
+    }
+    if (patched !== children) {
+      changed = true;
+      return { ...node, children: patched };
+    }
+    return node;
+  });
+  return changed ? next : list;
+}
+
 const normalizedData = computed(() =>
-  normalizeTreeData(props.data ?? [], props.treeConfig?.rowField, props.treeConfig?.childrenField),
+  applyLazyChildren(
+    normalizeTreeData(
+      props.data ?? [],
+      props.treeConfig?.rowField,
+      props.treeConfig?.childrenField,
+    ),
+    lazyChildren.value,
+    props.treeConfig?.rowField,
+    props.treeConfig?.childrenField,
+  ),
 );
 
 const nodeMap = computed(() => buildNodeMap(normalizedData.value));
@@ -374,6 +445,8 @@ const parentMap = computed(() => buildParentMap(normalizedData.value));
 
 // --- Shared template ref ---
 const scrollContainer = ref<HTMLElement>();
+/** 组件根元素：非虚拟模式下 `scrollToNode` 没有专用滚动容器，用它作为查找作用域 */
+const treeRoot = ref<HTMLElement>();
 
 // --- Composables ---
 
@@ -427,14 +500,29 @@ const contextMenuNode = shallowRef<TreeNodeType | null>(null);
 
 // --- Search ---
 
-const _searchCache = new Map<string, Set<string>>();
+/**
+ * 搜索结果缓存。
+ *
+ * ⚠️⚠️ 键必须含**数据身份**，不能只有 query（第九十三轮）。
+ * 只看 query 时，树数据被替换（重新拉取 / 增删节点 / 切到另一棵树复用了同一实例）
+ * 而搜索词未变，computed 会命中旧 Set → 高亮与祖先自动展开都按**旧树**的键判定：
+ * 新数据里匹配的节点不高亮、旧数据里匹配的键又去展开已不存在的路径。
+ * `normalizedData` 每次数据变化都会产生新数组引用，直接用它作为身份即可。
+ */
+const _searchCache = new WeakMap<TreeNodeType[], Map<string, Set<string>>>();
 const searchMatchKeys = computed(() => {
   const query = props.searchValue?.trim().toLowerCase();
   if (!query) return new Set<string>();
-  const cached = _searchCache.get(query);
+  const data = normalizedData.value;
+  let byQuery = _searchCache.get(data);
+  if (!byQuery) {
+    byQuery = new Map();
+    _searchCache.set(data, byQuery);
+  }
+  const cached = byQuery.get(query);
   if (cached) return cached;
   const matches = new Set<string>();
-  const stack = [...normalizedData.value];
+  const stack = [...data];
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (node.title?.toLowerCase().includes(query)) matches.add(node.key);
@@ -442,11 +530,11 @@ const searchMatchKeys = computed(() => {
       for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
     }
   }
-  if (_searchCache.size > 50) {
-    const firstKey = _searchCache.keys().next().value;
-    if (firstKey !== undefined) _searchCache.delete(firstKey);
+  if (byQuery.size > 50) {
+    const firstKey = byQuery.keys().next().value;
+    if (firstKey !== undefined) byQuery.delete(firstKey);
   }
-  _searchCache.set(query, matches);
+  byQuery.set(query, matches);
   return matches;
 });
 
@@ -463,17 +551,24 @@ function collectAncestorKeys(targetKeys: string[]): Set<string> {
   return ancestors;
 }
 
+// ⚠️ 必须同时监听「匹配集合」而不只是 `searchValue`（第九十三轮）：数据被整体替换
+//（重新拉取 / 切库）而搜索词未变时，新数据的匹配节点与旧数据毫无关系，只盯搜索词
+// 就永远不会展开新树的祖先 —— 表现为「换了数据后搜索像是失效了」。
+// `searchMatchKeys` 依赖 `normalizedData`，数据变化必然产生新 Set，可作触发源。
 watch(
-  () => props.searchValue,
-  (val) => {
+  [() => props.searchValue, searchMatchKeys],
+  ([val, matched]) => {
     if (!val?.trim()) return;
-    const matchedKeys = [...searchMatchKeys.value];
-    if (matchedKeys.length === 0) return;
-    const ancestors = collectAncestorKeys(matchedKeys);
+    if (matched.size === 0) return;
+    const ancestors = collectAncestorKeys([...matched]);
     if (ancestors.size > 0) {
       expandedKeys.value = [...new Set([...expandedKeys.value, ...ancestors])];
     }
   },
+  // ⚠️ `immediate` 不可省（第九十三轮）：挂载时就带 `searchValue` 的场景
+  //（深链接回放 / 搜索框状态被父组件持久化后恢复）此前**完全不会**展开祖先分支，
+  // 树渲染成全部折叠 —— 高亮其实已由 `searchMatchKeys` 生效，只是全都看不见。
+  { immediate: true },
 );
 
 // --- Display nodes ---
@@ -541,6 +636,7 @@ const commonNodeProps = computed(() => ({
 function handleSelect(node: TreeNodeType) {
   const selectable = props.selectConfig?.selectable ?? true;
   if (!selectable || node.disabled) return;
+  _userInteracted = true;
 
   // `selectMode` 此前只声明、从未读取（恒按单选覆盖）⇒ 多选配置静默无效。
   const mode = props.selectConfig?.selectMode ?? "single";
@@ -558,18 +654,19 @@ function handleSelect(node: TreeNodeType) {
 }
 
 function handleLoadComplete(key: string, children: TreeNodeType[]) {
-  // 不写 nodeMap 缓存对象：nodeMap 是 props.data 的 computed 投影，直接改
-  // 缓存内的节点不会让 displayNodes 依赖链失效（vue ≥3.5.46 下子树不渲染）。
-  // 重建数据数组，走 normalizedData → nodeMap → displayNodes 的正常失效路径。
-  const attach = (nodes: TreeNodeType[]): TreeNodeType[] =>
-    nodes.map((node) => {
-      if (node.key === key) return { ...node, children };
-      return node.children?.length ? { ...node, children: attach(node.children) } : node;
-    });
-  props.data.splice(0, props.data.length, ...attach(props.data));
+  // 只写内部缓存，绝不改 props.data —— 后者会静默污染父组件持有的数组。
+  // 换一个新 Map 触发 ref 失效（对同一 Map set 不会让 computed 重算）。
+  const next = new Map(lazyChildren.value);
+  next.set(key, children);
+  lazyChildren.value = next;
+}
+
+function handleLoadError(key: string, error: unknown, node: TreeNodeType) {
+  emit("load-error", key, error, node);
 }
 
 function handleToggle(node: TreeNodeType) {
+  _userInteracted = true;
   const accordion = props.treeConfig?.accordion ?? false;
   const s = new Set(expandedKeys.value);
   const wasExpanded = s.has(node.key);
@@ -601,6 +698,7 @@ function handleToggle(node: TreeNodeType) {
 }
 
 function handleCheck(key: string, checked: boolean) {
+  _userInteracted = true;
   check.handleCheck(key, checked);
   const node = nodeMap.value.get(key);
   if (node) emit("check", node, check.checkedKeys.value);
@@ -617,7 +715,12 @@ function handleNodeContextmenu(event: MouseEvent, node: TreeNodeType) {
   emit("node-contextmenu", event, node);
 }
 
-function handleContextMenuSelect(_item: ContextMenuItem) {}
+function handleContextMenuSelect(item: ContextMenuItem) {
+  if (contextMenuNode.value) {
+    emit("context-menu-select", item, contextMenuNode.value);
+  }
+  contextMenuVisible.value = false;
+}
 
 // --- Keyboard navigation ---
 
@@ -635,6 +738,7 @@ function _scrollNodeIntoView(index: number) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
+  _userInteracted = true;
   const { key } = event;
   const flatList = virtual.flatNodes.value;
   if (!flatList.length) return;
@@ -732,14 +836,27 @@ async function scrollToNode(key: string) {
     scrollContainer.value.scrollTop = nodeIndex * virtual.rowHeight.value;
   } else {
     await nextTick();
-    const container = scrollContainer.value;
+    // ⚠️ `scrollContainer` 只在**虚拟滚动模式**下绑定（模板里是 `v-else-if`），
+    // 非虚拟模式下恒为 undefined。旧写法直接 `if (!container) return` ——
+    // 于是 `scrollToNode()` 这个公开方法在默认配置下**完全是 no-op**：
+    // 不滚动、不报错，节点明明在 DOM 里（实测 `scrollIntoView` 零调用）。
+    // 回落容器用组件根元素，两种模式共用同一段查找逻辑。
+    const container = scrollContainer.value ?? treeRoot.value;
     if (!container) return;
-    const nodeEl = container.querySelector(`[data-node-key="${key}"]`) as HTMLElement | null;
+    // `key` 是 `scrollToNode(key: string)` 的入参（消费者可控，key 本身也可能是任意字符串）。
+    // 拼进属性选择器有两种坏结果：含 `"` 会提前闭合引号 → **选择器静默失效**（不滚动、无报错）；
+    // 含 `[` / `>>` 等直接抛 `DOMException`。`CSS.escape` 只解决前者，且在
+    // happy-dom（测试环境）的属性选择器解析器上仍会被判非法。
+    // 用属性值**全等比较**彻底绕开选择器语法，任何 key 都安全。
+    const nodeEl = Array.from(container.querySelectorAll<HTMLElement>("[data-node-key]")).find(
+      (el) => el.dataset.nodeKey === key,
+    );
     if (nodeEl) nodeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 }
 
 function setCheckedKeys(keys: string[]) {
+  _userInteracted = true;
   check.setCheckedKeys(keys);
 }
 
@@ -747,6 +864,7 @@ async function setSelectedKeys(
   keys: string[],
   options?: { expandParents?: boolean; scroll?: boolean },
 ) {
+  _userInteracted = true;
   const { expandParents = false, scroll = false } = options ?? {};
   if (expandParents && keys.length > 0) {
     const ancestors = collectAncestorKeys(keys);
@@ -763,6 +881,7 @@ async function setSelectedKeys(
 }
 
 function setExpandedKeys(keys: string[]) {
+  _userInteracted = true;
   expandedKeys.value = [...keys];
   emit("expand-change", expandedKeys.value);
 }
@@ -780,9 +899,21 @@ watch(
     () => props.selectConfig?.defaultSelectedKeys,
   ],
   ([expKeys, chkKeys, selKeys]) => {
+    // "default" 只表达初始值：用户已交互（或已通过 expose setter 设置）后，
+    // 父组件重渲导致的数组引用变化不得把运行期状态整体重置。
+    if (_userInteracted) return;
     if (expKeys) expandedKeys.value = [...expKeys];
     if (chkKeys) check.setCheckedKeysFromOutside(chkKeys);
     if (selKeys) selectedKeys.value = [...selKeys];
+  },
+);
+
+// 父组件整体替换数据时丢弃懒加载缓存：旧 key 的子树对新数据无意义，
+// 留着会让新数据树上同名 key 的节点凭空长出旧子节点。
+watch(
+  () => props.data,
+  () => {
+    if (lazyChildren.value.size) lazyChildren.value = new Map();
   },
 );
 

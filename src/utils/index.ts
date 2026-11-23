@@ -109,12 +109,20 @@ export {
   signData,
   verifyData,
   // Types
+  type CryptoAdapter,
   type KeySource,
   type StorageType,
   type SecureStorageConfig,
   type StoredItem,
   type SignedData,
 } from "./secure-storage/index.js";
+
+// 加密适配器（`initSecureStorage({ crypto })` 的自定义实现入口）
+export {
+  createWebCryptoAdapter,
+  createCryptoJsAdapter,
+  webCryptoAdapter,
+} from "./crypto-adapter.js";
 
 // Re-export chat export helpers（R16）
 // `YdChatPage` 的 `export-messages` 只派发文本，浏览器下载的「默认实现」落在这里

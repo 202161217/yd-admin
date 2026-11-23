@@ -228,6 +228,35 @@ describe("useFormSchema — validate", () => {
     expect(result.valid).toBe(true);
   });
 
+  test("synchronously throwing validator resolves as a validation error, not a hang", async () => {
+    const validator = vi.fn(() => {
+      throw new Error("boom");
+    });
+    const { actions, modelValue } = useFormSchema([field("v", { rules: [{ validator }] })]);
+    modelValue.v = 1;
+    // 修复前 validator throw 会让外层 Promise 永不 resolve —— 用超时把挂起变成失败
+    const result = await Promise.race([
+      actions.validate(),
+      new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 500)),
+    ]);
+    expect(result).not.toBe("timeout");
+    if (result === "timeout") return; // 窄化用；不会到达
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]?.field).toBe("v");
+    expect(result.errors[0]?.message).toContain("boom");
+  });
+
+  test("rejecting async validator resolves as a validation error", async () => {
+    const validator = vi.fn(async () => {
+      throw new Error("async boom");
+    });
+    const { actions, modelValue } = useFormSchema([field("v", { rules: [{ validator }] })]);
+    modelValue.v = 1;
+    const result = await actions.validate();
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]?.message).toContain("async boom");
+  });
+
   test("validates fields inside groups and rows", async () => {
     const schema: FormSchema[] = [
       { type: "group", children: [field("g", { rules: [{ required: true }] })] },

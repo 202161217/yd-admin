@@ -184,8 +184,18 @@ watch(opened, (open) => {
   }
 });
 
+/**
+ * 面板宽度以 CSS 变量形式注入，脏值不会报错、只会**静默丢掉宽度声明**：
+ * `null` → `"nullpx"`、`NaN` → `"NaNpx"`、`Infinity` → `"Infinitypx"` 全是非法长度，
+ * 浏览器回落到 CSS 里的默认值或 `auto`，抽屉宽度与设计不符且极难归因。
+ */
+const safeWidth = computed(() => {
+  const v = props.width;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 420;
+});
+
 const panelStyle = computed<Record<string, string>>(() => ({
-  "--yd-copilot-width": `${props.width}px`,
+  "--yd-copilot-width": `${safeWidth.value}px`,
 }));
 
 const classes = computed(() =>

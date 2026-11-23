@@ -37,6 +37,7 @@
 
       <div v-if="showTabs && availableTabs.length > 1" :class="e('tabs')">
         <button
+          type="button"
           v-for="tab in availableTabs"
           :key="tab.key"
           :class="[e('tab'), { [e('tab--active')]: activeTab === tab.key }]"
@@ -226,6 +227,7 @@
         </div>
         <div :class="e('social-icons')">
           <button
+            type="button"
             v-for="social in displaySocials"
             :key="social.key"
             :class="e('social-icon')"

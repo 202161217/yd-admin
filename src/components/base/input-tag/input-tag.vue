@@ -3,7 +3,7 @@
     <span v-for="tag in tags" :key="tag" :class="e('tag')">
       <slot name="tag" :tag="tag">{{ tag }}</slot>
       <button
-        v-if="!disabled && !readonly"
+        v-if="!isDisabled && !readonly"
         type="button"
         :class="e('tag-remove')"
         :aria-label="t('inputTag.remove')"
@@ -17,7 +17,7 @@
       :class="e('input')"
       :value="inputValue"
       :placeholder="inputPlaceholder"
-      :disabled="disabled"
+      :disabled="isDisabled"
       :readonly="readonly"
       @input="onInput"
       @keydown="onKeydown"
@@ -27,7 +27,7 @@
       @blur="onBlur"
     />
     <YdIcon
-      v-if="clearable && !disabled && !readonly && tags.length > 0"
+      v-if="clearable && !isDisabled && !readonly && tags.length > 0"
       name="close"
       :size="14"
       :class="e('clear')"
@@ -38,11 +38,13 @@
 
 <script setup lang="ts">
 import "./input-tag.css";
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
+import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
+import type { FormContext } from "../../form/types";
 import type { InputTagEmits, InputTagProps } from "./types";
 
 defineOptions({
@@ -61,10 +63,17 @@ const props = withDefaults(defineProps<Props>(), {
   readonly: false,
   beforeAdd: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const modelValue = computed<string[]>(() => props.modelValue ?? []);
 
 const emit = defineEmits<InputTagEmits>();
 
 const { b, e, m } = useNamespace("yd-input-tag");
+
+const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+/** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 
 const inputRef = ref<HTMLInputElement | null>(null);
 function setInputRef(el: unknown) {
@@ -72,9 +81,9 @@ function setInputRef(el: unknown) {
 }
 
 /** 内部真源：本地先变更，外部 modelValue 同步进来 */
-const tags = ref<string[]>([...props.modelValue]);
+const tags = ref<string[]>([...modelValue.value]);
 watch(
-  () => props.modelValue,
+  () => modelValue.value,
   (v) => {
     if (JSON.stringify(v) !== JSON.stringify(tags.value)) tags.value = [...v];
   },
@@ -89,16 +98,29 @@ const rootClasses = computed(() =>
     b(),
     m(String(props.size ?? "medium")),
     focused.value && m("focused"),
-    props.disabled && m("disabled"),
+    isDisabled.value && m("disabled"),
   ),
 );
+
+/**
+ * 上限只在「有限正数」时生效。
+ * ⚠️ 旧判据 `maxTags !== undefined && length >= maxTags` 里，`null !== undefined` 为 **true**，
+ * 而 `length >= null` 即 `length >= 0` **恒真** —— 显式传 `null`（接口未就绪时的常态）
+ * 会让每次 `commit()` 在第一行就 return：**打回车毫无反应，也没有任何提示**。
+ * 负数同理；`NaN` / `Infinity` 反而"碰巧不限制"，仍统一按"未设置"处理。
+ */
+const safeMaxTags = computed(() => {
+  const v = props.maxTags;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
+});
 
 const inputPlaceholder = computed(() => (tags.value.length === 0 ? props.placeholder : ""));
 
 function commit(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return;
-  if (props.maxTags !== undefined && tags.value.length >= props.maxTags) return;
+  const limit = safeMaxTags.value;
+  if (limit !== undefined && tags.value.length >= limit) return;
   if (!props.allowDuplicates && tags.value.includes(trimmed)) return;
   const add = () => {
     tags.value = [...tags.value, trimmed];
@@ -129,8 +151,12 @@ function onInput(e: Event) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (props.disabled || props.readonly) return;
-  if (e.key === "Enter" && !isComposing.value) {
+  if (isDisabled.value || props.readonly) return;
+  // 与 select / cascader / mention 等站点同一口径：`isComposing`（事件自带）+ 本地
+  // ref（覆盖 compositionstart 已触发但事件未置位的浏览器）+ `keyCode === 229`
+  // （旧版 IME 兜底）。此前只看本地 ref，个别浏览器在组合期间 Enter 仍然成标签。
+  if (e.isComposing || e.keyCode === 229 || isComposing.value) return;
+  if (e.key === "Enter") {
     e.preventDefault();
     commit(inputValue.value);
   } else if (e.key === "Backspace" && !inputValue.value && tags.value.length > 0) {

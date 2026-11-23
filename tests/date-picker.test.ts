@@ -124,7 +124,10 @@ describe("YdDatePicker", () => {
     wrapper = mount(YdDatePicker);
     const input = wrapper.find("input");
     expect(input.attributes("role")).toBe("combobox");
-    expect(input.attributes("aria-haspopup")).toBe("grid");
+    // 面板是「翻页按钮 + 年月选择」的复合弹层，不是单一 grid —— grid 只描述日号网格
+    expect(input.attributes("aria-haspopup")).toBe("dialog");
+    // 未展开时不得指向不存在的 id
+    expect(input.attributes("aria-controls")).toBeUndefined();
   });
 
   test("size prop applies", () => {

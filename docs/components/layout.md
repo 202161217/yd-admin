@@ -133,75 +133,75 @@ const menuItems = [
 
 ## 属性
 
-| 属性名                | 类型                                                                                                            | 默认值                                    | 说明                                                    |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
-| collapsed             | `boolean`                                                                                                       | `false`                                   | 是否折叠侧边栏（`v-model:collapsed`）                   |
-| siderWidth            | `number`                                                                                                        | `200`                                     | 侧边栏展开宽度（px）                                    |
-| siderCollapsedWidth   | `number`                                                                                                        | `48`                                      | 侧边栏折叠宽度（px）                                    |
-| headerHeight          | `number`                                                                                                        | `40`                                      | 头部高度（px）                                          |
-| theme                 | `'light' \| 'dark' \| 'corporate'`                                                                              | 跟随 ConfigProvider（未配置时 `'light'`） | 主题（`v-model:theme`）                                 |
-| fontSize              | `ComponentSize`                                                                                                 | `'medium'`                                | 基础字号（`v-model:font-size`）                         |
-| logo                  | `string`                                                                                                        | `''`                                      | Logo URL（`logo` 插槽可覆盖）                           |
-| title                 | `string`                                                                                                        | `'Admin'`                                 | 系统标题                                                |
-| menuItems             | `MenuItem[]`                                                                                                    | `[]`                                      | 菜单数据（支持三层嵌套）                                |
-| activeKey             | `string`                                                                                                        | `''`                                      | 当前激活菜单 key                                        |
-| tabs                  | `TabItem[]`                                                                                                     | `[]`                                      | 标签页数据                                              |
-| modelTabs             | `TabItem[]`                                                                                                     | `[]`                                      | 标签页双向绑定（`v-model:model-tabs`，支持拖拽排序）    |
-| activeTab             | `string`                                                                                                        | `''`                                      | 当前激活标签                                            |
-| userInfo              | `UserInfo`                                                                                                      | -                                         | 用户信息                                                |
-| userInfoMapping       | `UserInfoFieldMapping`                                                                                          | -                                         | 用户信息字段映射（后端字段不是 `name` / `avatar` 时用） |
-| notificationCount     | `number`                                                                                                        | `0`                                       | 通知数量                                                |
-| notificationMode      | `'count' \| 'dot'`                                                                                              | `'count'`                                 | 通知展示形态                                            |
-| contentPadding        | `number \| string`                                                                                              | `16`                                      | 内容区内边距                                            |
-| contentClass          | `string`                                                                                                        | `''`                                      | 内容区附加类名                                          |
-| hasSider              | `boolean`                                                                                                       | `true`                                    | 是否渲染侧边栏                                          |
-| hasHeader             | `boolean`                                                                                                       | `true`                                    | 是否渲染头部                                            |
-| hasContent            | `boolean`                                                                                                       | `true`                                    | 是否渲染内容区                                          |
-| hasFooter             | `boolean`                                                                                                       | `false`                                   | 是否渲染底部                                            |
-| isMobile              | `boolean`                                                                                                       | 自动检测                                  | 强制移动端模式                                          |
-| waterfall             | `boolean`                                                                                                       | `true`                                    | 侧边栏菜单瀑布流模式                                    |
-| layout                | `'auto'                                                                                                         | 'classic'                                 | 'masonry'`                                              | `auto` | 瀑布流布局算法（透传给侧边栏菜单） |
-| popupAlign            | `'trigger' \| 'container'`                                                                                      | `'container'`                             | 菜单弹层对齐方式（`v-model:popup-align`）               |
-| imageStyle            | `'default' \| 'category' \| 'elegant'`                                                                          | `'category'`                              | 菜单图片风格                                            |
-| footerText            | `string`                                                                                                        | `''`                                      | 底部文字                                                |
-| headerFixed           | `boolean`                                                                                                       | `false`                                   | 头部是否固定定位（内容区自动补 `padding-top`）          |
-| siderResizable        | `boolean`                                                                                                       | `true`                                    | 侧边栏是否可拖拽调宽                                    |
-| watermark             | `WatermarkConfig`                                                                                               | -                                         | 水印配置（传入即启用）                                  |
-| showSettings          | `boolean`                                                                                                       | `true`                                    | 是否显示设置入口                                        |
-| settings              | `SettingItem[]`                                                                                                 | 默认项                                    | 设置面板条目                                            |
-| menuPreset            | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                         | 菜单预设（自定义 `menuItems` 时失效）                   |
-| tabsPreset            | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                         | 标签页预设（自定义 `tabs` / `modelTabs` 时失效）        |
-| settingsPreset        | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                         | 设置预设（自定义 `settings` 时失效）                    |
-| preset                | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                         | 综合预设，一次性设置上面三个                            |
-| searchable            | `boolean`                                                                                                       | `false`                                   | 侧边栏是否显示菜单搜索框                                |
-| roles                 | `string \| string[]`                                                                                            | `[]`                                      | 角色，用于菜单权限过滤                                  |
-| showCollapseTrigger   | `boolean`                                                                                                       | `false`                                   | 是否显示折叠触发器                                      |
-| showLanguage          | `boolean`                                                                                                       | `true`                                    | 是否显示语言切换                                        |
-| showNotification      | `boolean`                                                                                                       | `true`                                    | 是否显示通知按钮                                        |
-| languageItems         | `Array<{ key, label }>`                                                                                         | `[]`                                      | 自定义语言项                                            |
-| userMenuItems         | `Array<{ key, label, icon?, type? }>`                                                                           | `[]`                                      | 自定义用户菜单项                                        |
-| reserveIconSpace      | `boolean`                                                                                                       | `true`                                    | 菜单是否预留图标槽位（保证文案对齐）                    |
-| breakpoint            | `Breakpoint`                                                                                                    | -                                         | 侧边栏响应式断点                                        |
-| simple                | `boolean`                                                                                                       | `false`                                   | 纯布局容器，不集成菜单 / 标签页 / 用户体系              |
-| direction             | `'left' \| 'right'`                                                                                             | `'left'`                                  | 侧边栏位置                                              |
-| tag                   | `string`                                                                                                        | `'div'`                                   | 根节点 HTML 标签                                        |
-| syncWithRouter        | `boolean`                                                                                                       | `false`                                   | 菜单 / 标签页激活态是否跟随路由                         |
-| tabsEditable          | `boolean`                                                                                                       | `true`                                    | 标签页是否显示「新增」按钮                              |
-| tabType               | `'line' \| 'glass' \| 'card' \| 'segment' \| 'border-card' \| 'chrome' \| 'rounded' \| 'minimal' \| 'envelope'` | -                                         | 标签页样式                                              |
-| contextMenuItems      | `Array<'refresh' \| 'close' \| 'closeRight' \| 'closeOthers' \| 'closeAll' \| 'fullscreen'>`                    | 全部                                      | 标签页右键菜单项                                        |
-| popupOffsetX          | `number`                                                                                                        | `0`                                       | 弹层水平偏移（px）                                      |
-| popupOffsetY          | `number`                                                                                                        | `4`                                       | 弹层垂直偏移（px）                                      |
-| popupFixedTop         | `number`                                                                                                        | `headerHeight`                            | 弹层固定顶部位置；不传时对齐 Header 底部                |
-| popupHeightOffset     | `number`                                                                                                        | `0`                                       | 弹层底部偏移（px，正值减小高度）                        |
-| dropdownPadding       | `number`                                                                                                        | `12`                                      | 弹层内边距（px）                                        |
-| dropdownGap           | `number`                                                                                                        | `12`                                      | 弹层列间距（px）                                        |
-| dropdownMinColWidth   | `number`                                                                                                        | `140`                                     | 弹层列最小宽度（px）                                    |
-| dropdownMinPopupWidth | `number`                                                                                                        | `200`                                     | 弹层最小宽度（px）                                      |
-| dropdownMaxWidth      | `number`                                                                                                        | `800`                                     | 弹层最大宽度（px）                                      |
-| dropdownCardBorder    | `number`                                                                                                        | `2`                                       | 弹层卡片边框宽度（px）                                  |
-| dropdownBreakpoints   | `Array<{ threshold, ratio }>`                                                                                   | 内置渐进式                                | 自定义断点比例，覆盖默认值                              |
-| showBreadcrumb        | `boolean`                                                                                                       | `false`                                   | 是否显示面包屑（需菜单项有 path 字段）                  |
-| breadcrumbSeparator   | `string`                                                                                                        | `'/'`                                     | 面包屑分隔符                                            |
+| 属性名                | 类型                                                                                                            | 默认值                                        | 说明                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------- |
+| collapsed             | `boolean`                                                                                                       | `false`                                       | 是否折叠侧边栏（`v-model:collapsed`）                   |
+| siderWidth            | `number`                                                                                                        | `200`                                         | 侧边栏展开宽度（px）                                    |
+| siderCollapsedWidth   | `number`                                                                                                        | `48`                                          | 侧边栏折叠宽度（px）；非有限值 / 负数回落 `48`          |
+| headerHeight          | `number`                                                                                                        | `40`                                          | 头部高度（px）；非有限值 / 负数回落 `40`                |
+| theme                 | `'light' \| 'dark' \| 'corporate'`                                                                              | 跟随 `YdConfigProvider`（未配置时 `'light'`） | 主题（`v-model:theme`）                                 |
+| fontSize              | `ComponentSize`                                                                                                 | `'medium'`                                    | 基础字号（`v-model:font-size`）                         |
+| logo                  | `string`                                                                                                        | `''`                                          | Logo URL（`logo` 插槽可覆盖）                           |
+| title                 | `string`                                                                                                        | `'Admin'`                                     | 系统标题                                                |
+| menuItems             | `MenuItem[]`                                                                                                    | `[]`                                          | 菜单数据（支持三层嵌套）                                |
+| activeKey             | `string`                                                                                                        | `''`                                          | 当前激活菜单 key                                        |
+| tabs                  | `TabItem[]`                                                                                                     | `[]`                                          | 标签页数据                                              |
+| modelTabs             | `TabItem[]`                                                                                                     | `[]`                                          | 标签页双向绑定（`v-model:model-tabs`，支持拖拽排序）    |
+| activeTab             | `string`                                                                                                        | `''`                                          | 当前激活标签                                            |
+| userInfo              | `UserInfo`                                                                                                      | -                                             | 用户信息                                                |
+| userInfoMapping       | `UserInfoFieldMapping`                                                                                          | -                                             | 用户信息字段映射（后端字段不是 `name` / `avatar` 时用） |
+| notificationCount     | `number`                                                                                                        | `0`                                           | 通知数量                                                |
+| notificationMode      | `'count' \| 'dot'`                                                                                              | `'count'`                                     | 通知展示形态                                            |
+| contentPadding        | `number \| string`                                                                                              | `16`                                          | 内容区内边距                                            |
+| contentClass          | `string`                                                                                                        | `''`                                          | 内容区附加类名                                          |
+| hasSider              | `boolean`                                                                                                       | `true`                                        | 是否渲染侧边栏                                          |
+| hasHeader             | `boolean`                                                                                                       | `true`                                        | 是否渲染头部                                            |
+| hasContent            | `boolean`                                                                                                       | `true`                                        | 是否渲染内容区                                          |
+| hasFooter             | `boolean`                                                                                                       | `false`                                       | 是否渲染底部                                            |
+| isMobile              | `boolean`                                                                                                       | 自动检测                                      | 强制移动端模式                                          |
+| waterfall             | `boolean`                                                                                                       | `true`                                        | 侧边栏菜单瀑布流模式                                    |
+| layout                | `'auto' \| 'classic' \| 'masonry'`                                                                              | `'auto'`                                      | 瀑布流布局算法（透传给侧边栏菜单）                      |
+| popupAlign            | `'trigger' \| 'container'`                                                                                      | `'container'`                                 | 菜单弹层对齐方式（`v-model:popup-align`）               |
+| imageStyle            | `'default' \| 'category' \| 'elegant'`                                                                          | `'category'`                                  | 菜单图片风格                                            |
+| footerText            | `string`                                                                                                        | `''`                                          | 底部文字                                                |
+| headerFixed           | `boolean`                                                                                                       | `false`                                       | 头部是否固定定位（内容区自动补 `padding-top`）          |
+| siderResizable        | `boolean`                                                                                                       | `true`                                        | 侧边栏是否可拖拽调宽                                    |
+| watermark             | `WatermarkConfig`                                                                                               | -                                             | 水印配置（传入即启用）                                  |
+| showSettings          | `boolean`                                                                                                       | `true`                                        | 是否显示设置入口                                        |
+| settings              | `SettingItem[]`                                                                                                 | 默认项                                        | 设置面板条目                                            |
+| menuPreset            | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                             | 菜单预设（自定义 `menuItems` 时失效）                   |
+| tabsPreset            | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                             | 标签页预设（自定义 `tabs` / `modelTabs` 时失效）        |
+| settingsPreset        | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                             | 设置预设（自定义 `settings` 时失效）                    |
+| preset                | `'default' \| 'minimal' \| 'full' \| 'none'`                                                                    | -                                             | 综合预设，一次性设置上面三个                            |
+| searchable            | `boolean`                                                                                                       | `false`                                       | 侧边栏是否显示菜单搜索框                                |
+| roles                 | `string \| string[]`                                                                                            | `[]`                                          | 角色，用于菜单权限过滤                                  |
+| showCollapseTrigger   | `boolean`                                                                                                       | `false`                                       | 是否显示折叠触发器                                      |
+| showLanguage          | `boolean`                                                                                                       | `true`                                        | 是否显示语言切换                                        |
+| showNotification      | `boolean`                                                                                                       | `true`                                        | 是否显示通知按钮                                        |
+| languageItems         | `Array<{ key, label }>`                                                                                         | `[]`                                          | 自定义语言项                                            |
+| userMenuItems         | `Array<{ key, label, icon?, type? }>`                                                                           | `[]`                                          | 自定义用户菜单项                                        |
+| reserveIconSpace      | `boolean`                                                                                                       | `true`                                        | 菜单是否预留图标槽位（保证文案对齐）                    |
+| breakpoint            | `Breakpoint`                                                                                                    | -                                             | 侧边栏响应式断点                                        |
+| simple                | `boolean`                                                                                                       | `false`                                       | 纯布局容器，不集成菜单 / 标签页 / 用户体系              |
+| direction             | `'left' \| 'right'`                                                                                             | `'left'`                                      | 侧边栏位置                                              |
+| tag                   | `string`                                                                                                        | `'div'`                                       | 根节点 HTML 标签                                        |
+| syncWithRouter        | `boolean`                                                                                                       | `false`                                       | 菜单 / 标签页激活态是否跟随路由                         |
+| tabsEditable          | `boolean`                                                                                                       | `true`                                        | 标签页是否显示「新增」按钮                              |
+| tabType               | `'line' \| 'glass' \| 'card' \| 'segment' \| 'border-card' \| 'chrome' \| 'rounded' \| 'minimal' \| 'envelope'` | -                                             | 标签页样式                                              |
+| contextMenuItems      | `Array<'refresh' \| 'close' \| 'closeRight' \| 'closeOthers' \| 'closeAll' \| 'fullscreen'>`                    | 全部                                          | 标签页右键菜单项                                        |
+| popupOffsetX          | `number`                                                                                                        | `0`                                           | 弹层水平偏移（px）                                      |
+| popupOffsetY          | `number`                                                                                                        | `4`                                           | 弹层垂直偏移（px）                                      |
+| popupFixedTop         | `number`                                                                                                        | `headerHeight`                                | 弹层固定顶部位置；不传时对齐 Header 底部                |
+| popupHeightOffset     | `number`                                                                                                        | `0`                                           | 弹层底部偏移（px，正值减小高度）                        |
+| dropdownPadding       | `number`                                                                                                        | `12`                                          | 弹层内边距（px）                                        |
+| dropdownGap           | `number`                                                                                                        | `12`                                          | 弹层列间距（px）                                        |
+| dropdownMinColWidth   | `number`                                                                                                        | `140`                                         | 弹层列最小宽度（px）                                    |
+| dropdownMinPopupWidth | `number`                                                                                                        | `200`                                         | 弹层最小宽度（px）                                      |
+| dropdownMaxWidth      | `number`                                                                                                        | `800`                                         | 弹层最大宽度（px）                                      |
+| dropdownCardBorder    | `number`                                                                                                        | `2`                                           | 弹层卡片边框宽度（px）                                  |
+| dropdownBreakpoints   | `Array<{ threshold, ratio }>`                                                                                   | 内置渐进式                                    | 自定义断点比例，覆盖默认值                              |
+| showBreadcrumb        | `boolean`                                                                                                       | `true`                                        | 是否显示面包屑（需菜单项有 path 字段）                  |
+| breadcrumbSeparator   | `string`                                                                                                        | `'/'`                                         | 面包屑分隔符                                            |
 
 > ⚠️ 历史版本文档里有 9 个**并不存在**的属性：`header` / `sidebar` / `show-footer` /
 > `show-fullscreen` / `show-user-dropdown` / `user-name` / `user-avatar` / `logo-text` /
@@ -213,7 +213,6 @@ const menuItems = [
 
 | 事件                | 参数                                  | 说明                                     |
 | ------------------- | ------------------------------------- | ---------------------------------------- |
-| update:modelValue   | `(value: string)`                     | 当前菜单激活项（v-model 通道）           |
 | update:collapsed    | `(value: boolean)`                    | 侧边栏折叠态（v-model:collapsed 通道）   |
 | collapse            | `(collapsed: boolean)`                | 侧边栏折叠/展开                          |
 | menu-click          | `(key: string, item: MenuItem)`       | 点击菜单项                               |
@@ -230,7 +229,7 @@ const menuItems = [
 | update:siderWidth   | `(value: number)`                     | 侧边栏宽度变化（拖拽调宽）               |
 | update:headerHeight | `(value: number)`                     | 头部高度变化                             |
 | update:waterfall    | `(value: boolean)`                    | 瀑布流开关（v-model:waterfall 通道）     |
-| update:popupAlign   | `(value: "trigger"                    | "container")`                            | 弹层对齐方式（v-model:popupAlign 通道） |
+| update:popupAlign   | `(value: "trigger" \| "container")`   | 弹层对齐方式（v-model:popupAlign 通道）  |
 | breakpoint-change   | `(broken: boolean)`                   | 响应式断点跨越                           |
 | path-change         | `(path: string[])`                    | 面包屑路径变化                           |
 | route-change        | `(payload: { path, menuKey, tabId })` | 路由变化                                 |
@@ -240,3 +239,22 @@ const menuItems = [
 | drag-end            | `(payload: { from, to, success })`    | 标签页拖拽结束                           |
 | fullscreen-enter    | `(tabKey: string)`                    | 进入标签页全屏                           |
 | fullscreen-exit     | `()`                                  | 退出标签页全屏                           |
+
+## 方法（通过 ref 调用）
+
+| 方法名           | 参数                  | 说明                                                        |
+| ---------------- | --------------------- | ----------------------------------------------------------- |
+| toggleCollapsed  | `—`                   | 切换侧边栏折叠态                                            |
+| setCollapsed     | `collapsed: boolean`  | 设置侧边栏折叠态                                            |
+| getCollapsed     | `—`                   | 返回当前折叠态                                              |
+| getTheme         | `—`                   | 返回当前主题                                                |
+| setTheme         | `theme: LayoutTheme`  | 设置主题，并同步到全局 `YdConfigProvider`（有 Provider 时） |
+| getSiderWidth    | `—`                   | 返回侧边栏宽度                                              |
+| setSiderWidth    | `width: number`       | 设置侧边栏宽度                                              |
+| getHeaderHeight  | `—`                   | 返回头部高度                                                |
+| openSettings     | `—`                   | 打开右侧设置抽屉                                            |
+| closeSettings    | `—`                   | 关闭右侧设置抽屉                                            |
+| enterFullscreen  | `tabKey: string`      | 进入指定标签页的全屏                                        |
+| exitFullscreen   | `—`                   | 退出标签页全屏                                              |
+| isFullscreen     | `Ref<boolean>`        | 当前是否处于标签页全屏（实例代理解包 `ref`，读到快照值）    |
+| fullscreenTabKey | `Ref<string \| null>` | 当前全屏的标签页 key                                        |

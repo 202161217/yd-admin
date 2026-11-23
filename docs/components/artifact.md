@@ -22,7 +22,7 @@ const artifacts: ArtifactItem[] = [
 
 | 属性       | 类型             | 说明                  |
 | ---------- | ---------------- | --------------------- |
-| artifacts  | `ArtifactItem[]` | 产物列表              |
+| artifacts  | `ArtifactItem[]` | 产物列表（默认 `[]`） |
 | modelValue | `string`         | 当前激活 id           |
 | split      | `boolean`        | 默认分屏（编辑+预览） |
 

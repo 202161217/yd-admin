@@ -73,7 +73,7 @@ const props = withDefaults(
     showUsage?: boolean;
   }>(),
   {
-    size: "medium",
+    size: undefined,
     title: "",
     model: "",
     models: () => [],
@@ -195,6 +195,14 @@ useChatKeymap({
     window.getSelection()?.removeAllRanges();
   },
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const models = computed<string[]>(() => props.models ?? []);
+const messages = computed<Message[]>(() => props.messages ?? []);
+const conversations = computed<Conversation[]>(() => props.conversations ?? []);
+const userInfo = computed<{ name: string; avatar: string }>(
+  () => props.userInfo ?? { name: "", avatar: "" },
+);
 
 onMounted(() => document.addEventListener("selectionchange", onSelectionChange));
 onUnmounted(() => {
@@ -204,17 +212,28 @@ onUnmounted(() => {
 
 // Computed
 const classes = computed(
-  () => `${ns.b()} ${ns.m(props.size)} ${props.layout === "workspace" ? ns.m("workspace") : ""}`,
+  () =>
+    `${ns.b()} ${ns.m(childSize.value)} ${props.layout === "workspace" ? ns.m("workspace") : ""}`,
 );
 
 const sidebarStyle = computed(() => {
-  const width =
-    typeof props.sidebarWidth === "number" ? `${props.sidebarWidth}px` : props.sidebarWidth;
-  return { width };
+  const raw = props.sidebarWidth;
+  /**
+   * ⚠️ 数字分支必须校验有限性（第九十一轮）：`sidebarWidth: NaN` 会渲染成
+   * `style="width: NaNpx"`，而 Vue 是走 `setAttribute("style", …)`（不是 CSSOM
+   * 的 `style.width = …`，后者会直接拒绝非法值），实测 computed width 变成空串 ——
+   * 侧边栏丢失宽度，在 `flex: none` 下按内容收缩，整个 workspace 布局塌陷。
+   * 非法值回落默认 280；`string` 分支原样透传（`"50%"` / `"min(280px, 30vw)"`
+   * 这类合法 CSS 无法在 JS 侧判定，交给浏览器）。
+   */
+  if (typeof raw === "number") {
+    return { width: Number.isFinite(raw) ? `${raw}px` : "280px" };
+  }
+  return { width: raw };
 });
 
 const allMessages = computed(() => {
-  const msgs = [...props.messages];
+  const msgs = [...messages.value];
   if (props.streaming && (props.streamingContent || props.streamingReason)) {
     const last = msgs[msgs.length - 1];
     // 流式中最后一条 assistant 的内容/推理由 streamingContent/streamingReason
@@ -259,7 +278,7 @@ const showStreamingIndicator = computed(() => {
 
 // 用户头像兜底：取用户名首字母
 const userInitial = computed(() => {
-  const name = props.userInfo?.name || "";
+  const name = userInfo.value?.name || "";
   return name.charAt(0).toUpperCase();
 });
 
@@ -604,8 +623,8 @@ defineExpose({ scrollToBottom });
 
       <div :class="ns.e('header-actions')">
         <button
-          v-if="allMessages.length > 0"
           type="button"
+          v-if="allMessages.length > 0"
           :class="cn(ns.e('header-btn'), { [ns.is('active')]: selectMode })"
           :aria-label="t('chatPage.selectMode')"
           :title="selectMode ? t('chatPage.exitSelectMode') : t('chatPage.selectMode')"

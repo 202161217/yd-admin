@@ -346,44 +346,22 @@ import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";
 
 import type { MarkdownToolbarProps } from "./types";
+import { DEFAULT_TOOLBARS } from "./toolbar-defaults";
 export type { MarkdownToolbarProps } from "./types";
 
 defineOptions({ name: "YdMarkdownToolbar" });
 
 const props = withDefaults(defineProps<MarkdownToolbarProps>(), {
-  toolbars: () => [
-    "undo",
-    "redo",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "bold",
-    "italic",
-    "strikethrough",
-    "code",
-    "quote",
-    "ul",
-    "ol",
-    "task",
-    "link",
-    "image",
-    "table",
-    "codeblock",
-    "hr",
-    "findReplace",
-    "emoji",
-    "toc",
-    "export",
-    "print",
-    "theme",
-  ],
+  toolbars: () => [...DEFAULT_TOOLBARS],
   canUndo: false,
   canRedo: false,
   theme: "auto",
   mode: "edit",
   isFullscreen: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const toolbars = computed<string[]>(() => props.toolbars ?? DEFAULT_TOOLBARS);
 
 const emit = defineEmits<{
   (e: "undo"): void;
@@ -405,7 +383,7 @@ const ns = useNamespace("yd-md-toolbar");
 const classes = computed(() => [ns.b(), "yd-scrollbar--none"]);
 
 function isVisible(name: string): boolean {
-  return props.toolbars.includes(name);
+  return toolbars.value.includes(name);
 }
 
 // Cycle light -> dark -> auto, notify parent (which drives the global ConfigProvider)

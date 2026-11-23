@@ -57,9 +57,9 @@
 
 <script setup lang="ts">
 import "./inline-citation.css";
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import { safeLinkHref } from "../../../utils/safe-href.js";
-import { cn, generateId } from "../../../utils/core";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { usePopper } from "../../../composables/use-popper";
@@ -103,8 +103,20 @@ const emit = defineEmits<{
 const ns = useNamespace("yd-inline-citation");
 const { t } = useI18nSafe();
 
-const displayIndex = computed(() => `[${Math.max(props.index, 0)}]`);
-const accessLabel = computed(() => props.title || `${t("inlineCitation.source")} ${props.index}`);
+/**
+ * 引用序号直接以 `[N]` 形式上屏，`Math.max(NaN, 0)` 会原样返回 `NaN` ——
+ * 未归一时用户看到的是字面量 **`[NaN]`**；`Infinity` 则是 `[Infinity]`。
+ * 两者都不报错，只是正文里多出一段看不懂的文字。`select` 事件也带同一个值，
+ * 消费者据它去索引来源数组会拿到 `undefined`。
+ */
+const safeIndex = computed(() => {
+  const v = props.index;
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(Math.trunc(v), 0) : 0;
+});
+const displayIndex = computed(() => `[${safeIndex.value}]`);
+const accessLabel = computed(
+  () => props.title || `${t("inlineCitation.source")} ${safeIndex.value}`,
+);
 
 const sourceUrl = computed(() =>
   // allowRelative=false：引用指向的是外部来源，`#锚点` / `/站内路径` 在这里没有意义，
@@ -135,7 +147,7 @@ const { triggerRef, visible, repositionKey, onMouseEnter, onMouseLeave, onFocusI
 const previewable = computed(() => Boolean(props.title || props.summary || sourceUrl.value));
 const previewOpen = computed(() => visible.value && previewable.value);
 
-const previewId = generateId("yd-inline-citation-preview");
+const previewId = `yd-inline-citation-preview-${useId()}`;
 // 卡片仅在展开时存在于 DOM，故 aria-describedby 也只在这时挂上
 // （指向不存在的 id 属于无效引用）
 const describedBy = computed(() => (previewOpen.value ? previewId : undefined));
@@ -154,6 +166,6 @@ const { style: previewStyle, arrowPlacement } = usePopperPosition({
 });
 
 function handleClick() {
-  emit("select", props.index);
+  emit("select", safeIndex.value);
 }
 </script>

@@ -59,7 +59,7 @@
 
 <script setup lang="ts">
 import "./conversation-sidebar.css";
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -112,6 +112,10 @@ const props = withDefaults(defineProps<Props>(), {
   size: undefined,
 });
 
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const conversations = computed<ConversationSidebarItem[]>(() => props.conversations ?? []);
+
 defineEmits<{
   (e: "select", id: string): void;
   (e: "new-conversation"): void;
@@ -122,11 +126,16 @@ const ns = useNamespace("yd-conversation-sidebar");
 
 /** 截断后的可见会话（0 = 不截断，与 YdSources 的 maxCount 约定一致） */
 const visibleConversations = computed(() => {
-  const max = props.maxCount;
-  if (max === undefined || max <= 0 || props.conversations.length <= max) {
-    return props.conversations;
+  const raw = props.maxCount;
+  // ⚠️ `max === undefined || max <= 0` 挡不住 NaN：`NaN <= 0` 为 false，
+  //    于是 `slice(0, NaN)` 返回**空数组** —— 整份会话列表静默消失（实测 3 项 → 0 项）。
+  //    `null` 同理（`Number(null)` 是 0，碰巧走对了分支，但仍应按"非法"处理）。
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return conversations.value;
+  const max = Math.floor(raw);
+  if (max <= 0 || conversations.value.length <= max) {
+    return conversations.value;
   }
-  return props.conversations.slice(0, max);
+  return conversations.value.slice(0, max);
 });
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
@@ -137,7 +146,19 @@ const classes = computed(() =>
   cn("yd-conversation-sidebar", `yd-conversation-sidebar--${resolvedSize.value}`),
 );
 
+/**
+ * 相对时间是「渲染时刻」的函数，服务端与客户端读到的时间不可能完全一致：
+ * 服务端渲染「刚刚」、浏览器水合时可能已是「1 分钟前」→ Vue 报
+ * `Hydration text content mismatch`。首帧（服务端 + 客户端首次渲染）统一输出
+ * 空串，挂载后再计算，两端首帧因此逐字相同。
+ */
+const mounted = ref(false);
+onMounted(() => {
+  mounted.value = true;
+});
+
 function formatTime(value: number | string | Date): string {
+  if (!mounted.value) return "";
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   const now = Date.now();

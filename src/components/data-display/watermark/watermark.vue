@@ -16,18 +16,10 @@ import { useI18nSafe } from "../../../composables/use-i18n.js";
 const ns = useNamespace("yd-watermark");
 const { t } = useI18nSafe();
 
-// Reuse a single canvas to avoid memory leaks from repeated createElement
-// Lazy-init to avoid crashing in SSR environments
-let sharedCanvas: HTMLCanvasElement | null = null;
-let sharedCtx: CanvasRenderingContext2D | null = null;
-
-function ensureCanvas(): CanvasRenderingContext2D | null {
-  if (!sharedCanvas && typeof document !== "undefined") {
-    sharedCanvas = document.createElement("canvas");
-    sharedCtx = sharedCanvas.getContext("2d");
-  }
-  return sharedCtx;
-}
+// 每实例一块 canvas（实例内跨重渲染复用），不跨实例共享：
+// 图片水印的 onload 是异步回调，共享画布会被其他实例/后到的渲染 resize+重绘，
+// 迟到的 onload 再画再取就是脏图。SSR 下惰性创建。
+let instanceCanvas: HTMLCanvasElement | null = null;
 
 defineOptions({
   name: "YdWatermark",
@@ -101,16 +93,16 @@ const displayContent = computed(() => props.content || t("watermark.content"));
 const containerRef = ref<HTMLElement | null>(null);
 const watermarkUrl = ref("");
 
-function renderWatermark() {
-  if (props.disabled || !props.visible) {
-    watermarkUrl.value = "";
-    return;
-  }
+/** 渲染世代号：图片 onload 迟到时据此丢弃（renderWatermark 期间 props 已再变 / 已被新渲染覆盖） */
+let renderToken = 0;
 
-  const ctx = ensureCanvas();
-  const canvas = sharedCanvas;
-  if (!ctx || !canvas) return;
-
+/** 单次平铺帧绘制：先整块重建画布（resize 同时重置变换矩阵），再按参数画一份单元 */
+function drawTile(
+  draw: (ctx: CanvasRenderingContext2D) => void,
+  canvas: HTMLCanvasElement,
+): CanvasRenderingContext2D | null {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
   const isImage = !!props.image;
   const width = isImage ? props.imageWidth : props.fontSize! * displayContent.value.length * 1.2;
   const height = isImage ? props.imageHeight : props.fontSize! * 2;
@@ -119,7 +111,6 @@ function renderWatermark() {
     Math.abs(width * Math.cos(rotateRad)) + Math.abs(height * Math.sin(rotateRad));
   const rotatedHeight =
     Math.abs(width * Math.sin(rotateRad)) + Math.abs(height * Math.cos(rotateRad));
-
   const gapX = props.gapX! + rotatedWidth;
   const gapY = props.gapY! + rotatedHeight;
 
@@ -129,36 +120,60 @@ function renderWatermark() {
   ctx.globalAlpha = props.opacity;
   ctx.translate(gapX / 2, gapY / 2);
   ctx.rotate(rotateRad);
+  ctx.font = `${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
+  ctx.fillStyle = props.fontColor;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  draw(ctx);
+  return ctx;
+}
 
-  if (isImage && props.image) {
+function renderWatermark() {
+  if (props.disabled || !props.visible) {
+    watermarkUrl.value = "";
+    return;
+  }
+
+  if (!instanceCanvas && typeof document !== "undefined") {
+    instanceCanvas = document.createElement("canvas");
+  }
+  const canvas = instanceCanvas;
+  if (!canvas) return;
+
+  const token = ++renderToken;
+
+  if (props.image) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      ctx.drawImage(
-        img,
-        -props.imageWidth! / 2,
-        -props.imageHeight! / 2,
-        props.imageWidth!,
-        props.imageHeight!,
-      );
-      watermarkUrl.value = canvas.toDataURL();
+      // token 不匹配 = 已被新渲染/卸载取代：不写画布也不产出
+      if (token !== renderToken) return;
+      // onload 里**自带一次完整重建**（resize 重置矩阵）再画图，
+      // 不依赖外层调用时留在 ctx 上的变换状态
+      const ctx = drawTile((c) => {
+        c.drawImage(
+          img,
+          -props.imageWidth! / 2,
+          -props.imageHeight! / 2,
+          props.imageWidth!,
+          props.imageHeight!,
+        );
+      }, canvas);
+      if (ctx) watermarkUrl.value = canvas.toDataURL();
     };
     img.onerror = () => {
-      ctx.font = `${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
-      ctx.fillStyle = props.fontColor;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(displayContent.value, 0, 0);
-      watermarkUrl.value = canvas.toDataURL();
+      if (token !== renderToken) return;
+      const ctx = drawTile((c) => {
+        c.fillText(displayContent.value, 0, 0);
+      }, canvas);
+      if (ctx) watermarkUrl.value = canvas.toDataURL();
     };
     img.src = props.image;
   } else {
-    ctx.font = `${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
-    ctx.fillStyle = props.fontColor;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(displayContent.value, 0, 0);
-    watermarkUrl.value = canvas.toDataURL();
+    const ctx = drawTile((c) => {
+      c.fillText(displayContent.value, 0, 0);
+    }, canvas);
+    if (ctx) watermarkUrl.value = canvas.toDataURL();
   }
 }
 
@@ -262,6 +277,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   unsubscribeResize();
+  debouncedRender.cancel();
   stopTamperGuard();
+  // 作废迟到的图片 onload；canvas 是实例级 DOM 离体即 GC，引用不必置空
+  renderToken++;
 });
 </script>

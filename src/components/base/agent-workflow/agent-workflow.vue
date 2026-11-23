@@ -73,7 +73,7 @@
             type="button"
             :class="ns.e('step-header')"
             :aria-expanded="isExpanded(step)"
-            :aria-controls="stepBodyId(step, index)"
+            :aria-controls="isExpanded(step) ? stepBodyId(step, index) : undefined"
             @click="toggleStep(step)"
           >
             <span
@@ -252,7 +252,7 @@
 
 <script setup lang="ts">
 import "./agent-workflow.css";
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { formatDuration, formatTokens as formatTokensShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
@@ -298,6 +298,9 @@ const props = withDefaults(defineProps<Props>(), {
   retryable: true,
   approvable: true,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const steps = computed<WorkflowStep[]>(() => props.steps ?? []);
 
 const emit = defineEmits<{
   stop: [step?: WorkflowStep];
@@ -313,11 +316,11 @@ const resolvedTheme = computed<"light" | "dark">(() =>
   configTheme.value === "dark" ? "dark" : "light",
 );
 const expandedSteps = ref(new Set<string | number>());
-const instanceId = `aw-${Math.random().toString(36).slice(2, 8)}`;
+const instanceId = `aw-${useId()}`;
 
 // —— 初始化展开状态 ——
 if (props.defaultExpanded) {
-  props.steps.forEach((step, i) => expandedSteps.value.add(step.id ?? i));
+  steps.value.forEach((step, i) => expandedSteps.value.add(step.id ?? i));
 }
 
 function stepBodyId(step: WorkflowStep, index: number): string {
@@ -335,7 +338,7 @@ function stepMode(step: WorkflowStep): WorkflowMode {
   return step.mode === "parallel" ? "parallel" : "serial";
 }
 
-const isParallel = computed(() => props.steps.some((s) => s.mode === "parallel"));
+const isParallel = computed(() => steps.value.some((s) => s.mode === "parallel"));
 
 // —— 状态汇总 ——
 const statusCounts = computed<Record<StepStatus, number>>(() => {
@@ -353,7 +356,7 @@ const statusCounts = computed<Record<StepStatus, number>>(() => {
       if (s.children?.length) walk(s.children);
     }
   };
-  walk(props.steps);
+  walk(steps.value);
   return map;
 });
 
@@ -383,8 +386,8 @@ const overviewIcon = computed(() => {
   }
 });
 const progressPercent = computed(() => {
-  if (!props.steps.length) return 0;
-  return Math.min(100, Math.round((doneCount.value / props.steps.length) * 100));
+  if (!steps.value.length) return 0;
+  return Math.min(100, Math.round((doneCount.value / steps.value.length) * 100));
 });
 
 const totalDuration = computed(() => {
@@ -394,7 +397,7 @@ const totalDuration = computed(() => {
       if (s.duration) sum += s.duration;
       if (s.children?.length) walk(s.children);
     });
-  walk(props.steps);
+  walk(steps.value);
   return sum;
 });
 const totalTokens = computed(() => {
@@ -404,21 +407,21 @@ const totalTokens = computed(() => {
       if (s.tokens) sum += s.tokens;
       if (s.children?.length) walk(s.children);
     });
-  walk(props.steps);
+  walk(steps.value);
   return sum;
 });
 
 // —— 展开/折叠 ——
 function toggleStep(step: WorkflowStep) {
   if (!props.collapsible) return;
-  const key = step.id ?? props.steps.indexOf(step);
+  const key = step.id ?? steps.value.indexOf(step);
   if (expandedSteps.value.has(key)) expandedSteps.value.delete(key);
   else expandedSteps.value.add(key);
 }
 
 function isExpanded(step: WorkflowStep): boolean {
   if (!props.collapsible) return true;
-  const key = step.id ?? props.steps.indexOf(step);
+  const key = step.id ?? steps.value.indexOf(step);
   return expandedSteps.value.has(key);
 }
 
@@ -477,9 +480,9 @@ function stringifyJson(obj: unknown): string {
 
 // —— 时间线 ——
 function getTimelineStepStyle(step: WorkflowStep, index: number): Record<string, string> {
-  if (!props.steps.length) return {};
-  if (props.steps.length === 1) return { left: "50%" };
-  const percent = (index / (props.steps.length - 1)) * 100;
+  if (!steps.value.length) return {};
+  if (steps.value.length === 1) return { left: "50%" };
+  const percent = (index / (steps.value.length - 1)) * 100;
   return { left: `${percent}%` };
 }
 
@@ -503,14 +506,14 @@ function stepStatusIcon(status?: StepStatus): string {
 
 // —— 无障碍播报 ——
 const liveRegionText = computed(() => {
-  const running = props.steps.find((s) => s.status === "running");
+  const running = steps.value.find((s) => s.status === "running");
   if (running) return t("agentWorkflow.announceRunning", { title: running.title || "" });
   return t("agentWorkflow.announceDone");
 });
 
 // 自动展开运行中的步骤
 watch(
-  () => props.steps,
+  () => steps.value,
   (list) => {
     if (!props.collapsible) return;
     list.forEach((step, index) => {
@@ -521,7 +524,7 @@ watch(
 );
 
 defineExpose({
-  expandAll: () => props.steps.forEach((s, i) => expandedSteps.value.add(s.id ?? i)),
+  expandAll: () => steps.value.forEach((s, i) => expandedSteps.value.add(s.id ?? i)),
   collapseAll: () => expandedSteps.value.clear(),
 });
 </script>

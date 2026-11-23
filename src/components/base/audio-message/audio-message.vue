@@ -99,7 +99,21 @@ const metadataDuration = ref(0);
 let audio: HTMLAudioElement | null = null;
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
-const resolvedDuration = computed(() => props.duration || metadataDuration.value);
+/**
+ * 有效时长（秒）。
+ *
+ * `duration` 是消费者传入的 prop，必须归一：
+ *  - `Infinity` → `aria-valuemax="Infinity"`（ARIA 要求有限数），时间文本变成
+ *    `"00:00 / Infinity:NaN"`（`Math.floor(Infinity) % 60` 是 `NaN`）；
+ *  - 负数 → `aria-valuemax="-30"` 低于 `aria-valuemin="0"`，是 ARIA 明确禁止的组合；
+ *  - `NaN` → 回落到 `metadataDuration`（此处为 0，即「时长未知」）。
+ * 归零后 `progress`、`timeText`、`aria-*` 全部落到「未知」口径，无需各自再判。
+ */
+const resolvedDuration = computed(() => {
+  const raw = props.duration || metadataDuration.value;
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return raw;
+});
 const barCount = 24;
 
 /** 键盘左右箭头的步长（秒） */
@@ -141,6 +155,9 @@ function formatTime(): string {
 }
 
 function fmt(sec: number): string {
+  // `Math.floor(Infinity)` 仍是 Infinity，`% 60` 得到 NaN → 输出 "Infinity:NaN"。
+  // `el.currentTime` 在媒体尚未就绪时可能是 NaN，所以这里必须兜一层。
+  if (!Number.isFinite(sec)) return "00:00";
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
   const r = s % 60;

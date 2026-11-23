@@ -49,9 +49,9 @@
   border-radius: var(--yd-flow-chart-radius-sm);
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+    background-color var(--yd-transition-fast),
+    border-color var(--yd-transition-fast),
+    color var(--yd-transition-fast);
 }
 
 .yd-flow-chart__toolbar-btn:hover:not(:disabled) {
@@ -81,7 +81,7 @@
 
 .yd-flow-chart__toolbar-arrow {
   margin-inline-start: var(--yd-flow-chart-spacing-xs);
-  transition: transform 0.2s;
+  transition: transform var(--yd-transition-base);
 }
 
 .yd-flow-chart__toolbar-zoom-value {
@@ -95,7 +95,7 @@
   cursor: pointer;
   border-radius: var(--yd-flow-chart-radius-sm);
   padding: var(--yd-flow-chart-spacing-xs) var(--yd-flow-chart-spacing-sm);
-  transition: background 0.15s;
+  transition: background var(--yd-transition-fast);
 }
 
 .yd-flow-chart__toolbar-zoom-value:hover {
@@ -170,7 +170,7 @@
   color: var(--yd-flow-chart-text-secondary);
   border-radius: var(--yd-flow-chart-radius-sm);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--yd-transition-fast);
 }
 
 .yd-flow-chart__toolbar-search-nav:hover {
@@ -192,7 +192,7 @@
   box-shadow: var(--yd-flow-chart-shadow-lg);
   padding: var(--yd-flow-chart-spacing-sm);
   z-index: 100;
-  animation: fc-menu-fade-in 0.15s ease;
+  animation: fc-menu-fade-in var(--yd-transition-fast);
 }
 
 @keyframes fc-menu-fade-in {
@@ -218,7 +218,7 @@
   font-size: var(--yd-flow-chart-font-size-sm, 12px);
   border-radius: var(--yd-flow-chart-radius-sm);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--yd-transition-fast);
   white-space: nowrap;
 }
 

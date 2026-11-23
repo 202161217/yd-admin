@@ -1,4 +1,5 @@
 import { generateSessionKey } from "../crypto.js";
+import { getSafeStorage } from "../safe-storage.js";
 import type { KeySource, StorageType, SecureStorageConfig } from "./types";
 import { setAdapter, setDebug, doEncrypt, doDecrypt } from "./crypto-helper";
 
@@ -30,8 +31,8 @@ let _ENV_KEY: string | undefined;
 
 export function getEnvKey(): string {
   if (_ENV_KEY === undefined) {
-    _ENV_KEY = import.meta.env.VITE_STORAGE_KEY || "";
-    if (import.meta.env.PROD && !_ENV_KEY) {
+    _ENV_KEY = import.meta.env?.VITE_STORAGE_KEY || "";
+    if (import.meta.env?.PROD && !_ENV_KEY) {
       throw new Error("[secure-storage] 生产环境必须配置 VITE_STORAGE_KEY 环境变量");
     }
   }
@@ -46,8 +47,8 @@ let _ENV_SESSION_KEY: string | undefined;
 
 export function getEnvSessionKey(): string {
   if (_ENV_SESSION_KEY === undefined) {
-    _ENV_SESSION_KEY = import.meta.env.VITE_SESSION_STORAGE_KEY || "";
-    if (import.meta.env.PROD && !_ENV_SESSION_KEY) {
+    _ENV_SESSION_KEY = import.meta.env?.VITE_SESSION_STORAGE_KEY || "";
+    if (import.meta.env?.PROD && !_ENV_SESSION_KEY) {
       throw new Error("[secure-storage] 生产环境必须配置 VITE_SESSION_STORAGE_KEY 环境变量");
     }
   }
@@ -101,7 +102,7 @@ async function fetchConfigKeys(filePath: string): Promise<{ local?: string; sess
   }
   // 安全检查: 远程配置文件必须使用 HTTPS，防止中间人攻击截获加密密钥
   if (filePath.startsWith("http://")) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.warn(
         "[secure-storage] configFile must use HTTPS. Rejecting HTTP URL to prevent MITM attacks.",
       );
@@ -134,8 +135,8 @@ async function resolveLocalKey(
     const cfg = await fetchConfigKeys(config.configFile);
     if (cfg.local) return { key: cfg.local, source: "config" };
   }
-  if (import.meta.env.VITE_STORAGE_KEY)
-    return { key: import.meta.env.VITE_STORAGE_KEY, source: "env" };
+  if (import.meta.env?.VITE_STORAGE_KEY)
+    return { key: import.meta.env?.VITE_STORAGE_KEY, source: "env" };
   // ⚠️ DEV 无配置时返回 "dynamic"（由调用方生成随机密钥），**不能**返回空串。
   //
   // 2026-11-02 修复：此前这里先 warn "Using dynamic key" 然后
@@ -146,7 +147,7 @@ async function resolveLocalKey(
   // 警告文案与行为相反，掩盖了这个问题。session 侧一直是对的（source: "dynamic"
   // → initSecureStorage 里真正调 generateSessionKey()），local 侧对齐即可。
   // PROD 走 getEnvKey() 会直接抛错（见其实现），不受影响。
-  if (import.meta.env.DEV) {
+  if (import.meta.env?.DEV) {
     console.warn(
       "[yd-admin] No local storage key configured. Using a per-session random key " +
         "(data will NOT be readable after reload). Set VITE_STORAGE_KEY in .env for stable encryption.",
@@ -166,9 +167,9 @@ async function resolveSessionKey(
     const cfg = await fetchConfigKeys(config.configFile);
     if (cfg.session) return { key: cfg.session, source: "config" };
   }
-  if (import.meta.env.VITE_SESSION_STORAGE_KEY)
-    return { key: import.meta.env.VITE_SESSION_STORAGE_KEY, source: "env" };
-  if (import.meta.env.DEV) {
+  if (import.meta.env?.VITE_SESSION_STORAGE_KEY)
+    return { key: import.meta.env?.VITE_SESSION_STORAGE_KEY, source: "env" };
+  if (import.meta.env?.DEV) {
     console.warn(
       "[yd-admin] No session storage key configured. Using dynamic key. Set VITE_SESSION_STORAGE_KEY in .env for stable encryption.",
     );
@@ -222,43 +223,54 @@ export async function rotateStorageKey(
   newKey: string,
   storage?: Storage,
 ): Promise<void> {
-  const targetStorage = storage ?? (type === "local" ? localStorage : sessionStorage);
+  // ⚠️ 未显式传 `storage` 时必须走 `getSafeStorage`：裸取 `localStorage`/`sessionStorage`
+  // 在存储被禁用的上下文里抛 SecurityError（第九十三轮）。此时没有可迁移的条目，
+  // 但**密钥状态仍要更新** —— 后续写入应当用新密钥，否则轮换静默失效。
+  const targetStorage = storage ?? getSafeStorage(type === "local" ? "local" : "session");
   const keys: string[] = [];
-  for (let i = 0; i < targetStorage.length; i++) {
-    keys.push(targetStorage.key(i)!);
+  if (targetStorage) {
+    try {
+      for (let i = 0; i < targetStorage.length; i++) {
+        keys.push(targetStorage.key(i)!);
+      }
+    } catch {
+      /* 存储不可枚举：等同于没有可迁移条目 */
+    }
   }
   if (type === "local") {
     const oldKey = globalLocalStorageKey || localStorageKey || getEnvKey();
     globalLocalStorageKey = newKey;
     localStorageKey = newKey;
     localKeySource = "runtime";
-    for (const key of keys) {
-      try {
-        const encrypted = targetStorage.getItem(key);
-        if (!encrypted) continue;
-        const decrypted = await doDecrypt(encrypted, oldKey);
-        if (!decrypted) continue;
-        const reEncrypted = await doEncrypt(decrypted, newKey);
-        targetStorage.setItem(key, reEncrypted);
-      } catch {
-        /* skip */
+    if (targetStorage)
+      for (const key of keys) {
+        try {
+          const encrypted = targetStorage.getItem(key);
+          if (!encrypted) continue;
+          const decrypted = await doDecrypt(encrypted, oldKey);
+          if (!decrypted) continue;
+          const reEncrypted = await doEncrypt(decrypted, newKey);
+          targetStorage.setItem(key, reEncrypted);
+        } catch {
+          /* skip */
+        }
       }
-    }
   } else {
     const oldKey = globalSessionStorageKey || getEnvSessionKey();
     globalSessionStorageKey = newKey;
     sessionKeySource = "runtime";
-    for (const key of keys) {
-      try {
-        const encrypted = targetStorage.getItem(key);
-        if (!encrypted) continue;
-        const decrypted = await doDecrypt(encrypted, oldKey);
-        if (!decrypted) continue;
-        const reEncrypted = await doEncrypt(decrypted, newKey);
-        targetStorage.setItem(key, reEncrypted);
-      } catch {
-        /* skip */
+    if (targetStorage)
+      for (const key of keys) {
+        try {
+          const encrypted = targetStorage.getItem(key);
+          if (!encrypted) continue;
+          const decrypted = await doDecrypt(encrypted, oldKey);
+          if (!decrypted) continue;
+          const reEncrypted = await doEncrypt(decrypted, newKey);
+          targetStorage.setItem(key, reEncrypted);
+        } catch {
+          /* skip */
+        }
       }
-    }
   }
 }

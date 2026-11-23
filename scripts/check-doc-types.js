@@ -15,6 +15,11 @@
  *      必须能在 `src/index.ts` 的导出闭包里解析到。
  *   B. 反向保护：报告根入口上**同名冲突**的类型（两个来源导出同一名字），
  *      这类冲突会让类型静默消失，是 AGENTS.md 明确记录的失败模式。
+ *   C. docs 里反引号标注的 PascalCase 类型名必须可解析。
+ *   D. `import { X } from "yd-admin"`（运行时值导入）的每个 X 必须是真实的
+ *      值导出。2026-11-22 补：`YdMessage` / `YdNotification`（真实名
+ *      `Message` / `Notification`）、`createCryptoJsAdapter` / `useTabFullscreen`
+ *      （源码有、barrel 没导出）在文档里被教了 4 处，而 A 只查 `import type`。
  *
  * 只读、无基线：它比对的是「源码事实」而非历史欠债，任何新增漂移都该失败。
  */
@@ -121,10 +126,113 @@ function collectDocTypeRefs(dir, out = new Map()) {
       continue;
     }
     if (!e.name.endsWith(".md")) continue;
+    // CHANGELOG 归档分卷：历史段落描述的是**当时**的 API 面，不是当前承诺，排除
+    if (p.replace(ROOT, "").replace(/\\/g, "/") === "/docs/changelog-archive.md") continue;
     const src = readFileSync(p, "utf-8");
     for (const m of src.matchAll(/import\s+type\s*\{([^}]+)\}\s*from\s*["']yd-admin["']/g)) {
       for (const s of m[1].split(",")) {
         const n = s.trim();
+        if (!n) continue;
+        const rel = p.replace(ROOT, "").replace(/\\/g, "/");
+        const arr = out.get(n) ?? [];
+        if (!arr.includes(rel)) arr.push(rel);
+        out.set(n, arr);
+      }
+    }
+  }
+  return out;
+}
+
+// ── D 通道：运行时值导入 ─────────────────────────────────────────────
+//
+// 值导出面与类型导出面是两套：`collectTypeExports` 只看 `export type` /
+// `interface` / `type` / `enum`，而 `export { Message }` 这种纯值导出完全不在
+// 它的视野里。于是「文档教 `import { YdMessage }`、导出面只有 `Message`」这类
+// 漂移能一路绿灯 —— `Yd*` 在 C 通道还被显式跳过（那里当组件名看待）。
+// 本通道独立收集**可运行时导入的名字**：具名导出（去掉 `type ` 前缀项与
+// `as` 别名取右侧）、`export *` 穿透；`export type {...}` 里的项不计入。
+
+/** 从入口出发收集可运行时导入的名字（值导出） */
+function collectValueExports(entry, seen = new Set(), out = new Set()) {
+  if (!entry || seen.has(entry)) return out;
+  seen.add(entry);
+  if (entry.endsWith(".vue")) {
+    // SFC 的默认导出名即组件名，由 `export { default as YdXxx }` 处登记
+    return out;
+  }
+  let src;
+  try {
+    src = readFileSync(entry, "utf-8");
+  } catch {
+    return out;
+  }
+
+  const add = (name) => {
+    if (name && /^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
+  };
+
+  /** `A, B as C` → C（跳过 `type A` 这类纯类型项） */
+  const specifiers = (body) =>
+    body
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .filter((s) => !/^type\s+/.test(s))
+      .map((s) =>
+        s
+          .split(/\s+as\s+/)
+          .map((x) => x.trim())
+          .pop(),
+      )
+      .filter(Boolean);
+
+  // export type { ... } —— 纯类型，整体跳过（其 from 目标仍要穿透吗？不必：
+  // 那里的名字消费者只能 `import type`，A 通道已覆盖）
+  // export { ... } [from "..."] —— 含 `export { default as YdXxx }`
+  for (const m of src.matchAll(/export\s*\{([\s\S]*?)\}\s*(?:from\s*["']([^"']+)["'])?/g)) {
+    // 排除 `export type { ... }`（matchAll 的 `export\s*\{` 不会匹配 `export type {`，
+    // 但 `export { type A, B }` 会进来，specifiers 已过滤 type 前缀项）
+    for (const n of specifiers(m[1])) add(n);
+  }
+  // export * from "..."
+  for (const m of src.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
+    collectValueExports(resolveSpec(entry, m[1]), seen, out);
+  }
+  // 就地声明的值：function / const / class / enum
+  for (const m of src.matchAll(
+    /^export\s+(?:async\s+)?(?:function|const|let|var|class|enum)\s+([A-Za-z0-9_$]+)/gm,
+  )) {
+    add(m[1]);
+  }
+  return out;
+}
+
+/** 收集 docs/** 里的运行时（非 type）`import { X } from "yd-admin"` 引用 */
+function collectDocValueRefs(dir, out = new Map()) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (e.name === "node_modules" || e.name === ".vitepress" || e.name === "public") continue;
+      collectDocValueRefs(p, out);
+      continue;
+    }
+    if (!e.name.endsWith(".md")) continue;
+    if (p.replace(ROOT, "").replace(/\\/g, "/") === "/docs/changelog-archive.md") continue;
+    const src = readFileSync(p, "utf-8");
+    for (const m of src.matchAll(/import\s+(?!type\s)\{([^}]+)\}\s*from\s*["']yd-admin["']/g)) {
+      for (const s of m[1].split(",")) {
+        const raw = s
+          .trim()
+          .replace(/^type\s+/, "")
+          .replace(/\/\/.*$/, "")
+          .trim();
+        if (!raw) continue;
+        const n = raw
+          .split(/\s+as\s+/)
+          .map((x) => x.trim())
+          .pop();
         if (!n) continue;
         const rel = p.replace(ROOT, "").replace(/\\/g, "/");
         const arr = out.get(n) ?? [];
@@ -210,7 +318,221 @@ function originOf(name, fromFile, depth = 0) {
 
 // ── 执行 ─────────────────────────────────────────────────────────────
 const rootExports = collectTypeExports(join(SRC, "index.ts"));
+const rootValueExports = collectValueExports(join(SRC, "index.ts"));
 const docRefs = collectDocTypeRefs(DOCS);
+const docValueRefs = collectDocValueRefs(DOCS);
+const valueMissing = [];
+for (const [name, files] of [...docValueRefs].sort((a, b) => a[0].localeCompare(b[0]))) {
+  if (!rootValueExports.has(name)) valueMissing.push({ name, files });
+}
+
+// C. 标注扫描：docs 消费面里反引号内的 PascalCase 标识符必须可解析
+//
+// 只扫 `import type` 会漏掉第二类宣称：文档表格的类型列、`### X 类型` 小节
+// 直接把类型名写成标注（`TransferOption[]`、`AnchorItem`）。消费者照着抄
+// `import type { AnchorItem } from "yd-admin"` 照样 TS2614。2026-11-22 首跑
+// 抓出 15 个这类类型（anchor/stepper/timeline/breadcrumb/tree 的配置接口等）。
+//
+// 范围限定为**消费侧教学文档**（docs/components + docs/guide）；docs/ai、
+// docs/reviews、docs/analysis 是内部机制讨论，出现在那里的标识符不承诺可导入。
+// 键盘键 / Web API / TS 内建 / 错误码等非类型词走 ALLOWLIST。
+const ANNOTATION_SCAN_DIRS = ["components", "guide"].map((d) => join(DOCS, d));
+// `Name` 与 `Name[]` 两种标注形式（数组元素类型同样承诺可导入）
+const ANNOTATION_RE = /`([A-Z][A-Za-z0-9_]{2,})(?:\[\])?`/g;
+const ANNOTATION_ALLOWLIST = new Set([
+  // 键盘键
+  "Escape",
+  "Esc",
+  "Enter",
+  "Tab",
+  "Space",
+  "Shift",
+  "Ctrl",
+  "Alt",
+  "Meta",
+  "Cmd",
+  "Backspace",
+  "Delete",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Insert",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Arrow", // flow-chart.md 快捷键表的裸「方向键」（不是单个键名）
+  // Web / DOM / WebAudio / 媒体 API
+  "AbortController",
+  "AbortSignal",
+  "ArrayBuffer",
+  "AsyncIterable",
+  "Audio",
+  "AudioContext",
+  "AnalyserNode",
+  "Blob",
+  "CSSProperties",
+  "ComputedRef",
+  "Date",
+  "Document",
+  "Element",
+  "Event",
+  "Fetch",
+  "File",
+  "HTMLElement",
+  "IntersectionObserver",
+  "Intl",
+  "Iterable",
+  "JSON",
+  "Math",
+  "MediaRecorder",
+  "Node",
+  "Number",
+  "Promise",
+  "ReadableStream",
+  "Record",
+  "Ref",
+  "RegExp",
+  "ResizeObserver",
+  "SpeechRecognition",
+  "String",
+  "Symbol",
+  "SVGElement",
+  "Teleport",
+  "URL",
+  "WebSocket",
+  "Window",
+  "Worker",
+  "NaN",
+  "Infinity",
+  "MaybeRefOrGetter",
+  "RouteRecordRaw",
+  // TS 内建工具类型 / 容器类型
+  "Partial",
+  "Required",
+  "Readonly",
+  "Pick",
+  "Omit",
+  "Exclude",
+  "Extract",
+  "NonNullable",
+  "ReturnType",
+  "Parameters",
+  "Awaited",
+  "Map",
+  "Set",
+  // 厂商名 / 错误码 / 其它非类型专名
+  "OpenAI",
+  "Anthropic",
+  "Cohere",
+  "Mistral",
+  "Google",
+  "Azure",
+  "Ollama",
+  "TS2345",
+  "TS2353",
+  "TS2551",
+  "TS2741",
+  "TS2769",
+  "TS2614",
+  "YYYY",
+  "YYYYMMDD",
+  "HEAD",
+  // schema-form 的 `component` 字段取值（组件名字符串，不是类型）
+  "Input",
+  "InputNumber",
+  "Textarea",
+  "Select",
+  "RadioGroup",
+  "CheckboxGroup",
+  "Switch",
+  "DatePicker",
+  "DateRangePicker",
+  "TimePicker",
+  "Cascader",
+  "AutoComplete",
+  "Rate",
+  "Slider",
+  "Upload",
+  "TreeSelect",
+  "ColorPicker",
+  "Icon",
+  "Tag",
+  "Badge",
+  "Avatar",
+  "Card",
+  "Divider",
+  "Spin",
+  "Progress",
+  "Tooltip",
+  "Popover",
+  "Modal",
+  "Drawer",
+  "Form",
+  "FormItem",
+  "Table",
+  "Pagination",
+  "Alert",
+  "Result",
+  "Empty",
+  "Skeleton",
+  "Watermark",
+  // 运行时常量（全大写蛇形，导出面里是值不是类型，`import { X }` 合法）
+  "AI_CHAT_SESSION_FORMAT",
+  "AI_CHAT_SESSION_TITLE_MAX",
+  "AI_CHAT_SESSION_VERSION",
+  "ALLOWED_ATTR",
+  "ALLOWED_TAGS",
+  "CHAT_STORE_SAVE_DEBOUNCE",
+  "CHAT_STORE_STORAGE_KEY",
+  "DIRECTION_ALLOWLIST",
+  "TOKEN_LATIN_CHARS_PER_TOKEN",
+  "TOKEN_OTHER_PER_CHAR",
+  "SIZE_GEOMETRY",
+  "COMPONENT_PREFIX",
+  "CSS_PREFIX",
+  "Z_INDEX",
+  "METHOD_ONLY",
+]);
+
+/** 收集指定目录下 .md 文件里反引号标注的 PascalCase 标识符 */
+function collectAnnotationRefs(dirs, out = new Map()) {
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue;
+    walkAnnotations(dir, out);
+  }
+  return out;
+}
+
+function walkAnnotations(dir, out) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+      walkAnnotations(p, out);
+      continue;
+    }
+    if (!e.name.endsWith(".md")) continue;
+    const src = readFileSync(p, "utf-8");
+    for (const m of src.matchAll(ANNOTATION_RE)) {
+      const name = m[1];
+      // Yd* 是组件名（值导出），不是类型；不以 `Yd` 开头的大写词才按类型对待
+      if (name.startsWith("Yd")) continue;
+      if (ANNOTATION_ALLOWLIST.has(name)) continue;
+      const rel = p.replace(ROOT, "").replace(/\\/g, "/");
+      const arr = out.get(name) ?? [];
+      if (!arr.includes(rel)) arr.push(rel);
+      out.set(name, arr);
+    }
+  }
+}
+
+const annotationRefs = collectAnnotationRefs(ANNOTATION_SCAN_DIRS);
+const annotationMissing = [];
+for (const [name, files] of [...annotationRefs].sort((a, b) => a[0].localeCompare(b[0]))) {
+  if (!rootExports.has(name)) annotationMissing.push({ name, files });
+}
 
 let failed = false;
 
@@ -225,6 +547,28 @@ for (const { name, files } of missing) {
   );
   console.error(
     `   修法：在定义该类型的分类 index.ts 里 \`export type { ${name} }\`（若定义在 .vue 的 <script> 块内，需从 .vue 文件 re-export）。`,
+  );
+  failed = true;
+}
+
+// C. 标注扫描结果 —— 与 A 同一处置：导出类型，或改掉文档里的虚构名
+for (const { name, files } of annotationMissing) {
+  console.error(
+    `❌ [doc-types] 文档标注的类型 \`${name}\`（\`import type { ${name} } from "yd-admin"\` 会失败）—— ${files.join(", ")}`,
+  );
+  console.error(
+    `   修法：从分类 index.ts 导出该类型；若是文档虚构的名字（源码根本没定义），改文档标注为真实类型。`,
+  );
+  failed = true;
+}
+
+// D. 运行时值导入必须在值导出面里
+for (const { name, files } of valueMissing) {
+  console.error(
+    `❌ [doc-types] 文档运行时导入了 "yd-admin" 未导出的值 \`${name}\` —— ${files.join(", ")}`,
+  );
+  console.error(
+    `   修法：从分类 index.ts 导出该名字（值导出，不是 \`export type\`）；若文档写的是虚构名，改成真实导出名。`,
   );
   failed = true;
 }
@@ -254,7 +598,9 @@ for (const { name, origins } of conflicts) {
 
 console.log(
   `Doc-types guard: ${docRefs.size} doc-referenced types, ${rootExports.size} root exports, ` +
-    `${missing.length} missing, ${conflicts.filter((c) => new Set(c.sources).size > 1).length} conflict(s)`,
+    `${missing.length} missing, ${annotationRefs.size} annotated names (${annotationMissing.length} unresolvable), ` +
+    `${docValueRefs.size} value imports (${valueMissing.length} unresolvable), ` +
+    `${conflicts.filter((c) => new Set(c.sources).size > 1).length} conflict(s)`,
 );
 
 if (failed) {

@@ -112,9 +112,6 @@
           @drag-start="handleDragStart"
           @drag-end="handleDragEnd"
         >
-          <template v-if="$slots.header" #header>
-            <slot name="header" />
-          </template>
           <template #breadcrumb>
             <!-- 只有 showBreadcrumb 为 true 且 breadcrumbItems 有数据时才渲染 -->
             <YdBreadcrumb
@@ -429,6 +426,14 @@ const props = withDefaults(defineProps<Props>(), {
   dropdownCardBorder: 2,
   dropdownBreakpoints: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const languageItems = computed<Array<{ key: string; label: string }>>(
+  () => props.languageItems ?? [],
+);
+const userMenuItems = computed<
+  Array<{ key: string; label: string; icon?: string; type?: "item" | "divider" }>
+>(() => props.userMenuItems ?? []);
 
 // Emits
 interface Emits {
@@ -468,16 +473,16 @@ const emit = defineEmits<Emits>();
 // i18n fallbacks for text props
 const displayFooterText = computed(() => props.footerText || t("layout.footerText"));
 const displayLanguageItems = computed(() =>
-  props.languageItems.length > 0
-    ? props.languageItems
+  languageItems.value.length > 0
+    ? languageItems.value
     : [
         { key: "zh", label: t("layout.header.languageZh") },
         { key: "en", label: t("layout.header.languageEn") },
       ],
 );
 const displayUserMenuItems = computed(() =>
-  props.userMenuItems.length > 0
-    ? props.userMenuItems
+  userMenuItems.value.length > 0
+    ? userMenuItems.value
     : [
         { key: "profile", label: t("layout.header.menuProfile") },
         { key: "message", label: t("layout.header.menuMessage") },
@@ -667,6 +672,17 @@ const watermarkWrapper = computed(() => {
 const mainClasses = computed(() => ns.e("main"));
 
 // 样式
+/**
+ * ⚠️ 尺寸 prop 必须归一（第九十一轮）：`siderCollapsedWidth` / `headerHeight` 以 CSS 变量
+ * 下发到整个布局骨架（`--yd-layout-sidebar-width*` / `--yd-layout-header-height`），
+ * `NaN` 让 var 值非法 ⇒ 依赖它的 `width: var(...)` 与 `margin-inline-start` 一并失效 ——
+ * 侧边栏与主内容区重叠、header 高度塌成内容高度。`useSyncedProp` 只做同步不做校验，
+ * 所以在这里统一收口；非法值回落 DEFAULT_LAYOUT_SIZE，`0` 保留（显式折叠是合法配置）。
+ */
+function safeSize(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
 const layoutStyle = computed(() => {
   const basePx = parseInt(FONT_SIZE_MAP[internalFontSize.value]) || 14;
   const scale = basePx / 14;
@@ -675,12 +691,12 @@ const layoutStyle = computed(() => {
     // （`--yd-layout-sidebar-width-collapsed`，layout-sidebar.css:23 引用）。
     // 此前写的是 `--yd-layout-sider-collapsed-width` —— 无任何消费方，
     // 折叠宽度实际一直靠 CSS 里的兜底值 48px 生效，siderCollapsedWidth 形同虚设。
-    "--yd-layout-sidebar-width-collapsed": `${props.siderCollapsedWidth}px`,
+    "--yd-layout-sidebar-width-collapsed": `${safeSize(props.siderCollapsedWidth, DEFAULT_LAYOUT_SIZE.siderCollapsedWidth)}px`,
     // ⚠️ 侧边栏当前有效宽度（含折叠态 / 移动端展开覆盖时的 0）。
     // 统一收口到根元素，.yd-layout__main 通过 margin-inline-start: var(...) 消费，
     // 彻底消除此前 mainStyle inline margin 的「第二处 offset 逻辑」。
     "--yd-layout-sidebar-width": `${siderCurrentWidth.value}px`,
-    "--yd-layout-header-height": `${internalHeaderHeight.value}px`,
+    "--yd-layout-header-height": `${safeSize(internalHeaderHeight.value, DEFAULT_LAYOUT_SIZE.headerHeight)}px`,
     "--yd-font-size-xs": `${12 * scale}px`,
     "--yd-font-size-sm": `${14 * scale}px`,
     "--yd-font-size-base": `${basePx}px`,
@@ -698,7 +714,9 @@ const siderCurrentWidth = computed(() => {
   if (isMobileMode.value && !internalCollapsed.value) {
     return 0;
   }
-  return internalCollapsed.value ? props.siderCollapsedWidth : internalSiderWidth.value;
+  return internalCollapsed.value
+    ? safeSize(props.siderCollapsedWidth, DEFAULT_LAYOUT_SIZE.siderCollapsedWidth)
+    : internalSiderWidth.value;
 });
 
 const contentStyle = computed(() => {

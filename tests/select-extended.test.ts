@@ -291,3 +291,159 @@ describe("YdSelect - remote", () => {
     vi.useRealTimers();
   });
 });
+
+describe("YdSelect - keyboard on non-filterable display", () => {
+  let wrapper: ReturnType<typeof mount>;
+
+  afterEach(() => {
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  test("ArrowDown opens dropdown from display div", async () => {
+    wrapper = mount(YdSelect, { props: { options } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: "ArrowDown" });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).not.toBeNull();
+  });
+
+  test("Enter toggles dropdown closed", async () => {
+    wrapper = mount(YdSelect, { props: { options } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: "Enter" });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).not.toBeNull();
+    await display.trigger("keydown", { key: "Enter" });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).toBeNull();
+  });
+
+  test("Space toggles dropdown", async () => {
+    wrapper = mount(YdSelect, { props: { options } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: " " });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).not.toBeNull();
+    await display.trigger("keydown", { key: " " });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).toBeNull();
+  });
+
+  test("Escape closes keyboard-opened dropdown", async () => {
+    wrapper = mount(YdSelect, { props: { options } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: "ArrowDown" });
+    await nextTick();
+    await display.trigger("keydown", { key: "Escape" });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).toBeNull();
+  });
+
+  test("ArrowDown + Enter selects focused option", async () => {
+    wrapper = mount(YdSelect, { props: { options } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: "ArrowDown" });
+    await nextTick();
+    // 下拉刚开时 focusedIndex = -1，再按一次 ArrowDown 高亮第一个选项
+    await display.trigger("keydown", { key: "ArrowDown" });
+    await nextTick();
+    await display.trigger("keydown", { key: "Enter" });
+    await nextTick();
+    expect(wrapper.emitted("update:modelValue")![0][0]).toBe("apple");
+  });
+
+  test("disabled select ignores keydown", async () => {
+    wrapper = mount(YdSelect, { props: { options, disabled: true } });
+    const display = wrapper.find(".yd-select__display");
+    await display.trigger("keydown", { key: "ArrowDown" });
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__dropdown")).toBeNull();
+  });
+});
+
+describe("YdSelect - remote loading lifecycle", () => {
+  let wrapper: ReturnType<typeof mount>;
+
+  afterEach(() => {
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  test("remoteMethod returning promise shows loading then clears", async () => {
+    vi.useFakeTimers();
+    let resolveRemote!: () => void;
+    const remoteMethod = vi.fn(() => new Promise<void>((resolve) => (resolveRemote = resolve)));
+    wrapper = mount(YdSelect, {
+      props: { options: [], remote: true, remoteMethod },
+      attachTo: document.body,
+    });
+    const input = wrapper.find("input");
+    await input.setValue("a");
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    // 下拉 Teleport 到 body，断言走 document
+    expect(document.body.querySelector(".yd-select__loading")).not.toBeNull();
+
+    resolveRemote();
+    await vi.runAllTimersAsync();
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__loading")).toBeNull();
+  });
+
+  test("stale promise settle does not clear newer loading", async () => {
+    vi.useFakeTimers();
+    const resolvers: Array<() => void> = [];
+    const remoteMethod = vi.fn(() => new Promise<void>((resolve) => resolvers.push(resolve)));
+    wrapper = mount(YdSelect, {
+      props: { options: [], remote: true, remoteMethod },
+      attachTo: document.body,
+    });
+    const input = wrapper.find("input");
+    // 第一次查询（慢请求）
+    await input.setValue("a");
+    vi.advanceTimersByTime(200);
+    // 第二次查询（新票据）
+    await input.setValue("ab");
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    expect(remoteMethod).toHaveBeenCalledTimes(2);
+    expect(document.body.querySelector(".yd-select__loading")).not.toBeNull();
+
+    // 旧请求先 settle —— loading 必须保持（新请求还在飞）
+    resolvers[0]!();
+    await vi.runAllTimersAsync();
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__loading")).not.toBeNull();
+
+    // 新请求 settle —— loading 才清掉
+    resolvers[1]!();
+    await vi.runAllTimersAsync();
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__loading")).toBeNull();
+  });
+
+  test("rejected remoteMethod clears loading", async () => {
+    vi.useFakeTimers();
+    let rejectRemote!: (reason?: unknown) => void;
+    const remoteMethod = vi.fn(
+      () => new Promise<void>((_resolve, reject) => (rejectRemote = reject)),
+    );
+    wrapper = mount(YdSelect, {
+      props: { options: [], remote: true, remoteMethod },
+      attachTo: document.body,
+    });
+    const input = wrapper.find("input");
+    await input.setValue("a");
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__loading")).not.toBeNull();
+
+    // finally 语义：拒绝也要清 loading；吞掉 rejection 避免未处理告警
+    rejectRemote(new Error("network"));
+    await vi.runAllTimersAsync();
+    await nextTick();
+    expect(document.body.querySelector(".yd-select__loading")).toBeNull();
+  });
+});

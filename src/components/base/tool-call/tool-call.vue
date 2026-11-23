@@ -5,7 +5,7 @@
       type="button"
       :class="ns.e('header')"
       :aria-expanded="collapsible ? isExpanded : true"
-      :aria-controls="contentId"
+      :aria-controls="isExpanded ? contentId : undefined"
       @click="toggleExpanded"
     >
       <!-- 状态此前只由图标表达 ⇒ 读屏用户完全拿不到；补 `role="img"` + 本地化文案 -->
@@ -118,8 +118,8 @@
 
 <script setup lang="ts">
 import "./tool-call.css";
-import { ref, computed } from "vue";
-import { cn, generateId } from "../../../utils/core";
+import { ref, computed, onUnmounted, useId } from "vue";
+import { cn } from "../../../utils/core";
 import { copyText } from "../../../utils/clipboard";
 import { formatDuration as formatDurationShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
@@ -156,9 +156,12 @@ const { t } = useI18nSafe();
 const ns = useNamespace("yd-tool-call");
 const { size: configSize } = useConfig();
 const isExpanded = ref(props.defaultExpanded);
-const contentId = generateId("yd-tool-call");
+const contentId = `yd-tool-call-${useId()}`;
 /** 当前处于「已复制」态的区域：input / output 互不影响 */
 const copiedField = ref<"input" | "output" | null>(null);
+// 复位定时器跨字段共享：连续复制两个字段时旧定时器必须先取消，
+// 否则 2s 后旧回调会把新复制的字段提前复位（且卸载后仍写 ref）
+let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 
@@ -213,8 +216,9 @@ function toggleExpanded() {
 
 function copyToClipboard(text: string, field: "input" | "output") {
   const succeed = () => {
+    if (copiedResetTimer) clearTimeout(copiedResetTimer);
     copiedField.value = field;
-    setTimeout(() => {
+    copiedResetTimer = setTimeout(() => {
       if (copiedField.value === field) copiedField.value = null;
     }, 2000);
   };
@@ -222,6 +226,13 @@ function copyToClipboard(text: string, field: "input" | "output") {
     if (ok) succeed();
   });
 }
+
+onUnmounted(() => {
+  if (copiedResetTimer) {
+    clearTimeout(copiedResetTimer);
+    copiedResetTimer = null;
+  }
+});
 
 function handleApprove() {
   emit("approve");

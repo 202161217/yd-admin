@@ -40,8 +40,12 @@ export function useCrudPagePagination(
 
   /**
    * 处理页码变更
+   *
+   * 与 `handlePageSizeChange` 同因：只发 `change` 不回写 `update:page` 时，
+   * 受控的 `page` prop 不更新、分页器会立刻弹回旧页码（v-model:page 失效）。
    */
   function handlePageChange(page: number, pageSize: number) {
+    internalPage.value = page;
     emit("change", { page, pageSize });
   }
 

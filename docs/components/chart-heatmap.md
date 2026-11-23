@@ -72,3 +72,9 @@ const rows = [
 | showTooltip      | `boolean`                                         | `true`           | 是否显示 tooltip                     |
 | emptyText        | `string`                                          | i18n「暂无数据」 | 空数据文案                           |
 | highlightedIndex | `number`                                          | —                | 外部高亮某个单元格下标               |
+
+## 插槽
+
+| 插槽名 | 说明                                            |
+| ------ | ----------------------------------------------- |
+| empty  | 空数据状态；不传时渲染 `YdEmpty`（`emptyText`） |

@@ -7,6 +7,7 @@ import { logger } from "../logger.js";
 import type { StoredItem, StorageType } from "./types";
 import { doEncrypt, doDecrypt } from "./crypto-helper";
 import { compressString, decompressString } from "../compress.js";
+import { getSafeStorage } from "../safe-storage.js";
 import {
   localStorageKey,
   getEnvKey,
@@ -44,7 +45,13 @@ class SecureStorage {
 
   private get storage(): Storage {
     if (!this._storage) {
-      this._storage = this.storageType === "local" ? localStorage : sessionStorage;
+      // ⚠️ 用 `getSafeStorage` 而非裸取：本 getter 被 `setItem`/`getItem`（在 try 内）
+      // 与 `removeItem`/`clear`（自身 try 内）调用，但**也可能被外部直接触发**。
+      // 存储被禁用时构造函数不抛、首次访问才抛 —— 让错误留在调用方的 try 里，
+      // 而不是从 getter 泄漏出去（第九十三轮）。
+      const resolved = getSafeStorage(this.storageType === "local" ? "local" : "session");
+      if (!resolved) throw new Error("[secure-storage] 存储不可访问（storage unavailable）");
+      this._storage = resolved;
     }
     return this._storage;
   }
@@ -56,9 +63,11 @@ class SecureStorage {
 
   /** Whether the storage is ready */
   get ready(): boolean {
-    return this.storageType === "session"
-      ? !!sessionKey || !!globalSessionStorageKey || !!getEnvSessionKey()
-      : !!localStorageKey || !!getEnvKey();
+    if (this.storageType === "session")
+      return !!sessionKey || !!globalSessionStorageKey || !!getEnvSessionKey();
+    // ⚠️ `localStorageKey` 是模块级状态，不触碰浏览器存储；只有 `getEnvKey()` 可能抛
+    // （PROD 缺配置）—— 那是**配置缺失**信号，保留抛出以便调用方尽早发现（第九十三轮核对）
+    return !!localStorageKey || !!getEnvKey();
   }
 
   /**
@@ -71,8 +80,8 @@ class SecureStorage {
       // Custom string key
       if (sessionKeyIsString) {
         if (globalSessionStorageKey) return globalSessionStorageKey;
-        if (import.meta.env.VITE_SESSION_STORAGE_KEY)
-          return import.meta.env.VITE_SESSION_STORAGE_KEY;
+        if (import.meta.env?.VITE_SESSION_STORAGE_KEY)
+          return import.meta.env?.VITE_SESSION_STORAGE_KEY;
       }
       return getEnvSessionKey();
     }
@@ -153,12 +162,23 @@ class SecureStorage {
 
   /** Synchronously remove a key */
   removeItem(key: string) {
-    this.storage.removeItem(key);
+    // ⚠️ 本方法会在 `getItem` 的 catch 里被调用 —— 那里刚刚吞掉的很可能正是
+    // 「存储不可访问」（sandbox iframe 抛 SecurityError）。若此处再裸取一次，
+    // 异常会从 catch 分支里**二次抛出**，破坏「读失败 → null」的契约（第九十三轮）。
+    try {
+      this.storage.removeItem(key);
+    } catch {
+      /* 存储不可用：删除无意义，静默跳过 */
+    }
   }
 
   /** Synchronously clear all stored data */
   clear() {
-    this.storage.clear();
+    try {
+      this.storage.clear();
+    } catch {
+      /* 存储不可用：静默跳过 */
+    }
   }
 }
 

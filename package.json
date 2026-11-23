@@ -1,15 +1,26 @@
 {
   "name": "yd-admin",
   "version": "0.5.1",
-  "description": "基于 Vue 3 的后台管理框架通用组件库 - 轻量、高效、主题可定制",
+  "description": "AI-first Vue 3 组件库 - 40+ AI 对话组件（Chat/Copilot/Agent/流式渲染）+ 80 后台管理组件，轻量、高效、主题可定制",
   "keywords": [
     "admin",
+    "agent",
+    "ai",
+    "ai组件",
+    "chat",
+    "chat-ui",
+    "chatbot",
     "component-library",
+    "copilot",
+    "llm",
+    "mcp",
+    "streaming",
     "typescript",
     "ui-framework",
     "vue",
     "vue3",
-    "后台管理"
+    "后台管理",
+    "智能对话"
   ],
   "homepage": "https://github.com/202161217/yd-admin#readme",
   "bugs": {
@@ -64,7 +75,7 @@
     "test:related": "vp test related",
     "test:coverage": "vp test --coverage",
     "check": "vp check && pnpm guard",
-    "guard": "node scripts/check-matrix-citations.js && node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-unused-props.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check && node scripts/check-doc-slots-methods.js && node scripts/check-test-inventory.js && node scripts/check-z-index.js && node scripts/check-rtl-physical.js && node scripts/check-doc-types.js && node scripts/check-test-quality.js",
+    "guard": "node scripts/check-matrix-citations.js && node scripts/check-naming.js && node scripts/check-locales.js && node scripts/check-docs.js && node scripts/check-prop-drift.js && node scripts/check-unused-props.js && node scripts/check-event-listeners.js --check && node scripts/check-demo-tags.js && node scripts/check-registration.js && node scripts/check-tokens.js && node scripts/check-contrast.js && node scripts/check-icons.js && node scripts/check-docs-sidebar.js && node scripts/check-config-consumers.js && node scripts/check-instance-expose.js && node scripts/audit-emits.mjs --check && node scripts/check-doc-slots-methods.js && node scripts/check-test-inventory.js && node scripts/check-z-index.js && node scripts/check-rtl-physical.js && node scripts/check-doc-types.js && node scripts/check-test-quality.js && node scripts/check-env-access.js && node scripts/check-prop-values.js && node scripts/check-doc-tables.js && node scripts/check-doc-anchors.mjs && node scripts/check-doc-event-payload.mjs && node scripts/check-attrs-passthrough.js && node scripts/check-form-disabled.js && node scripts/check-controlled-props.js && node scripts/check-encoding.js",
     "guard:naming": "node scripts/check-naming.js",
     "guard:contrast": "node scripts/check-contrast.js",
     "guard:prop-drift": "node scripts/check-prop-drift.js",
@@ -91,6 +102,7 @@
     "validate:types": "vue-tsc --noEmit",
     "validate:size": "node scripts/size-report.js --check",
     "validate:entry-closure": "node scripts/check-entry-closure.js",
+    "validate:consumer-types": "node scripts/validate-consumer-types.mjs",
     "styles:build": "node scripts/build-styles.mjs",
     "verify:browser": "node scripts/browser-verify.mjs",
     "verify:browser:tree-line": "node scripts/browser-verify-tree-line.mjs",
@@ -99,9 +111,9 @@
     "verify:browser:row-height": "node scripts/browser-verify-row-height.mjs",
     "verify:browser:auto-width": "node scripts/browser-verify-auto-width.mjs",
     "verify:browser:rtl": "node scripts/browser-verify-rtl.mjs",
+    "verify:browser:mermaid": "node scripts/browser-verify-mermaid.mjs",
     "audit:sanitize-allowlist": "node scripts/audit-sanitize-allowlist.mjs",
     "audit:playground": "node scripts/audit-playground.mjs",
-    "fix:junctions": "node scripts/fix-junctions.cjs",
     "size-report": "node scripts/size-report.js",
     "size-report:save": "node scripts/size-report.js --save",
     "validate:types:docs": "vue-tsc -p docs/tsconfig.demos.json --noEmit",
@@ -171,7 +183,7 @@
     }
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm check && pnpm guard && pnpm validate:types && pnpm test",
+    "pre-commit": "pnpm check && pnpm validate:types && pnpm test",
     "commit-msg": "vp check"
   },
   "engines": {

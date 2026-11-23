@@ -36,6 +36,65 @@
 
 /* R10：附件胶囊由 YdAttachmentPreview variant="chip" 承载，此处不再自绘 */
 
+/* @ 引用已选 chip 行：几何与附件条同源（内浅底 + 内圆角），
+   chip 自身走描边胶囊，与 YdAttachmentPreview chip 形态呼应 */
+.yd-prompt-input__contexts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yd-spacing-sm);
+  padding: var(--yd-spacing-sm);
+  background-color: var(--yd-prompt-input-attach-bg, var(--yd-color-bg-overlay, #f9fafb));
+  border-radius: var(--yd-prompt-input-radius-inner, 6px);
+}
+
+.yd-prompt-input__context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yd-spacing-xs);
+  max-width: 100%;
+  padding: 2px var(--yd-spacing-sm);
+  background-color: var(--yd-color-bg-elevated, #ffffff);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-ai-radius-pill, 999px);
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-text-primary);
+  line-height: var(--yd-line-height-normal);
+}
+
+.yd-prompt-input__context-chip .yd-icon {
+  color: var(--yd-color-text-secondary);
+  flex-shrink: 0;
+}
+
+.yd-prompt-input__context-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-prompt-input__context-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--yd-color-text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    color var(--yd-motion-duration-fast);
+}
+
+.yd-prompt-input__context-remove:hover {
+  background-color: var(--yd-color-bg-overlay);
+  color: var(--yd-color-text-primary);
+}
+
 .yd-prompt-input__container {
   display: flex;
   flex-direction: column;
@@ -111,6 +170,11 @@
   gap: var(--yd-spacing-sm);
   margin-inline-start: auto;
   flex-shrink: 0;
+}
+
+/* 上下文占用条：贴右侧控件行，颜色弱于发送钮（次级信息） */
+.yd-prompt-input__token-usage {
+  margin-inline-end: var(--yd-spacing-xs);
 }
 
 .yd-prompt-input--disabled .yd-prompt-input__container {

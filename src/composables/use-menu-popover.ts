@@ -113,7 +113,15 @@ export function useMenuPopover(options: MenuPopoverOptions) {
       { threshold: 1600, ratio: 0.75 },
       { threshold: Infinity, ratio: 0.7 },
     ];
-    const BREAKPOINTS = props.dropdownBreakpoints ?? DEFAULT_BREAKPOINTS;
+    // ⚠️ `?? ` 只挡住 undefined/null，**挡不住 `[]`** —— 而 `dropdownBreakpoints: []`
+    // 是完全合法的运行时输入（类型上是 `Array<...>`）。空数组会让下面的
+    // `getWidthRatio` 走到 `at(-1)!.ratio`，抛 `Cannot read properties of undefined`，
+    // 整个瀑布流弹层渲染中断（`computeDropdownStyle` 在渲染期被调用）。
+    // 空数组按「未配置」处理，回落内置断点。
+    const BREAKPOINTS =
+      props.dropdownBreakpoints && props.dropdownBreakpoints.length > 0
+        ? props.dropdownBreakpoints
+        : DEFAULT_BREAKPOINTS;
 
     let left = 0;
     let top = 0;
@@ -249,9 +257,16 @@ export function useMenuPopover(options: MenuPopoverOptions) {
       left = logicalStart + PADDING;
       width = Math.min(width, logicalEnd - logicalStart - PADDING * 2);
     }
+    // ⚠️ 宽度/高度都必须有下界：容器可用空间不足（首帧 clientWidth=0、侧栏刚被拖到极窄、
+    // 或弹层顶部已接近容器底部）时，上面的夹紧会算出**负数**，最终输出
+    // `width: -32px` / `height: -120px` —— 这是非法 CSS 值，浏览器**整条声明丢弃**，
+    // 弹层退回内容自然宽度并溢出容器，且控制台无任何提示（静默）。
+    // 0 才是「不约束」的正确表达，也正是 CSS 里「auto 宽度」的等价语义。
+    width = Math.max(0, width);
     if (top + height > boundaryBottom - PADDING) {
       height = boundaryBottom - top - PADDING;
     }
+    height = Math.max(0, height);
     if (top < boundaryTop) {
       top = boundaryTop;
     }

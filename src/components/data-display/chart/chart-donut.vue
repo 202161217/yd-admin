@@ -56,7 +56,7 @@
             :x="slice.labelX"
             :y="slice.labelY"
             :text-anchor="slice.labelAnchor"
-            :font-size="labelFontSize"
+            :font-size="safeLabelFontSize"
             :fill="labelColor"
             :style="{ pointerEvents: 'none' }"
           >
@@ -70,7 +70,7 @@
         :y="cy"
         text-anchor="middle"
         dominant-baseline="central"
-        :font-size="centerFontSize"
+        :font-size="safeCenterFontSize"
         :fill="centerColor"
       >
         {{ centerText }}
@@ -90,7 +90,7 @@
         justifyContent: 'center',
         pointerEvents: 'none',
         textAlign: 'center',
-        fontSize: `${centerFontSize}px`,
+        fontSize: `${safeCenterFontSize}px`,
         color: centerColor,
       }"
     >
@@ -118,7 +118,12 @@ import "./chart-donut.css";
 import { ref, computed, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
-import { useChart, useTooltipPosition, getDefaultColors } from "./composables/use-chart";
+import {
+  useChart,
+  useTooltipPosition,
+  getDefaultColors,
+  formatChartValue,
+} from "./composables/use-chart";
 import { useChartState } from "./composables/use-chart-state";
 import YdEmpty from "../empty/empty.vue";
 
@@ -166,6 +171,21 @@ const props = withDefaults(defineProps<Props>(), {
   showLabelLine: true,
   animated: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+//
+// ⚠️ 同时拦非有限值：`total = reduce((s, d) => s + d.value, 0)` 只要有一项 `NaN`
+// 就让整个 `total` 变成 `NaN` → 每个扇区 `sliceAngle` 为 0，**整只环塌成一个点**；
+// `Infinity` 则让 `d.value / total` 对正常项算作 0、对无穷项算出 `NaN`，
+// `roseType` 下实测渲染出 `path d="MNaN,NaN ANaN,NaN..."`。归一在这一处即可覆盖
+// `total` / `maxVal` / `slices` / `percent` 全部下游（与 pie / funnel / heatmap 同口径：
+// 非有限值归 0，保留条目占位）。
+const data = computed<Array<{ label: string; value: number }>>(() =>
+  (props.data ?? []).map((d) => ({ ...d, value: Number.isFinite(d.value) ? d.value : 0 })),
+);
+// `colors` 只被 `withDefaults` 兜住 undefined：显式 null 会传到
+// `props.colors[i % props.colors.length]`（渲染期读 `.length`）抛 TypeError，挂载即白屏。
+const colors = computed<string[]>(() => props.colors ?? getDefaultColors(8));
 
 // 新名优先，deprecated 别名兜底，出厂默认 true
 const _animated = computed(() => props.animated ?? true);
@@ -196,7 +216,7 @@ const chart = useChart(
     height: props.height,
     showTooltip: props.showTooltip,
     emptyText: props.emptyText,
-    colors: props.colors,
+    colors: colors.value,
   },
 );
 
@@ -204,16 +224,40 @@ const { width: chartWidth, height: chartHeight, tooltipData, colors: chartColors
 const { tooltipVisible, tooltipStyle, showAt, handleMouseMove, handleMouseLeave } =
   useTooltipPosition(containerRef as Ref<HTMLElement | null>);
 
-const hasData = computed(() => props.data.length > 0);
-const total = computed(() => props.data.reduce((s, d) => s + d.value, 0));
+const hasData = computed(() => data.value.length > 0);
+const total = computed(() => data.value.reduce((s, d) => s + d.value, 0));
 const cx = computed(() => chart.width.value / 2);
 const cy = computed(() => chart.height.value / 2);
+/**
+ * ⚠️ 两个字号都直接进 SVG `font-size`（环形中心文字还进 `style.fontSize`）：
+ * `NaN` / `Infinity` 实测渲染出 `font-size="NaN"` —— 非法值被忽略，字号配置
+ * **静默失效**，中心文字退回继承字号。归一为「有限正数」。
+ */
+const safeLabelFontSize = computed(() => {
+  const v = props.labelFontSize;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 12;
+});
+const safeCenterFontSize = computed(() => {
+  const v = props.centerFontSize;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 20;
+});
 const outerR = computed(() => Math.min(cx.value, cy.value) - 20);
-const innerR = computed(() => outerR.value * props.innerRadius);
+/**
+ * 环形图的内半径直接乘进 path 的 `L` / `A` 指令，没有任何夹取 ——
+ * 脏值会让 `donutPath` 产出 `LNaN,NaN ANaN,NaN`（或 `Infinity`），
+ * 浏览器丢弃整条 path，**所有扇区一起消失**且控制台无报错。
+ * 归一后限制在 `[0, 0.9]`：`1.5` 这类越界值原本会画出外扩到环外的内圈。
+ */
+const innerR = computed(() => {
+  const outer = outerR.value;
+  const v = props.innerRadius;
+  const ratio = typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, 0), 0.9) : 0.6;
+  return outer * ratio;
+});
 
 const maxVal = computed(() => {
-  if (!props.roseType || props.data.length === 0) return 0;
-  return Math.max(...props.data.map((d) => d.value));
+  if (!props.roseType || data.value.length === 0) return 0;
+  return Math.max(...data.value.map((d) => d.value));
 });
 
 function polarToCartesian(r: number, angle: number) {
@@ -237,7 +281,7 @@ function donutPath(startAngle: number, endAngle: number, outer: number, inner: n
 
 const slices = computed(() => {
   let currentAngle = -Math.PI / 2;
-  return props.data.map((d, i) => {
+  return data.value.map((d, i) => {
     const sliceAngle = total.value > 0 ? (d.value / total.value) * Math.PI * 2 : 0;
     const midAngle = currentAngle + sliceAngle / 2;
     const sliceOuter =
@@ -269,7 +313,7 @@ const slices = computed(() => {
 
 function formatValue(v: number) {
   if (props.valueFormatter) return props.valueFormatter(v);
-  return v.toLocaleString();
+  return formatChartValue(v);
 }
 
 function handleSliceHover(
@@ -285,7 +329,7 @@ function handleSliceHover(
       {
         label: `${slice.percent}%`,
         value: formatValue(slice.value),
-        color: props.colors[i % props.colors.length] || "#1890ff",
+        color: colors.value[i % colors.value.length] || "#1890ff",
       },
     ],
     x: e.clientX,

@@ -54,7 +54,7 @@ const { t } = useI18nSafe();
 
 defineOptions({ name: "YdCollapse" });
 
-interface CollapseItem {
+export interface CollapseItem {
   key: string;
   title: string;
   content?: string;
@@ -80,13 +80,16 @@ interface Emits {
   (e: "change", value: string[]): void;
 }
 const emit = defineEmits<Emits>();
-const activeKeys = ref<string[]>(props.modelValue);
+// 消费者可能显式传 null（接口未就绪时是常态）：`withDefaults` 只兜 undefined。
+// `activeKeys` 直接承接 props 值参与 `.indexOf()` / 展开运算 —— 显式 null 时点击项头
+// 会抛 TypeError（Vue 仅打一条 Unhandled error 警告，展开动画与状态全静默失效）。
+const activeKeys = ref<string[]>(props.modelValue ?? []);
 const activeKeySet = computed(() => new Set(activeKeys.value));
 
 watch(
   () => props.modelValue,
   (val) => {
-    activeKeys.value = val;
+    activeKeys.value = val ?? [];
   },
 );
 

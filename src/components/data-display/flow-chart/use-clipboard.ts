@@ -27,7 +27,19 @@ export function useClipboard(
   /** 每次读取而非启动时快照：配置以 ref / getter 传入时需跟随 prop 变更 */
   function resolvedOptions(): Required<ClipboardOptions> {
     const { maxItems = 50, copyConnections = true, pasteOffset = 20 } = toValue(options) ?? {};
-    return { maxItems, copyConnections, pasteOffset };
+    // ⚠️ 解构默认值只兜 `undefined`。`maxItems` / `pasteOffset` 都是消费者的 `number`，
+    // `NaN` / `Infinity` 合法：实测 `maxItems: NaN` ⇒ `slice(0, NaN)` 返回 `[]`，
+    // **复制静默为空**（随后 `cut()` 什么也删不掉）；`pasteOffset: NaN` ⇒ 粘贴出的节点
+    // `x`/`y` 全为 `NaN`，画布上再无踪影且无报错。
+    return {
+      maxItems:
+        typeof maxItems === "number" && Number.isFinite(maxItems) && maxItems >= 0
+          ? Math.floor(maxItems)
+          : 50,
+      copyConnections: copyConnections ?? true,
+      pasteOffset:
+        typeof pasteOffset === "number" && Number.isFinite(pasteOffset) ? pasteOffset : 20,
+    };
   }
 
   /** Instance-level paste counter for unique IDs */

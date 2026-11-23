@@ -26,11 +26,18 @@ function escapeXml(str: string): string {
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  try {
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+  } catch {
+    // 无用户手势等场景下程序化点击会被拦截：回收 URL，锚点由 finally 清理
+    URL.revokeObjectURL(url);
+    return;
+  } finally {
+    link.remove();
+  }
   // ⚠️ 不能立即撤销：部分浏览器会在 click() 的同一任务里中断已开始的下载，
   //    导致 0 字节文件。延后一个宏任务，等浏览器拿到 blob 引用后再回收。
   setTimeout(() => URL.revokeObjectURL(url), 0);

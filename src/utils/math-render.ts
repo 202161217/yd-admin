@@ -122,7 +122,12 @@ let katexPromise: Promise<KatexApi> | null = null;
 
 function loadKatex(): Promise<KatexApi> {
   if (!katexPromise) {
-    katexPromise = Promise.all([import("katex"), import("katex/dist/katex.min.css")])
+    // ⚠️ 样式是**尽力而为**：`import("*.css")` 在纯 Node / SSR 下必然抛
+    //    ERR_UNKNOWN_FILE_EXTENSION，若与 katex 并列走 Promise.all，会把
+    //    「katex 可用但没有 CSS」误判成「katex 不可用」，公式整块退化为源码。
+    //    先各自加载，只让 katex 本体的成败决定结果。
+    const cssReady = import("katex/dist/katex.min.css").catch(() => undefined);
+    katexPromise = Promise.all([import("katex"), cssReady])
       .then(([mod]) => {
         const api = (mod as { default?: KatexApi }).default ?? mod;
         if (!api || typeof api.renderToString !== "function") {

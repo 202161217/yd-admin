@@ -1,6 +1,12 @@
 <template>
-  <div :class="rateClasses" role="radiogroup" :aria-label="t('rate.ratingLabel')">
-    <template v-for="i in count" :key="i">
+  <div
+    :class="rateClasses"
+    role="radiogroup"
+    :aria-label="formItemContext?.labelId ? undefined : t('rate.ratingLabel')"
+    :aria-labelledby="formItemContext?.labelId"
+    v-bind="formItemContext?.errorAriaAttrs?.value"
+  >
+    <template v-for="i in safeCount" :key="i">
       <span
         :class="[
           e('star'),
@@ -12,14 +18,16 @@
           },
         ]"
         role="radio"
-        :aria-checked="i <= modelValue"
+        :aria-checked="i === checkedIndex"
         :aria-label="t('rate.starLabel', { n: i })"
-        :tabindex="isDisabled ? -1 : 0"
+        :tabindex="isDisabled ? -1 : i === focusIndex ? 0 : -1"
         @click="handleClick(i, $event)"
         @mouseenter="handleHover(i)"
         @mouseleave="handleHover(0)"
         @keydown.enter="handleClick(i, $event)"
         @keydown.space.prevent="handleClick(i, $event)"
+        @keydown="handleKeydown(i, $event)"
+        @focus="focusIndex = i"
       >
         <YdIcon name="star" :size="iconSize" />
       </span>
@@ -32,14 +40,15 @@
 
 <script setup lang="ts">
 import "./rate.css";
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { t } from "../../../locales";
 import type { ComponentSize } from "../../../types";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 const { e } = useNamespace("yd-rate");
 
@@ -62,7 +71,7 @@ const props = withDefaults(defineProps<Props>(), {
   allowHalf: false,
   showText: false,
   texts: () => [t("rate.terrible"), t("rate.bad"), t("rate.ok"), t("rate.good"), t("rate.great")],
-  size: "medium",
+  size: undefined,
 });
 
 interface Emits {
@@ -73,8 +82,44 @@ interface Emits {
 const emit = defineEmits<Emits>();
 const hoverValue = ref(0);
 
+/**
+ * 归一后的星数。
+ *
+ * `count` 直接驱动 `v-for`，三类脏值各有不同的坏结果（与 `pin-input.length` 同族）：
+ *  - `NaN` / 负数 / `0` / `null` → 渲染 **0 颗星**，组件静默变成空 div，调用方看不出原因；
+ *  - `Infinity` → `v-for` 无限循环（Vue 会抛 `Maximum recursive updates` 或直接卡死）；
+ *  - 极大值 → 挂载数万个节点。
+ * 取整并落到 `[1, 20]`：评分刻度超过 20 星在业务上没有意义（`pin-input` 定的上限是 32，那里是 OTP 格数）。
+ *
+ * ⚠️ 下限必须是 1 而不是 0：`count=0` 看似「合法」（用户可能想隐藏评分），
+ * 但此时 `checkedIndex` / `focusIndex` / 半星计算全部无意义，且 `showText` 仍渲染文案 ——
+ * 属于「藏着半个组件」的状态。要让评分不可见应该用 `v-if`，而不是把星数设成 0。
+ */
+const safeCount = computed(() => {
+  const v = props.count;
+  if (typeof v !== "number" || !Number.isFinite(v)) return 5;
+  return Math.min(20, Math.max(1, Math.floor(v)));
+});
+
+/**
+ * radiogroup 的 roving tabindex：整组只有一个 tab stop。
+ * 没有选中值时落在第 1 颗，否则落在当前分值对应的那颗。
+ */
+const focusIndex = ref(1);
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (v > 0) focusIndex.value = Math.min(Math.ceil(v), safeCount.value);
+  },
+  { immediate: true },
+);
+
+/** 半星值 2.5 → 第 3 颗（向上取整）；0 → 无选中 */
+const checkedIndex = computed(() => (props.modelValue > 0 ? Math.ceil(props.modelValue) : 0));
+
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
@@ -105,5 +150,38 @@ function handleClick(index: number, event: MouseEvent | KeyboardEvent) {
 
 function handleHover(index: number) {
   if (!isDisabled.value) hoverValue.value = index;
+}
+
+/**
+ * radiogroup 的方向键：左右/上下移动并**立即选中**（WAI-ARIA 单选组惯例）。
+ * 焦点跟随移动，否则 roving tabindex 的基准会停在原处。
+ */
+function handleKeydown(index: number, event: KeyboardEvent) {
+  if (isDisabled.value) return;
+  const last = safeCount.value;
+  let next: number | null = null;
+  switch (event.key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      next = Math.min(index + 1, last);
+      break;
+    case "ArrowLeft":
+    case "ArrowUp":
+      next = Math.max(index - 1, 1);
+      break;
+    case "Home":
+      next = 1;
+      break;
+    case "End":
+      next = last;
+      break;
+  }
+  if (next === null) return;
+  event.preventDefault();
+  focusIndex.value = next;
+  const group = (event.currentTarget as HTMLElement).parentElement;
+  group?.querySelectorAll<HTMLElement>('[role="radio"]')[next - 1]?.focus();
+  emit("update:modelValue", next);
+  emit("change", next);
 }
 </script>

@@ -83,6 +83,26 @@
 </div>
 :::
 
+## 上下文引用（@ 引用）
+
+传入 `contextItems` 后启用 @ 引用：输入框内输入 `@`（或点击工具行的引用按钮）弹出候选项菜单，键盘选中后该词从输入文本中移除、以 chip 形态固定在输入区顶部，并触发 `update:context` / `select-context`。chip 可单独移除，选中与移除都会同步给父组件 —— 这是把「要发给模型的知识」从自由文本里结构化出来的通道。
+
+:::demo
+
+<div style="max-width: 500px;">
+  <YdPromptInput
+    v-model:context="selectedContext"
+    :context-items="contextItems"
+    :context-length="128"
+    placeholder="输入 @ 引用文件，或 / 使用命令"
+    :commands="commands"
+    @submit="handleSubmit"
+  />
+</div>
+:::
+
+`contextLength`（千 token，与 `ModelMeta.context_length` 同单位）传入后，底部控件行会显示 [YdTokenCounter](/components/token-counter) 上下文占用条 —— token 数随输入文本与已选引用实时估算，占用率超 75% / 90% 时自动转警示色。
+
 ## 附件上传
 
 `files` / `update:files` 双向绑定附件列表，支持点击回形针选择、拖拽文件和粘贴图片（剪贴板无文本时作为附件追加）。
@@ -99,11 +119,19 @@ import { ref } from 'vue'
 import YdPromptInput from '../../src/components/base/prompt-input/prompt-input.vue'
 
 const files = ref([])
+const selectedContext = ref([])
 
 const commands = [
   { key: 'summarize', label: '总结对话', description: 'Summarize the conversation' },
   { key: 'translate', label: '翻译文本', description: 'Translate text' },
   { key: 'extract', label: '提取要点', description: 'Extract key points' },
+]
+
+const contextItems = [
+  { key: 'report.md', label: 'report.md', description: '季度报告', icon: 'doc-file' },
+  { key: 'data.csv', label: 'data.csv', description: '销售数据', icon: 'spreadsheet-file' },
+  { key: 'spec.pdf', label: 'spec.pdf', description: '产品规格', icon: 'pdf-file' },
+  { key: 'architecture.png', label: 'architecture.png', description: '架构图', icon: 'image-file' },
 ]
 
 function handleSubmit(value, submittedFiles = files.value) {
@@ -121,24 +149,28 @@ function onStop() {
 
 ## 属性
 
-| 属性名             | 类型              | 默认值                           | 说明                                      |
-| ------------------ | ----------------- | -------------------------------- | ----------------------------------------- |
-| modelValue         | `string`          | `''`                             | 输入内容（v-model）                       |
-| files              | `File[]`          | `[]`                             | 附件列表（v-model:files，真实 File 对象） |
-| size               | `ComponentSize`   | `config.size`                    | 尺寸                                      |
-| placeholder        | `string`          | `''`                             | 占位符                                    |
-| disabled           | `boolean`         | `false`                          | 是否禁用                                  |
-| streaming          | `boolean`         | `false`                          | 是否流式输出中（显示停止按钮）            |
-| allowAttachments   | `boolean`         | `true`                           | 是否允许附件                              |
-| allowMultipleFiles | `boolean`         | `true`                           | 是否允许多选文件                          |
-| fileTypes          | `string`          | `'image/*,.pdf,.doc,.docx,.txt'` | 接受的文件类型                            |
-| submitOnEnter      | `boolean`         | `true`                           | 是否按 Enter 提交                         |
-| autoResize         | `boolean`         | `true`                           | 是否自动增高                              |
-| maxRows            | `number`          | `6`                              | 最大行数                                  |
-| showStop           | `boolean`         | `true`                           | 流式输出时是否显示停止按钮                |
-| stopLabel          | `string`          | `''`                             | 停止按钮的 aria-label/title               |
-| commands           | `PromptCommand[]` | `[]`                             | 斜杠命令（传入后启用菜单）                |
-| commandTrigger     | `string`          | `'/'`                            | 命令触发前缀                              |
+| 属性名             | 类型                  | 默认值                           | 说明                                         |
+| ------------------ | --------------------- | -------------------------------- | -------------------------------------------- |
+| modelValue         | `string`              | `''`                             | 输入内容（v-model）                          |
+| files              | `File[]`              | `[]`                             | 附件列表（v-model:files，真实 File 对象）    |
+| size               | `ComponentSize`       | `config.size`                    | 尺寸                                         |
+| placeholder        | `string`              | `''`                             | 占位符                                       |
+| disabled           | `boolean`             | `false`                          | 是否禁用                                     |
+| streaming          | `boolean`             | `false`                          | 是否流式输出中（显示停止按钮）               |
+| allowAttachments   | `boolean`             | `true`                           | 是否允许附件                                 |
+| allowMultipleFiles | `boolean`             | `true`                           | 是否允许多选文件                             |
+| fileTypes          | `string`              | `'image/*,.pdf,.doc,.docx,.txt'` | 接受的文件类型                               |
+| submitOnEnter      | `boolean`             | `true`                           | 是否按 Enter 提交                            |
+| autoResize         | `boolean`             | `true`                           | 是否自动增高                                 |
+| maxRows            | `number`              | `6`                              | 最大行数                                     |
+| showStop           | `boolean`             | `true`                           | 流式输出时是否显示停止按钮                   |
+| stopLabel          | `string`              | `''`                             | 停止按钮的 aria-label/title                  |
+| commands           | `PromptCommand[]`     | `[]`                             | 斜杠命令（传入后启用菜单）                   |
+| commandTrigger     | `string`              | `'/'`                            | 命令触发前缀                                 |
+| contextItems       | `PromptContextItem[]` | `[]`                             | @ 引用候选项（传入后启用 @ 引用）            |
+| contextTrigger     | `string`              | `'@'`                            | 引用触发前缀                                 |
+| context            | `PromptContextItem[]` | `-`                              | 已选引用（v-model:context）                  |
+| contextLength      | `number`              | `-`                              | 模型上下文窗口（千 token），传入后显示占用条 |
 
 `PromptCommand` 结构：
 
@@ -147,6 +179,17 @@ interface PromptCommand {
   key: string; // 命令标识（不含前缀，如 "summarize"）
   label: string; // 显示名称
   description?: string; // 描述
+  icon?: string; // 可选图标名
+}
+```
+
+`PromptContextItem` 结构：
+
+```ts
+interface PromptContextItem {
+  key: string; // 引用标识（不含前缀，如 "report.md"）
+  label: string; // 显示名称
+  description?: string; // 描述（类型 / 路径等）
   icon?: string; // 可选图标名
 }
 ```
@@ -162,3 +205,11 @@ interface PromptCommand {
 | focus             | `(event: FocusEvent)`            | 聚焦         |
 | blur              | `(event: FocusEvent)`            | 失焦         |
 | command           | `(command: PromptCommand)`       | 选中斜杠命令 |
+| update:context    | `(items: PromptContextItem[])`   | 已选引用变化 |
+| select-context    | `(item: PromptContextItem)`      | 选中一条引用 |
+
+## 插槽
+
+| 插槽名  | 说明                                   |
+| ------- | -------------------------------------- |
+| toolbar | 输入框下方的工具栏区域（发送按钮左侧） |

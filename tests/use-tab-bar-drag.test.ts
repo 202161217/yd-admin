@@ -115,6 +115,30 @@ describe("useTabBarDrag — mouse drag & drop", () => {
     expect(events.some((e) => e[0] === "reorder")).toBe(false);
   });
 
+  test("一次成功 drop 只发一条 drag-end（原生 dragend 不补发）", () => {
+    const { vm, events } = setup();
+    vm.handleDragStart(0, dragEvent());
+    vm.handleDrop(2);
+    // 浏览器在 drop 之后**必然**再触发一次 dragend
+    vm.handleDragEnd();
+
+    const ends = events.filter((e) => e[0] === "drag-end");
+    // 修复前：true → false（原生 dragend 再来一条共 3 条）
+    expect(ends).toHaveLength(1);
+    expect(ends[0]![1]).toEqual({ from: 0, to: 2, success: true });
+  });
+
+  test("原地 drop 后原生 dragend 同样不补发第二条", () => {
+    const { vm, events } = setup();
+    vm.handleDragStart(1, dragEvent());
+    vm.handleDrop(1);
+    vm.handleDragEnd();
+
+    const ends = events.filter((e) => e[0] === "drag-end");
+    expect(ends).toHaveLength(1);
+    expect(ends[0]![1]).toEqual({ from: -1, to: -1, success: false });
+  });
+
   test("handleDragEnd resets all drag state", () => {
     const { vm, events } = setup();
     vm.handleDragStart(1, dragEvent());

@@ -110,5 +110,6 @@ describe("YdDateRangePicker", () => {
     const input = wrapper.find("input");
     expect(input.attributes("role")).toBe("combobox");
     expect(input.attributes("aria-haspopup")).toBe("dialog");
+    expect(input.attributes("aria-controls")).toBeUndefined();
   });
 });

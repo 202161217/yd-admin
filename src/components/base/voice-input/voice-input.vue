@@ -4,7 +4,7 @@
     <button
       type="button"
       :class="[ns.e('btn'), isActive && ns.e('btn--recording')]"
-      :disabled="disabled || isFinalizing"
+      :disabled="isDisabled || isFinalizing"
       :aria-label="isActive ? t('voiceInput.stop') : t('voiceInput.start')"
       @click="toggle"
     >
@@ -40,14 +40,16 @@
 
 <script setup lang="ts">
 import "./voice-input.css";
-import { computed, watch } from "vue";
+import { computed, inject, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useVoiceChat, VOICE_CHAT_PHASES } from "../../../composables/use-voice-chat.js";
 import { AUDIO_RECORDER_BAR_COUNT } from "../../../composables/use-audio-recorder.js";
+import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
+import type { FormContext } from "../../form/types";
 import type { ComponentSize } from "../../../types";
 import type { VoiceChatResult } from "../../../composables/use-voice-chat.js";
 
@@ -91,6 +93,9 @@ const emit = defineEmits<{
 }>();
 
 const ns = useNamespace("yd-voice-input");
+const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+/** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 
@@ -146,7 +151,7 @@ function waveHeight(index: number): number {
 }
 
 async function start() {
-  if (props.disabled || isActive.value) return;
+  if (isDisabled.value || isActive.value) return;
   const started = await chat.start();
   if (started) emit("start");
 }

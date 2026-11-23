@@ -157,3 +157,62 @@ describe("computePopperPosition — popconfirm", () => {
     expect(style.top).toBe("138px");
   });
 });
+
+/**
+ * 尺寸值的非有限数字（第九十一轮）。
+ *
+ * `Popover.width` / `Popover.maxHeight` / `Tooltip` 系列都是
+ * `number | string`，数字分支经 `toPx` 拼成 CSS。`NaN` / `Infinity`
+ * 会拼出 `"NaNpx"` —— Vue 走 `setAttribute("style", …)` 而非 CSSOM
+ * 赋值（后者会拒绝非法值），非法声明原样进 DOM 再被浏览器丢弃，
+ * 浮层没有宽度、按内容收缩。`vue-tsc`、`check-prop-values`、
+ * `check-prop-drift` 三道门禁同时放行。
+ *
+ * 判据：`style.width` / `style.maxHeight` **整个键都不出现**（不是「等于某个兜底值」）——
+ * 尺寸缺失时浏览器的 auto 语义才是正确行为，塞一个猜测值反而是新的错误。
+ */
+describe("computePopperPosition — 尺寸非有限值", () => {
+  test("width: NaN 不产生 width 键（旧实现为 'NaNpx'）", () => {
+    const { style } = computePopperPosition(base({ variant: "popover", width: Number.NaN }));
+    expect(style).not.toHaveProperty("width");
+    expect(JSON.stringify(style)).not.toContain("NaN");
+  });
+
+  test("width: Infinity 不产生 width 键", () => {
+    const { style } = computePopperPosition(
+      base({ variant: "popover", width: Number.POSITIVE_INFINITY }),
+    );
+    expect(style).not.toHaveProperty("width");
+    expect(JSON.stringify(style)).not.toContain("Infinity");
+  });
+
+  test("maxHeight: NaN / Infinity 不产生 maxHeight 键", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const { style } = computePopperPosition(base({ variant: "popover", maxHeight: bad }));
+      expect(style).not.toHaveProperty("maxHeight");
+      expect(JSON.stringify(style)).not.toContain("Infinity");
+    }
+  });
+
+  test("正向对照：合法数字与字符串原样生效", () => {
+    const num = computePopperPosition(base({ variant: "popover", width: 320, maxHeight: 240 }));
+    expect(num.style.width).toBe("320px");
+    expect(num.style.maxHeight).toBe("240px");
+
+    const str = computePopperPosition(
+      base({ variant: "popover", width: "min(320px, 80vw)", maxHeight: "50vh" }),
+    );
+    expect(str.style.width).toBe("min(320px, 80vw)");
+    expect(str.style.maxHeight).toBe("50vh");
+  });
+
+  test("width: 0 保留 0px（显式压零是合法配置）", () => {
+    const { style } = computePopperPosition(base({ variant: "popover", width: 0 }));
+    expect(style.width).toBe("0px");
+  });
+
+  test("width: 'auto' 仍按原语义跳过（原有行为不变）", () => {
+    const { style } = computePopperPosition(base({ variant: "popover", width: "auto" }));
+    expect(style).not.toHaveProperty("width");
+  });
+});

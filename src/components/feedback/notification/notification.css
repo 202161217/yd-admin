@@ -70,3 +70,14 @@
   opacity: 0;
   transform: translateX(100%);
 }
+
+/* reduced-motion 下全局通配把 transition-duration 压成 0s：Vue Transition
+   检测到 transition-property 存在就等 transitionend，而 0s 永远不触发事件，
+   enter/leave 类残留、通知 DOM 不卸载。显式给一个非零时长让 transitionend
+   正常发出（0.01ms 视觉上不可感知，不违背 reduce-motion 意图）。 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-notification-enter-active,
+  .yd-notification-leave-active {
+    transition-duration: 0.01ms, 0.01ms;
+  }
+}

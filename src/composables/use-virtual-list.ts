@@ -51,18 +51,47 @@ export interface UseVirtualListReturn<T> {
   scrollToIndex: (index: number, align?: "auto" | "center") => void;
 }
 
+/**
+ * ⚠️ 三个数值参数都直接参与除法/乘法，必须归一。
+ *
+ * - `itemHeight = 0` → `Math.floor(scrollTop / 0)` 是 `Infinity`、`Math.ceil(viewport / 0)`
+ *   也是 `Infinity`，`first = Infinity - buffer` 后 `min(length, Infinity)` 得 `length`，
+ *   而 `first > last` ⇒ **整块列表空白**（实测 visibleItems 为 0，无任何报错）；
+ * - `itemHeight = NaN` → `totalHeight` 是 `NaN`，同样 `visibleItems` 为 0；
+ * - `buffer = NaN` → `first`/`last` 全 `NaN`，`for (let i = NaN; i < NaN;)` 一次都不循环；
+ * - `buffer = -1` → `first = ... + 1`，**首项被剪掉**（实测 indices 从 1 开始）；
+ * - `viewportHeight = NaN` → `viewport <= 0` 为 `false`，NaN 穿透退化判断，
+ *   后续所有比较都 `false` ⇒ 空列表。
+ *
+ * 与 `use-table-virtual` / `use-tree-virtual` / `use-chat-scroll-virtual` 同口径：
+ * 行高必须为正有限数（回落 32），buffer 取非负有限整数（回落 4），viewport 非有限回 0
+ * （0 触发既有的「退化为全量渲染」安全分支）。
+ */
 export function useVirtualList<T>(options: UseVirtualListOptions<T>): UseVirtualListReturn<T> {
-  const { items, itemHeight, buffer = 4 } = options;
+  const { items } = options;
   const containerRef = ref<HTMLElement | null>(null);
   const scrollTop = ref(0);
 
+  const safeItemHeight = computed(() => {
+    const v = options.itemHeight;
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 32;
+  });
+  // 下界 0：`buffer: 0` 是合法的「关闭预渲染」，只有负数/非有限值才回落 4
+  const safeBuffer = computed(() => {
+    const v = options.buffer;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 4;
+  });
+
   /** 实测视口高度；显式传入时优先（便于测试与 SSR） */
   function measuredViewport(): number {
-    if (options.viewportHeight != null) return options.viewportHeight;
+    if (options.viewportHeight != null) {
+      const v = options.viewportHeight;
+      return typeof v === "number" && Number.isFinite(v) ? v : 0;
+    }
     return containerRef.value?.clientHeight ?? 0;
   }
 
-  const totalHeight = computed(() => items.value.length * itemHeight);
+  const totalHeight = computed(() => items.value.length * safeItemHeight.value);
 
   const visibleItems = computed<Array<{ item: T; index: number }>>(() => {
     const list = items.value;
@@ -72,9 +101,14 @@ export function useVirtualList<T>(options: UseVirtualListOptions<T>): UseVirtual
     // 避免「什么都看不见」——这比错误裁剪安全。
     if (viewport <= 0) return list.map((item, index) => ({ item, index }));
 
-    const first = Math.max(0, Math.floor(scrollTop.value / itemHeight) - buffer);
-    const visibleCount = Math.ceil(viewport / itemHeight) + buffer * 2;
-    const last = Math.min(list.length, first + visibleCount);
+    const h = safeItemHeight.value;
+    const buf = safeBuffer.value;
+    const first = Math.max(0, Math.floor(scrollTop.value / h) - buf);
+    // 下界兜住 first：`last <= first` 时 `slice` 语义是空数组（整块空白）
+    const last = Math.max(
+      first + 1,
+      Math.min(list.length, first + Math.ceil(viewport / h) + buf * 2),
+    );
     const out: Array<{ item: T; index: number }> = [];
     for (let i = first; i < last; i++) {
       const item = list[i];
@@ -85,7 +119,7 @@ export function useVirtualList<T>(options: UseVirtualListOptions<T>): UseVirtual
 
   const offsetY = computed(() => {
     const first = visibleItems.value[0];
-    return first ? first.index * itemHeight : 0;
+    return first ? first.index * safeItemHeight.value : 0;
   });
 
   function onScroll() {
@@ -96,11 +130,12 @@ export function useVirtualList<T>(options: UseVirtualListOptions<T>): UseVirtual
     const el = containerRef.value;
     if (!el) return;
     const viewport = measuredViewport();
-    const itemTop = index * itemHeight;
-    const itemBottom = itemTop + itemHeight;
+    const h = safeItemHeight.value;
+    const itemTop = index * h;
+    const itemBottom = itemTop + h;
 
     if (align === "center") {
-      el.scrollTop = itemTop - viewport / 2 + itemHeight / 2;
+      el.scrollTop = itemTop - viewport / 2 + h / 2;
     } else if (itemTop < el.scrollTop) {
       el.scrollTop = itemTop;
     } else if (itemBottom > el.scrollTop + viewport) {

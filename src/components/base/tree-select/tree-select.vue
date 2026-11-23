@@ -1,13 +1,14 @@
 <template>
-  <div ref="selectRef" :class="wrapperClasses" @click="toggleDropdown">
+  <div ref="selectRef" :class="wrapperClasses" v-bind="$attrs" @click="toggleDropdown">
     <div v-if="label" :class="e('label')">
-      <label>{{ label }}</label>
+      <label :for="controlId">{{ label }}</label>
       <span v-if="required" :class="e('required')">*</span>
     </div>
 
     <div :class="e('control')">
       <input
         v-if="filterable"
+        :id="controlId"
         :class="e('input')"
         :value="searchText"
         :placeholder="displayPlaceholder"
@@ -16,7 +17,8 @@
         role="combobox"
         :aria-expanded="visible"
         aria-haspopup="tree"
-        :aria-label="t('treeSelect.ariaLabel')"
+        :aria-label="formItemContext?.labelId ? undefined : t('treeSelect.ariaLabel')"
+        v-bind="errorAriaAttrs"
         @input="handleSearch"
         @focus="handleFocus"
         @blur="handleBlur"
@@ -24,11 +26,18 @@
       />
       <div
         v-else
+        :id="controlId"
         :class="[e('display'), { [e('display--placeholder')]: !selectedTitle }]"
         role="combobox"
         tabindex="0"
         :aria-expanded="visible"
         aria-haspopup="tree"
+        :aria-label="formItemContext?.labelId ? undefined : t('treeSelect.ariaLabel')"
+        :aria-labelledby="formItemContext?.labelId"
+        :aria-controls="visible ? treeId : undefined"
+        :aria-activedescendant="activeDescendantId"
+        v-bind="errorAriaAttrs"
+        @keydown.stop="handleKeydown"
       >
         {{ selectedTitle || placeholder }}
       </div>
@@ -67,21 +76,29 @@
             :style="{ height: virtualHeight }"
           >
             <div
+              :id="treeId"
               :class="e('tree-container')"
               role="tree"
+              :aria-label="t('treeSelect.ariaLabel')"
+              :aria-multiselectable="multiple ? 'true' : undefined"
               :style="{ height: `${totalHeight}px` }"
               @scroll="handleScroll"
             >
               <template v-for="(node, index) in visibleNodes" :key="node.key">
                 <div
-                  :class="nodeClasses(node, index)"
+                  :id="treeOptionId(node.key)"
+                  :class="nodeClasses(node)"
                   role="treeitem"
-                  :tabindex="node.disabled ? -1 : 0"
+                  :data-node-key="node.key"
+                  tabindex="-1"
                   :aria-expanded="hasChildren(node) ? expandedKeySet.has(node.key) : undefined"
+                  :aria-selected="isNodeSelected(node)"
+                  :aria-level="(node.level ?? 0) + 1"
+                  :aria-disabled="node.disabled ? 'true' : undefined"
                   :style="{
                     position: 'absolute',
-                    top: `${(startIndex + index) * rowHeight}px`,
-                    height: `${rowHeight}px`,
+                    top: `${(startIndex + index) * safeRowHeight}px`,
+                    height: `${safeRowHeight}px`,
                     paddingLeft: `${(node.level ?? 0) * 20 + 8}px`,
                   }"
                   @click.stop="handleNodeClick(node)"
@@ -118,14 +135,26 @@
             </div>
           </div>
           <!-- Normal mode -->
-          <div v-else :class="e('tree-container')" role="tree">
+          <div
+            v-else
+            :id="treeId"
+            :class="e('tree-container')"
+            role="tree"
+            :aria-label="t('treeSelect.ariaLabel')"
+            :aria-multiselectable="multiple ? 'true' : undefined"
+          >
             <div
-              v-for="(node, index) in visibleNodes"
+              v-for="node in visibleNodes"
               :key="node.key"
-              :class="nodeClasses(node, index)"
+              :id="treeOptionId(node.key)"
+              :class="nodeClasses(node)"
               role="treeitem"
-              :tabindex="node.disabled ? -1 : 0"
+              :data-node-key="node.key"
+              tabindex="-1"
               :aria-expanded="hasChildren(node) ? expandedKeySet.has(node.key) : undefined"
+              :aria-selected="isNodeSelected(node)"
+              :aria-level="(node.level ?? 0) + 1"
+              :aria-disabled="node.disabled ? 'true' : undefined"
               :style="{ paddingLeft: `${(node.level ?? 0) * 20 + 8}px` }"
               @click.stop="handleNodeClick(node)"
             >
@@ -162,7 +191,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, shallowRef, useId, watch } from "vue";
 import { cn, debounce } from "../../../utils/core";
 import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
 import YdEmpty from "../../data-display/empty/empty.vue";
@@ -170,12 +199,16 @@ import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import type { TreeNode } from "../../../composables/use-tree-data";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
+import { restoreFocusFromPanel } from "../../../utils/restore-focus";
 import { useTreeData } from "../../../composables/use-tree-data";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { onEvent } from "../../../utils/event-registry";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 const { b, e, m } = useNamespace("yd-tree-select");
 const { t } = useI18nSafe();
@@ -211,7 +244,7 @@ const props = withDefaults(defineProps<Props>(), {
   placeholder: "",
   disabled: false,
   multiple: false,
-  size: "medium",
+  size: undefined,
   variant: "outlined",
   label: "",
   required: false,
@@ -229,6 +262,30 @@ const props = withDefaults(defineProps<Props>(), {
   overscan: 5,
 });
 
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const treeData = computed<TreeNode[]>(() => props.treeData ?? []);
+const defaultCheckedKeys = computed<string[]>(() => props.defaultCheckedKeys ?? []);
+// 虚拟滚动的三个数值 prop 直接参与**除法 / 乘法 / 切片**，脏值的后果比「非空」更重。
+// 实测（200 节点 + `virtualScroll`）：`rowHeight=0` / `NaN` / `null`、`overscan=NaN` / `-5`、
+// `dropdownHeight=NaN` 全部让**节点数变 0** —— 下拉整片空白、不抛任何错误；
+// `rowHeight=-20` 反向失效：渲染 198/200 个节点，且行内联样式是 `height: -20px`（非法）。
+// ⚠️ 先判 `typeof`：`Number(null)` / `Number("")` 都是 **0**，直接 `Number(v)` 会把
+//    「显式 null」误当成合法的 0。
+const safeRowHeight = computed(() => {
+  const v = props.rowHeight;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 32;
+});
+// `0` 是合法的「关闭预渲染」，故下界取 0。
+const safeOverscan = computed(() => {
+  const v = props.overscan;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 5;
+});
+const safeDropdownHeight = computed(() => {
+  const v = props.dropdownHeight;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 240;
+});
+
 interface Emits {
   (e: "update:modelValue", value: string | number | (string | number)[]): void;
   (e: "change", value: string | number | (string | number)[]): void;
@@ -242,12 +299,83 @@ const emit = defineEmits<Emits>();
 const selectRef = ref<HTMLElement>();
 const dropdownRef = ref<HTMLElement>();
 const visible = ref(false);
+
+/**
+ * 关闭下拉并把焦点还给触发器 —— 仅当焦点正在面板内。
+ * 树节点是可聚焦的 `div[role=treeitem]`，按 Escape 关闭后若不管，
+ * 面板卸载会把 `activeElement` 复位成 `<body>`（实测 `div.yd-tree-select__node → body`）。
+ * blur / 点击外部两条路径的焦点已移走，不经过这里。
+ */
+function closePanel() {
+  restoreFocusFromPanel(
+    dropdownRef.value,
+    document.getElementById(controlId.value) as HTMLElement | null,
+  );
+  visible.value = false;
+}
+// 下拉独立成层：宿主弹层内按 Escape 只关下拉（五审 H）
+const escapeLayer = useEscapeLayer(() => visible.value);
+/** 下拉走 Teleport，焦点进入树节点后触发器收不到 keydown —— document 级兜底 */
+useDismissOnEscape(
+  () => visible.value,
+  (event) => {
+    event.preventDefault();
+    closePanel();
+  },
+  escapeLayer.isTopmost,
+);
 const searchText = ref("");
 // Use shallowRef for key arrays — avoids deep reactivity overhead on large trees.
-const expandedKeys = shallowRef<string[]>(props.defaultExpandedKeys);
-const checkedKeys = shallowRef<string[]>([...props.defaultCheckedKeys]);
+// 拷贝 prop 数组：不能持有父组件数组的引用（运行期改写会污染调用方数据）。
+const expandedKeys = shallowRef<string[]>([...(props.defaultExpandedKeys ?? [])]);
+const checkedKeys = shallowRef<string[]>([...defaultCheckedKeys.value]);
 const indeterminateKeys = shallowRef<string[]>([]);
 const focusedIndex = ref(-1); // For keyboard navigation
+
+// 受控回写：checkable 模式下勾选框 UI 读内部 checkedKeys，而回显文字读 props.modelValue ——
+// 两个状态源。父组件程序化改 modelValue 时若不同步，勾选框不跟（回显跟），受控失灵。
+// 按树结构重算勾选/半选：wanted 内的叶子全勾；父节点按「全部子节点勾选 → checked，
+// 部分勾选/半选后代 → indeterminate」归一。数据里没有的键保持精确勾选。
+watch(
+  () => props.modelValue,
+  (val) => {
+    if (!props.checkable) return;
+    const wanted = new Set<string>(
+      (Array.isArray(val) ? val : val === "" || val === undefined ? [] : [val]).map(String),
+    );
+    const nm = nodeMap.value;
+    const pm = parentMap.value;
+    const nextChecked = new Set<string>();
+    const nextIndeterminate = new Set<string>();
+    for (const key of nm.keys()) {
+      const node = nm.get(key);
+      if (!node?.children?.length) {
+        // 叶子：只由 wanted 决定
+        if (wanted.has(key)) nextChecked.add(key);
+      } else if (wanted.has(key) && node.children.every((c) => wanted.has(c.key))) {
+        // 显式勾了父节点且子节点全在 wanted：整族勾选
+        nextChecked.add(key);
+        for (const c of node.children) nextChecked.add(c.key);
+      } else if (node.children.some((c) => wanted.has(c.key))) {
+        nextIndeterminate.add(key);
+      }
+    }
+    // 半选节点的祖先也是半选
+    for (const key of nextIndeterminate) {
+      let parentKey = pm.get(key);
+      while (parentKey && !nextChecked.has(parentKey) && !nextIndeterminate.has(parentKey)) {
+        nextIndeterminate.add(parentKey);
+        parentKey = pm.get(parentKey);
+      }
+    }
+    // wanted 里存在但树数据中没有的键（异步/动态树）：精确勾上，不丢
+    for (const key of wanted) {
+      if (!nm.has(key)) nextChecked.add(key);
+    }
+    checkedKeys.value = Array.from(nextChecked);
+    indeterminateKeys.value = Array.from(nextIndeterminate);
+  },
+);
 
 // Set-based lookups for O(1) performance
 const expandedKeySet = computed(() => new Set(expandedKeys.value));
@@ -255,8 +383,8 @@ const checkedKeySet = computed(() => new Set(checkedKeys.value));
 const indeterminateKeySet = computed(() => new Set(indeterminateKeys.value));
 
 // Map-based lookups for O(1) node/parent access (replaces O(n) traversals)
-const nodeMap = computed(() => buildNodeMap(props.treeData));
-const parentMap = computed(() => buildParentMap(props.treeData));
+const nodeMap = computed(() => buildNodeMap(treeData.value));
+const parentMap = computed(() => buildParentMap(treeData.value));
 
 // Reverse lookup: key → title for O(1) selectedTitles computation (avoids O(n) findNodeTitle per selected value)
 const keyToTitleMap = computed(() => {
@@ -272,7 +400,7 @@ const scrollTop = ref(0);
 
 // Tree data operations (flatten, filter, search)
 const { flatNodes, filteredNodes, hasChildren } = useTreeData(
-  computed(() => props.treeData),
+  computed(() => treeData.value),
   expandedKeys,
   searchText,
   computed(() => props.filterable),
@@ -281,8 +409,11 @@ const { flatNodes, filteredNodes, hasChildren } = useTreeData(
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
   if (isDisabled.value) return;
+  // 输入法组合期间的回车/空格属于候选词确认，不能当选择指令
+  if (e.isComposing || e.keyCode === 229) return;
 
-  const nodes = filteredNodes.value;
+  // 与渲染/高亮同源：activeList 才是当前生效列表（过滤态 filteredNodes，否则 flatNodes）
+  const nodes = activeList.value;
   if (!nodes.length) return;
 
   switch (e.key) {
@@ -334,8 +465,9 @@ function handleKeydown(e: KeyboardEvent) {
       }
       break;
     case "Escape":
+      if (!escapeLayer.claim(e)) break;
       e.preventDefault();
-      visible.value = false;
+      closePanel();
       break;
     case "Tab":
       visible.value = false;
@@ -352,12 +484,12 @@ function _scrollFocusedIntoView() {
     const el = container as HTMLElement;
     if (props.virtualScroll) {
       // Virtual mode: scroll by adjusting scrollTop to keep focused row visible
-      const nodeTop = focusedIndex.value * props.rowHeight;
-      const nodeBottom = nodeTop + props.rowHeight;
+      const nodeTop = focusedIndex.value * safeRowHeight.value;
+      const nodeBottom = nodeTop + safeRowHeight.value;
       if (nodeTop < el.scrollTop) {
         el.scrollTop = nodeTop;
-      } else if (nodeBottom > el.scrollTop + props.dropdownHeight) {
-        el.scrollTop = nodeBottom - props.dropdownHeight;
+      } else if (nodeBottom > el.scrollTop + safeDropdownHeight.value) {
+        el.scrollTop = nodeBottom - safeDropdownHeight.value;
       }
     } else {
       // Normal mode: find the focused node DOM element and scroll into view
@@ -376,16 +508,20 @@ const { style: dropdownStyle, updatePosition: updateDropdownPosition } = useDrop
   zIndex: "2000",
 });
 
-const totalHeight = computed(() => flatNodes.value.length * props.rowHeight);
+// 滚动高度必须按「当前生效列表」算：过滤态渲染的是 filteredNodes，
+// 若仍按全量 flatNodes 计算，命中少数节点时滚动区高度不收缩（下方大片空白）。
+const activeList = computed(() => (searchText.value ? filteredNodes.value : flatNodes.value));
+
+const totalHeight = computed(() => activeList.value.length * safeRowHeight.value);
 
 const startIndex = computed(() => {
   if (!props.virtualScroll) return 0;
-  return Math.max(0, Math.floor(scrollTop.value / props.rowHeight) - props.overscan);
+  return Math.max(0, Math.floor(scrollTop.value / safeRowHeight.value) - safeOverscan.value);
 });
 
 const visibleCount = computed(() => {
-  if (!props.virtualScroll) return flatNodes.value.length;
-  return Math.ceil(props.dropdownHeight / props.rowHeight) + props.overscan * 2;
+  if (!props.virtualScroll) return activeList.value.length;
+  return Math.ceil(safeDropdownHeight.value / safeRowHeight.value) + safeOverscan.value * 2;
 });
 
 /**
@@ -396,17 +532,36 @@ const CHUNK_SIZE = 80;
 const chunkRenderLimit = ref(0);
 let _chunkRafId: number | null = null;
 
-const _requestIdleCallback =
-  typeof requestIdleCallback !== "undefined"
+const _hasIdleCallback = typeof requestIdleCallback !== "undefined";
+
+const _requestIdleCallback: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number =
+  _hasIdleCallback
     ? requestIdleCallback
     : (cb: IdleRequestCallback, opts?: IdleRequestOptions) =>
         setTimeout(() => {
           cb({ didTimeout: false, timeRemaining: () => 16 });
         }, opts?.timeout ?? 16) as unknown as number;
 
+/**
+ * ⚠️ `_requestIdleCallback` 的返回值是 **idle 回调 id**，与 rAF / setTimeout 的
+ * ID 空间不同：真机上必须用 `cancelIdleCallback`，只有落到上面 polyfill 分支
+ * （`setTimeout` id）时才该用 `clearTimeout`。此前 unmount 里直接 `clearTimeout`，
+ * 在支持 `requestIdleCallback` 的浏览器（Chrome / Edge）上**取消不掉** ——
+ * 组件销毁后回调仍会醒来并调用 `_scheduleChunkRender()` 继续自我调度。
+ *
+ * 与请求侧共用 `_hasIdleCallback` 一个常量，避免两侧探测结论不同导致配错。
+ */
+function _cancelIdleCallback(id: number): void {
+  if (_hasIdleCallback) {
+    cancelIdleCallback(id);
+  } else {
+    clearTimeout(id);
+  }
+}
+
 function _scheduleChunkRender() {
   if (_chunkRafId !== null) return;
-  const total = flatNodes.value.length;
+  const total = activeList.value.length;
   if (chunkRenderLimit.value >= total) return;
 
   _chunkRafId = _requestIdleCallback(
@@ -423,13 +578,18 @@ function _scheduleChunkRender() {
 // Initialize/reset chunk rendering when dropdown opens or data changes
 watch(visible, (v) => {
   if (v) {
-    chunkRenderLimit.value = Math.min(CHUNK_SIZE, flatNodes.value.length);
+    chunkRenderLimit.value = Math.min(CHUNK_SIZE, activeList.value.length);
     _scheduleChunkRender();
   }
 });
+watch(activeList, () => {
+  if (!visible.value) return;
+  chunkRenderLimit.value = Math.min(CHUNK_SIZE, activeList.value.length);
+  _scheduleChunkRender();
+});
 
 const visibleNodes = computed(() => {
-  const nodes = searchText.value ? filteredNodes.value : flatNodes.value;
+  const nodes = activeList.value;
   if (!props.virtualScroll) {
     // Chunked rendering: only render up to chunkRenderLimit nodes
     const limit = chunkRenderLimit.value;
@@ -453,12 +613,29 @@ function handleScroll(e: Event) {
   });
 }
 
-const virtualHeight = computed(() => `${props.dropdownHeight}px`);
+const virtualHeight = computed(() => `${safeDropdownHeight.value}px`);
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
+
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const uid = useId();
+/** label[for] ↔ 控件 id：在 YdFormItem 内用表单下发的 id，否则 label 关联断裂 */
+const controlId = computed(() => formItemContext?.inputId ?? `yd-tree-select-control-${uid}`);
+/** 校验错误态（aria-invalid / aria-describedby），由 FormItem 下发 */
+const errorAriaAttrs = computed(() => formItemContext?.errorAriaAttrs?.value ?? {});
+
+// WAI-ARIA tree 模式：treeitem 的 id 供触发器的 aria-activedescendant 引用
+const treeId = computed(() => `yd-tree-select-tree-${uid}`);
+const treeOptionId = (key: string | number) => `yd-tree-select-node-${uid}-${key}`;
+/** 键盘巡检项（高亮项）——读屏只能靠它得知当前焦点，CSS 类名对读屏不可见 */
+const activeDescendantId = computed(() => {
+  if (!visible.value) return undefined;
+  const key = activeList.value[focusedIndex.value]?.key;
+  return key === undefined ? undefined : treeOptionId(key);
+});
 
 // Wrapper classes
 const wrapperClasses = computed(() => {
@@ -473,12 +650,21 @@ const wrapperClasses = computed(() => {
 });
 
 // Display values
-const selectedKeySet = computed(() => {
+
+/**
+ * `aria-selected` 判定 —— 必须**同时覆盖单选与多选**。
+ * 单选的 `modelValue` 是标量、多选是数组，只按 Set 判定会在单选下恒为 false，
+ * 读屏永远读不到当前项。
+ */
+function isNodeSelected(node: { key: string | number }): boolean {
+  // 键统一按字符串比对：modelValue 允许 string | number，节点键是 string，
+  // 直接用 Set.has 会在 `modelValue: [1]` 时漏标（同 selectedTitle 的 String() 口径）。
+  const key = String(node.key);
   if (props.multiple && Array.isArray(props.modelValue)) {
-    return new Set<string | number>(props.modelValue);
+    return props.modelValue.some((v) => String(v) === key);
   }
-  return null;
-});
+  return String(props.modelValue) === key;
+}
 
 const displayPlaceholder = computed(() => {
   const placeholder = props.placeholder || t("treeSelect.placeholder");
@@ -506,15 +692,18 @@ const selectedTitles = computed(() => {
   return props.modelValue.map((v) => keyToTitleMap.value.get(String(v)) ?? "");
 });
 
-function nodeClasses(node: TreeNode, index: number) {
-  const isSelected = selectedKeySet.value
-    ? selectedKeySet.value.has(node.key)
-    : props.modelValue === node.key;
+/**
+ * 高亮判定必须用**全局下标**：虚拟模式渲染的是 activeList 的切片，
+ * 传给模板的 index 是切片内相对下标，与 focusedIndex 比对会让高亮错位/消失。
+ */
+function nodeClasses(node: TreeNode) {
+  // 高亮按全局下标定位（虚拟模式的 index 是切片内相对值，直接比对会错位）
+  const focusedKey = activeList.value[focusedIndex.value]?.key;
   return [
     e("node"),
     {
-      [e("node--selected")]: isSelected,
-      [e("node--focused")]: focusedIndex.value === index,
+      [e("node--selected")]: isNodeSelected(node),
+      [e("node--focused")]: focusedKey !== undefined && String(focusedKey) === String(node.key),
       [e("node--disabled")]: node.disabled,
     },
   ];
@@ -538,7 +727,7 @@ function handleNodeClick(node: TreeNode) {
   } else {
     emit("update:modelValue", node.key);
     emit("change", node.key);
-    visible.value = false;
+    closePanel();
     searchText.value = "";
   }
 }
@@ -662,6 +851,7 @@ function toggleDropdown() {
   visible.value = !visible.value;
   if (visible.value) {
     searchText.value = "";
+    focusedIndex.value = -1;
     // Expand root nodes only in single mode on first open
     if (!props.multiple && expandedKeys.value.length === 0) {
       // Root nodes = all nodes minus those that appear as children in parentMap
@@ -743,7 +933,7 @@ onUnmounted(() => {
     scrollRafId = null;
   }
   if (_chunkRafId !== null) {
-    clearTimeout(_chunkRafId);
+    _cancelIdleCallback(_chunkRafId);
     _chunkRafId = null;
   }
   debouncedFilter.cancel();
@@ -900,7 +1090,7 @@ onUnmounted(() => {
 }
 .yd-tree-select__tree-container {
   padding: var(--yd-spacing-xs) 0;
-  max-height: v-bind(dropdownHeight + "px");
+  max-height: v-bind(safeDropdownHeight + "px");
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);

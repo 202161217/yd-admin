@@ -31,7 +31,7 @@ List 虚拟滚动修复：虚拟模式使用固定 `height` 替代 `maxHeight`�
 
 :::demo
 <YdList :data-source="listData" header="基础列表">
-<template #item="{ item }">{{ item.name }}</template>
+<template #default="{ item }">{{ item.name }}</template>
 </YdList>
 :::
 
@@ -143,7 +143,7 @@ List 虚拟滚动修复：虚拟模式使用固定 `height` 替代 `maxHeight`�
     row-key="id"
     @scroll-end="loadMore"
   >
-    <template #item="{ item }">
+    <template #default="{ item }">
       <div class="custom-item">
         <span>{{ item.name }}</span>
         <span>{{ item.description }}</span>

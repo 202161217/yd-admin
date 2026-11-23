@@ -852,45 +852,45 @@ const rules = computed(() => createApprovalFlowRules());
 
 ### 属性
 
-| 属性名                  | 类型                                                    | 默认值     | 说明                                                                        |
-| ----------------------- | ------------------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
-| nodes                   | `FlowNode[]`                                            | `[]`       | 节点数组（初始值，支持 `v-model:nodes`）                                    |
-| connections             | `FlowConnection[]`                                      | `[]`       | 连接线数组（支持 `v-model:connections`）                                    |
-| width                   | `number \| string`                                      | `800`      | 画布宽度                                                                    |
-| height                  | `number \| string`                                      | `600`      | 画布高度                                                                    |
-| readonly                | `boolean`                                               | `false`    | 是否只读模式                                                                |
-| autoFit                 | `boolean`                                               | `false`    | 是否自动适配画布尺寸到节点范围                                              |
-| zoomable                | `boolean`                                               | `true`     | 启用鼠标滚轮缩放                                                            |
-| pannable                | `boolean`                                               | `true`     | 启用拖拽平移                                                                |
-| showToolbar             | `boolean`                                               | `true`     | 显示统一工具栏                                                              |
-| minZoom                 | `number`                                                | `0.2`      | 最小缩放比例                                                                |
-| maxZoom                 | `number`                                                | `5`        | 最大缩放比例                                                                |
-| autoLayout              | `boolean`                                               | `false`    | 启用自动布局                                                                |
-| layoutDirection         | `"TB" \| "LR" \| "BT" \| "RL"`                          | `"TB"`     | 布局方向                                                                    |
-| routingStyle            | `"bezier" \| "orthogonal" \| "straight" \| "manhattan"` | `"bezier"` | 连线路由样式                                                                |
-| minimap                 | `boolean`                                               | `false`    | 显示缩略图                                                                  |
-| showJsonExport          | `boolean`                                               | `false`    | 显示 JSON 导入/导出按钮                                                     |
-| editable                | `boolean`                                               | `false`    | 启用编辑模式（拖拽、选择、删除、创建连线）                                  |
-| gridSnap                | `boolean`                                               | `true`     | 启用网格吸附                                                                |
-| gridSize                | `number`                                                | `20`       | 网格大小 (px)                                                               |
-| showSnapline            | `boolean`                                               | `true`     | 显示对齐辅助线                                                              |
-| connectable             | `boolean`                                               | `true`     | 启用从节点拖拽创建连线                                                      |
-| showStencil             | `boolean`                                               | `false`    | 显示节点面板（拖拽创建）                                                    |
-| stencilGroups           | `StencilGroup[]`                                        | `[]`       | 节点面板分组数据                                                            |
-| layoutType              | `"tree" \| "dag" \| "circular"`                         | `"tree"`   | 布局类型（需要 autoLayout）                                                 |
-| copyable                | `boolean`                                               | `true`     | 启用复制粘贴 (Ctrl+C/V/X)                                                   |
-| clipboardMaxItems       | `number`                                                | `50`       | 剪贴板历史最大数量                                                          |
-| virtualized             | `boolean`                                               | `true`     | 启用虚拟渲染（>200 节点时按视口过滤连线）                                   |
-| virtualRenderConfig     | `VirtualRenderConfig`                                   | `-`        | 虚拟渲染调参（buffer / threshold / spatialIndex / gridSize）                |
-| groupable               | `boolean`                                               | `false`    | 启用节点分组                                                                |
-| animationConfig         | `FlowParticleConfig`                                    | `{}`       | 连线粒子动画配置（描绘动画仅经 `useFlowAnimation().computeDrawClips` 消费） |
-| validationRules         | `ValidationRule[]`                                      | `[]`       | 结构校验规则（缺省用内置默认）                                              |
-| approvalAssigneeOptions | `ApprovalAssigneeOptions`                               | `-`        | 审批人/抄送人选项源（审批预设，见上节）                                     |
-| nodeMenuItems           | `ContextMenuItem[]`                                     | `[]`       | 自定义节点右键菜单项                                                        |
-| connectionMenuItems     | `ContextMenuItem[]`                                     | `[]`       | 自定义连线右键菜单项                                                        |
-| canvasMenuItems         | `ContextMenuItem[]`                                     | `[]`       | 自定义画布右键菜单项                                                        |
-| minimapConfig           | `MinimapConfig`                                         | `{}`       | 缩略图配置                                                                  |
-| layoutConfig            | `LayoutConfig`                                          | `{}`       | 布局配置                                                                    |
+| 属性名                  | 类型                                                    | 默认值     | 说明                                                                                                                |
+| ----------------------- | ------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| nodes                   | `FlowNode[]`                                            | `[]`       | 节点数组（初始值，支持 `v-model:nodes`）；节点的 `width` / `height` / `radius` 非有限值或 `<= 0` 时回落到类型默认值 |
+| connections             | `FlowConnection[]`                                      | `[]`       | 连接线数组（支持 `v-model:connections`）                                                                            |
+| width                   | `number \| string`                                      | `800`      | 画布宽度；两分支统一兜底（非有限值/负数/非法串回落到 `800`）                                                        |
+| height                  | `number \| string`                                      | `600`      | 画布高度；两分支统一兜底（非有限值/负数/非法串回落到 `600`）                                                        |
+| readonly                | `boolean`                                               | `false`    | 是否只读模式                                                                                                        |
+| autoFit                 | `boolean`                                               | `false`    | 是否自动适配画布尺寸到节点范围                                                                                      |
+| zoomable                | `boolean`                                               | `true`     | 启用鼠标滚轮缩放                                                                                                    |
+| pannable                | `boolean`                                               | `true`     | 启用拖拽平移                                                                                                        |
+| showToolbar             | `boolean`                                               | `true`     | 显示统一工具栏                                                                                                      |
+| minZoom                 | `number`                                                | `0.2`      | 最小缩放比例；非有限值或 `<= 0` 回落到 `0.2`                                                                        |
+| maxZoom                 | `number`                                                | `5`        | 最大缩放比例；非有限值或 `<= 0` 回落到 `5`，小于 `minZoom` 时以 `minZoom` 为准                                      |
+| autoLayout              | `boolean`                                               | `false`    | 启用自动布局                                                                                                        |
+| layoutDirection         | `"TB" \| "LR" \| "BT" \| "RL"`                          | `"TB"`     | 布局方向                                                                                                            |
+| routingStyle            | `"bezier" \| "orthogonal" \| "straight" \| "manhattan"` | `"bezier"` | 连线路由样式                                                                                                        |
+| minimap                 | `boolean`                                               | `false`    | 显示缩略图                                                                                                          |
+| showJsonExport          | `boolean`                                               | `false`    | 显示 JSON 导入/导出按钮                                                                                             |
+| editable                | `boolean`                                               | `false`    | 启用编辑模式（拖拽、选择、删除、创建连线）                                                                          |
+| gridSnap                | `boolean`                                               | `true`     | 启用网格吸附                                                                                                        |
+| gridSize                | `number`                                                | `20`       | 网格大小 (px)                                                                                                       |
+| showSnapline            | `boolean`                                               | `true`     | 显示对齐辅助线                                                                                                      |
+| connectable             | `boolean`                                               | `true`     | 启用从节点拖拽创建连线                                                                                              |
+| showStencil             | `boolean`                                               | `false`    | 显示节点面板（拖拽创建）                                                                                            |
+| stencilGroups           | `StencilGroup[]`                                        | `[]`       | 节点面板分组数据                                                                                                    |
+| layoutType              | `"tree" \| "dag" \| "circular"`                         | `"tree"`   | 布局类型（需要 autoLayout）                                                                                         |
+| copyable                | `boolean`                                               | `true`     | 启用复制粘贴 (Ctrl+C/V/X)                                                                                           |
+| clipboardMaxItems       | `number`                                                | `50`       | 剪贴板历史最大数量                                                                                                  |
+| virtualized             | `boolean`                                               | `true`     | 启用虚拟渲染（>200 节点时按视口过滤连线）                                                                           |
+| virtualRenderConfig     | `VirtualRenderConfig`                                   | `-`        | 虚拟渲染调参（buffer / threshold / spatialIndex / gridSize）                                                        |
+| groupable               | `boolean`                                               | `false`    | 启用节点分组                                                                                                        |
+| animationConfig         | `FlowParticleConfig`                                    | `{}`       | 连线粒子动画配置（描绘动画仅经 `useFlowAnimation().computeDrawClips` 消费）                                         |
+| validationRules         | `ValidationRule[]`                                      | `[]`       | 结构校验规则（缺省用内置默认）                                                                                      |
+| approvalAssigneeOptions | `ApprovalAssigneeOptions`                               | `-`        | 审批人/抄送人选项源（审批预设，见上节）                                                                             |
+| nodeMenuItems           | `ContextMenuItem[]`                                     | `[]`       | 自定义节点右键菜单项                                                                                                |
+| connectionMenuItems     | `ContextMenuItem[]`                                     | `[]`       | 自定义连线右键菜单项                                                                                                |
+| canvasMenuItems         | `ContextMenuItem[]`                                     | `[]`       | 自定义画布右键菜单项                                                                                                |
+| minimapConfig           | `MinimapConfig`                                         | `{}`       | 缩略图配置                                                                                                          |
+| layoutConfig            | `LayoutConfig`                                          | `{}`       | 布局配置                                                                                                            |
 
 ### 事件
 
@@ -1071,19 +1071,19 @@ import {
 
 ## 键盘快捷键
 
-| 快捷键               | 操作                   |
-| -------------------- | ---------------------- |
-| `Ctrl+A`             | 全选所有节点           |
-| `Ctrl+D`             | 复制选中节点           |
-| `Ctrl+C`             | 复制到剪贴板           |
-| `Ctrl+V`             | 从剪贴板粘贴           |
-| `Ctrl+X`             | 剪切选中节点           |
-| `Ctrl+Z`             | 撤销                   |
-| `Ctrl+Y`             | 重做                   |
-| `Delete`/`Backspace` | 删除选中节点/连线      |
-| `Escape`             | 取消选择               |
-| `Arrow`              | 微调选中节点位置 (1px) |
-| `Shift+Arrow`        | 快速微调 (10px)        |
+| 快捷键               | 操作                             |
+| -------------------- | -------------------------------- |
+| `Ctrl+A`             | 全选所有节点                     |
+| `Ctrl+D`             | 复制选中节点                     |
+| `Ctrl+C`             | 复制到剪贴板                     |
+| `Ctrl+V`             | 从剪贴板粘贴                     |
+| `Ctrl+X`             | 剪切选中节点                     |
+| `Ctrl+Z`             | 撤销                             |
+| `Ctrl+Y`             | 重做                             |
+| `Delete`/`Backspace` | 删除选中节点/连线                |
+| `Escape`             | 取消选择                         |
+| `Arrow`              | 微调选中节点位置 (1px)（方向键） |
+| `Shift+Arrow`        | 快速微调 (10px)                  |
 
 ## 性能
 

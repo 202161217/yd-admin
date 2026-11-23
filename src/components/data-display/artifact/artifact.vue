@@ -187,6 +187,13 @@ function openInNewWindow(): void {
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
   const url = URL.createObjectURL(new Blob([srcdocContent.value], { type: "text/html" }));
   window.open(url, "_blank", "noopener");
+  // ⚠️ 这个 URL **故意**不 revoke —— 全库唯一一处有意的例外，不要「顺手修复」。
+  // 其余 createObjectURL 都是下载链（click 后 revoke），生命周期由我们掌握；
+  // 这里 URL 是**新标签页的文档来源**：`noopener` 下 `window.open` 返回 null，
+  // 既监听不到新窗口的 load（无法判断何时安全），也拿不到它的 location。
+  // 任何定时/卸载时 revoke 都会让用户之后刷新该标签页变成白屏 —— 那是把
+  // 一次点击泄漏一份 Blob（浏览器在标签页关闭后回收）换成功能损坏。
+  // 代价可接受：仅在用户主动点击「新窗口打开」时发生，且单次 Blob ≈ 预览内容大小。
 }
 
 const isChart = computed(() => props.artifact.type === "chart");

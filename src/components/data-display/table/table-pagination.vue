@@ -1,6 +1,7 @@
 <template>
   <div v-if="pagination" :class="e('pagination')">
     <button
+      type="button"
       :class="e('page-btn')"
       :disabled="currentPage <= 1"
       :aria-label="t('pagination.prev')"
@@ -9,8 +10,17 @@
       <YdIcon name="arrowLeft" :size="14" />
     </button>
     <template v-for="page in visiblePages" :key="page">
-      <button v-if="page === '...'" :class="e('page-btn')" disabled aria-hidden="true">…</button>
       <button
+        type="button"
+        v-if="page === '...'"
+        :class="e('page-btn')"
+        disabled
+        aria-hidden="true"
+      >
+        …
+      </button>
+      <button
+        type="button"
         v-else
         :class="[e('page-btn'), { [e('page-btn--active')]: page === currentPage }]"
         :aria-label="t('pagination.page', { page })"
@@ -21,6 +31,7 @@
       </button>
     </template>
     <button
+      type="button"
       :class="e('page-btn')"
       :disabled="currentPage >= totalPages"
       :aria-label="t('pagination.next')"
@@ -28,7 +39,7 @@
     >
       <YdIcon name="arrowRight" :size="14" />
     </button>
-    <span :class="e('page-info')">{{ t("table.total", { total }) }}</span>
+    <span :class="e('page-info')">{{ t("table.total", { total: safeTotal }) }}</span>
     <select
       v-if="showSizeChanger"
       :class="e('page-size-select')"
@@ -76,7 +87,23 @@ const emit = defineEmits<{
   (e: "update:pageSize", pageSize: number): void;
 }>();
 
-const totalPages = computed(() => Math.ceil(props.total / props.pageSize));
+/**
+ * 总页数。
+ *
+ * 旧实现只有裸 `Math.ceil`，没有任何归一：`total=Infinity` 直接渲染 "Infinity"、
+ * `total=NaN` 渲染 "NaN"、`pageSize=0` 让商成为 Infinity、负数总数还会让
+ * 「下一页」看起来永远可用。`YdPagination` 同期补了同一套归一（两者口径必须一致）。
+ */
+const totalPages = computed(() => {
+  if (!Number.isFinite(props.total) || props.total < 0) return 1;
+  if (!Number.isFinite(props.pageSize) || props.pageSize <= 0) return 1;
+  return Math.max(1, Math.ceil(props.total / props.pageSize));
+});
+
+/** 「共 N 条」里的 N */
+const safeTotal = computed(() =>
+  Number.isFinite(props.total) && props.total > 0 ? props.total : 0,
+);
 
 const visiblePages = computed(() => {
   if (totalPages.value <= 7) return Array.from({ length: totalPages.value }, (_, i) => i + 1);

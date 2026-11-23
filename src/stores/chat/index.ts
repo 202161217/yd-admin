@@ -322,7 +322,18 @@ export const useChatStore = defineStore("yd-chat", () => {
     if (persistenceEnabled.value) return false;
 
     storageKey = options.key ?? CHAT_STORE_STORAGE_KEY;
-    debounceMs = options.debounce ?? CHAT_STORE_SAVE_DEBOUNCE;
+    /**
+     * ⚠️ `debounce` 必须归一：`options.debounce ?? 默认值` 只挡 `undefined`，
+     * 而 `NaN` / `Infinity` / 负数都会原样传进 `setTimeout` —— 浏览器把非法延时
+     * 钳到 ≈0ms，于是**每一次 `markDirty()` 都立刻加密落盘**（AES-GCM，异步）。
+     * 流式输出时消息每帧都在变，等于把主线程交给加密循环，且全程无报错。
+     * `0` 保留为合法值（显式关闭防抖，语义等同下一个宏任务）。
+     */
+    const rawDebounce = options.debounce;
+    debounceMs =
+      typeof rawDebounce === "number" && Number.isFinite(rawDebounce) && rawDebounce >= 0
+        ? rawDebounce
+        : CHAT_STORE_SAVE_DEBOUNCE;
     persistenceEnabled.value = true;
 
     let restored = false;

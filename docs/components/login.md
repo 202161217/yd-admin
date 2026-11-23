@@ -94,6 +94,13 @@ function handleLogin2(credentials) {
 > 组件内部的表单校验会临时占用这两个状态，因此外部赋值是**单向覆盖**语义。
 > 在提交请求期间置忙、结束后清除错误，直接改这两个 prop 即可，无需调用组件方法。
 
+## 插槽
+
+| 插槽名 | 说明                                                       |
+| ------ | ---------------------------------------------------------- |
+| logo   | 品牌区图标；不传时渲染内置 `lightbulb` 图标                |
+| footer | 表单下方的版权/链接区；不传时渲染 `footerText` prop 的文案 |
+
 ## 事件
 
 | 事件名            | 回调参数                | 说明                         |
@@ -104,3 +111,14 @@ function handleLogin2(credentials) {
 | forgot-password   | -                       | 点击「忘记密码」             |
 | social-login      | `(provider: string)`    | 点击第三方登录               |
 | captcha-click     | -                       | 点击图形验证码               |
+
+## 方法
+
+通过组件 `ref` 调用，例如 `loginRef.value.resetForm()`。
+
+| 方法名         | 签名         | 说明                                    |
+| -------------- | ------------ | --------------------------------------- |
+| refreshCaptcha | `() => void` | 清空验证码输入并重新生成/请求验证码图片 |
+| resetForm      | `() => void` | 重置表单所有字段                        |
+
+> `refreshCaptcha()` 与触发 `send-captcha-code` / `captcha-click` 事件的效果一致，区别只是由宿主主动调用。

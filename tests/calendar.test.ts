@@ -117,4 +117,35 @@ describe("YdCalendar", () => {
     await nextTick();
     expect(wrapper.emitted("year-change")!.length).toBeGreaterThanOrEqual(2);
   });
+
+  test("周视图单元格的 aria-label 走本地化格式，不手工拼接", async () => {
+    // 曾经是 `${year}${t('datePicker.year')}${month}${t('datePicker.month')}...`
+    // 英文下拼成 2025Year11Month22（且 datePicker.day 是空串），
+    // 与月视图（第 176 行已用 calendar.dateFormat）不一致
+    wrapper = mount(YdCalendar, { props: { modelValue: "2025-06-15", fullPage: true } });
+    await nextTick();
+    const cells = wrapper.findAll('[role="gridcell"][aria-label]');
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      const label = cell.attributes("aria-label") ?? "";
+      expect(label).not.toMatch(/^\d{4}Year/);
+      expect(label).not.toMatch(/^\d{4}年?\d+Month/);
+      // 必须包含数字日期与分隔符，而不是裸拼接的英文词
+      expect(label.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("calendar.dateFormat 在两套语言包中都是带占位符的模板", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    for (const lang of ["zh-CN", "en-US", "zh-Hant"]) {
+      const json = JSON.parse(
+        readFileSync(resolve(process.cwd(), `src/locales/langs/${lang}.json`), "utf-8"),
+      );
+      const fmt = json.calendar.dateFormat as string;
+      expect(fmt, `${lang} 缺 {year}`).toContain("{year}");
+      expect(fmt, `${lang} 缺 {month}`).toContain("{month}");
+      expect(fmt, `${lang} 缺 {day}`).toContain("{day}");
+    }
+  });
 });

@@ -2,6 +2,7 @@
   <div :class="cn('yd-date-picker', `yd-date-picker--${resolvedSize}`)" ref="triggerRef">
     <input
       :id="mergedId"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :class="e('input')"
       :value="displayValue"
       :placeholder="placeholder || t('datePicker.placeholder')"
@@ -10,8 +11,9 @@
       tabindex="0"
       role="combobox"
       :aria-expanded="visible"
-      aria-haspopup="grid"
-      :aria-label="t('datePicker.placeholder')"
+      aria-haspopup="dialog"
+      :aria-controls="visible ? panelId : undefined"
+      :aria-label="formItemContext?.labelId ? undefined : t('datePicker.placeholder')"
       @click.stop="togglePicker"
       @keydown="handleKeydown"
     />
@@ -19,25 +21,36 @@
     <Teleport to="body">
       <div
         v-if="visible"
+        ref="panelRef"
+        :id="panelId"
         :class="e('panel')"
+        role="dialog"
+        :aria-label="t('datePicker.placeholder')"
         :style="panelStyle"
         @click.stop
-        @mouseenter="cancelBlur"
-        @mouseleave="cancelBlur"
       >
         <!-- Year selection -->
         <div v-if="view === 'year'" :class="e('view')">
           <div :class="e('view-header')">
-            <button :aria-label="t('datePicker.previousYearRange')" @click.stop="prevYearRange">
+            <button
+              type="button"
+              :aria-label="t('datePicker.previousYearRange')"
+              @click.stop="prevYearRange"
+            >
               ‹‹
             </button>
             <span>{{ yearRangeStart }} - {{ yearRangeEnd }}</span>
-            <button :aria-label="t('datePicker.nextYearRange')" @click.stop="nextYearRange">
+            <button
+              type="button"
+              :aria-label="t('datePicker.nextYearRange')"
+              @click.stop="nextYearRange"
+            >
               ››
             </button>
           </div>
           <div :class="e('years')">
             <button
+              type="button"
               v-for="y in yearRange"
               :key="y"
               :class="[e('year'), { [e('year--selected')]: selectedYear === y }]"
@@ -50,12 +63,17 @@
         <!-- Month selection -->
         <div v-else-if="view === 'month'" :class="e('view')">
           <div :class="e('view-header')">
-            <button :aria-label="t('datePicker.selectYear')" @click.stop="view = 'year'">
+            <button
+              type="button"
+              :aria-label="t('datePicker.selectYear')"
+              @click.stop="view = 'year'"
+            >
               {{ selectedYear }}
             </button>
           </div>
           <div :class="e('months')">
             <button
+              type="button"
               v-for="(m, i) in months"
               :key="i"
               :class="[e('month'), { [e('month--selected')]: selectedMonth === i }]"
@@ -68,17 +86,26 @@
         <!-- Date selection -->
         <div v-else :class="e('view')">
           <div :class="e('header')">
-            <button :aria-label="t('datePicker.previousMonth')" @click.stop="prevMonth">‹</button>
+            <button
+              type="button"
+              :aria-label="t('datePicker.previousMonth')"
+              @click.stop="prevMonth"
+            >
+              ‹
+            </button>
             <span @click.stop="view = 'year'" role="button" tabindex="0" style="cursor: pointer">{{
               t("datePicker.yearMonth", { year: currentYear, month: currentMonth + 1 })
             }}</span>
-            <button :aria-label="t('datePicker.nextMonth')" @click.stop="nextMonth">›</button>
+            <button type="button" :aria-label="t('datePicker.nextMonth')" @click.stop="nextMonth">
+              ›
+            </button>
           </div>
           <div :class="e('weekdays')">
             <span v-for="(d, idx) in weekdays" :key="idx">{{ d }}</span>
           </div>
           <div :class="e('days')">
             <button
+              type="button"
               v-for="(day, idx) in calendarDays"
               :key="day.date.getTime()"
               :class="[
@@ -105,16 +132,19 @@
 
 <script setup lang="ts">
 import "./date-picker.css";
-import { computed, inject, onUnmounted, ref, useAttrs } from "vue";
+import { computed, inject, onUnmounted, ref, useAttrs, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { formatDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
 import { useConfig } from "../../../composables/use-config";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { Z_INDEX } from "../../../styles/tokens";
 import { useCalendarGrid } from "../../../composables/use-calendar-grid";
 import { onEvent } from "../../../utils/event-registry";
-import { t } from "../../../locales";
+import { restoreFocusFromPanel } from "../../../utils/restore-focus";
+import { t, safeIntlLocale } from "../../../locales";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import type { FormItemContext } from "../../../constants/injection-keys";
@@ -156,15 +186,23 @@ const mergedId = computed<string | undefined>(() => {
 });
 
 const { size: configSize } = useConfig();
+
+/**
+ * 日期面板的 DOM id（`aria-controls` 的目标）。
+ * 面板在 Teleport 之后才挂载，关闭时必须撤销 `aria-controls` —— 指向未渲染的 id
+ * 是悬空引用，读屏会读到一个空区域。
+ */
+const a11yUid = useId();
+const panelId = computed(() => `yd-date-picker-panel-${a11yUid}`);
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const weekdays = computed(() => {
-  const locale = props.locale || "zh-CN";
+  // 未显式传 locale 时跟随当前 i18n 语言：月份标题走 t()，星期若固定 zh-CN 会出现
+  // 中英混排。computed 内读 locale ref 天然响应式（五审 E）
+  // ⚠️ 必须过 safeIntlLocale：非法标签在**渲染期**抛 RangeError 会让整个选择器白屏。
   // Generate weekday labels starting from Sunday
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(2024, 0, 7 + i); // Jan 7, 2024 is a Sunday
-    return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d);
-  });
+  const formatter = new Intl.DateTimeFormat(safeIntlLocale(props.locale), { weekday: "short" });
+  return Array.from({ length: 7 }, (_, i) => formatter.format(new Date(2024, 0, 7 + i))); // Jan 7, 2024 is a Sunday
 });
 
 interface Emits {
@@ -174,6 +212,33 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 const visible = ref(false);
+const panelRef = ref<HTMLElement>();
+
+/**
+ * 关闭面板。焦点若正在面板内（按 Escape / 选中日期后都会如此），把它还给触发器 ——
+ * 面板被 `v-if` 卸载后浏览器会把 `activeElement` 复位成 `<body>`，键盘用户丢失位置。
+ * 判断必须在置 `visible=false` **之前**做：那之后面板已从 DOM 移除，`contains` 恒假。
+ * 点击页面别处关闭时焦点已移走，这里不会抢。
+ */
+function closePanel() {
+  restoreFocusFromPanel(panelRef.value, triggerRef.value?.querySelector("input"));
+  visible.value = false;
+}
+// 下拉独立成层：宿主弹层内按 Escape 只关下拉（五审 H）
+const escapeLayer = useEscapeLayer(() => visible.value);
+/**
+ * 面板走 `Teleport to="body"`，焦点落进面板后（日历里全是真实 `<button>`）
+ * 事件不经过触发器上的 `@keydown` —— 补 document 级兜底，否则 Escape 关不掉。
+ * 两条路径共用 `escapeLayer.claim` 的事件级去重，不会重复关闭。
+ */
+useDismissOnEscape(
+  () => visible.value,
+  (event) => {
+    event.preventDefault();
+    closePanel();
+  },
+  escapeLayer.isTopmost,
+);
 const triggerRef = ref<HTMLElement>();
 const view = ref<"date" | "month" | "year">("date");
 const focusedDate = ref(0); // Index of focused day in calendarDays
@@ -319,8 +384,9 @@ function handleKeydown(e: KeyboardEvent) {
       }
       break;
     case "Escape":
+      if (!escapeLayer.claim(e)) break;
       e.preventDefault();
-      visible.value = false;
+      closePanel();
       break;
     case "Tab":
       visible.value = false;
@@ -344,7 +410,7 @@ function nextMonth() {
 function selectDate(day: { date: Date }) {
   emit("update:modelValue", formatDate(day.date));
   emit("change", formatDate(day.date));
-  visible.value = false;
+  closePanel();
 }
 
 function selectYear(y: number) {
@@ -353,7 +419,7 @@ function selectYear(y: number) {
   if (props.type === "year") {
     emit("update:modelValue", String(y));
     emit("change", String(y));
-    visible.value = false;
+    closePanel();
   } else {
     view.value = "month";
   }
@@ -365,7 +431,7 @@ function selectMonth(m: number) {
   if (props.type === "month") {
     emit("update:modelValue", `${selectedYear.value}-${String(m + 1).padStart(2, "0")}`);
     emit("change", `${selectedYear.value}-${String(m + 1).padStart(2, "0")}`);
-    visible.value = false;
+    closePanel();
   } else {
     view.value = "date";
   }
@@ -380,15 +446,6 @@ function nextYearRange() {
 
 function handleClickOutside(event: MouseEvent) {
   if (triggerRef.value && !triggerRef.value.contains(event.target as Node)) visible.value = false;
-}
-
-let blurTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelBlur() {
-  if (blurTimer) {
-    clearTimeout(blurTimer);
-    blurTimer = null;
-  }
 }
 
 const unsubscribeClick = onEvent("click", (e) => handleClickOutside(e as MouseEvent));

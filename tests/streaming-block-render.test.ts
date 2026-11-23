@@ -121,7 +121,18 @@ describe("R6 稳定块缓存", () => {
   });
 });
 
-/** 跑一遍流式，返回累计被 parse 的字符量（用于线性增长断言） */
+/**
+ * 跑一遍流式，返回累计被 parse 的字符量（用于线性增长断言）。
+ *
+ * ⚠️ `setProps` 之后必须**显式让出一个宏任务**，让 `setTimeout(0)` 的 debounce 落地。
+ * 原实现用 `waitUntil(() => getRenderedHtml().length > 0)`：该条件在第一个 chunk 后
+ * 恒为真 ⇒ 后续 `setProps` 在 timer 触发前反复 `clearTimeout`，多个 chunk 合并成一次
+ * 渲染。实测并发跑时 c1 从 ~1930 掉到 ~500，翻倍比值被抬到 3.5× 而**误报「平方级」**
+ * —— 是度量失真，不是性能回归。
+ *
+ * 不能等 `parseCalls` 增长（块全命中缓存时本就不增长，会误判超时），
+ * 也不能用内容锚点（chunk 末尾常是半行，被 `fixBrokenMarkdown` 改写后匹配不上）。
+ */
 async function runStreamingChars(md: string): Promise<number> {
   const wrapper = mount(YdStreamingMarkdown, {
     props: { content: "", streaming: true, final: false, debounceInterval: 0 },
@@ -132,7 +143,8 @@ async function runStreamingChars(md: string): Promise<number> {
   const size = Math.ceil(md.length / CHUNKS);
   for (let i = 0; i < CHUNKS; i++) {
     await wrapper.setProps({ content: md.slice(0, (i + 1) * size) });
-    await waitUntil(() => wrapper.vm.getRenderedHtml().length > 0);
+    // 让 debounce 的 setTimeout(0) 必然先于下一步执行；轮询会退化成「检查得太早」
+    await new Promise((resolve) => setTimeout(resolve, 20));
     await flushPromises();
   }
   await waitUntil(() => wrapper.vm.getRenderedHtml().includes(md.slice(-4)));

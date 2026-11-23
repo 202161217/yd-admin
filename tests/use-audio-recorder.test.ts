@@ -18,6 +18,7 @@ import {
   useAudioRecorder,
   AUDIO_MIME_CANDIDATES,
   AUDIO_RECORDER_BAR_COUNT,
+  AUDIO_RECORDER_LEVEL_INTERVAL,
   AUDIO_RECORDER_ERRORS,
   type UseAudioRecorderReturn,
 } from "../src/composables/use-audio-recorder.js";
@@ -139,6 +140,37 @@ describe("createIdleLevels", () => {
   test("条数可自定义", () => {
     expect(createIdleLevels(3)).toHaveLength(3);
   });
+
+  /**
+   * 非有限 / 负数入参归一（第九十轮）。
+   *
+   * 与 `computeAudioLevels` 是同一族缺陷，但危害更早：`createIdleLevels` 在
+   * **组合式构造期**就被调用（`levels` 的初值），所以 `barCount: Infinity`
+   * 会让组件挂载即 OOM —— 实测 `--max-old-space-size=256` 直接进程崩溃，
+   * 而不是抛一个可捕获的 `Invalid array length`（`for` 循环 push 不像
+   * `Array.from({length})` 会提前校验）。`NaN` / 负数则静默返回空数组：
+   * 波形区一根柱子都没有，看起来像组件坏了。
+   *
+   * 断言里刻意不写 `createIdleLevels(Infinity)` 的**耗时**上限 —— 修好之后它是
+   * O(1) 的早退，旧实现下这个断言根本走不到（进程先崩）。
+   */
+  test("barCount 非有限值 / 负数一律不炸，落回默认条数", () => {
+    expect(createIdleLevels(Number.POSITIVE_INFINITY)).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+    expect(createIdleLevels(Number.NaN)).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+    expect(createIdleLevels(-3)).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+    // `computeAudioLevels` 对同一入参返回空数组 —— 两者口径必须一致，否则
+    // 「待机 12 根 / 录音中 0 根」会在开始录音的瞬间跳变
+    expect(createIdleLevels(Number.NaN)).toEqual(createIdleLevels());
+  });
+
+  test("barCount 小数向下取整，与 computeAudioLevels 取整口径一致", () => {
+    expect(createIdleLevels(2.7)).toHaveLength(2);
+    expect(createIdleLevels(2.7)).toEqual(createIdleLevels(2));
+  });
+
+  test("barCount 上限 256（与 computeAudioLevels 同一上限）", () => {
+    expect(createIdleLevels(1000)).toHaveLength(256);
+  });
 });
 
 /* ── 组合式：不可用环境 ─────────────────────────────────────────────────── */
@@ -200,8 +232,106 @@ describe("useAudioRecorder — 不可用环境", () => {
   });
 });
 
-/* ── 组合式：录音成功路径 ───────────────────────────────────────────────── */
+/* ── 组合式：数值选项归一（第九十轮） ──────────────────────────────────── */
 
+/**
+ * `barCount` / `levelInterval` 是消费者可传的选项，`?? 默认值` 只挡 `undefined`。
+ *
+ * 判据取自**真实副作用**而不是内部变量（后者在闭包里观测不到）：
+ * - `levels` 的初值长度就是 `barCount` 落点；
+ * - `setInterval` 的第二个实参就是 `levelInterval` 落点。
+ *
+ * 这两条在旧实现下必然失败：`barCount: Infinity` 会让用例本身把进程打爆
+ * （所以断言写成「长度为默认值」而不去 catch）；`levelInterval: NaN` 则
+ * 让 `setInterval` 的实参是 `NaN` 而不是默认的 100。
+ */
+describe("useAudioRecorder — 数值选项归一", () => {
+  function installAnalyserOnly() {
+    class AudioContextStub {
+      createAnalyser() {
+        return {
+          fftSize: 256,
+          smoothingTimeConstant: 0.7,
+          getByteTimeDomainData() {},
+        };
+      }
+      createMediaStreamSource() {
+        return { connect: () => {} };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("AudioContext", AudioContextStub);
+  }
+
+  test("barCount 非有限值 / 负数落回默认，不会构造期 OOM", () => {
+    // 旧实现：Infinity 在 createIdleLevels 的 for 循环里一直 push 到 OOM，
+    // 这行根本执行不完 —— 修复后是 O(1) 早退
+    const a = useAudioRecorder({ barCount: Number.POSITIVE_INFINITY });
+    expect(a.levels.value).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+
+    const b = useAudioRecorder({ barCount: Number.NaN });
+    expect(b.levels.value).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+
+    const c = useAudioRecorder({ barCount: -5 });
+    expect(c.levels.value).toHaveLength(AUDIO_RECORDER_BAR_COUNT);
+  });
+
+  test("barCount 上限 256，避免消费者传入超大值拖垮渲染", () => {
+    const recorder = useAudioRecorder({ barCount: 100000 });
+    expect(recorder.levels.value).toHaveLength(256);
+  });
+
+  test("barCount: 0 是合法值（不要波形）", () => {
+    const recorder = useAudioRecorder({ barCount: 0 });
+    expect(recorder.levels.value).toHaveLength(0);
+  });
+
+  test("levelInterval 非有限值 / 0 / 负数落回默认 100ms", async () => {
+    installAnalyserOnly();
+    const { stream } = mockStream();
+    installMockMediaRecorder();
+    stubMediaDevices({ getUserMedia: vi.fn().mockResolvedValue(stream) });
+
+    const spy = vi.spyOn(globalThis, "setInterval");
+    try {
+      for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -100, 0]) {
+        spy.mockClear();
+        const recorder = useAudioRecorder({ barCount: 4, levelInterval: bad });
+        await recorder.start();
+        const periods = spy.mock.calls.map((c) => c[1]);
+        // 一个是 durationTimer(1000)，一个是 levelTimer(levelInterval)
+        expect(periods).toContain(AUDIO_RECORDER_LEVEL_INTERVAL);
+        expect(periods).not.toContain(bad);
+        recorder.cancel();
+      }
+    } finally {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("正向对照：合法 levelInterval 原样生效", async () => {
+    installAnalyserOnly();
+    const { stream } = mockStream();
+    installMockMediaRecorder();
+    stubMediaDevices({ getUserMedia: vi.fn().mockResolvedValue(stream) });
+
+    const spy = vi.spyOn(globalThis, "setInterval");
+    try {
+      const recorder = useAudioRecorder({ barCount: 4, levelInterval: 250 });
+      await recorder.start();
+      expect(spy.mock.calls.map((c) => c[1])).toContain(250);
+      recorder.cancel();
+    } finally {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/* ── 组合式：录音成功路径 ───────────────────────────────────────────────── */
 describe("useAudioRecorder — 录音", () => {
   test("stop() 产出 blob / mimeType 并触发 onStop", async () => {
     const { stream } = mockStream();

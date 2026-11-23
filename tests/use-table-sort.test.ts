@@ -627,3 +627,103 @@ describe("useTableSort — sortConfig.chronological", () => {
     expect(sort.sortStates.value.map((s) => s.priority).sort()).toEqual([1, 2]);
   });
 });
+
+/**
+ * 排序结果缓存的键必须包含比较器本身（第八十九轮）。
+ *
+ * 旧实现只比对 `dataSource` 与 `sortStates` 两个引用。父组件运行时替换列的
+ * `sortMethod`（或表级 `sortMethod`）时两者都没变 ⇒ 命中快速路径返回**旧顺序**，
+ * 表格看起来「换了排序方法却不生效」；更隐蔽的是 computed 在快速路径上从不读取
+ * `getColumns()`，列变化连重算都不触发。消费者只会以为自己的比较函数写错了。
+ */
+describe("useTableSort — sortedData 缓存必须跟随 sortMethod 变化", () => {
+  const asc = (a: { n: string }, b: { n: string }) => a.n.localeCompare(b.n);
+  const desc = (a: { n: string }, b: { n: string }) => b.n.localeCompare(a.n);
+
+  function setupDynamic() {
+    const rows = ref([{ n: "a" }, { n: "c" }, { n: "b" }]);
+    const columns = ref([{ key: "n", title: "N", sortMethod: asc }]);
+    const globalMethod = ref<typeof asc | undefined>(undefined);
+    const sort = useTableSort(
+      () => rows.value,
+      () => false,
+      (() => {}) as never,
+      () => columns.value,
+      undefined,
+      () => globalMethod.value,
+    );
+    sort.sortBy("n", "asc");
+    return { rows, columns, globalMethod, sort };
+  }
+
+  test("正向对照：同一份 sortMethod 下重复读取命中缓存且结果稳定", () => {
+    const { sort } = setupDynamic();
+    const first = sort.sortedData.value;
+    expect(first.map((r) => r.n)).toEqual(["a", "b", "c"]);
+    expect(sort.sortedData.value).toBe(first);
+  });
+
+  test("替换列级 sortMethod 后重新排序（旧实现返回缓存的 a,b,c）", async () => {
+    const { columns, sort } = setupDynamic();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+
+    columns.value = [{ key: "n", title: "N", sortMethod: desc }];
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["c", "b", "a"]);
+  });
+
+  test("列级 sortMethod 被移除后回落到表级 sortMethod（不能沿用旧的列级比较器）", async () => {
+    const { columns, globalMethod, sort } = setupDynamic();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+
+    // 先移除列级方法 —— 此时解析结果从 asc 变成 undefined，必须重算
+    columns.value = [{ key: "n", title: "N" }];
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+
+    globalMethod.value = desc;
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["c", "b", "a"]);
+
+    // 列级重新声明 asc 时又该压过表级
+    columns.value = [{ key: "n", title: "N", sortMethod: asc }];
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+  });
+
+  test("替换表级 sortMethod 同样触发重排", async () => {
+    const rows = ref([{ n: "a" }, { n: "c" }, { n: "b" }]);
+    const globalMethod = ref<typeof asc | undefined>(asc);
+    const sort = useTableSort(
+      () => rows.value,
+      () => false,
+      (() => {}) as never,
+      () => [{ key: "n", title: "N" }],
+      undefined,
+      () => globalMethod.value,
+    );
+    sort.sortBy("n", "asc");
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+
+    globalMethod.value = desc;
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["c", "b", "a"]);
+  });
+
+  test("remote 开关切换后不能沿用本地的旧结果", async () => {
+    const rows = ref([{ n: "a" }, { n: "c" }, { n: "b" }]);
+    const remote = ref(false);
+    const sort = useTableSort(
+      () => rows.value,
+      () => remote.value,
+      (() => {}) as never,
+      () => [{ key: "n", title: "N" }],
+    );
+    sort.sortBy("n", "asc");
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "b", "c"]);
+
+    remote.value = true;
+    await nextTick();
+    expect(sort.sortedData.value.map((r) => r.n)).toEqual(["a", "c", "b"]);
+  });
+});

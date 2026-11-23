@@ -49,7 +49,15 @@ export function resolveEntityType(schema: KgSchema | undefined, type: string): K
       color: declared.color ?? getDefaultEntityColor(type),
       shape: declared.shape ?? getDefaultEntityShape(type),
       icon: declared.icon,
-      size: declared.size,
+      // ⚠️ `size` 是消费者 schema 里的 `number`：`NaN` / `Infinity` / 负数都合法。
+      // 下游 `radius = size / 2` 直接进 `rect x="-r" width="r*2"` 与 polygon points ——
+      // 实测 `size: NaN` 渲染出 `rect x="NaN" width="NaN"`，**实体整体消失**（circle /
+      // polygon 全部不出现，控制台无报错，看起来就像「数据没加载」）。这里是唯一汇合点：
+      // `renderedEntities`、图例、命中测试都从它取 radius。
+      size:
+        typeof declared.size === "number" && Number.isFinite(declared.size) && declared.size > 0
+          ? declared.size
+          : undefined,
     };
   }
   return {

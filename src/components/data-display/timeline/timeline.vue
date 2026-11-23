@@ -28,7 +28,7 @@ import YdEmpty from "../empty/empty.vue";
 const { e } = useNamespace("yd-timeline");
 const { t } = useI18nSafe();
 defineOptions({ name: "YdTimeline" });
-interface TimelineItem {
+export interface TimelineItem {
   label?: string;
   description?: string;
   content?: string;

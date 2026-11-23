@@ -9,6 +9,7 @@ import { IMAGE_PREVIEW_GROUP_KEY, IMAGE_PREVIEW_INDEX_KEY } from "../src/constan
 
 afterEach(() => {
   document.body.innerHTML = "";
+  document.body.style.overflow = "";
 });
 
 describe("YdImage", () => {
@@ -44,6 +45,9 @@ describe("YdImage", () => {
     await wrapper.find(".yd-image").trigger("click");
     expect(wrapper.emitted("click")).toBeTruthy();
     expect(document.body.querySelector(".yd-image__preview")).not.toBeNull();
+    // 打开状态直接结束会泄漏全局滚动锁计数（useBodyScrollLock 是模块级 refcount），
+    // 后续用例的锁断言会读到错误状态 —— 必须显式解挂
+    wrapper.unmount();
   });
 
   test("clicking a broken image does not open the preview", async () => {
@@ -68,6 +72,34 @@ describe("YdImage", () => {
     document.body.querySelector(".yd-image__preview")!.dispatchEvent(new MouseEvent("click"));
     await nextTick();
     expect(document.body.querySelector(".yd-image__preview")).toBeNull();
+  });
+
+  test("preview dialog declares aria-modal and locks body scroll while open", async () => {
+    const wrapper = mount(YdImage, { props: { src: "a.png" } });
+    await wrapper.find("img").trigger("load");
+    await wrapper.find(".yd-image").trigger("click");
+    const preview = document.body.querySelector(".yd-image__preview") as HTMLElement;
+    expect(preview.getAttribute("role")).toBe("dialog");
+    expect(preview.getAttribute("aria-modal")).toBe("true");
+    expect(preview.getAttribute("aria-label")).toBeTruthy();
+    expect(document.body.style.overflow).toBe("hidden");
+    // Escape 关闭
+    preview.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await nextTick();
+    expect(document.body.querySelector(".yd-image__preview")).toBeNull();
+    expect(document.body.style.overflow).not.toBe("hidden");
+  });
+
+  test("closing the preview restores focus to the source image", async () => {
+    const wrapper = mount(YdImage, { props: { src: "a.png" }, attachTo: document.body });
+    await wrapper.find("img").trigger("load");
+    await wrapper.find(".yd-image").trigger("click");
+    const closeBtn = document.body.querySelector(".yd-image__preview-close") as HTMLButtonElement;
+    expect(document.activeElement).toBe(closeBtn);
+    closeBtn.click();
+    await nextTick();
+    expect(document.activeElement).toBe(wrapper.find("img").element);
+    wrapper.unmount();
   });
 
   test("navigates through a preview group", async () => {

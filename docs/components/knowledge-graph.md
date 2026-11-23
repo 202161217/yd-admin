@@ -12,26 +12,27 @@ Schema）、布局调度、图算法三个维度与流程图独立。
 
 ## 属性
 
-| 属性                 | 类型                                                            | 默认值      | 说明                                                                            |
-| -------------------- | --------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------- |
-| `data`               | `KnowledgeGraphData`                                            | —           | 图数据（实体 + 关系 + 可选本体 schema），必填                                   |
-| `type`               | `'force' \| 'circular' \| 'radial' \| 'concentric' \| 'preset'` | `'force'`   | 布局算法预设（场景预设语义，见 §9.11 第 6 条）                                  |
-| `size`               | `'small' \| 'default' \| 'large'`                               | `'default'` | 组件尺寸（决定预设高度 320 / 480 / 640）                                        |
-| `height`             | `number \| string`                                              | —           | 画布高度，数字按 px；不传时由 `size` 决定                                       |
-| `rootId`             | `string`                                                        | —           | 深链路起始实体（径向布局的根）                                                  |
-| `expandDepth`        | `number`                                                        | `0`         | 自动展开深度：`N` 表示从起始节点露出第 1~N 层邻居；`0` 表示不自动展开（见下方） |
-| `mode`               | `'single' \| 'multiple' \| 'none'`                              | `'single'`  | 选择模式（布局选择语义，见 §9.3 判定第 2 条）                                   |
-| `showLegend`         | `boolean`                                                       | `true`      | 是否显示图例                                                                    |
-| `showMinimap`        | `boolean`                                                       | `false`     | 是否显示小地图                                                                  |
-| `showToolbar`        | `boolean`                                                       | `true`      | 是否显示工具栏                                                                  |
-| `showSearch`         | `boolean`                                                       | `false`     | 是否显示搜索框                                                                  |
-| `showDetailPanel`    | `boolean`                                                       | `false`     | 是否显示详情面板                                                                |
-| `expandable`         | `boolean`                                                       | `false`     | 是否允许展开邻居（裸形容词能力位）                                              |
-| `highlightNeighbors` | `boolean`                                                       | `false`     | 悬停是否高亮邻居                                                                |
-| `zoomable`           | `boolean`                                                       | `true`      | 是否可缩放                                                                      |
-| `pannable`           | `boolean`                                                       | `true`      | 是否可平移                                                                      |
-| `layoutConfig`       | `KgLayoutConfig`                                                | —           | 布局配置（斥力、引力、迭代次数等）                                              |
-| `emptyText`          | `string`                                                        | —           | 空状态文案（i18n 兜底）                                                         |
+| 属性                 | 类型                                                            | 默认值        | 说明                                                                            |
+| -------------------- | --------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------- |
+| `data`               | `KnowledgeGraphData`                                            | —             | 图数据（实体 + 关系 + 可选本体 schema），必填                                   |
+| `type`               | `'force' \| 'circular' \| 'radial' \| 'concentric' \| 'preset'` | `'force'`     | 布局算法预设（场景预设语义，见 §9.11 第 6 条）                                  |
+| `size`               | `'small' \| 'default' \| 'large'`                               | `'default'`   | 组件尺寸（决定预设高度 320 / 480 / 640）                                        |
+| `height`             | `number \| string`                                              | —             | 画布高度，数字按 px；不传或非有限值时由 `size` 决定；`0` 合法（折叠态）         |
+| `rootId`             | `string`                                                        | —             | 深链路起始实体（径向布局的根）                                                  |
+| `expandDepth`        | `number`                                                        | `0`           | 自动展开深度：`N` 表示从起始节点露出第 1~N 层邻居；`0` 表示不自动展开（见下方） |
+| `mode`               | `'single' \| 'multiple' \| 'none'`                              | `'single'`    | 选择模式（布局选择语义，见 §9.3 判定第 2 条）                                   |
+| `showLegend`         | `boolean`                                                       | `true`        | 是否显示图例                                                                    |
+| `showMinimap`        | `boolean`                                                       | `false`       | 是否显示小地图                                                                  |
+| `showToolbar`        | `boolean`                                                       | `true`        | 是否显示工具栏                                                                  |
+| `showSearch`         | `boolean`                                                       | `false`       | 是否显示搜索框                                                                  |
+| `showDetailPanel`    | `boolean`                                                       | `false`       | 是否显示详情面板                                                                |
+| `expandable`         | `boolean`                                                       | `false`       | 是否允许展开邻居（裸形容词能力位）                                              |
+| `highlightNeighbors` | `boolean`                                                       | `false`       | 悬停是否高亮邻居                                                                |
+| `zoomable`           | `boolean`                                                       | `true`        | 是否可缩放                                                                      |
+| `pannable`           | `boolean`                                                       | `true`        | 是否可平移                                                                      |
+| `layoutConfig`       | `KgLayoutConfig`                                                | —             | 布局配置（斥力、引力、迭代次数等）                                              |
+| `engine`             | `GraphLayoutEngine`                                             | 内置 kg-force | 可插拔的力导向布局引擎，用于替换内置实现                                        |
+| `emptyText`          | `string`                                                        | —             | 空状态文案（i18n 兜底）                                                         |
 
 > `expandDepth` 的起算点：`rootId` 存在时从它出发，否则取 `data.entities[0]`。
 > 它只预置节点的**展开态**（配合 `expandable` 的 +/− 指示器），不代替真正的邻居加载；
@@ -132,3 +133,9 @@ const data = {
   四叉树近似（O(n log n)），可在 `layoutConfig.barnesHut` 控制。
 - 实体数超过 2000 时启用空间网格虚拟渲染，仅绘制视口内节点。
 - 大规模场景推荐后端预计算坐标并使用 `type="preset"`，避免前端布局成本。
+
+## 插槽
+
+| 插槽名 | 说明               |
+| ------ | ------------------ |
+| empty  | 无节点时的占位内容 |

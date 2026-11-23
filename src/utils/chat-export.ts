@@ -39,15 +39,28 @@ function formatTimestamp(now: number): string {
   );
 }
 
+/** Windows 保留设备名（含扩展名形式同样非法） */
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
 /**
  * 清理文件名中的非法字符。
  *
  * 消费方常拿会话标题当文件名，而标题来自用户输入——可能含 `/`、`:`、换行等。
  * 这些字符在 Windows 上会导致下载失败或落成别的路径，必须替换掉。
+ *
+ * 另外两类同样会让 Windows 拒绝写入：`.` / `..` 与 `CON`、`NUL` 等保留设备名，
+ * 以及以点或空格结尾的名字（系统会静默截断）。前者加前缀，后者裁掉。
  */
 export function sanitizeFilename(name: string): string {
+  // 先裁首尾空白与结尾的点：Windows 会静默丢弃它们，替换成下划线反而会留下 `report_`
+  let result = name.trim().replace(/[. ]+$/, "");
   // eslint-disable-next-line no-control-regex
-  return name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim();
+  result = result.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  if (!result) return "";
+  if (result === "." || result === ".." || WINDOWS_RESERVED.test(result)) {
+    result = `_${result}`;
+  }
+  return result;
 }
 
 /** 生成默认文件名 */
@@ -83,19 +96,20 @@ export function downloadChatExport(
   const blob = new Blob([payload], { type: meta.mime });
   const url = URL.createObjectURL(blob);
 
+  const anchor = document.createElement("a");
   try {
-    const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = filename;
     anchor.rel = "noopener";
     anchor.style.display = "none";
     document.body.appendChild(anchor);
     anchor.click();
-    anchor.remove();
   } catch {
     // 极少数环境不允许程序化点击（如无用户手势的弹窗拦截）——静默失败，调用方可自行降级
     URL.revokeObjectURL(url);
     return false;
+  } finally {
+    anchor.remove();
   }
 
   setTimeout(() => URL.revokeObjectURL(url), 0);

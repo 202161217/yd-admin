@@ -230,6 +230,10 @@ export function useJsonSerializer(nodes: Ref<FlowNode[]>, connections: Ref<FlowC
 
   /**
    * Export as a downloadable JSON file.
+   *
+   * ⚠️ `revokeObjectURL` 延后一个宏任务：紧跟 `click()` 同步撤销会让部分浏览器
+   * 在下载真正开始前回收 blob，产出 **0 字节文件**（与 `use-export.ts` 的
+   * `downloadBlob` 同一规范）。
    */
   function downloadJSON(filename?: string, options?: SerializeOptions): void {
     const json = toJSON(options);
@@ -241,7 +245,7 @@ export function useJsonSerializer(nodes: Ref<FlowNode[]>, connections: Ref<FlowC
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   /**

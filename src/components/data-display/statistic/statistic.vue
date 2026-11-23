@@ -22,7 +22,7 @@
 
       <!-- 副数值 + 趋势箭头 -->
       <div v-if="subTotal !== undefined" :class="e('sub-total')">
-        <span :class="e('sub-total-value')">{{ subTotal }}</span>
+        <span :class="e('sub-total-value')">{{ displaySubTotal }}</span>
         <span v-if="status" :class="[e('trend'), e(`trend--${status}`)]">
           <slot name="trend-icon">
             <!-- 上升箭头 -->
@@ -118,14 +118,38 @@ const animatedValue = ref(0);
 const targetValue = ref(0);
 let animationFrameId: number | null = null;
 
+/**
+ * `precision` 直接喂给 `Number.prototype.toFixed(digits)` —— 与 `YdInputNumber` 同源，
+ * 而 `toFixed` **只接受 0–100 的整数**：`-3` / `101` / `Infinity` 抛 `RangeError`，
+ * 抛点就在这个 computed 里，也就是**渲染期**，整个 `<YdStatistic>` 渲染失败（白屏）。
+ * `NaN` / `null` / 负数小数不抛错（内部按 0..100 截断），但语义上仍应按 0 处理。
+ */
+const safePrecision = computed(() => {
+  const v = props.precision;
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+  return Math.min(Math.max(Math.trunc(v), 0), 100);
+});
+
 const displayValue = computed(() => {
   const val = animatedValue.value || Number(props.value) || 0;
   if (typeof props.value === "string") return props.value;
-  const num = typeof val === "number" ? val : Number(val);
-  if (props.precision !== undefined) {
-    return num.toFixed(props.precision);
+  // 非有限数（±Infinity）会绕过上面的 `||` 链（它们 truthy），
+  // 再经 `toString()` / `toFixed()` 变成字面量 "Infinity" 直接上屏。
+  // NaN 已被 `|| 0` 兜住；这里把 ±Infinity 也归一成 0，且**在格式化之前**归零——
+  // 否则 precision 分支会被跳过，同一个组件对 NaN 输出 "0.00"、对 Infinity 输出 "0"。
+  const raw = typeof val === "number" ? val : Number(val);
+  const num = Number.isFinite(raw) ? raw : 0;
+  if (safePrecision.value !== undefined) {
+    return num.toFixed(safePrecision.value);
   }
   return formatNumber(num);
+});
+
+/** 副数值：与主数值同一条规则 —— 非有限数不能以字面量 "Infinity" 上屏 */
+const displaySubTotal = computed(() => {
+  const v = props.subTotal;
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  return v;
 });
 
 function formatNumber(num: number): string {
@@ -146,6 +170,12 @@ watch(
 
 function animateValue(from: number, to: number) {
   if (!props.animation || typeof props.value === "string") {
+    animatedValue.value = to;
+    return;
+  }
+  // SSR / 非浏览器环境没有 rAF：immediate watch 在 setup 阶段就会走到这里，
+  // 直接落地为终值（服务端输出本就无需动画）
+  if (typeof requestAnimationFrame !== "function") {
     animatedValue.value = to;
     return;
   }

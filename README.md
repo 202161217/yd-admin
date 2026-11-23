@@ -1,6 +1,6 @@
 # yd-admin
 
-🎨 基于 Vue 3 的后台管理框架通用组件库
+🤖 AI-first Vue 3 组件库 —— 40+ AI 对话组件 + 80 后台管理组件
 
 [![npm version](https://img.shields.io/npm/v/yd-admin.svg)](https://www.npmjs.com/package/yd-admin)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -16,19 +16,20 @@
 
 包括：
 
+- AI 组件接入文档（Chat、Copilot、Agent、MCP、知识图谱）
 - 组件使用指南与在线 Demo
-- AI 组件接入文档（Chat、Copilot、Agent）
 - Composable 组合式函数 API 参考
 - Design Token 与主题定制
 
 ## ✨ 特性
 
-- 📦 **轻量高效** - Tree-shaking 支持，按需引入（分类子路径 + 按组件 CSS 拆分）
+- 🤖 **AI 对话全家桶** - 40+ 组件覆盖完整链路：会话 / 流式渲染 / 工具调用 / 推理链路 / 引用来源 / Agent 编排 / MCP 面板
+- 🧠 **Agent 运行时编排** - 工作流可视化、工具注册（`registerToolRenderer`）、生成式 UI、任务队列 —— Vue 生态稀缺的开箱即用 Agent UI 层
+- 📦 **轻量高效** - Tree-shaking 支持，按需引入（分类子路径 + 按组件 CSS 拆分）；AI 族重依赖（mermaid / shiki / katex）全部按需加载
 - 🎯 **类型安全** - 完整的 TypeScript 类型定义
 - 🎨 **主题定制** - CSS 变量设计，支持暗色模式
 - ⚡ **性能优化** - 虚拟滚动、防抖节流、位置缓存
 - 🌐 **国际化** - 内置 zh-CN / zh-Hant / en-US，支持复用宿主 vue-i18n 实例
-- 🤖 **AI 组件** - 30+ 对话 / 流式渲染 / 工具调用 / 知识图谱组件
 - 🔌 **即插即用** - 零配置，简单 API
 
 ## 📦 安装
@@ -68,6 +69,9 @@ import "yd-admin/style.css";
 ### 按模块引入
 
 ```typescript
+// AI 对话套件精简入口（不连带通用 base 组件与后台组件）
+import { YdChatPage, YdPromptInput, YdAgentWorkflow } from "yd-admin/base/chat";
+
 // 按分类子路径引入组件（tree-shaking 友好，产物按分类分 chunk）
 import { YdButton, YdInput } from "yd-admin/base";
 import { YdTable } from "yd-admin/data-display/table";
@@ -100,6 +104,56 @@ export default {
 ```
 
 ## 📚 组件列表
+
+### AI 组件 (AI Components)
+
+对话全链路（唤醒 → 输入 → 表达 → 确认 → 反馈）+ Agent 层：
+
+| 组件                    | 说明                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| `YdChatPage`            | AI 聊天页面                                                                       |
+| `YdChatMessage`         | 富消息（渲染一条 `AiChatMessage`：推理+多模态+正文+来源+工具审批+用量+状态+反馈） |
+| `YdChatWelcome`         | 欢迎屏                                                                            |
+| `YdChatBubble`          | 聊天消息气泡                                                                      |
+| `YdConversation`        | 会话容器                                                                          |
+| `YdConversationSidebar` | 会话列表侧边栏                                                                    |
+| `YdPromptInput`         | AI 提示词输入框（@ 命令 / @ 上下文引用）                                          |
+| `YdReasoning`           | AI 推理过程展示                                                                   |
+| `YdCodeBlock`           | 代码块（带高亮）                                                                  |
+| `YdStreamingText`       | 流式文本展示                                                                      |
+| `YdStreamingMarkdown`   | 流式 Markdown                                                                     |
+| `YdAiLoader`            | AI 加载动画                                                                       |
+| `YdSuggestion`          | AI 建议按钮                                                                       |
+| `YdSources`             | 引用来源展示                                                                      |
+| `YdSourcePanel`         | 来源面板                                                                          |
+| `YdInlineCitation`      | 内联引用                                                                          |
+| `YdStopButton`          | 停止生成按钮                                                                      |
+| `YdToolCall`            | 工具调用                                                                          |
+| `YdAgentWorkflow`       | Agent 工作流                                                                      |
+| `YdAgentStatusBar`      | Agent 运行状态条                                                                  |
+| `YdModelSelector`       | AI 模型选择器                                                                     |
+| `YdVoiceInput`          | 语音输入                                                                          |
+| `YdAudioMessage`        | 语音消息                                                                          |
+| `YdKnowledgeChip`       | 知识库指示器                                                                      |
+| `YdFeedbackButtons`     | 反馈按钮（点赞/点踩/复制/收藏等）                                                 |
+| `YdMessageActions`      | 消息操作（复制/重新生成/编辑）                                                    |
+| `YdAttachmentPreview`   | 附件预览                                                                          |
+| `YdTokenCounter`        | Token 计数                                                                        |
+| `YdCopilot`             | 浮动助手                                                                          |
+| `YdMention`             | 提及                                                                              |
+| `YdMermaid`             | Mermaid 图表渲染                                                                  |
+| `YdThoughtChain`        | 思维链                                                                            |
+| `YdFileManager`         | 文件管理                                                                          |
+| `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）                                              |
+| `YdGenerativeUi`        | 生成式 UI                                                                         |
+| `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）                                           |
+| `YdArtifact`            | 产物卡片（代码/文本/图片等，`YdArtifactsPanel` 子组件）                           |
+| `YdArtifactsPanel`      | 产物面板                                                                          |
+| `YdMcpPanel`            | MCP 服务面板                                                                      |
+| `YdPromptLibrary`       | 提示词库                                                                          |
+| `YdTaskQueue`           | 任务队列                                                                          |
+| `YdAiUsagePanel`        | AI 用量面板                                                                       |
+| `YdKnowledgeGraph`      | 知识图谱（力导向图，引擎可插拔）                                                  |
 
 ### 基础组件 (Base)
 
@@ -140,53 +194,6 @@ export default {
 | `YdButtonGroup`     | 按钮组        |
 | `YdInputTag`        | 标签输入框    |
 | `YdSegmented`       | 分段控制器    |
-
-### AI 组件 (AI Components)
-
-| 组件                    | 说明                                                                              |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| `YdChatPage`            | AI 聊天页面                                                                       |
-| `YdChatMessage`         | 富消息（渲染一条 `AiChatMessage`：推理+多模态+正文+来源+工具审批+用量+状态+反馈） |
-| `YdChatWelcome`         | 欢迎屏                                                                            |
-| `YdChatBubble`          | 聊天消息气泡                                                                      |
-| `YdConversation`        | 会话容器                                                                          |
-| `YdConversationSidebar` | 会话列表侧边栏                                                                    |
-| `YdPromptInput`         | AI 提示词输入框                                                                   |
-| `YdReasoning`           | AI 推理过程展示                                                                   |
-| `YdCodeBlock`           | 代码块（带高亮）                                                                  |
-| `YdStreamingText`       | 流式文本展示                                                                      |
-| `YdStreamingMarkdown`   | 流式 Markdown                                                                     |
-| `YdAiLoader`            | AI 加载动画                                                                       |
-| `YdSuggestion`          | AI 建议按钮                                                                       |
-| `YdSources`             | 引用来源展示                                                                      |
-| `YdSourcePanel`         | 来源面板                                                                          |
-| `YdInlineCitation`      | 内联引用                                                                          |
-| `YdStopButton`          | 停止生成按钮                                                                      |
-| `YdToolCall`            | 工具调用                                                                          |
-| `YdAgentWorkflow`       | Agent 工作流                                                                      |
-| `YdAgentStatusBar`      | Agent 运行状态条                                                                  |
-| `YdModelSelector`       | AI 模型选择器                                                                     |
-| `YdVoiceInput`          | 语音输入                                                                          |
-| `YdAudioMessage`        | 语音消息                                                                          |
-| `YdKnowledgeChip`       | 知识库指示器                                                                      |
-| `YdFeedbackButtons`     | 反馈按钮（点赞/点踩/复制/收藏等）                                                 |
-| `YdMessageActions`      | 消息操作（复制/重新生成/编辑）                                                    |
-| `YdAttachmentPreview`   | 附件预览                                                                          |
-| `YdTokenCounter`        | Token 计数                                                                        |
-| `YdCopilot`             | 浮动助手                                                                          |
-| `YdMention`             | 提及                                                                              |
-| `YdMermaid`             | Mermaid 图表渲染                                                                  |
-| `YdThoughtChain`        | 思维链                                                                            |
-| `YdFileManager`         | 文件管理                                                                          |
-| `YdFolder`              | 文件夹面板（`YdFileManager` 子组件）                                              |
-| `YdGenerativeUi`        | 生成式 UI                                                                         |
-| `YdToolUi`              | 工具 UI 容器（`YdGenerativeUi` 子组件）                                           |
-| `YdArtifact`            | 产物卡片（代码/文本/图片等，`YdArtifactsPanel` 子组件）                           |
-| `YdArtifactsPanel`      | 产物面板                                                                          |
-| `YdMcpPanel`            | MCP 服务面板                                                                      |
-| `YdPromptLibrary`       | 提示词库                                                                          |
-| `YdTaskQueue`           | 任务队列                                                                          |
-| `YdAiUsagePanel`        | AI 用量面板                                                                       |
 
 ### 表单组件 (Form)
 
@@ -234,32 +241,31 @@ await initSecureStorage();
 
 ### 数据展示 (Data Display)
 
-| 组件                  | 说明                             |
-| --------------------- | -------------------------------- |
-| `YdCard`              | 卡片                             |
-| `YdTable`             | 表格（含虚拟滚动）               |
-| `YdProgress`          | 进度条                           |
-| `YdStatistic`         | 统计数值                         |
-| `YdCollapse`          | 折叠面板                         |
-| `YdTimeline`          | 时间线                           |
-| `YdTree`              | 树形控件                         |
-| `YdList`              | 列表                             |
-| `YdEmpty`             | 空状态                           |
-| `YdImage`             | 图片                             |
-| `YdImagePreviewGroup` | 图片预览组                       |
-| `YdFlowChart`         | 流程图                           |
-| `YdWatermark`         | 水印                             |
-| `YdDescriptions`      | 描述列表                         |
-| `YdTableColumn`       | 表格列定义（`YdTable` 子组件）   |
-| `YdTreeNode`          | 树节点（`YdTree` 子组件）        |
-| `YdChartLine`         | 折线图                           |
-| `YdChartBar`          | 柱状图                           |
-| `YdChartPie`          | 饼图                             |
-| `YdChartDonut`        | 环形图                           |
-| `YdChartHeatmap`      | 热力图                           |
-| `YdChartFunnel`       | 漏斗图                           |
-| `YdChartTree`         | 树图                             |
-| `YdKnowledgeGraph`    | 知识图谱（力导向图，引擎可插拔） |
+| 组件                  | 说明                           |
+| --------------------- | ------------------------------ |
+| `YdCard`              | 卡片                           |
+| `YdTable`             | 表格（含虚拟滚动）             |
+| `YdProgress`          | 进度条                         |
+| `YdStatistic`         | 统计数值                       |
+| `YdCollapse`          | 折叠面板                       |
+| `YdTimeline`          | 时间线                         |
+| `YdTree`              | 树形控件                       |
+| `YdList`              | 列表                           |
+| `YdEmpty`             | 空状态                         |
+| `YdImage`             | 图片                           |
+| `YdImagePreviewGroup` | 图片预览组                     |
+| `YdFlowChart`         | 流程图                         |
+| `YdWatermark`         | 水印                           |
+| `YdDescriptions`      | 描述列表                       |
+| `YdTableColumn`       | 表格列定义（`YdTable` 子组件） |
+| `YdTreeNode`          | 树节点（`YdTree` 子组件）      |
+| `YdChartLine`         | 折线图                         |
+| `YdChartBar`          | 柱状图                         |
+| `YdChartPie`          | 饼图                           |
+| `YdChartDonut`        | 环形图                         |
+| `YdChartHeatmap`      | 热力图                         |
+| `YdChartFunnel`       | 漏斗图                         |
+| `YdChartTree`         | 树图                           |
 
 ### 导航组件 (Navigation)
 
@@ -439,6 +445,7 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 
 完整版本历史（含每次发版的详细修复与测试记录）见 [CHANGELOG.md](./CHANGELOG.md)。近期重点：
 
+- 定位升级：AI-first 组件库 —— 40+ AI 对话组件与 Agent 运行时编排是核心差异化
 - 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.5.0）
 - 表格综合审计结案（P0×2 / P1×9 / P2×13 全清）；事件审计补齐「文档承诺但未发射」的死事件
 - `pnpm guard` 守卫门禁持续扩展（属性漂移、死事件、z-index 分层、测试清单等）——当前清单见 [AGENTS.md](./AGENTS.md)

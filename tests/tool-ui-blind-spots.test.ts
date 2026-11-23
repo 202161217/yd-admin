@@ -56,4 +56,33 @@ describe("YdToolUi", () => {
       unregisterToolRenderer("custom_tool");
     }
   });
+
+  /**
+   * 循环引用参数是 MCP 工具返回的常见形态，而 `JSON.stringify` 对它抛
+   * `TypeError`。抛点在 `rawArgs` computed 里 = **渲染期**：点开折叠面板
+   * 整个组件就地白屏。同族的 `YdToolCall` / `agent-workflow` 都有 try/catch。
+   */
+  test("参数含循环引用时展开不抛错（渲染期 TypeError 回归）", async () => {
+    const args: Record<string, unknown> = { query: "vue3" };
+    args.self = args;
+    const w = mount(YdToolUi, {
+      props: { call: { name: "web_search", arguments: args, status: "success" } },
+    });
+    await expect(w.find(".yd-tool-ui__head").trigger("click")).resolves.toBeUndefined();
+    expect(w.find(".yd-tool-ui__body").exists()).toBe(true);
+    // 降级成 String(obj) = "[object Object]"，有内容可读而不是空/崩溃
+    expect(w.find(".yd-tool-ui__raw").text()).toBe("[object Object]");
+  });
+
+  test("正向对照：非循环引用仍输出缩进 JSON", async () => {
+    const w = mount(YdToolUi, {
+      props: { call: { name: "web_search", arguments: { query: "vue3", top: 3 } } },
+    });
+    await w.find(".yd-tool-ui__head").trigger("click");
+    const text = w.find(".yd-tool-ui__raw").text();
+    expect(text).toContain('"query": "vue3"');
+    expect(text).toContain('"top": 3');
+    // 确实是缩进格式（非 String() 降级）
+    expect(text).not.toBe("[object Object]");
+  });
 });

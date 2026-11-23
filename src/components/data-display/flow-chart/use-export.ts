@@ -232,16 +232,28 @@ export function useExport(
 
   /**
    * Download exported file
+   *
+   * ⚠️ `revokeObjectURL` 不能紧跟在 `click()` 后面同步调用：部分浏览器在下载真正开始前
+   * 就回收 blob，结果是 **0 字节文件**且无任何报错。延后一个宏任务，等浏览器
+   * 拿到 blob 引用后再撤销 —— 与 `chat-export.ts` / `use-table-export.ts` /
+   * `artifacts-panel.vue` 同一规范。
    */
   function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+    } catch {
+      // 无用户手势等场景下程序化点击会被拦截：立即回收，锚点由 finally 清理
+      URL.revokeObjectURL(url);
+      return;
+    } finally {
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   /**

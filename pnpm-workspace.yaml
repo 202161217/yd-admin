@@ -1,6 +1,23 @@
 allowBuilds:
   simple-git-hooks: true
   vue-demi: true
+
+# 平台二进制锁定：oxlint / oxfmt / vite-plus / esbuild 一类工具链会把
+# 每个 CPU 架构的原生二进制作为 optionalDependency 发布，默认全平台安装，
+# 实测 lockfile 合法安装量约 582 MB，而本机 + CI 只需要其中约 70 MB。
+#
+# 当前覆盖面 = 本机 win32-x64 + GitHub Actions 的 ubuntu-latest（linux-x64 / glibc）。
+# ⚠️ 若新增 macOS runner、arm 机器或 alpine 容器，必须在这里补 os / cpu / libc，
+#    否则该平台会因缺少原生二进制而安装失败（不是静默降级）。
+supportedArchitectures:
+  os:
+    - win32
+    - linux
+  cpu:
+    - x64
+  libc:
+    - glibc
+
 # 供应链延迟安装（分钟）：新发布的包要「冷静」一段时间才允许装，
 # 挡住「刚发布的恶意版本」这类攻击窗口。
 #

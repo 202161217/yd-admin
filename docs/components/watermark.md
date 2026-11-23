@@ -153,6 +153,6 @@
 | offsetY     | `number`                        | `0`                   | 垂直偏移       |
 | position    | `"left" \| "center" \| "right"` | `"left"`              | 非平铺时的位置 |
 | tiled       | `boolean`                       | `true`                | 是否平铺       |
-| zIndex      | `number`                        | `1`                   | 层级           |
+| zIndex      | `number`                        | `9999`                | 层级           |
 | visible     | `boolean`                       | `true`                | 是否可见       |
 | disabled    | `boolean`                       | `false`               | 是否禁用       |

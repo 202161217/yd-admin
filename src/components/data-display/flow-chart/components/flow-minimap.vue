@@ -16,7 +16,7 @@
       <rect
         width="100%"
         height="100%"
-        fill="var(--yd-color-bg-canvas, #f7f8fa)"
+        fill="var(--yd-flow-chart-bg-canvas, #f7f8fa)"
         stroke="var(--yd-color-border, #e5e6eb)"
         stroke-width="1"
         rx="6"
@@ -52,8 +52,8 @@
         <polygon
           v-else-if="node.type === 'diamond'"
           :points="getDiamondPoints(node)"
-          :fill="node.color || 'var(--yd-color-warning-100, #fff7e8)'"
-          :stroke="node.borderColor || 'var(--yd-color-warning-300, #ffd666)'"
+          :fill="node.color || 'var(--yd-color-warning-50, #fff7e8)'"
+          :stroke="node.borderColor || 'var(--yd-color-warning-100, #ffd666)'"
           stroke-width="0.5"
         />
         <!-- circle -->
@@ -62,8 +62,8 @@
           :cx="node.x + node.width / 2"
           :cy="node.y + node.height / 2"
           :r="node.radius || node.width / 2"
-          :fill="node.color || 'var(--yd-color-success-100, #e8ffea)'"
-          :stroke="node.borderColor || 'var(--yd-color-success-300, #95de64)'"
+          :fill="node.color || 'var(--yd-color-success-50, #e8ffea)'"
+          :stroke="node.borderColor || 'var(--yd-color-success-200, #95de64)'"
           stroke-width="0.5"
         />
         <!-- terminal: capsule shape -->
@@ -73,8 +73,8 @@
           :y="node.y"
           :width="node.width"
           :height="node.height"
-          :fill="node.color || 'var(--yd-color-danger-100, #ffece8)'"
-          :stroke="node.borderColor || 'var(--yd-color-danger-300, #ff7875)'"
+          :fill="node.color || 'var(--yd-color-danger-50, #ffece8)'"
+          :stroke="node.borderColor || 'var(--yd-color-danger-200, #ff7875)'"
           stroke-width="0.5"
           :rx="node.height / 2"
         />
@@ -123,7 +123,7 @@
           text-anchor="middle"
           dominant-baseline="central"
           :font-size="Math.min(9, node.width / (node.label.length * 0.6))"
-          fill="var(--yd-color-text-3, #1d2129)"
+          fill="var(--yd-flow-chart-text, #1d2129)"
           pointer-events="none"
           style="user-select: none"
         >

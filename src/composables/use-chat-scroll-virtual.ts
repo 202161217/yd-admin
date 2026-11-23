@@ -30,7 +30,38 @@ export interface ChatScrollVirtualOptions {
  *   滚动定位走二分（O(log n)），长列表高频滚动不退化
  */
 export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
-  const { count, container, keys, overscan = 3, estimatedItemHeight = 120 } = options;
+  const { count, container, keys } = options;
+
+  /**
+   * `overscan` / `estimatedItemHeight` 参与**除法、累加与前缀和**，而它们的类型是
+   * `number` —— `NaN` / `Infinity` / 负数 / `0` 全是合法 `number`。同族的
+   * `use-table-virtual`（`safeRowHeight()` / `getOverscan()`）、`list.vue` /
+   * `tree-select.vue` / `tree` 的 `use-tree-virtual.ts` 都做了归一，这里此前是直接
+   * 解构默认值，属于同族遗漏。实测（count=100）后果分两档：
+   *
+   * | 输入 | totalHeight | startIndex | endIndex | 渲染 |
+   * | ---- | ----------- | ---------- | -------- | ---- |
+   * | `estimatedItemHeight=0` | `0` | `96` | `3` | **空列表**（start > end） |
+   * | `estimatedItemHeight=-50` | `-5000` | `96` | `99` | 前缀和为负，滚动定位全错 |
+   * | `estimatedItemHeight=NaN` | `NaN` | `96` | `99` | spacer 高度 `NaNpx`（非法） |
+   * | `overscan=NaN` | `12000` | `NaN` | `NaN` | **空列表**（`slice(NaN, NaN)`） |
+   * | `overscan=-1` | `12000` | `1` | `-1` | **空列表** |
+   *
+   * `estimatedItemHeight=0` 时前缀和恒为 0，二分 `indexAtOffset` 一律落到末项，
+   * `startIndex` 因此变成 `count-1-overscan`，而 `endIndex` 被 `overscan` 拉到负数 ——
+   * 两者交叉，`slice(start, end)` 返回空数组。**没有任何报错**。
+   *
+   * `overscan` 的 `0` 是合法值（关闭预渲染），故下界取 0；
+   * `estimatedItemHeight` 必须是正数（它有「每项至少这么高」的语义）。
+   */
+  const safeOverscan = (() => {
+    const v = options.overscan;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 3;
+  })();
+  const safeEstimatedItemHeight = (() => {
+    const v = options.estimatedItemHeight;
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 120;
+  })();
 
   const scrollTop = ref(0);
   const viewportHeight = ref(0);
@@ -45,7 +76,7 @@ export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
   }
 
   function heightAt(index: number): number {
-    return heights.get(cacheKeyOf(index)) ?? estimatedItemHeight;
+    return heights.get(cacheKeyOf(index)) ?? safeEstimatedItemHeight;
   }
 
   /** 前缀和：prefix[i] = 前 i 项累计高度 */
@@ -82,13 +113,20 @@ export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
 
   const startIndex = computed(() => {
     void measuredVersion.value;
-    return Math.max(0, indexAtOffset(scrollTop.value, false) - overscan);
+    return Math.max(0, indexAtOffset(scrollTop.value, false) - safeOverscan);
   });
 
   const endIndex = computed(() => {
     void measuredVersion.value;
     const limit = scrollTop.value + (viewportHeight.value || 0);
-    return Math.min(Math.max(0, count.value - 1), indexAtOffset(limit, true) + overscan);
+    // ⚠️ 下界必须**同时**兜住 `startIndex`：`overscan` 归一后这里已不会为负，
+    // 但 `count` 为 0 或极端滚动位置仍可能出现 `end < start`，而消费方
+    // `slice(start, end)` 对 `end < start` 一律返回空数组 —— 静默空白。
+    // `use-table-virtual` 的 `Math.max(rawEnd, start + 1)` 是同一保护。
+    return Math.min(
+      Math.max(0, count.value - 1),
+      Math.max(startIndex.value, indexAtOffset(limit, true) + safeOverscan),
+    );
   });
 
   const topPad = computed(() => prefix.value[startIndex.value] ?? 0);

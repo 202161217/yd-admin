@@ -84,11 +84,24 @@ describe("YdCrudPage", () => {
       props: {
         columns,
         data,
-        actions: [{ text: "Export", type: "primary" }],
+        actions: [{ text: "Export", variant: "primary" }],
       },
       global: { stubs },
     });
     expect(wrapper.find(".yd-crud-page__actions").exists()).toBe(true);
+  });
+
+  test("action icon reaches YdButton", () => {
+    const wrapper = mount(YdCrudPage, {
+      props: {
+        columns,
+        data,
+        actions: [{ text: "Export", icon: "download" }],
+      },
+      global: { stubs },
+    });
+    const btn = wrapper.findAll("button.yd-btn-stub").find((b) => b.text() === "Export");
+    expect(btn?.attributes("icon")).toBe("download");
   });
 
   test("action variants reach YdButton", () => {

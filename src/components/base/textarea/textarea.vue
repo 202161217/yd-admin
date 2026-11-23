@@ -63,7 +63,7 @@ const props = withDefaults(defineProps<Props>(), {
   readonly: false,
   rows: 3,
   autosize: false,
-  size: "medium",
+  size: undefined,
   variant: "outlined",
   maxlength: undefined,
   showWordLimit: false,

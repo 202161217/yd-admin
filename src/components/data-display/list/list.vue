@@ -50,7 +50,7 @@
         <div v-if="isVirtual" :class="e('virtual-spacer')" :style="{ height: `${totalHeight}px` }">
           <div
             :class="e('virtual-content')"
-            :style="{ transform: `translateY(${startIndex * rowHeight}px)` }"
+            :style="{ transform: `translateY(${startIndex * safeRowHeight}px)` }"
           >
             <div
               v-for="meta in displayItems"
@@ -201,6 +201,29 @@ const props = withDefaults(defineProps<Props>(), {
   selectedKey: undefined,
   ariaLabel: "",
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const dataSource = computed<Record<string, unknown>[]>(() => props.dataSource ?? []);
+// `skeletonConfig` 同样只被 `withDefaults` 兜住 undefined。显式 null 时
+// `props.skeletonConfig.avatar` / `.title` / `.lines` / `.titleWidth`（四个 computed）
+// 与 `getSkeletonWidth` 里的 `.lineWidths` 全部抛 TypeError —— 一旦 `skeleton=true`
+// 就在挂载阶段白屏。
+const skeletonConfig = computed<SkeletonConfig>(() => props.skeletonConfig ?? {});
+// `rowHeight` / `overscan` 参与虚拟滚动的**除法与切片**，脏值比「非空」要求更严：
+// 实测 `rowHeight=0` / `NaN` / `null` 与 `overscan=NaN` 会让可见行数变 0（整表空白，
+// HTML 里留下 `translateY(NaNpx)`），`rowHeight=-20` 反而渲染 190 行（≈全量，失去窗口化），
+// `overscan=-5` 让 `count` 为负 → 同样 0 行。这里统一收到「有限数 + 下界」。
+// ⚠️ 先用 `typeof` 排除非 number：`Number(null)` / `Number("")` 都是 **0**，
+//    直接 `Number(v)` 会把「显式 null」误判成合法的 0（`overscan` 的 0 是有效值）。
+const safeRowHeight = computed(() => {
+  const v = props.rowHeight;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 48;
+});
+// `0` 是合法的「关闭预渲染」，故下界取 0。
+const safeOverscan = computed(() => {
+  const v = props.overscan;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 5;
+});
 
 interface Emits {
   (e: "click", item: Record<string, unknown>, index: number): void;
@@ -211,11 +234,11 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 // Computed: skeleton config
-const skeletonTitle = computed(() => props.skeletonConfig.title !== false);
-const skeletonAvatar = computed(() => props.skeletonConfig.avatar === true);
-const skeletonLines = computed(() => props.skeletonConfig.lines ?? 1);
+const skeletonTitle = computed(() => skeletonConfig.value.title !== false);
+const skeletonAvatar = computed(() => skeletonConfig.value.avatar === true);
+const skeletonLines = computed(() => skeletonConfig.value.lines ?? 1);
 const skeletonTitleStyle = computed(() => ({
-  width: `${props.skeletonConfig.titleWidth ?? 30}%`,
+  width: `${skeletonConfig.value.titleWidth ?? 30}%`,
 }));
 
 // Computed: container style
@@ -246,13 +269,13 @@ const listClasses = computed(() =>
 
 // Virtual scroll state
 const scrollTop = ref(0);
-const isVirtual = computed(() => props.virtual && props.dataSource.length > 0);
+const isVirtual = computed(() => props.virtual && dataSource.value.length > 0);
 const hasReachedEnd = ref(false);
 const lastNonZeroHeight = ref(0);
 let rafId: number | null = null;
 
 const totalHeight = computed(() => {
-  const current = props.dataSource.length * props.rowHeight;
+  const current = dataSource.value.length * safeRowHeight.value;
   if (current > 0) return current;
   // Fallback to last non-zero height to prevent layout collapse
   // when data is temporarily empty (e.g. during filter/reset)
@@ -267,13 +290,13 @@ watch(totalHeight, (h) => {
 
 const startIndex = computed(() => {
   if (!isVirtual.value) return 0;
-  return Math.max(0, Math.floor(scrollTop.value / props.rowHeight) - props.overscan);
+  return Math.max(0, Math.floor(scrollTop.value / safeRowHeight.value) - safeOverscan.value);
 });
 
 const visibleCount = computed(() => {
-  if (!isVirtual.value) return props.dataSource.length;
+  if (!isVirtual.value) return dataSource.value.length;
   const containerHeight = bodyRef.value?.clientHeight || 400;
-  return Math.ceil(containerHeight / props.rowHeight) + props.overscan * 2;
+  return Math.ceil(containerHeight / safeRowHeight.value) + safeOverscan.value * 2;
 });
 
 // Cache visible rows (without mutating original data items)
@@ -284,10 +307,10 @@ let cachedData: Record<string, unknown>[] | null = null;
 let cachedResult: Record<string, unknown>[] = [];
 
 const visibleRows = computed(() => {
-  if (!isVirtual.value) return props.dataSource;
+  if (!isVirtual.value) return dataSource.value;
   const start = startIndex.value;
   const count = visibleCount.value;
-  const data = props.dataSource;
+  const data = dataSource.value;
   // Only re-slice when bounds, data length, or data reference change
   if (
     start === cachedStartIndex &&
@@ -315,7 +338,7 @@ const displayItems = computed(() => {
       key: getItemKey(item, start + i),
     }));
   }
-  return props.dataSource.map((item, i) => ({
+  return dataSource.value.map((item, i) => ({
     item,
     index: i,
     key: getItemKey(item, i),
@@ -389,7 +412,7 @@ function handleItemClick(item: Record<string, unknown>, index: number, key: stri
 }
 
 function getSkeletonWidth(rowIndex: number, lineIndex: number): string {
-  const lineWidths = props.skeletonConfig.lineWidths;
+  const lineWidths = skeletonConfig.value.lineWidths;
   if (lineWidths && lineWidths[lineIndex] != null) {
     return `${lineWidths[lineIndex]}%`;
   }
@@ -417,11 +440,11 @@ function scrollTo(options: ScrollToOptions) {
  */
 function scrollToIndex(index: number) {
   if (!bodyRef.value) return;
-  const maxIndex = Math.max(0, (props.dataSource?.length || 1) - 1);
+  const maxIndex = Math.max(0, (dataSource.value?.length || 1) - 1);
   const clampedIndex = Math.max(0, Math.min(index, maxIndex));
 
   if (isVirtual.value) {
-    bodyRef.value.scrollTo({ top: clampedIndex * props.rowHeight });
+    bodyRef.value.scrollTo({ top: clampedIndex * safeRowHeight.value });
   } else {
     const items = bodyRef.value.querySelectorAll<HTMLElement>(`[role="listitem"]`);
     items[clampedIndex]?.scrollIntoView({ block: "nearest" });

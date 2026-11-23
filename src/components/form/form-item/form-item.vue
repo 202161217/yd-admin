@@ -7,6 +7,7 @@
   >
     <label
       v-if="showTitle"
+      :id="labelId"
       :for="inputId"
       :class="cn(e('label'), titleClassName)"
       :style="labelStyle"
@@ -48,8 +49,8 @@
 
 <script setup lang="ts">
 import "./form-item.css";
-import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref } from "vue";
-import { cn, generateId } from "../../../utils/core";
+import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref, useId } from "vue";
+import { cn } from "../../../utils/core";
 import type { FormItemInstance, FormContext, FormRule } from "../types";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -150,10 +151,13 @@ const parentFormItem = inject<import("../../../constants/injection-keys").FormIt
 );
 const isNested = computed(() => parentFormItem !== null);
 
-const errorId = `yd-form-error-${generateId()}`;
+const errorId = `yd-form-error-${useId()}`;
 // 唯一 id 而非 `yd-form-input-${prop}`：同页两个表单含同名字段时会产出
 // 重复 DOM id，label for 关联错乱（审计 #22）
-const inputId = `yd-form-input-${generateId()}`;
+const inputId = `yd-form-input-${useId()}`;
+// 容器型控件（radiogroup / group / slider）不能用 <label for> 关联，
+// 只能让它们用 aria-labelledby 指向标签本身
+const labelId = `yd-form-label-${useId()}`;
 // aria-invalid / aria-describedby 必须落在**控件本身**（读屏才播报错误态），
 // 由 provide 下发、控件的 mergedAttrs 透传（审计 #23）
 const ariaAttrs = computed<Record<string, string>>(() =>
@@ -163,6 +167,10 @@ const ariaAttrs = computed<Record<string, string>>(() =>
 );
 provide(YD_FORM_ITEM_KEY, {
   inputId,
+  // getter：`showTitle` 在本文件更下方才声明，立即求值会命中 TDZ
+  get labelId() {
+    return showTitle.value ? labelId : undefined;
+  },
   prop: props.prop || undefined,
   errorAriaAttrs: ariaAttrs,
 });
@@ -336,7 +344,12 @@ const instance: FormItemInstance = {
     // If per-field rules exist, validate locally using async-validator
     if (asyncValidator.value && formContext) {
       try {
-        await asyncValidator.value.validate({ [props.prop]: value });
+        // suppressValidatorError：validator 同步 throw 时 async-validator 会 setTimeout
+        // 重抛（库代码里的 uncaught exception）；抑制后仍产生结构化拒绝
+        await asyncValidator.value.validate(
+          { [props.prop]: value },
+          { suppressValidatorError: true },
+        );
         errorMessage.value = "";
         return null;
       } catch (err: unknown) {

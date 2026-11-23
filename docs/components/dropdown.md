@@ -10,8 +10,8 @@ const dropdownItems = ref([
   { key: 'option3', label: '选项 3' },
 ])
 
-function handleSelect(key) {
-  console.log('选中:', key)
+function handleSelect(item) {
+  console.log('选中:', item.key)
 }
 </script>
 
@@ -47,6 +47,16 @@ function handleSelect(key) {
 
 ## 事件
 
-| 事件名 | 参数            | 说明       |
-| ------ | --------------- | ---------- |
-| select | `(key: string)` | 选中菜单项 |
+| 事件名 | 参数                   | 说明                                                   |
+| ------ | ---------------------- | ------------------------------------------------------ |
+| select | `(item: DropdownItem)` | 选中菜单项（传整个菜单项对象，取 key 请用 `item.key`） |
+| open   | —                      | 下拉打开                                               |
+| close  | —                      | 下拉关闭                                               |
+
+## 方法（通过 ref 调用）
+
+| 方法名     | 参数 | 说明                                      |
+| ---------- | ---- | ----------------------------------------- |
+| open       | `—`  | 展开菜单并触发 `open` 事件                |
+| close      | `—`  | 收起菜单、清空高亮项，并触发 `close` 事件 |
+| getVisible | `—`  | 返回当前是否展开（只读查询，不触发事件）  |

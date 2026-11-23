@@ -38,3 +38,10 @@ const text = ref('')
 | change            | `(value: string)`     | 失焦且内容变化时触发         |
 | focus             | `(event: FocusEvent)` | 获得焦点                     |
 | blur              | `(event: FocusEvent)` | 失去焦点                     |
+
+## 方法（通过 ref 调用）
+
+| 方法名 | 参数 | 说明         |
+| ------ | ---- | ------------ |
+| focus  | `—`  | 聚焦输入框   |
+| blur   | `—`  | 使输入框失焦 |

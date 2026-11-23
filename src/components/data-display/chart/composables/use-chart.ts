@@ -169,6 +169,20 @@ export function getDefaultColors(count = 10): string[] {
   );
 }
 
+/**
+ * 图表 tooltip / 数值标签的默认格式化器 —— 六个图表组件（bar / donut / funnel /
+ * line / pie / tree）此前各自复制了同一份实现。
+ *
+ * `(NaN).toLocaleString()` 返回字面量 `"NaN"`，`(Infinity).toLocaleString()`
+ * 返回 `"∞"` —— 两者都会直接画进 SVG `<text>` 或 tooltip。实测条形图的数值标签
+ * 渲染成 `"10NaN∞20"`。数据数组里的单个脏值远比「整个 series 全脏」常见
+ * （后端某个聚合字段算出 0/0），所以入口必须挡住。
+ */
+export function formatChartValue(v: number): string {
+  if (!Number.isFinite(v)) return "0";
+  return v.toLocaleString();
+}
+
 /** 热力图渐变色板（sky 色阶），支持 CSS 变量覆盖 */
 export function getHeatmapColors(): string[] {
   const fallbacks = ["#f0f9ff", "#bae6fd", "#38bdf8", "#0284c7", "#0c4a6e"];
@@ -220,6 +234,9 @@ function createLinearScale(domain: [number, number], range: [number, number]): C
       return ticks;
     },
     format: (v: number) => {
+      // 非有限值会穿透下面所有 `Math.abs(v) >= …` 比较（NaN 比较恒 false 走到 `toFixed(4)`，
+      // ±Infinity 则为 true 走到 `toFixed(1)`），最终渲染 "NaN" / "Infinity" 轴标签。
+      if (!Number.isFinite(v)) return "0";
       if (Math.abs(v) >= 1e8) return (v / 1e8).toFixed(1) + t("chartFormats.yi");
       if (Math.abs(v) >= 1e4) return (v / 1e4).toFixed(1) + t("chartFormats.wan");
       if (Number.isInteger(v)) return v.toString();
@@ -309,8 +326,17 @@ export function useChart(
     ...options,
   };
 
-  const width = ref(opts.width ?? 600);
-  const height = ref(opts.height ?? 400);
+  /**
+   * ⚠️ `width` / `height` 是消费者的 `number`（默认 600 / 400），`NaN` / `Infinity` /
+   * 负数都合法，`??` 只兜 `undefined`。它们同时进 `<svg :width :height :viewBox>`：
+   * 实测 `height: NaN` ⇒ `viewBox="0 0 600 NaN"`（7 个图表全中），坐标系统整体失效、
+   * 图形按错误比例渲染且无任何报错；`Infinity` / 负数同理。归一为「有限正数」。
+   * `ResizeObserver` 的写入路径拿到的是真实布局尺寸，不经过这里。
+   */
+  const safeSize = (raw: number | undefined, fallback: number): number =>
+    typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : fallback;
+  const width = ref(safeSize(opts.width, 600));
+  const height = ref(safeSize(opts.height, 400));
   const tooltipData = ref<TooltipData | null>(null);
   const dataLoaded = ref(false);
   const loading = ref(false);
@@ -333,12 +359,17 @@ export function useChart(
     resizeFrame = requestAnimationFrame(() => {
       resizeFrame = null;
       if (!pendingSize) return;
-      width.value = pendingSize.width;
-      height.value = pendingSize.height;
+      // 观测值同样要过有限性：折叠容器 / `display:none` 下 `contentRect` 可能是 0，
+      // 某些浏览器在分离节点上报 `NaN`。0 宽高会让 viewBox 塌成 `0 0 0 h`（整图不可见），
+      // 这里保留一个下限，避免容器短暂 0 尺寸把图表永久画坏。
+      width.value = Math.max(safeSize(pendingSize.width, 600), 1);
+      height.value = Math.max(safeSize(pendingSize.height, 400), 1);
       pendingSize = null;
     });
   });
   let animationFrameId: number | null = null;
+  /** transitionPath 的待生效定时器（destroy 时统一清空） */
+  const transitionTimers = new Set<ReturnType<typeof setTimeout>>();
 
   // ====== Computed Viewport ======
   const viewWidth = computed(() => Math.max(width.value - opts.padding[1] - opts.padding[3], 10));
@@ -348,12 +379,24 @@ export function useChart(
   const chartTop = computed(() => opts.padding[0]);
 
   // ====== Scale Creation ======
+  /**
+   * ⚠️ `Math.min(...data)` / `Math.max(...data)` 对 `NaN` **原样返回**，所以**单个坏数据点
+   * 会让整个 domain 变成 `[NaN, NaN]`**，之后每一次坐标映射都是 `NaN` —— 整张图（所有柱子
+   * 的 `height`、所有折线的 `d`）静默消失，没有任何报错。实测：`data: [{value: NaN}, {value: 20}]`
+   * 渲染出 `rect height="NaN"` × 2，而不只是坏的那一根。
+   *
+   * 数据来自消费者的 `data` prop，类型是 `number` —— `NaN` / `Infinity` 都是合法值，
+   * `vue-tsc` 与全部守卫都放行。这里按「非有限值不参与 domain 计算」过滤：
+   * 坏点仍然会画（映射出 `NaN` 坐标，浏览器忽略该元素），但**不会连累其余数据点**。
+   * 若全部都是非有限值，退回空数据的 `[0, 1]` 默认域。
+   */
   function createScale(data: number[], range: [number, number]): ChartScale {
-    if (data.length === 0) {
+    const finite = data.filter((v) => Number.isFinite(v));
+    if (finite.length === 0) {
       return createLinearScale([0, 1], range);
     }
-    const min = Math.min(...data);
-    const max = Math.max(...data);
+    const min = Math.min(...finite);
+    const max = Math.max(...finite);
     const [niceMin, niceMax] = opts.nice ? niceRange(min, max) : [min, max];
     return createLinearScale([niceMin, niceMax], range);
   }
@@ -381,8 +424,20 @@ export function useChart(
   }
 
   // ====== Animation Helper ======
+  /**
+   * ⚠️ `animationDuration` 是消费者的 `number`（`chart-bar` 暴露该 prop），`NaN` / 负数都合法。
+   * `dur <= 0` 对 `NaN` 为 false ⇒ 会走动画分支：`animatePath` 写出
+   * `stroke-dasharray: NaN`（整条声明被丢弃，描边动画静默失效），`transitionPath` 的
+   * `setTimeout(fn, NaN / 2)` 被当成 0ms ⇒ **过渡瞬间完成**，两处都无报错。
+   * 归一为「非负有限数」，非法值回落默认 300；`0` 保留（= 关闭动画）。
+   */
+  const safeDuration = (duration?: number): number => {
+    const raw = duration ?? opts.animationDuration;
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 300;
+  };
+
   function animatePath(pathEl: SVGPathElement, duration?: number) {
-    const dur = duration ?? opts.animationDuration;
+    const dur = safeDuration(duration);
     if (dur <= 0) return;
     const length = pathEl.getTotalLength();
     pathEl.style.transition = "none";
@@ -396,18 +451,29 @@ export function useChart(
 
   /** 数据更新过渡动画（从旧路径到新路径） */
   function transitionPath(pathEl: SVGPathElement, newD: string, duration?: number) {
-    const dur = duration ?? opts.animationDuration;
-    if (dur <= 0 || !pathEl) {
+    const dur = safeDuration(duration);
+    // ⚠️ `!pathEl` 与 `dur <= 0` 是**两种不同**的短路，旧写法把两者并进同一分支：
+    // `if (dur <= 0 || !pathEl) { pathEl.setAttribute(...) }` —— 元素为空时照样调
+    // `setAttribute`，直接抛 TypeError。空元素只能跳过，不能「立即应用」。
+    if (!pathEl) return;
+    if (dur <= 0) {
       pathEl.setAttribute("d", newD);
       return;
     }
     // opacity fade + d 切换
     pathEl.style.transition = `opacity ${dur}ms ease`;
     pathEl.style.opacity = "0";
-    setTimeout(() => {
+    // ⚠️ 这个定时器必须在 `destroy()` 时清掉：它是 `use-chart` 的**公开返回值**，
+    // 消费者可以直接调用。实测 `destroy()` 后 150ms 仍会执行并改写 `d` / `opacity`
+    // —— 此时元素可能已脱离文档（闭包持有已卸载 DOM），也可能已被重新渲染替换成
+    // **另一个** pathEl，旧定时器就会改错元素。`animationFrameId` 那两条 rAF
+    // 清理保护的是同类问题，这里此前漏了。
+    const timer = setTimeout(() => {
+      transitionTimers.delete(timer);
       pathEl.setAttribute("d", newD);
       pathEl.style.opacity = "1";
     }, dur / 2);
+    transitionTimers.add(timer);
   }
 
   // ====== SVG Helpers ======
@@ -660,6 +726,8 @@ export function useChart(
     pendingSize = null;
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
     animationFrameId = null;
+    for (const timer of transitionTimers) clearTimeout(timer);
+    transitionTimers.clear();
   }
 
   return {

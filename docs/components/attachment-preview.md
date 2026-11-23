@@ -23,15 +23,16 @@ import YdAttachmentPreview from '../../src/components/base/attachment-preview/at
 
 ## 属性
 
-| 属性名    | 类型            | 默认值 | 说明                                                    |
-| --------- | --------------- | ------ | ------------------------------------------------------- |
-| name      | `string`        | `''`   | 文件名称（用于展示与图片识别）                          |
-| url       | `string`        | `''`   | 文件 URL（图片附件展示缩略图）                          |
-| fileSize  | `number`        | `0`    | 文件大小（字节，格式化显示 B/KB/MB）                    |
-| type      | `string`        | `''`   | 文件 MIME 类型（`image/*` 判定为图片）                  |
-| file      | `File`          | `-`    | 原生 `File` 对象；提供时自动派生 name/url/type/fileSize |
-| removable | `boolean`       | `true` | 是否显示删除按钮                                        |
-| size      | `ComponentSize` | config | 尺寸                                                    |
+| 属性名    | 类型               | 默认值   | 说明                                                    |
+| --------- | ------------------ | -------- | ------------------------------------------------------- |
+| name      | `string`           | `''`     | 文件名称（用于展示与图片识别）                          |
+| url       | `string`           | `''`     | 文件 URL（图片附件展示缩略图）                          |
+| fileSize  | `number`           | `0`      | 文件大小（字节，格式化显示 B/KB/MB）                    |
+| type      | `string`           | `''`     | 文件 MIME 类型（`image/*` 判定为图片）                  |
+| file      | `File`             | `-`      | 原生 `File` 对象；提供时自动派生 name/url/type/fileSize |
+| removable | `boolean`          | `true`   | 是否显示删除按钮                                        |
+| size      | `ComponentSize`    | config   | 尺寸                                                    |
+| variant   | `'card' \| 'chip'` | `'card'` | 展示形态：`card` 卡片（带缩略图区域）/ `chip` 紧凑胶囊  |
 
 ## 事件
 

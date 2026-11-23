@@ -520,6 +520,7 @@ export function useMenuInteractive(
     unsubscribeClick();
     unsubscribeScroll();
     unsubscribeResize();
+    debouncedScrollHandler.cancel();
     if (closeTimer) {
       clearTimeout(closeTimer);
       closeTimer = null;

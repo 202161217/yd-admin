@@ -459,13 +459,33 @@ export function useFormSchema(
 
           // custom validator
           if (rule.validator) {
+            // validator 可能同步 throw 或 async reject —— 两种情况都归一为一条校验错误，
+            // 否则外层 Promise 永不 settle，submit() 静默挂起（五审 A）
             await new Promise<void>((resolve) => {
-              rule.validator!(rule, value, (error?: string) => {
+              const settle = (error?: string) => {
                 if (error) {
                   errors.push({ field: field.name, message: error });
                 }
                 resolve();
-              });
+              };
+              try {
+                const result = rule.validator!(rule, value, settle);
+                if (result && typeof result.then === "function") {
+                  result.then(
+                    () => undefined,
+                    (err: unknown) =>
+                      settle(
+                        err instanceof Error
+                          ? err.message
+                          : typeof err === "string"
+                            ? err
+                            : t("schemaForm.validatorError"),
+                      ),
+                  );
+                }
+              } catch (err: unknown) {
+                settle(err instanceof Error ? err.message : t("schemaForm.validatorError"));
+              }
             });
           }
         }

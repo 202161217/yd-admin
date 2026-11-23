@@ -32,7 +32,7 @@
 
 .yd-descriptions--direction-vertical .yd-descriptions__row {
   display: grid;
-  grid-template-columns: repeat(v-bind("String(props.column)"), minmax(0, 1fr));
+  grid-template-columns: repeat(v-bind("String(safeColumn)"), minmax(0, 1fr));
 }
 
 .yd-descriptions__label {

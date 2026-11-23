@@ -50,8 +50,8 @@
         <YdIcon name="download" :size="16" aria-hidden="true" />
       </button>
       <button
-        v-if="versions.length > 1"
         type="button"
+        v-if="versions.length > 1"
         :class="cn(ns.e('btn'), { [ns.is('active')]: showDiff })"
         :title="t('artifact.diff')"
         :aria-label="t('artifact.diff')"
@@ -176,13 +176,17 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
-    artifacts: ArtifactItem[];
+    /**
+     * 产物列表。缺省 `[]`：消费方的数据多为异步加载，首帧拿不到时传 `undefined`
+     * 或干脆不传都属正常，不能让 setup 阶段直接崩掉。
+     */
+    artifacts?: ArtifactItem[];
     /** 当前激活 artifact id */
     modelValue?: string;
     /** 默认分屏 */
     split?: boolean;
   }>(),
-  { split: true },
+  { artifacts: () => [], split: true },
 );
 
 const emit = defineEmits<{
@@ -193,21 +197,24 @@ const emit = defineEmits<{
 const ns = useNamespace("yd-artifacts-panel");
 const { t } = useI18nSafe();
 
-const innerActiveId = ref(props.artifacts[0]?.id ?? "");
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const artifacts = computed<ArtifactItem[]>(() => props.artifacts ?? []);
+
+const innerActiveId = ref(artifacts.value[0]?.id ?? "");
 const activeId = computed<string>({
   get: () => {
     if (props.modelValue !== undefined) return props.modelValue;
-    return props.artifacts.some((a) => a.id === innerActiveId.value)
+    return artifacts.value.some((a) => a.id === innerActiveId.value)
       ? innerActiveId.value
-      : (props.artifacts[0]?.id ?? "");
+      : (artifacts.value[0]?.id ?? "");
   },
   set: (v) => {
     innerActiveId.value = v;
     emit("update:modelValue", v);
   },
 });
-
-const activeArtifact = computed(() => props.artifacts.find((a) => a.id === activeId.value));
+const activeArtifact = computed(() => artifacts.value.find((a) => a.id === activeId.value));
 const split = ref(props.split);
 const fullscreen = ref(false);
 
@@ -252,7 +259,7 @@ function selectVersion(i: number) {
   const snapshot = art?.versions?.[i];
   if (!art || snapshot === undefined) return;
   versionIndex.value = i;
-  const next: ArtifactItem[] = props.artifacts.map((a) =>
+  const next: ArtifactItem[] = artifacts.value.map((a) =>
     a.id === art.id ? { ...a, content: snapshot } : a,
   );
   emit("update:artifacts", next);
@@ -276,7 +283,7 @@ const classes = computed(() => cn("yd-artifacts-panel"));
 
 function onContentUpdate(value: string) {
   if (!activeArtifact.value) return;
-  const next = props.artifacts.map((a) =>
+  const next = artifacts.value.map((a) =>
     a.id === activeArtifact.value!.id ? { ...a, content: value } : a,
   );
   emit("update:artifacts", next);
@@ -313,6 +320,8 @@ function downloadActive() {
   link.href = url;
   link.download = a.filename || `${a.id}.${ext}`;
   link.click();
-  URL.revokeObjectURL(url);
+  // revoke 放在宏任务里而不是 click() 之后立即调用：部分浏览器在下载真正开始前就 revoke
+  // （与 chat-export.ts / use-table-export.ts 同一规范）
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 </script>

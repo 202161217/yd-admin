@@ -204,10 +204,17 @@ function focusItem(index: number) {
   (focusableItems[index] as HTMLElement)?.focus();
 }
 
+/**
+ * ⚠️ 坐标必须归一（第九十一轮）：右键菜单是 `position: fixed` 浮层，
+ * `x` / `y` 来自鼠标事件（`e.clientX/Y`）或调用方计算 —— `NaN` 拼出 `"left: NaNpx"`
+ * 被浏览器丢弃后落到 `left: auto`，菜单出现在**文档流默认位置**（通常挤在浮层容器左上角
+ * 或已经完全跑出视口），用户看到的是「右键没反应」而不是「位置算错了」。
+ * 非法值回落 0；负数保留（贴边的极端位置是合法值）。
+ */
 const menuStyle = computed(() => ({
   position: "fixed" as const,
-  left: `${props.x}px`,
-  top: `${props.y}px`,
+  left: `${typeof props.x === "number" && Number.isFinite(props.x) ? props.x : 0}px`,
+  top: `${typeof props.y === "number" && Number.isFinite(props.y) ? props.y : 0}px`,
   zIndex: Z_INDEX.TOP_LAYER,
 }));
 

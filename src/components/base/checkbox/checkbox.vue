@@ -3,6 +3,7 @@
     <input
       :id="mergedId"
       type="checkbox"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :class="e('input')"
       :checked="modelValue"
       :disabled="isDisabled"
@@ -69,7 +70,7 @@ const props = withDefaults(defineProps<Props>(), {
   value: undefined,
   disabled: false,
   indeterminate: false,
-  size: "medium",
+  size: undefined,
   hideIcon: false,
   hideBox: false,
 });

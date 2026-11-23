@@ -13,8 +13,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   /* v0.6.0：原写 `--yd-color-bg-primary`（历史上误指 blue-500 → 蓝色实心浮钮）。
      改用**显式**的悬浮表面令牌，语义清晰且随主题切换。 */
   background-color: var(--yd-ai-surface-elevated, var(--yd-color-bg-elevated, #ffffff));

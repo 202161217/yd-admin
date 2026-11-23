@@ -121,6 +121,14 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
 - **长对话虚拟滚动**：消息数超过 `virtualThreshold`（默认 200）时启用变高窗口化渲染，仅渲染视口内条目并缓存实测高度；`ResizeObserver` 动态测量条目高度（流式输出、图片加载后自动校正），切换会话时记忆并恢复滚动位置。
 - **消息多选 / 批量操作**：头部按钮进入多选模式，可全选、导出（Markdown / JSON）或批量删除，分别触发 `export-messages` / `delete-messages`。
 
+## 方法
+
+通过组件 `ref` 调用：
+
+| 方法           | 签名         | 说明                                   |
+| -------------- | ------------ | -------------------------------------- |
+| scrollToBottom | `() => void` | 平滑滚动到消息列表底部（转发给会话区） |
+
 ## 多模态与消息状态
 
 `messages` 中的 `content` 有两种形态，组件会自动分派渲染：
@@ -136,8 +144,9 @@ import YdChatPage from '../../src/components/base/chat-page/chat-page.vue'
       role: 'user',
       content: [
         { type: 'text', text: '帮我看看这张图' },
-        { type: 'image', url: '/chart.png', alt: '折线图' },
-        { type: 'file', name: 'spec.pdf', url: '/spec.pdf' },
+        // url 为你的静态资源地址（public 目录或 CDN），此处以占位路径示意
+        { type: 'image', url: '/your-image.png', alt: '折线图' },
+        { type: 'file', name: 'spec.pdf', url: '/your-spec.pdf' },
       ],
     },
   ]"

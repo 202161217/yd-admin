@@ -75,8 +75,12 @@ export function useCrudPageFilter(
   // 每个 filter 的启用/禁用状态，默认启用
   const enabledFilters = reactive<Record<string, boolean>>({});
 
-  // 从 props.filters 初始化 enabledFilters
+  // 从 props.filters 初始化 enabledFilters，并清掉已删除筛选项的残留状态
   function initEnabledFilters() {
+    const fields = new Set(props.filters.map((f) => f.field).filter(Boolean));
+    for (const key of Object.keys(enabledFilters)) {
+      if (!fields.has(key)) delete enabledFilters[key];
+    }
     props.filters.forEach((f) => {
       if (f.field && enabledFilters[f.field] === undefined) {
         enabledFilters[f.field] = f.enabled !== false;
@@ -194,10 +198,15 @@ export function useCrudPageFilter(
 
   /**
    * 获取已启用的 filter values（排除被 checkbox 禁用的）
+   *
+   * 只保留当前 `filters` 里仍存在的字段：筛选项被动态移除后，`filterValues`
+   * 里会残留旧值（它是 v-model 的快照），不过滤就会把已删条件继续发给后端。
    */
   function getActiveFilterValues(): Record<string, unknown> {
     const active: Record<string, unknown> = {};
+    const declared = new Set(props.filters.map((f) => f.field));
     for (const key of Object.keys(filterValues)) {
+      if (!declared.has(key)) continue;
       const filterDef = props.filters.find((f) => f.field === key);
       // 如果 filter 有 showCheckbox 且被禁用，则排除该值
       if (filterDef?.showCheckbox && enabledFilters[key] === false) {
@@ -259,9 +268,13 @@ export function useCrudPageFilter(
       current.cancel?.();
     }
 
-    Object.keys(filterValues).forEach((key) => {
-      filterValues[key] = undefined;
-    });
+    // 以已声明的筛选字段为准重建，保证「从未赋过值」的字段也出现在快照里；
+    // 只遍历 filterValues 的旧键会漏掉它们，消费方拿到 {} 时无法区分「清空」与「无关」。
+    const declaredFields = new Set(props.filters.map((f) => f.field).filter(Boolean));
+    for (const key of declaredFields) filterValues[key] = undefined;
+    for (const key of Object.keys(filterValues)) {
+      if (!declaredFields.has(key)) filterValues[key] = undefined;
+    }
 
     // 重置启用状态为默认值
     props.filters.forEach((f) => {
@@ -287,10 +300,20 @@ export function useCrudPageFilter(
   // Watchers
   // ===========================================================================
 
+  /**
+   * 外部改写 v-model 时同步内部状态。
+   *
+   * 必须**替换而非合并**：`Object.assign` 只能新增/覆盖键，外部清空成 `{}` 或删掉
+   * 某个字段时旧值会残留，表单看起来没被重置（清空父级 v-model 无效）。
+   */
   watch(
     () => props.modelValue,
     (newVal) => {
-      Object.assign(filterValues, newVal ?? {});
+      const next = newVal ?? {};
+      for (const key of Object.keys(filterValues)) {
+        if (!(key in next)) delete filterValues[key];
+      }
+      Object.assign(filterValues, next);
     },
     { deep: true },
   );

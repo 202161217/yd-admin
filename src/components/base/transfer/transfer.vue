@@ -1,12 +1,7 @@
 <template>
   <div :class="cn('yd-transfer', e(`--${resolvedSize}`), isDisabled && 'yd-transfer--disabled')">
     <!-- Source Panel -->
-    <div
-      :class="e('panel')"
-      :style="{
-        width: typeof props.panelWidth === 'number' ? `${props.panelWidth}px` : props.panelWidth,
-      }"
-    >
+    <div :class="e('panel')" :style="{ width: panelWidthStyle }">
       <div :class="e('panel-header')">
         <YdCheckbox
           :model-value="isAllSourceSelected"
@@ -42,7 +37,7 @@
       <div
         ref="sourceBodyRef"
         :class="e('panel-body')"
-        :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
+        :style="{ height: panelHeightStyle }"
         role="listbox"
         :aria-label="t('transfer.sourceTitle')"
         aria-multiselectable="true"
@@ -109,12 +104,7 @@
     </div>
 
     <!-- Target Panel -->
-    <div
-      :class="e('panel')"
-      :style="{
-        width: typeof props.panelWidth === 'number' ? `${props.panelWidth}px` : props.panelWidth,
-      }"
-    >
+    <div :class="e('panel')" :style="{ width: panelWidthStyle }">
       <div :class="e('panel-header')">
         <YdCheckbox
           :model-value="isAllTargetSelected"
@@ -150,7 +140,7 @@
       <div
         ref="targetBodyRef"
         :class="e('panel-body')"
-        :style="{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }"
+        :style="{ height: panelHeightStyle }"
         role="listbox"
         :aria-label="t('transfer.targetTitle')"
         aria-multiselectable="true"
@@ -251,6 +241,12 @@ const props = withDefaults(defineProps<Props>(), {
   filterMethod: undefined,
   panelWidth: 200,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const data = computed<TransferOption[]>(() => props.data ?? []);
+// `modelValue` 同上：`new Set(null)` 不抛，但四个迁移按钮都会 `[...null]` / `null.filter(...)`
+// 抛 TypeError（实测「移入」按钮点击后 UI 完全不动，控制台只有一条 Vue 警告）。
+const modelValue = computed<(string | number)[]>(() => props.modelValue ?? []);
 
 interface Emits {
   (e: "update:modelValue", value: (string | number)[]): void;
@@ -265,6 +261,21 @@ const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
+
+/**
+ * 尺寸 prop 的口径是「数字 → px，字符串 → 原样 CSS 值」（文档 `panelWidth` / `height`）。
+ * 数字分支此前不校验有限性：`NaN` 拼成 `"NaNpx"`、`Infinity` 拼成 `"Infinitypx"`，
+ * 浏览器按规范**丢弃该声明**，面板回落到 `.yd-transfer__panel` 的 200px ——
+ * 调用方传了宽度却不生效，控制台无任何提示。
+ * 数字脏值归一为 `undefined`（不写内联，走 CSS 默认）；空字符串同理。
+ */
+function cssSizeOf(value: string | number | undefined): string | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? `${value}px` : undefined;
+  return value ? value : undefined;
+}
+
+const panelWidthStyle = computed(() => cssSizeOf(props.panelWidth));
+const panelHeightStyle = computed(() => cssSizeOf(props.height));
 
 const sourceSelected = ref<(string | number)[]>([]);
 const targetSelected = ref<(string | number)[]>([]);
@@ -289,10 +300,10 @@ onUnmounted(() => {
 
 const sourceSelectedSet = computed(() => new Set(sourceSelected.value));
 const targetSelectedSet = computed(() => new Set(targetSelected.value));
-const modelValueSet = computed(() => new Set(props.modelValue));
+const modelValueSet = computed(() => new Set(modelValue.value));
 
-const sourceOptions = computed(() => props.data.filter((o) => !modelValueSet.value.has(o.value)));
-const targetOptions = computed(() => props.data.filter((o) => modelValueSet.value.has(o.value)));
+const sourceOptions = computed(() => data.value.filter((o) => !modelValueSet.value.has(o.value)));
+const targetOptions = computed(() => data.value.filter((o) => modelValueSet.value.has(o.value)));
 
 // 是否还有可用项可整体迁移（缓存计算，避免模板内每次渲染都全量 filter）
 const hasEnabledSource = computed(() => sourceOptions.value.some((o) => !o.disabled));
@@ -457,7 +468,7 @@ function toggleSelectAll(panel: "source" | "target") {
 
 function moveToTarget() {
   if (isDisabled.value) return;
-  const newTarget = [...props.modelValue, ...sourceSelected.value];
+  const newTarget = [...modelValue.value, ...sourceSelected.value];
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
   sourceSelected.value = [];
@@ -465,7 +476,7 @@ function moveToTarget() {
 
 function moveToSource() {
   if (isDisabled.value) return;
-  const newTarget = props.modelValue.filter((v) => !targetSelectedSet.value.has(v));
+  const newTarget = modelValue.value.filter((v) => !targetSelectedSet.value.has(v));
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
   targetSelected.value = [];
@@ -474,7 +485,7 @@ function moveToSource() {
 function moveAllToTarget() {
   if (isDisabled.value) return;
   const movableValues = sourceOptions.value.filter((o) => !o.disabled).map((o) => o.value);
-  const newTarget = [...props.modelValue, ...movableValues];
+  const newTarget = [...modelValue.value, ...movableValues];
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
   sourceSelected.value = [];
@@ -485,7 +496,7 @@ function moveAllToSource() {
   const removableValues = new Set(
     targetOptions.value.filter((o) => !o.disabled).map((o) => o.value),
   );
-  const newTarget = props.modelValue.filter((v) => !removableValues.has(v));
+  const newTarget = modelValue.value.filter((v) => !removableValues.has(v));
   emit("update:modelValue", newTarget);
   emit("change", newTarget);
   targetSelected.value = [];

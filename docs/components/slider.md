@@ -49,16 +49,16 @@ const noTooltip = ref(20)
 
 ## 属性
 
-| 属性名      | 类型            | 默认值     | 说明                                    |
-| ----------- | --------------- | ---------- | --------------------------------------- |
-| modelValue  | `number`        | `0`        | 绑定值（`v-model`）                     |
-| min         | `number`        | `0`        | 最小值                                  |
-| max         | `number`        | `100`      | 最大值                                  |
-| step        | `number`        | `1`        | 步长，拖拽与键盘操作都受它约束          |
-| disabled    | `boolean`       | `false`    | 是否禁用                                |
-| showTooltip | `boolean`       | `true`     | 是否显示数值气泡                        |
-| size        | `ComponentSize` | `'medium'` | 尺寸                                    |
-| ariaLabel   | `string`        | `''`       | 根元素 `aria-label`；为空时不输出该属性 |
+| 属性名      | 类型            | 默认值     | 说明                                                                                       |
+| ----------- | --------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| modelValue  | `number`        | `0`        | 绑定值（`v-model`）                                                                        |
+| min         | `number`        | `0`        | 最小值                                                                                     |
+| max         | `number`        | `100`      | 最大值                                                                                     |
+| step        | `number`        | `1`        | 步长，拖拽与键盘操作都受它约束                                                             |
+| disabled    | `boolean`       | `false`    | 是否禁用                                                                                   |
+| showTooltip | `boolean`       | `true`     | 是否显示数值气泡                                                                           |
+| size        | `ComponentSize` | `'medium'` | 尺寸                                                                                       |
+| ariaLabel   | `string`        | `''`       | 根元素 `aria-label`；为空时不输出该属性。在 `YdFormItem` 内改用 `aria-labelledby` 指向标签 |
 
 ## 事件
 

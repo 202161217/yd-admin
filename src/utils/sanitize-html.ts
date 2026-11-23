@@ -58,9 +58,24 @@ const UNSAFE_URI = /^\s*(?:javascript|vbscript|data):/i;
 const SAFE_DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i;
 
 /**
- * 显式白名单兜底：按 `config` 剥掉不允许的标签与属性。
+ * DOMPurify 失效时的兜底过滤：按 `config` 剥掉危险标签与属性。
  *
- * 只处理 `ALLOWED_TAGS` / `ALLOWED_ATTR`（本仓库所有调用点都只用到这两项）。
+ * 支持三种配置形态（本仓库全部调用点都在其中）：
+ * - **白名单** `ALLOWED_TAGS` / `ALLOWED_ATTR` —— 逐个移除不在名单内的项；
+ * - **黑名单** `FORBID_TAGS` / `FORBID_ATTR` —— 逐个移除名单内的项
+ *   （`modal-factory` 的两处 svg/html 配置走这条）；
+ * - **无标签名单**（无配置 / 只有 `USE_PROFILES`、`ADD_ATTR` 等 DOMPurify 专有项）
+ *   —— 保留标签结构，但**必须**剥掉脚本类标签与全部 `on*` 事件属性。
+ *   不能套用内置黑名单去删 `style` / `link` / `meta`：`mermaid` 的 `USE_PROFILES`
+ *   配置下 `<style>` 是合法产物，误删会让图表丢失配色（2026-11-23 实测回归）。
+ *
+ * ⚠️ 2026-11-23 第二十一轮修复：原实现在「没有白名单」时直接 `return html`，
+ *    无配置的 3 个调用点（`flow-node` / `menu-item-content` / `menu`）以及
+ *    黑名单形态的 2 个调用点（`modal-factory`）在 DOMPurify 失效的环境下
+ *    **原样放行 `<script>` / `<iframe>` / `onerror=`**。happy-dom 下实测
+ *    `sanitize('<p>safe</p><script>alert(1)</script>')` 返回原串。
+ *    VitePress 预渲染与任何以 happy-dom 为宿主的环境都会命中这条路径。
+ *
  * 与 DOMPurify 的两处已知差异：
  * - 白名单外元素是**整体移除**（含子节点），DOMPurify 默认是「保留子节点、去标签」。
  *   本仓库白名单已覆盖全部 markdown 产物标签，走到这里的是 script / marquee / iframe
@@ -68,15 +83,40 @@ const SAFE_DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i;
  * - 额外对 `href` / `src` 做协议检查。本仓库的 URI 安全主要由 `safe-href.ts` 在
  *   **生成阶段**负责（renderer 的 link / image 都过 `safeHref`），这里补第二道。
  */
-function filterByAllowlist(html: string, config?: Config): string {
+/**
+ * 「无名单」形态下必须剥掉的执行类标签。
+ * ⚠️ 刻意**不**含 `style` / `link` / `meta` —— 它们在 `USE_PROFILES` 形态下是
+ * mermaid / katex 的合法产物，误删会静默丢失图表配色与公式样式。
+ */
+const EXECUTABLE_TAGS = new Set([
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "form",
+  "base",
+  "applet",
+  "frame",
+  "frameset",
+]);
+/** 无名单时按前缀拦掉全部内联事件处理器（`on*`）—— 比枚举更全，不会漏新事件 */
+const EVENT_ATTR_RE = /^on/i;
+
+function filterByConfig(html: string, config?: Config): string {
   if (typeof DOMParser === "undefined") return html;
   const allowedTags = config?.ALLOWED_TAGS;
   const allowedAttrs = config?.ALLOWED_ATTR;
-  // 没有白名单就没有判定依据（此时 DOMPurify 的行为也无从复刻），原样返回
-  if (!allowedTags && !allowedAttrs) return html;
+  const forbidTags = config?.FORBID_TAGS;
+  const forbidAttrs = config?.FORBID_ATTR;
 
   const tagSet = allowedTags ? new Set(allowedTags.map((t) => String(t).toLowerCase())) : null;
   const attrSet = allowedAttrs ? new Set(allowedAttrs.map((a) => String(a).toLowerCase())) : null;
+  const forbidTagSet = forbidTags ? new Set(forbidTags.map((t) => String(t).toLowerCase())) : null;
+  const forbidAttrSet = forbidAttrs
+    ? new Set(forbidAttrs.map((a) => String(a).toLowerCase()))
+    : null;
+  // 没有 FORBID_TAGS 时用执行类集合兜底；白名单形态由 tagSet 独占判定
+  const tagFallback = forbidTagSet ?? EXECUTABLE_TAGS;
 
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   const root = doc.body;
@@ -84,7 +124,12 @@ function filterByAllowlist(html: string, config?: Config): string {
 
   for (const el of Array.from(root.querySelectorAll("*"))) {
     const tag = el.tagName.toLowerCase();
-    if (tagSet && !tagSet.has(tag)) {
+    if (tagSet) {
+      if (!tagSet.has(tag)) {
+        el.remove();
+        continue;
+      }
+    } else if (tagFallback.has(tag)) {
       el.remove();
       continue;
     }
@@ -94,7 +139,11 @@ function filterByAllowlist(html: string, config?: Config): string {
         el.removeAttribute(attr.name);
         continue;
       }
-      if (name === "href" || name === "src") {
+      if (forbidAttrSet?.has(name) || (!attrSet && EVENT_ATTR_RE.test(name))) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if (name === "href" || name === "src" || name === "xlink:href") {
         // 判定基于 normalizeUri 形态：否则 `java\tscript:` 这类中缀控制字符
         // 绕过原值前缀匹配（浏览器解析 URL 时会剥掉 tab，载荷照跑）
         const value = normalizeUri(attr.value);
@@ -126,5 +175,5 @@ export function sanitizeHtml(html: string, config?: Config): string {
   const result = DOMPurify.sanitize(html, config);
   // 真浏览器（DOMPurify 正常工作）直接返回，与改动前逐字节相同
   if (isDomPurifyFunctional()) return result;
-  return filterByAllowlist(result, config);
+  return filterByConfig(result, config);
 }

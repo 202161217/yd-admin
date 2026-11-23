@@ -4,7 +4,7 @@
       type="button"
       :class="ns.e('head')"
       :aria-expanded="open"
-      :aria-controls="bodyId"
+      :aria-controls="open ? bodyId : undefined"
       @click="open = !open"
     >
       <YdIcon name="tool" :size="16" :class="ns.e('icon')" />
@@ -24,8 +24,8 @@
 
 <script setup lang="ts">
 import "./tool-ui.css";
-import { computed, ref } from "vue";
-import { cn, generateId } from "../../../utils/core";
+import { computed, ref, useId } from "vue";
+import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
@@ -49,14 +49,26 @@ const statusLabel = computed(
 );
 
 /** 折叠头与内容区的 a11y 关联（`aria-controls` 指向内容容器） */
-const bodyId = generateId("yd-tool-ui-body");
+const bodyId = `yd-tool-ui-body-${useId()}`;
 
 const renderer = computed(() => getToolRenderer(props.call.name));
-const rawArgs = computed(() =>
-  typeof props.call.arguments === "string"
-    ? props.call.arguments
-    : JSON.stringify(props.call.arguments ?? {}, null, 2),
-);
+/**
+ * 未注册 renderer 时的原始参数展示。
+ *
+ * ⚠️ `JSON.stringify` 对**循环引用**抛 `TypeError`（MCP 工具返回自引用对象是常见形态），
+ * 抛点在这个 computed 里 = 渲染期：用户一点开折叠面板，整个组件就地白屏。
+ * 同族 `YdToolCall` 的 `formattedInput` / `formattedOutput` 与 `agent-workflow` 的
+ * `stringifyJson` 都有这层 try/catch，本组件此前漏了。
+ */
+const rawArgs = computed(() => {
+  const args = props.call.arguments;
+  if (typeof args === "string") return args;
+  try {
+    return JSON.stringify(args ?? {}, null, 2);
+  } catch {
+    return String(args);
+  }
+});
 
 const renderNode = () => renderer.value?.(props.call, { call: props.call });
 

@@ -33,7 +33,7 @@ const { e } = useNamespace("yd-breadcrumb");
 
 defineOptions({ name: "YdBreadcrumb" });
 
-interface BreadcrumbItem {
+export interface BreadcrumbItem {
   label: string;
   to?: string;
 }

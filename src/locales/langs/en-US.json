@@ -62,23 +62,6 @@
     "rangeLength": "Length should be between {min} and {max} characters",
     "required": "This field is required"
   },
-  "button": {
-    "submit": "Submit",
-    "reset": "Reset",
-    "confirm": "Confirm",
-    "cancel": "Cancel",
-    "close": "Close",
-    "save": "Save",
-    "delete": "Delete",
-    "edit": "Edit",
-    "add": "Add",
-    "search": "Search",
-    "query": "Query",
-    "export": "Export",
-    "import": "Import",
-    "upload": "Upload",
-    "download": "Download"
-  },
   "input": {
     "placeholder": "Please input {label}",
     "search": "Search {label}",
@@ -91,6 +74,7 @@
     "decrease": "Decrease value"
   },
   "image": {
+    "preview": "Image preview",
     "closePreview": "Close preview",
     "previous": "Previous image",
     "next": "Next image"
@@ -149,7 +133,7 @@
     "yesterday": "Yesterday",
     "lastWeek": "Last Week",
     "lastMonth": "Last Month",
-    "day": "",
+    "day": "Day",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
     "selectYear": "Select year",
@@ -158,7 +142,10 @@
   },
   "timePicker": {
     "placeholder": "Select Time",
-    "rangePlaceholder": ["Start Time", "End Time"]
+    "rangePlaceholder": ["Start Time", "End Time"],
+    "hour": "Hour",
+    "minute": "Minute",
+    "second": "Second"
   },
   "table": {
     "title": "Table",
@@ -215,10 +202,12 @@
   "tour": {
     "prev": "Prev",
     "next": "Next",
-    "finish": "Finish"
+    "finish": "Finish",
+    "ariaLabel": "Tour"
   },
   "mention": {
-    "noMatch": "No matches"
+    "noMatch": "No matches",
+    "suggestions": "Mention suggestions"
   },
   "modal": {
     "fullscreen": "Fullscreen",
@@ -285,15 +274,6 @@
     "logout": "Logout",
     "loading": "Loading..."
   },
-  "result": {
-    "403": "No Permission",
-    "404": "Page Not Found",
-    "500": "Server Error",
-    "success": "Success",
-    "error": "Error",
-    "warning": "Warning",
-    "info": "Info"
-  },
   "sources": {
     "label": "Sources",
     "empty": "No Sources"
@@ -321,6 +301,9 @@
     "clearSearch": "Clear search",
     "moveAllToTarget": "Move All Right",
     "moveAllToSource": "Move All Left"
+  },
+  "tree": {
+    "ariaLabel": "Tree"
   },
   "treeSelect": {
     "noData": "No Data",
@@ -350,7 +333,14 @@
     "commandMenu": "Commands",
     "attachFile": "Attach file",
     "removeFile": "Remove attachment",
-    "submit": "Send message"
+    "submit": "Send message",
+    "mentionTrigger": "Reference context",
+    "contextMenu": "Context references",
+    "removeContext": "Remove reference",
+    "tokensUsed": "Context usage"
+  },
+  "prompts": {
+    "itemsLabel": "Prompt items"
   },
   "cascader": {
     "selectedCount": "{count} items selected"
@@ -369,9 +359,6 @@
     "success": "Operation successful",
     "warning": "Please note",
     "error": "Something went wrong"
-  },
-  "list": {
-    "emptyText": "No Data"
   },
   "conversation": {
     "scrollToBottom": "Scroll to bottom"
@@ -834,6 +821,9 @@
   "dropdown": {
     "triggerLabel": "Open menu"
   },
+  "spin": {
+    "loading": "Loading"
+  },
   "split": {
     "collapseLeft": "Collapse left panel",
     "collapseRight": "Collapse right panel",
@@ -859,7 +849,8 @@
     "typeArray": "{label} must be an array",
     "minValue": "{label} minimum value is {min}",
     "maxValue": "{label} maximum value is {max}",
-    "pattern": "{label} format is incorrect"
+    "pattern": "{label} format is incorrect",
+    "validatorError": "{label} failed validation"
   },
   "chartFormats": {
     "wan": "K",
@@ -1097,6 +1088,7 @@
     "count": "{n} templates",
     "searchPlaceholder": "Search templates…",
     "all": "All",
+    "categories": "Filter by category",
     "loading": "Loading templates…",
     "empty": "No templates",
     "vars": "{n} variables"

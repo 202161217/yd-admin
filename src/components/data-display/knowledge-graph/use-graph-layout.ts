@@ -22,17 +22,19 @@ export function useGraphLayout(params: UseGraphLayoutParams) {
   const positions = ref<KgPositions>({});
 
   function compute(
-    data: KnowledgeGraphData,
+    data: KnowledgeGraphData | undefined,
     type: KgLayoutType,
     config: KgLayoutConfig,
     rootId?: string,
     initial?: KgPositions,
   ): KgPositions {
+    // data 未就绪时按空图算坐标：布局是绘制的前置步骤，空图应当产出空坐标而不是抛错
+    const graph = data ?? { entities: [], relations: [] };
     const layoutSize = { width: config.width, height: config.height };
     switch (type) {
       case "preset": {
         const preset: KgPositions = {};
-        for (const e of data.entities) {
+        for (const e of graph.entities) {
           if (typeof e.x === "number" && typeof e.y === "number") {
             preset[e.id] = { x: e.x, y: e.y };
           }
@@ -40,25 +42,25 @@ export function useGraphLayout(params: UseGraphLayoutParams) {
         return preset;
       }
       case "circular":
-        return circularLayout(data.entities, layoutSize);
+        return circularLayout(graph.entities, layoutSize);
       case "radial":
-        return radialLayout(data.entities, data.relations, rootId, layoutSize);
+        return radialLayout(graph.entities, graph.relations, rootId, layoutSize);
       case "concentric":
-        return concentricLayout(data.entities, layoutSize);
+        return concentricLayout(graph.entities, layoutSize);
       case "force":
       default: {
         // 大规模图默认开启 Barnes-Hut（O(N log N)），避免朴素 O(N²) 斥力。
         const forceConfig: KgLayoutConfig = {
           ...config,
-          barnesHut: config.barnesHut ?? data.entities.length > 200,
+          barnesHut: config.barnesHut ?? graph.entities.length > 200,
         };
         // 传入现有坐标 → 增量布局：保留已定位节点，仅松弛新增节点，
         // 避免每次展开都从随机初值重跑全量力导导致布局跳变。
         const hasInitial = !!initial && Object.keys(initial).length > 0;
         if (hasInitial) forceConfig.preserveExisting = true;
         const ctx = { rootId, initial: hasInitial ? initial : undefined };
-        if (params.engine) return params.engine.compute(data, forceConfig, ctx);
-        return simulateForce(data.entities, data.relations, forceConfig, ctx.initial);
+        if (params.engine) return params.engine.compute(graph, forceConfig, ctx);
+        return simulateForce(graph.entities, graph.relations, forceConfig, ctx.initial);
       }
     }
   }
@@ -74,7 +76,7 @@ export function useGraphLayout(params: UseGraphLayoutParams) {
       initial,
     );
     positions.value = next;
-    const box = computeBoundingBox(params.data.value.entities, next);
+    const box = computeBoundingBox(params.data.value?.entities ?? [], next);
     params.viewport.fitView(box);
     params.onLayoutEnd?.(next);
   }
@@ -84,10 +86,24 @@ export function useGraphLayout(params: UseGraphLayoutParams) {
   // `data.entities.push(...)` 原地追加节点（如展开邻居），引用不变时
   // 仅监听引用会导致新节点永远拿不到坐标、无法渲染。config 同理用
   // JSON 比对避免深层响应式误触发。
+  //
+  // `data` 是必需 prop，但组件渲染与布局是两条独立的路径：挂载后
+  // `nextTick(() => relayout())` 可能早于父级把 data 传下来，此时读
+  // `entities` 会抛未捕获 rejection（同步渲染看起来正常，只有控制台报错）。
+  // 这里按空图处理，宁可渲染空画布也不抛。
+  const entitiesOf = (data?: KnowledgeGraphData) => data?.entities ?? [];
+  const relationsOfRecord = (data?: KnowledgeGraphData) => data?.relations ?? [];
+
   watch(
     [
-      () => params.data.value.entities.map((e) => `${e.id}:${e.x ?? ""}:${e.y ?? ""}`).join("|"),
-      () => params.data.value.relations.map((r) => `${r.id}:${r.source}:${r.target}`).join("|"),
+      () =>
+        entitiesOf(params.data.value)
+          .map((e) => `${e.id}:${e.x ?? ""}:${e.y ?? ""}`)
+          .join("|"),
+      () =>
+        relationsOfRecord(params.data.value)
+          .map((r) => `${r.id}:${r.source}:${r.target}`)
+          .join("|"),
       () => params.type.value,
       () => JSON.stringify(params.config.value),
       () => params.rootId?.value,

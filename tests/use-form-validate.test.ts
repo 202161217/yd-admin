@@ -80,6 +80,30 @@ describe("useFormValidate", () => {
       const result = await validateField("name");
       expect(result).toBeNull();
     });
+
+    test("throwing validator returns structured error and does not rethrow uncaught", async () => {
+      const throwingRules = {
+        name: {
+          validator: () => {
+            throw new Error("validator exploded");
+          },
+        },
+      } as unknown as Record<string, { required?: boolean; message?: string }>;
+      const { validateField, errors } = useFormValidate(throwingRules, { name: "x" });
+      const uncaught = vi.fn();
+      process.on("uncaughtException", uncaught);
+      try {
+        const result = await validateField("name");
+        // 结构化拒绝里带的是 validator 抛出的 message
+        expect(result?.message).toContain("validator exploded");
+        expect(errors.name.length).toBeGreaterThan(0);
+        // async-validator 默认会在 setTimeout 里重新抛 —— 让宏任务跑完再断言
+        await new Promise((r) => setTimeout(r, 20));
+        expect(uncaught).not.toHaveBeenCalled();
+      } finally {
+        process.off("uncaughtException", uncaught);
+      }
+    });
   });
 
   describe("validate", () => {

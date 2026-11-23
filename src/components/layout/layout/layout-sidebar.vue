@@ -135,13 +135,13 @@
       aria-orientation="vertical"
       :aria-label="t('layout.sidebar.resizeHandle')"
       :aria-valuenow="localWidth"
-      :aria-valuemin="minWidth"
-      :aria-valuemax="maxWidth"
+      :aria-valuemin="widthBounds[0]"
+      :aria-valuemax="widthBounds[1]"
       @mousedown="handleDragStart"
       @keydown.left.prevent="nudgeWidth(-16)"
       @keydown.right.prevent="nudgeWidth(16)"
-      @keydown.home.prevent="nudgeWidth(minWidth - localWidth)"
-      @keydown.end.prevent="nudgeWidth(maxWidth - localWidth)"
+      @keydown.home.prevent="nudgeWidth(widthBounds[0] - localWidth)"
+      @keydown.end.prevent="nudgeWidth(widthBounds[1] - localWidth)"
     />
   </aside>
 </template>
@@ -164,7 +164,7 @@ import {
   searchMenuItems,
   filterMenuItems,
 } from "../../../composables/use-menu";
-import { useSidebarResize } from "../../../composables/use-sidebar-resize";
+import { useSidebarResize, normalizeWidthBounds } from "../../../composables/use-sidebar-resize";
 import { Z_INDEX } from "../../../styles/tokens";
 
 defineOptions({ name: "YdLayoutSidebar" });
@@ -291,6 +291,15 @@ const { localWidth, handleDragStart, nudgeWidth } = useSidebarResize({
   onWidthChange: (width) => emit("width-change", width),
 });
 
+/**
+ * 归一后的宽度上下界 —— 与 `useSidebarResize` 内部夹值用**同一套规则**。
+ *
+ * `aria-valuemin`/`aria-valuemax` 若直接用原始 prop，`min > max`（传反）时会渲染出
+ * `aria-valuemin="400" aria-valuemax="200"`，ARIA 明确禁止；`NaN` 还会变成字面量。
+ * 视觉上宽度其实早已被夹进交换后的区间，三元组必须跟着一致。
+ */
+const widthBounds = computed(() => normalizeWidthBounds(props.minWidth, props.maxWidth));
+
 // 断点检测 — 复用 useBreakpoint（全库唯一的 resize 监听来源），
 // 不再手写 window.addEventListener("resize") + debounce(150)。
 // ⚠️ 此前是第三套独立监听：layout.vue 一套（100ms）、header 一套（100ms）、
@@ -374,15 +383,39 @@ function el(name: string) {
   return `yd-layout-sidebar__${name}`;
 }
 
+/**
+ * 侧栏宽度（px）。
+ *
+ * 两条来源都必须归一：
+ *  - `resizable` → `localWidth`（`useSidebarResize` 已夹过）；
+ *  - 非 `resizable` → 直接读 `props.expandedWidth`，它是**消费者传入的 prop**，
+ *    可以是负数 / NaN —— 负数产出 `width: -50px`，浏览器**整条丢弃**该声明，
+ *    侧栏随之退回到内容撑开的宽度，与配置值完全无关。
+ */
+const normalizedExpandedWidth = computed(() => {
+  const [lo, hi] = normalizeWidthBounds(props.minWidth, props.maxWidth);
+  const raw = props.expandedWidth;
+  if (!Number.isFinite(raw)) return lo;
+  return Math.min(hi, Math.max(lo, raw));
+});
+
+/** 折叠宽度同样来自消费者，`-8px` 会被浏览器整条丢弃。 */
+const normalizedCollapsedWidth = computed(() => {
+  const raw = props.collapsedWidth;
+  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+});
+
 // 样式
 const sidebarStyle = computed(() => {
   const isMobileMode = props.isMobile && !props.collapsed;
-  // 使用 localWidth 如果启用了 resizable，否则使用 props.expandedWidth
+  // 使用 localWidth 如果启用了 resizable，否则使用归一后的 expandedWidth
   const currentWidth =
-    props.resizable && !props.collapsed && !isMobileMode ? localWidth.value : props.expandedWidth;
+    props.resizable && !props.collapsed && !isMobileMode
+      ? localWidth.value
+      : normalizedExpandedWidth.value;
   // 移动端展开时全屏覆盖
   const width = props.collapsed
-    ? `${props.collapsedWidth}px`
+    ? `${normalizedCollapsedWidth.value}px`
     : isMobileMode
       ? "100%"
       : `${currentWidth}px`;

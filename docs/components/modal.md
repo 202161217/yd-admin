@@ -21,22 +21,22 @@ const visible = ref(false)
 
 ## 属性
 
-| 属性名         | 类型               | 默认值  | 说明                                    |
-| -------------- | ------------------ | ------- | --------------------------------------- |
-| v-model        | `boolean`          | -       | 显示状态                                |
-| title          | `string`           | -       | 标题                                    |
-| width          | `string \| number` | `520`   | 宽度                                    |
-| showHeader     | `boolean`          | `true`  | 是否显示头部                            |
-| showFooter     | `boolean`          | `true`  | 是否显示底部                            |
-| closable       | `boolean`          | `true`  | 是否显示关闭按钮                        |
-| maskClosable   | `boolean`          | `true`  | 点击遮罩关闭                            |
-| teleport       | `boolean`          | `true`  | 是否 Teleport 到 body                   |
-| cancelText     | `string`           | -       | 取消按钮文案                            |
-| confirmText    | `string`           | -       | 确认按钮文案                            |
-| confirmLoading | `boolean`          | `false` | 确认按钮加载态                          |
-| draggable      | `boolean`          | `false` | 是否允许通过标题栏拖拽移动              |
-| fullscreen     | `boolean`          | `false` | 是否全屏显示（支持 v-model:fullscreen） |
-| fullscreenable | `boolean`          | `false` | 是否显示全屏切换按钮                    |
+| 属性名         | 类型               | 默认值           | 说明                                    |
+| -------------- | ------------------ | ---------------- | --------------------------------------- |
+| v-model        | `boolean`          | -                | 显示状态                                |
+| title          | `string`           | -                | 标题                                    |
+| width          | `string \| number` | `520`            | 宽度                                    |
+| showHeader     | `boolean`          | `true`           | 是否显示头部                            |
+| showFooter     | `boolean`          | `true`           | 是否显示底部                            |
+| closable       | `boolean`          | `true`           | 是否显示关闭按钮                        |
+| maskClosable   | `boolean`          | `true`           | 点击遮罩关闭                            |
+| teleport       | `boolean`          | `true`           | 是否 Teleport 到 body                   |
+| cancelText     | `string`           | `'取消'`（i18n） | 取消按钮文案                            |
+| confirmText    | `string`           | `'确认'`（i18n） | 确认按钮文案                            |
+| confirmLoading | `boolean`          | `false`          | 确认按钮加载态                          |
+| draggable      | `boolean`          | `false`          | 是否允许通过标题栏拖拽移动              |
+| fullscreen     | `boolean`          | `false`          | 是否全屏显示（支持 v-model:fullscreen） |
+| fullscreenable | `boolean`          | `false`          | 是否显示全屏切换按钮                    |
 
 ## 拖拽与全屏
 
@@ -65,14 +65,21 @@ const visible = ref(false);
 | update:modelValue | `boolean` | 显示状态变化 |
 | update:fullscreen | `boolean` | 全屏状态变化 |
 
+## 插槽
+
+| 插槽名  | 说明                                                              |
+| ------- | ----------------------------------------------------------------- |
+| default | 弹窗正文内容                                                      |
+| footer  | 底部按钮区；不传时按 `showFooter`（默认 `true`）渲染取消/确认按钮 |
+
 ## 暴露方法
 
-| 方法名        | 返回值     | 说明             |
-| ------------- | ---------- | ---------------- |
-| open          | `void`     | 打开弹窗         |
-| close         | `void`     | 关闭弹窗         |
-| getDragOffset | `{ x, y }` | 获取当前拖拽偏移 |
-| getFullscreen | `boolean`  | 获取当前全屏状态 |
+| 方法名        | 返回值     | 说明                                |
+| ------------- | ---------- | ----------------------------------- |
+| open          | `void`     | 打开弹窗（同步 `v-model` 与滚动锁） |
+| close         | `void`     | 关闭弹窗（同步 `v-model`）          |
+| getDragOffset | `{ x, y }` | 获取当前拖拽偏移                    |
+| getFullscreen | `boolean`  | 获取当前全屏状态                    |
 
 ## 说明
 

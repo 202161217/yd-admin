@@ -364,3 +364,75 @@ describe("useChart — animation & lifecycle", () => {
     api.initResize(null as unknown as HTMLElement);
   });
 });
+
+describe("useChart — transitionPath / animatePath 退化输入", () => {
+  function makePath(): SVGPathElement {
+    return document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+  }
+
+  test("pathEl 为空时直接返回，不抛错", () => {
+    const api = useChart(ref(null), ref(null));
+    // 旧写法把 `!pathEl` 与 `dur <= 0` 并进同一分支，空元素也会走进 setAttribute
+    expect(() =>
+      api.transitionPath(null as unknown as SVGPathElement, "M0,0 L1,1", 100),
+    ).not.toThrow();
+  });
+
+  test("duration <= 0 时立即应用路径（无定时器）", () => {
+    vi.useFakeTimers();
+    const api = useChart(ref(null), ref(null));
+    const el = makePath();
+    api.transitionPath(el, "M0,0 L9,9", 0);
+    expect(el.getAttribute("d")).toBe("M0,0 L9,9");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("正常时长：先淡出，半程后换 d 并恢复不透明", () => {
+    vi.useFakeTimers();
+    const api = useChart(ref(null), ref(null));
+    const el = makePath();
+    api.transitionPath(el, "M0,0 L5,5", 200);
+    expect(el.style.opacity).toBe("0");
+    expect(el.getAttribute("d")).not.toBe("M0,0 L5,5");
+    vi.advanceTimersByTime(100);
+    expect(el.getAttribute("d")).toBe("M0,0 L5,5");
+    expect(el.style.opacity).toBe("1");
+  });
+
+  test("destroy() 取消未生效的过渡定时器，不再改写 d / opacity", () => {
+    vi.useFakeTimers();
+    const api = useChart(ref(null), ref(null));
+    const el = makePath();
+    el.setAttribute("d", "M0,0 L1,1");
+    api.transitionPath(el, "M0,0 L20,20", 300);
+    expect(vi.getTimerCount()).toBe(1);
+
+    api.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // 旧实现没有清理：destroy 之后定时器照样触发，把已脱离文档的元素改成新路径
+    vi.advanceTimersByTime(200);
+    expect(el.getAttribute("d")).toBe("M0,0 L1,1");
+    expect(el.style.opacity).toBe("0");
+  });
+
+  test("destroy() 后新的 transitionPath 仍可用（定时器集合被清空而非永久禁用）", () => {
+    vi.useFakeTimers();
+    const api = useChart(ref(null), ref(null));
+    api.transitionPath(makePath(), "M0,0 L1,1", 200);
+    api.destroy();
+
+    const el = makePath();
+    api.transitionPath(el, "M2,2 L3,3", 200);
+    vi.advanceTimersByTime(100);
+    expect(el.getAttribute("d")).toBe("M2,2 L3,3");
+    expect(el.style.opacity).toBe("1");
+  });
+
+  test("animatePath 在 duration <= 0 时不动样式", () => {
+    const api = useChart(ref(null), ref(null));
+    const el = makePath();
+    api.animatePath(el, 0);
+    expect(el.style.strokeDasharray).toBe("");
+  });
+});

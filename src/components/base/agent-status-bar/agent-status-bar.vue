@@ -141,9 +141,16 @@ const displayTitle = computed(() => {
   return t("agentStatusBar.pending");
 });
 
+/**
+ * 归一后的百分比。`Math.max(0, Math.min(100, x))` 看似已经夹好，但对 `NaN` **原样返回 **`NaN`**：
+ * 模板里的 `width: ${normalizedProgress}%` 于是变成 `"NaN%"`，浏览器丢弃该声明 ——
+ * 而进度条是块级元素，**丢弃宽度后自动撑满轨道**，界面显示"已完成 100%"，
+ * 与真实的"进度未知"完全相反。这是本组件里最容易被误读成"正常"的失效。
+ * `Infinity` 会被夹到 100（碰巧合理），但仍按缺省处理以保持一致语义。
+ */
 const normalizedProgress = computed(() => {
-  if (props.progress === undefined) return 0;
-  return Math.max(0, Math.min(100, props.progress));
+  if (!Number.isFinite(props.progress)) return 0;
+  return Math.max(0, Math.min(100, props.progress as number));
 });
 
 const classes = computed(() =>

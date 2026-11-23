@@ -18,7 +18,10 @@ describe("YdRate", () => {
     expect(stars[0]!.classes()).toContain("yd-rate__star--active");
     expect(stars[2]!.classes()).toContain("yd-rate__star--active");
     expect(stars[3]!.classes()).not.toContain("yd-rate__star--active");
-    expect(stars[0]!.attributes("aria-checked")).toBe("true");
+    // radiogroup 内只允许一个 checked：modelValue=3 → 只有第 3 颗
+    expect(stars[2]!.attributes("aria-checked")).toBe("true");
+    expect(stars[0]!.attributes("aria-checked")).toBe("false");
+    expect(stars[1]!.attributes("aria-checked")).toBe("false");
   });
 
   test("clicking a star emits update:modelValue and change", async () => {

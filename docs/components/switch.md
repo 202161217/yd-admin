@@ -16,12 +16,12 @@ const switchValue = ref(true)
 
 ## 属性
 
-| 属性名     | 类型            | 默认值   | 说明                                                    |
-| ---------- | --------------- | -------- | ------------------------------------------------------- |
-| modelValue | `boolean`       | `false`  | 绑定值（`v-model`）                                     |
-| disabled   | `boolean`       | `false`  | 是否禁用                                                |
-| size       | `ComponentSize` | `medium` | 尺寸；未传时依次回落 Form 上下文 / ConfigProvider       |
-| ariaLabel  | `string`        | —        | 无障碍标签；不传时不输出 `aria-label`（用可见文案代替） |
+| 属性名     | 类型            | 默认值   | 说明                                                                                  |
+| ---------- | --------------- | -------- | ------------------------------------------------------------------------------------- |
+| modelValue | `boolean`       | `false`  | 绑定值（`v-model`）                                                                   |
+| disabled   | `boolean`       | `false`  | 是否禁用                                                                              |
+| size       | `ComponentSize` | `medium` | 尺寸；未传时依次回落 Form 上下文 / ConfigProvider                                     |
+| ariaLabel  | `string`        | —        | 无障碍标签；不传时不输出 `aria-label`（用可见文案代替）。在 `YdFormItem` 内由标签关联 |
 
 ## 事件
 

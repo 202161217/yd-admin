@@ -365,9 +365,13 @@ const { focusedCell, editingCell, isEnabled, handleKeydown, startEdit, cancelEdi
 ```
 
 > 0.5.0 起组件内**已接线**：`table.vue` 把 `handleKeydown` 绑在根元素
-> （`<div role="table" tabindex="0">`，仅在 `keyboardConfig.enabled === true` 时给
+> （`<div tabindex="0">`，仅在 `keyboardConfig.enabled === true` 时给
 > `tabindex`），并补了「点击单元格 → 设焦点格 + `focus()` 根元素」这一步
 > —— 少了这一步，点击后事件目标是 `body`，keydown 冒泡不到根元素，键盘导航等于没接。
+>
+> ⚠️ 根元素**不再**承载 `role="table"`：它不包含任何行，语义已下沉 ——
+> 非虚拟模式由原生 `<table>` 承担，虚拟模式由 `role="table"` 的
+> `virtual-container` 承担（带 `aria-rowcount` + 行级 `aria-rowindex`）。
 >
 > 交互约定与已知 a11y 限制见 `types.ts` 的 `KeyboardConfig` 注释。
 

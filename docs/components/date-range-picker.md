@@ -30,15 +30,15 @@ const rangeValue2 = ref([])
 
 ## 属性
 
-| 属性名      | 类型                 | 默认值    | 说明                         |
-| ----------- | -------------------- | --------- | ---------------------------- |
-| modelValue  | `[string, string]`   | `['','']` | 绑定值（`v-model`）          |
-| placeholder | `string \| string[]` | 内置文案  | 占位符（数组时分别用于起止） |
-| disabled    | `boolean`            | `false`   | 是否禁用                     |
-| locale      | `string`             | -         | 语言环境                     |
-| minDate     | `string`             | -         | 可选最小日期                 |
-| maxDate     | `string`             | -         | 可选最大日期                 |
-| size        | `ComponentSize`      | -         | 尺寸                         |
+| 属性名      | 类型                 | 默认值    | 说明                                                     |
+| ----------- | -------------------- | --------- | -------------------------------------------------------- |
+| modelValue  | `[string, string]`   | `['','']` | 绑定值（`v-model`）                                      |
+| placeholder | `string \| string[]` | 内置文案  | 占位符（数组时分别用于起止）                             |
+| disabled    | `boolean`            | `false`   | 是否禁用                                                 |
+| locale      | `string`             | -         | 语言环境；非法 BCP-47 标签回落到当前 i18n 语言（不抛错） |
+| minDate     | `string`             | -         | 可选最小日期                                             |
+| maxDate     | `string`             | -         | 可选最大日期                                             |
+| size        | `ComponentSize`      | -         | 尺寸                                                     |
 
 > ⚠️ 本组件**没有** `format` 属性（历史版本文档误记）：输出格式固定为 `YYYY-MM-DD`。
 

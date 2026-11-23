@@ -74,13 +74,26 @@ export interface MasonryPosition {
  * ```
  */
 export function useMenuMasonry(options: UseMenuMasonryOptions) {
-  const { containerRef, columnGap = 16, rowGap = 16, itemCount } = options;
+  const { containerRef, itemCount } = options;
+  /**
+   * ⚠️ 两个 gap 与 `columnCount` 都直接参与列宽与列高累加，必须归一：
+   * `columnGap=NaN` ⇒ `columnWidth` 为 `NaN` ⇒ 每个卡片的 `left`/`width` 全 `NaN`
+   * （masonry 布局整块消失，控制台无报错）；`rowGap=NaN` 同理污染 `containerHeight`。
+   * `?? ` 兜不住 `NaN`（它被当成有效值），所以必须显式判有限数。
+   */
+  const gapOf = (v: number | undefined): number =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 16;
+  const columnGap = gapOf(options.columnGap);
+  const rowGap = gapOf(options.rowGap);
   const columnCountRaw = options.columnCount ?? 4;
   // Unwrap Ref<number> or use number directly
-  const getColumnCount = (): number =>
-    typeof columnCountRaw === "object" && "value" in columnCountRaw
-      ? columnCountRaw.value
-      : columnCountRaw;
+  const getColumnCount = (): number => {
+    const raw =
+      typeof columnCountRaw === "object" && "value" in columnCountRaw
+        ? columnCountRaw.value
+        : columnCountRaw;
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 4;
+  };
 
   // State
   const positions = ref<MasonryPosition[]>([]);

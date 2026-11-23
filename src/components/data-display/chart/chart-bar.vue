@@ -33,7 +33,7 @@
               :width="bar.width"
               :height="bar.height"
               :fill="chartColors[si % chartColors.length]"
-              :rx="barRadius"
+              :rx="safeBarRadius"
               class="yd-chart-bar__rect"
               :style="{
                 '--bar-index': bi,
@@ -232,6 +232,7 @@
     <!-- Racing controls -->
     <div v-if="racingData && racingData.length > 1" :class="e('racing-controls')">
       <button
+        type="button"
         :class="e('racing-btn')"
         :aria-label="isPlaying ? t('chart.pause') : t('chart.play')"
         @click="toggleRacing"
@@ -240,6 +241,7 @@
         {{ isPlaying ? "⏸" : "▶" }}
       </button>
       <button
+        type="button"
         :class="e('racing-btn')"
         :aria-label="t('chart.reset')"
         @click="resetRacing"
@@ -290,11 +292,13 @@ import {
   getDefaultColors,
   getChartErrorColor,
   getChartPrimaryAlpha,
+  formatChartValue,
 } from "./composables/use-chart";
 import { useChartState } from "./composables/use-chart-state";
 import { useDataZoom } from "./composables/use-data-zoom";
 import { sampleMinMax, sampleLttb } from "./composables/chart-sampling";
 import YdEmpty from "../empty/empty.vue";
+import type { MarkLineConfig, MarkPointConfig } from "./types";
 
 defineOptions({ name: "YdChartBar" });
 
@@ -325,19 +329,6 @@ interface PositionedSeries {
 interface RacingFrame {
   time?: string;
   data: { label: string; value: number }[];
-}
-
-interface MarkLineConfig {
-  value: number;
-  label?: string;
-  color?: string;
-  position?: "start" | "end";
-}
-
-interface MarkPointConfig {
-  dataIndex: number;
-  label?: string;
-  color?: string;
 }
 
 interface Props {
@@ -416,6 +407,16 @@ const props = withDefaults(defineProps<Props>(), {
   racingInterval: 500,
   racingAutoPlay: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const categories = computed<string[]>(() => props.categories ?? []);
+const data = computed<Array<{ label: string; value: number }>>(() => props.data ?? []);
+// `colors` / `series` 同样只被 `withDefaults` 兜住 undefined：显式 null 会一路传到
+// `props.colors[i % props.colors.length]`（渲染期读 `.length`）抛 TypeError，
+// 组件在挂载阶段就白屏，且错误栈指向 `computed` 内部，调用方很难定位到「少传一个数组」。
+// 命名避开 `series`：模板 `v-for="(series, si) in positionedData"` 已占用该标识符。
+const safeColors = computed<string[]>(() => props.colors ?? getDefaultColors(4));
+const safeSeries = computed<SeriesItem[]>(() => props.series ?? []);
 
 // 新名优先，deprecated 别名兜底，出厂默认 true
 const _animated = computed(() => props.animated ?? true);
@@ -438,7 +439,7 @@ const chart = useChart(
     labelPosition: props.labelPosition,
     showTooltip: props.showTooltip,
     emptyText: props.emptyText,
-    colors: props.colors,
+    colors: safeColors.value,
     animationDuration: props.animationDuration,
   },
 );
@@ -448,21 +449,21 @@ const chartState = useChartState({ highlightedIndex: highlightedIndexRef });
 
 // ====== Data normalization ======
 const normalizedData = computed(() => {
-  if (props.series.length > 0) {
-    return props.series.map((s) => ({
+  if (safeSeries.value.length > 0) {
+    return safeSeries.value.map((s) => ({
       name: s.name,
       values: s.data,
     }));
   }
-  if (props.data.length > 0) {
-    return [{ name: "", values: props.data.map((d) => d.value) }];
+  if (data.value.length > 0) {
+    return [{ name: "", values: data.value.map((d) => d.value) }];
   }
   return [];
 });
 
 const cats = computed(() => {
-  if (props.categories.length > 0) return props.categories;
-  if (props.data.length > 0) return props.data.map((d) => d.label);
+  if (categories.value.length > 0) return categories.value;
+  if (data.value.length > 0) return data.value.map((d) => d.label);
   return [];
 });
 
@@ -483,6 +484,16 @@ const {
 const { tooltipVisible, tooltipStyle, showAt, handleMouseLeave } = useTooltipPosition(
   containerRef as Ref<HTMLElement | null>,
 );
+
+/**
+ * ⚠️ `barRadius` 直接进 SVG `rx`：`NaN` / `Infinity` 实测渲染 `rx="NaN"`，
+ * 负数渲染 `rx="-3"` —— 两者都是非法/无意义值，浏览器按 0 处理 ⇒ 圆角配置
+ * **静默失效**。归一为「有限非负数」。
+ */
+const safeBarRadius = computed(() => {
+  const v = props.barRadius;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 2;
+});
 
 const sampledData = computed(() => {
   if (props.sampling === "none") return normalizedData.value;
@@ -583,14 +594,23 @@ function getRacingBarWidth(value: number, maxVal: number): number {
 }
 
 function getRacingColor(label: string): string {
-  const colors = props.colors || getDefaultColors(6);
+  const palette = safeColors.value;
   // Consistent color per label using simple hash
   let hash = 0;
   for (let i = 0; i < label.length; i++) {
     hash = label.charCodeAt(i) + ((hash << 5) - hash);
   }
-  return colors[Math.abs(hash) % colors.length] || colors[0] || "#1890ff";
+  return palette[Math.abs(hash) % palette.length] || palette[0] || "#1890ff";
 }
+
+// ⚠️ `setInterval` 的延时会被浏览器钳到 0（≈4ms）。`racingInterval={0}` / 负数 / NaN
+// 时每一 tick 都会重跑整条图表渲染管线（`positionedData` 起的 computed 链 + SVG 重绘），
+// `racingAutoPlay` 下挂载即把 CPU 打满、页面卡死。下限取 16ms（一帧），与逐帧动画的
+// 语义一致；非有限数回落默认值。同时兜住 `withDefaults` 管不到的显式 `null`。
+const safeRacingInterval = computed(() => {
+  const raw = props.racingInterval;
+  return typeof raw === "number" && Number.isFinite(raw) ? Math.max(16, raw) : 500;
+});
 
 function startRacing() {
   if (racingTimer) return;
@@ -601,8 +621,16 @@ function startRacing() {
     } else {
       currentFrame.value++;
     }
-  }, props.racingInterval ?? 500);
+  }, safeRacingInterval.value);
 }
+
+// `setInterval` 的延时只在创建时生效：运行中改 prop 不重建定时器就一直按旧值走，
+// 新值静默不生效。仅在播放中才重建（未播放时下次 startRacing 自然读到新值）。
+watch(safeRacingInterval, () => {
+  if (!racingTimer) return;
+  stopRacing();
+  startRacing();
+});
 
 function stopRacing() {
   if (racingTimer) {
@@ -660,7 +688,10 @@ const positionedData = computed((): PositionedSeries[] => {
   // Width calculations differ for stacked vs grouped
   let perWidth: number;
   let offset: number;
-  if (props.barWidth !== undefined) {
+  // `Math.min(props.barWidth, bandwidth)` 对 `NaN` 返回 `NaN` → 每根柱子宽度都是 `NaN`，
+  // 整个数据系列静默消失（坐标轴、图例照常渲染，最容易误判成"没有数据"）。
+  // `null` 走 `undefined` 之外的分支时会变成 0 宽，同样需要按缺省处理。
+  if (typeof props.barWidth === "number" && Number.isFinite(props.barWidth) && props.barWidth > 0) {
     // User-specified bar width
     perWidth = Math.min(props.barWidth, bandwidth);
     if (props.stacked) {
@@ -782,7 +813,7 @@ const markPointPositions = computed(() => {
 // ====== Value formatting ======
 function formatValue(v: number) {
   if (props.valueFormatter) return props.valueFormatter(v);
-  return v.toLocaleString();
+  return formatChartValue(v);
 }
 
 // ====== Grid rendering ======
@@ -841,7 +872,7 @@ function handleBarEnter(e: MouseEvent, series: PositionedSeries, bi: number, si:
     items: zoomFilteredData.value.map((s, sIdx) => ({
       label: s.name || bar.label,
       value: formatValue(s.values[bi] ?? 0),
-      color: props.colors[sIdx % props.colors.length] || "#1890ff",
+      color: safeColors.value[sIdx % safeColors.value.length] || "#1890ff",
     })),
     x: e.clientX,
     y: e.clientY,
@@ -885,9 +916,9 @@ function onZoomMouseUp() {
 // ====== Watchers ======
 watch(
   [
-    () => props.data,
+    () => data.value,
     () => props.series,
-    () => props.categories,
+    () => categories.value,
     () => chart.viewWidth.value,
     () => chart.viewHeight.value,
     () => props.stacked,

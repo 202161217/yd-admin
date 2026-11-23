@@ -15,6 +15,7 @@
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
         @click="onCanvasClick"
         @touchstart="onTouchStart"
         @touchmove.prevent="onTouchMove"
@@ -301,19 +302,22 @@ const svgRef = ref<SVGSVGElement | null>(null);
 const containerRef = ref<HTMLElement | null>(null);
 
 const viewport = useViewport();
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined；
+// 下游（含布局引擎的 config）统一读这一份非空视图。
+const safeLayoutConfig = computed<KgLayoutConfig>(() => props.layoutConfig ?? {});
+
 const zoomableRef = toRef(props, "zoomable");
 const pannableRef = toRef(props, "pannable");
 
 const { positions, relayout } = useGraphLayout({
   data: toRef(props, "data"),
   type: toRef(props, "type"),
-  config: toRef(props, "layoutConfig"),
+  config: safeLayoutConfig,
   rootId: toRef(props, "rootId"),
   viewport,
   engine: props.engine,
   onLayoutEnd: (pos) => emit("layout-end", pos),
 });
-
 // 交互状态
 const selectedIds = shallowRef<Set<string>>(new Set());
 const focusedId = ref<string | null>(null);
@@ -344,7 +348,12 @@ const containerStyle = computed(() => {
     props.height === undefined
       ? heightMap[props.size]
       : typeof props.height === "number"
-        ? `${props.height}px`
+        ? // 数字分支必须校验有限性（与 `transfer.cssSizeOf` 同一判据）：
+          // `height: NaN` 拼出 `"NaNpx"` 被浏览器丢弃、回落到 CSS 默认高度；
+          // `0` 则必须保留（折叠态合法）
+          Number.isFinite(props.height)
+          ? `${props.height}px`
+          : heightMap[props.size]
         : props.height;
   return { width: "100%", height: resolvedHeight, position: "relative" } as Record<string, string>;
 });
@@ -364,7 +373,16 @@ const { visibleIds, markGridDirty } = useVirtualRender({
   positions,
   transform: viewport.transform,
   viewSize: viewport.viewSize,
-  config: toRef(props, "layoutConfig") as never,
+  config: safeLayoutConfig as never,
+  // 直接由 schema 推导半径：renderedEntities 依赖 visibleIds，此处引用会形成循环
+  getRadii: () => {
+    const m = new Map<string, number>();
+    for (const e of renderEntities.value) {
+      const cfg = resolveEntityType(props.data.schema, e.type);
+      m.set(e.id, (cfg.size ?? KG_DEFAULT_ENTITY_SIZE) / 2);
+    }
+    return m;
+  },
 });
 
 const visibleSet = computed(() => new Set(visibleIds.value));
@@ -586,16 +604,27 @@ const onPointerMove = (e: PointerEvent): void => {
   }
   canvasEvents.handlePointerMove(e);
 };
+/** 框选结束后的第一次 click 属于同一次拖拽手势，须忽略（否则会清空刚选中的实体） */
+let suppressCanvasClick = false;
 const onPointerUp = (e: PointerEvent): void => {
   if (marquee.active.value) {
-    marquee.handlePointerUp(e);
+    suppressCanvasClick = marquee.handlePointerUp(e);
     return;
   }
   canvasEvents.handlePointerUp(e);
 };
+const onPointerCancel = (e: PointerEvent): void => {
+  if (marquee.active.value) {
+    marquee.cancel();
+    return;
+  }
+  canvasEvents.handlePointerCancel(e);
+};
 const onCanvasClick = (): void => {
-  // 圈选刚结束时不要触发空白点击清空选中
-  if (marquee.active.value) return;
+  if (suppressCanvasClick) {
+    suppressCanvasClick = false;
+    return;
+  }
   canvasEvents.handleCanvasClick();
 };
 // 触摸手势（单指平移 / 双指捏合）由 useCanvasEvents 统一管理，与 pointer 事件分离。
@@ -662,6 +691,9 @@ function onEntityPointerDown(id: string, e: PointerEvent): void {
   dragMoved = false;
   window.addEventListener("pointermove", onDragMove);
   window.addEventListener("pointerup", onDragUp);
+  // pointercancel：系统手势（滚动/触摸板/笔中断）会取消指针序列，
+  // 不监听则 pointerup 永不到来 —— 拖拽态与 window 监听一并卡死
+  window.addEventListener("pointercancel", onDragUp);
 }
 
 function onDragMove(e: PointerEvent): void {
@@ -681,9 +713,12 @@ function onDragUp(e: PointerEvent): void {
   if (e.pointerId !== dragPointerId) return;
   window.removeEventListener("pointermove", onDragMove);
   window.removeEventListener("pointerup", onDragUp);
-  if (dragMoved) suppressClick = true; // 拖拽后抑制紧随的 click 选中
+  window.removeEventListener("pointercancel", onDragUp);
+  // pointercancel 中断的拖拽没有紧随的 click，无需抑制选中
+  if (dragMoved && e.type !== "pointercancel") suppressClick = true;
+  else suppressClick = false;
   draggingId.value = null;
-  if (dragMoved) markGridDirty(); // 拖拽期网格未重建，松手后按最终位置重建一次
+  if (dragMoved) markGridDirty(); // 拖拽期网格未重建，结束（含取消）后按最终位置重建一次
 }
 
 function toggleEntityType(type: string): void {
@@ -1046,6 +1081,10 @@ onBeforeUnmount(() => {
   resizeObserver.disconnect();
   if (typeof window !== "undefined") window.removeEventListener("keydown", onGlobalKeydown);
   if (toastTimer) clearTimeout(toastTimer);
+  // 拖拽中卸载：window 级拖拽监听必须摘除，否则闭包泄漏且卸载后仍响应指针
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", onDragUp);
+  window.removeEventListener("pointercancel", onDragUp);
 });
 
 // 选择变化通知

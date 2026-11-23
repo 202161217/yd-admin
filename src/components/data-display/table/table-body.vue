@@ -5,6 +5,7 @@
       <template v-for="(row, index) in visibleRows" :key="row.__virtualIndex">
         <div
           role="row"
+          :aria-rowindex="ariaRowIndex(index)"
           :class="[
             e('tr'),
             {
@@ -673,6 +674,13 @@ const { e } = ns;
 
 const cellHeightStyle = computed(() => {
   if (props.cellHeight == null) return undefined;
+  /**
+   * ⚠️ 数字分支必须校验有限性（第九十一轮）：`cellHeight: NaN` 原先渲染成
+   * `height: NaNpx; minHeight: NaNpx` —— Vue 走 `setAttribute("style", …)`，
+   * 浏览器解析失败后**整条声明被丢弃**，行高约束静默失效（表格回到 auto 高度）。
+   * 非法数字视为「未设置」，交给 CSS 的默认行高。
+   */
+  if (typeof props.cellHeight === "number" && !Number.isFinite(props.cellHeight)) return undefined;
   const h = typeof props.cellHeight === "number" ? `${props.cellHeight}px` : props.cellHeight;
   return { height: h, minHeight: h } as Record<string, string>;
 });
@@ -923,6 +931,12 @@ function handleSelectChange(event: Event, col: Column, rowIndex: number) {
 }
 
 function handleEditorKeydown(event: KeyboardEvent, col: Column, rowIndex: number) {
+  // ⚠️ 中文/日文/韩文输入法用 Enter 确认候选词，此时**不能**当成「提交编辑」：
+  // 编辑器是 `<input>` / `<textarea>`，用户在拼音未上屏时按 Enter，浏览器派发的
+  // keydown 依然带 `key === "Enter"`。旧写法直接 commit，结果是「输入 `zhongwen`，
+  // 按 Enter 选词 → 单元格被提交为半截拼音、编辑框关闭」。
+  // `isComposing` 是标准判定；`keyCode === 229` 兜底个别旧版 IME / 浏览器。
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     clearBlurTimer();
@@ -1043,6 +1057,17 @@ function getRowInlineStyle(
 function isExpanded(index: number, row?: TableRow): boolean {
   if (row) return props.expandedRows.has(props.getRowKey(row));
   return props.expandedRows.has(index);
+}
+
+/**
+ * 虚拟模式下某行的 `aria-rowindex`。
+ *
+ * WAI-ARIA 要求它是**整表中的 1 基行号**，而虚拟滚动只把可视窗口挂进 DOM ——
+ * 没有它，读屏会把第 40 行读成「第 1 行」。表头占第 1 行，故数据行从 2 起。
+ * 用 `startIndex`（全局窗口偏移）而非循环下标 `index`（窗口内序号）。
+ */
+function ariaRowIndex(index: number): number {
+  return (props.startIndex || 0) + index + 2;
 }
 
 function emitRowClick(row: TableRow) {

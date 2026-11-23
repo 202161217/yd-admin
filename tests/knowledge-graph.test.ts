@@ -147,6 +147,32 @@ describe("YdKnowledgeGraph", () => {
     expect(w.emitted("entity-expand")).toBeTruthy();
   });
 
+  /**
+   * 徽标文字用 `--yd-color-fg`（暗色下 #f9fafb），圆点若恒为 #ffffff
+   * 则对比度 1.05:1 —— 「+ / −」在暗色主题里完全看不见。
+   * 圆点必须跟随画布背景令牌。
+   */
+  test("展开徽标圆点跟随主题背景（不得硬编码 #ffffff）", async () => {
+    const data = makeData();
+    data.entities[0]!.expandable = true;
+    w = mount(YdKnowledgeGraph, { props: { data, expandable: true } });
+    await nextTick();
+    const dot = w.find(".yd-knowledge-graph__entity-toggle circle");
+    expect(dot.exists()).toBe(true);
+    const fill = dot.attributes("fill") ?? "";
+    expect(fill).toContain("--yd-knowledge-graph-canvas-bg");
+    expect(fill.toLowerCase()).not.toBe("#ffffff");
+  });
+
+  test("实体节点描边跟随主题边框令牌（不得硬编码深色 rgba）", async () => {
+    w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+    await nextTick();
+    const shape = w.find(".yd-knowledge-graph__entity circle, .yd-knowledge-graph__entity rect");
+    expect(shape.exists()).toBe(true);
+    const stroke = shape.attributes("stroke") ?? "";
+    expect(stroke).toContain("--yd-knowledge-graph");
+  });
+
   test("highlightPath 高亮路径节点", async () => {
     w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
     await nextTick();
@@ -258,6 +284,56 @@ describe("YdKnowledgeGraph — 画布高度", () => {
     const style = w.find(".yd-knowledge-graph").attributes("style") ?? "";
     expect(style).toContain("height: 0px");
     expect(style).not.toContain("480px");
+    w.unmount();
+  });
+});
+
+/**
+ * `schema.entityTypes[x].size` 是消费者传入的 `number`：`NaN` / `Infinity` / 负数都合法。
+ * 下游 `radius = size / 2` 直接拼进 `rect x="-r" width="r*2"` 与 polygon points ——
+ * 实测 `size: NaN` 渲染出 `rect x="NaN" width="NaN"`，**实体整体消失**
+ * （circle / polygon 全部不出现，控制台无报错，看起来就像「数据没加载」）。
+ */
+describe("YdKnowledgeGraph — 实体 size 非有限值", () => {
+  function dataWithSize(size: number): KnowledgeGraphData {
+    return {
+      schema: {
+        entityTypes: { person: { label: "人物", size } },
+        relationTypes: {},
+      },
+      entities: [{ id: "a", type: "person", label: "A" }],
+      relations: [],
+    };
+  }
+
+  for (const [label, size] of [
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["负数", -5],
+  ] as const) {
+    test(`size=${label} 回落到默认尺寸，实体仍可见且画布不含 NaN`, async () => {
+      const w = mount(YdKnowledgeGraph, {
+        props: { data: dataWithSize(size) },
+        attachTo: document.body,
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      const html = w.find("svg").html();
+      expect(html).not.toContain("NaN");
+      // 默认 22 ⇒ circle r=11 / rect x=-11
+      const rect = w.findAll("rect").map((r) => r.attributes("x"));
+      expect(rect.some((x) => x === "-11")).toBe(true);
+      w.unmount();
+    });
+  }
+
+  test("正向对照：size=40 时半径就是 20", async () => {
+    const w = mount(YdKnowledgeGraph, {
+      props: { data: dataWithSize(40) },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    const rect = w.findAll("rect").map((r) => r.attributes("x"));
+    expect(rect.some((x) => x === "-20")).toBe(true);
     w.unmount();
   });
 });

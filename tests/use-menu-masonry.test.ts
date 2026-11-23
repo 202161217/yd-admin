@@ -236,3 +236,81 @@ describe("useMenuMasonry — 两遍布局 / reset / RO 观察目标（2026-11 �
     }
   });
 });
+
+/**
+ * 数值参数归一 —— `columnGap` / `rowGap` / `columnCount` 都是公共 composable 的入参，
+ * 且直接参与列宽与列高累加。`columnGap=NaN` ⇒ `columnWidth` 为 NaN ⇒ 每个卡片的
+ * `left`/`width` 全 NaN（masonry 布局整块消失，控制台无报错）。
+ * `?? ` 兜不住 `NaN`，必须显式判有限数。
+ */
+describe("useMenuMasonry — 数值参数归一", () => {
+  const dirty = [
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["负数", -8],
+  ] as const;
+
+  for (const [label, gap] of dirty) {
+    test(`columnGap=${label} 回落到 16，布局仍可计算`, async () => {
+      const { container } = makeContainer(400, [100, 100]);
+      const { slot } = mountMasonry({
+        container,
+        columnCount: 2,
+        columnGap: gap,
+        rowGap: 16,
+        itemCount: 2,
+      });
+      await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+      const positions = slot.positions.value;
+      expect(positions).toHaveLength(2);
+      // 回落 16 ⇒ 列宽 = floor((400 - 16) / 2) = 192
+      expect(positions[0]!.width).toBe(192);
+      expect(Number.isNaN(slot.height.value)).toBe(false);
+    });
+
+    test(`rowGap=${label} 回落到 16，容器高度仍有限`, async () => {
+      const { container } = makeContainer(400, [100, 100]);
+      const { slot } = mountMasonry({
+        container,
+        columnCount: 2,
+        columnGap: 16,
+        rowGap: gap,
+        itemCount: 2,
+      });
+      await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+      expect(Number.isNaN(slot.height.value)).toBe(false);
+      // 每项放置后都会累加一次 rowGap ⇒ 回落 16 时列高 = 100 + 16 = 116
+      // （未归一时 rowGap 为 NaN ⇒ 高度直接是 NaN，可区分）
+      expect(slot.height.value).toBe(116);
+    });
+  }
+
+  test("columnCount=NaN 回落到 4，不再产出空布局", async () => {
+    const { container } = makeContainer(400, [80, 80, 80, 80]);
+    const { slot } = mountMasonry({
+      container,
+      columnCount: Number.NaN,
+      columnGap: 0,
+      rowGap: 0,
+      itemCount: 4,
+    });
+    await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+    // 4 列 ⇒ 列宽 floor(400/4) = 100，四项各占一列
+    expect(slot.positions.value).toHaveLength(4);
+    expect(slot.positions.value[3]!.left).toBe(300);
+  });
+
+  test("正向对照：columnGap=20 时列宽按 20 计算", async () => {
+    const { container } = makeContainer(420, [100, 100]);
+    const { slot } = mountMasonry({
+      container,
+      columnCount: 2,
+      columnGap: 20,
+      rowGap: 0,
+      itemCount: 2,
+    });
+    await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+    // floor((420 - 20) / 2) = 200
+    expect(slot.positions.value[0]!.width).toBe(200);
+  });
+});

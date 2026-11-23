@@ -28,7 +28,7 @@
             :d="stepPath(series.points)"
             :stroke="chartColors[si % chartColors.length]"
             fill="none"
-            :stroke-width="lineWidth"
+            :stroke-width="safeLineWidth"
             :stroke-dasharray="dashArray"
             stroke-linejoin="round"
             stroke-linecap="round"
@@ -44,7 +44,7 @@
             :d="smoothPath(series.points, si)"
             :stroke="chartColors[si % chartColors.length]"
             fill="none"
-            :stroke-width="lineWidth"
+            :stroke-width="safeLineWidth"
             :stroke-dasharray="dashArray"
             stroke-linejoin="round"
             stroke-linecap="round"
@@ -60,7 +60,7 @@
             :d="linePath(series.points)"
             :stroke="chartColors[si % chartColors.length]"
             fill="none"
-            :stroke-width="lineWidth"
+            :stroke-width="safeLineWidth"
             :stroke-dasharray="dashArray"
             stroke-linejoin="round"
             stroke-linecap="round"
@@ -241,10 +241,10 @@ import {
   onBeforeUnmount,
   watch,
   nextTick,
+  useId,
   type Ref,
 } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
-import { generateId } from "../../../utils/core";
 import { t } from "../../../locales";
 import {
   useChart,
@@ -252,10 +252,12 @@ import {
   getDefaultColors,
   getChartErrorColor,
   getChartPrimaryAlpha,
+  formatChartValue,
 } from "./composables/use-chart";
 import { useDataZoom } from "./composables/use-data-zoom";
 import { sampleMinMax, sampleLttb } from "./composables/chart-sampling";
 import YdEmpty from "../empty/empty.vue";
+import type { MarkLineConfig, MarkPointConfig } from "./types";
 
 defineOptions({ name: "YdChartLine" });
 
@@ -264,18 +266,6 @@ const { e, b } = useNamespace("yd-chart-line");
 interface SeriesItem {
   name: string;
   data: number[];
-}
-
-interface MarkLineConfig {
-  value: number;
-  label?: string;
-  color?: string;
-}
-
-interface MarkPointConfig {
-  dataIndex: number;
-  label?: string;
-  color?: string;
 }
 
 interface Props {
@@ -337,6 +327,14 @@ const props = withDefaults(defineProps<Props>(), {
   animated: undefined,
   dashed: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const categories = computed<string[]>(() => props.categories ?? []);
+const series = computed<SeriesItem[]>(() => props.series ?? []);
+const data = computed<Array<{ label: string; value: number }>>(() => props.data ?? []);
+// `colors` 只被 `withDefaults` 兜住 undefined：显式 null 会传到
+// `props.colors[i % props.colors.length]`（渲染期读 `.length`）抛 TypeError，挂载即白屏。
+const colors = computed<string[]>(() => props.colors ?? getDefaultColors(5));
 
 // 新名优先，deprecated 别名兜底，出厂默认 true
 const _animated = computed(() => props.animated ?? true);
@@ -361,7 +359,7 @@ const chart = useChart(
     showGrid: props.showGrid,
     showTooltip: props.showTooltip,
     emptyText: props.emptyText,
-    colors: props.colors,
+    colors: colors.value,
   },
 );
 
@@ -380,24 +378,34 @@ const { tooltipVisible, tooltipStyle, handleMouseLeave, showAt } = useTooltipPos
   containerRef as Ref<HTMLElement | null>,
 );
 
+/**
+ * ⚠️ `lineWidth` 直接进 SVG `stroke-width`：`NaN` / `Infinity` 实测渲染
+ * `stroke-width="NaN"` —— 非法值被忽略，折线退回默认 1px 描边，消费者的线宽
+ * 配置**静默失效**。归一为「有限正数」。
+ */
+const safeLineWidth = computed(() => {
+  const v = props.lineWidth;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 2;
+});
+
 // ====== Data normalization ======
 const normalizedData = computed(() => {
-  if (props.series.length > 0) {
-    return props.series.map((s) => ({
+  if (series.value.length > 0) {
+    return series.value.map((s) => ({
       name: s.name,
       points: s.data.map((v, i) => ({
         value: v,
-        label: props.categories[i] || String(i),
+        label: categories.value[i] || String(i),
         cx: 0,
         cy: 0,
       })),
     }));
   }
-  if (props.data.length > 0) {
+  if (data.value.length > 0) {
     return [
       {
         name: "",
-        points: props.data.map((d) => ({
+        points: data.value.map((d) => ({
           value: d.value,
           label: d.label,
           cx: 0,
@@ -410,7 +418,7 @@ const normalizedData = computed(() => {
 });
 
 const cats = computed(() => {
-  if (props.categories.length > 0) return props.categories;
+  if (categories.value.length > 0) return categories.value;
   if (normalizedData.value.length > 0 && (normalizedData.value[0]?.points.length ?? 0) > 0)
     return normalizedData.value[0]!.points.map((p) => p.label);
   return [];
@@ -421,7 +429,7 @@ const zoom = useDataZoom({
   totalCount: computed(() => cats.value.length),
 });
 
-const uid = ref(generateId("chart"));
+const uid = ref(useId());
 
 // ====== Theme-resolved colors (computed to avoid repeated hex parsing) ======
 const resolvedZoomFill = computed(() => getChartPrimaryAlpha(0.15));
@@ -553,7 +561,7 @@ function areaPath(points: Array<{ cx: number; cy: number }>, si: number) {
 
 function formatValue(v: number) {
   if (props.valueFormatter) return props.valueFormatter(v);
-  return v.toLocaleString();
+  return formatChartValue(v);
 }
 
 // ====== Mark line Y positions ======
@@ -639,7 +647,7 @@ function showTooltipWithData(e: MouseEvent, _series: SeriesData, ptIdx: number) 
     items: zoomFilteredData.value.map((s, si) => ({
       label: s.name || catLabel,
       value: formatValue(s.points[ptIdx]?.value ?? 0),
-      color: props.colors[si % props.colors.length] ?? "#1890ff",
+      color: colors.value[si % colors.value.length] ?? "#1890ff",
     })),
     x: e.clientX,
     y: e.clientY,
@@ -679,9 +687,9 @@ function onZoomMouseUp() {
 // ====== Watchers ======
 watch(
   [
-    () => props.data,
-    () => props.series,
-    () => props.categories,
+    () => data.value,
+    () => series.value,
+    () => categories.value,
     () => chart.viewWidth.value,
     () => chart.viewHeight.value,
     () => zoom.visibleRange.value,

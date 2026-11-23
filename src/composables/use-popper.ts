@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, type Ref } from "vue";
 import { isClickOutside } from "../utils/click-outside";
 import { onEvent } from "../utils/event-registry";
+import { useEscapeLayer } from "./use-escape-layer.js";
 
 export type PopperTrigger = "hover" | "click" | "focus" | "manual";
 export type PopperScrollBehavior = "reposition" | "close";
@@ -62,6 +63,8 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
   const repositionKey = ref(0);
   const triggerRef = ref<HTMLElement>();
   const popupRef = options.popupRef ?? ref<HTMLElement>();
+  // 浮层独立成层：弹层内的 popover/tooltip 按 Escape 只关自己（五审 H）
+  const escapeLayer = useEscapeLayer(() => visible.value);
 
   const resolveTrigger = (): PopperTrigger =>
     typeof options.trigger === "function" ? options.trigger() : options.trigger;
@@ -177,7 +180,8 @@ export function usePopper(options: UsePopperOptions): UsePopperReturn {
     const e = event as KeyboardEvent;
     // Tab 会移动焦点 → 标记为键盘导航，紧随其后的 focusin 才算「键盘聚焦」
     if (e.key === "Tab") keyboardNavigating = true;
-    if (e.key === "Escape" && visible.value) hide();
+    // 只有本层是栈顶才消费：否则弹层内的浮层按 Escape 会连带关掉宿主（五审 H）
+    if (e.key === "Escape" && visible.value && escapeLayer.claim(event)) hide();
   }
 
   function handlePointerDown(): void {

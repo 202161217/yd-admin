@@ -471,7 +471,7 @@ function getComponent(field: FieldSchema) {
   const name = field.component || "Input";
   const component = componentMap[name];
   if (!component) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.warn(`[YdSchemaForm] Unknown component "${name}", falling back to Input.`);
     }
     return componentMap.Input;

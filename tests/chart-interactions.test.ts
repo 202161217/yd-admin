@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdChartBar from "../src/components/data-display/chart/chart-bar.vue";
@@ -159,6 +159,94 @@ describe("YdChartBar interactions", () => {
     });
     await nextTick();
     expect(w.find(".yd-chart-bar").exists()).toBe(true);
+  });
+
+  // `setInterval(fn, 0)` 每 tick 都把下一次排到当下：真实浏览器里是 ~4ms 的忙循环，
+  // 而每次 tick 都会重跑 `positionedData` 起的整条渲染链。守卫点是**下限 16ms** ——
+  // 推进 15ms 帧号不动，推进到 16ms 才走一帧。探针实证：不钳位时 `advanceTimersByTime(0)`
+  // 直接在 fake timers 里死循环，测试进程都退不出来。
+  test("racingInterval 0 被钳到一帧下限，不会变成忙循环", async () => {
+    vi.useFakeTimers();
+    try {
+      const racingData = [
+        { time: "T1", data: [{ label: "A", value: 10 }] },
+        { time: "T2", data: [{ label: "A", value: 20 }] },
+        { time: "T3", data: [{ label: "A", value: 30 }] },
+      ];
+      w = mount(YdChartBar, {
+        props: { racingData, racingInterval: 0, racingAutoPlay: true },
+      });
+      await nextTick();
+      const frameText = () =>
+        w.find(".yd-chart-bar__racing-info").text().replace(/\s+/g, " ").trim();
+      expect(frameText()).toContain("1 / 3");
+
+      vi.advanceTimersByTime(15);
+      await nextTick();
+      expect(frameText()).toContain("1 / 3");
+
+      vi.advanceTimersByTime(1);
+      await nextTick();
+      expect(frameText()).toContain("2 / 3");
+    } finally {
+      w.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  test("正向对照：显式 40ms 仍按 40ms 走", async () => {
+    vi.useFakeTimers();
+    try {
+      const racingData = [
+        { time: "T1", data: [{ label: "A", value: 10 }] },
+        { time: "T2", data: [{ label: "A", value: 20 }] },
+      ];
+      w = mount(YdChartBar, {
+        props: { racingData, racingInterval: 40, racingAutoPlay: true },
+      });
+      await nextTick();
+      const frameText = () =>
+        w.find(".yd-chart-bar__racing-info").text().replace(/\s+/g, " ").trim();
+
+      vi.advanceTimersByTime(39);
+      await nextTick();
+      expect(frameText()).toContain("1 / 2");
+
+      vi.advanceTimersByTime(1);
+      await nextTick();
+      expect(frameText()).toContain("2 / 2");
+    } finally {
+      w.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  // 运行中改 prop：`setInterval` 的延时只在创建时生效，不重建定时器新值就静默不生效。
+  test("播放中改 racingInterval 会重建定时器并立即按新间隔走", async () => {
+    vi.useFakeTimers();
+    try {
+      const racingData = [
+        { time: "T1", data: [{ label: "A", value: 10 }] },
+        { time: "T2", data: [{ label: "A", value: 20 }] },
+      ];
+      w = mount(YdChartBar, {
+        props: { racingData, racingInterval: 1000, racingAutoPlay: true },
+      });
+      await nextTick();
+      const frameText = () =>
+        w.find(".yd-chart-bar__racing-info").text().replace(/\s+/g, " ").trim();
+      expect(frameText()).toContain("1 / 2");
+
+      await w.setProps({ racingInterval: 20 });
+      await nextTick();
+      // 旧定时器（1000ms）已被清掉：推进 20ms 就该走一帧
+      vi.advanceTimersByTime(20);
+      await nextTick();
+      expect(frameText()).toContain("2 / 2");
+    } finally {
+      w.unmount();
+      vi.useRealTimers();
+    }
   });
 });
 

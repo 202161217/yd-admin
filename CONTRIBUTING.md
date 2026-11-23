@@ -29,7 +29,7 @@ pnpm test                  # 全量测试（基线耗时见 AGENTS.md，提交�
 
 日常小改动可用 `pnpm test:related <changed-src-file>` 只跑受影响的测试文件，但**全量 `pnpm test` 是唯一门禁**，related 绿不等于全绿。
 
-> 当前 `pre-commit` hook 会串行执行 `pnpm check && pnpm guard && pnpm validate:types && pnpm test`，耗时较长，请预留时间。
+> 当前 `pre-commit` hook 会串行执行 `pnpm check && pnpm validate:types && pnpm test`，耗时较长，请预留时间。
 
 ## 编码约定
 

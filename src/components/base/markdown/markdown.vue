@@ -562,6 +562,10 @@ const renderMode = computed(() =>
 );
 
 // 事件委托处理代码块复制按钮（inline onclick 会被 DOMPurify 剥离）
+// 复位定时器持有的 btn 在块重渲染/卸载后会脱离文档，写它是 GC 垃圾；
+// 记录 id 以便覆盖与卸载时清除
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
 function handleContentClick(event: MouseEvent) {
   const target = event.target as HTMLElement;
   const btn = target.closest<HTMLButtonElement>("[data-yd-copy]");
@@ -571,8 +575,9 @@ function handleContentClick(event: MouseEvent) {
   const codeText = (pre?.querySelector("code")?.textContent ?? "").trim();
   if (!codeText) return;
   const settle = () => {
+    if (copyResetTimer) clearTimeout(copyResetTimer);
     btn.textContent = t("markdown.copied");
-    setTimeout(() => {
+    copyResetTimer = setTimeout(() => {
       btn.textContent = t("markdown.copy");
     }, 2000);
   };
@@ -742,7 +747,20 @@ function hydrateCodeBlocks(root: HTMLElement) {
     if (codeMounts.has(key)) continue;
     const mounted: HTMLElement[] = [];
     for (const target of el.querySelectorAll<HTMLElement>(".yd-md-code")) {
-      const lang = decodeURIComponent(target.dataset.ydCodeLang || "");
+      /**
+       * ⚠️ 安全解码（第九十二轮，与 `shiki-render.ts` 同一判据）：
+       * `decodeURIComponent` 对非法百分号序列抛 `URIError`，而这里逐块循环、
+       * 抛错会让**后续所有代码块**都挂载不上（不只是出错的那一个）。
+       */
+      let lang = "";
+      const rawLang = target.dataset.ydCodeLang;
+      if (rawLang) {
+        try {
+          lang = decodeURIComponent(rawLang);
+        } catch {
+          lang = "";
+        }
+      }
       // 代码文本从回退 <code> 读回（属性通道会被值级消毒剥除，见 R8 教训）
       const code = target.querySelector("code")?.textContent ?? "";
       const vnode = createVNode(YdCodeBlock, {
@@ -1118,35 +1136,49 @@ function handlePreviewScroll() {
 }
 
 // Fullscreen
+/** 把内部状态同步到「是否挂着 Esc 监听」，进入/退出全屏的唯一落实点 */
+function syncFullscreenListener(on: boolean) {
+  if (typeof document === "undefined") return;
+  if (on) document.addEventListener("keydown", handleEscapeKey);
+  else document.removeEventListener("keydown", handleEscapeKey);
+}
+
+function setFullscreen(next: boolean) {
+  if (isFullscreen.value === next) return;
+  isFullscreen.value = next;
+  emit("update:fullscreen", next);
+  syncFullscreenListener(next);
+}
+
 function toggleFullscreen() {
-  isFullscreen.value = !isFullscreen.value;
-  emit("update:fullscreen", isFullscreen.value);
-  if (isFullscreen.value) {
-    document.addEventListener("keydown", handleEscapeKey);
-  } else {
-    document.removeEventListener("keydown", handleEscapeKey);
-  }
+  setFullscreen(!isFullscreen.value);
 }
 
 function handleEscapeKey(e: KeyboardEvent) {
   if (e.key === "Escape" && isFullscreen.value) {
-    toggleFullscreen();
+    setFullscreen(false);
   }
 }
+
+// `fullscreen` 是双向绑定 prop（文档同时列了 `update:fullscreen`），
+// 必须响应父组件的后续变更 —— 只在 onMounted 读一次会让「父组件改 prop」
+// 既不进入全屏、也挂不上 Esc 监听。
+watch(
+  () => props.fullscreen,
+  (val) => setFullscreen(val),
+);
 
 onMounted(() => {
   if (props.editable && textareaRef.value) {
     textareaRef.value.focus();
   }
-  if (props.fullscreen) {
-    isFullscreen.value = true;
-    document.addEventListener("keydown", handleEscapeKey);
-  }
+  if (isFullscreen.value) syncFullscreenListener(true);
 });
 
 onUnmounted(() => {
-  document.removeEventListener("keydown", handleEscapeKey);
+  if (typeof document !== "undefined") document.removeEventListener("keydown", handleEscapeKey);
   debouncedRender.cancel();
+  if (copyResetTimer) clearTimeout(copyResetTimer);
   if (syncScrollRaf !== null) cancelAnimationFrame(syncScrollRaf);
   unmountCodeBlocks();
 });

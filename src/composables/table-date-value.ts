@@ -158,7 +158,7 @@ export type DateFilterRange = NonNullable<FilterState["dateRange"]>;
 const warnedBounds = new Set<string>();
 
 function warnUnparsableBound(bound: string): void {
-  if (!import.meta.env.DEV || warnedBounds.has(bound)) return;
+  if (!import.meta.env?.DEV || warnedBounds.has(bound)) return;
   warnedBounds.add(bound);
   console.warn(
     `[YdTable] 日期筛选边界 "${bound}" 无法解析为日期，已忽略该边界。` +

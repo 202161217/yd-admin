@@ -188,6 +188,36 @@ describe("dt / nf 格式化", () => {
   test("nf honors NumberFormat options", () => {
     expect(nf(0.256, { style: "percent" }, "en-US")).toBe("26%");
   });
+
+  /**
+   * 第九十二轮：`Intl` 的**第三个**抛错段 —— 非法 `options`。
+   * 前两段（locale 标签、被格式化的 value）早已守住，但 `options` 直接来自消费者：
+   * - `timeZone: "Mars/Phobos"` → `RangeError: Invalid time zone specified`
+   * - `dateStyle: "nonsense"` → `RangeError: Value … out of range`
+   * - `dateStyle` 与 `year` 混用 → `TypeError: Invalid option : option`
+   * 构造失败不会被缓存，所以每次渲染都会重抛一次 —— 一个拼错的 `timeZone`
+   * 足以让整块 UI 持续白屏。
+   */
+  test("dt 对非法 options 返回空串而不是抛 RangeError", () => {
+    expect(() => dt(new Date(2025, 0, 15), { timeZone: "Mars/Phobos" }, "en-US")).not.toThrow();
+    expect(dt(new Date(2025, 0, 15), { timeZone: "Mars/Phobos" }, "en-US")).toBe("");
+
+    expect(() => dt(new Date(2025, 0, 15), { dateStyle: "nonsense" }, "en-US")).not.toThrow();
+    expect(dt(new Date(2025, 0, 15), { dateStyle: "nonsense" }, "en-US")).toBe("");
+  });
+
+  test("nf 对非法 options 回退为原始数值字符串而不是抛错", () => {
+    // `unit: "bogus"` 在构造期由 RangeError 拒绝
+    expect(() =>
+      nf(1.5, { style: "unit", unit: "bogus" } as Intl.NumberFormatOptions),
+    ).not.toThrow();
+    expect(nf(1.5, { style: "unit", unit: "bogus" } as Intl.NumberFormatOptions)).toBe("1.5");
+  });
+
+  test("正向对照：合法 options 仍然生效，且不受前一条失败影响", () => {
+    expect(dt(new Date(2025, 0, 15), { month: "long" }, "en-US")).toBe("January");
+    expect(nf(0.5, { style: "percent" }, "en-US")).toBe("50%");
+  });
 });
 
 describe("changeLocale 切换语言", () => {

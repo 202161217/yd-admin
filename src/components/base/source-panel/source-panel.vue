@@ -109,6 +109,9 @@ const props = withDefaults(defineProps<Props>(), {
   defaultSelectedIndex: 0,
   size: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const sources = computed<SourceItem[]>(() => props.sources ?? []);
 
 const emit = defineEmits<{
   (e: "update:visible", value: boolean): void;
@@ -120,10 +123,21 @@ const ns = useNamespace("yd-source-panel");
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 
+/**
+ * 索引归一：`sources[NaN]` / `sources[-20]` 都是 `undefined`，选中项与详情区**整块空白**
+ * （实测 `NaN` / `Infinity` / `-20` / `null` 四种输入都会让详情标题消失）。
+ * 下方那个"列表收缩时夹紧"的 watcher **只守上界**（`> length - 1`），
+ * 挡不住 NaN 与负数 —— 注释写的"避免残留越界索引"实际只兑现了一半。
+ */
+function normalizeIndex(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.max(Math.trunc(value), 0);
+}
+
 const resolvedSize = computed(() => props.size ?? configSize.value);
 /** 当前选中项：点击列表时内部推进；面板重开 / 外部重置 defaultSelectedIndex 时回到默认 */
-const selectedIndex = ref(props.defaultSelectedIndex);
-const selectedSource = computed(() => props.sources[selectedIndex.value]);
+const selectedIndex = ref(normalizeIndex(props.defaultSelectedIndex));
+const selectedSource = computed(() => sources.value[selectedIndex.value]);
 
 // aria-modal 面板打开期间锁 body 滚动（此前未接，背景可随手指滚动）
 useBodyScrollLock(computed(() => props.visible));
@@ -184,7 +198,7 @@ watch(
   () => props.visible,
   (visible) => {
     if (visible) {
-      selectedIndex.value = props.defaultSelectedIndex;
+      selectedIndex.value = normalizeIndex(props.defaultSelectedIndex);
       previouslyFocused = document.activeElement as HTMLElement | null;
       nextTick(() => {
         panelEl.value?.focus();
@@ -196,20 +210,26 @@ watch(
   },
 );
 
-// 外部更新默认选中项 → 跟随
+// 外部更新默认选中项 → 跟随（同样要归一，否则 NaN / 负数会让详情区空白）
 watch(
   () => props.defaultSelectedIndex,
   (index) => {
-    selectedIndex.value = index;
+    selectedIndex.value = normalizeIndex(index);
   },
 );
 
-// 来源列表收缩时夹紧到合法区间，避免残留越界索引渲染出 undefined 详情
+// 列表收缩时夹紧到合法区间，避免残留越界索引渲染出 undefined 详情。
+// 必须**双向**判定：旧写法只判 `> length - 1`，而 `NaN > x` 恒假、负数永远满足条件。
 watch(
-  () => props.sources,
+  () => sources.value,
   (list) => {
-    if (selectedIndex.value > list.length - 1) {
-      selectedIndex.value = Math.max(0, list.length - 1);
+    const last = list.length - 1;
+    if (
+      !Number.isInteger(selectedIndex.value) ||
+      selectedIndex.value > last ||
+      selectedIndex.value < 0
+    ) {
+      selectedIndex.value = Math.max(0, last);
     }
   },
 );

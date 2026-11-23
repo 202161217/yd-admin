@@ -65,7 +65,21 @@ export interface PopperPositionResult {
   arrowPlacement: PopperArrowPlacement;
 }
 
-const toPx = (value: number | string): string => (typeof value === "number" ? `${value}px` : value);
+/**
+ * 尺寸值 → CSS 字符串。
+ *
+ * ⚠️ 数字分支必须校验有限性（第九十一轮）：`width: NaN` 会拼出 `"NaNpx"`。
+ * Vue 走 `setAttribute("style", …)`（不是 CSSOM 的 `style.width = …`，后者会直接
+ * 拒绝非法值），所以非法声明会**原样进入 DOM** 再被浏览器丢弃 —— 浮层没有宽度，
+ * 按内容收缩。这个函数是 popover / tooltip / dropdown 全部尺寸的唯一出口，
+ * 一处归一覆盖整族。
+ *
+ * 返回 `undefined` 表示「不写该声明」，调用方据此跳过赋值。
+ */
+const toPx = (value: number | string): string | undefined => {
+  if (typeof value === "number") return Number.isFinite(value) ? `${value}px` : undefined;
+  return value;
+};
 
 const zIndexToString = (zIndex: string | number): string => String(zIndex);
 
@@ -185,8 +199,14 @@ function computePopover(params: ComputePopperPositionParams): PopperPositionResu
 
   const base = params.placement in positions ? positions[params.placement] : positions.top;
   const style: Record<string, string> = { ...base };
-  if (width !== undefined && width !== "auto") style.width = toPx(width);
-  if (maxHeight !== undefined) style.maxHeight = toPx(maxHeight);
+  if (width !== undefined && width !== "auto") {
+    const w = toPx(width);
+    if (w !== undefined) style.width = w;
+  }
+  if (maxHeight !== undefined) {
+    const mh = toPx(maxHeight);
+    if (mh !== undefined) style.maxHeight = mh;
+  }
   const baseDir = params.placement.split("-")[0] ?? "top";
   const arrowPlacement = POPOVER_ARROW_MAP[baseDir] ?? "bottom";
   return { style, arrowPlacement };

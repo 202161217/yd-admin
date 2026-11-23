@@ -212,7 +212,9 @@ const isImage = computed(() => {
 });
 
 const formattedSize = computed(() => {
-  if (!resolvedSizeBytes.value) return "";
+  // 非有限数（±Infinity）会绕过 `!size` 守卫（它们 truthy），
+  // 直接拼成 "Infinity MB" / "-Infinity B" 上屏。NaN 因 falsy 已落入空串分支。
+  if (!Number.isFinite(resolvedSizeBytes.value) || !resolvedSizeBytes.value) return "";
   if (resolvedSizeBytes.value < 1024) return `${resolvedSizeBytes.value} B`;
   if (resolvedSizeBytes.value < 1024 * 1024) {
     return `${(resolvedSizeBytes.value / 1024).toFixed(1)} KB`;

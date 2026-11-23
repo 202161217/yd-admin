@@ -20,6 +20,7 @@
           <div v-if="showHeader" :class="e('header')">
             <h3 :class="e('title')">{{ title }}</h3>
             <button
+              type="button"
               v-if="closable"
               :class="e('close')"
               :aria-label="t('drawer.close')"
@@ -132,14 +133,21 @@ interface Emits {
 
 const emit = defineEmits<Emits>();
 
-const { visibleValue, containerRef, handleOverlayClick, onAfterEnter, onAfterLeave, handleClose } =
-  useOverlay(
-    computed(() => props.modelValue),
-    (val) => emit("update:modelValue", val),
-    () => emit("close"),
-    () => emit("open"),
-    { maskClosable: props.maskClosable },
-  );
+const {
+  visibleValue,
+  containerRef,
+  handleOverlayClick,
+  onAfterEnter,
+  onAfterLeave,
+  handleClose,
+  setVisible,
+} = useOverlay(
+  computed(() => props.modelValue),
+  (val) => emit("update:modelValue", val),
+  () => emit("close"),
+  () => emit("open"),
+  { maskClosable: props.maskClosable },
+);
 
 /**
  * 实际生效的方位。
@@ -159,7 +167,17 @@ const isVertical = computed(
 );
 
 const drawerStyle = computed(() => {
-  const size = typeof props.width === "number" ? `${props.width}px` : props.width;
+  /**
+   * ⚠️ 数字分支必须校验有限性（第九十一轮）：`width: NaN` 拼出 `"NaNpx"` 被浏览器
+   * 丢弃，抽屉尺寸回到 `auto` —— 贴边的抽屉会缩成内容宽度，遮罩下只剩一条细条，
+   * 看起来像抽屉根本没打开。非法值回落默认 400；`0` 保留（收起态合法）。
+   */
+  const size =
+    typeof props.width === "number"
+      ? Number.isFinite(props.width) && props.width >= 0
+        ? `${props.width}px`
+        : "400px"
+      : props.width;
   return isVertical.value ? { height: size } : { width: size };
 });
 
@@ -191,10 +209,10 @@ defineExpose({
   /** 打开时聚焦首个可聚焦元素（a11y F1） */
   focusFirst,
   open: () => {
-    visibleValue.value = true;
+    setVisible(true);
   },
   close: () => {
-    visibleValue.value = false;
+    setVisible(false);
   },
 });
 </script>

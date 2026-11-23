@@ -23,9 +23,10 @@ describe("YdTable", () => {
     wrapper = mount(YdTable, { props: { columns, data } });
     const roots = wrapper.findAll(".yd-table-wrapper");
     expect(roots.length).toBe(1);
-    // 根元素带 role=table + 默认 aria-label（中文默认语言）
-    expect(roots[0]!.attributes("role")).toBe("table");
-    expect(roots[0]!.attributes("aria-label")).toBe("数据表格");
+    // 表格语义落在原生 <table> 上（根 div 不承载 role=table —— 它不含任何行）
+    expect(roots[0]!.attributes("role")).toBeUndefined();
+    const table = wrapper.find("table");
+    expect(table.attributes("aria-label")).toBe("数据表格");
     // 内层滚动容器是**另一个**类（单破折号 vs 双下划线），别混
     expect(wrapper.findAll(".yd-table__wrapper").length).toBe(1);
     expect(wrapper.findAll("tbody tr").length).toBe(2);
@@ -83,13 +84,13 @@ describe("YdTable", () => {
     await nextTick();
     const loaders = wrapper.findAll(".yd-table__loading");
     expect(loaders.length).toBe(1);
-    // 默认提示文案 + 根元素 aria-busy
+    // 默认提示文案 + 表格元素 aria-busy
     expect(loaders[0]!.text()).toContain("加载中");
-    expect(wrapper.find(".yd-table-wrapper").attributes("aria-busy")).toBe("true");
+    expect(wrapper.find("table").attributes("aria-busy")).toBe("true");
     // 成对：关掉后遮罩消失、aria-busy 一并撤销
     await wrapper.setProps({ loading: false });
     expect(wrapper.findAll(".yd-table__loading").length).toBe(0);
-    expect(wrapper.find(".yd-table-wrapper").attributes("aria-busy")).toBeUndefined();
+    expect(wrapper.find("table").attributes("aria-busy")).toBeUndefined();
   });
   test("emptyText prop", () => {
     wrapper = mount(YdTable, { props: { columns, data: [], emptyText: "No data" } });
@@ -102,7 +103,7 @@ describe("YdTable", () => {
   });
   test("ariaLabel", () => {
     wrapper = mount(YdTable, { props: { columns, data, ariaLabel: "Users" } });
-    expect(wrapper.find(".yd-table-wrapper").attributes("aria-label")).toBe("Users");
+    expect(wrapper.find("table").attributes("aria-label")).toBe("Users");
   });
   test("row-click emits", async () => {
     wrapper = mount(YdTable, { props: { columns, data } });

@@ -1,5 +1,5 @@
 <template>
-  <div :class="[cn('yd-upload'), `yd-upload--${listType}`, { 'yd-upload--disabled': disabled }]">
+  <div :class="[cn('yd-upload'), `yd-upload--${listType}`, { 'yd-upload--disabled': isDisabled }]">
     <!-- 文件列表 -->
     <div v-if="displayList.length > 0" :class="e('list')">
       <template v-if="listType === 'picture'">
@@ -49,7 +49,8 @@
           </div>
           <!-- 删除按钮 -->
           <button
-            v-if="!disabled"
+            type="button"
+            v-if="!isDisabled"
             :class="e('card-remove')"
             :aria-label="t('upload.removeFile')"
             @click="handleRemove(file.uid)"
@@ -106,7 +107,8 @@
           </span>
 
           <button
-            v-if="!disabled"
+            type="button"
+            v-if="!isDisabled"
             :class="e('file-remove')"
             :aria-label="t('upload.removeFile')"
             @click="handleRemove(file.uid)"
@@ -121,12 +123,12 @@
     <div
       :class="[
         e('trigger'),
-        { [e('trigger--dragover')]: isDragOver, [e('trigger--disabled')]: disabled },
+        { [e('trigger--dragover')]: isDragOver, [e('trigger--disabled')]: isDisabled },
       ]"
       role="button"
       tabindex="0"
       :aria-label="t('upload.clickOrDrag')"
-      :aria-disabled="disabled || undefined"
+      :aria-disabled="isDisabled || undefined"
       @click="handleClick"
       @keydown.enter="handleClick"
       @keydown.space.prevent="handleClick"
@@ -139,7 +141,7 @@
         type="file"
         :multiple="multiple"
         :accept="accept"
-        :disabled="disabled"
+        :disabled="isDisabled"
         hidden
         @change="handleFileChange"
       />
@@ -157,12 +159,14 @@
 
 <script setup lang="ts">
 import "./upload.css";
-import { onBeforeUnmount, onUnmounted, ref, watch } from "vue";
+import { computed, inject, onBeforeUnmount, onUnmounted, ref, watch } from "vue";
 import { cn, generateId } from "../../../utils/core";
 import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";
 import YdSpin from "../../feedback/spin/spin.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormContext } from "../../form/types";
 import type { UploadFile, CustomRequestContext } from "./types";
 const { e } = useNamespace("yd-upload");
 
@@ -258,6 +262,27 @@ const props = withDefaults(defineProps<Props>(), {
   mockUpload: false,
 });
 
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const fileList = computed<UploadFile[]>(() => props.fileList ?? []);
+
+/**
+ * ⚠️ `maxSize` / `maxCount` 是消费者的 `number`，`NaN` / `Infinity` / 负数都合法，
+ * 而 `processFiles` 里的判据写成 `if (props.maxCount && …)` / `if (props.maxSize && …)`：
+ * **`NaN` 是 falsy** ⇒ 判据整条短路 ⇒ **体积/数量限制静默失效**（实测 `maxSize: NaN`
+ * 时 50 MB 文件被直接收下、不 emit `exceed`；`maxCount: NaN` 一次收下 5 个）。
+ * 归一为「有限正数」；非法值回落到声明默认值 —— 限额类 prop 的失效方向必须是
+ * 「仍然限制」，绝不能是「放开」。
+ */
+const safeMaxSize = computed(() => {
+  const v = props.maxSize;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 10;
+});
+const safeMaxCount = computed(() => {
+  const v = props.maxCount;
+  return typeof v === "number" && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 9;
+});
+
 interface Emits {
   (e: "update:fileList", value: UploadFile[]): void;
   (e: "change", file: UploadFile, fileList: UploadFile[]): void;
@@ -278,6 +303,9 @@ interface Emits {
 const emit = defineEmits<Emits>();
 const inputRef = ref<HTMLInputElement>();
 const isDragOver = ref(false);
+const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+/** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 const objectUrls = new Set<string>();
 /** uid → Blob URL 缓存：模板重渲染不会重复 createObjectURL（每次调用都泄漏一个 URL） */
@@ -289,25 +317,48 @@ let isUnmounted = false;
 //
 // 为什么需要本地列表？
 //   在测试或纯展示场景中，父组件可能不响应 update:fileList emit，
-//   导致 props.fileList 始终不变。如果只靠 props.fileList 做变更定位，
+//   导致 fileList.value 始终不变。如果只靠 fileList.value 做变更定位，
 //   上传中 / mockUpload / 无 customRequest 路径下 patchFile 会找不到文件。
 //
 // 同步策略：
-//   - watch props.fileList → 同步到 localList（外部显式 reset / 替换时）
+//   - watch fileList.value → 同步到 localList（外部显式 reset / 替换时）
 //   - 内部变更 → localList 直接改 + emit("update:fileList")
-//   - 当父组件正确响应 emit 时，双写保证 props.fileList 和 localList 一致
+//   - 当父组件正确响应 emit 时，双写保证 fileList.value 和 localList 一致
 // ─────────────────────────────────────────────────────────────────────────────
-const localList = ref<UploadFile[]>([...props.fileList]);
+const localList = ref<UploadFile[]>([...fileList.value]);
 
 watch(
-  () => props.fileList,
+  () => fileList.value,
   (newList) => {
     localList.value = [...newList];
   },
 );
 
 /** 模板绑定的列表：始终指向 localList，保证内部状态立即可见 */
-const displayList = localList;
+/**
+ * 归一后的上传进度（0~100 的有限数），`undefined` 表示「进度未知」。
+ *
+ * `fileList` 是**消费者传入的 prop**，`progress` 由外部写入，组件无法假设其合法：
+ *  - `NaN` 能通过 `!= null` 判定 → 文字直接渲染成字面量 `"NaN%"`；
+ *  - 超出 0~100（如 `180`）→ `width: 180%` 溢出轨道。
+ * 两条都静默发生、无任何报错。`undefined` 保留「未知」语义（由 CSS 的
+ * `--indeterminate` 动画表达），与 `0`（真实的「刚开始」）区分开。
+ */
+function normalizeProgress(value: number | undefined): number | undefined {
+  if (value === null || value === undefined || !Number.isFinite(value)) return undefined;
+  return Math.min(100, Math.max(0, value));
+}
+
+/**
+ * 实际渲染的列表 —— 在**唯一出口**归一 `progress`，模板保持直接读取。
+ *
+ * 放在这里而不是模板里：进度被 6 处读取（两种列表形态 × 宽度/文字/未知态判定），
+ * 逐处调用归一函数既啰嗦又容易漏掉一处；而在 `localList` 写入侧归一只能挡住
+ * 内部路径，**挡不住消费者直接传入的 `fileList`**（受控用法下那是常态）。
+ */
+const displayList = computed<UploadFile[]>(() =>
+  localList.value.map((f) => ({ ...f, progress: normalizeProgress(f.progress) })),
+);
 
 /** 在本地列表中找到目标文件并应用 updater；返回 null 表示未找到 */
 function updateLocalFile(
@@ -377,19 +428,19 @@ function formatSize(bytes: number): string {
 }
 
 function handleClick() {
-  if (!props.disabled) inputRef.value?.click();
+  if (!isDisabled.value) inputRef.value?.click();
 }
 
 function handleFileChange(event: Event) {
   const files = (event.target as HTMLInputElement).files;
-  if (!files || props.disabled) return;
+  if (!files || isDisabled.value) return;
   processFiles(Array.from(files));
   if (inputRef.value) inputRef.value.value = "";
 }
 
 function handleDrop(event: DragEvent) {
   isDragOver.value = false;
-  if (props.disabled) return;
+  if (isDisabled.value) return;
   if (event.dataTransfer?.files) {
     processFiles(Array.from(event.dataTransfer.files));
   }
@@ -408,7 +459,7 @@ function isFileAccepted(file: File): boolean {
 async function processFiles(files: File[]) {
   const acceptedFiles: File[] = [];
   for (const file of files) {
-    if (props.maxCount && localList.value.length + acceptedFiles.length >= props.maxCount) {
+    if (localList.value.length + acceptedFiles.length >= safeMaxCount.value) {
       emit("exceed", file);
       continue;
     }
@@ -416,7 +467,7 @@ async function processFiles(files: File[]) {
       emit("exceed", file);
       continue;
     }
-    if (props.maxSize && file.size > props.maxSize * 1024 * 1024) {
+    if (file.size > safeMaxSize.value * 1024 * 1024) {
       emit("exceed", file);
       continue;
     }
@@ -453,7 +504,11 @@ function processUpload(file: UploadFile) {
   // 构造 onProgress 回调：由 customRequest 或内部 mock 调用
   const onProgress = (percent: number) => {
     if (isUnmounted) return;
-    const clamped = Math.min(100, Math.max(0, percent));
+    // ⚠️ `Math.min/max` 对 `NaN` 原样返回 —— 夹紧不等于归一。
+    // 非法上报（NaN/Infinity）直接忽略：既不能伪造一个 0，也不该把 NaN
+    // 存进状态（渲染层会显示成字面量 "NaN%"）。
+    const clamped = normalizeProgress(percent);
+    if (clamped === undefined) return;
     const result = updateLocalFile(file.uid, (f) => ({ ...f, progress: clamped }));
     if (result) {
       emit("progress", result.updatedFile, clamped);

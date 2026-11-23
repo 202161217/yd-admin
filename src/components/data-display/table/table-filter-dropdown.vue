@@ -54,10 +54,10 @@
         <span :class="e('filter-dropdown-title')">{{ column.title }}</span>
       </div>
       <div :class="e('filter-dropdown-actions')">
-        <button :class="e('filter-action-btn')" @click="$emit('select-all')">
+        <button type="button" :class="e('filter-action-btn')" @click="$emit('select-all')">
           {{ t("table.filterSelectAll") }}
         </button>
-        <button :class="e('filter-action-btn')" @click="$emit('clear-select')">
+        <button type="button" :class="e('filter-action-btn')" @click="$emit('clear-select')">
           {{ t("table.filterClear") }}
         </button>
       </div>
@@ -104,13 +104,18 @@
     </template>
     <div :class="e('filter-dropdown-footer')">
       <!-- 仅在列声明了 `filterDefault` 时出现：否则「重置」与「清除」等价，摆两个按钮只会误导 -->
-      <button v-if="column.filterDefault" :class="e('filter-reset-btn')" @click="$emit('reset')">
+      <button
+        type="button"
+        v-if="column.filterDefault"
+        :class="e('filter-reset-btn')"
+        @click="$emit('reset')"
+      >
         {{ t("table.filterReset") }}
       </button>
-      <button :class="e('filter-clear-btn')" @click="$emit('clear')">
+      <button type="button" :class="e('filter-clear-btn')" @click="$emit('clear')">
         {{ t("table.filterClear") }}
       </button>
-      <button :class="e('filter-apply-btn')" @click="$emit('apply')">
+      <button type="button" :class="e('filter-apply-btn')" @click="$emit('apply')">
         {{ t("table.filterConfirm") }}
       </button>
     </div>

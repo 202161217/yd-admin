@@ -61,7 +61,7 @@ const MAX_COVERED_CELLS = 1_000_000;
 const warnedValues = new Set<string>();
 
 function warnOnce(key: string, message: string): void {
-  if (!import.meta.env.DEV || warnedValues.has(key)) return;
+  if (!import.meta.env?.DEV || warnedValues.has(key)) return;
   warnedValues.add(key);
   console.warn(message);
 }

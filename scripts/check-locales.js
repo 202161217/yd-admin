@@ -198,10 +198,84 @@ for (const [lang, dups] of Object.entries(dupsByLang)) {
   }
 }
 
+// ── 占位符审计：同一 key 跨语言包的 {placeholder} 集合必须一致 ─────────
+//
+// key 集合比对对「占位符名漂移」是盲的：zh-CN 写 `按 {column} 排序`、
+// en-US 写 `Sort by {label}`，键集完全一致照样绿 —— 而调用方传的是 `{label}`，
+// vue-i18n 拿不到 `{column}` 的值就把整段插值渲染成空（2026-11-22 实测：
+// zh-CN 表头排序的 aria-label 因此变成「按  排序」，读屏念出的是哑文案）。
+// 守卫比对每个扁平 key 在所有语言包里的占位符**集合**（忽略顺序与重复）。
+const PLACEHOLDER_RE = /\{(\w+)\}/g;
+
+/** lang → Map<flatKey, Set<placeholder>> */
+const placeholdersByLang = {};
+for (const [lang, file] of Object.entries(FILES)) {
+  const map = new Map();
+  const flat = (obj, prefix = "") => {
+    for (const [k, v] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        flat(v, path);
+      } else if (typeof v === "string") {
+        const names = new Set();
+        for (const m of v.matchAll(PLACEHOLDER_RE)) names.add(m[1]);
+        if (names.size > 0) map.set(path, names);
+      }
+    }
+  };
+  flat(JSON.parse(readFileSync(file, "utf-8")));
+  placeholdersByLang[lang] = map;
+}
+
+// ── 空值检查：语言包里的空字符串等于「有 key 但渲染为空」 ────────────────
+//
+// 2026-11-22 第十三轮实测：`en-US` 的 `datePicker.day` 是 `""`，被
+// calendar 周视图单元格拼进 aria-label（`2025Year11Month22` + 空串）。
+// key 存在性检查发现不了 —— key 确实存在，只是值是空串。消费者也拿不到报错，
+// 只看到读屏念出的残缺文案。
+let emptyValues = 0;
+for (const [lang, file] of Object.entries(FILES)) {
+  const flat = (obj, prefix = "") => {
+    for (const [k, v] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        flat(v, path);
+      } else if (typeof v === "string" && v.trim() === "") {
+        emptyValues++;
+        console.error(
+          `❌ [locales] 空值: ${lang} 的 \`${path}\` 是空字符串（t() 会渲染为空文案）—— ${file}`,
+        );
+      }
+    }
+  };
+  flat(JSON.parse(readFileSync(file, "utf-8")));
+}
+
+let placeholderDrift = 0;
+{
+  const basePh = placeholdersByLang[BASE_LANG];
+  for (const [key, phBase] of basePh) {
+    for (const lang of otherLangs) {
+      const ph = placeholdersByLang[lang].get(key);
+      if (!ph) continue; // key 缺失由上面的双向差集负责
+      const missing = [...phBase].filter((p) => !ph.has(p));
+      const extra = [...ph].filter((p) => !phBase.has(p));
+      if (missing.length === 0 && extra.length === 0) continue;
+      placeholderDrift++;
+      console.error(
+        `❌ [locales] 占位符不一致: ${key} —— ${BASE_LANG} {${[...phBase].join(", ")}} vs ` +
+          `${lang} {${[...ph].join(", ")}}（插值名对不上会渲染出空文案）`,
+      );
+    }
+  }
+}
+
 console.log(
   `Locales guard: ${Object.entries(keysByLang)
     .map(([lang, keys]) => `${lang} ${keys.size} keys`)
-    .join(", ")}, ${dupCount} duplicate keys`,
+    .join(
+      ", ",
+    )}, ${dupCount} duplicate keys, ${placeholderDrift} placeholder drifts, ${emptyValues} empty value(s)`,
 );
 
 // ── 反向检查：组件里 t("...") 引用的 key 是否真的存在 ────────────────
@@ -274,6 +348,20 @@ if (driftCount > 0) {
 }
 if (dupCount > 0) {
   console.error(`\n❌ 语言包存在重复键，请删除重复定义。`);
+  process.exit(1);
+}
+if (placeholderDrift > 0) {
+  console.error(
+    `\n❌ 语言包占位符跨语言不一致（${placeholderDrift} 处）。` +
+      `\n   同一 key 的 {插值名} 必须在所有语言包里一致，否则部分语言渲染出空文案。`,
+  );
+  process.exit(1);
+}
+if (emptyValues > 0) {
+  console.error(
+    `\n❌ 语言包存在空值（${emptyValues} 处）。` +
+      `\n   空字符串是「key 存在但渲染为空」，key 存在性检查发现不了；补上真实文案。`,
+  );
   process.exit(1);
 }
 if (missingKeyRefs.length > 0) {

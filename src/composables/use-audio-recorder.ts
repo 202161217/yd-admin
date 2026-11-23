@@ -97,23 +97,29 @@ export function pickAudioMimeType(
  * @param barCount 分段数
  */
 export function computeAudioLevels(data: ArrayLike<number>, barCount: number): number[] {
-  if (barCount <= 0) return [];
+  // `barCount` 是公开导出函数的入参，`<= 0` 挡不住 `Infinity` / `NaN`：
+  //  - `Infinity`：循环会一直跑到内存耗尽（实测 5.3s 后才在 Array.from 处抛
+  //    `Invalid array length`），期间主线程完全被占住；
+  //  - `NaN`：`NaN <= 0` 为 false，循环条件恒 false，返回空数组（静默）。
+  // 取整并落到 [0, 256]：可视化条数超过音轨长度的分段已经没有意义。
+  const count = Number.isFinite(barCount) ? Math.min(256, Math.max(0, Math.floor(barCount))) : 0;
+  if (count === 0) return [];
   const total = data.length;
-  if (total === 0) return Array.from({ length: barCount }, () => 0);
+  if (total === 0) return Array.from({ length: count }, () => 0);
 
   const levels: number[] = [];
-  for (let bar = 0; bar < barCount; bar++) {
+  for (let bar = 0; bar < count; bar++) {
     // 用「起止下标」而不是步长累加，保证最后一段一定覆盖到末尾样本
-    const start = Math.floor((bar * total) / barCount);
-    const end = Math.max(start + 1, Math.floor(((bar + 1) * total) / barCount));
+    const start = Math.floor((bar * total) / count);
+    const end = Math.max(start + 1, Math.floor(((bar + 1) * total) / count));
     let sumSquares = 0;
-    let count = 0;
+    let sampleCount = 0;
     for (let i = start; i < end && i < total; i++) {
       const centered = ((data[i] ?? 128) - 128) / 128;
       sumSquares += centered * centered;
-      count += 1;
+      sampleCount += 1;
     }
-    const rms = count > 0 ? Math.sqrt(sumSquares / count) : 0;
+    const rms = sampleCount > 0 ? Math.sqrt(sumSquares / sampleCount) : 0;
     levels.push(Math.min(1, rms));
   }
   return levels;
@@ -132,8 +138,18 @@ export function computeAudioLevels(data: ArrayLike<number>, barCount: number): n
  * 呈现一致的高低起伏。
  */
 export function createIdleLevels(barCount: number = AUDIO_RECORDER_BAR_COUNT): number[] {
+  // 与 `computeAudioLevels` 同一套取整 / 上限口径（两者都是公开导出函数，入参未受类型系统保护），
+  // 但**非法值回落默认条数**而不是空数组：这是待机波形，空数组意味着波形区一根柱子
+  // 都没有，看起来像组件坏了。`0` 例外 —— 那是显式的「不要波形」，保持空数组。
+  // `Infinity` 尤其危险：旧实现会在 `for` 循环里一直 push 到 OOM（实测
+  // `--max-old-space-size=256` 直接进程崩溃，而不是抛可捕获的 `Invalid array length`，
+  // 因为这里不是 `Array.from({length})`）。
+  const count =
+    typeof barCount === "number" && Number.isFinite(barCount) && barCount >= 0
+      ? Math.min(256, Math.floor(barCount))
+      : AUDIO_RECORDER_BAR_COUNT;
   const levels: number[] = [];
-  for (let i = 0; i < barCount; i++) {
+  for (let i = 0; i < count; i++) {
     const pattern = 8 + ((i * 7) % 18);
     levels.push(0.06 + ((pattern - 8) / 17) * 0.24);
   }
@@ -204,8 +220,31 @@ function getAudioContextCtor(): typeof AudioContext | null {
 }
 
 export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudioRecorderReturn {
-  const barCount = options.barCount ?? AUDIO_RECORDER_BAR_COUNT;
-  const levelInterval = options.levelInterval ?? AUDIO_RECORDER_LEVEL_INTERVAL;
+  /**
+   * ⚠️ 两个数值选项都必须归一（第九十轮）。它们由消费者传入，`?? 默认值` 只挡 `undefined`：
+   *
+   * - `barCount` 在**构造期**就进 `createIdleLevels()`，`Infinity` 会让组件挂载即 OOM，
+   *   `NaN` / 负数则得到空波形（`levels.length === 0`，UI 上一根柱子都没有）；
+   * - `levelInterval` 驱动 `setInterval`，`NaN` / 负数被浏览器钳到 ≈4ms ⇒ 每个 tick 都
+   *   跑一次 `getByteTimeDomainData` + RMS 计算并写 `levels` ref，等于用满主线程做可视化；
+   *   `Infinity` 则让波形**永不刷新**（计时器合法的最大延时是 2^31-1）。
+   *
+   * `0` 对 `barCount` 是合法值（不要波形），对 `levelInterval` 则按 `setInterval` 的
+   * 语义视为非法 —— 归一到默认值，因为 0ms 采样是忙循环而非有意义的配置。
+   */
+  const rawBarCount = options.barCount;
+  /** `0` 是合法值（显式的「不要波形」），与 `createIdleLevels` 的口径一致 */
+  const barCount =
+    typeof rawBarCount === "number" && Number.isFinite(rawBarCount) && rawBarCount >= 0
+      ? Math.min(256, Math.floor(rawBarCount))
+      : AUDIO_RECORDER_BAR_COUNT;
+  const rawLevelInterval = options.levelInterval;
+  const levelInterval =
+    typeof rawLevelInterval === "number" &&
+    Number.isFinite(rawLevelInterval) &&
+    rawLevelInterval > 0
+      ? rawLevelInterval
+      : AUDIO_RECORDER_LEVEL_INTERVAL;
 
   const canRecord =
     typeof navigator !== "undefined" &&

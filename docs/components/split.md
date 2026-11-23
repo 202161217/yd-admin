@@ -119,31 +119,32 @@
 
 ## 属性
 
-| 属性名           | 类型                         | 默认值         | 说明                                              |
-| ---------------- | ---------------------------- | -------------- | ------------------------------------------------- |
-| direction        | `'horizontal' \| 'vertical'` | `'horizontal'` | 分割方向                                          |
-| defaultSplit     | `number \| string`           | `50`           | 默认分割位置（百分比 0-100 或像素值如 `'250px'`） |
-| modelValue       | `number \| string`           | `—`            | 绑定分割位置（v-model），支持百分比或像素值       |
-| minSize          | `number \| string`           | `10`           | 最小面板尺寸（百分比或像素如 `'100px'`）          |
-| maxSize          | `number \| string`           | `90`           | 最大面板尺寸（百分比或像素如 `'400px'`）          |
-| collapsible      | `boolean`                    | `false`        | 是否可折叠                                        |
-| collapsedSize    | `number \| string`           | `0`            | 折叠后的面板尺寸（百分比或像素）                  |
-| disabled         | `boolean`                    | `false`        | 禁用拖拽调整                                      |
-| dividerThickness | `number`                     | `6`            | 分割条厚度（像素）                                |
-| step             | `number`                     | `5`            | 键盘方向键步进值（百分比）                        |
+| 属性名           | 类型                                          | 默认值         | 说明                                                                            |
+| ---------------- | --------------------------------------------- | -------------- | ------------------------------------------------------------------------------- |
+| direction        | `'horizontal' \| 'vertical'`                  | `'horizontal'` | 分割方向                                                                        |
+| defaultSplit     | `number \| string`                            | `50`           | 默认分割位置（百分比 0-100 或像素值如 `'250px'`）                               |
+| modelValue       | `number \| string`                            | `—`            | 绑定分割位置（v-model），支持百分比或像素值                                     |
+| minSize          | `number \| string`                            | `10`           | 最小面板尺寸（百分比或像素如 `'100px'`）；非有限值回落到 `10`                   |
+| maxSize          | `number \| string`                            | `90`           | 最大面板尺寸（百分比或像素如 `'400px'`）；非有限值回落到 `90`                   |
+| collapsible      | `boolean`                                     | `false`        | 是否可折叠                                                                      |
+| collapsedSize    | `number \| string`                            | `0`            | 折叠后的面板尺寸（百分比或像素）；非有限值 / 无法解析的字符串回落到 `0`（见下） |
+| disabled         | `boolean`                                     | `false`        | 禁用拖拽调整                                                                    |
+| dividerThickness | `number`                                      | `6`            | 分割条厚度（像素）                                                              |
+| step             | `number`                                      | `5`            | 键盘方向键步进值（百分比）；非有限值 / 非正数回落到 `5`（见下）                 |
+| paneOverflow     | `'auto' \| 'hidden' \| 'scroll' \| 'visible'` | `'auto'`       | 面板内容溢出行为                                                                |
 
 ## 事件
 
-| 事件名            | 参数                                                              | 说明                                             |
-| ----------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| drag-start        | `—`                                                               | 开始拖拽分割条                                   |
-| move-start        | `—`                                                               | 开始拖拽（同 drag-start，View UI Plus 兼容别名） |
-| moving            | `{ value: number, atMin: boolean, atMax: boolean, event: Event }` | 拖拽中，包含当前值、边界状态和原始事件           |
-| drag-end          | `—`                                                               | 结束拖拽分割条                                   |
-| move-end          | `—`                                                               | 结束拖拽（同 drag-end，View UI Plus 兼容别名）   |
-| collapse          | `pane: 'first' \| 'second'`                                       | 面板折叠                                         |
-| expand            | `pane: 'first' \| 'second'`                                       | 面板展开                                         |
-| update:modelValue | `(value: number)`                                                 | 分割位置变化（`v-model`）                        |
+| 事件名            | 参数                                                               | 说明                                                                                    |
+| ----------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| drag-start        | `—`                                                                | 开始拖拽分割条                                                                          |
+| move-start        | `—`                                                                | 开始拖拽（同 drag-start，View UI Plus 兼容别名）                                        |
+| moving            | `{ value: number, atMin: boolean, atMax: boolean, event?: Event }` | 拖拽中，包含当前值、边界状态和原始事件；键盘 / Home / End 路径下 `event` 为 `undefined` |
+| drag-end          | `—`                                                                | 结束拖拽分割条                                                                          |
+| move-end          | `—`                                                                | 结束拖拽（同 drag-end，View UI Plus 兼容别名）                                          |
+| collapse          | `pane: 'first' \| 'second'`                                        | 面板折叠                                                                                |
+| expand            | `pane: 'first' \| 'second'`                                        | 面板展开                                                                                |
+| update:modelValue | `(value: number)`                                                  | 分割位置变化（`v-model`）                                                               |
 
 ## 插槽
 
@@ -158,11 +159,13 @@
 
 ## 方法（通过 ref 调用）
 
-| 方法名         | 参数            | 说明                |
-| -------------- | --------------- | ------------------- |
-| setSplit       | `value: number` | 设置分割位置        |
-| collapseFirst  | `—`             | 折叠/展开第一个面板 |
-| collapseSecond | `—`             | 折叠/展开第二个面板 |
+| 方法名             | 参数            | 说明                                   |
+| ------------------ | --------------- | -------------------------------------- |
+| setSplit           | `value: number` | 设置分割位置                           |
+| collapseFirst      | `—`             | 折叠/展开第一个面板                    |
+| collapseSecond     | `—`             | 折叠/展开第二个面板                    |
+| getCollapsedFirst  | `—`             | 返回第一个面板当前是否折叠（只读查询） |
+| getCollapsedSecond | `—`             | 返回第二个面板当前是否折叠（只读查询） |
 
 ## 键盘操作
 

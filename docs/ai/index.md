@@ -36,8 +36,8 @@ RICH 引导我们**按用户旅程的站点**（而非原子性）切分组件�
 
 | 阶段                     | 组件                                                                                                                                                                                                                              |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **通用**                 | `YdChatBubble`、`YdChatMessage`、`YdConversation`、`YdConversationSidebar`、`YdNotification`                                                                                                                                      |
-| **唤醒**                 | `YdChatWelcome`（含建议集）、`YdSuggestion`                                                                                                                                                                                       |
+| **通用**                 | `YdChatBubble`、`YdChatMessage`、`YdConversation`、`YdConversationSidebar`                                                                                                                                                        |
+| **唤醒**                 | `YdChatWelcome`（含建议集）、`YdPrompts`（独立提示集）、`YdSuggestion`                                                                                                                                                            |
 | **表达**                 | `YdPromptInput`（含指令菜单 / 附件 / 语音）、`YdAttachmentPreview`、`YdMention`、`YdVoiceInput`                                                                                                                                   |
 | **确认**                 | `YdReasoning`、`YdThoughtChain`、`YdAgentWorkflow`                                                                                                                                                                                |
 | **反馈**                 | `YdMessageActions`、`YdFeedbackButtons`、`YdSources`、`YdSourcePanel`、`YdInlineCitation`、`YdCodeBlock`、`YdMarkdown`、`YdStreamingMarkdown`、`YdMermaid`、`YdFileManager`、`YdTokenCounter`、`YdAiUsagePanel`、`YdAudioMessage` |
@@ -47,10 +47,11 @@ RICH 引导我们**按用户旅程的站点**（而非原子性）切分组件�
 
 ### 已知缺口（诚实标注）
 
-| 缺口                          | 影响                                                                                       | 计划                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| **Role（角色）无承载**        | 无法在组件层表达 persona / system prompt / 语气边界                                        | P2：在输入器与欢迎态引入 `persona` / `systemPrompt` 透传      |
-| **`Prompts`（提示集）未独立** | 目前嵌在 `YdChatWelcome` 的 `suggestions` 里，非欢迎态（如对话中途「你可能想问」）无法复用 | P1：抽出 `YdPrompts` 独立组件，`YdChatWelcome` 内部改为消费它 |
+| 缺口                   | 影响                                                | 计划                                                     |
+| ---------------------- | --------------------------------------------------- | -------------------------------------------------------- |
+| **Role（角色）无承载** | 无法在组件层表达 persona / system prompt / 语气边界 | P2：在输入器与欢迎态引入 `persona` / `systemPrompt` 透传 |
+
+> ~~`Prompts`（提示集）未独立~~ —— 已解决：`YdPrompts` 已抽出为独立组件（见「唤醒」行），`YdChatWelcome` 内部改为消费它。
 
 ## 你能在这里找到什么
 

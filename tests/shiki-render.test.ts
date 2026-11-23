@@ -27,6 +27,13 @@ describe("resolveShikiLang — 语言归一", () => {
     expect(resolveShikiLang(undefined)).toBeNull();
     expect(resolveShikiLang("  ")).toBeNull();
   });
+
+  test("别名目标必须存在对应 loader（objc → objective-c）", () => {
+    // 回归：曾写作 objc → "objectivec"，无该 loader 键，解析结果一路进
+    // ensureLanguage 被判加载失败并永久拉黑，```objc 永远得不到高亮
+    expect(resolveShikiLang("objc")).toBe("objective-c");
+    expect(resolveShikiLang("objective-c")).toBe("objective-c");
+  });
 });
 
 describe("shikiPlaceholder — 水合契约", () => {
@@ -129,6 +136,47 @@ describe("hydrateShikiBlocks — 占位水合", () => {
     host.remove();
   });
 
+  /**
+   * 第九十二轮：`decodeURIComponent` 对非法百分号序列抛 `URIError`。
+   * 属性值虽由自家 `encodeURIComponent` 写出，但读取侧面对的是 DOM 现状。
+   * 这里在 `Promise.all` 内 —— 一次抛错让**整批**代码块高亮全失败，
+   * 且两个调用方都 `void hydrateShikiBlocks(...)` 丢弃 promise ⇒ 未处理拒绝。
+   */
+  test("畸形 data-yd-shiki-lang 不抛错，且不影响同批其它代码块", async () => {
+    const host = document.createElement("div");
+    // 第一块属性被改成非法百分号序列，第二块正常
+    host.innerHTML =
+      shikiPlaceholder("const bad = 1;", "javascript").replace(
+        /data-yd-shiki-lang="[^"]*"/,
+        'data-yd-shiki-lang="%zz"',
+      ) + shikiPlaceholder("const ok = 2;", "javascript");
+    document.body.appendChild(host);
+
+    await expect(hydrateShikiBlocks(host)).resolves.toBeUndefined();
+
+    const marks = host.querySelectorAll<HTMLElement>(".yd-shiki");
+    // 两块都被处理（不会因为第一块抛错就中断整批）
+    expect(marks[0]!.dataset.ydShikiDone).toBe("1");
+    expect(marks[1]!.dataset.ydShikiDone).toBe("1");
+    // 畸形语言按「没有语言」处理 → 保留纯文本兜底
+    expect(marks[0]!.querySelector("code.shiki-src")).not.toBeNull();
+    // 同批的正常块仍然完成高亮
+    expect(marks[1]!.classList.contains("yd-shiki--done")).toBe(true);
+    host.remove();
+  });
+
+  test("半截 UTF-8 百分号序列（%E4）同样不抛错", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = shikiPlaceholder("x", "javascript").replace(
+      /data-yd-shiki-lang="[^"]*"/,
+      'data-yd-shiki-lang="%E4"',
+    );
+    document.body.appendChild(host);
+    await expect(hydrateShikiBlocks(host)).resolves.toBeUndefined();
+    expect(host.querySelector<HTMLElement>(".yd-shiki")!.dataset.ydShikiDone).toBe("1");
+    host.remove();
+  });
+
   test("幂等：重复 hydrate 不重做（innerHTML 稳定）", async () => {
     const host = mountPlaceholderContainer("json", '{"a":1}');
     await hydrateShikiBlocks(host);
@@ -154,6 +202,35 @@ describe("hydrateShikiBlocks — 占位水合", () => {
     await hydrateShikiBlocks(host);
     const mark = host.querySelector<HTMLElement>(".yd-shiki")!;
     expect(mark.querySelector("code.shiki-src")?.textContent).toBe("+++[->+++<]");
+    host.remove();
+  });
+
+  test("多语言并发水合：各自完成且失败项不拖累其它块", async () => {
+    // 并发实现下（Promise.all）单个块的语言不支持不得中断其余块；
+    // 串行实现即便有一条抛出也会中断后续，故该断言锁住「互不影响」语义。
+    const host = document.createElement("div");
+    host.innerHTML = [
+      shikiPlaceholder("const a = 1;", "javascript"),
+      shikiPlaceholder("+++[->+++<]", "brainfuck"),
+      shikiPlaceholder("def f(): pass", "python"),
+      shikiPlaceholder('{"a":1}', "json"),
+    ].join("");
+    document.body.appendChild(host);
+    await hydrateShikiBlocks(host);
+
+    const marks = Array.from(host.querySelectorAll<HTMLElement>(".yd-shiki"));
+    expect(marks).toHaveLength(4);
+    // 全部打上 done 标记
+    for (const m of marks) expect(m.dataset.ydShikiDone).toBe("1");
+    // 支持的语言全部高亮
+    expect(marks[0]!.classList.contains("yd-shiki--done")).toBe(true);
+    expect(marks[0]!.innerHTML).toContain("--shiki-light:");
+    expect(marks[2]!.classList.contains("yd-shiki--done")).toBe(true);
+    expect(marks[2]!.innerHTML).toContain("--shiki-light:");
+    expect(marks[3]!.classList.contains("yd-shiki--done")).toBe(true);
+    // 不支持的语言保持回退
+    expect(marks[1]!.classList.contains("yd-shiki--done")).toBe(false);
+    expect(marks[1]!.querySelector("code.shiki-src")?.textContent).toBe("+++[->+++<]");
     host.remove();
   });
 });

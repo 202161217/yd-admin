@@ -132,10 +132,12 @@
   content: "";
   position: absolute;
   inset: 0;
+  /* 高光用 ai-on-accent 低透明度：随品牌渐变底自适应（恒为亮色），
+     暗色下也不再出现纯白高光过刺的问题 */
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.35) 50%,
+    color-mix(in srgb, var(--yd-ai-on-accent) 35%, transparent) 50%,
     transparent 100%
   );
   background-size: 200% 100%;

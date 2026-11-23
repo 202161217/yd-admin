@@ -76,6 +76,6 @@ const groupValue2 = ref(['option1'])
 
 ## CheckboxGroup 事件
 
-| 事件名 | 参数                            | 说明   |
-| ------ | ------------------------------- | ------ |
-| change | `(value: (string \| number)[])` | 值变化 |
+| 事件名 | 参数                                       | 说明   |
+| ------ | ------------------------------------------ | ------ |
+| change | `(value: (string \| number \| boolean)[])` | 值变化 |

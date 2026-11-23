@@ -28,6 +28,7 @@ const tabs = [
 | 属性名             | 类型                                                                                                             | 默认值          | 说明                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
 | modelValue         | `string`                                                                                                         | `''`            | 当前激活标签（`v-model`）                                                                                     |
+| type               | `'line' \| 'card' \| 'segment' \| 'border-card' \| 'chrome' \| 'rounded' \| 'minimal' \| 'envelope' \| 'glass'`  | `'line'`        | 标签栏视觉样式                                                                                                |
 | items              | `TabItem[]`                                                                                                      | `[]`            | 标签配置列表                                                                                                  |
 | modelTabs          | `TabItem[]`                                                                                                      | `[]`            | 标签列表双向绑定（`v-model:tabs`，支持拖拽排序）                                                              |
 | editable           | `boolean`                                                                                                        | `false`         | 是否可编辑（显示新建 / 关闭）                                                                                 |
@@ -58,13 +59,35 @@ const tabs = [
 
 下表为 `YdTabs` 自身的事件（内部 tab-bar 子组件的事件不直接对外）。
 
-| 事件              | 参数                                 | 说明                                   |
-| ----------------- | ------------------------------------ | -------------------------------------- |
-| update:modelValue | `(value: string)`                    | 激活标签变化（v-model 通道）           |
-| update:modelTabs  | `(value: TabItem[])`                 | 标签列表变化（v-model:modelTabs 通道） |
-| edit              | `(action: "add"                      | "remove", item?: TabItem)`             | 可编辑标签的新增/移除意图 |
-| context-menu      | `(action: string, item: TabItem)`    | 标签右键菜单指令                       |
-| reorder           | `(payload: { from, to, tabs, tab })` | 标签拖拽排序                           |
-| drag-start        | `(index: number, item: TabItem)`     | 开始拖拽                               |
-| drag-end          | `(payload: { from, to, success })`   | 拖拽结束                               |
-| refresh           | `(item: TabItem)`                    | 刷新标签                               |
+| 事件              | 参数                                          | 说明                                   |
+| ----------------- | --------------------------------------------- | -------------------------------------- |
+| update:modelValue | `(value: string)`                             | 激活标签变化（v-model 通道）           |
+| update:modelTabs  | `(value: TabItem[])`                          | 标签列表变化（v-model:modelTabs 通道） |
+| edit              | `(action: "add" \| "remove", item?: TabItem)` | 可编辑标签的新增/移除意图              |
+| context-menu      | `(action: string, item: TabItem)`             | 标签右键菜单指令                       |
+| reorder           | `(payload: { from, to, tabs, tab })`          | 标签拖拽排序                           |
+| drag-start        | `(index: number, item: TabItem)`              | 开始拖拽                               |
+| drag-end          | `(payload: { from, to, success })`            | 拖拽结束                               |
+| refresh           | `(item: TabItem)`                             | 刷新标签                               |
+
+## 方法
+
+通过组件 `ref` 调用，例如 `tabsRef.value.addTab({ key: 'new', label: '新标签' })`。
+
+| 方法           | 签名                                                    | 说明                             |
+| -------------- | ------------------------------------------------------- | -------------------------------- |
+| addTab         | `(tab: Omit<TabItem, "key"> & { key: string }) => void` | 新增标签                         |
+| closeTab       | `(key: string) => void`                                 | 关闭指定标签                     |
+| closeRight     | `(key: string) => void`                                 | 关闭指定标签右侧的全部标签       |
+| refreshTab     | `(key?: string) => void`                                | 刷新标签（省略时刷新当前激活项） |
+| getTabs        | `() => TabItem[]`                                       | 取当前标签列表的副本             |
+| setActiveTab   | `(key: string) => void`                                 | 切换激活标签（key 不存在时忽略） |
+| updateTabTitle | `(key: string, newTitle: string) => void`               | 改写指定标签的标题               |
+
+## 插槽
+
+| 插槽名       | 说明                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| default      | 标签页内容区；`no-content` 为 `true` 时不渲染                                 |
+| empty        | 无标签时的占位内容                                                            |
+| context-menu | 替换右键菜单内容；作用域 `{ tab, actions }`，不传时按 `contextMenuItems` 渲染 |

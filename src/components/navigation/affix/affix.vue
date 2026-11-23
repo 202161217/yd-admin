@@ -43,12 +43,23 @@ const placeholderStyle = computed(() =>
 const placeholderWidth = ref(0);
 const placeholderHeight = ref(0);
 
+/**
+ * ⚠️ 两个偏移量都要归一（第九十一轮）：它们**同时**参与样式与吸顶判定。
+ * `NaN` 让 `"top: NaNpx"` 被丢弃（元素落到 `auto`，吸附位置完全失控），
+ * 同时让下方 `rect.bottom - containerTop < window.innerHeight - NaN - height`
+ * 这个比较恒为 `false` —— 判定永不触发，`fixed` 类加上去了却永远不吸附。
+ * 非法值回落 0（与默认一致）；负数保留（偏移到视口外是合法用法）。
+ */
+function safeOffset(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 const fixedStyle = computed(() => {
   const style: Record<string, string> = { position: "fixed", zIndex: "100" };
   if (props.position === "bottom") {
-    style.bottom = `${props.offsetBottom ?? 0}px`;
+    style.bottom = `${safeOffset(props.offsetBottom)}px`;
   } else {
-    style.top = `${props.offsetTop}px`;
+    style.top = `${safeOffset(props.offsetTop)}px`;
   }
   return style;
 });
@@ -80,11 +91,11 @@ function update() {
     if (props.position === "bottom") {
       if (
         rect.bottom - containerTop <
-        window.innerHeight - (props.offsetBottom ?? 0) - rect.height
+        window.innerHeight - safeOffset(props.offsetBottom) - rect.height
       ) {
         setFixed(false);
       }
-    } else if (rect.top - containerTop > props.offsetTop) {
+    } else if (rect.top - containerTop > safeOffset(props.offsetTop)) {
       setFixed(false);
     }
     return;
@@ -93,11 +104,11 @@ function update() {
   const rect = root.getBoundingClientRect();
   const containerTop = getContainerTop();
   if (props.position === "bottom") {
-    if (rect.bottom - containerTop > window.innerHeight - (props.offsetBottom ?? 0)) {
+    if (rect.bottom - containerTop > window.innerHeight - safeOffset(props.offsetBottom)) {
       captureSize();
       setFixed(true);
     }
-  } else if (rect.top - containerTop <= props.offsetTop) {
+  } else if (rect.top - containerTop <= safeOffset(props.offsetTop)) {
     captureSize();
     setFixed(true);
   }

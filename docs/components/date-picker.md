@@ -37,14 +37,14 @@ const year = ref('')
 
 ## 属性
 
-| 属性名      | 类型                                  | 默认值      | 说明                                                               |
-| ----------- | ------------------------------------- | ----------- | ------------------------------------------------------------------ |
-| modelValue  | `string`                              | `''`        | 绑定值（`v-model`）；格式为 `YYYY-MM-DD` / `YYYY-MM` / `YYYY`      |
-| placeholder | `string`                              | `''`        | 占位文本；为空时回落到 i18n 文案                                   |
-| disabled    | `boolean`                             | `false`     | 是否禁用                                                           |
-| type        | `'date' &#124; 'month' &#124; 'year'` | `'date'`    | 选择类型                                                           |
-| locale      | `string`                              | `undefined` | 星期标签的 `Intl` 区域（如 `'zh-CN'` / `'en-US'`），默认 `'zh-CN'` |
-| size        | `ComponentSize`                       | `undefined` | 尺寸；不传时依次取 Form 上下文与全局配置                           |
+| 属性名      | 类型                                  | 默认值      | 说明                                                                                                                     |
+| ----------- | ------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| modelValue  | `string`                              | `''`        | 绑定值（`v-model`）；格式为 `YYYY-MM-DD` / `YYYY-MM` / `YYYY`                                                            |
+| placeholder | `string`                              | `''`        | 占位文本；为空时回落到 i18n 文案                                                                                         |
+| disabled    | `boolean`                             | `false`     | 是否禁用                                                                                                                 |
+| type        | `'date' &#124; 'month' &#124; 'year'` | `'date'`    | 选择类型                                                                                                                 |
+| locale      | `string`                              | `undefined` | 星期标签的 `Intl` 区域（如 `'zh-CN'` / `'en-US'`），缺省跟随当前 i18n 语言；非法标签（如 `'en_US'`）回落到缺省值而非抛错 |
+| size        | `ComponentSize`                       | `undefined` | 尺寸；不传时依次取 Form 上下文与全局配置                                                                                 |
 
 ## 事件
 
@@ -65,3 +65,11 @@ const year = ref('')
 | `Escape` / `Tab`           | 关闭面板                                                          |
 
 `disabled` 时所有键盘交互直接返回。
+
+## 方法（通过 ref 调用）
+
+| 方法名 | 参数 | 说明             |
+| ------ | ---- | ---------------- |
+| open   | `—`  | 展开日期面板     |
+| close  | `—`  | 收起日期面板     |
+| focus  | `—`  | 聚焦触发器输入框 |

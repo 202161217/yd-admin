@@ -118,10 +118,17 @@ async function render() {
   const ticket = ++renderSeq;
   const theme = resolveMermaidTheme();
   try {
-    svg.value = await renderMermaidSvg(props.code, theme);
+    const next = await renderMermaidSvg(props.code, theme);
+    // 写回必须在 ticket 守卫内：慢渲染 #1 在 #2 启动后才 resolve 时，
+    // 会把旧代码/旧主题的 SVG 覆盖到最新结果上（主题切换/流式改图可触发）
+    if (ticket === renderSeq) {
+      svg.value = next;
+    }
   } catch (e) {
     // 未安装 mermaid 或渲染失败：回退为代码块（由 template 处理）
-    error.value = e instanceof Error ? e.message : String(e);
+    if (ticket === renderSeq) {
+      error.value = e instanceof Error ? e.message : String(e);
+    }
   } finally {
     if (ticket === renderSeq) {
       loading.value = false;

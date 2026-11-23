@@ -4,9 +4,9 @@
 .yd-flow-chart__node-shape {
   stroke-width: 1.5;
   transition:
-    stroke 0.2s ease,
-    stroke-width 0.2s ease,
-    fill 0.2s ease;
+    stroke var(--yd-transition-base),
+    stroke-width var(--yd-transition-base),
+    fill var(--yd-transition-base);
 }
 
 .yd-flow-chart__node-text {
@@ -73,7 +73,7 @@
 /* Connection port indicators */
 .yd-flow-chart__node-ports {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--yd-transition-base);
   pointer-events: none;
 }
 
@@ -85,9 +85,9 @@
   pointer-events: all;
   cursor: crosshair;
   transition:
-    background-color 0.15s ease,
-    box-shadow 0.15s ease,
-    border-color 0.15s ease;
+    background-color var(--yd-transition-fast),
+    box-shadow var(--yd-transition-fast),
+    border-color var(--yd-transition-fast);
 }
 
 .yd-flow-chart__port:hover {
@@ -107,7 +107,7 @@
   stroke-width: 1.5;
   cursor: nwse-resize;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--yd-transition-fast);
 }
 
 .yd-flow-chart__node--selected .yd-flow-chart__resize-handle {
@@ -143,7 +143,7 @@
   stroke-width: 1;
   stroke-dasharray: 3 2;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--yd-transition-fast);
   pointer-events: none;
 }
 
@@ -154,8 +154,8 @@
   cursor: grab;
   opacity: 0;
   transition:
-    opacity 0.15s,
-    fill 0.15s;
+    opacity var(--yd-transition-fast),
+    fill var(--yd-transition-fast);
 }
 
 .yd-flow-chart__node--selected .yd-flow-chart__rotation-handle-line,

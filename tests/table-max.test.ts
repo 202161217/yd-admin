@@ -610,9 +610,10 @@ describe("YdTable max coverage", () => {
     wrapper = mount(YdTable, {
       props: { columns, data: [], loading: true, ariaLabel: "My table" },
     });
-    const root = wrapper.find("[role=table]");
-    expect(root.attributes("aria-label")).toBe("My table");
-    expect(root.attributes("aria-busy")).toBe("true");
+    // 语义挂在原生 <table> 上（根容器不含行，不承载 role=table）
+    const table = wrapper.find("table");
+    expect(table.attributes("aria-label")).toBe("My table");
+    expect(table.attributes("aria-busy")).toBe("true");
   });
 
   test("expandAll and collapseAll tree table", async () => {

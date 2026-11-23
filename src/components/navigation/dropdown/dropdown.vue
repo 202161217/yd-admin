@@ -620,6 +620,7 @@ const unsubscribeScroll = onEvent("scroll", debouncedScrollHandler as (e: Event)
 onUnmounted(() => {
   unsubscribeClick();
   unsubscribeScroll();
+  debouncedScrollHandler.cancel();
   if (closeTimer) clearTimeout(closeTimer);
   if (submenuTimer) clearTimeout(submenuTimer);
 });

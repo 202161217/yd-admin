@@ -9,10 +9,23 @@ import { flattenTree } from "../../../utils/tree-utils";
 
 /**
  * requestIdleCallback polyfill for Safari/iOS compatibility.
+ *
+ * ⚠️ 返回值来自 `requestIdleCallback`，**不是** rAF 句柄：两者是**不同的 ID 空间**，
+ * 只能由 `cancelIdleCallback` 取消。此前 `cleanup()` 用 `cancelAnimationFrame` 取消，
+ * 在真机上取消不掉（Chrome 的 idle 回调 id 与 rAF id 都在小整数区间，传错会取消一个
+ * **别的**帧回调，或者什么都不做），只有走到 polyfill 分支（`setTimeout` id）时才碰巧生效。
+ *
+ * ⚠️ 请求与取消必须由**同一次**能力探测决定。写成「request 在模块加载时探测、
+ * cancel 在调用时再探测一次」会在两者结论不同的环境里配错（例如测试里先删掉
+ * `requestIdleCallback` 让 request 走 polyfill，之后某个用例把它恢复回来，
+ * cancel 就会用 `cancelIdleCallback` 去取消一个 `setTimeout` id）。下面用
+ * `hasIdleCallback` 一个常量同时决定两侧，结构上不可能漂移。
  */
 // oxlint-disable typescript/no-unnecessary-type-assertion -- @types/node types setTimeout as returning Timeout (not number); the `as unknown as number` cast is required for tsc under Node typings and is harmless in the browser (oxlint's DOM env).
-const _requestIdleCallback =
-  typeof requestIdleCallback !== "undefined"
+const hasIdleCallback = typeof requestIdleCallback !== "undefined";
+
+const _requestIdleCallback: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number =
+  hasIdleCallback
     ? requestIdleCallback
     : (cb: IdleRequestCallback, opts?: IdleRequestOptions) =>
         setTimeout(() => {
@@ -22,6 +35,15 @@ const _requestIdleCallback =
           });
         }, opts?.timeout ?? 16) as unknown as number;
 // oxlint-enable typescript/no-unnecessary-type-assertion
+
+/** 与 {@link _requestIdleCallback} 配对：按**同一个** `hasIdleCallback` 选对应的取消 */
+function _cancelIdleCallback(id: number): void {
+  if (hasIdleCallback) {
+    cancelIdleCallback(id);
+  } else {
+    clearTimeout(id);
+  }
+}
 
 export interface FlatNode extends TreeNodeType {
   level: number;
@@ -159,15 +181,40 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
   });
 
   // --- Virtual scroll parameters ---
-
-  const rowHeight = computed(() => virtualConfig()?.rowHeight ?? 32);
-  const overscan = computed(() => virtualConfig()?.overscan ?? 5);
+  // ⚠️ `virtualConfig` 是**消费者传入的对象**，`rowHeight` / `overscan` / `chunkSize`
+  // 三个数值都直接参与除法、乘法或切片，没有任何一处被别的门禁拦过
+  //（`vue-tsc` 只保证是 `number`，而 `NaN` / `Infinity` / 负数都是合法 `number`）。
+  // 实测（2 节点、`enabled: true`）：
+  //   rowHeight=0    → totalHeight 0、startIndex NaN、visibleCount Infinity → **渲染 0 行**
+  //   rowHeight=-20  → totalHeight -40、visibleCount -10 → **渲染 0 行**，spacer 负高
+  //   rowHeight=NaN  → 三个派生子全是 NaN → **渲染 0 行**
+  //   rowHeight=∞    → totalHeight ∞、spacer 高度 `Infinitypx`（非法，浏览器忽略）
+  //   overscan=NaN   → visibleCount NaN → **渲染 0 行**
+  //   overscan=-1    → startIndex 1、visibleCount 11：**首行被永久跳过**（最隐蔽的一档，
+  //                    树看起来正常、只是顶部少了一条，滚动后才补回来又跳走）
+  //   height=NaN     → visibleCount NaN → **渲染 0 行**；height=0 反倒落到 || 的兜底 400
+  //   chunkSize=0/负数 → `_scheduleChunkRender` 里 `next = min(limit + chunkSize, total)`
+  //                     **恒为 0 < total** → 每一批醒来都重新调度自己，**永不终止**的 idle 忙循环
+  //   chunkSize=NaN  → chunkRenderLimit NaN → `slice(0, NaN)` 空数组 → **渲染 0 行**
+  // 归一规则与 list / tree-select / table 三处同族组件一致：有限数 + 正下界；
+  // `overscan` 的 `0` 是合法的「关闭预渲染」，故下界取 0。
+  const rowHeight = computed(() => {
+    const v = virtualConfig()?.rowHeight;
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 32;
+  });
+  const overscan = computed(() => {
+    const v = virtualConfig()?.overscan;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 5;
+  });
   const totalHeight = computed(() => flatNodes.value.length * rowHeight.value);
 
   const virtualScrollContainerHeight = computed(() => {
     const h = virtualConfig()?.height;
-    if (typeof h === "number") return h;
-    if (typeof h === "string" && /^\d+$/.test(h)) return Number(h);
+    if (typeof h === "number") return Number.isFinite(h) && h > 0 ? h : 400;
+    if (typeof h === "string" && /^\d+$/.test(h)) {
+      const n = Number(h);
+      return n > 0 ? n : 400;
+    }
     return 400;
   });
 
@@ -183,8 +230,13 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
   });
 
   // --- Chunked rendering ---
-
-  const chunkSize = computed(() => virtualConfig()?.chunkSize ?? 80);
+  // `chunkSize` 同属「直接参与算术」的一类：`0` / 负数让 `next` 永远等于当前 limit，
+  // `_scheduleChunkRender` 的 `next < total` 恒真 → 每 16ms 醒来一次的无限重调度
+  //（实测 120ms 内触发 6 次，240ms 内 10 次，且 `cleanup()` 之后仍在增长）。
+  const chunkSize = computed(() => {
+    const v = virtualConfig()?.chunkSize;
+    return typeof v === "number" && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 80;
+  });
   const chunkRenderLimit = ref(0);
   let _chunkRafId: number | null = null;
 
@@ -292,7 +344,7 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
 
   function cleanup() {
     if (_chunkRafId !== null) {
-      cancelAnimationFrame(_chunkRafId);
+      _cancelIdleCallback(_chunkRafId);
       _chunkRafId = null;
     }
     if (scrollRafId !== null) {

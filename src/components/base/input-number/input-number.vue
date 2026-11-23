@@ -10,7 +10,7 @@
         type="button"
         :class="e('btn')"
         :aria-label="t('inputNumber.decrease')"
-        :disabled="isDisabled || modelValue <= min"
+        :disabled="isDisabled || modelValue <= safeMin"
         @click="handleDecrease"
       >
         <YdIcon name="minus" :size="14" aria-hidden="true" />
@@ -18,6 +18,7 @@
       <input
         ref="inputRef"
         :id="mergedId"
+        v-bind="formItemContext?.errorAriaAttrs?.value"
         :class="e('input')"
         type="text"
         inputmode="decimal"
@@ -33,7 +34,7 @@
         type="button"
         :class="e('btn')"
         :aria-label="t('inputNumber.increase')"
-        :disabled="isDisabled || modelValue >= max"
+        :disabled="isDisabled || modelValue >= safeMax"
         @click="handleIncrease"
       >
         <YdIcon name="plus" :size="14" aria-hidden="true" />
@@ -85,7 +86,7 @@ const props = withDefaults(defineProps<Props>(), {
   max: Infinity,
   step: 1,
   disabled: false,
-  size: "medium",
+  size: undefined,
   precision: 0,
   prefix: "",
   suffix: "",
@@ -117,8 +118,11 @@ const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? co
 
 const displayValue = computed(() => {
   if (userInput.value !== null) return userInput.value;
+  // 非有限数（NaN / ±Infinity）无法用数字表达：留空，让用户看见「这里是空的」
+  // 而不是字面量 "NaN"。min 默认为 -Infinity，因此不能靠 clamp 的回落值兜底。
+  if (!Number.isFinite(props.modelValue)) return "";
   const val = clampValue(props.modelValue);
-  return val.toFixed(props.precision);
+  return val.toFixed(safePrecision.value);
 });
 
 const wrapperClasses = computed(() =>
@@ -129,8 +133,40 @@ const wrapperClasses = computed(() =>
   ),
 );
 
+/**
+ * `precision` 直接喂给 `Number.prototype.toFixed(digits)`，而它**只接受 0–100 的整数**：
+ * 越界的 -3 / 101 / Infinity 会抛 `RangeError`，且抛点就在 `displayValue` computed 里，
+ * 也就是**渲染期**——组件整块挂掉（白屏），不是"显示错"而是"根本不渲染"。
+ * `NaN` / `null` / 负数小数不抛错（`toFixed` 内部按 0..100 截断），但语义上仍应回落 0。
+ */
+const safePrecision = computed(() => {
+  const v = props.precision;
+  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+  return Math.min(Math.max(Math.trunc(v), 0), 100);
+});
+
+/**
+ * `min` / `max` 的默认值是 **±Infinity**（"不设限"的语义），所以这里**不能**用
+ * `Number.isFinite` 一刀切——那会把合法的开区间默认值也归一成 0，输入框直接卡死在 0。
+ * 只拦 `NaN` 与非数字：`clamp` 对 `NaN` 原样放行，`min=NaN` 时 `clampValue` 的
+ * 有限性检查只能挡住入参，挡不住"边界本身是 NaN" → 实测 `max=NaN` 会**直接 emit NaN**。
+ */
+function boundaryOf(value: unknown, fallback: number): number {
+  if (typeof value !== "number") return fallback;
+  return Number.isNaN(value) ? fallback : value;
+}
+const safeMin = computed(() => boundaryOf(props.min, Number.NEGATIVE_INFINITY));
+const safeMax = computed(() => boundaryOf(props.max, Number.POSITIVE_INFINITY));
+
 function clampValue(value: number): number {
-  return Number(clamp(value, props.min, props.max).toFixed(props.precision));
+  // min 默认 -Infinity，落在区间外的 NaN 会被 clamp 原样放行，
+  // 因此这里也要挡住非有限数（否则 `NaN + step` 会把 "NaN" emit 给父组件）
+  if (!Number.isFinite(value)) return 0;
+  const clamped = clamp(value, safeMin.value, safeMax.value);
+  // 边界本身可能是 NaN（`safeMin/safeMax` 已挡）或区间退化（min > max）——
+  // 后者 `clamp` 返回 `Math.max(min, min(x, max))` 即 min，属合法语义，不额外处理。
+  if (!Number.isFinite(clamped)) return 0;
+  return Number(clamped.toFixed(safePrecision.value));
 }
 
 function handleIncrease() {

@@ -97,8 +97,16 @@ const formClasses = computed(() =>
 const formStyle = computed(() => {
   const style: Record<string, string> = {};
   if (props.gap !== undefined) {
-    const gapValue = typeof props.gap === "number" ? `${props.gap}px` : props.gap;
-    style.gap = gapValue;
+    /**
+     * ⚠️ 数字分支必须校验有限性（第九十一轮）：`gap: NaN` 拼出 `"NaNpx"` 被浏览器
+     * 丢弃后 `gap` 回到 `normal`（0），表单项全部贴在一起，而这正是 `gap` 的唯一作用面，
+     * 组件渲染完全正常、没有任何报错。非法值不写该键，交给 CSS 的默认行间距。
+     */
+    if (typeof props.gap === "number") {
+      if (Number.isFinite(props.gap)) style.gap = `${props.gap}px`;
+    } else {
+      style.gap = props.gap;
+    }
   }
   // auto labelWidth：把计算好的最大宽度注入 CSS 变量
   if (isAutoLabelWidth.value && autoLabelWidthPx.value > 0) {

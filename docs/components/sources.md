@@ -25,7 +25,7 @@ const sources = ref([
 
 | 属性名          | 类型            | 默认值      | 说明                     |
 | --------------- | --------------- | ----------- | ------------------------ |
-| sources         | `Source[]`      | `[]`        | 来源列表                 |
+| sources         | `SourceItem[]`  | `[]`        | 来源列表                 |
 | label           | `string`        | `''`        | 标签（默认取自 i18n）    |
 | external        | `boolean`       | `true`      | 是否新窗口打开           |
 | size            | `ComponentSize` | config.size | 尺寸                     |
@@ -35,7 +35,7 @@ const sources = ref([
 | showEmpty       | `boolean`       | `true`      | 是否显示空状态           |
 | maxCount        | `number`        | `0`         | 最大显示数量（0 = 全部） |
 
-## Source 类型
+## SourceItem 类型
 
 | 属性    | 类型     | 说明     |
 | ------- | -------- | -------- |
@@ -51,9 +51,9 @@ const sources = ref([
 
 ## 事件
 
-| 事件名 | 参数                              | 说明       |
-| ------ | --------------------------------- | ---------- |
-| select | `(source: Source, index: number)` | 点击来源时 |
+| 事件名 | 参数                                  | 说明       |
+| ------ | ------------------------------------- | ---------- |
+| select | `(source: SourceItem, index: number)` | 点击来源时 |
 
 ## 无障碍
 

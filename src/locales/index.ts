@@ -269,6 +269,43 @@ export function getCurrentLocale(): Locale {
   return inst.global.locale.value;
 }
 
+/** Intl 构造器对同一 locale 反复校验的成本不低，结果缓存（值本身极轻） */
+const intlLocaleCache = new Map<string, string>();
+
+/**
+ * 把消费者传入的 `locale` 归一成 `Intl` 能接受的 BCP-47 标签。
+ *
+ * ⚠️ `Intl.DateTimeFormat(locale)` 对非法标签**抛 `RangeError`**，而不是回落默认值：
+ * `"en_US"`（下划线而非连字符）、`"not a locale"`、`""`、`"zh-CN-x"` 全部抛。
+ * 抛点在组件 setup 的 `weekdays` computed 里 —— 也就是**渲染期**，
+ * `<YdCalendar locale="en_US" />` 会让整个日历白屏，且控制台只有一条与 locale
+ * 无关的 RangeError。`locale` 是文档公开的 `string` prop，下划线写法是这个 prop
+ * 最常见的误用（Java/ICU 习惯）。
+ *
+ * 降级顺序：消费者值 → 当前 i18n 语言 → `DEFAULT_LOCALE`。
+ * 非法值时**不静默采用消费者串**，因为无法知道用户的意图语言。
+ */
+export function safeIntlLocale(locale?: string): string {
+  const candidate = locale || getCurrentLocale();
+  const cached = intlLocaleCache.get(candidate);
+  if (cached !== undefined) return cached;
+
+  let resolved = DEFAULT_LOCALE;
+  try {
+    // 用 `new Intl.Locale()` 而非构造 formatter：它只做标签解析，不分配格式化器
+    resolved = new Intl.Locale(candidate).toString();
+  } catch {
+    // 非法标签：退回当前 i18n 语言本身也可能非法（宿主可设任意串），再兜一层
+    try {
+      resolved = new Intl.Locale(getCurrentLocale()).toString();
+    } catch {
+      resolved = DEFAULT_LOCALE;
+    }
+  }
+  intlLocaleCache.set(candidate, resolved);
+  return resolved;
+}
+
 /**
  * 把本库语言包 merge 进实例。
  *
@@ -346,7 +383,7 @@ async function setupI18n(
 
   // 设置缺失 key 警告（仅开发环境）
   inst.global.setMissingHandler((locale: string, key: string) => {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       logger.locale.warn(`Missing locale key: '${key}' in '${locale}'`);
     }
   });
@@ -424,37 +461,78 @@ export function tc(key: string, choice?: number, params?: Record<string, unknown
   return typeof msg === "string" ? msg : key;
 }
 
+/**
+ * 构造 Intl 格式化器，吞掉 options 引发的异常。
+ *
+ * ⚠️ `Intl` 有**三个**独立的抛错段，此前只堵了前两个（第九十二轮补第三个）：
+ * ① locale 标签非法 → `RangeError`（`safeIntlLocale` 处理）；
+ * ② 被格式化的 **value** 非法 → `RangeError: Invalid time value`（`dt` 里守）；
+ * ③ **options 非法** → `RangeError: Invalid time zone specified: …` /
+ *    `RangeError: Value nonsense out of range for Intl.DateTimeFormat options property` /
+ *    `TypeError: Invalid option : option`（`dateStyle` 与 `year` 之类混用）。
+ * `dt` / `nf` 都是公开导出 API，`options` 直接来自消费者：一条拼错的 `timeZone`
+ * 会让**渲染期**整块白屏，且由于构造失败不会写入缓存，每次渲染都会重抛一次。
+ * 返回 `null` 表示「无法格式化」，调用方按「没有值」处理（与非法日期返回 `""` 同口径）。
+ *
+ * 注意 `nf` 的 `format(NaN/Infinity)` 返回 `"NaN"` / `"∞"` 是**规范行为**、不需要守卫；
+ * 需要守的只有构造阶段。
+ */
+function createFormatter<T>(factory: () => T): T | null {
+  try {
+    return factory();
+  } catch {
+    return null;
+  }
+}
+
 // Intl 实例按 (locale + 序列化后的 options) 缓存，避免循环格式化时反复构造（构造成本高）
 const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>();
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 
 /**
  * 获取日期时间格式化
+ *
+ * `locale` 会经 `safeIntlLocale` 归一 —— 直接传给 `Intl` 的非法标签会抛 `RangeError`。
+ *
+ * ⚠️ `value` 也要守：`formatter.format(new Date("坏字符串"))` 抛
+ * `RangeError: Invalid time value` —— 与 locale 是**两个独立的抛点**，上一轮只堵了后者。
+ * `value` 的类型声明是 `string`，后端返回的占位串（`""` / `"not-a-date"` / `"2026-13-45"`）
+ * 全部落到这里；抛点在调用方的 computed 里就是渲染期白屏。
+ * 非法日期返回 `""`（不是 `"Invalid Date"`），与 `chat-bubble.vue` 的 `formattedTime` 同口径：
+ * 让「没有时间」表现为不显示，而不是把英文报错文案当数据上屏。
  */
 export function dt(
   value: Date | number | string,
   options?: Intl.DateTimeFormatOptions,
   locale?: Locale,
 ): string {
-  const currentLocale = locale || getCurrentLocale();
+  const currentLocale = safeIntlLocale(locale);
   const key = `${currentLocale}:${JSON.stringify(options || null)}`;
   let formatter = dateTimeFormatCache.get(key);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(currentLocale, options);
+    const created = createFormatter(() => new Intl.DateTimeFormat(currentLocale, options));
+    if (!created) return "";
+    formatter = created;
     dateTimeFormatCache.set(key, formatter);
   }
-  return formatter.format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return formatter.format(date);
 }
 
 /**
  * 获取数字格式化
+ * `locale` 会经 `safeIntlLocale` 归一 —— 直接传给 `Intl` 的非法标签会抛 `RangeError`。
  */
 export function nf(value: number, options?: Intl.NumberFormatOptions, locale?: Locale): string {
-  const currentLocale = locale || getCurrentLocale();
+  const currentLocale = safeIntlLocale(locale);
   const key = `${currentLocale}:${JSON.stringify(options || null)}`;
   let formatter = numberFormatCache.get(key);
   if (!formatter) {
-    formatter = new Intl.NumberFormat(currentLocale, options);
+    // 同 `dt`：非法 `options`（如拼错的 `unit`）在构造期抛 `RangeError`，不能让渲染期崩
+    const created = createFormatter(() => new Intl.NumberFormat(currentLocale, options));
+    if (!created) return String(value);
+    formatter = created;
     numberFormatCache.set(key, formatter);
   }
   return formatter.format(value);

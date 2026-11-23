@@ -12,7 +12,7 @@ const stubs = {
   YdButton: { template: "<button class='yd-btn-stub'><slot /></button>" },
   YdIcon: true,
   YdTable: {
-    props: ["columns", "data", "loading"],
+    props: ["columns", "data", "loading", "checkboxColumn", "checkboxConfig"],
     template: "<div class='yd-table-stub'><slot /></div>",
   },
   YdPagination: {
@@ -143,5 +143,118 @@ describe("YdCrudPage (extra)", () => {
     await nextTick();
     const control = wrapper.find(".yd-crud-page__filter-control");
     expect(control.attributes("style")).toContain("150px");
+  });
+
+  test("custom filter slot receives setValue that writes the filter value", async () => {
+    const wrapper = mount(YdCrudPage, {
+      props: { columns, data: [], filters: [{ field: "custom", type: "custom" }] },
+      global: { stubs },
+      slots: {
+        "filter-custom": `<template #filter-custom="{ value, setValue }">
+          <button class="custom-write" @click="setValue('picked')">{{ value }}</button>
+        </template>`,
+      },
+    });
+    await nextTick();
+    await wrapper.find(".custom-write").trigger("click");
+
+    expect(wrapper.emitted("filter-change")).toEqual([[{ field: "custom", value: "picked" }]]);
+  });
+
+  test("翻页后清空选中，批量操作不再收到上一页的 key", async () => {
+    let clicked: unknown[] | null = null;
+    const wrapper = mount(YdCrudPage, {
+      props: {
+        columns,
+        data: [{ id: "1", name: "A" }],
+        page: 1,
+        showSelection: true,
+        actions: [
+          {
+            text: "Bulk",
+            onClick: (keys) => {
+              clicked = [...keys];
+            },
+          },
+        ],
+      },
+      global: { stubs },
+    });
+    await nextTick();
+    wrapper.findComponent(".yd-table-stub").vm.$emit("selection-change", ["1"]);
+    await nextTick();
+
+    await wrapper.setProps({ page: 2, data: [{ id: "9", name: "Z" }] });
+    await nextTick();
+
+    await wrapper
+      .findAll(".yd-btn-stub")
+      .find((b) => b.text() === "Bulk")!
+      .trigger("click");
+    expect(clicked).toEqual([]);
+  });
+
+  test("selectionConfig.reserve=true 时翻页保留选中", async () => {
+    let clicked: unknown[] | null = null;
+    const wrapper = mount(YdCrudPage, {
+      props: {
+        columns,
+        data: [{ id: "1", name: "A" }],
+        page: 1,
+        showSelection: true,
+        selectionConfig: { reserve: true },
+        actions: [
+          {
+            text: "Bulk",
+            onClick: (keys) => {
+              clicked = [...keys];
+            },
+          },
+        ],
+      },
+      global: { stubs },
+    });
+    await nextTick();
+    wrapper.findComponent(".yd-table-stub").vm.$emit("selection-change", ["1"]);
+    await nextTick();
+
+    await wrapper.setProps({ page: 2 });
+    await nextTick();
+
+    await wrapper
+      .findAll(".yd-btn-stub")
+      .find((b) => b.text() === "Bulk")!
+      .trigger("click");
+    expect(clicked).toEqual(["1"]);
+  });
+
+  test("showSelection 接通到 YdTable 的 checkboxColumn（而非无效 fallthrough 属性）", async () => {
+    const wrapper = mount(YdCrudPage, {
+      props: { columns, data: [], showSelection: true },
+      global: { stubs },
+    });
+    await nextTick();
+    const table = wrapper.findComponent(".yd-table-stub");
+    expect(table.props("checkboxColumn")).toBe(true);
+    // 曾经的写法把 `show-selection` 当作 fallthrough attr 落到根元素，功能完全没实现
+    expect(table.attributes("show-selection")).toBeUndefined();
+  });
+
+  test("仅提供工具栏插槽（无 actions / 查询按钮）时操作栏仍然渲染", async () => {
+    const wrapper = mount(YdCrudPage, {
+      props: {
+        columns,
+        data: [],
+        actions: [],
+        showQueryButton: false,
+        showResetButton: false,
+      },
+      global: { stubs },
+      slots: { "actions-left": "<span class='left-slot'>L</span>" },
+    });
+    await nextTick();
+    // 操作栏此前只看 actions / 查询按钮，插槽内容会被整块静默丢弃
+    expect(wrapper.find(".yd-crud-page__actions").exists()).toBe(true);
+    expect(wrapper.find(".left-slot").exists()).toBe(true);
   });
 });

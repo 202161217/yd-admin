@@ -1,8 +1,11 @@
 <template>
   <button
+    type="button"
     role="switch"
+    :id="formItemContext?.inputId"
     :aria-checked="modelValue"
     :aria-label="ariaLabel || undefined"
+    v-bind="formItemContext?.errorAriaAttrs?.value"
     :class="switchClasses"
     :disabled="isDisabled"
     @click="toggle"
@@ -19,7 +22,8 @@ import type { BaseComponentProps } from "../../../types";
 import type { FormContext } from "../../form/types";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-switch");
 
 defineOptions({
@@ -35,7 +39,7 @@ interface Props extends BaseComponentProps {
 const props = withDefaults(defineProps<Props>(), {
   modelValue: false,
   disabled: false,
-  size: "medium",
+  size: undefined,
 });
 
 interface Emits {
@@ -46,6 +50,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

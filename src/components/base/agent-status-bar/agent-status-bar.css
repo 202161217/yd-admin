@@ -212,8 +212,8 @@
 }
 
 .yd-agent-status-bar--large .yd-agent-status-bar__icon {
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
 }
 
 .yd-agent-status-bar--large .yd-agent-status-bar__title {

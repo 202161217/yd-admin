@@ -248,12 +248,25 @@ export interface UseTableVirtualXReturn {
 }
 
 export function useTableVirtualX(options: UseTableVirtualXOptions): UseTableVirtualXReturn {
+  /**
+   * `?? default` 只兜 `null`/`undefined`，兜不住 `NaN`（`??` 认它是有效值）。
+   * 脏值后果：`overscan=NaN` 会让 `start` / `end` 都变 `NaN` → `offsets[NaN]`
+   * 是 `undefined` → 占位列宽度成 `NaNpx`，整行布局错乱；`threshold=NaN` 则让
+   * `列数 > NaN` 恒 `false`，横向虚拟**静默不启用**（宽表卡顿但无报错）。
+   */
+  function safeCount(value: unknown, fallback: number): number {
+    // ⚠️ 先判 `typeof`：`Number(null)` / `Number("")` 都是 **0**，直接用
+    //    `Number(v)` 会把「显式 null」误当成合法的 0（`overscan`/`threshold` 的 0 有效）。
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return fallback;
+    return Math.floor(value);
+  }
+
   const enabled = computed(() => {
     if (!options.getVirtualScroll()) return false;
     const cfg = options.getConfig();
     if (cfg?.enabled === false) return false;
     if (cfg?.enabled === true) return true;
-    return options.getColumns().length > (cfg?.threshold ?? 20);
+    return options.getColumns().length > safeCount(cfg?.threshold, 20);
   });
 
   const renderOptimizeBlockedBy = computed<RenderOptimizeBlockReason | null>(
@@ -291,7 +304,7 @@ export function useTableVirtualX(options: UseTableVirtualXOptions): UseTableVirt
       options.getScrollLeft(),
       options.getContainerWidth(),
       options.getLeadingOffset(),
-      options.getConfig()?.overscan ?? 1,
+      safeCount(options.getConfig()?.overscan, 1),
     );
   });
 

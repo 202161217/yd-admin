@@ -263,7 +263,7 @@
 
 | 字段 | 值 |
 | -------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **状态** | ✅ 已解决 — 当前代码中 `sessionKey` 类型为 `CryptoKey                               | null`，已无 `null as unknown as CryptoKey` hack。`sessionKeyIsString` 布尔标志已存在，前序轮次已修复 |
+| **状态** | ✅ 已解决 — 当前代码中 `sessionKey` 类型为 `CryptoKey \| null`，已无 `null as unknown as CryptoKey` hack。`sessionKeyIsString` 布尔标志已存在，前序轮次已修复 |
 | **文件** | `src/utils/secure-storage.ts` |
 | **问题** | `sessionKey = null as unknown as CryptoKey` 类型 hack, 并发订阅可能触发已清理的引用 |
 | **方案** | 使用独立布尔标记 `isStringKey` 替代类型断言 hack |

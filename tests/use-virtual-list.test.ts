@@ -129,3 +129,96 @@ describe("useVirtualList", () => {
     }
   });
 });
+
+/**
+ * 数值参数归一 —— 与 `use-table-virtual` / `use-tree-virtual` /
+ * `use-chat-scroll-virtual` 同口径。
+ *
+ * 实测（100 条、viewport 320）：
+ *   - `itemHeight=0` / `NaN` → `Math.floor(scrollTop / 0)` 或 NaN 传导 ⇒ visibleItems 为 **0**
+ *     （整块列表空白、无任何报错）
+ *   - `buffer=NaN` → first/last 全 NaN，for 循环一次都不跑 ⇒ 同样空白
+ *   - `buffer=-1` → first 多前进 1，**首项被剪掉**（实测 indices 从 1 开始）
+ *   - `viewportHeight=NaN` → `viewport <= 0` 为 false，NaN 穿透退化分支 ⇒ 空白
+ */
+describe("useVirtualList — 数值参数归一", () => {
+  const items = computed(() => makeList(100));
+
+  test("itemHeight=0 不再产出空列表（回落到 32）", () => {
+    const { visibleItems, totalHeight } = useVirtualList({
+      items,
+      itemHeight: 0,
+      viewportHeight: 320,
+    });
+    expect(visibleItems.value.length).toBeGreaterThan(0);
+    expect(totalHeight.value).toBe(100 * 32);
+  });
+
+  test("itemHeight=NaN / Infinity / 负数 同样回落", () => {
+    for (const itemHeight of [Number.NaN, Number.POSITIVE_INFINITY, -16]) {
+      const { visibleItems, totalHeight } = useVirtualList({
+        items,
+        itemHeight,
+        viewportHeight: 320,
+      });
+      expect(visibleItems.value.length).toBeGreaterThan(0);
+      expect(Number.isFinite(totalHeight.value)).toBe(true);
+      expect(totalHeight.value).toBe(100 * 32);
+    }
+  });
+
+  test("正向对照：itemHeight=30 时总高与可见行数按 30 算", () => {
+    const { visibleItems, totalHeight } = useVirtualList({
+      items,
+      itemHeight: 30,
+      buffer: 2,
+      viewportHeight: 300,
+    });
+    expect(totalHeight.value).toBe(3000);
+    expect(visibleItems.value.length).toBe(14); // ceil(300/30) + 2*2
+  });
+
+  test("buffer=NaN 不再产出空列表；buffer=0 合法（关闭预渲染）", () => {
+    const nan = useVirtualList({ items, itemHeight: 32, buffer: Number.NaN, viewportHeight: 320 });
+    // NaN 回落 4：ceil(320/32)=10 + 8 = 18
+    expect(nan.visibleItems.value.length).toBe(18);
+
+    const zero = useVirtualList({ items, itemHeight: 32, buffer: 0, viewportHeight: 320 });
+    expect(zero.visibleItems.value.length).toBe(10);
+  });
+
+  test("buffer=-1 不再剪掉首项", () => {
+    const { visibleItems } = useVirtualList({
+      items,
+      itemHeight: 32,
+      buffer: -1,
+      viewportHeight: 320,
+    });
+    // 负数回落 4 ⇒ 起点仍被 clamp 到 0
+    expect(visibleItems.value[0]?.index).toBe(0);
+  });
+
+  test("viewportHeight=NaN 退化为全量渲染，而非空列表", () => {
+    const { visibleItems } = useVirtualList({
+      items,
+      itemHeight: 32,
+      viewportHeight: Number.NaN,
+    });
+    expect(visibleItems.value.length).toBe(100);
+  });
+
+  test("scrollToIndex 用归一后的行高，scrollTop 不会是 NaN", () => {
+    const { containerRef, scrollToIndex } = useVirtualList({
+      items,
+      itemHeight: Number.NaN,
+      viewportHeight: 320,
+    });
+    const el = { scrollTop: 0, clientHeight: 320 } as unknown as HTMLElement;
+    containerRef.value = el;
+    scrollToIndex(10);
+    expect(Number.isNaN(el.scrollTop)).toBe(false);
+    // 归一后 h=32：itemBottom(352) 越过视口底(320) ⇒ scrollTop = 352 - 320 = 32。
+    // 未归一时 itemTop/itemBottom 都是 NaN，两个比较均为 false，scrollTop 停在 0 —— 可区分。
+    expect(el.scrollTop).toBe(32);
+  });
+});

@@ -63,7 +63,8 @@ export const tokens = {
   // 圆角
   radius: {
     none: "0px",
-    sm: "3px",
+    xs: "2px",
+    sm: "4px",
     base: "4px",
     md: "6px",
     lg: "8px",
@@ -116,6 +117,7 @@ export const tokens = {
   // z-index
   zIndex: {
     dropdown: 1000,
+    affix: 1000,
     sticky: 1020,
     fixed: 1030,
     modalBackdrop: 1040,
@@ -131,6 +133,7 @@ export const tokens = {
 /** z-index层级常量 (从 tokens.zIndex 派生，避免重复定义) */
 export const Z_INDEX = {
   DROPDOWN: tokens.zIndex.dropdown,
+  AFFIX: tokens.zIndex.affix,
   STICKY: tokens.zIndex.sticky,
   FIXED: tokens.zIndex.fixed,
   MODAL_BACKDROP: tokens.zIndex.modalBackdrop,
@@ -209,10 +212,12 @@ export const cssVar = {
   },
   radius: {
     none: "var(--yd-radius-none)",
+    xs: "var(--yd-radius-xs)",
     sm: "var(--yd-radius-sm)",
     base: "var(--yd-radius-base)",
     md: "var(--yd-radius-md)",
     lg: "var(--yd-radius-lg)",
+    xl: "var(--yd-radius-xl)",
     full: "var(--yd-radius-full)",
   },
   fonts: {
@@ -249,6 +254,7 @@ export const cssVar = {
   },
   zIndex: {
     dropdown: "var(--yd-z-index-dropdown)",
+    affix: "var(--yd-z-index-affix)",
     sticky: "var(--yd-z-index-sticky)",
     fixed: "var(--yd-z-index-fixed)",
     modalBackdrop: "var(--yd-z-index-modal-backdrop)",

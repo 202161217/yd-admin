@@ -108,6 +108,7 @@
             </slot>
             <template v-if="cell.isLeaf && cell.col.sortable">
               <button
+                type="button"
                 :class="e('sort-btn')"
                 :aria-label="t('table.sortBy', { label: cell.col.title })"
                 @click="$emit('sort', cell.col.key, $event)"
@@ -128,6 +129,7 @@
             </template>
             <template v-if="cell.isLeaf && cell.col.filterable">
               <button
+                type="button"
                 :class="[
                   e('filter-btn'),
                   { [e('filter-btn--active')]: filteredKeySet.has(cell.col.key) },
@@ -271,6 +273,7 @@
             </slot>
             <template v-if="col.sortable">
               <button
+                type="button"
                 :class="e('sort-btn')"
                 :aria-label="t('table.sortBy', { label: col.title })"
                 @click="$emit('sort', col.key, $event)"
@@ -291,6 +294,7 @@
             </template>
             <template v-if="col.filterable">
               <button
+                type="button"
                 :class="[
                   e('filter-btn'),
                   { [e('filter-btn--active')]: filteredKeySet.has(col.key) },
@@ -342,7 +346,7 @@
   </thead>
 
   <!-- Virtual mode: sticky header row (always single-level, uses leaf columns) -->
-  <div v-else :class="e('virtual-header')" role="row">
+  <div v-else :class="e('virtual-header')" role="row" aria-rowindex="1">
     <div
       v-if="seqColumn"
       role="columnheader"
@@ -452,6 +456,7 @@
           </slot>
           <template v-if="col.sortable">
             <button
+              type="button"
               :class="e('sort-btn')"
               :aria-label="t('table.sortBy', { label: col.title })"
               @click="$emit('sort', col.key, $event)"
@@ -472,6 +477,7 @@
           </template>
           <template v-if="col.filterable">
             <button
+              type="button"
               :class="[e('filter-btn'), { [e('filter-btn--active')]: filteredKeySet.has(col.key) }]"
               :aria-expanded="activeFilterKey === col.key"
               @click.stop="$emit('toggle-filter', col.key)"
@@ -627,9 +633,19 @@ const { e } = ns;
 // Header height style
 // ---------------------------------------------------------------------------
 
+/** 尺寸 prop 取值的有效化：非法数字视为「未提供」，让下一级回落能生效 */
+function usableSize(v: number | string | undefined): number | string | undefined {
+  if (v == null) return undefined;
+  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
+  return v;
+}
+
 const headerHeightStyle = computed(() => {
-  // headerHeight takes priority; fallback to cellHeight so header is never shorter than rows
-  const raw = props.headerHeight ?? props.cellHeight;
+  // headerHeight takes priority; fallback to cellHeight so header is never shorter than rows.
+  // ⚠️ 回落必须在**有效性判定之后**（第九十一轮）：`NaN ?? 44` 仍是 `NaN`，
+  // 原先写成 `props.headerHeight ?? props.cellHeight` 会让非法值把合法回落整条吞掉 ——
+  // 最终拼出 `NaNpx` 被浏览器丢弃，表头高度约束完全失效。
+  const raw = usableSize(props.headerHeight) ?? usableSize(props.cellHeight);
   if (raw == null) return undefined;
   const h = typeof raw === "number" ? `${raw}px` : raw;
   return { height: h, minHeight: h } as Record<string, string>;

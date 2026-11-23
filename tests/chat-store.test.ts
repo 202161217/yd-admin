@@ -520,6 +520,42 @@ describe("chat store / 持久化开启与加密落盘", () => {
     expect(snapshot.sessions[0]?.messages).toHaveLength(1);
   });
 
+  /**
+   * ⚠️ 防抖时长必须归一，否则「限制写入频率」这层保护会被静默绕过。
+   *
+   * `options.debounce ?? 默认值` 只挡 `undefined`：`NaN` / `Infinity` / 负数都会进
+   * `setTimeout`，浏览器把非法延时钳到 ≈0ms ⇒ **每次改动都立刻加密落盘**
+   * （AES-GCM 异步）。流式输出时消息每帧都在变，主线程被加密循环占满，且无任何报错。
+   * 观测点是密文变化次数（与上面「防抖」用例同口径）：真防抖下全程只有 1 份密文。
+   */
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -100]) {
+    test(`debounce=${String(bad)} 回落到默认 300ms，连续改动只落盘一次`, async () => {
+      const s = setupStore();
+      await s.enablePersistence({ restore: false, debounce: bad });
+
+      const session = s.createSession();
+      await sleep(25);
+      s.setMessages(session.id, [msg()]);
+      await sleep(25);
+      s.renameSession(session.id, "X");
+      await sleep(25);
+      s.renameSession(session.id, "Y");
+
+      const seen = await sampleDistinctWrites(700);
+      expect(seen.size).toBe(1);
+      const snapshot = await readPersistedSnapshot();
+      expect(snapshot.sessions[0]?.title).toBe("Y");
+    });
+  }
+
+  test("debounce=0 保留为合法值（显式关闭防抖）", async () => {
+    const s = setupStore();
+    await s.enablePersistence({ restore: false, debounce: 0 });
+    s.createSession();
+    await waitForPersisted();
+    expect(storedRaw()).not.toBeNull();
+  });
+
   test("自定义存储键生效", async () => {
     const s = setupStore();
     await s.enablePersistence({ restore: false, debounce: 0, key: "my-key" });

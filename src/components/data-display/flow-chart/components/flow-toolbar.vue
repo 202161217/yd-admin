@@ -3,6 +3,7 @@
     <!-- Left: Edit tools -->
     <div :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="canUndo ? t('flowChart.undo') : t('flowChart.noUndo')"
         :aria-label="canUndo ? t('flowChart.undo') : t('flowChart.noUndo')"
@@ -12,6 +13,7 @@
         <YdIcon name="fc-undo" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="canRedo ? t('flowChart.redo') : t('flowChart.noRedo')"
         :aria-label="canRedo ? t('flowChart.redo') : t('flowChart.noRedo')"
@@ -27,6 +29,7 @@
     <!-- Clipboard tools -->
     <div v-if="copyable" :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.copy')"
         :aria-label="t('flowChart.copy')"
@@ -35,6 +38,7 @@
         <YdIcon name="fc-copy" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.paste')"
         :aria-label="t('flowChart.paste')"
@@ -49,6 +53,7 @@
     <!-- Center: View tools -->
     <div :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.fitView')"
         :aria-label="t('flowChart.fitView')"
@@ -57,6 +62,7 @@
         <YdIcon name="fc-fit-view" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.zoomIn')"
         :aria-label="t('flowChart.zoomIn')"
@@ -86,6 +92,7 @@
         />
       </span>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.zoomOut')"
         :aria-label="t('flowChart.zoomOut')"
@@ -103,6 +110,7 @@
         :class="[ns.e('toolbar-search'), { [ns.e('toolbar-search--expanded')]: isSearchExpanded }]"
       >
         <button
+          type="button"
           :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: isSearchExpanded }]"
           :title="`${t('flowChart.searchNodes')} (${t('flowChart.searchShortcut')})`"
           :aria-label="`${t('flowChart.searchNodes')} (${t('flowChart.searchShortcut')})`"
@@ -127,6 +135,7 @@
           {{ searchMatchCount > 0 ? searchMatchCount : t("flowChart.noResults") }}
         </span>
         <button
+          type="button"
           v-if="isSearchExpanded && searchMatchCount > 1"
           :class="ns.e('toolbar-search-nav')"
           :title="`${t('flowChart.prevMatch')} (${t('flowChart.prevShortcut')})`"
@@ -136,6 +145,7 @@
           <YdIcon name="fc-chevron-up" :size="10" />
         </button>
         <button
+          type="button"
           v-if="isSearchExpanded && searchMatchCount > 1"
           :class="ns.e('toolbar-search-nav')"
           :title="`${t('flowChart.nextMatch')} (${t('flowChart.nextShortcut')})`"
@@ -152,6 +162,7 @@
     <!-- Alignment tools (shown when 2+ nodes selected) -->
     <div v-if="selectedCount >= 2" :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignLeft')"
         :aria-label="t('flowChart.alignLeft')"
@@ -160,6 +171,7 @@
         <YdIcon name="fc-align-left" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignCenterH')"
         :aria-label="t('flowChart.alignCenterH')"
@@ -168,6 +180,7 @@
         <YdIcon name="fc-align-center-h" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignRight')"
         :aria-label="t('flowChart.alignRight')"
@@ -176,6 +189,7 @@
         <YdIcon name="fc-align-right" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignTop')"
         :aria-label="t('flowChart.alignTop')"
@@ -184,6 +198,7 @@
         <YdIcon name="fc-align-top" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignCenterV')"
         :aria-label="t('flowChart.alignCenterV')"
@@ -192,6 +207,7 @@
         <YdIcon name="fc-align-center-v" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.alignBottom')"
         :aria-label="t('flowChart.alignBottom')"
@@ -206,6 +222,7 @@
     <!-- Toggle tools (grid snap / snapline) -->
     <div :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: gridSnap }]"
         :title="gridSnap ? t('flowChart.disableGridSnap') : t('flowChart.enableGridSnap')"
         :aria-label="gridSnap ? t('flowChart.disableGridSnap') : t('flowChart.enableGridSnap')"
@@ -214,6 +231,7 @@
         <YdIcon name="fc-grid-snap" :size="16" />
       </button>
       <button
+        type="button"
         :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: showSnapline }]"
         :title="showSnapline ? t('flowChart.disableSnapline') : t('flowChart.enableSnapline')"
         :aria-label="showSnapline ? t('flowChart.disableSnapline') : t('flowChart.enableSnapline')"
@@ -222,6 +240,7 @@
         <YdIcon name="fc-snapline" :size="16" />
       </button>
       <button
+        type="button"
         :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: showArrow }]"
         :title="showArrow ? t('flowChart.hideArrow') : t('flowChart.showArrow')"
         :aria-label="showArrow ? t('flowChart.hideArrow') : t('flowChart.showArrow')"
@@ -230,6 +249,7 @@
         <YdIcon name="fc-arrow-line" :size="16" />
       </button>
       <button
+        type="button"
         :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: showMinimap }]"
         :title="showMinimap ? t('flowChart.hideMinimap') : t('flowChart.showMinimap')"
         :aria-label="showMinimap ? t('flowChart.hideMinimap') : t('flowChart.showMinimap')"
@@ -238,6 +258,7 @@
         <YdIcon name="fc-minimap" :size="16" />
       </button>
       <button
+        type="button"
         v-if="selectedCount >= 1"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.fitSelected')"
@@ -253,6 +274,7 @@
     <!-- Routing style -->
     <div :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="[ns.e('toolbar-btn'), { [ns.e('toolbar-btn--active')]: routingStyle === 'bezier' }]"
         :title="t('flowChart.bezier')"
         :aria-label="t('flowChart.bezier')"
@@ -261,6 +283,7 @@
         <YdIcon name="fc-route-bezier" :size="16" />
       </button>
       <button
+        type="button"
         :class="[
           ns.e('toolbar-btn'),
           { [ns.e('toolbar-btn--active')]: routingStyle === 'orthogonal' },
@@ -272,6 +295,7 @@
         <YdIcon name="fc-route-orthogonal" :size="16" />
       </button>
       <button
+        type="button"
         :class="[
           ns.e('toolbar-btn'),
           { [ns.e('toolbar-btn--active')]: routingStyle === 'straight' },
@@ -283,6 +307,7 @@
         <YdIcon name="fc-route-straight" :size="16" />
       </button>
       <button
+        type="button"
         :class="[
           ns.e('toolbar-btn'),
           { [ns.e('toolbar-btn--active')]: routingStyle === 'manhattan' },
@@ -300,6 +325,7 @@
     <!-- Delete (shown when 1+ nodes selected) -->
     <div v-if="selectedCount >= 1" :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.deleteSelected')"
         :aria-label="t('flowChart.deleteSelected')"
@@ -314,6 +340,7 @@
     <!-- Group / Ungroup (shown when 2+ nodes selected) -->
     <div v-if="selectedCount >= 2" :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.groupSelected')"
         :aria-label="t('flowChart.groupSelected')"
@@ -322,6 +349,7 @@
         <YdIcon name="fc-group" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.ungroupSelected')"
         :aria-label="t('flowChart.ungroupSelected')"
@@ -336,6 +364,7 @@
     <!-- Fullscreen -->
     <div :class="ns.e('toolbar-group')">
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="isFullscreen ? t('flowChart.exitFullscreen') : t('flowChart.fullscreen')"
         :aria-label="isFullscreen ? t('flowChart.exitFullscreen') : t('flowChart.fullscreen')"
@@ -345,6 +374,7 @@
         <YdIcon v-else name="fc-fullscreen-exit" :size="16" />
       </button>
       <button
+        type="button"
         :class="ns.e('toolbar-btn')"
         :title="t('flowChart.shortcuts')"
         :aria-label="t('flowChart.shortcuts')"
@@ -371,16 +401,17 @@
           <YdIcon :class="ns.e('toolbar-arrow')" name="fc-caret-down" :size="10" />
         </YdButton>
         <div v-if="showDropdown" :class="ns.e('toolbar-menu')">
-          <button :class="ns.e('toolbar-menu-item')" @click="handleExport('png')">
+          <button type="button" :class="ns.e('toolbar-menu-item')" @click="handleExport('png')">
             <YdIcon name="fc-image" :size="14" />
             {{ t("flowChart.exportPng") }}
           </button>
-          <button :class="ns.e('toolbar-menu-item')" @click="handleExport('svg')">
+          <button type="button" :class="ns.e('toolbar-menu-item')" @click="handleExport('svg')">
             <YdIcon name="fc-vector" :size="14" />
             {{ t("flowChart.exportSvg") }}
           </button>
           <div v-if="showJsonExport" :class="ns.e('toolbar-menu-divider')" />
           <button
+            type="button"
             v-if="showJsonExport"
             :class="ns.e('toolbar-menu-item')"
             @click="handleExport('json')"
@@ -388,7 +419,12 @@
             <YdIcon name="fc-json" :size="14" />
             {{ t("flowChart.exportJson") }}
           </button>
-          <button v-if="showJsonExport" :class="ns.e('toolbar-menu-item')" @click="handleImport">
+          <button
+            type="button"
+            v-if="showJsonExport"
+            :class="ns.e('toolbar-menu-item')"
+            @click="handleImport"
+          >
             <YdIcon name="fc-import" :size="14" />
             {{ t("flowChart.importJson") }}
           </button>
@@ -401,7 +437,7 @@
 <script setup lang="ts">
 import "./flow-toolbar.css";
 import YdIcon from "../../../base/icon/icon.vue";
-import { ref, computed, onUnmounted, nextTick } from "vue";
+import { ref, computed, onUnmounted, nextTick, watch } from "vue";
 import { useNamespace } from "../../../../composables/use-namespace";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
 import { isClickOutside } from "../../../../utils/click-outside";
@@ -492,6 +528,17 @@ const zoomInputRef = ref<HTMLInputElement | null>(null);
 const isSearchExpanded = ref(false);
 const localSearchQuery = ref(props.searchQuery);
 const searchInputRef = ref<HTMLInputElement | null>(null);
+/**
+ * `searchQuery` 是受控 prop（配套 `update:searchQuery`），本地 ref 只是输入框的即时真源。
+ * 没有这条 watch 时，父组件在外部改写搜索词（如快捷键打开并预填、或恢复历史查询）
+ * 永远不会反映到输入框 —— 受控 prop 变成只读初值。
+ */
+watch(
+  () => props.searchQuery,
+  (v) => {
+    if (v !== localSearchQuery.value) localSearchQuery.value = v;
+  },
+);
 
 // Toggle dropdown
 function toggleDropdown() {
@@ -555,6 +602,9 @@ function handleSearchInput() {
 }
 
 function handleSearchKeydown(e: KeyboardEvent) {
+  // ⚠️ 搜索框是 `<input>`：中文输入法用 Enter 确认候选词时 keydown 依然带
+  // `key === "Enter"`，旧写法会当场「跳到下一个匹配」并吞掉候选词上屏。
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === "Enter") {
     if (e.shiftKey) {
       emit("search-prev");

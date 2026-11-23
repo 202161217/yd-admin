@@ -40,16 +40,16 @@ import YdImage from '../../src/components/data-display/image/image.vue'
 
 ## 属性
 
-| 属性名  | 类型                                                       | 默认值   | 说明                                       |
-| ------- | ---------------------------------------------------------- | -------- | ------------------------------------------ |
-| src     | `string`                                                   | `''`     | 图片地址                                   |
-| alt     | `string`                                                   | `''`     | 图片描述（同时作为 `aria-label`）          |
-| width   | `string \| number`                                         | -        | 宽度；数字按 px                            |
-| height  | `string \| number`                                         | -        | 高度；数字按 px                            |
-| fit     | `'contain' \| 'cover' \| 'fill' \| 'none' \| 'scale-down'` | `'fill'` | 填充模式，对应 `object-fit`                |
-| rounded | `boolean`                                                  | `false`  | 是否圆角                                   |
-| preview | `boolean`                                                  | `false`  | 是否可点击预览（大图浮层）                 |
-| loading | `boolean`                                                  | `false`  | 是否懒加载；`true` → 原生 `loading="lazy"` |
+| 属性名  | 类型                                                       | 默认值    | 说明                                        |
+| ------- | ---------------------------------------------------------- | --------- | ------------------------------------------- |
+| src     | `string`                                                   | `''`      | 图片地址                                    |
+| alt     | `string`                                                   | `''`      | 图片描述（同时作为 `aria-label`）           |
+| width   | `string \| number`                                         | -         | 宽度；数字按 px                             |
+| height  | `string \| number`                                         | -         | 高度；数字按 px                             |
+| fit     | `'contain' \| 'cover' \| 'fill' \| 'none' \| 'scale-down'` | `'cover'` | 填充模式，对应 `object-fit`                 |
+| rounded | `boolean`                                                  | `false`   | 是否圆角                                    |
+| preview | `boolean`                                                  | `true`    | 是否可点击预览（大图浮层）；传 `false` 关闭 |
+| loading | `boolean`                                                  | `false`   | 是否懒加载；`true` → 原生 `loading="lazy"`  |
 
 > ⚠️ 懒加载开关是 **`loading`**，不是 `lazy`（历史版本文档误记）。
 
@@ -60,3 +60,9 @@ import YdImage from '../../src/components/data-display/image/image.vue'
 | load   | -    | 加载成功                             |
 | error  | -    | 加载失败                             |
 | click  | -    | 点击图片（`preview` 时同时打开预览） |
+
+## 插槽
+
+| 插槽名   | 说明                                         |
+| -------- | -------------------------------------------- |
+| fallback | 加载失败时的占位内容；默认是一个 32px 的图标 |

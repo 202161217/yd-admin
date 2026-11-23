@@ -88,28 +88,152 @@ for (const file of allFiles) {
 const EVENT_HEADING_RE = /^#{2,4}\s*(?:[\w一-龥]+\s+)?事件$/;
 function docEventNames(text) {
   const lines = text.split("\n");
-  const start = lines.findIndex((l) => EVENT_HEADING_RE.test(l.trim()));
-  if (start === -1) return [];
   const names = [];
-  let sawTable = false;
-  for (let i = start + 1; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (!trimmed.startsWith("|")) {
-      // 空行允许出现在表内（部分表格会空行分隔），但一旦出现**非表格文本**就结束
-      if (trimmed === "") continue;
-      if (sawTable) break;
-      continue;
+  // ⚠️ 必须扫**所有**事件标题：`checkbox.md` 有 `## Checkbox 事件` 与
+  //    `## CheckboxGroup 事件` 两张表，`radio.md` 同理。原来用 `findIndex`
+  //    只取第一个标题，第二张表的事件从未被幻影通道检查过 —— 负向验证：
+  //    往 `## CheckboxGroup 事件` 表注入不存在的 `ghostEvent`，守卫仍 exit 0。
+  //    （`check-doc-slots-methods.js` 在第十六轮已修过同族缺陷，本文件漏改。）
+  for (let h = 0; h < lines.length; h++) {
+    if (!EVENT_HEADING_RE.test(lines[h].trim())) continue;
+    const level = (lines[h].trim().match(/^#+/) ?? ["##"])[0].length;
+    let sawTable = false;
+    for (let i = h + 1; i < lines.length; i++) {
+      const trimmed = lines[i].trim();
+      const m = trimmed.match(/^(#+)\s/);
+      if (m && m[1].length <= level) break; // 同级或更高级 ⇒ 本节结束
+      if (!trimmed.startsWith("|")) {
+        // 空行允许出现在表内（部分表格会空行分隔），但一旦出现**非表格文本**就结束
+        if (trimmed === "") continue;
+        if (sawTable) break;
+        continue;
+      }
+      const cells = trimmed.split("|").map((s) => s.trim());
+      const name = (cells[1] ?? "").replace(/`/g, "");
+      if (!name || name === "事件名" || /^-+$/.test(name)) continue;
+      // 事件名必须是合法标识符（可含 `:` 的 v-model 形式，如 `update:modelValue`）；
+      // 含空格/中文的一律不是事件名。⚠️ 字符类必须显式含 `:`——漏掉会让全部
+      // update:* 行被静默丢弃，幻影事件守卫对 v-model 事件族完全失明（六审实锤）。
+      if (!/^[A-Za-z_$][\w$:-]*$/.test(name)) continue;
+      names.push(name);
+      sawTable = true;
     }
-    const cells = trimmed.split("|").map((s) => s.trim());
-    const name = (cells[1] ?? "").replace(/`/g, "");
-    if (!name || name === "事件名" || /^-+$/.test(name)) continue;
-    // 事件名必须是合法标识符（可含 `:` 的 v-model 形式）；含空格/中文的一律不是事件名
-    if (!/^[A-Za-z_$][\w$-]*$/.test(name)) continue;
-    names.push(name);
-    sawTable = true;
   }
   return names;
 }
+
+// ---------------- 反向通道：组件 emit 了、文档没写 ----------------
+const docsFiles2 = readdirSync(DOCS).filter((f) => f.endsWith(".md"));
+/**
+ * 前两条件都只查「文档有、组件没有」（幻影）与「声明了、从不 emit」（死事件）。
+ * 反向 —— **组件声明并真的 emit 了、文档的事件表里没有** —— 无人覆盖，属可发现性
+ * 缺陷：消费者不知道能监听什么。第十六轮实测 `YdLayoutHeader` 13 个事件全缺，
+ * 当时只手工补了文档，没有守卫防回归。
+ *
+ * 判据（与 `check-doc-slots-methods` 的插槽/方法反向通道同构）：
+ *   - 只看**有同名文档页**的组件（内部渲染件如 `message.vue` 无独立页，天然跳过）；
+ *   - 比对范围限定在「## 事件」**章节正文**（标题到下一个同级/更高级标题）——
+ *     整页 `includes` 会被属性表里的同名词误命中（第十六轮踩过）；
+ *   - `update:modelValue` / `update:xxx` 允许以 `v-model` / `v-model:xxx` 记录；
+ *   - `FUNCTIONAL_API_PAGES` 跳过（`Message` / `Notification` 的 `destroy` 是内部
+ *     挂载件的生命周期事件，函数式 API 不对外暴露它）。
+ */
+const FUNCTIONAL_API_PAGES = new Set(["message", "notification"]);
+
+function docEventSectionText(text) {
+  const lines = text.split("\n");
+  const bodies = [];
+  for (let h = 0; h < lines.length; h++) {
+    const head = lines[h].trim();
+    if (!EVENT_HEADING_RE.test(head)) continue;
+    const level = (head.match(/^#+/) ?? ["##"])[0].length;
+    const body = [];
+    for (let i = h + 1; i < lines.length; i++) {
+      const t = lines[i].trim();
+      const m = t.match(/^(#+)\s/);
+      if (m && m[1].length <= level) break;
+      body.push(lines[i]);
+    }
+    bodies.push(body.join("\n"));
+  }
+  return bodies.join("\n");
+}
+
+const compByPathForUndoc = new Map(comp.map((c) => [c.file, c]));
+const undocEvents = [];
+for (const df of docsFiles2) {
+  const page = basename(df, ".md");
+  if (FUNCTIONAL_API_PAGES.has(page)) continue;
+  const full = join(DOCS, df);
+  const text = read(full);
+
+  let targets = [];
+  for (const r of [...text.matchAll(/(?:\.\.\/)+src\/components\/[^\s'"`)]+\.vue/g)].map(
+    (x) => x[0],
+  )) {
+    const abs = relative(ROOT, resolve(dirname(full), r)).replace(/\\/g, "/");
+    if (compByPathForUndoc.has(abs)) targets.push(abs);
+  }
+  const sameName = comp.filter((c) => basename(c.file).replace(/\.(vue|ts)$/, "") === page);
+  // ⚠️ 文档示例常 import 一整套组件（`layout-footer.md` 为了演示完整布局同时引了
+  // layout-header），不能把**所有** import 目标的声明都算成该页应文档化的内容 ——
+  // 那会把 header 的 14 个事件全记到 footer 页上（实测 19 条假阳性）。
+  //
+  // 判据分三级：
+  //   ① 页面有同名组件**且它声明了事件** ⇒ 只比对它；
+  //   ② 页面在源码里**有同名文件**但它没有 emits（`layout-footer.vue`）⇒ 跳过
+  //      —— 注意不能只看 `sameName`：`comp` 只收「声明了事件」的组件，
+  //      `layout-footer.vue` 压根不在里面，会让本页错误地落到第 ③ 级；
+  //   ③ 页面没有任何同名源文件（`crud-page.md` 这类聚合页）⇒ 回落到 import 目标。
+  const hasSameNameSource = allFiles.some((f) => basename(f).replace(/\.(vue|ts)$/, "") === page);
+  if (sameName.length) {
+    targets = sameName.map((c) => c.file);
+  } else if (hasSameNameSource) {
+    continue;
+  }
+  if (!targets.length) continue;
+
+  const scope = docEventSectionText(text);
+  for (const t of targets) {
+    // ⚠️ 只对**组件**要求文档：`use-chat.ts` 这类 composable 也声明 emit，
+    // 但它的「事件」是宿主回调而非模板监听面，没有对应组件页，天然被上面的
+    // 同名匹配过滤掉；`.ts` 渲染函数组件（tree-node）仍纳入。
+    if (!/\/components\//.test(t)) continue;
+    for (const n of compByPathForUndoc.get(t).declared) {
+      if (scope.includes(n)) continue;
+      // `update:modelValue` / `update:xxx` 是 `v-model` 的实现细节，Vue 惯例上
+      // 由 `v-model` 绑定表达，文档不单列进事件表；只有**组件自定义**的
+      // `update:foo` 才要求出现（此时消费者必须写 `v-model:foo` 才能用）。
+      if (n === "update:modelValue") continue;
+      if (n.startsWith("update:")) {
+        const field = n.slice("update:".length);
+        const esc = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`v-model:${esc}\\b`).test(text)) continue;
+      }
+      undocEvents.push(`${page}::${n}`);
+    }
+  }
+}
+
+const UNDOC_BASELINE_FILE = join(import.meta.dirname, "emits-undoc-baseline.json");
+const undocFound = new Set(undocEvents);
+
+if (process.argv.includes("--update-undoc-baseline")) {
+  const next = [...undocFound].sort((a, b) => a.localeCompare(b));
+  writeFileSync(UNDOC_BASELINE_FILE, JSON.stringify(next, null, 2) + "\n", "utf8");
+  console.log(
+    `✅ 已写入未文档化事件基线 ${relative(ROOT, UNDOC_BASELINE_FILE)}（${next.length} 项）。` +
+      `⚠️ 基线只允许收缩：补一处文档就要重跑本命令删掉对应行。`,
+  );
+  process.exit(0);
+}
+
+const UNDOC_BASELINE = existsSync(UNDOC_BASELINE_FILE)
+  ? new Set(JSON.parse(readFileSync(UNDOC_BASELINE_FILE, "utf-8")))
+  : new Set();
+const newUndocEvents = [...undocFound].filter((k) => !UNDOC_BASELINE.has(k)).sort();
+const staleUndocEvents = [...UNDOC_BASELINE].filter((k) => !undocFound.has(k)).sort();
+const undocBlocking = newUndocEvents.length > 0 || staleUndocEvents.length > 0;
 
 // ---------------- 幻影事件基线（供 pnpm guard 阻断） ----------------
 /**
@@ -117,8 +241,7 @@ function docEventNames(text) {
  * 用户在文档里看到 `<Comp @foo="…">`，实际 `foo` 永远不会触发。
  * 存量记基线，**新增即阻断**（`--update-phantom-baseline` 同步）。
  */
-const docsFiles2 = readdirSync(DOCS).filter((f) => f.endsWith(".md"));
-// ⚠️ 这里必须自建索引：`byCompPath` 在文件后半段才声明（`--check` 分支会提前 exit）
+// ⚠️ `byCompPath` 在文件后半段才声明（`--check` 分支会提前 exit），这里另建索引
 const compByPath = new Map(comp.map((c) => [c.file, c]));
 const phantomEvents = [];
 for (const df of docsFiles2) {
@@ -239,9 +362,29 @@ if (process.argv.includes("--check")) {
     process.exit(1);
   }
 
+  if (undocBlocking) {
+    if (newUndocEvents.length) {
+      console.error(
+        `\n❌ [emits] ${newUndocEvents.length} 处**组件有但文档没写**的事件：\n` +
+          newUndocEvents.map((k) => `   • ${k}`).join("\n") +
+          `\n→ 消费者不知道可以监听它们。补上「## 事件」表；确属内部实现则从 ` +
+          `\`defineEmits\` 移除。确需保留则 \`node scripts/audit-emits.mjs --update-undoc-baseline\`。`,
+      );
+    }
+    if (staleUndocEvents.length) {
+      console.error(
+        `\n❌ [emits] 未文档化事件基线里有 ${staleUndocEvents.length} 处已经不存在：\n` +
+          staleUndocEvents.map((k) => `   • ${k}`).join("\n") +
+          `\n→ 基线只允许收缩。请运行 \`node scripts/audit-emits.mjs --update-undoc-baseline\` 同步。`,
+      );
+    }
+    process.exit(1);
+  }
+
   console.log(
     `✅ Emits guard passed（${comp.length} 个组件，${found.size} 个死事件 = 基线，0 个新增；` +
-      `幻影事件 ${phantomFound.size} 项 = 基线，0 个新增）`,
+      `幻影事件 ${phantomFound.size} 项 = 基线，0 个新增；` +
+      `未文档化事件 ${undocFound.size} 项 = 基线，0 个新增）`,
   );
   process.exit(0);
 }
@@ -276,25 +419,11 @@ let docPages = 0;
 for (const df of docsFiles) {
   const full = join(DOCS, df);
   const text = read(full);
-  const lines = text.split("\n");
-  const start = lines.findIndex((l) => /^##\s*事件/.test(l));
-  if (start === -1) continue;
+  // 与阻断侧同源：EVENT_HEADING_RE 锚定 + 标识符过滤 + 只取第一张连续表，
+  // 否则「## 事件类型样式」整节、表头单元格、payload 字段表都会被误读成事件名
+  const evNames = docEventNames(text);
+  if (!evNames.length) continue;
   docPages++;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^##\s/.test(lines[i])) {
-      end = i;
-      break;
-    }
-  }
-  const evNames = [];
-  for (const line of lines.slice(start, end)) {
-    const cells = line.split("|").map((s) => s.trim());
-    if (cells.length < 3) continue;
-    const name = cells[1].replace(/`/g, "");
-    if (!name || name === "事件名" || /^-+$/.test(name)) continue;
-    evNames.push(name);
-  }
   // 文档引用的组件：优先按 import 路径，兜底按同名文件
   const refs = [...text.matchAll(/(?:\.\.\/)+src\/components\/[^\s'"`)]+\.vue/g)].map((x) => x[0]);
   const targets = [];

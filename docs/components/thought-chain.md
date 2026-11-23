@@ -1,6 +1,6 @@
 # YdThoughtChain
 
-线性思维链步骤条：以时间线呈现「思考步骤」，节点按状态着色（pending 灰 / running 蓝脉冲 / success 绿 / error 红），支持 children 嵌套。对标 Ant Design X `ThoughtChain`。
+线性思维链步骤条：以时间线呈现「思考步骤」，节点按状态着色（pending 灰 / running 蓝脉冲 / success 绿 / error 红），支持 children 嵌套。对标 Ant Design X 的 ThoughtChain 组件。
 
 ## 用法
 

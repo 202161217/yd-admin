@@ -235,27 +235,30 @@ const DEFAULTS: Record<string, { width: number; height: number }> = {
 const FALLBACK = { width: 120, height: 60 };
 
 /**
- * Get the rendered width of a node, accounting for type-specific defaults.
- * Circle nodes use radius * 2.
+ * ⚠️ `node.width` / `node.height` / `node.radius` 来自消费者的 `nodes` 数据，类型是 `number`
+ * —— `NaN` / `Infinity` / 负数都合法，`??` 与 `||` 都兜不住（前者放行 `NaN`，后者放行
+ * `Infinity` 与负数）。实测 `width: NaN` ⇒ 节点 `rect width="NaN"`、连线端点全 `NaN`，
+ * **节点与连线一起消失**且无报错。归一为「有限正数」，非法值回落类型默认值。
+ * 这个 helper 是 27 处几何计算的唯一入口（连线端点、缩略图、布局、交互命中区）。
  */
-export function getNodeWidth(node: FlowNode): number {
-  if (node.type === "circle") {
-    return (node.radius || 30) * 2;
-  }
-  const defaults = DEFAULTS[node.type ?? "rect"] ?? FALLBACK;
-  return node.width ?? defaults.width;
+function finiteOr(raw: number | undefined, fallback: number): number {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : fallback;
 }
 
-/**
- * Get the rendered height of a node, accounting for type-specific defaults.
- * Circle nodes use radius * 2.
- */
-export function getNodeHeight(node: FlowNode): number {
+export function getNodeWidth(node: FlowNode): number {
   if (node.type === "circle") {
-    return (node.radius || 30) * 2;
+    return finiteOr(node.radius, 30) * 2;
   }
   const defaults = DEFAULTS[node.type ?? "rect"] ?? FALLBACK;
-  return node.height ?? defaults.height;
+  return finiteOr(node.width, defaults.width);
+}
+
+export function getNodeHeight(node: FlowNode): number {
+  if (node.type === "circle") {
+    return finiteOr(node.radius, 30) * 2;
+  }
+  const defaults = DEFAULTS[node.type ?? "rect"] ?? FALLBACK;
+  return finiteOr(node.height, defaults.height);
 }
 
 /**

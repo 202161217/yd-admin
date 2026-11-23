@@ -259,7 +259,13 @@ describe("useTableCustom — 扩展行为", () => {
     });
   });
 
-  test("a column removed then re-added comes back visible (B3-6)", async () => {
+  /**
+   * 被移除的列在 state 里会被剪掉（B3-6），所以「重新加回」时已无用户选择的记忆，
+   * 语义等同**新列** —— 与 `initVisibility` / `resetColumns` 同一口径：
+   * `defaultHidden` 里的隐藏，其余可见。三处口径必须一致，否则同一份配置在
+   * 「首屏 / 重置 / 列数组重赋值」三条路径上给出不同的初值。
+   */
+  test("a column removed then re-added follows defaultHidden like a new column (B3-6)", async () => {
     const columns = ref(makeColumns());
     const cfg = ref({ storageKey: "readd", defaultHidden: ["age"] });
     const { visibility, isColumnVisible, toggleColumn } = useTableCustom(columns, cfg);
@@ -269,7 +275,20 @@ describe("useTableCustom — 扩展行为", () => {
     expect(visibility.value).toEqual({ name: true });
     columns.value = [...makeColumns()];
     await nextTick();
-    expect(visibility.value).toEqual({ name: true, age: true });
-    expect(isColumnVisible("age")).toBe(true);
+    expect(visibility.value).toEqual({ name: true, age: false });
+    expect(isColumnVisible("age")).toBe(false);
+  });
+
+  test("a re-added column outside defaultHidden comes back visible", async () => {
+    const columns = ref([{ key: "name", title: "Name" }]);
+    const cfg = ref({ storageKey: "readd-visible", defaultHidden: ["age"] });
+    const { visibility, isColumnVisible } = useTableCustom(columns, cfg);
+    columns.value = [...makeColumns()];
+    await nextTick();
+    expect(visibility.value).toEqual({ name: true, age: false });
+    columns.value = [...makeColumns(), { key: "email", title: "Email" }];
+    await nextTick();
+    expect(visibility.value).toEqual({ name: true, age: false, email: true });
+    expect(isColumnVisible("email")).toBe(true);
   });
 });

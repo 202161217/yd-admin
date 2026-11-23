@@ -152,6 +152,44 @@ describe("YdTreeSelect", () => {
     expect(document.body.querySelector(".yd-tree-select__node-checkbox")).not.toBeNull();
   });
 
+  test("checkable: programmatic modelValue change syncs checkbox UI (controlled)", async () => {
+    wrapper = mount(YdTreeSelect, {
+      props: {
+        treeData,
+        checkable: true,
+        "onUpdate:modelValue": (v: unknown) => wrapper.setProps({ modelValue: v as string }),
+      },
+    });
+    await wrapper.find(".yd-tree-select__display").trigger("click");
+    await nextTick();
+
+    // 父组件程序化改 modelValue：勾选框必须跟上（回显文字本来就读 prop）
+    await wrapper.setProps({ modelValue: ["child1", "child3"] });
+    await nextTick();
+    const checkedBoxes = document.body.querySelectorAll(
+      ".yd-tree-select__node-checkbox input:checked",
+    );
+    expect(checkedBoxes.length).toBe(2);
+
+    // 单键 → 父节点呈半选
+    await wrapper.setProps({ modelValue: ["child1"] });
+    await nextTick();
+    const parentInput = Array.from(
+      document.body.querySelectorAll(".yd-tree-select__node-checkbox input"),
+    ).find((el) => (el as HTMLInputElement).indeterminate) as HTMLInputElement | undefined;
+    expect(parentInput).toBeDefined();
+    expect(
+      document.body.querySelectorAll(".yd-tree-select__node-checkbox input:checked").length,
+    ).toBe(1);
+
+    // 清空：勾选框全部回落
+    await wrapper.setProps({ modelValue: [] });
+    await nextTick();
+    expect(
+      document.body.querySelectorAll(".yd-tree-select__node-checkbox input:checked").length,
+    ).toBe(0);
+  });
+
   test("clearable shows clear button when has value", () => {
     wrapper = mount(YdTreeSelect, {
       props: { treeData, modelValue: "child1", clearable: true },

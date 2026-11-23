@@ -67,8 +67,17 @@ function isWindow(el: ScrollTarget): el is Window {
 
 function getScrollContainer(): ScrollTarget {
   if (props.target) {
-    const el = document.querySelector(props.target);
-    if (el instanceof HTMLElement) return el;
+    // `target` 是消费者传入的裸选择器：`.foo[` / `#1abc` / `div>>p` 这类写错的 CSS
+    // 会让 `querySelector` 抛 `DOMException`（不是返回 null），而调用点在
+    // `onMounted` 与 target 的 watcher 里 —— **组件挂载即崩**，且错误信息只提到
+    // "not a valid selector"，很难定位到是回顶组件的 prop。
+    // 非法选择器与"选择器没匹配到元素"在这里是同一语义：回落到 window。
+    try {
+      const el = document.querySelector(props.target);
+      if (el instanceof HTMLElement) return el;
+    } catch {
+      // Invalid selector → fall through to window
+    }
   }
   return window;
 }
@@ -116,7 +125,12 @@ function scrollToTop(): void {
     rafId = 0;
   }
   const from = getScrollTop(target);
-  if (props.duration <= 0 || from <= 0) {
+  // ⚠️ 判据必须是 `!(duration > 0)` 而不是 `duration <= 0`：`NaN <= 0` 为 **false**，
+  // 用后者会让 `duration=NaN` 绕过快速路径进入动画 —— `elapsed / NaN` 恒 `NaN`、
+  // `Math.min(NaN, 1)` 也是 `NaN`、`t < 1` 为 false，于是**只跑一帧就停**：
+  // 点击「回到顶部」页面纹丝不动、零报错。`!(x > 0)` 同时覆盖 NaN / 负数 / 0 / 非数字。
+  const duration = props.duration;
+  if (!(typeof duration === "number" && Number.isFinite(duration) && duration > 0) || from <= 0) {
     setScrollTop(target, 0);
     return;
   }
@@ -124,7 +138,7 @@ function scrollToTop(): void {
   const step = (timestamp: number): void => {
     if (start === null) start = timestamp;
     const elapsed = timestamp - start;
-    const t = Math.min(elapsed / props.duration, 1);
+    const t = Math.min(elapsed / duration, 1);
     const eased = easeInOutCubic(t);
     setScrollTop(target, from * (1 - eased));
     if (t < 1) {
@@ -185,9 +199,25 @@ onUnmounted(() => {
 });
 
 const backTopClasses = computed(() => cn("yd-back-top", { "yd-back-top--show": visible.value }));
+/**
+ * ⚠️ 两个距离 prop 都要归一（第九十一轮）：`bottom: NaN` 拼出 `"NaNpx"`，
+ * 浏览器丢弃该声明后按钮落到 `bottom: auto`，直接贴在页面**底部边缘**，
+ * 而且这个按钮本来就只在滚动后才出现，很难判断「位置不对」而不是「布局如此」。
+ * 非法值回落各自默认值 30（`0` 保留：贴边是合法配置）。
+ */
+const safeBottom = computed(() =>
+  typeof props.bottom === "number" && Number.isFinite(props.bottom) && props.bottom >= 0
+    ? props.bottom
+    : 30,
+);
+const safeRight = computed(() =>
+  typeof props.right === "number" && Number.isFinite(props.right) && props.right >= 0
+    ? props.right
+    : 30,
+);
 const backTopStyles = computed(() => ({
-  bottom: `${props.bottom}px`,
-  right: `${props.right}px`,
+  bottom: `${safeBottom.value}px`,
+  right: `${safeRight.value}px`,
 }));
 
 // 相关方法：暴露给父组件通过 ref 调用 (对标 view-ui-plus 的 back 方法)

@@ -47,9 +47,9 @@
   background: var(--yd-flow-chart-bg-canvas);
   outline: none;
   transition:
-    border-color 0.2s,
-    background-color 0.2s,
-    box-shadow 0.2s;
+    border-color var(--yd-transition-base),
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
 }
 
 .yd-flow-chart__stencil-search:focus {
@@ -78,7 +78,7 @@
   gap: 6px;
   padding: 10px 12px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--yd-transition-fast);
   user-select: none;
 }
 
@@ -88,7 +88,7 @@
 
 .yd-flow-chart__stencil-group-arrow {
   color: var(--yd-flow-chart-text-tertiary);
-  transition: transform 0.2s ease;
+  transition: transform var(--yd-transition-base);
 }
 
 .yd-flow-chart__stencil-group-arrow--expanded {
@@ -129,9 +129,9 @@
   border-radius: var(--yd-flow-chart-radius-sm);
   cursor: grab;
   transition:
-    background-color 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
+    background-color var(--yd-transition-base),
+    box-shadow var(--yd-transition-base),
+    border-color var(--yd-transition-base);
 }
 
 .yd-flow-chart__stencil-node:hover {

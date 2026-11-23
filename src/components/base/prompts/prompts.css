@@ -1,0 +1,100 @@
+.yd-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-md); /* 8px */
+}
+
+.yd-prompts__label {
+  font-size: var(--yd-font-size-xs);
+  font-weight: 500;
+  color: var(--yd-color-muted-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.yd-prompts__list {
+  display: flex;
+  gap: var(--yd-spacing-md); /* 8px */
+}
+
+.yd-prompts__list--wrap {
+  flex-wrap: wrap;
+}
+
+.yd-prompts__list--vertical {
+  flex-direction: column;
+}
+
+.yd-prompts__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--yd-spacing-md) 12px; /* 8px */
+  background-color: var(--yd-color-muted);
+  border: 1px solid var(--yd-color-border);
+  border-radius: var(--yd-radius-lg);
+  font-size: var(--yd-font-size-sm);
+  color: var(--yd-color-fg);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--yd-motion-duration-fast),
+    border-color var(--yd-motion-duration-fast),
+    box-shadow var(--yd-motion-duration-fast);
+}
+
+.yd-prompts__item:hover:not(:disabled) {
+  background-color: var(--yd-color-primary-50);
+  border-color: var(--yd-color-primary-500);
+  color: var(--yd-color-primary-600);
+}
+
+.yd-prompts__item:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
+  outline-offset: 2px;
+}
+
+.yd-prompts__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.yd-prompts__item-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.yd-prompts__item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.yd-prompts__item-text {
+  white-space: nowrap;
+}
+
+.yd-prompts__item-desc {
+  font-size: var(--yd-font-size-xs);
+  color: var(--yd-color-muted-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 暗色主题：hover 底色走 token，自动适配 */
+[data-theme="dark"] .yd-prompts__item:hover:not(:disabled) {
+  background-color: var(--yd-color-primary-alpha-10);
+}
+
+/* R9：尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .yd-prompts,
+  .yd-prompts * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

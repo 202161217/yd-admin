@@ -246,8 +246,9 @@ function handleContainerClick(event: MouseEvent) {
   const code = (scope?.querySelector("code")?.textContent ?? "").trim();
   if (!code) return;
   const settle = () => {
+    if (copyResetTimer) clearTimeout(copyResetTimer);
     btn.textContent = t("streamingMarkdown.copied");
-    setTimeout(() => {
+    copyResetTimer = setTimeout(() => {
       btn.textContent = t("streamingMarkdown.copy");
     }, 2000);
   };
@@ -268,6 +269,8 @@ function scrollToBottomIfNeeded() {
 
 // Debounced render
 let renderTimer: ReturnType<typeof setTimeout> | null = null;
+// 复制按钮复位定时器：btn 在块重渲染/卸载后脱离文档，卸载时需清除
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 function debouncedRender(content: string) {
   if (renderTimer) clearTimeout(renderTimer);
@@ -322,6 +325,7 @@ watch(
 
 onUnmounted(() => {
   if (renderTimer) clearTimeout(renderTimer);
+  if (copyResetTimer) clearTimeout(copyResetTimer);
 });
 
 defineExpose({

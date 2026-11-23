@@ -159,11 +159,37 @@ const DOC_COVERAGE_THRESHOLD = 0.6;
 const COVERAGE_BASELINE_FILE = join(import.meta.dirname, "docs-coverage-baseline.json");
 const { parseComponentProps } = createPropsAnalysis(ROOT);
 
-/** 从 md 提取「属性/Props 标题段」下表格首列的标识符集合 */
+/**
+ * 从 md 提取「属性/Props 标题段」下表格首列的标识符集合。
+ *
+ * ⚠️ 标题层级、子标题形态、表头三者缺一不可，三个真实用例逼出来的：
+ *   ① `login.md` / `login-centered.md`：`## 属性` → `### 组件专属`（15 个真 prop）
+ *      → `### 通用属性（…）`。`### 组件专属` 不含「属性」关键词，原实现一律置 false
+ *      ⇒ 第一张表整张丢失，login 覆盖率被误算成 28/43（15 行文档白写）。
+ *   ② `anchor.md` / `tabs.md` / `list.md`：`## 属性` → `### AnchorItem` / `### TabItem`
+ *      / `### SkeletonConfig` —— 这些是**嵌套类型**的字段表，不是组件 prop。
+ *   ③ `feedback-buttons.md`：`## 属性` → `### 尺寸档位`，表头是 `size | 按钮盒 | 图标`
+ *      （尺寸映射表），首列 `mini/small/medium/large` 是枚举值。
+ *
+ * 判据：进入属性段后，`###` 子节默认**关闭**采集；仅当子标题命中「属性/Props」
+ * 关键词（`### 通用属性`）或表头恰为 `属性名` 且子标题是中文描述（`### 组件专属`）时
+ * 继续采集。表头白名单同时也挡住了 `### SkeletonConfig`（其表头恰好也写 `属性名`
+ * —— 所以**单看表头不够**，必须结合子标题是否为类型名）。
+ */
+
+/** 子标题是嵌套类型名（`SkeletonConfig` / `AnchorItem` / `SelectOption 类型` / `MergeCell（…）`） */
+const TYPE_LIKE_HEADING = /[A-Za-z]/;
+
+/** 属性表首列表头的合法写法 */
+const PROPS_HEADER_RE = /^(?:属性名?|props?|name|名称)$/i;
+
 function documentedPropNames(md) {
   const names = new Set();
   let inPropsSection = false;
   let inFence = false;
+  // 当前表格首列是否为 prop 名（按表头判定，按行推进）
+  let tableIsProps = false;
+  let pendingHeader = false;
   for (const line of md.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (/^(`{3,}|~{3,})/.test(trimmed)) {
@@ -171,15 +197,47 @@ function documentedPropNames(md) {
       continue;
     }
     if (inFence) continue;
+
     const h = trimmed.match(/^(#{2,4})\s+(.*)$/);
     if (h) {
-      inPropsSection = /(?:属性|Props)/.test(h[2]);
+      const level = h[1].length;
+      const title = h[2];
+      const isPropsTitle = /(?:属性|Props)/.test(title);
+      if (level === 2) {
+        // `##` 是硬边界
+        inPropsSection = isPropsTitle;
+      } else if (isPropsTitle) {
+        // `### 属性`（flow-chart）/ `### 通用属性`（login）⇒ 开启或延续
+        inPropsSection = true;
+      } else if (inPropsSection && TYPE_LIKE_HEADING.test(title)) {
+        // `### AnchorItem` / `### SkeletonConfig` / `### SelectOption 类型`
+        // / `### MergeCell（…）` —— 嵌套类型字段表，关闭采集
+        inPropsSection = false;
+      }
+      // 其余不含英文的纯中文描述子标题（`### 组件专属` / `### 尺寸档位`）⇒ 保持，
+      // 由下面的表头校验决定该表是否采集
+      tableIsProps = false;
+      pendingHeader = false;
       continue;
     }
-    if (!inPropsSection || !trimmed.startsWith("|")) continue;
-    if (/^\|[\s:|-]+$/.test(trimmed)) continue; // 表头分隔行
-    const firstCell = trimmed.split("|")[1]?.trim() ?? "";
-    const m = firstCell.match(/^`?([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)`?$/);
+
+    if (!inPropsSection || !trimmed.startsWith("|")) {
+      tableIsProps = false;
+      continue;
+    }
+    if (/^\|[\s:|-]+$/.test(trimmed)) {
+      // 分隔行：表头刚结束，确定本表性质
+      tableIsProps = pendingHeader;
+      pendingHeader = false;
+      continue;
+    }
+    const firstCell = trimmed.split("|")[1]?.trim().replace(/`/g, "") ?? "";
+    if (!tableIsProps) {
+      // 尚未见过分隔行 ⇒ 这一行是表头
+      pendingHeader = PROPS_HEADER_RE.test(firstCell);
+      continue;
+    }
+    const m = firstCell.match(/^([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)$/);
     if (m) names.add(m[1].replace(/-(\w)/g, (_, c) => c.toUpperCase()));
   }
   return names;

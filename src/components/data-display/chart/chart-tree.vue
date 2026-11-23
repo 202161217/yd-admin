@@ -12,7 +12,9 @@
   >
     <!-- Breadcrumb bar for drill-down -->
     <div v-if="drillable && drillPath.length > 1" :class="e('breadcrumb')">
-      <button :class="e('breadcrumb-back')" @click="drillUp" :title="t('chart.back')">‹</button>
+      <button type="button" :class="e('breadcrumb-back')" @click="drillUp" :title="t('chart.back')">
+        ‹
+      </button>
       <template v-for="(crumb, ci) in drillPath" :key="ci">
         <span
           v-if="ci < drillPath.length - 1"
@@ -37,7 +39,7 @@
       :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
       :style="{ display: 'block', width: '100%', height: 'auto' }"
     >
-      <g :transform="`translate(${padding}, ${padding})`">
+      <g :transform="`translate(${safePadding}, ${safePadding})`">
         <transition-group name="yd-chart-tree-drill">
           <g v-for="(node, i) in flatNodes" :key="nodeKey(node, i)" :style="{ '--i': i }">
             <rect
@@ -113,7 +115,12 @@ import "./chart-tree.css";
 import { ref, computed, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
-import { useChart, useTooltipPosition, getDefaultColors } from "./composables/use-chart";
+import {
+  useChart,
+  useTooltipPosition,
+  getDefaultColors,
+  formatChartValue,
+} from "./composables/use-chart";
 import YdEmpty from "../empty/empty.vue";
 
 defineOptions({ name: "YdChartTree" });
@@ -172,11 +179,15 @@ const props = withDefaults(defineProps<Props>(), {
 const containerRef = ref<HTMLDivElement | null>(null);
 const svgRef = ref<SVGSVGElement | null>(null);
 
+// `colors` 只被 `withDefaults` 兜住 undefined：显式 null 会传到
+// `colors.value[0]` / `colors.value[i % colors.value.length]`（渲染期读下标）抛 TypeError，挂载即白屏。
+const colors = computed<string[]>(() => props.colors ?? getDefaultColors(7));
+
 const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
   height: props.height,
   showTooltip: props.showTooltip,
   emptyText: props.emptyText,
-  colors: props.colors,
+  colors: colors.value,
 });
 
 const { width: chartWidth, height: chartHeight, tooltipData } = chart;
@@ -184,8 +195,18 @@ const { tooltipVisible, tooltipStyle, showAt, handleMouseMove, handleMouseLeave 
   useTooltipPosition(containerRef as Ref<HTMLElement | null>);
 
 const hasData = computed(() => !!props.data);
-const drawW = computed(() => Math.max(chart.width.value - props.padding * 2, 0));
-const drawH = computed(() => Math.max(chart.height.value - props.padding * 2, 0));
+/**
+ * `padding` 同时进入根 `<g>` 的 `translate()` 与 treemap 的可用宽高，是整图几何的基底。
+ * 未归一时实测：`padding=NaN` → `translate(NaN, NaN)` 且矩形宽高全为 `NaN`，
+ * **整张 treemap 消失**（连文字节点都算不出坐标）；`padding=null` → `translate(null, null)`，
+ * 属性值非法但浏览器按 0 处理，图形照常显示在左上角 —— 碰巧可看，语义却是错的。
+ */
+const safePadding = computed(() => {
+  const v = props.padding;
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 10;
+});
+const drawW = computed(() => Math.max(chart.width.value - safePadding.value * 2, 0));
+const drawH = computed(() => Math.max(chart.height.value - safePadding.value * 2, 0));
 
 // ====== Drill-down state ======
 const drillPath = ref<DrillCrumb[]>([]);
@@ -232,7 +253,16 @@ function handleNodeClick(node: FlatNode, _i: number) {
   drillInto(node);
 }
 
-function treemap(values: number[], x: number, y: number, w: number, h: number): FlatNode[] {
+function treemap(rawValues: number[], x: number, y: number, w: number, h: number): FlatNode[] {
+  /**
+   * ⚠️ 调用方用 `Math.max(c.value || 1, 1)` 归一，**但 `Infinity` 能穿过它**
+   * （`Infinity || 1` 是 `Infinity`，`Math.max` 也保留它）。一个无穷值就让
+   * `total` 变 `Infinity`，于是所有正常项的 `ratio` 都算成 0、无穷项算成 `NaN` ——
+   * 实测渲染出 `rect x="NaN" width="0"` / `width="NaN"`，**整张 treemap 散架**
+   * （3 个矩形里 2 个坐标非法，浏览器只画出一个宽度 0 的条）。
+   * 归一放在这里而不是四个调用点：`treemap()` 是唯一汇合点，改一处即可全覆盖。
+   */
+  const values = rawValues.map((v) => (Number.isFinite(v) && v > 0 ? v : 1));
   if (values.length === 0) return [];
   if (values.length === 1) {
     return [
@@ -244,7 +274,7 @@ function treemap(values: number[], x: number, y: number, w: number, h: number): 
         label: "",
         value: values[0]!,
         depth: 0,
-        color: props.colors[0] ?? "#1890ff",
+        color: colors.value[0] ?? "#1890ff",
         hasChildren: false,
       },
     ];
@@ -309,7 +339,7 @@ const flatNodes = computed(() => {
           label: drillPath.value[drillPath.value.length - 1]!.name,
           value: 0,
           depth: 0,
-          color: props.colors[0] ?? "#1890ff",
+          color: colors.value[0] ?? "#1890ff",
           hasChildren: false,
         },
       ];
@@ -323,7 +353,7 @@ const flatNodes = computed(() => {
       const child = children[i];
       if (!child) return;
       node.label = child.name;
-      node.color = props.colors[i % props.colors.length] ?? "#1890ff";
+      node.color = colors.value[i % colors.value.length] ?? "#1890ff";
       node.depth = 0;
       node.hasChildren = !!(child.children && child.children.length > 0);
       node.treeNode = child;
@@ -344,7 +374,7 @@ const flatNodes = computed(() => {
           const cn = childNodes[j];
           if (!cn) return;
           sn.label = cn.name;
-          sn.color = props.colors[(i + j + 1) % props.colors.length] ?? "#1890ff";
+          sn.color = colors.value[(i + j + 1) % colors.value.length] ?? "#1890ff";
           sn.depth = 1;
           sn.value = cn.value || 0;
           sn.hasChildren = !!(cn.children && cn.children.length > 0);
@@ -371,7 +401,7 @@ const flatNodes = computed(() => {
         label: root.name,
         value: root.value || 0,
         depth: 0,
-        color: props.colors[0] ?? "#1890ff",
+        color: colors.value[0] ?? "#1890ff",
         hasChildren: false,
       },
     ];
@@ -385,7 +415,7 @@ const flatNodes = computed(() => {
     const rc = rootChildren[i];
     if (!rc) return;
     node.label = rc.name;
-    node.color = props.colors[i % props.colors.length] ?? "#1890ff";
+    node.color = colors.value[i % colors.value.length] ?? "#1890ff";
     node.depth = 0;
     node.hasChildren = !!(rc.children && rc.children.length > 0);
     node.treeNode = rc;
@@ -406,7 +436,7 @@ const flatNodes = computed(() => {
         const cn = childNodes[j];
         if (!cn) return;
         sn.label = cn.name;
-        sn.color = props.colors[(i + j + 1) % props.colors.length] ?? "#1890ff";
+        sn.color = colors.value[(i + j + 1) % colors.value.length] ?? "#1890ff";
         sn.depth = 1;
         sn.value = cn.value || 0;
         sn.hasChildren = !!(cn.children && cn.children.length > 0);
@@ -421,7 +451,7 @@ const flatNodes = computed(() => {
 
 function formatValue(v: number) {
   if (props.valueFormatter) return props.valueFormatter(v);
-  return v.toLocaleString();
+  return formatChartValue(v);
 }
 
 function handleNodeHover(e: MouseEvent, node: FlatNode) {

@@ -8,10 +8,12 @@ interface LoadingBarExposed {
   finish: () => void;
   setPercent: (value: number) => void;
   error: () => void;
-  /** Prop set after mount to override default size */
-  size?: ComponentSize;
-  /** Prop set after mount to override default color */
-  color?: string;
+  /** Override the bar size at runtime */
+  setSize: (value: ComponentSize | undefined) => void;
+  /** Override the bar color at runtime */
+  setColor: (value: string | undefined) => void;
+  getSize: () => ComponentSize;
+  getColor: () => string;
 }
 
 /** What app.mount() actually returns (Vue 3.2.20+ returns exposeProxy) */
@@ -72,10 +74,10 @@ export function useLoadingBar() {
     if (instance) {
       instance.start();
       if (options?.size) {
-        instance.size = options.size;
+        instance.setSize(options.size);
       }
       if (options?.color) {
-        instance.color = options.color;
+        instance.setColor(options.color);
       }
     }
   };
@@ -128,20 +130,20 @@ export const loadingBar = {
   setPercent,
   error,
   dispose,
-  /** 设置 loading bar 尺寸（下次 start 时生效） */
+  /** 设置 loading bar 尺寸（立即生效） */
   set size(value: ComponentSize | undefined) {
     const instance = createLoadingBarInstance();
-    if (instance) instance.size = value;
+    if (instance) instance.setSize(value);
   },
   get size(): ComponentSize | undefined {
-    return loadingBarInstance?.size;
+    return loadingBarInstance?.getSize();
   },
-  /** 设置 loading bar 颜色（下次 start 时生效） */
+  /** 设置 loading bar 颜色（立即生效） */
   set color(value: string | undefined) {
     const instance = createLoadingBarInstance();
-    if (instance) instance.color = value;
+    if (instance) instance.setColor(value);
   },
   get color(): string | undefined {
-    return loadingBarInstance?.color;
+    return loadingBarInstance?.getColor();
   },
 };

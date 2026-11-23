@@ -248,7 +248,7 @@
 .yd-chat-page__toolbar-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   height: 28px;
   padding: 0 var(--yd-spacing-xs);
   border: 1px solid transparent;
@@ -329,9 +329,7 @@
   background: var(--yd-ai-surface-elevated);
   border: 1px solid var(--yd-ai-border);
   border-radius: 999px;
-  box-shadow:
-    var(--yd-ai-glow),
-    0 8px 30px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--yd-ai-glow), var(--yd-shadow-lg);
   animation: yd-chat-toolbar-in var(--yd-motion-duration-standard) ease;
 }
 
@@ -350,7 +348,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--yd-spacing-sm);
-  height: 30px;
+  height: var(--yd-ai-control-sm);
   padding: 0 10px;
   border: none;
   background: transparent;
@@ -444,7 +442,7 @@
 .yd-chat-page__select-all {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   font-size: var(--yd-font-size-sm);
   color: var(--yd-color-text);
   cursor: pointer;
@@ -458,7 +456,7 @@
 .yd-chat-page__select-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   margin-inline-start: auto;
 }
 
@@ -488,13 +486,13 @@
   min-height: 64px;
   resize: vertical;
   padding: var(--yd-spacing-sm);
-  border: 1px solid var(--yd-ai-glow-strong, rgba(99, 102, 241, 0.55));
+  border: 1px solid var(--yd-ai-border-focus);
   border-radius: var(--yd-radius-md);
   background: var(--yd-color-background);
   color: var(--yd-color-text);
   font: inherit;
   outline: none;
-  box-shadow: 0 0 0 3px var(--yd-ai-glow, rgba(37, 99, 235, 0.12));
+  box-shadow: var(--yd-ai-glow);
   transition:
     box-shadow var(--yd-transition-base),
     border-color var(--yd-transition-base);
@@ -573,9 +571,7 @@
   background: var(--yd-ai-surface-elevated);
   color: var(--yd-color-primary);
   cursor: pointer;
-  box-shadow:
-    var(--yd-ai-glow),
-    0 8px 24px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--yd-ai-glow), var(--yd-shadow-md);
   transition:
     transform var(--yd-transition-fast),
     opacity var(--yd-transition-base);

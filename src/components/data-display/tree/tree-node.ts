@@ -89,7 +89,6 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
      */
     showIndeterminate: { type: Boolean, default: true },
     isLastChild: { type: Boolean, default: false },
-    parentExpanded: { type: Boolean, default: true },
     /** Set of keys whose title matches the search query */
     searchMatchKeys: {
       type: Object as () => Set<string>,
@@ -101,6 +100,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     "toggle",
     "check",
     "load-complete",
+    "load-error",
     "drag-start",
     "drag-over",
     "drag-end",
@@ -108,7 +108,19 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     "node-contextmenu",
   ],
   setup(props, { emit, slots }) {
-    const ctx = props.treeContext;
+    /**
+     * ⚠️⚠️ 不能写 `const ctx = props.treeContext;`（第九十三轮）。
+     *
+     * 父组件 `tree.vue` 的 `_treeContext` 是 `computed(markRaw({...}))`：每次依赖
+     * 变化都造一个**新对象**，旧对象永远不变。在 setup 执行期取一次快照，之后所有
+     * 读到的都是**首次渲染那一刻**的值 —— 用户可见后果是「搜索框输入后高亮永不出
+     * 现」（`searchValue` 恒为 `""`），而祖先自动展开却正常（那段在父组件里读
+     * `props.searchValue`），看起来像搜索坏了。
+     *
+     * `markRaw` 让 `computed(() => props.treeContext)` 也救不了：外层 computed 会
+     * 正确重算，但对象内部字段不是响应式的。必须**每次**读 `props.treeContext`。
+     */
+    const ctx = () => props.treeContext;
     const hasChildren = computed(() => !!props.node.children && props.node.children.length > 0);
     const isExpanded = computed(() => {
       const key = props.node.key;
@@ -144,7 +156,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
       const node = props.node;
       if (node.isLeaf === true) return true;
       if (hasChildren.value) return false;
-      if (ctx.loadFunction && node.isLeaf === false) return false;
+      if (ctx().loadFunction && node.isLeaf === false) return false;
       return !hasChildren.value;
     });
     const checkboxRef = ref<HTMLInputElement | null>(null);
@@ -161,11 +173,14 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     async function handleExpand() {
       const node = props.node;
       if (isLeaf.value) return;
-      if (!hasChildren.value && ctx.loadFunction) {
+      if (!hasChildren.value && ctx().loadFunction) {
         isLoading.value = true;
         try {
-          const children = await ctx.loadFunction(node);
+          const children = await ctx().loadFunction!(node);
           emit("load-complete", node.key, children);
+        } catch (error: unknown) {
+          // 不向外抛：这里是 async 事件回调，reject 会变成 unhandled rejection
+          emit("load-error", node.key, error, node);
         } finally {
           isLoading.value = false;
         }
@@ -270,7 +285,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     // Memoized search highlight — only recomputes when query or node title changes.
     // Avoids O(titleLength) string splitting on every render for every visible node.
     const searchHighlightParts = computed(() => {
-      const query = ctx.searchValue?.trim().toLowerCase();
+      const query = ctx().searchValue?.trim().toLowerCase();
       const node = props.node;
       if (!query || !node.title) return null;
       const title = node.title;
@@ -349,7 +364,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     }
 
     function renderCheckbox(): VNode | null {
-      if (!ctx.showCheckbox) return null;
+      if (!ctx().showCheckbox) return null;
       const node = props.node;
 
       if (slots.checkbox) {
@@ -430,8 +445,8 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
      * 独立负责，所以不配文案时行为与历史完全一致。
      */
     function renderLoadingText(): VNode | null {
-      if (!isLoading.value || !ctx.loadingText) return null;
-      return h("span", { class: "yd-tree-node__loading-text" }, ctx.loadingText);
+      if (!isLoading.value || !ctx().loadingText) return null;
+      return h("span", { class: "yd-tree-node__loading-text" }, ctx().loadingText);
     }
 
     function renderSuffix(): VNode | null {
@@ -463,12 +478,12 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
 
     return (): VNode | null => {
       const node = props.node;
-      const indentPadding = props.level * ctx.indent;
+      const indentPadding = props.level * ctx().indent;
 
       // Only compute childNodes in recursive mode — flat mode skips this entirely
       // because the parent tree.vue iterates displayNodes instead.
       const childNodes: (VNode | null)[] =
-        ctx.renderMode === "recursive"
+        ctx().renderMode === "recursive"
           ? (node.children?.map((child: TreeNodeType, index: number) => {
               const isLast = index === (node.children?.length ?? 0) - 1;
               return h(
@@ -476,7 +491,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
                 {
                   node: child,
                   level: props.level + 1,
-                  treeContext: ctx,
+                  treeContext: ctx(),
                   expandedKeys: props.expandedKeys,
                   selectedKeys: props.selectedKeys,
                   checkedKeys: props.checkedKeys,
@@ -486,7 +501,6 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
                   checkedKeySet: props.checkedKeySet,
                   indeterminateKeySet: props.indeterminateKeySet,
                   isLastChild: isLast,
-                  parentExpanded: isExpanded.value,
                   searchMatchKeys: props.searchMatchKeys,
                   key: child.key,
                   onSelect: forwardSelect,
@@ -510,10 +524,18 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
             "yd-tree-node",
             `yd-tree-node--level-${props.level}`,
             isDragOver.value && `yd-tree-node--drag-over yd-tree-node--drag-${dropPosition.value}`,
-            ctx.showLine && "yd-tree-node--show-line",
+            ctx().showLine && "yd-tree-node--show-line",
           ),
+          // WAI-ARIA tree 模式：每个节点必须是 tree 的后代 treeitem。
+          // 缺它时读屏把整棵树读成「0 个条目」，方向键导航也失去语义。
+          role: "treeitem",
+          // 可折叠节点的展开态；叶子节点不写（ARIA 规定 leaf 不带 aria-expanded）
+          "aria-expanded": hasChildren.value ? String(isExpanded.value) : undefined,
+          "aria-selected": String(isSelected.value),
+          "aria-level": props.level + 1,
+          "aria-disabled": node.disabled ? "true" : undefined,
           "data-node-key": node.key,
-          draggable: ctx.draggable ? "true" : undefined,
+          draggable: ctx().draggable ? "true" : undefined,
           onDragstart: handleDragstart,
           onDragover: handleDragover,
           onDragleave: handleDragleave,
@@ -544,16 +566,19 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
           ),
           // In flat mode, the parent tree.vue iterates displayNodes — do NOT recursively render children here.
           // In recursive mode, each YdTreeNode renders its own expanded children.
-          hasChildren.value && isExpanded.value && ctx.renderMode === "recursive"
-            ? ctx.animate
+          // 子节点容器是 `role="group"`：ARIA tree 模式下,展开的 treeitem 的子项必须包在 group 里，
+          // 否则读屏无法把「这些是它的子项」与层级挂上钩。
+          hasChildren.value && isExpanded.value && ctx().renderMode === "recursive"
+            ? ctx().animate
               ? h(
                   Transition,
                   { name: "yd-tree-expand" },
                   {
-                    default: () => h("div", { class: "yd-tree-node__children" }, childNodes),
+                    default: () =>
+                      h("div", { class: "yd-tree-node__children", role: "group" }, childNodes),
                   },
                 )
-              : h("div", { class: "yd-tree-node__children" }, childNodes)
+              : h("div", { class: "yd-tree-node__children", role: "group" }, childNodes)
             : null,
         ],
       );

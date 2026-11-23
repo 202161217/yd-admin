@@ -13,6 +13,8 @@
       :tooltip-refresh="tooltipRefresh"
       :tooltip-close="tooltipClose"
       :suppress-tooltip="contextMenuVisible"
+      :tab-id-prefix="uidPrefix"
+      :panel-id="hasPanel ? panelId : undefined"
       @tab-click="(tab) => emit('update:modelValue', tab.key)"
       @tab-close="(tab) => emit('edit', 'remove', tab)"
       @add="emit('edit', 'add')"
@@ -27,7 +29,7 @@
       </template>
     </YdTabBar>
 
-    <YdTabContent :no-content="props.noContent">
+    <YdTabContent :no-content="props.noContent" :panel-id="panelId" :active-tab-id="activeTabId">
       <slot />
     </YdTabContent>
 
@@ -38,13 +40,17 @@
       :current-tab="contextTab"
       @select="handleCtxSelect"
       @close="closeContextMenu"
-    />
+    >
+      <template v-if="$slots['context-menu']" #default="{ tab, actions }">
+        <slot name="context-menu" :tab="tab" :actions="actions" />
+      </template>
+    </YdTabContextMenu>
   </div>
 </template>
 
 <script setup lang="ts">
 import "./tabs.css";
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, useId, watch } from "vue";
 import { cn } from "../../../utils/core";
 import type { TabItem } from "../../../types";
 import { useTabPersistence } from "../../../composables/use-tab-persistence";
@@ -157,13 +163,52 @@ const effectiveTheme = computed(() => {
 const internalTabs = ref<TabItem[]>([]);
 const persistence = useTabPersistence(props);
 
+/**
+ * `withDefaults` 只兜 undefined；显式传 null（后端接口返回 null 是常态）会穿透到组件内。
+ * 两个列表 prop 统一在这里归一，下游（含 YdTabBar 的 `[...mergedTabs]`）才不必各自守卫。
+ */
+const safeItems = computed<TabItem[]>(() => props.items ?? []);
+const safeModelTabs = computed<TabItem[]>(() => props.modelTabs ?? []);
+
 const mergedTabs = computed(() => {
-  if (props.modelTabs.length > 0) return props.modelTabs;
+  if (safeModelTabs.value.length > 0) return safeModelTabs.value;
   if (internalTabs.value.length > 0) return internalTabs.value;
-  return props.items;
+  return safeItems.value;
 });
 
 const tabsClasses = computed(() => cn("yd-tabs", `yd-tabs--${props.type}`));
+
+/**
+ * tab / tabpanel 的 id 前缀。
+ * WAI-ARIA tabs 模式要求双向关联：`tab[aria-controls]` → panel，`panel[aria-labelledby]` → tab。
+ * 两侧都必须有稳定 id；用 `useId()` 保证同页多个 YdTabs 不撞。
+ */
+const uidPrefix = `yd-tabs-${useId()}`;
+const panelId = computed(() => `${uidPrefix}-panel`);
+/**
+ * roving tabindex 的落点键 —— 必须与实际渲染出来的那个可 Tab 的 tab 同源。
+ * 未传 v-model、或 modelValue 指向已被关闭的 tab 时，tab-bar 会回落到首个可用 tab；
+ * 这里不跟着回落的话，`activeTabId` / `panel[aria-labelledby]` 都会悬空。
+ */
+const tabbableKey = computed(() => {
+  const list = mergedTabs.value;
+  const active = list.find((tab) => tab.key === props.modelValue);
+  if (active && !active.disabled) return active.key;
+  return list.find((tab) => !tab.disabled)?.key;
+});
+/** 当前激活 tab 的元素 id（panel 的 aria-labelledby 指向它） */
+const activeTabId = computed(() =>
+  tabbableKey.value ? `${uidPrefix}-tab-${tabbableKey.value}` : undefined,
+);
+/**
+ * 是否真的会渲染 tabpanel。
+ * ⚠️ `aria-controls` 指向一个不存在的 id 是**悬空引用** —— 比不写更糟，
+ * 读屏会尝试跳转到一个空目标。
+ * 注意 `YdTabContent` 内部的 `<slot />` 让它的 `slots.default` 恒为函数，
+ * 所以只要不是 `noContent` 就一定会渲染 panel（消费者没传内容时是一个空容器）——
+ * 这里的判断必须与那条实际渲染规则一致，不能用「消费者是否传了插槽」。
+ */
+const hasPanel = computed(() => !props.noContent);
 
 // ============================================
 // Context Menu State
@@ -253,7 +298,7 @@ function handleClickOutside() {
 // ============================================
 
 function handleReorder(payload: { from: number; to: number; tabs: TabItem[]; tab: TabItem }) {
-  if (props.modelTabs.length > 0) {
+  if (safeModelTabs.value.length > 0) {
     emit("update:modelTabs", payload.tabs);
   } else {
     internalTabs.value = payload.tabs;
@@ -319,7 +364,7 @@ function handleKeydown(event: KeyboardEvent) {
 // ============================================
 
 function checkDuplicateKeys(tabs: TabItem[]) {
-  if (!props.warnOnDuplicateKey || import.meta.env.PROD) return;
+  if (!props.warnOnDuplicateKey || import.meta.env?.PROD) return;
   const keySet = new Set<string>();
   for (const tab of tabs) {
     if (keySet.has(tab.key))
@@ -335,9 +380,9 @@ watch(mergedTabs, (tabs) => checkDuplicateKeys(tabs), { immediate: true });
 // ============================================
 
 watch(
-  () => props.items,
+  safeItems,
   (newItems) => {
-    if (props.modelTabs.length === 0 && newItems.length > 0) {
+    if (safeModelTabs.value.length === 0 && newItems.length > 0) {
       internalTabs.value = newItems;
     }
   },
@@ -374,15 +419,15 @@ function addTab(tab: Omit<TabItem, "key"> & { key: string }) {
     logger.create("tabs").warn(`[YdTabs] Tab with key "${newTab.key}" already exists`);
     return;
   }
-  if (props.modelTabs.length > 0) {
-    emit("update:modelTabs", [...props.modelTabs, newTab]);
+  if (safeModelTabs.value.length > 0) {
+    emit("update:modelTabs", [...safeModelTabs.value, newTab]);
   } else {
     internalTabs.value = [...internalTabs.value, newTab];
   }
   emit("update:modelValue", newTab.key);
   emit("edit", "add", newTab);
   // 使用 mergedTabs.value（已包含 newTab）进行持久化，
-  // 避免 props.modelTabs 尚未更新或 internalTabs 重复添加的问题
+  // 避免 safeModelTabs.value 尚未更新或 internalTabs 重复添加的问题
   persistence.saveTabs(mergedTabs.value);
 }
 
@@ -393,10 +438,10 @@ function closeTab(key: string) {
     return;
   }
   const tab = mergedTabs.value[idx];
-  if (props.modelTabs.length > 0) {
+  if (safeModelTabs.value.length > 0) {
     emit(
       "update:modelTabs",
-      props.modelTabs.filter((t) => t.key !== key),
+      safeModelTabs.value.filter((t) => t.key !== key),
     );
   } else {
     internalTabs.value = internalTabs.value.filter((t) => t.key !== key);
@@ -423,7 +468,9 @@ function closeTab(key: string) {
     }
   }
   const updatedTabs =
-    props.modelTabs.length > 0 ? props.modelTabs.filter((t) => t.key !== key) : internalTabs.value;
+    safeModelTabs.value.length > 0
+      ? safeModelTabs.value.filter((t) => t.key !== key)
+      : internalTabs.value;
   persistence.saveTabs(updatedTabs);
 }
 
@@ -464,18 +511,18 @@ function closeRight(key: string) {
   if (rightTabs.length === 0) return;
   const rightKeys = rightTabs.map((t) => t.key);
   const rightKeySet = new Set(rightKeys);
-  if (props.modelTabs.length > 0) {
+  if (safeModelTabs.value.length > 0) {
     emit(
       "update:modelTabs",
-      props.modelTabs.filter((t) => !rightKeySet.has(t.key)),
+      safeModelTabs.value.filter((t) => !rightKeySet.has(t.key)),
     );
   } else {
     internalTabs.value = internalTabs.value.filter((t) => !rightKeySet.has(t.key));
   }
   rightTabs.forEach((tab) => emit("edit", "remove", tab));
   const updatedTabs =
-    props.modelTabs.length > 0
-      ? props.modelTabs.filter((t) => !rightKeySet.has(t.key))
+    safeModelTabs.value.length > 0
+      ? safeModelTabs.value.filter((t) => !rightKeySet.has(t.key))
       : internalTabs.value;
   persistence.saveTabs(updatedTabs);
 }
@@ -487,7 +534,7 @@ function updateTabTitle(key: string, newTitle: string) {
     return;
   }
   const updatedTabs = mergedTabs.value.map((t) => (t.key === key ? { ...t, label: newTitle } : t));
-  if (props.modelTabs.length > 0) {
+  if (safeModelTabs.value.length > 0) {
     emit("update:modelTabs", updatedTabs);
   } else if (internalTabs.value.length > 0) {
     internalTabs.value = updatedTabs;

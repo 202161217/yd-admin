@@ -66,9 +66,14 @@ describe("useOverlay — close handlers", () => {
   });
 
   test("escape closes when escapeClosable is true", async () => {
-    const { wrapper, close } = mountOverlay({ escapeClosable: true });
+    const { wrapper, close, modelValue } = mountOverlay({ escapeClosable: true });
+    // Escape 只对「已打开」的层生效（层级栈按打开状态入栈）
+    modelValue.value = true;
+    await nextTick();
     wrapper.vm.handleEscape();
     expect(close).toHaveBeenCalled();
+    // 卸载释放模块级滚动锁，避免污染后续用例
+    wrapper.unmount();
   });
 
   test("escape does not close when escapeClosable is false", async () => {
@@ -79,12 +84,18 @@ describe("useOverlay — close handlers", () => {
 
   test("escapeClosable defaults to maskClosable", async () => {
     const masked = mountOverlay({ maskClosable: false });
+    masked.modelValue.value = true;
+    await nextTick();
     masked.wrapper.vm.handleEscape();
     expect(masked.close).not.toHaveBeenCalled();
+    masked.wrapper.unmount();
 
     const unmasked = mountOverlay({ maskClosable: true });
+    unmasked.modelValue.value = true;
+    await nextTick();
     unmasked.wrapper.vm.handleEscape();
     expect(unmasked.close).toHaveBeenCalled();
+    unmasked.wrapper.unmount();
   });
 });
 

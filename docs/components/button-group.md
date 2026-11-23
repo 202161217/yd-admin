@@ -50,19 +50,19 @@
 ```vue
 <template>
   <!-- 小尺寸 -->
-  <YdButtonGroup size="sm">
+  <YdButtonGroup size="small">
     <YdButton>小</YdButton>
     <YdButton>小</YdButton>
   </YdButtonGroup>
 
   <!-- 中尺寸（默认） -->
-  <YdButtonGroup size="md">
+  <YdButtonGroup size="medium">
     <YdButton>中</YdButton>
     <YdButton>中</YdButton>
   </YdButtonGroup>
 
   <!-- 大尺寸 -->
-  <YdButtonGroup size="lg">
+  <YdButtonGroup size="large">
     <YdButton>大</YdButton>
     <YdButton>大</YdButton>
   </YdButtonGroup>
@@ -85,10 +85,10 @@
 
 ## 属性
 
-| 属性名   | 类型                                   | 默认值  | 说明         |
-| -------- | -------------------------------------- | ------- | ------------ |
-| size     | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | `'md'`  | 按钮组尺寸   |
-| vertical | `boolean`                              | `false` | 是否垂直排列 |
+| 属性名   | 类型                                       | 默认值  | 说明         |
+| -------- | ------------------------------------------ | ------- | ------------ |
+| size     | `'mini' \| 'small' \| 'medium' \| 'large'` | —       | 按钮组尺寸   |
+| vertical | `boolean`                                  | `false` | 是否垂直排列 |
 
 ## 插槽
 
@@ -111,15 +111,9 @@
 ```vue
 <template>
   <YdButtonGroup>
-    <YdButton variant="outline">
-      <template #icon><IconBold /></template>
-    </YdButton>
-    <YdButton variant="outline">
-      <template #icon><IconItalic /></template>
-    </YdButton>
-    <YdButton variant="outline">
-      <template #icon><IconUnderline /></template>
-    </YdButton>
+    <YdButton variant="outline" icon="bold" />
+    <YdButton variant="outline" icon="italic" />
+    <YdButton variant="outline" icon="strikethrough" />
   </YdButtonGroup>
 </template>
 ```

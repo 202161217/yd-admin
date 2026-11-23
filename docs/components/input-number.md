@@ -46,3 +46,10 @@ const num = ref(1)
 ```vue
 <YdInputNumber v-model="temperature" :min="0" :max="2" :step="0.1" aria-label="温度" />
 ```
+
+## 方法（通过 ref 调用）
+
+| 方法名 | 参数 | 说明         |
+| ------ | ---- | ------------ |
+| focus  | `—`  | 聚焦输入框   |
+| blur   | `—`  | 使输入框失焦 |

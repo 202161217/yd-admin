@@ -10,25 +10,14 @@
       {{ description || t("chatWelcome.description") }}
     </p>
 
-    <!-- 建议问题卡片：以 list 语义分组，读屏可按「建议问题」定位并得知条数 -->
-    <div
+    <!-- 建议问题：消费 YdPrompts（独立提示集组件），list 语义由其提供 -->
+    <YdPrompts
       v-if="resolvedSuggestions.length"
-      :class="ns.e('suggestions')"
-      role="list"
-      :aria-label="t('chatWelcome.suggestionsLabel')"
-    >
-      <YdButton
-        v-for="(suggestion, index) in resolvedSuggestions"
-        :key="index"
-        role="listitem"
-        variant="outline"
-        :icon="suggestionIcon"
-        :disabled="suggestionDisabled"
-        @click="handleSelect(suggestion)"
-      >
-        {{ suggestion }}
-      </YdButton>
-    </div>
+      :items="promptItems"
+      :label="t('chatWelcome.suggestionsLabel')"
+      :disabled="suggestionDisabled"
+      @select="handleSelect"
+    />
   </div>
 </template>
 
@@ -38,8 +27,9 @@ import { computed } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { tArray } from "../../../locales/index.js";
-import YdButton from "../button/button.vue";
 import YdIcon from "../icon/icon.vue";
+import YdPrompts from "../prompts/prompts.vue";
+import type { PromptItem } from "../prompts/types";
 import type { ChatWelcomeProps } from "./types";
 
 defineOptions({
@@ -75,7 +65,15 @@ const resolvedSuggestions = computed(() => {
   return tArray("chatWelcome.suggestions");
 });
 
-function handleSelect(text: string) {
-  emit("select", text);
+const promptItems = computed<PromptItem[]>(() =>
+  resolvedSuggestions.value.map((text) => ({
+    text,
+    value: text,
+    icon: props.suggestionIcon,
+  })),
+);
+
+function handleSelect(item: PromptItem) {
+  emit("select", item.value ?? item.text);
 }
 </script>

@@ -22,6 +22,11 @@ export interface UseVirtualRenderParams {
   enabled?: boolean;
   cellSize?: number;
   maxRender?: number;
+  /**
+   * 实体 id → 半径。用于把可见范围外扩到「最大半径」：
+   * 大节点的中心可能落在远处格子，而可见部分在视口内，只查视口附近格子会把它漏掉。
+   */
+  getRadii?: () => Map<string, number>;
 }
 
 export function useVirtualRender(params: UseVirtualRenderParams) {
@@ -83,10 +88,17 @@ export function useVirtualRender(params: UseVirtualRenderParams) {
     const t = params.transform.value;
     const { width, height } = params.viewSize.value;
     const margin = 80;
-    const minX = (-t.x - margin) / t.scale;
-    const minY = (-t.y - margin) / t.scale;
-    const maxX = (width - t.x + margin) / t.scale;
-    const maxY = (height - t.y + margin) / t.scale;
+    const radii = params.getRadii?.();
+    // 视野外扩量至少覆盖最大半径：半径 > margin 时，节点的可见部分可能来自相邻格子
+    let maxRadius = 0;
+    if (radii) {
+      for (const r of radii.values()) if (r > maxRadius) maxRadius = r;
+    }
+    const pad = Math.max(margin, maxRadius);
+    const minX = (-t.x - pad) / t.scale;
+    const minY = (-t.y - pad) / t.scale;
+    const maxX = (width - t.x + pad) / t.scale;
+    const maxY = (height - t.y + pad) / t.scale;
 
     // 仅遍历与视口相交的格子
     const cx0 = Math.floor(minX / cs);

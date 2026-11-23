@@ -2,6 +2,7 @@
   <div :class="cn('yd-time-picker', `yd-time-picker--${resolvedSize}`)" ref="triggerRef">
     <input
       :id="mergedId"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :class="e('input')"
       :value="modelValue"
       :placeholder="placeholder || t('timePicker.placeholder')"
@@ -10,39 +11,58 @@
       tabindex="0"
       role="combobox"
       :aria-expanded="visible"
-      aria-haspopup="listbox"
-      :aria-label="t('timePicker.placeholder')"
+      aria-haspopup="dialog"
+      :aria-controls="visible ? panelId : undefined"
+      :aria-label="formItemContext?.labelId ? undefined : t('timePicker.placeholder')"
       @click.stop="togglePanel"
       @keydown="handleKeydown"
     />
     <Teleport to="body">
-      <div v-if="visible" :class="e('panel')" :style="panelStyle">
+      <div
+        v-if="visible"
+        :id="panelId"
+        :class="e('panel')"
+        role="dialog"
+        :aria-label="t('timePicker.placeholder')"
+        :style="panelStyle"
+      >
         <div :class="e('columns')">
-          <div :class="e('column')">
+          <div :class="e('column')" role="listbox" :aria-label="t('timePicker.hour')">
             <div
               v-for="h in 24"
               :key="h - 1"
               :class="[e('item'), { [e('item--active')]: selectedHour === h - 1 }]"
+              role="option"
+              :aria-selected="selectedHour === h - 1"
               @click="selectHour(h - 1)"
             >
               {{ String(h - 1).padStart(2, "0") }}
             </div>
           </div>
-          <div :class="e('column')">
+          <div :class="e('column')" role="listbox" :aria-label="t('timePicker.minute')">
             <div
               v-for="m in 60"
               :key="m - 1"
               :class="[e('item'), { [e('item--active')]: selectedMinute === m - 1 }]"
+              role="option"
+              :aria-selected="selectedMinute === m - 1"
               @click="selectMinute(m - 1)"
             >
               {{ String(m - 1).padStart(2, "0") }}
             </div>
           </div>
-          <div v-if="showSeconds" :class="e('column')">
+          <div
+            v-if="showSeconds"
+            :class="e('column')"
+            role="listbox"
+            :aria-label="t('timePicker.second')"
+          >
             <div
               v-for="s in 60"
               :key="s - 1"
               :class="[e('item'), { [e('item--active')]: selectedSecond === s - 1 }]"
+              role="option"
+              :aria-selected="selectedSecond === s - 1"
               @click="selectSecond(s - 1)"
             >
               {{ String(s - 1).padStart(2, "0") }}
@@ -56,10 +76,12 @@
 
 <script setup lang="ts">
 import "./time-picker.css";
-import { onUnmounted, ref, nextTick, watch, computed, inject, useAttrs } from "vue";
+import { onUnmounted, ref, nextTick, watch, computed, inject, useAttrs, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { clamp } from "../../../utils/number";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
 import { useConfig } from "../../../composables/use-config";
 import { onEvent } from "../../../utils/event-registry";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
@@ -93,6 +115,17 @@ interface Emits {
 }
 const emit = defineEmits<Emits>();
 const visible = ref(false);
+// 下拉独立成层：宿主弹层内按 Escape 只关下拉（五审 H）
+const escapeLayer = useEscapeLayer(() => visible.value);
+/** 面板走 Teleport，焦点落进面板后触发器收不到 keydown —— document 级兜底 */
+useDismissOnEscape(
+  () => visible.value,
+  (event) => {
+    event.preventDefault();
+    visible.value = false;
+  },
+  escapeLayer.isTopmost,
+);
 const triggerRef = ref<HTMLElement>();
 const selectedHour = ref(0);
 const selectedMinute = ref(0);
@@ -108,6 +141,10 @@ const mergedId = computed<string | undefined>(() => {
   return formItemContext?.inputId;
 });
 const { size: configSize } = useConfig();
+
+/** 面板 id（`aria-controls` 的目标；关闭时撤销引用，避免悬空） */
+const a11yUid = useId();
+const panelId = computed(() => `yd-time-picker-panel-${a11yUid}`);
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 /**
@@ -197,6 +234,8 @@ function togglePanel() {
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
   if (isDisabled.value) return;
+  // 输入法组合期间的回车/空格属于候选词确认，不能当选择指令
+  if (e.isComposing || e.keyCode === 229) return;
 
   if (!visible.value) {
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
@@ -242,6 +281,7 @@ function handleKeydown(e: KeyboardEvent) {
       visible.value = false;
       break;
     case "Escape":
+      if (!escapeLayer.claim(e)) break;
       e.preventDefault();
       visible.value = false;
       break;

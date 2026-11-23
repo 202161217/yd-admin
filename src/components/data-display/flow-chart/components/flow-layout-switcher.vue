@@ -1,6 +1,7 @@
 <template>
   <div :class="ns.e('layout-switcher')">
     <button
+      type="button"
       v-for="lt in layoutTypes"
       :key="lt.value"
       :class="[ns.e('control-btn'), { [ns.e('control-btn--active')]: modelValue === lt.value }]"

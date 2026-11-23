@@ -93,7 +93,7 @@ const languageAliases: Record<string, string> = {
   kt: "kotlin",
   kts: "kotlin",
   rb: "ruby",
-  objc: "objectivec",
+  objc: "objective-c",
   gql: "graphql",
   ps1: "powershell",
   pwsh: "powershell",
@@ -103,17 +103,19 @@ const languageAliases: Record<string, string> = {
   plist: "xml",
 };
 
+// shiki 内置 `text` 语言无需 grammar 文件（不 tokenize，仅转义分行）
+const NO_GRAMMAR_LANGS = new Set(["text"]);
+
 /** fenced 语言标记 → shiki 语言键（含别名归一）；未收录返回 null（保持 escaped 回退） */
 export function resolveShikiLang(lang: string | undefined): string | null {
   if (!lang) return null;
   const lower = lang.trim().toLowerCase();
   const alias = languageAliases[lower];
-  if (alias) return alias;
+  // 别名目标也必须在 loader 表里：曾出现 `objc -> "objectivec"` 而 loader 键是
+  // `objective-c`，解析结果一路进 ensureLanguage 被判加载失败并永久拉黑。
+  if (alias) return alias in languageLoaders || NO_GRAMMAR_LANGS.has(alias) ? alias : null;
   return lower in languageLoaders ? lower : null;
 }
-
-// shiki 内置 `text` 语言无需 grammar 文件（不 tokenize，仅转义分行）
-const NO_GRAMMAR_LANGS = new Set(["text"]);
 
 interface ShikiHighlighter {
   codeToHtml: (code: string, options: Record<string, unknown>) => string;
@@ -251,16 +253,38 @@ export async function hydrateShikiBlocks(
   const selector = options?.force ? ".yd-shiki" : ".yd-shiki:not([data-yd-shiki-done])";
   // 先快照再逐个处理：替换内容不影响选择结果，但防止处理中 DOM 变动引发漏/重
   const marks = Array.from(root.querySelectorAll<HTMLElement>(selector));
-  for (const el of marks) {
-    el.dataset.ydShikiDone = "1";
-    const code = el.querySelector("code");
-    const raw = code?.textContent ?? "";
-    const lang = decodeURIComponent(el.dataset.ydShikiLang ?? "");
-    const html = await renderShikiHtml(raw, lang);
-    if (html === null) continue;
-    el.innerHTML = html;
-    el.classList.add("yd-shiki--done");
-  }
+  // 并发渲染：不同语言的 grammar 加载互不依赖（实测并发 loadLanguage 安全），
+  // `ensureLanguage` 的 loadedLanguages 保证同语言只加载一次；串行会让首屏
+  // N 个代码块的总耗时变成 O(N)。DOM 写入仍在各任务内同步完成，无需额外串行。
+  await Promise.all(
+    marks.map(async (el) => {
+      el.dataset.ydShikiDone = "1";
+      const code = el.querySelector("code");
+      const raw = code?.textContent ?? "";
+      /**
+       * ⚠️ 必须安全解码（第九十二轮）：`decodeURIComponent` 对非法百分号序列
+       * （`"%zz"` / 半截 UTF-8 `"%E4"`）抛 `URIError`。属性值由自家
+       * `encodeURIComponent` 写出，正常路径不会出现这种串；但读取侧面对的是**DOM 现状**
+       * （可能被服务端预渲染的 HTML 或页面上的其它脚本改动），不该假设它一定合法。
+       * 而这里在 `Promise.all` 内，一次抛错让**整批**代码块高亮全部失败；两个调用方
+       * 又都是 `void hydrateShikiBlocks(...)` 丢弃 promise ⇒ 未处理拒绝 + 控制台报错
+       * + 代码块永久停在无高亮占位。解不出来就按「没有语言」处理，走纯文本兜底。
+       */
+      let lang = "";
+      const rawLang = el.dataset.ydShikiLang;
+      if (rawLang) {
+        try {
+          lang = decodeURIComponent(rawLang);
+        } catch {
+          lang = "";
+        }
+      }
+      const html = await renderShikiHtml(raw, lang);
+      if (html === null) return;
+      el.innerHTML = html;
+      el.classList.add("yd-shiki--done");
+    }),
+  );
 }
 
 /**

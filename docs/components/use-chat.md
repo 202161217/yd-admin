@@ -175,7 +175,7 @@ getMessageFileParts(message.content); // AiFilePart[]
 
 ```ts
 await send("看一下这张图", {
-  files: [{ name: "chart.png", type: "image/png", url: "/chart.png" }],
+  files: [{ name: "your-image.png", type: "image/png", url: "/your-image.png" }],
 });
 ```
 

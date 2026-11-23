@@ -6,7 +6,7 @@
       type="button"
       :class="ns.e('trigger')"
       aria-expanded="false"
-      :aria-controls="contentId"
+      :aria-controls="contentRendered ? contentId : undefined"
       @click="expand"
     >
       <YdIcon
@@ -76,8 +76,8 @@
 <script setup lang="ts">
 import "./reasoning.css";
 import "../ai-dots-loading.css";
-import { ref, computed, watch, useSlots } from "vue";
-import { cn, generateId } from "../../../utils/core";
+import { ref, computed, watch, useSlots, useId } from "vue";
+import { cn } from "../../../utils/core";
 import { formatDuration as formatDurationShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -135,7 +135,9 @@ const ns = useNamespace("yd-reasoning");
 const { size: configSize } = useConfig();
 const slots = useSlots();
 const isExpanded = ref(false);
-const contentId = generateId("yd-reasoning");
+const contentId = `yd-reasoning-${useId()}`;
+/** 内容区与 `v-if` 同源渲染；目标不存在时挂 `aria-controls` 是悬空引用 */
+const contentRendered = computed(() => !props.collapsible || isExpanded.value);
 
 const hasSlot = computed(() => Boolean(slots.default));
 

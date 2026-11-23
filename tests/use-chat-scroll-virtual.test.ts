@@ -111,3 +111,91 @@ describe("useChatScrollVirtual — 测高与定位", () => {
     expect(api._heights.get("c")).toBe(80);
   });
 });
+
+/**
+ * `overscan` / `estimatedItemHeight` 的类型是 `number`，而 `NaN` / `Infinity` /
+ * 负数 / `0` 全是合法 `number` —— `vue-tsc` 只保证类型，`check-prop-drift` 只看名字，
+ * `check-prop-values` 只认字符串字面量 union。三道门禁同时放行。
+ *
+ * 这两个值直接参与除法、累加与前缀和。实测（count=100）旧实现（直接解构默认值）：
+ *   estimatedItemHeight=0   → totalHeight 0、startIndex 96、endIndex 3 → **空列表**
+ *   estimatedItemHeight=-50 → totalHeight -5000、前缀和为负，滚动定位全错
+ *   estimatedItemHeight=NaN → spacer 高度 `NaNpx`（非法）
+ *   overscan=NaN            → startIndex/endIndex 双 NaN → `slice(NaN, NaN)` 空数组
+ *   overscan=-1             → startIndex 1、endIndex -1 → 空数组
+ * 全部**没有任何报错**，表现就是「消息列表变空白」。
+ *
+ * 同族的 `use-table-virtual`（`safeRowHeight()` / `getOverscan()`）、`list.vue`、
+ * `tree-select.vue`、`use-tree-virtual.ts` 都已归一，这里是最后遗漏的一处。
+ */
+describe("useChatScrollVirtual — 数值参数归一", () => {
+  function mountRaw(opts: {
+    count: number;
+    overscan?: number;
+    estimatedItemHeight?: number;
+    viewport?: number;
+  }) {
+    const count = ref(opts.count);
+    const container = ref<HTMLElement | null>({
+      scrollTop: 0,
+      clientHeight: opts.viewport ?? 600,
+    } as unknown as HTMLElement);
+    return useChatScrollVirtual({
+      count,
+      container,
+      overscan: opts.overscan,
+      estimatedItemHeight: opts.estimatedItemHeight,
+    });
+  }
+
+  test("estimatedItemHeight=0 时回落到默认值，列表非空", () => {
+    const api = mountRaw({ count: 100, estimatedItemHeight: 0 });
+    expect(api.totalHeight.value).toBe(12000); // 100 × 120
+    expect(api.startIndex.value).toBeLessThanOrEqual(api.endIndex.value);
+    expect(api.endIndex.value - api.startIndex.value + 1).toBeGreaterThan(0);
+  });
+
+  test("estimatedItemHeight 为负数 / NaN / Infinity 时同样是正数默认值", () => {
+    for (const bad of [-50, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const api = mountRaw({ count: 10, estimatedItemHeight: bad });
+      expect(api.totalHeight.value).toBe(1200);
+    }
+  });
+
+  test("overscan=NaN 时不产生 NaN 索引（旧实现 slice(NaN, NaN) 静默空白）", () => {
+    const api = mountRaw({ count: 100, overscan: Number.NaN });
+    expect(Number.isNaN(api.startIndex.value)).toBe(false);
+    expect(Number.isNaN(api.endIndex.value)).toBe(false);
+    expect(api.startIndex.value).toBe(0);
+    expect(api.endIndex.value).toBeGreaterThanOrEqual(api.startIndex.value);
+  });
+
+  test("overscan=-1 时不被拉成负数索引", () => {
+    const api = mountRaw({ count: 100, overscan: -1 });
+    expect(api.startIndex.value).toBe(0);
+    expect(api.endIndex.value).toBeGreaterThanOrEqual(0);
+  });
+
+  test("overscan=0 是合法值（关闭预渲染），不回落默认", () => {
+    // scrollTop=250、estimated=100 → 首个越过 250 的条目是 index2
+    // overscan=0 → startIndex = 2 - 0 = 2；若被错误回落成默认 3 → max(0, 2-3) = 0
+    const api = mountRaw({ count: 10, overscan: 0, estimatedItemHeight: 100 });
+    api.scrollTop.value = 250;
+    expect(api.startIndex.value).toBe(2);
+  });
+
+  test("前缀和非负：任何情况下 topPad 都不会出现负值", () => {
+    for (const bad of [-50, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const api = mountRaw({ count: 5, estimatedItemHeight: bad, overscan: bad });
+      expect(api.topPad.value).toBeGreaterThanOrEqual(0);
+      expect(api.bottomPad.value).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test("处理非整数 overscan（如 1.7）—— floor 后仍是整数索引", () => {
+    const api = mountRaw({ count: 20, overscan: 1.7, estimatedItemHeight: 100, viewport: 300 });
+    api.scrollTop.value = 500;
+    expect(Number.isInteger(api.startIndex.value)).toBe(true);
+    expect(Number.isInteger(api.endIndex.value)).toBe(true);
+  });
+});

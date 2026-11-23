@@ -21,9 +21,9 @@
 
 .yd-flow-chart__connection-path {
   transition:
-    stroke 0.15s ease,
-    stroke-width 0.15s ease,
-    filter 0.15s ease;
+    stroke var(--yd-transition-fast),
+    stroke-width var(--yd-transition-fast),
+    filter var(--yd-transition-fast);
 }
 
 .yd-flow-chart__connection:hover .yd-flow-chart__connection-path {
@@ -33,7 +33,7 @@
 
 .yd-flow-chart__branch-marker {
   opacity: 0.6;
-  transition: opacity 0.2s;
+  transition: opacity var(--yd-transition-base);
 }
 
 .yd-flow-chart__connection:hover .yd-flow-chart__branch-marker {
@@ -60,8 +60,8 @@
 .yd-flow-chart__connection-endpoint {
   cursor: grab;
   transition:
-    r 0.15s ease,
-    filter 0.15s ease;
+    r var(--yd-transition-fast),
+    filter var(--yd-transition-fast);
 }
 
 .yd-flow-chart__connection-endpoint:hover {

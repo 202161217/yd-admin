@@ -19,7 +19,7 @@
       :label="t('feedback.dislike')"
       :active="liked === false"
       :pressed="liked === false"
-      :controls="showFeedbackForm ? feedbackPanelId : undefined"
+      :controls="panelOpen ? feedbackPanelId : undefined"
       :expanded="showFeedbackForm ? showFeedback : undefined"
       :box-size="geometry.box"
       :icon-size="geometry.icon"
@@ -73,7 +73,7 @@
 
     <!-- Feedback Popover -->
     <YdAiFeedbackPanel
-      :open="showFeedbackForm && showFeedback"
+      :open="panelOpen"
       :panel-id="feedbackPanelId"
       @submit="handleFeedbackSubmit"
     />
@@ -82,7 +82,7 @@
 
 <script setup lang="ts">
 import "./feedback-buttons.css";
-import { ref, computed } from "vue";
+import { ref, computed, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -133,10 +133,15 @@ const { t } = useI18nSafe();
 const ns = useNamespace("yd-feedback-buttons");
 const { size: configSize } = useConfig();
 const showFeedback = ref(false);
+/**
+ * 反馈面板的实际展开条件（与模板里 `YdAiFeedbackPanel` 的 `open` 同源）。
+ * 点踩按钮的 `aria-controls` 必须跟它一致 —— 面板未渲染时挂 idref 是悬空引用。
+ */
+const panelOpen = computed(() => props.showFeedbackForm && showFeedback.value);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 // 唯一 id：用于 aria-controls 将点踩按钮与反馈面板关联
-const feedbackPanelId = `yd-fb-panel-${Math.random().toString(36).slice(2)}`;
+const feedbackPanelId = `yd-fb-panel-${useId()}`;
 
 /**
  * 档位 → 几何（R11-2 / P1-1）

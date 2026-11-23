@@ -336,7 +336,7 @@
         :data-menu-key="item.key"
         role="menuitem"
         :aria-disabled="item.disabled"
-        :tabindex="props.keyboardNavigation ? -1 : undefined"
+        :tabindex="props.keyboardNavigation ? (item.key === tabbableKey ? 0 : -1) : undefined"
         @click="handleSelect(item)"
       >
         <YdMenuItemContent
@@ -374,71 +374,70 @@ const { renderIcon } = useRenderIcon();
 
 /**
  * YdMenu Props
- * @description 瀵艰埅鑿滃崟缁勪欢
+ * @description 导航菜单组件
  */
 interface Props {
-  /** 褰撳墠閫変腑鐨勮彍鍗曢」 key */
+  /** 当前选中的菜单项 key */
   modelValue?: string;
-  /** 鑿滃崟椤瑰垪琛紙棰勫鐞嗗悗鐨?MenuItem[]锛?*/
+  /** 菜单项列表（预处理后的 MenuItem[]） */
   items?: MenuItem[];
-  /** 鍘熷鑿滃崟鏁版嵁锛堥厤鍚?fieldMapping 浣跨敤锛屼紭鍏堢骇楂樹簬 items锛?*/
+  /** 原始菜单数据（配合 fieldMapping 使用，优先级高于 items） */
   menus?: Record<string, unknown>[];
-  /** 瀛楁鏄犲皠閰嶇疆锛堥厤鍚?menus 浣跨敤锛?*/
+  /** 字段映射配置（配合 menus 使用） */
   fieldMapping?: MenuFieldMapping;
-  /** i18n 缈昏瘧鍑芥暟锛堥厤鍚?menus 浣跨敤锛?*/
+  /** i18n 翻译函数（配合 menus 使用） */
   i18n?: (key: string) => string;
-  /** 杩囨护鍑芥暟锛堥厤鍚?menus 浣跨敤锛屽鏉冮檺杩囨护锛?*/
+  /** 过滤函数（配合 menus 使用，如权限过滤） */
   filterFn?: (item: Record<string, unknown>) => boolean;
-  /** 鑿滃崟妯″紡 */
+  /** 菜单模式 */
   mode?: "vertical" | "horizontal";
-  /** 鏄惁鎶樺彔 */
+  /** 是否折叠 */
   collapsed?: boolean;
-  /** 鏄惁浣跨敤鐎戝竷寮忎笅鎷?*/
+  /** 是否使用瀑布式下拉 */
   waterfall?: boolean;
-  /** 鐎戝竷寮忕綉鏍煎竷灞€椋庢牸: auto-鑷姩鍒楁暟(鏂?, classic-鍒楀竷灞€(鏃? */
-  /** 鐎戝竷寮忓竷灞€: auto-鑷姩鍒楁暟, classic-鍒楀竷灞€, masonry-鏅胯兘鍒嗗 */
+  /** 菜单瀑布流模式 - 子菜单横向展开为网格 */
   layout?: "auto" | "classic" | "masonry";
-  /** 鍥剧墖椋庢牸: default-榛樿, category-鍒嗙VarInsn, elegant-闆呰 */
+  /** 菜单图片风格: default-传统, category-紧凑(瀑布流), elegant-优雅 */
   imageStyle?: "default" | "category" | "elegant";
-  /** 鏄惁鍚敤璺敱 */
+  /** 是否启用路由 */
   router?: boolean;
-  /** 鐎戝竷寮忎笅鎷夊榻愭柟寮?*/
+  /** 弹窗对齐方式: 'trigger' 对齐触发项, 'container' 对齐整个菜单容器 */
   popupAlign?: "trigger" | "container";
-  /** 涓嬫媺涓婚 */
+  /** 下拉主题 */
   dropdownTheme?: "default" | "glass" | "dark";
-  /** 鏄惁棰勭暀鍥炬爣绌洪棿 - 褰撹彍鍗曢」娌℃湁鍥炬爣鏃舵覆鏌撳崰浣嶇锛屼繚璇佹枃瀛楀榻?*/
+  /** 是否预留图标空间 - 当菜单项没有图标时渲染占位符，保证文字对齐 */
   reserveIconSpace?: boolean;
-  /** 鍚敤閿洏瀵艰埅 */
+  /** 启用键盘导航 */
   keyboardNavigation?: boolean;
-  /** 鍥炬爣鍔犺浇澶辫触鏃剁殑鍥為€€鍥炬爣 */
+  /** 图标加载失败时的回退图标 */
   iconFallback?: string;
-  /** ARIA 鏍囩 */
+  /** ARIA 标签 */
   ariaLabel?: string;
-  /** 浜岀骇/涓夌骇鑿滃崟鏄惁鏄剧ず鍓嶇紑鍥炬爣锛堥粯璁?false锛屼笉鏄剧ず锛?*/
+  /** 二级/三级菜单是否显示前缀图标（默认 false，不显示） */
   showSubmenuIcon?: boolean;
-  /** 寮圭獥姘村钩鍋忕Щ閲忥紙px锛夛紝榛樿 4 */
+  /** 弹窗水平偏移量（px），默认 4 */
   popupOffsetX?: number;
-  /** 寮圭獥鍨傜洿鍋忕Щ閲忥紙px锛夛紝榛樿 4 */
+  /** 弹窗垂直偏移量（px），默认 4 */
   popupOffsetY?: number;
-  /** 寮瑰嚭灞傚浐瀹氶《閮ㄤ綅缃紙px锛夛紝璁剧疆鍚庢墍鏈夊脊鍑哄眰缁熶竴浣跨敤璇ュ€间綔涓?top锛屽父鐢ㄤ簬浠?Header 搴曢儴寮瑰嚭 */
+  /** 弹出层固定顶部位置（px），设置后所有弹出层统一使用该值作为 top，常用于从 Header 底部弹出 */
   popupFixedTop?: number;
-  /** 寮圭獥搴曢儴鍋忕Щ閲忥紙px锛夛紝姝ｅ€煎噺灏忓脊绐楅珮搴︼紝璐熷€煎澶у脊绐楅珮搴︼紝榛樿 0 */
+  /** 弹窗底部偏移量（px），正值减小弹窗高度，负值增大弹窗高度，默认 0 */
   popupHeightOffset?: number;
-  /** 鑿滃崟灏哄 */
+  /** 菜单尺寸 */
   size?: ComponentSize;
-  /** 寮圭獥鍐呰竟璺濓紙px锛夛紝榛樿 16 */
+  /** 弹窗内边距（px），默认 16 */
   dropdownPadding?: number;
-  /** 鍒楅棿璺濓紙px锛夛紝榛樿 16 */
+  /** 列间距（px），默认 16 */
   dropdownGap?: number;
-  /** 鍒楁渶灏忓搴︼紙px锛夛紝榛樿 140 */
+  /** 列最小宽度（px），默认 140 */
   dropdownMinColWidth?: number;
-  /** 寮圭獥鏈€灏忓搴︼紙px锛夛紝榛樿 200 */
+  /** 弹窗最小宽度（px），默认 200 */
   dropdownMinPopupWidth?: number;
-  /** 寮圭獥鏈€澶у搴︼紙px锛夛紝榛樿 800 */
+  /** 弹窗最大宽度（px），默认 800 */
   dropdownMaxWidth?: number;
-  /** Card 杈规瀹藉害锛坧x锛夛紝榛樿 2 */
+  /** Card 边框宽度（px），默认 2 */
   dropdownCardBorder?: number;
-  /** 鑷畾涔夋柇鐐归厤缃紝瑕嗙洊榛樿娓愯繘寮忔瘮渚?*/
+  /** 自定义断点配置，覆盖默认渐进式比例 */
   dropdownBreakpoints?: Array<{ threshold: number; ratio: number }>;
 }
 
@@ -463,7 +462,7 @@ const props = withDefaults(defineProps<Props>(), {
   popupHeightOffset: 0,
 });
 
-/** Sanitized iconFallback to prevent XSS via v-html 鈥?used in template via <template v-html="safeIconFallback"> */
+/** Sanitized iconFallback to prevent XSS via v-html — used in template via <template v-html="safeIconFallback"> */
 // @ts-expect-error vue-tsc false positive: template v-html usage not tracked
 const safeIconFallback = computed(() =>
   props.iconFallback ? sanitizeHtml(props.iconFallback) : "",
@@ -485,9 +484,10 @@ const iconSizes = computed(() => {
 });
 
 /**
- * 璁＄畻褰撳墠浣跨敤鐨勮彍鍗曢」鍒楄〃
- * - 濡傛灉鎻愪緵浜?menus锛堝師濮嬫暟鎹級锛岄€氳繃 mapMenuItems 鏄犲皠
- * - 鍚﹀垯鍥為€€鍒?items锛堥澶勭悊鍚庣殑 MenuItem[]锛? */
+ * 计算当前使用的菜单项列表
+ * - 如果提供了 menus（原始数据），通过 mapMenuItems 映射
+ * - 否则回退到 items（预处理后的 MenuItem[]）
+ */
 const computedItems = computed<MenuItem[]>(() => {
   if (props.menus && props.menus.length > 0) {
     return (mapMenuItems as Function)(
@@ -498,6 +498,18 @@ const computedItems = computed<MenuItem[]>(() => {
     ) as MenuItem[];
   }
   return props.items || [];
+});
+
+/**
+ * roving tabindex 的落点键。`keyboardNavigation` 的方向键处理挂在根元素上，
+ * 而根元素本身不可聚焦 —— 必须有一个叶子项承载 tabindex=0，键盘才进得来。
+ * 选中项优先，否则回落首个未禁用的顶层项（未传 modelValue 是默认用法）。
+ */
+const tabbableKey = computed(() => {
+  const list = computedItems.value;
+  const active = list.find((item) => item.key === props.modelValue);
+  if (active && !active.disabled && !hasChildren(active)) return active.key;
+  return list.find((item) => !item.disabled && !hasChildren(item))?.key;
 });
 
 interface Emits {

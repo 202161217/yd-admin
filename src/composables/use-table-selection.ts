@@ -12,8 +12,16 @@ export interface TableSelectionEmit {
 export interface TableSelectionOptions {
   /** 行数据获取器 */
   getData: () => TableRow[];
-  /** 行唯一标识字段名 */
+  /** 行唯一标识字段名（未传 getRowKey 时的取值字段） */
   rowKey: string;
+  /**
+   * 行 key 解析器（推荐）。
+   *
+   * ⚠️ 直接读 `row[rowKey]` 在默认 `__key`（业务数据不存在）下会让所有行拿到
+   * 同一个 `undefined` 键 —— 勾一行等于勾全表。传入与渲染层同源的解析器
+   * （`resolveRowKey`）可走下标兜底，保证行与行键不串。
+   */
+  getRowKey?: (row: TableRow) => string | number;
   /**
    * 复选框列配置。
    *
@@ -50,10 +58,14 @@ export function useTableSelection(
   options: TableSelectionOptions,
   emit: TableSelectionEmit,
 ): UseTableSelectionReturn {
-  const { getData, rowKey } = options;
+  const { getData, rowKey, getRowKey } = options;
   // 每次读取时才求值，保证父组件改配置能被感知（见 TableSelectionOptions 的注释）
   const checkboxConfig = () => toValue(options.checkboxConfig);
   const radioConfig = () => toValue(options.radioConfig);
+
+  /** 行 key 统一出口：优先解析器，退回直读字段（兼容旧调用方） */
+  const keyOf = (row: TableRow): string | number =>
+    getRowKey ? getRowKey(row) : (row[rowKey] as string | number);
 
   /**
    * 行 → 下标 的 O(1) 索引。
@@ -93,7 +105,7 @@ export function useTableSelection(
         }
         return true;
       })
-      .map((row) => row[rowKey] as string | number);
+      .map((row) => keyOf(row));
   });
 
   /** 是否全选（当前页面） + 是否半选 — 单次 O(n) 遍历 */
@@ -116,7 +128,7 @@ export function useTableSelection(
 
   /** 切换单行选中 */
   function toggleRowSelection(row: TableRow) {
-    const key = row[rowKey] as string | number;
+    const key = keyOf(row);
     const index = indexOfRow(row);
 
     // 检查是否禁用
@@ -185,12 +197,12 @@ export function useTableSelection(
   /** 获取当前选中的行数据 */
   function getSelectedRows(): TableRow[] {
     const data = getData();
-    return data.filter((row) => selectedKeys.value.has(row[rowKey] as string | number));
+    return data.filter((row) => selectedKeys.value.has(keyOf(row)));
   }
 
   /** 判断行是否被选中 */
   function isRowSelected(row: TableRow): boolean {
-    return selectedKeys.value.has(row[rowKey] as string | number);
+    return selectedKeys.value.has(keyOf(row));
   }
 
   // ==================== Radio (single-select) ====================
@@ -200,7 +212,7 @@ export function useTableSelection(
 
   /** 切换单选选中 */
   function toggleRadio(row: TableRow) {
-    const key = row[rowKey] as string | number;
+    const key = keyOf(row);
     const index = indexOfRow(row);
 
     // 检查是否禁用
@@ -225,7 +237,7 @@ export function useTableSelection(
 
   /** 判断行是否被单选选中 */
   function isRowRadioSelected(row: TableRow): boolean {
-    return radioValue.value === (row[rowKey] as string | number);
+    return radioValue.value === keyOf(row);
   }
 
   // ==================== Helper functions ====================

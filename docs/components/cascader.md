@@ -31,10 +31,13 @@ const options = ref([
 | variant     | `'outlined' &#124; 'default' &#124; 'bordered' &#124; 'filled'` | `'outlined'` | 外观变体                                    |
 | clearable   | `boolean`                                                       | `false`      | 是否可清空                                  |
 
+> `options[].value` 支持 `string | number`，`v-model` 会**原样回写该类型**（数字选项不会变成字符串）。
+> 组件内部按字符串比对，因此选项 `value: 33` 与绑定 `"33"` 视为同一条路径。
+
 ## 事件
 
-| 事件              | 参数             | 说明                           |
-| ----------------- | ---------------- | ------------------------------ |
-| update:modelValue | `(value: (string | number)[]                      | (string | number)[][])` | 选中值变化（v-model 通道；多选时为路径数组） |
-| change            | `(value: 同上)`  | 选中值变化                     |
-| clear             | `()`             | 点击清空按钮（需 `clearable`） |
+| 事件              | 参数                                                      | 说明                                         |
+| ----------------- | --------------------------------------------------------- | -------------------------------------------- |
+| update:modelValue | `(value: (string \| number)[] \| (string \| number)[][])` | 选中值变化（v-model 通道；多选时为路径数组） |
+| change            | `(value: 同上)`                                           | 选中值变化                                   |
+| clear             | `()`                                                      | 点击清空按钮（需 `clearable`）               |

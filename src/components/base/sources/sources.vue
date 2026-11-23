@@ -2,11 +2,11 @@
   <div :class="classes" :aria-busy="loading">
     <!-- Header -->
     <button
-      v-if="label || sources.length > 0"
       type="button"
+      v-if="label || sources.length > 0"
       :class="ns.e('header')"
       :aria-expanded="collapsible ? isExpanded : true"
-      :aria-controls="listId"
+      :aria-controls="listRendered ? listId : undefined"
       @click="toggleExpanded"
     >
       <YdIcon name="info-circle" :size="14" />
@@ -75,9 +75,9 @@
 <script setup lang="ts">
 import "./sources.css";
 import "../ai-dots-loading.css";
-import { ref, computed } from "vue";
+import { ref, computed, useId } from "vue";
 import { safeLinkHref } from "../../../utils/safe-href.js";
-import { cn, generateId } from "../../../utils/core";
+import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -128,6 +128,9 @@ const props = withDefaults(defineProps<Props>(), {
   showEmpty: true,
   maxCount: 0,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const sources = computed<SourceItem[]>(() => props.sources ?? []);
 
 const emit = defineEmits<{
   /** 点击来源 */
@@ -138,7 +141,9 @@ const ns = useNamespace("yd-sources");
 const { size: configSize } = useConfig();
 const { t } = useI18nSafe();
 const isExpanded = ref(props.defaultExpanded);
-const listId = generateId("yd-sources");
+const listId = `yd-sources-${useId()}`;
+/** 列表与 `v-if` 同源渲染；目标不存在时挂 `aria-controls` 是悬空引用 */
+const listRendered = computed(() => (!props.collapsible || isExpanded.value) && !props.loading);
 
 const resolvedSize = computed(() => props.size ?? configSize.value);
 const resolvedLabel = computed(() => props.label || t("sources.label"));
@@ -152,11 +157,18 @@ const classes = computed(() =>
   ),
 );
 
+// `maxCount` 与前文 `conversation-sidebar` 是同一个约定（0 = 不截断）。
+// 旧写法 `if (maxCount > 0) slice(0, maxCount)` 对 `NaN` 判为 false → 走"不截断"分支，
+// 碰巧正确；但 `Infinity` 会进入 `slice(0, Infinity)`（无害却绕了一圈），
+// 真正的问题是**两个组件对同一 prop 的脏值行为相反**：
+// `conversation-sidebar` 未归一前 `maxCount=NaN` 渲染 0 项，这里渲染全部。
+// 统一为同一判定，保证同名 prop 语义一致。
 const displaySources = computed(() => {
-  if (props.maxCount > 0) {
-    return props.sources.slice(0, props.maxCount);
-  }
-  return props.sources;
+  const raw = props.maxCount;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return sources.value;
+  const max = Math.floor(raw);
+  if (max <= 0 || sources.value.length <= max) return sources.value;
+  return sources.value.slice(0, max);
 });
 
 function toggleExpanded() {

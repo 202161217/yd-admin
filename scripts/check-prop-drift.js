@@ -510,11 +510,22 @@ function extractUsages(text) {
 /** 审计/分析类报告会**引用**错误用法作为反例，它们不是真实调用点，必须排除 */
 function isReport(file) {
   const rel = relative(ROOT, file).split(sep).join("/");
-  return rel.startsWith("docs/analysis/") || rel.startsWith("docs/guide/audit");
+  return (
+    rel.startsWith("docs/analysis/") ||
+    rel.startsWith("docs/guide/audit") ||
+    // CHANGELOG 归档分卷同理：历史段落记录的是**当时**的 API（含已删除的 prop），
+    // 不是当前调用点。原文保留不做改写。
+    rel === "docs/changelog-archive.md"
+  );
 }
 
 const DOC_AND_DEMO = [
   ...walkFiles(join(ROOT, "docs")).filter((f) => f.endsWith(".md") || f.endsWith(".vue")),
+  // ⚠️ docs/.vitepress 是点目录，walkFiles 会跳过；playground 的 14 个 .vue
+  //    里有 ~446 处 Yd* 标签用法，是真实调用点，必须显式纳入扫描。
+  ...walkFiles(join(ROOT, "docs", ".vitepress", "theme", "playground")).filter((f) =>
+    f.endsWith(".vue"),
+  ),
   ...walkFiles(join(ROOT, "apps")).filter((f) => f.endsWith(".vue")),
 ].filter((f) => !isReport(f));
 

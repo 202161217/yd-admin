@@ -5,7 +5,7 @@
  * `registerNode` / `migrateFlowData` / `FlowNode` 等符号因此没进 `dist`，而文档照写不误。
  * 这里直接把 markdown 里的 `from "yd-admin"` 当成断言来源，漏导出或文档引用不存在的符号都会红。
  */
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 
@@ -15,11 +15,33 @@ import * as flowChartBarrel from "../src/components/data-display/flow-chart/inde
 const ROOT = process.cwd().replace(/\\/g, "/");
 const ENTRY = "src/index.ts";
 
-const DOC_FILES = [
-  "README.md",
-  "docs/components/flow-chart.md",
-  "src/components/data-display/flow-chart/README.md",
-];
+/**
+ * 2026-11-22：范围从 3 个文件扩到 `docs/**` 全量。
+ * 原先只扫 README + flow-chart 两处，于是 `message.md` 的 `import { YdMessage }`
+ * （真实导出是 `Message`）、`tab-fullscreen.md` 的 `useTabFullscreen`、
+ * `secure-storage.md` 的 `createCryptoJsAdapter` 都没被任何门禁看见。
+ */
+function collectDocFiles(): string[] {
+  const files: string[] = ["README.md", "src/components/data-display/flow-chart/README.md"];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(`${ROOT}/${dir}`, { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name === "node_modules" || e.name.startsWith(".") || e.name === "public") continue;
+        walk(rel);
+        continue;
+      }
+      if (!e.name.endsWith(".md")) continue;
+      // CHANGELOG 归档描述的是历史 API 面，不是当前承诺
+      if (rel === "docs/changelog-archive.md") continue;
+      files.push(rel);
+    }
+  };
+  walk("docs");
+  return files;
+}
+
+const DOC_FILES = collectDocFiles();
 
 /** 去掉整行/行内注释，截断到换行前保留行结构（文档里有「说明符, // 注释」同行写法） */
 function stripComments(text: string): string {
@@ -142,5 +164,29 @@ describe("package entry guards (B-3)", () => {
     expect(barrelNames.length).toBeGreaterThan(50);
     const missing = barrelNames.filter((name) => !(name in packageEntry));
     expect(missing).toEqual([]);
+  });
+
+  test("此前漏导出的公开名现在可运行时导入", () => {
+    // crypto-adapter.ts 的整个公开面从未进入 barrel；useTabFullscreen 同理。
+    // 两者的文档都教消费者从 "yd-admin" 导入，此前只有源码可见、产物不可见。
+    for (const name of [
+      "createCryptoJsAdapter",
+      "createWebCryptoAdapter",
+      "webCryptoAdapter",
+      "useTabFullscreen",
+      "Message",
+      "Notification",
+    ]) {
+      expect(name in packageEntry, `${name} 应从包入口导出`).toBe(true);
+    }
+  });
+
+  test("Message / Notification 是 functional API，不存在 Yd 前缀组件", () => {
+    // 文档曾写成 import { YdMessage } —— 运行时拿到 undefined，
+    // `YdMessage.success()` 直接抛 TypeError。
+    expect("YdMessage" in packageEntry).toBe(false);
+    expect("YdNotification" in packageEntry).toBe(false);
+    expect(typeof packageEntry.Message.success).toBe("function");
+    expect(typeof packageEntry.Notification.success).toBe("function");
   });
 });

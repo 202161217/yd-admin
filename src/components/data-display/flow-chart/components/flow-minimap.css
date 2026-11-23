@@ -14,8 +14,8 @@
   cursor: pointer;
   opacity: 0.9;
   transition:
-    opacity 0.2s ease,
-    box-shadow 0.2s ease;
+    opacity var(--yd-transition-base),
+    box-shadow var(--yd-transition-base);
   overflow: hidden;
 }
 

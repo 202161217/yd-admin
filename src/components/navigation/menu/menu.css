@@ -446,7 +446,7 @@
 /* ===== Size: mini ===== */
 .yd-menu--mini .yd-menu__item {
   padding: var(--yd-spacing-md) var(--yd-spacing-lg);
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--mini.yd-menu--horizontal .yd-menu__item {
@@ -480,7 +480,7 @@
 }
 .yd-menu--mini .yd-menu__dropdown-item {
   padding: var(--yd-spacing-xs) 3px;
-  gap: 6px;
+  gap: var(--yd-spacing-sm, 6px);
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--mini .yd-menu__dropdown-group {
@@ -524,8 +524,8 @@
   font-size: var(--yd-font-size-xs);
 }
 .yd-menu--small .yd-menu__dropdown-group {
-  padding: 6px;
-  margin-bottom: 6px;
+  padding: var(--yd-spacing-sm, 6px);
+  margin-bottom: var(--yd-spacing-sm, 6px);
 }
 .yd-menu--small .yd-menu--collapsed .yd-menu__item {
   padding: 10px 0;
@@ -552,7 +552,7 @@
   padding: 12px;
 }
 .yd-menu--medium .yd-menu__dropdown-item {
-  padding: var(--yd-spacing-xs) 6px;
+  padding: var(--yd-spacing-xs) var(--yd-spacing-sm, 6px);
   gap: 10px;
   font-size: var(--yd-font-size-sm);
 }
@@ -589,7 +589,7 @@
 }
 .yd-menu--large .yd-menu__submenu-list {
   gap: 5px;
-  padding: 6px 0 6px 30px;
+  padding: var(--yd-spacing-sm, 6px) 0 var(--yd-spacing-sm, 6px) 30px;
 }
 .yd-menu--large .yd-menu__badge {
   min-width: 28px;
@@ -654,7 +654,7 @@
   /* Darker/thicker blue separator line */
   border-bottom: 2px solid var(--yd-color-primary-600);
   /* Bottom inner spacing 6px */
-  padding-bottom: 6px;
+  padding-bottom: var(--yd-spacing-sm, 6px);
   /* Bottom outer spacing */
   margin-bottom: var(--yd-spacing-md);
   background: transparent;
@@ -790,7 +790,7 @@
 .yd-menu__dropdown-grid--image-elegant .yd-menu__dropdown-item {
   font-size: var(--yd-font-size-sm);
   line-height: 1.6;
-  padding: 6px 0;
+  padding: var(--yd-spacing-sm, 6px) 0;
   color: var(--yd-color-primary-500);
   text-decoration: none;
   transition: color var(--yd-transition-base);
@@ -809,7 +809,7 @@
 
 /* Badge support */
 .yd-menu__dropdown-grid--image-elegant .yd-menu__badge {
-  margin-inline-start: 6px;
+  margin-inline-start: var(--yd-spacing-sm, 6px);
 }
 
 /* Responsive — container query, not viewport query */

@@ -1,5 +1,5 @@
 <template>
-  <div :class="ns.b()">
+  <div :class="ns.b()" v-bind="$attrs">
     <!-- Toolbar: Left slot + Right query/reset buttons -->
     <div v-if="hasToolbar" :class="e('toolbar')">
       <div :class="e('toolbar-left')">
@@ -91,7 +91,7 @@ defineOptions({
   inheritAttrs: false,
 });
 
-interface FilterCriteriaButtonConfig {
+export interface FilterCriteriaButtonConfig {
   text?: string;
   /** 按钮变体（标准名） */
   variant?: ComponentVariant;
@@ -136,6 +136,11 @@ const props = withDefaults(defineProps<Props>(), {
   resetButton: () => ({ text: t("common.reset"), variant: "outline" }),
   hideToolbar: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const filters = computed<CrudPageFilter[]>(() => props.filters ?? []);
+const queryButton = computed<FilterCriteriaButtonConfig>(() => props.queryButton ?? {});
+const resetButton = computed<FilterCriteriaButtonConfig>(() => props.resetButton ?? {});
 
 const emit = defineEmits<Emits>();
 
@@ -152,12 +157,12 @@ const localValues = reactive<Record<string, unknown>>({ ...props.modelValue });
 // Computed
 // ===========================================================================
 
-const hasFilters = computed(() => props.filters.length > 0);
+const hasFilters = computed(() => filters.value.length > 0);
 
 const hasToolbar = computed(() => !props.hideToolbar && (props.showQuery || props.showReset));
 
 const resolvedFilters = computed(() => {
-  return props.filters.map((f) => ({
+  return filters.value.map((f) => ({
     ...f,
     label: f.label || f.field,
     clearable: f.clearable !== false,
@@ -165,7 +170,7 @@ const resolvedFilters = computed(() => {
 });
 
 const resolvedQueryButton = computed(() => {
-  const cfg = props.queryButton;
+  const cfg = queryButton.value;
   return {
     text: cfg.text ?? t("common.query"),
     variant: cfg.variant ?? "primary",
@@ -174,7 +179,7 @@ const resolvedQueryButton = computed(() => {
 });
 
 const resolvedResetButton = computed(() => {
-  const cfg = props.resetButton;
+  const cfg = resetButton.value;
   return {
     text: cfg.text ?? t("common.reset"),
     variant: cfg.variant ?? "outline",

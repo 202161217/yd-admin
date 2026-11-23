@@ -131,7 +131,8 @@ describe("YdChatPage — streaming placeholder", () => {
 
   test("welcome suggestion buttons emit send with suggestion text", async () => {
     const wrapper = mountPage({});
-    const buttons = wrapper.findAll(".yd-chat-welcome__suggestions button");
+    // 建议区现由 YdPrompts 渲染（chat-welcome 内部消费），选择器随实现更新
+    const buttons = wrapper.findAll(".yd-prompts button, .yd-prompts-stub button");
     expect(buttons.length).toBe(3);
     await buttons[1]!.trigger("click");
     expect(wrapper.emitted("send")![0]).toEqual(["解释量子计算", []]);
@@ -139,14 +140,14 @@ describe("YdChatPage — streaming placeholder", () => {
 
   test("third suggestion emits send with suggestion text", async () => {
     const wrapper = mountPage({});
-    const buttons = wrapper.findAll(".yd-chat-welcome__suggestions button");
+    const buttons = wrapper.findAll(".yd-prompts button, .yd-prompts-stub button");
     await buttons[2]!.trigger("click");
     expect(wrapper.emitted("send")![0]).toEqual(["写一段代码", []]);
   });
 
   test("suggestion click clears pending input state", async () => {
     const wrapper = mountPage({});
-    await wrapper.find(".yd-chat-welcome__suggestions button").trigger("click");
+    await wrapper.find(".yd-prompts button, .yd-prompts-stub button").trigger("click");
     await wrapper.vm.$nextTick();
     expect(wrapper.findComponent(".yd-prompt-input-stub").attributes("modelvalue")).toBe("");
   });
@@ -328,6 +329,35 @@ describe("YdChatPage — header & sidebar props", () => {
   test("string sidebarWidth is applied as-is", () => {
     const wrapper = mountPage({ sidebarWidth: "50%" });
     expect(wrapper.find(".yd-chat-page__sidebar").attributes("style")).toBe("width: 50%;");
+  });
+
+  /**
+   * 数字分支的非有限值（第九十一轮）。
+   *
+   * `sidebarWidth: NaN` 原先渲染成 `style="width: NaNpx"`。Vue 走的是
+   * `setAttribute("style", …)` 而不是 CSSOM 的 `style.width = …`（后者会拒绝非法值），
+   * 实测 computed width 变成空串 —— 侧边栏在 `flex: none` 下按内容收缩，
+   * 整个 workspace 布局塌陷。**断言必须落在 style 属性的字面内容上**：
+   * happy-dom 不做布局，`getComputedStyle().width` 在任何情况下都不足以区分。
+   */
+  test("number sidebarWidth 为 NaN / Infinity 时回落 280px，不渲染 NaNpx", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const wrapper = mountPage({ sidebarWidth: bad });
+      const style = wrapper.find(".yd-chat-page__sidebar").attributes("style") ?? "";
+      expect(style).not.toContain("NaN");
+      expect(style).not.toContain("Infinity");
+      expect(style).toBe("width: 280px;");
+    }
+  });
+
+  test("正向对照：合法 number sidebarWidth 原样生效", () => {
+    const wrapper = mountPage({ sidebarWidth: 320 });
+    expect(wrapper.find(".yd-chat-page__sidebar").attributes("style")).toBe("width: 320px;");
+  });
+
+  test("sidebarWidth 为 0 时保留 0px（显式折叠，不当成非法值）", () => {
+    const wrapper = mountPage({ sidebarWidth: 0 });
+    expect(wrapper.find(".yd-chat-page__sidebar").attributes("style")).toBe("width: 0px;");
   });
 
   test("active conversation row gets active class and aria-current", () => {

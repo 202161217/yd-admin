@@ -71,20 +71,23 @@ import ButtonGhostDemo from './demos/ButtonGhostDemo.vue'
 
 ## 属性
 
-| 属性名     | 类型                                                                                                                 | 默认值      | 说明           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------- | ----------- | -------------- |
-| variant    | `'default' \| 'primary' \| 'success' \| 'warning' \| 'error' \| 'info' \| 'outline' \| 'dashed' \| 'text' \| 'link'` | `'default'` | 按钮类型       |
-| size       | `'mini' \| 'small' \| 'medium' \| 'large'`                                                                           | `'medium'`  | 按钮尺寸       |
-| plain      | `boolean`                                                                                                            | `false`     | 是否为朴素按钮 |
-| round      | `boolean`                                                                                                            | `false`     | 是否为圆角按钮 |
-| circle     | `boolean`                                                                                                            | `false`     | 是否为圆形按钮 |
-| ghost      | `boolean`                                                                                                            | `false`     | 是否为幽灵按钮 |
-| block      | `boolean`                                                                                                            | `false`     | 是否为全宽按钮 |
-| disabled   | `boolean`                                                                                                            | `false`     | 是否禁用       |
-| loading    | `boolean`                                                                                                            | `false`     | 是否加载中     |
-| icon       | `string`                                                                                                             | -           | 前缀图标       |
-| suffixIcon | `string`                                                                                                             | -           | 后缀图标       |
-| nativeType | `'button' \| 'submit' \| 'reset'`                                                                                    | `'button'`  | 原生 type 属性 |
+| 属性名       | 类型                                                                                                                 | 默认值      | 说明                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------- |
+| variant      | `'default' \| 'primary' \| 'success' \| 'warning' \| 'error' \| 'info' \| 'outline' \| 'dashed' \| 'text' \| 'link'` | `'default'` | 按钮类型                                           |
+| size         | `'mini' \| 'small' \| 'medium' \| 'large'`                                                                           | `'medium'`  | 按钮尺寸                                           |
+| plain        | `boolean`                                                                                                            | `false`     | 是否为朴素按钮                                     |
+| round        | `boolean`                                                                                                            | `false`     | 是否为圆角按钮                                     |
+| circle       | `boolean`                                                                                                            | `false`     | 是否为圆形按钮                                     |
+| ghost        | `boolean`                                                                                                            | `false`     | 是否为幽灵按钮                                     |
+| block        | `boolean`                                                                                                            | `false`     | 是否为全宽按钮                                     |
+| disabled     | `boolean`                                                                                                            | `false`     | 是否禁用                                           |
+| loading      | `boolean`                                                                                                            | `false`     | 是否加载中                                         |
+| icon         | `string`                                                                                                             | -           | 前缀图标                                           |
+| suffixIcon   | `string`                                                                                                             | -           | 后缀图标                                           |
+| iconPosition | `'start' \| 'end'`                                                                                                   | `'start'`   | 图标位置（相对文字）                               |
+| iconSize     | `number`                                                                                                             | `14`        | 图标尺寸（px）                                     |
+| title        | `string`                                                                                                             | -           | 按钮提示文字（纯图标按钮建议设置，作为无障碍名称） |
+| nativeType   | `'button' \| 'submit' \| 'reset'`                                                                                    | `'button'`  | 原生 type 属性                                     |
 
 ## 事件
 

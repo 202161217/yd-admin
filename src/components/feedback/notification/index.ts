@@ -42,7 +42,10 @@ const NotificationManager = {
       h(
         TransitionGroup,
         {
-          name: "yd-notification-list",
+          // 与 notification.css 的 .yd-notification-{enter,leave}-* 过渡类对齐：
+          // closeAll 直接清空数组时只有本层负责离场动画，name 若指向不存在的
+          // -list-* 类（无 CSS），leave 过渡永远不触发，通知 DOM 会残留不消失
+          name: "yd-notification",
           tag: "div",
           style: {
             position: "fixed",

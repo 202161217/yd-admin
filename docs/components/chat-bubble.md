@@ -41,21 +41,25 @@ import YdChatBubble from '../../src/components/base/chat-bubble/chat-bubble.vue'
 
 ## 属性
 
-| 属性名        | 类型                                | 默认值        | 说明                             |
-| ------------- | ----------------------------------- | ------------- | -------------------------------- |
-| role          | `'user' \| 'assistant' \| 'system'` | `'assistant'` | 消息角色                         |
-| name          | `string`                            | `''`          | 显示名称                         |
-| showAvatar    | `boolean`                           | `true`        | 是否显示头像图标                 |
-| showName      | `boolean`                           | `false`       | 是否显示名称                     |
-| showTimestamp | `boolean`                           | `false`       | 是否显示时间戳                   |
-| timestamp     | `Date \| string \| number`          | `-`           | 时间戳（`showTimestamp` 时展示） |
-| size          | `ComponentSize`                     | config        | 尺寸                             |
+| 属性名        | 类型                                | 默认值        | 说明                                                                                                             |
+| ------------- | ----------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| role          | `'user' \| 'assistant' \| 'system'` | `'assistant'` | 消息角色                                                                                                         |
+| name          | `string`                            | `''`          | 显示名称                                                                                                         |
+| showAvatar    | `boolean`                           | `true`        | 是否显示头像图标                                                                                                 |
+| showName      | `boolean`                           | `false`       | 是否显示名称                                                                                                     |
+| showTimestamp | `boolean`                           | `false`       | 是否显示时间戳                                                                                                   |
+| timestamp     | `Date \| string \| number`          | `-`           | 时间戳（`showTimestamp` 时展示）                                                                                 |
+| size          | `ComponentSize`                     | config        | 尺寸                                                                                                             |
+| variant       | `'default' \| 'compact'`            | `'default'`   | 视觉变体：`default` 独立气泡；`compact` 会话流专用（收紧内边距 + 描边 + 宽度约束，与 `YdChatPage` 消息区同视觉） |
+| bordered      | `boolean`                           | `false`       | 是否显示描边（`compact` 变体默认带描边）                                                                         |
+| avatarSize    | `number`                            | -             | 头像尺寸覆盖（像素）；不传则按 `size` 映射                                                                       |
 
 ## 插槽
 
-| 插槽名  | 说明     |
-| ------- | -------- |
-| default | 消息内容 |
+| 插槽名  | 说明                                 |
+| ------- | ------------------------------------ |
+| default | 消息内容                             |
+| actions | 气泡下方的操作区（复制、重试等按钮） |
 
 ## 说明
 

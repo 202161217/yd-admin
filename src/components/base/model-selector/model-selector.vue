@@ -6,7 +6,6 @@
       :options="localOptions"
       :placeholder="placeholder || t('modelSelector.placeholder')"
       :size="size"
-      :id="mergedId"
       :disabled="isDisabled"
       :clearable="clearable"
       @change="handleChange"
@@ -108,7 +107,7 @@
 
 <script setup lang="ts">
 import "./model-selector.css";
-import { ref, computed, watch, inject, useAttrs } from "vue";
+import { ref, computed, watch, inject } from "vue";
 import { cn } from "../../../utils/core";
 import { formatTokenCount, resolveContextWindow } from "../../../utils/context-window.js";
 import {
@@ -126,8 +125,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import type { FormItemContext } from "../../../constants/injection-keys";
-import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY } from "../../../constants/injection-keys";
 import YdSelect from "../../base/select/select.vue";
 import YdInputNumber from "../../base/input-number/input-number.vue";
 import YdSwitch from "../../base/switch/switch.vue";
@@ -205,6 +203,10 @@ const props = withDefaults(defineProps<Props>(), {
   showIcon: true,
   showInfo: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const options = computed<ModelOption[]>(() => props.options ?? []);
+const paramSchema = computed<ModelParamSchema[]>(() => props.paramSchema ?? []);
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
@@ -221,13 +223,13 @@ const ns = useNamespace("yd-model-selector");
 const { t } = useI18nSafe();
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
-const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
-const attrs = useAttrs();
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
-const mergedId = computed<string | undefined>(() => {
-  if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
-  return formItemContext?.inputId;
-});
+
+/**
+ * 不再把 id 透传给内层 `YdSelect`：它自己会从 `YD_FORM_ITEM_KEY` 取 `inputId`。
+ * 旧实现同时下发 id，导致同一个 id 出现在根 div（`$attrs` 透传）与控件上，
+ * 表单内还与 FormItem 的 `inputId` 分叉 —— `label[for]` 只认其中一个。
+ */
 const localModel = ref(props.modelValue);
 
 interface SelectGroupOption {
@@ -241,12 +243,12 @@ interface SelectGroup {
 
 // 按 provider 分组；仅当存在 provider 时启用分组，否则扁平展示
 const localOptions = computed<SelectGroup[] | SelectGroupOption[]>(() => {
-  const hasProvider = props.options.some((opt) => opt.provider);
+  const hasProvider = options.value.some((opt) => opt.provider);
   if (!hasProvider) {
-    return props.options.map((opt) => ({ label: opt.label, value: opt.value }));
+    return options.value.map((opt) => ({ label: opt.label, value: opt.value }));
   }
   const groups = new Map<string, ModelOption[]>();
-  for (const opt of props.options) {
+  for (const opt of options.value) {
     const key = opt.provider || "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(opt);
@@ -268,7 +270,7 @@ const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? co
 
 const classes = computed(() => cn("yd-model-selector", `yd-model-selector--${resolvedSize.value}`));
 
-const selectedModel = computed(() => props.options.find((opt) => opt.value === localModel.value));
+const selectedModel = computed(() => options.value.find((opt) => opt.value === localModel.value));
 
 const selectedModelName = computed(() => selectedModel.value?.label || "");
 const selectedModelDescription = computed(() => selectedModel.value?.description || "");
@@ -303,7 +305,7 @@ function providerSlug(provider: string): string {
 }
 
 function getProviderColor(modelValue: string): string {
-  const option = props.options.find((o) => o.value === modelValue);
+  const option = options.value.find((o) => o.value === modelValue);
   if (option?.providerColor) return option.providerColor;
   const slug = option?.provider ? providerSlug(option.provider) : "";
   if (!slug) return "var(--yd-ai-provider-default)";
@@ -311,11 +313,11 @@ function getProviderColor(modelValue: string): string {
 }
 
 // ── 参数编辑（schema 驱动） ───────────────────────────────────────────
-const hasParams = computed(() => props.paramSchema.length > 0);
+const hasParams = computed(() => paramSchema.value.length > 0);
 
 // 本地状态持有「有效值」：schema 里有、props.params 里没有的键，填 schema 默认值，
 // 否则控件会显示成 0 / false 这种与真实默认值不符的样子。
-const localParams = ref<ModelParams>(resolveParams(props.params, props.paramSchema));
+const localParams = ref<ModelParams>(resolveParams(props.params, paramSchema.value));
 
 function paramLabel(item: ModelParamSchema): string {
   return item.label || item.key;
@@ -352,7 +354,7 @@ function handleParamChange(item: ModelParamSchema, value: unknown): void {
 }
 
 function handleResetParams(): void {
-  applyParams(resetParams(localParams.value, props.paramSchema));
+  applyParams(resetParams(localParams.value, paramSchema.value));
 }
 
 function handleChange(value: string | number | (string | number)[] | undefined) {
@@ -360,7 +362,7 @@ function handleChange(value: string | number | (string | number)[] | undefined) 
   if (typeof value === "string") emit("change", value);
 
   // 需要完整选项（含 provider / meta）的调用方走 option-change。
-  const fullOption = props.options.find((o) => o.value === value);
+  const fullOption = options.value.find((o) => o.value === value);
   if (fullOption) {
     emit("option-change", fullOption);
   }
@@ -381,8 +383,8 @@ watch(localModel, (val) => {
 // ⚠️ 必须带 isSameParams 去重：v-model 往返时两者本就相等，无条件覆盖会把
 // 用户正在输入但尚未提交的值打回去；而调用方传内联对象字面量时（`:params="{...}"`）
 // 每次渲染身份都变，没有这层去重就会「边输边被重置」。
-watch([() => props.params, () => props.paramSchema], () => {
-  const next = resolveParams(props.params, props.paramSchema);
+watch([() => props.params, () => paramSchema.value], () => {
+  const next = resolveParams(props.params, paramSchema.value);
   if (!isSameParams(next, localParams.value)) localParams.value = next;
 });
 </script>

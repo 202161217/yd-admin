@@ -243,6 +243,12 @@ const props = withDefaults(defineProps<Props>(), {
   ],
   contextMenuItems: undefined,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const tabs = computed<TabItem[]>(() => props.tabs ?? []);
+const languageItems = computed<Array<{ key: string; label: string }>>(
+  () => props.languageItems ?? [],
+);
 
 interface Emits {
   (e: "tab-change", key: string): void;
@@ -287,7 +293,7 @@ const resolvedUserInfo = computed<UserInfo>(() => {
   };
 });
 
-// Language items are accessed via props.languageItems
+// Language items are accessed via languageItems.value
 // User menu items are accessed via props.userMenuItems
 
 // 移动端用户菜单项（包含所有功能）
@@ -315,7 +321,7 @@ const mobileUserMenuItems = computed(() => [
 
 // 标准化标签数据
 const normalizedTabs = computed(() => {
-  return props.tabs.map((tab) => ({
+  return tabs.value.map((tab) => ({
     ...tab,
     key: tab.key,
     label: tab.label,
@@ -342,7 +348,7 @@ const normalizedModelTabs = computed(() => {
 
 // 当前语言标签
 const currentLanguageLabel = computed(() => {
-  const lang = props.languageItems.find((item) => item.key === props.currentLanguage);
+  const lang = languageItems.value.find((item) => item.key === props.currentLanguage);
   return lang?.label || t("layout.header.languageZh");
 });
 
@@ -357,7 +363,18 @@ function el(name: string) {
 // 样式 - 支持固定定位
 const headerStyle = computed(() => {
   const style: Record<string, string> = {
-    "--yd-layout-header-height": `${props.headerHeight}px`,
+    /**
+     * ⚠️ 必须归一（第九十一轮）：该变量被 `.yd-layout-header` 高度与下方 `padding-top`
+     * 的 `calc()` 共同消费，`NaN` 让**两处一起失效** ⇒ header 塌成内容高度、
+     * 内容区顶部被固定 header 遮住。非法值回落默认 56；`0` 保留。
+     */
+    "--yd-layout-header-height": `${
+      typeof props.headerHeight === "number" &&
+      Number.isFinite(props.headerHeight) &&
+      props.headerHeight >= 0
+        ? props.headerHeight
+        : 56
+    }px`,
   };
 
   // 使用 absolute 定位以保持在容器内。

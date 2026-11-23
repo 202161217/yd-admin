@@ -177,3 +177,35 @@ describe("YdArtifact — Web Preview 工具栏（W5-5）", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("YdArtifactsPanel — 下载", () => {
+  test("revoke 在宏任务里执行，click() 后同步阶段 URL 仍有效", async () => {
+    // 回归：click() 后立即 revoke 会让部分浏览器的下载拿到 0 字节文件
+    // （规范见 chat-export.ts：revoke 必须延后到宏任务）。
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:download");
+    const anchor = document.createElement("a");
+    const clickSpy = vi.spyOn(anchor, "click").mockImplementation(() => {});
+    // 先取原始实现再替换：mock 里调用自身会无限递归
+    const originalCreateElement = document.createElement.bind(document);
+    const createElementSpy = vi
+      .spyOn(document, "createElement")
+      .mockImplementation(((tag: string) =>
+        tag === "a" ? anchor : originalCreateElement(tag)) as typeof document.createElement);
+
+    const wrapper = mount(YdArtifactsPanel, { props: { artifacts: sample } });
+    const downloadBtn = wrapper.findAll("button").find((b) => b.attributes("title") === "下载");
+    expect(downloadBtn).toBeTruthy();
+    await downloadBtn!.trigger("click");
+
+    // 同步阶段：已 click，但 revoke 还没跑
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeSpy).not.toHaveBeenCalled();
+    // 宏任务之后：revoke 才执行
+    await new Promise((r) => setTimeout(r, 0));
+    expect(revokeSpy).toHaveBeenCalledWith("blob:download");
+
+    createElementSpy.mockRestore();
+    vi.restoreAllMocks();
+  });
+});

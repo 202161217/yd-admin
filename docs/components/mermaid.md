@@ -1,5 +1,32 @@
 # YdMermaid
 
+<script setup>
+import YdMermaid from '../../src/components/base/mermaid/mermaid.vue'
+
+const flowCode = `graph LR
+  A[用户提问] --> B{需要工具?}
+  B -- 是 --> C[调用工具]
+  C --> D[整合结果]
+  B -- 否 --> D
+  D --> E[流式回复]`
+
+const sequenceCode = `sequenceDiagram
+  participant U as 用户
+  participant C as 客户端
+  participant S as 服务端
+  U->>C: 输入消息
+  C->>S: POST /chat
+  S-->>C: SSE 分片
+  C-->>U: 流式渲染`
+
+const pieCode = `pie showData
+  title 消息类型分布
+  "文本" : 62
+  "代码块" : 18
+  "图表" : 12
+  "图片" : 8`
+</script>
+
 将 LLM 输出的 mermaid 文本渲染为图。使用动态 `import("mermaid")`（不进入主包），`securityLevel: "strict"` 防止 XSS；产出的 SVG 再经 DOMPurify（`USE_PROFILES: { html, svg, svgFilters }`）消毒后才写入 DOM；渲染失败时优雅回退为代码块，并提供「查看源码」切换。
 
 ## 用法
@@ -7,6 +34,24 @@
 ```vue
 <YdMermaid code="graph TD; A-->B" />
 ```
+
+## 实时预览
+
+:::demo
+<YdMermaid :code="flowCode" />
+:::
+
+### 时序图
+
+:::demo
+<YdMermaid :code="sequenceCode" />
+:::
+
+### 饼图
+
+:::demo
+<YdMermaid :code="pieCode" />
+:::
 
 ## Props
 

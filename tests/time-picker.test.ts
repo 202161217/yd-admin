@@ -132,7 +132,9 @@ describe("YdTimePicker", () => {
     wrapper = mount(YdTimePicker);
     const input = wrapper.find("input");
     expect(input.attributes("role")).toBe("combobox");
-    expect(input.attributes("aria-haspopup")).toBe("listbox");
+    // 面板是三列滚轮，不是单一 listbox —— 列各自才是 listbox
+    expect(input.attributes("aria-haspopup")).toBe("dialog");
+    expect(input.attributes("aria-controls")).toBeUndefined();
   });
 
   test("size class applies", () => {

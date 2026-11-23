@@ -86,4 +86,47 @@ describe("flow-chart a11y semantics (R3/U9)", () => {
     expect(dialog.attributes("aria-modal")).toBe("true");
     expect(dialog.attributes("aria-label")).toBe(t("flowChart.keyboardShortcuts"));
   });
+
+  /**
+   * `aria-modal="true"` 是**承诺**：浮层背后不可交互。只断言属性存在是
+   * 「断声明不断行为」—— 实测修复前打开浮层后 activeElement 仍停在浮层外的
+   * 按钮上，Tab 也能走到背后。这里验证焦点真的移入、Tab 在容器内循环、
+   * 关闭后归还。
+   */
+  test("aria-modal 的焦点契约：打开移入 / Tab 圈闭 / 关闭归还", async () => {
+    const trigger = document.createElement("button");
+    trigger.id = "shortcut-trigger";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    const wrapper = mount(ShortcutHelpOverlay, {
+      props: { visible: true },
+      attachTo: document.body,
+      global: { stubs: { teleport: true } },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    // ① 焦点移入浮层（浮层内唯一可聚焦元素是关闭按钮）
+    const closeBtn = wrapper.find(".yd-flow-chart__shortcut-help-close");
+    expect(closeBtn.exists()).toBe(true);
+    expect(document.activeElement).toBe(closeBtn.element);
+
+    // ② Tab 在容器内循环：唯一可聚焦元素按 Tab 应回到自己
+    await closeBtn.trigger("keydown", { key: "Tab" });
+    expect(document.activeElement).toBe(closeBtn.element);
+    await closeBtn.trigger("keydown", { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(closeBtn.element);
+
+    // ③ Escape 关闭（父组件负责真正隐藏，这里断言事件）
+    await closeBtn.trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeTruthy();
+
+    // ④ 关闭后焦点归还
+    await wrapper.setProps({ visible: false });
+    expect(document.activeElement).toBe(trigger);
+
+    wrapper.unmount();
+    trigger.remove();
+  });
 });

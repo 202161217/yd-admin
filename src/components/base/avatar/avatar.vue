@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<Props>(), {
   src: "",
   alt: "",
   text: "",
-  size: "medium",
+  size: undefined,
   shape: "circle",
   color: undefined,
 });
@@ -51,11 +51,23 @@ watch(
   },
 );
 
-const isNumericSize = computed(() => typeof props.size === "number");
+/**
+ * 数值尺寸直接写成 `width/height`。`NaN` / `Infinity` 会产生非法长度被浏览器丢弃
+ * （回落到 CSS 里的 `--yd-avatar-size`，碰巧可看），但**负值**会被原样接受 ——
+ * `width: -20px` 不合法、元素塌陷成 0 宽，头像整个消失且无报错。
+ * 因此归一为"有限正数"，其余一律走尺寸类（`undefined` 语义）。
+ */
+const numericSize = computed(() => {
+  const v = props.size;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+});
+
+const isNumericSize = computed(() => numericSize.value !== undefined);
 
 const avatarStyle = computed(() => {
-  if (!isNumericSize.value) return {};
-  return { width: `${props.size}px`, height: `${props.size}px` };
+  const v = numericSize.value;
+  if (v === undefined) return {};
+  return { width: `${v}px`, height: `${v}px` };
 });
 
 const avatarClasses = computed(() =>

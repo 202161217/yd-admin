@@ -6,12 +6,25 @@
       :value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      role="combobox"
+      :aria-expanded="dropdownVisible"
+      aria-haspopup="listbox"
+      :aria-controls="dropdownVisible ? listboxId : undefined"
+      :aria-label="placeholder || t('mention.suggestions')"
+      :aria-activedescendant="activeDescendantId"
       @input="onInput"
       @keydown="onKeydown"
     />
-    <div v-if="dropdownVisible" :class="e('dropdown')" role="listbox">
+    <div
+      v-if="dropdownVisible"
+      :id="listboxId"
+      :class="e('dropdown')"
+      role="listbox"
+      :aria-label="placeholder || t('mention.suggestions')"
+    >
       <div
         v-for="(opt, index) in filtered"
+        :id="optionDomId(index)"
         :key="opt.value"
         :ref="(el) => setOptionRef(index, el)"
         role="option"
@@ -35,7 +48,7 @@
 
 <script setup lang="ts">
 import "./mention.css";
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
 import type { MentionEmits, MentionOption, MentionProps } from "./types";
@@ -68,6 +81,31 @@ function setInputRef(el: unknown) {
 const pattern = ref<string | null>("");
 const dropdownVisible = computed(() => !props.disabled && pattern.value !== null);
 const highlightIndex = ref(0);
+
+/**
+ * combobox / listbox / option 的 DOM id。
+ *
+ * 键盘高亮只改 CSS 类、不移焦点，`aria-activedescendant` 是读屏知道「当前项」
+ * 的唯一通道。输入框没有可复用的 id（Mention 不走 FormItem 的 inputId 注入），
+ * 故用 `useId()` 保证同页多实例不撞。
+ */
+const a11yUid = useId();
+const listboxId = computed(() => `yd-mention-listbox-${a11yUid}`);
+function optionDomId(index: number): string {
+  return `yd-mention-${a11yUid}-opt-${index}`;
+}
+
+/**
+ * 当前高亮项 id。
+ *
+ * ⚠️ 只在**下拉真正可见且列表非空**时给值：`filtered` 在无匹配时为空但下拉
+ * 依然渲染「无匹配项」提示，此时任何 option id 都是悬空引用。disabled 项
+ * 已在 `filtered` 里被过滤掉，不必再判。
+ */
+const activeDescendantId = computed<string | undefined>(() => {
+  if (!dropdownVisible.value) return undefined;
+  return filtered.value[highlightIndex.value] ? optionDomId(highlightIndex.value) : undefined;
+});
 
 /** 选项节点表：键盘导航时把高亮项滚回可视区（下拉是 overflow 容器，长列表会滚出视野） */
 const optionRefs = new Map<number, HTMLElement>();
@@ -122,6 +160,8 @@ function onInput(e: Event) {
 
 function onKeydown(e: KeyboardEvent) {
   if (!dropdownVisible.value || filtered.value.length === 0) return;
+  // 输入法组合期间的回车属于候选词确认，不能当选中指令
+  if (e.isComposing || e.keyCode === 229) return;
   switch (e.key) {
     case "ArrowDown":
       e.preventDefault();

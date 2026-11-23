@@ -73,13 +73,13 @@ async function getCryptoSalt(): Promise<string> {
     return _CRYPTO_SALT;
   }
 
-  const envSalt = import.meta.env.VITE_CRYPTO_SALT;
+  const envSalt = import.meta.env?.VITE_CRYPTO_SALT;
   if (!envSalt) {
     throw new Error(
       "[crypto] 加密盐值未配置。生产环境请调用 setSaltFetcher() 从服务端获取，开发环境请设置 VITE_CRYPTO_SALT",
     );
   }
-  if (import.meta.env.PROD) {
+  if (import.meta.env?.PROD) {
     throw new Error(
       "[crypto] 检测到 VITE_CRYPTO_SALT 被内联进生产 bundle —— 盐值会随静态资源公开。请在应用启动时改用 setSaltFetcher() 从服务端获取盐值",
     );

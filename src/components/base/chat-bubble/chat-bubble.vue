@@ -127,20 +127,35 @@ const mappedAvatarSize = computed((): ComponentSize => {
   return sizeMap[resolvedSize.value] || "small";
 });
 
+/**
+ * 显式像素头像尺寸。脏值有两条独立的失效路径：
+ * ① 内联盒（本组件的 `avatarStyle`）在负值时写出 `width: -20px` —— 元素塌陷；
+ * ② 该值同时传给 `YdAvatar` 的 `size` prop，`NaN` / `Infinity` 在那边也不做校验。
+ * 归一成"有限正数或 undefined"，两条路径共用同一个判定。
+ */
+const safeAvatarSize = computed(() => {
+  const v = props.avatarSize;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+});
+
 /** 头像尺寸：显式像素优先，否则按 size 映射到 ComponentSize */
 const resolvedAvatarSize = computed(
-  (): ComponentSize | number => props.avatarSize ?? mappedAvatarSize.value,
+  (): ComponentSize | number => safeAvatarSize.value ?? mappedAvatarSize.value,
 );
 
 /** 显式像素头像时需同时约束容器盒（YdAvatar 数字尺寸与容器对齐） */
 const avatarStyle = computed(() => {
-  if (props.avatarSize == null) return undefined;
-  return { width: `${props.avatarSize}px`, height: `${props.avatarSize}px` };
+  const v = safeAvatarSize.value;
+  if (v === undefined) return undefined;
+  return { width: `${v}px`, height: `${v}px` };
 });
 
 const formattedTime = computed(() => {
   if (!props.timestamp) return "";
   const date = new Date(props.timestamp);
+  // 脏时间戳（"not-a-date" / 后端返回的占位串）会得到 Invalid Date，
+  // `toLocaleTimeString()` 对它返回字面量 "Invalid Date" 直接上屏。
+  if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 });
 

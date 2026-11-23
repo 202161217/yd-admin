@@ -57,7 +57,18 @@
       :transform="`translate(${(radius * 0.72).toFixed(2)}, ${(radius * 0.72).toFixed(2)})`"
       @click.stop="emit('toggle')"
     >
-      <circle :r="6" :fill="'#ffffff'" :stroke="color" :stroke-width="1.5" />
+      <!--
+        ⚠️ 徽标圆点必须用画布背景色，不能用 `#ffffff`：徽标文字走
+        `--yd-color-fg`（暗色下是 #f9fafb），恒白圆点上对比度只有 1.05:1，
+        暗色主题里「+ / −」完全看不见。改用 surface 令牌后浅色 17.85:1、
+        暗色 16.98:1，且圆点与底色一致 → 视觉上呈「挖空」效果。
+      -->
+      <circle
+        :r="6"
+        fill="var(--yd-knowledge-graph-canvas-bg, #ffffff)"
+        :stroke="color"
+        stroke-width="1.5"
+      />
       <text :class="ns.e('entity-toggle-text')" text-anchor="middle" dominant-baseline="central">
         {{ expanded ? "−" : "+" }}
       </text>
@@ -127,7 +138,9 @@ const emit = defineEmits<{
 
 const fill = computed(() => props.color);
 const stroke = computed(() =>
-  props.selected ? "var(--yd-knowledge-graph-selected-ring)" : "rgba(15, 23, 42, 0.25)",
+  props.selected
+    ? "var(--yd-knowledge-graph-selected-ring)"
+    : "var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.25))",
 );
 const strokeWidth = computed(() => (props.selected ? 3 : props.focused ? 2 : 1));
 

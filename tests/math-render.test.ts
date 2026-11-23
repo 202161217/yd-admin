@@ -9,7 +9,7 @@
  * 内层 span.katex；本文件断言只挑两种环境都稳定成立的属性，
  * 顶层类名保真以真浏览器验证为准。
  */
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { Marked } from "marked";
 import {
   createMathMarkedExtensions,
@@ -163,5 +163,33 @@ describe("hydrateMathMarks — DOM 水合", () => {
     host.innerHTML = '<span class="yd-md-math"><code class="yd-md-math-src"></code></span>';
     await hydrateMathMarks(host);
     expect(host.querySelector(".katex-html")).toBeFalsy();
+  });
+});
+
+describe("loadKatex — 样式导入失败不应拖垮 katex 本体", () => {
+  test("CSS 导入 reject 时 renderMathHtmlCached 仍能产出 katex HTML", async () => {
+    vi.resetModules();
+    // 纯 Node / SSR 下 `import("*.css")` 必然抛 ERR_UNKNOWN_FILE_EXTENSION。
+    // 此前它与 katex 本体并列走 Promise.all，导致「katex 可安装但无 CSS」被误判为
+    // 「katex 不可用」，公式整块退化为源码文本。
+    vi.doMock("katex/dist/katex.min.css", () => {
+      throw new Error("ERR_UNKNOWN_FILE_EXTENSION");
+    });
+    const mod = await import("../src/utils/math-render.js");
+    const html = await mod.renderMathHtmlCached("a^2+b^2", false);
+    expect(html).toContain("katex");
+    vi.doUnmock("katex/dist/katex.min.css");
+    vi.resetModules();
+  });
+
+  test("katex 本体确实不可用时仍然 reject（对照，防止守卫过宽）", async () => {
+    vi.resetModules();
+    vi.doMock("katex", () => {
+      throw new Error("katex missing");
+    });
+    const mod = await import("../src/utils/math-render.js");
+    await expect(mod.renderMathHtmlCached("x", false)).rejects.toBeDefined();
+    vi.doUnmock("katex");
+    vi.resetModules();
   });
 });

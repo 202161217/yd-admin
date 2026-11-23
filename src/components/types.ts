@@ -285,6 +285,19 @@ export interface LoadingBarInstance {
   getSize: () => ComponentSize;
   /** Get the current color of the loading bar */
   getColor: () => string;
+  /**
+   * Override the bar size at runtime.
+   *
+   * Must be a method rather than a `size` property: the bar is created with
+   * `createApp()` and no props, so a plain `instance.size = x` would only
+   * land on the expose proxy and never reach the component.
+   */
+  setSize: (value: ComponentSize | undefined) => void;
+  /**
+   * Override the bar color at runtime (same rationale as `setSize`).
+   * Pass `undefined` to fall back to the status-derived theme color.
+   */
+  setColor: (value: string | undefined) => void;
 }
 
 // ============================================================================

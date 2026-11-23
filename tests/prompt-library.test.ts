@@ -166,4 +166,64 @@ describe("YdPromptLibrary — 状态", () => {
     expect(wrapper.findAll('[role="tab"]')[1]!.attributes("aria-selected")).toBe("true");
     expect(wrapper.findAll('[role="tab"]')[0]!.attributes("aria-selected")).toBe("false");
   });
+
+  test("tab ↔ tabpanel 双向关联（第 40 轮）", async () => {
+    const wrapper = mount(YdPromptLibrary, { props: { templates } });
+    const panel = wrapper.find('[role="tabpanel"]');
+    expect(panel.exists(), "列表/空态必须有 tabpanel 角色，否则 tabs 语义是半截的").toBe(true);
+    const panelId = panel.attributes("id");
+    expect(panelId).toBeTruthy();
+
+    const tabs = wrapper.findAll('[role="tab"]');
+    for (const t of tabs) {
+      expect(t.attributes("id"), "每个 tab 都要有 id").toBeTruthy();
+      expect(t.attributes("aria-controls"), "tab 必须指向 panel").toBe(panelId);
+    }
+    const active = wrapper.find('[role="tab"][aria-selected="true"]');
+    expect(panel.attributes("aria-labelledby"), "panel 必须由激活 tab 命名").toBe(
+      active.attributes("id"),
+    );
+  });
+
+  test("roving tabindex：只有激活 tab 可 Tab 到达", async () => {
+    const wrapper = mount(YdPromptLibrary, { props: { templates } });
+    const tabs = wrapper.findAll('[role="tab"]');
+    const tabindexes = tabs.map((t) => t.attributes("tabindex"));
+    expect(tabindexes.filter((v) => v === "0").length, "有且只有一个 tabindex=0").toBe(1);
+    expect(tabindexes.filter((v) => v === "-1").length).toBe(tabs.length - 1);
+  });
+
+  test("方向键在分类间移动并同步切换选中", async () => {
+    const wrapper = mount(YdPromptLibrary, { props: { templates } });
+    const tablist = wrapper.find('[role="tablist"]');
+    await tablist.trigger("keydown", { key: "ArrowRight" });
+    expect(
+      wrapper.findAll('[role="tab"]')[1]!.attributes("aria-selected"),
+      "ArrowRight 应切到下一分类",
+    ).toBe("true");
+    await tablist.trigger("keydown", { key: "ArrowLeft" });
+    expect(
+      wrapper.findAll('[role="tab"]')[0]!.attributes("aria-selected"),
+      "ArrowLeft 应回到上一分类",
+    ).toBe("true");
+  });
+
+  test("End 跳到最后一个分类，Home 回到「全部」", async () => {
+    const wrapper = mount(YdPromptLibrary, { props: { templates } });
+    const tablist = wrapper.find('[role="tablist"]');
+    await tablist.trigger("keydown", { key: "End" });
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs[tabs.length - 1]!.attributes("aria-selected")).toBe("true");
+    await tablist.trigger("keydown", { key: "Home" });
+    expect(wrapper.findAll('[role="tab"]')[0]!.attributes("aria-selected")).toBe("true");
+  });
+
+  test("切换分类后 panel 的 aria-labelledby 跟着换", async () => {
+    const wrapper = mount(YdPromptLibrary, { props: { templates } });
+    const before = wrapper.find('[role="tabpanel"]').attributes("aria-labelledby");
+    await wrapper.findAll('[role="tab"]')[1]!.trigger("click");
+    const after = wrapper.find('[role="tabpanel"]').attributes("aria-labelledby");
+    expect(after).not.toBe(before);
+    expect(after).toBe(wrapper.find('[role="tab"][aria-selected="true"]').attributes("id"));
+  });
 });

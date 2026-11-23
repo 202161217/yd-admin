@@ -93,6 +93,8 @@ const transferValue7 = ref([])
 
 ### TransferOption
 
+类型随组件从 `yd-admin` 导出：`import type { TransferOption } from "yd-admin"`（base 分类 barrel 转发）。
+
 | 属性名   | 类型               | 说明           |
 | -------- | ------------------ | -------------- |
 | label    | `string`           | 选项显示文本   |

@@ -74,6 +74,8 @@ export function useTableTooltip(showOverflowTooltip: boolean): UseTableTooltipRe
       clearTimeout(_tooltipTimer);
       _tooltipTimer = null;
     }
+    // throttle 的 trailing 边缘会在 300ms 后重启一个 setTimeout，写已卸载组件的 ref
+    _throttledUpdateTooltip.cancel();
   });
 
   return {

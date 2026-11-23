@@ -338,9 +338,19 @@
 
 <script setup lang="ts">
 import "./flow-chart.css";
-import { computed, ref, watch, onMounted, onUnmounted, useSlots, toValue, type Slot } from "vue";
+import {
+  computed,
+  ref,
+  watch,
+  onMounted,
+  onUnmounted,
+  useSlots,
+  toValue,
+  useId,
+  type Slot,
+} from "vue";
 import { onEvent } from "../../../utils/event-registry";
-import { cn, generateId } from "../../../utils/core";
+import { cn } from "../../../utils/core";
 import {
   animatedTransition,
   getContainerSize,
@@ -458,7 +468,7 @@ const edgeSlot = computed<Slot | undefined>(() =>
 const { b, e, m } = useNamespace("yd-flow-chart");
 const { t } = useI18nSafe();
 
-const uid = generateId("fc");
+const uid = useId();
 
 interface Props {
   nodes?: FlowNode[];
@@ -571,6 +581,10 @@ const props = withDefaults(defineProps<Props>(), {
   validationRules: () => [],
   showJsonExport: false,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const nodes = computed<FlowNode[]>(() => props.nodes ?? []);
+const connections = computed<FlowConnection[]>(() => props.connections ?? []);
 
 // ── Boolean switch defaults resolution ─────────────────────────────────────
 // 这些开关在 withDefaults 里刻意留 undefined：布尔 prop 必须能区分「未传」与「显式传 false」，
@@ -613,19 +627,29 @@ const emit = defineEmits<{
 
 // ---- Refs ----
 const svgRef = ref<SVGSVGElement | null>(null);
+// fitView / fitSelected / minimap 导航共用一条动画轨道，旧动画未取消就被新动画覆盖
+// 会两路 rAF 同时写 zoom/pan；unmount 后 rAF 自停但最长 300ms 内仍写已卸载组件的 ref
+let cancelViewTransition: (() => void) | null = null;
+
+function runViewTransition(
+  targets: Record<string, { start: number; target: number; set: (v: number) => void }>,
+) {
+  cancelViewTransition?.();
+  cancelViewTransition = animatedTransition(targets);
+}
 
 const flowChartClasses = computed(() => cn(b(), m(props.readonly ? "readonly" : "editable")));
 
 // ---- Composables ----
 // 图数据是组件自有状态：此前用 toRef(props, "nodes") 充当可变状态，
 // 任何 `nodesRef.value = …` 都落在 readonly props 代理上被静默丢弃（删除/粘贴/撤销因此失效）。
-const nodesRef = ref<FlowNode[]>([...props.nodes]);
-const connectionsRef = ref<FlowConnection[]>([...props.connections]);
+const nodesRef = ref<FlowNode[]>([...nodes.value]);
+const connectionsRef = ref<FlowConnection[]>([...connections.value]);
 
 // 采纳父级整体替换的数组；引用相同即刚发出去的那份，adopting 标记避免回声事件
 let adopting = false;
 watch(
-  () => props.nodes,
+  () => nodes.value,
   (value) => {
     if (value === nodesRef.value) return;
     adopting = true;
@@ -634,7 +658,7 @@ watch(
   },
 );
 watch(
-  () => props.connections,
+  () => connections.value,
   (value) => {
     if (value === connectionsRef.value) return;
     adopting = true;
@@ -1107,15 +1131,22 @@ const {
 const { minimapResult, config: minimapConfigValue } = minimapInstance;
 
 // ---- Canvas sizing ----
-const canvasWidth = computed(() => {
-  if (typeof props.width === "number") return props.width;
-  return parseInt(props.width as string) || 800;
-});
+/**
+ * ⚠️ `width` / `height` 是 `number | string`，两个分支必须**同样**兜底：
+ * 字符串分支靠 `|| 800` 兜住 `"abc"` → `NaN`，但 `number` 分支此前直接透传 ——
+ * 实测 `width: NaN` 渲染出 `"NaNpx"`，浏览器**丢弃整条 width 声明**、容器宽度塌成
+ * auto（`Infinity` 同理），而同一 prop 的字符串写错却能回落到 800。
+ * 归一为「有限正数或默认值」。
+ */
+const safeSize = (raw: number | string | undefined, fallback: number): number => {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+  const parsed = parseInt(String(raw));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
 
-const canvasHeight = computed(() => {
-  if (typeof props.height === "number") return props.height;
-  return parseInt(props.height as string) || 600;
-});
+const canvasWidth = computed(() => safeSize(props.width, 800));
+
+const canvasHeight = computed(() => safeSize(props.height, 600));
 
 /** SVG viewBox — auto-fits when autoFit is on */
 const svgViewBox = computed(() => {
@@ -1138,7 +1169,32 @@ const svgDisplayHeight = computed(() => {
 });
 
 // ---- Zoom & Pan ----
-const zoom = ref(1);
+/**
+ * ⚠️ `minZoom` / `maxZoom` 是消费者的 `number`，而缩放钳位全是
+ * `Math.min(props.maxZoom, Math.max(props.minZoom, …))` —— **`Math.min/max` 对 `NaN`
+ * 原样返回**，于是 `maxZoom: NaN` 让「放大」把 `zoom` 写成 `NaN` ⇒ 工具栏直接渲染
+ * `"NaN%"`、画布 `transform: scale(NaN)`（整张图消失），且之后任何缩放都救不回来。
+ * 归一放在 Clamp 的唯一出口 `zoom` ref 上，9 处写入点一次覆盖。
+ */
+const safeMinZoom = computed(() =>
+  typeof props.minZoom === "number" && Number.isFinite(props.minZoom) && props.minZoom > 0
+    ? props.minZoom
+    : 0.2,
+);
+const safeMaxZoom = computed(() => {
+  const v = props.maxZoom;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.max(v, safeMinZoom.value) : 5;
+});
+
+const zoomRaw = ref(1);
+const zoom = computed({
+  get: () => zoomRaw.value,
+  set: (v: number) => {
+    zoomRaw.value = Number.isFinite(v)
+      ? Math.min(safeMaxZoom.value, Math.max(safeMinZoom.value, v))
+      : 1;
+  },
+});
 const panX = ref(0);
 const panY = ref(0);
 const isPanning = ref(false);
@@ -1209,8 +1265,8 @@ const {
   autoFit: () => props.autoFit,
   worldTransform,
   zoomable: _zoomable,
-  minZoom: () => props.minZoom,
-  maxZoom: () => props.maxZoom,
+  minZoom: () => safeMinZoom.value,
+  maxZoom: () => safeMaxZoom.value,
   clearSelection: () => selection.clearSelection(),
   selectNodes: (ids: string[], ctrlKey: boolean) => selection.selectNodes(ids, ctrlKey),
   updateConnectionPosition: (x: number, y: number) => createConnection.updateCreatePosition(x, y),
@@ -1223,7 +1279,7 @@ const search = useSearch(nodesRef, {
     const svgEl = svgRef.value;
     if (!svgEl) return;
     const rect = svgEl.getBoundingClientRect();
-    zoom.value = Math.min(props.maxZoom, Math.max(props.minZoom, zoom.value));
+    zoom.value = Math.min(safeMaxZoom.value, Math.max(safeMinZoom.value, zoom.value));
     panX.value = -(node.x + (node.width || 120) / 2) * zoom.value + rect.width / 2;
     panY.value = -(node.y + (node.height || 40) / 2) * zoom.value + rect.height / 2;
   },
@@ -1259,7 +1315,7 @@ function toggleMinimapToolbar() {
 }
 
 function handleZoomSet(z: number) {
-  zoom.value = Math.min(props.maxZoom, Math.max(props.minZoom, z));
+  zoom.value = Math.min(safeMaxZoom.value, Math.max(safeMinZoom.value, z));
 }
 
 function toggleFullscreen() {
@@ -1282,11 +1338,11 @@ function toggleFullscreen() {
 }
 
 function zoomIn() {
-  zoom.value = Math.min(props.maxZoom, zoom.value * 1.3);
+  zoom.value = Math.min(safeMaxZoom.value, zoom.value * 1.3);
 }
 
 function zoomOut() {
-  zoom.value = Math.max(props.minZoom, zoom.value / 1.3);
+  zoom.value = Math.max(safeMinZoom.value, zoom.value / 1.3);
 }
 
 function fitView() {
@@ -1311,7 +1367,7 @@ function fitView() {
     return;
   }
 
-  const target = computeFitToView(contentBBox.value, size, props.maxZoom, 40);
+  const target = computeFitToView(contentBBox.value, size, safeMaxZoom.value, 40);
   if (!target) {
     zoom.value = 1;
     panX.value = 0;
@@ -1319,7 +1375,7 @@ function fitView() {
     return;
   }
 
-  animatedTransition({
+  runViewTransition({
     zoom: { start: zoom.value, target: target.zoom, set: (v) => (zoom.value = v) },
     panX: { start: panX.value, target: target.panX, set: (v) => (panX.value = v) },
     panY: { start: panY.value, target: target.panY, set: (v) => (panY.value = v) },
@@ -1350,12 +1406,12 @@ function fitSelected() {
   const target = computeFitToView(
     { x: bb.minX, y: bb.minY, width: bb.width, height: bb.height },
     size,
-    props.maxZoom,
+    safeMaxZoom.value,
     80,
   );
   if (!target) return;
 
-  animatedTransition({
+  runViewTransition({
     zoom: { start: zoom.value, target: target.zoom, set: (v) => (zoom.value = v) },
     panX: { start: panX.value, target: target.panX, set: (v) => (panX.value = v) },
     panY: { start: panY.value, target: target.panY, set: (v) => (panY.value = v) },
@@ -1430,6 +1486,7 @@ onMounted(() => {
 onUnmounted(() => {
   unsubscribeMouseMove?.();
   unsubscribeMouseUp?.();
+  cancelViewTransition?.();
   document.removeEventListener("fullscreenchange", handleFullscreenChange);
 });
 
@@ -1442,7 +1499,9 @@ function handleKeydown(e: KeyboardEvent) {
     return;
   }
 
-  // Close shortcut help on Escape
+  // Close shortcut help on Escape.
+  // 浮层自身已通过 @keydown 处理并接入 Escape 层级栈（浮层在 Modal 里时
+  // 保证一次按键只关一层）；这里保留兜底，覆盖「焦点不在浮层内」的情况。
   if (showShortcutHelp.value && e.key === "Escape") {
     showShortcutHelp.value = false;
     return;
@@ -1696,7 +1755,7 @@ function handleMinimapMouseDown(e: MouseEvent) {
 function handleMinimapNavigate(clickX: number, clickY: number) {
   const { panX: newPanX, panY: newPanY } = minimapInstance.handleMinimapClick(clickX, clickY);
 
-  animatedTransition({
+  runViewTransition({
     panX: { start: panX.value, target: newPanX, set: (v) => (panX.value = v) },
     panY: { start: panY.value, target: newPanY, set: (v) => (panY.value = v) },
   });

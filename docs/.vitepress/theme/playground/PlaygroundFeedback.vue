@@ -23,7 +23,7 @@ import {
       <div class="yd-pg-feedback__card">
         <h4>Modal</h4>
         <div class="yd-pg-feedback__row">
-          <YdButton type="primary" @click="modalVisible = true">打开 Modal</YdButton>
+          <YdButton variant="primary" @click="modalVisible = true">打开 Modal</YdButton>
           <YdButton @click="modalVisible2 = true">自定义 Modal</YdButton>
         </div>
       </div>
@@ -67,7 +67,8 @@ import {
         <YdTooltip content="这是 Tooltip 提示">
           <YdButton>悬停我</YdButton>
         </YdTooltip>
-        <YdPopover title="Popover 标题" content="这是 Popover 内容">
+        <YdPopover title="Popover 标题">
+          <template #content> 这是 Popover 内容 </template>
           <YdButton>点击我</YdButton>
         </YdPopover>
       </div>
@@ -78,12 +79,12 @@ import {
       <p>这是基础 Modal 的内容区域，支持 v-model 控制显示与隐藏。</p>
       <template #footer>
         <YdButton @click="modalVisible = false">取消</YdButton>
-        <YdButton type="primary" @click="modalVisible = false">确认</YdButton>
+        <YdButton variant="primary" @click="modalVisible = false">确认</YdButton>
       </template>
     </YdModal>
 
-    <YdModal v-model="modalVisible2" title="自定义弹窗" size="large">
-      <p>这是更大尺寸的 Modal，支持 size 属性调整宽度。</p>
+    <YdModal v-model="modalVisible2" title="自定义弹窗" width="720px">
+      <p>这是更大尺寸的 Modal，支持 width 属性调整宽度。</p>
       <YdInput placeholder="在 Modal 中也可以使用组件" />
     </YdModal>
 

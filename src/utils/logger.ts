@@ -23,7 +23,7 @@ const LEVEL_PRIORITY: Record<LogLevel, number> = {
 
 const defaultConfig: LoggerConfig = {
   prefix: "yd-admin",
-  level: import.meta.env.DEV ? "debug" : "warn",
+  level: import.meta.env?.DEV ? "debug" : "warn",
   enabled: true,
 };
 

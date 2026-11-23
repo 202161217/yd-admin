@@ -169,6 +169,20 @@ describe("useTableExport — 资源回收", () => {
   });
 });
 
+describe("useTableExport — 下载失败路径", () => {
+  test("程序化点击被拦截时回收 URL 且不留锚点", () => {
+    const { api, revokeSpy } = setup();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+
+    expect(() => api.exportToCSV()).not.toThrow();
+    expect(revokeSpy).toHaveBeenCalledWith("blob:mock");
+    // 锚点已插入 body 才点击，失败时必须移除，否则每导出一次泄漏一个 <a>
+    expect(document.body.querySelector("a")).toBeNull();
+  });
+});
+
 describe("useTableExport — JSON", () => {
   test("exportToJSON only includes column keys and uses custom name", async () => {
     const { api, captured } = setup();

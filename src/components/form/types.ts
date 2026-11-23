@@ -28,8 +28,15 @@ export interface FormRule {
    * @remarks 不要用「返回字符串」的写法 —— 实测（2026-10-20）：同步返回字符串会让
    *   async-validator 一直等 `callback`，**校验永久挂起**；返回 resolve 的 Promise
    *   则被判定为通过、**永远不报错**。只有 `callback(msg)` 才真正生效。
+   *
+   *   允许返回 `Promise` 仅为收窄 `useFormSchema` 的挂起风险：async 验证器
+   *   拒绝时该拒绝会被归一为一条校验错误（而不是让 `validate()` 永不 settle）。
    */
-  validator?: (rule: FormRule, value: unknown, callback: (error?: string) => void) => void;
+  validator?: (
+    rule: FormRule,
+    value: unknown,
+    callback: (error?: string) => void,
+  ) => void | Promise<unknown>;
 }
 
 export type FormRules = Record<string, FormRule | FormRule[]>;

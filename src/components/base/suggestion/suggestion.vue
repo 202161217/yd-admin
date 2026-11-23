@@ -6,6 +6,7 @@
     <!-- Suggestions list -->
     <div :class="ns.e('list')" role="group" :aria-label="label || undefined">
       <button
+        type="button"
         v-for="(suggestion, index) in props.suggestions"
         :key="index"
         :class="ns.e('item')"

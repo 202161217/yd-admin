@@ -121,3 +121,50 @@ describe("useStream.streamWithResume", () => {
     expect(reconnect).not.toHaveBeenCalled();
   }, 30000);
 });
+
+/**
+ * 重试退避时长必须归一（第八十九轮）。
+ *
+ * `retryDelay * 2 ** (attempt - 1)` 是**乘法**：`NaN` 一路传播成 `sleep(NaN)` →
+ * `setTimeout(fn, 0)`，三次重试在一瞬间打光（服务端还没恢复就到了 `maxRetries`，
+ * 消费者只看到「断流且没有任何等待」）；`Infinity` 更糟 —— 定时器永不触发，
+ * 整个流静默挂死（既不恢复也不报错）。
+ *
+ * 观测点用**真实时间**（与上面既有用例同构造 `failAtPull: 1`）：重连发生在第一次
+ * 退避之后，所以「从开始到 reconnect 被调用的耗时」就是退避时长本身。
+ */
+describe("useStream.streamWithResume — retryDelay 非有限值", () => {
+  async function measureReconnectDelay(retryDelay: number): Promise<number> {
+    const { streamWithResume } = useStream();
+    const startedAt = Date.now();
+    let reconnectedAt = -1;
+    const reconnect = vi.fn(() => {
+      if (reconnectedAt < 0) reconnectedAt = Date.now() - startedAt;
+      return Promise.resolve(sse([{ type: "text", content: "b" }]));
+    });
+    await collect(
+      streamWithResume(flakyStream([{ type: "text", content: "a" }], 1), {
+        reconnect,
+        retryDelay,
+      }),
+    );
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    return reconnectedAt;
+  }
+
+  test("正向对照：retryDelay=120 时重连在 ~120ms 后发生", async () => {
+    const delay = await measureReconnectDelay(120);
+    expect(delay).toBeGreaterThanOrEqual(100);
+    expect(delay).toBeLessThan(2000);
+  }, 30000);
+
+  test("retryDelay=NaN 回落到 500ms（旧实现 0ms 内瞬间重连）", async () => {
+    const delay = await measureReconnectDelay(Number.NaN);
+    expect(delay).toBeGreaterThanOrEqual(450);
+  }, 30000);
+
+  test("retryDelay=Infinity 回落到 500ms，不会永久挂起", async () => {
+    const delay = await measureReconnectDelay(Number.POSITIVE_INFINITY);
+    expect(delay).toBeGreaterThanOrEqual(450);
+  }, 30000);
+});

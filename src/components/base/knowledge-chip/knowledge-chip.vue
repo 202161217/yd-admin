@@ -11,7 +11,7 @@
     </slot>
     <span :class="ns.e('label')">{{ label }}</span>
     <!--
-      占条是纯装饰：可点击变体里它位于 <button> 内部（按钮内容对读屏是呈现性的，
+      占条是纯装饰：可点击变体里它位于 <button type="button"> 内部（按钮内容对读屏是呈现性的，
       嵌套 progressbar 语义不成立），故显式 aria-hidden，信息由 contextLabel 承担。
     -->
     <span

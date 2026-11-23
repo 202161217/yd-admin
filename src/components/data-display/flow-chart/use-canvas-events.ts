@@ -240,13 +240,14 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
   /** Touch start: single finger pan or two finger pinch start */
   function handleTouchStart(e: TouchEvent) {
     if (readonly.value || autoFit.value) return;
-    if (!pannable.value) return;
+    // 平移与缩放是两个独立开关：pannable=false 时仍应允许双指捏合缩放
+    if (!pannable.value && !zoomable.value) return;
 
     const touches = e.touches;
     const svgEl = svgRef.value;
     if (!svgEl) return;
 
-    if (touches.length === 1) {
+    if (touches.length === 1 && pannable.value) {
       // Single finger: start pan
       isTouchPanning = true;
       panStartX.value = touches[0]!.clientX - panX.value;
@@ -296,7 +297,7 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
   function handleTouchEnd(e: TouchEvent) {
     if (e.touches.length === 0) {
       isTouchPanning = false;
-    } else if (e.touches.length === 1) {
+    } else if (e.touches.length === 1 && pannable.value) {
       // Switched from pinch to single finger pan
       isTouchPanning = true;
       panStartX.value = e.touches[0]!.clientX - panX.value;

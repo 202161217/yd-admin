@@ -102,6 +102,13 @@ function handleLogin(credentials) {
 | socialText          | `string`               | `''`      | 第三方登录区标题                 |
 | footerText          | `string`               | `''`      | 底部说明文案                     |
 
+## 插槽
+
+| 插槽名 | 说明                                                       |
+| ------ | ---------------------------------------------------------- |
+| logo   | 卡片顶部图标；不传时渲染内置 SVG 徽标                      |
+| footer | 卡片底部的版权/链接区；不传时渲染 `footerText` prop 的文案 |
+
 ## 事件
 
 | 事件名            | 回调参数                | 说明                                                       |
@@ -112,3 +119,12 @@ function handleLogin(credentials) {
 | forgot-password   | -                       | 点击「忘记密码」                                           |
 | social-login      | `(provider: string)`    | 点击第三方登录                                             |
 | captcha-click     | -                       | 点击图形验证码（`captcha-mode="server"` 时由宿主刷新图片） |
+
+## 方法
+
+通过组件 `ref` 调用，例如 `loginRef.value.resetForm()`。
+
+| 方法名         | 签名         | 说明                                    |
+| -------------- | ------------ | --------------------------------------- |
+| refreshCaptcha | `() => void` | 清空验证码输入并重新生成/请求验证码图片 |
+| resetForm      | `() => void` | 重置表单所有字段                        |

@@ -1817,7 +1817,7 @@ export const menuItemsWithImage = [
         children: [
           { label: "我的任务", key: "my-tasks" },
           { label: "指派任务", key: "assigned-tasks" },
-          { label: "��务看板", key: "task-board" },
+          { label: "任务看板", key: "task-board" },
           { label: "任务统计", key: "task-stats" },
         ],
       },

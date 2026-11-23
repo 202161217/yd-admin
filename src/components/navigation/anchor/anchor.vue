@@ -23,12 +23,12 @@
 
 <script setup lang="ts">
 import "./anchor.css";
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-anchor");
 defineOptions({ name: "YdAnchor" });
-interface AnchorItem {
+export interface AnchorItem {
   title: string;
   href: string;
   children?: AnchorItem[];
@@ -43,6 +43,21 @@ const props = withDefaults(defineProps<Props>(), {
   offset: 0,
   bounds: 5,
 });
+// 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
+// 统一在这里归一，下游按非空类型读取。
+const items = computed<AnchorItem[]>(() => props.items ?? []);
+
+/**
+ * ⚠️ `offset` / `bounds` 必须归一（第九十一轮），原因比样式类缺陷更重：
+ * 它们拼进 `rootMargin` 字符串，而 `IntersectionObserver` 构造时**会解析** `rootMargin`，
+ * 非法值直接抛 `SyntaxError: rootMargin must be specified in pixels or percent`
+ * —— 不是样式失效，是**组件挂载即失败**，锚点导航整个不可用，控制台还会显示一条
+ * 与「offset 传错了」毫不相干的错误。非有限值回落各自的默认值 0 / 5。
+ */
+function safeNumber(value: number, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
 interface Emits {
   (e: "change", href: string): void;
 }
@@ -77,7 +92,7 @@ function getActiveHref(): string {
 }
 
 function setupObserver() {
-  if (!props.items.length) return;
+  if (!items.value.length) return;
   observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -95,11 +110,11 @@ function setupObserver() {
       }
     },
     {
-      rootMargin: `-${props.offset}px 0px -${props.bounds}% 0px`,
+      rootMargin: `-${safeNumber(props.offset, 0)}px 0px -${safeNumber(props.bounds, 5)}% 0px`,
       threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
     },
   );
-  const allHrefs = collectHrefs(props.items);
+  const allHrefs = collectHrefs(items.value);
   for (const href of allHrefs) {
     const id = href.startsWith("#") ? href.slice(1) : href;
     const target = document.getElementById(id);
@@ -131,7 +146,7 @@ onMounted(() => {
 });
 
 watch(
-  () => props.items,
+  () => items.value,
   () => {
     cleanupObserver();
     setupObserver();

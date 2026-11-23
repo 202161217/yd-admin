@@ -61,18 +61,17 @@ const emit = defineEmits<{
 
 const entityTypeItems = computed(() => {
   const result: Record<string, ReturnType<typeof resolveEntityType>> = {};
-  if (!props.schema) return result;
-  for (const [type, cfg] of Object.entries(props.schema.entityTypes)) {
+  if (!props.schema?.entityTypes) return result;
+  for (const type of Object.keys(props.schema.entityTypes)) {
     result[type] = resolveEntityType(props.schema, type);
-    void cfg;
   }
   return result;
 });
 
 const relationTypeItems = computed(() => {
   const result: Record<string, ReturnType<typeof resolveRelationType>> = {};
-  if (!props.schema) return result;
-  for (const [type] of Object.entries(props.schema.relationTypes)) {
+  if (!props.schema?.relationTypes) return result;
+  for (const type of Object.keys(props.schema.relationTypes)) {
     result[type] = resolveRelationType(props.schema, type);
   }
   return result;

@@ -46,14 +46,14 @@
 
 .yd-toast-enter-active {
   transition:
-    opacity 0.2s ease-out,
-    transform 0.2s ease-out;
+    opacity var(--yd-transition-base) -out,
+    transform var(--yd-transition-base) -out;
 }
 
 .yd-toast-leave-active {
   transition:
-    opacity 0.15s ease-in,
-    transform 0.15s ease-in;
+    opacity var(--yd-transition-fast) -in,
+    transform var(--yd-transition-fast) -in;
 }
 
 .yd-toast-enter-from {

@@ -10,6 +10,8 @@
  */
 import { ref, watch, onBeforeUnmount, toValue, type Ref, type MaybeRefOrGetter } from "vue";
 import { lockBodyScroll, unlockBodyScroll } from "./use-body-scroll-lock.js";
+import { useEscapeLayer } from "./use-escape-layer.js";
+import { getFocusableElements } from "./use-focus-trap.js";
 
 // 滚动锁的引用计数实现见 `use-body-scroll-lock.ts`。
 // ⚠️ 不要在这里另起一套计数：Modal / Drawer / artifact 全屏共用同一个计数器，
@@ -29,6 +31,8 @@ export interface UseOverlayReturn {
   previousFocus: Ref<HTMLElement | null>;
   /** 容器 DOM 引用（用于焦点搜索） */
   containerRef: Ref<HTMLElement | undefined>;
+  /** 由内部请求改变可见性（暴露的 open/close 用；会同步 v-model 与滚动锁） */
+  setVisible: (on: boolean) => void;
   /** 关闭 */
   handleClose: () => void;
   /** 遮罩点击 */
@@ -64,6 +68,9 @@ export function useOverlay(
   const previousFocus = ref<HTMLElement | null>(null);
   const containerRef = ref<HTMLElement | undefined>();
 
+  // 层级栈：多层 Modal/Drawer 叠开时，只有最上层响应 Escape（五审 H）
+  const escapeLayer = useEscapeLayer(() => visibleValue.value);
+
   /**
    * 滚动锁的「状态翻转」守卫。
    *
@@ -90,6 +97,26 @@ export function useOverlay(
     },
   );
 
+  /**
+   * 由**组件内部**（暴露的 `open()` / `close()`）请求改变可见性。
+   *
+   * 必须同时 emit `update:modelValue` 并切换滚动锁，否则会出现三个静默问题：
+   * ① 父组件的 `v-model` 仍停留在旧值 —— 之后父组件再写同一个值不会触发
+   *    `watch(modelValue)`（值没变），弹窗无法被 v-model 关掉；
+   * ② 滚动锁只挂在 `watch(modelValue)` 上，直接改 `visibleValue` 会「弹窗开了、
+   *    页面还能滚」；
+   * ③ 父组件若用 `:modelValue` + 自己的状态机，UI 与状态从此不同步。
+   */
+  function setVisible(on: boolean): void {
+    // 幂等判据只看内部状态：`modelValue` 要等父组件回写并重新渲染才追上，
+    // 同一个 tick 内连续两次 open() 时它仍是旧值，用它判断会重复 emit。
+    if (visibleValue.value === on) return;
+    visibleValue.value = on;
+    // 解锁统一交给 onAfterLeave（带过渡动画，此刻节点还在）
+    if (on) setScrollLock(true);
+    if (modelValue.value !== on) emitUpdate(on);
+  }
+
   function handleClose() {
     visibleValue.value = false;
     emitUpdate(false);
@@ -102,7 +129,13 @@ export function useOverlay(
     }
   }
 
-  function handleEscape() {
+  function handleEscape(event?: Event) {
+    // 只有栈顶层响应：否则内嵌下拉 + 宿主弹窗会在一次 Escape 里同关（五审 H）
+    if (event) {
+      if (!escapeLayer.claim(event)) return;
+    } else if (!escapeLayer.isTopmost()) {
+      return;
+    }
     if (escapeClosable()) {
       handleClose();
     }
@@ -110,10 +143,15 @@ export function useOverlay(
 
   function onAfterEnter() {
     previousFocus.value = document.activeElement as HTMLElement;
-    // 聚焦关闭按钮或第一个可聚焦元素
-    const firstFocusable = containerRef.value?.querySelector(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    ) as HTMLElement;
+    // 聚焦首个可聚焦元素。⚠️ 选择器必须排除 `disabled`：弹窗里第一个按钮常常是
+    // 「确定」，表单未填完时处于禁用态，`querySelector` 选中它后 `focus()` 静默失败，
+    // 焦点留在 body —— 键盘用户打开弹窗后没有任何落点（WAI-ARIA dialog 要求移入焦点）。
+    // 用 getFocusableElements 而非裸 querySelector：候选集里的隐藏元素
+    // （分步表单的后续步骤、display:none 的占位控件）在真实浏览器里 focus() 是 no-op，
+    // 焦点会静默留回 body —— 与「选中 disabled」是同一个失效形态。
+    const firstFocusable = containerRef.value
+      ? getFocusableElements(containerRef.value)[0]
+      : undefined;
     firstFocusable?.focus();
     // 启动焦点陷阱
     document.addEventListener("keydown", trapFocus);
@@ -131,13 +169,11 @@ export function useOverlay(
     // Esc 走 document 级：焦点一旦落到 body（点击遮罩后的常见状态），
     // 仅靠浮层元素的 @keydown 永远收不到 —— 这里顺带处理（与 trapFocus 同一监听）
     if (e.key === "Escape") {
-      handleEscape();
+      handleEscape(e);
       return;
     }
     if (e.key !== "Tab" || !containerRef.value) return;
-    const focusable = containerRef.value.querySelectorAll(
-      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-    );
+    const focusable = getFocusableElements(containerRef.value);
     if (focusable.length === 0) return;
     const first = focusable[0] as HTMLElement;
     const last = focusable[focusable.length - 1] as HTMLElement;
@@ -163,6 +199,7 @@ export function useOverlay(
     visibleValue,
     previousFocus,
     containerRef,
+    setVisible,
     handleClose,
     handleOverlayClick,
     handleEscape,

@@ -1,4 +1,5 @@
 import { ref, computed, type Ref, type ComputedRef, watch } from "vue";
+import { getSafeStorage } from "../utils/safe-storage.js";
 import type {
   CustomConfig,
   ColumnVisibleState,
@@ -57,12 +58,23 @@ export function useTableCustom(
     const storageKey = `${STORAGE_PREFIX}${cfg.storageKey}`;
     let savedState: ColumnVisibleState | null = null;
 
-    // SSR 兼容：无 localStorage 环境（服务端渲染）跳过持久化读取
-    if (typeof localStorage !== "undefined") {
+    // SSR 兼容：无 localStorage 环境（服务端渲染）跳过持久化读取。
+    // ⚠️ 必须走 `getSafeStorage`：`typeof localStorage` 会触发 window 上的 getter，
+    // 在存储被禁用的上下文（sandbox iframe / 屏蔽第三方 Cookie）里**探针自身抛
+    // SecurityError**，组件挂载即崩（第九十三轮）。
+    const storage = getSafeStorage("local");
+    if (storage) {
       try {
-        const stored = localStorage.getItem(storageKey);
+        const stored = storage.getItem(storageKey);
         if (stored) {
-          savedState = JSON.parse(stored) as ColumnVisibleState;
+          // `as ColumnVisibleState` 只是类型断言、不做运行时校验：localStorage 里可能是
+          // 用户手改/历史版本遗留的任意合法 JSON。`JSON.parse` 对 `"str"` / `123` 不抛错，
+          // 而下游 `key in savedState` 对非对象**抛 TypeError** —— 且它在 try 之外，
+          // 整个组件挂载失败。必须在这里校验形状，不合法一律当「无存档」。
+          const parsed: unknown = JSON.parse(stored);
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            savedState = parsed as ColumnVisibleState;
+          }
         }
       } catch {
         // Ignore parse errors
@@ -129,7 +141,8 @@ export function useTableCustom(
     if (!cfg.storageKey) return;
     try {
       const storageKey = `${STORAGE_PREFIX}${cfg.storageKey}`;
-      localStorage.setItem(storageKey, JSON.stringify(visibility.value));
+      // 取存储也要在 try 内：getter 抛错与 setItem 抛错是两条独立通道
+      getSafeStorage("local")?.setItem(storageKey, JSON.stringify(visibility.value));
     } catch {
       // Ignore storage errors
     }
@@ -194,6 +207,7 @@ export function useTableCustom(
     // 只补新列会让已删列的残留条目（尤其 false）永久留在 state 与 localStorage 里
     // —— hiddenCount 虚高、存储无界膨胀。故此处按当前 leafKeys 整体重建。
     const leafKeys = getLeafKeys(columns.value);
+    const defaultHidden = new Set(resolvedConfig.value.defaultHidden || []);
     const current = visibility.value;
     const nextState: ColumnVisibleState = {};
     let changed = false;
@@ -202,7 +216,12 @@ export function useTableCustom(
         // `?? true`：索引签名在 noUncheckedIndexedAccess 下是 `boolean | undefined`
         nextState[key] = current[key] ?? true;
       } else {
-        nextState[key] = true;
+        // ⚠️ 新列同样要尊重 `defaultHidden`（第九十四轮）。此前这里恒写 `true`，
+        // 而 `initVisibility` / `resetColumns` 都用 `!defaultHidden.has(key)` ——
+        // 同一份配置在三处口径不一致：首屏隐藏的列，一旦列定义被重新赋值
+        //（`v-for` 重建列、按权限动态追加列、`Column` 数组 computed 重算）
+        // 就会**自己冒出来**，用户看到的「默认隐藏」失效且无法解释。
+        nextState[key] = !defaultHidden.has(key);
         changed = true;
       }
     }

@@ -112,8 +112,30 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 | reset-type             | `string`            | `initial`  | `resetFields()` 默认行为：initial（恢复初始值）/ empty（清空字段）                           |
 | disabled               | `boolean`           | `false`    | 是否禁用（全局禁用所有子输入组件）                                                           |
 | size                   | `string`            | `medium`   | 尺寸：mini / small / medium / large                                                          |
-| gap                    | `string \| number`  | -          | 表单项之间的间距（覆盖默认值）                                                               |
+| gap                    | `string \| number`  | -          | 表单项之间的间距（覆盖默认值）；数字非有限值时不写该声明，交给 CSS 默认行间距                |
 | scroll-to-first-error  | `boolean \| string` | `false`    | 校验失败时滚动到第一个错误：true/false 或 `'smooth'` / `'auto'`                              |
+
+## 无障碍
+
+`YdFormItem` 的 `<label>` 通过 `for` 关联到控件：可标记元素（`input` / `textarea` /
+`button` 等）由控件自己接收下发的 `id`，点标签即聚焦控件。容器型角色
+（`YdRate` / `YdSlider` / `YdCheckboxGroup` / `YdRadioGroup` 的 `role="group"` /
+`radiogroup` / `slider`）无法被 `for` 关联，改用 `aria-labelledby` 指向标签本身。
+两种方式下表单标签都是控件的可访问名，优先级高于控件自身的 `aria-label`。
+
+校验失败时控件同时获得 `aria-invalid="true"` 与 `aria-describedby`（指向错误文本）。
+
+## 全局禁用
+
+`<YdForm disabled>` 会禁用以下控件（它们都注入表单上下文并合并自身 `disabled`）：
+
+`YdInput` / `YdTextarea` / `YdInputNumber` / `YdSelect` / `YdTreeSelect` / `YdCascader` /
+`YdDatePicker` / `YdDateRangePicker` / `YdTimePicker` / `YdColorPicker` / `YdCheckbox` /
+`YdCheckboxGroup` / `YdRadio` / `YdRadioGroup` / `YdSwitch` / `YdSlider` / `YdRate` /
+`YdPinInput` / `YdTransfer` / `YdInputTag` / `YdSegmented` / `YdUpload` / `YdVoiceInput` /
+`YdModelSelector` / `YdPromptInput`。
+
+`YdButton` 等纯展示/触发型组件不受影响，需要时自行传 `disabled`。
 
 ## 事件
 

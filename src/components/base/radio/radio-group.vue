@@ -1,5 +1,11 @@
 <template>
-  <div :class="wrapperClasses" role="radiogroup" :aria-label="ariaLabel || undefined">
+  <div
+    :class="wrapperClasses"
+    role="radiogroup"
+    :aria-label="formItemContext?.labelId ? undefined : ariaLabel || undefined"
+    :aria-labelledby="formItemContext?.labelId"
+    v-bind="formItemContext?.errorAriaAttrs?.value"
+  >
     <template v-if="type === 'button'">
       <label v-for="option in options" :key="String(option.value)" :class="buttonClasses(option)">
         <input
@@ -41,7 +47,8 @@ import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { RadioOption } from "./types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import YdRadio from "../radio/radio.vue";
 
 defineOptions({ name: "YdRadioGroup" });
@@ -85,6 +92,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

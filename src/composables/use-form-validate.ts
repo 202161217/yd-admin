@@ -60,7 +60,10 @@ export function useFormValidate(
     const validator = new Schema(descriptor);
 
     try {
-      await validator.validate({ [prop]: value });
+      // suppressValidatorError：规则 validator 同步 throw 时，async-validator 默认
+      // 用 setTimeout 重新抛出 —— 在库代码里就是 uncaught exception（Node 进程崩溃）。
+      // 抑制重抛后仍走结构化拒绝（cb(error.message)），消费侧的 catch 不受影响。
+      await validator.validate({ [prop]: value }, { suppressValidatorError: true });
       // 验证通过时清除错误信息
       errors[prop] = [];
       return null;

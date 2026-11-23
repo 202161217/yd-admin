@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   z-index: var(--yd-flow-chart-z-index-overlay, 9999);
-  animation: sh-fadeIn 0.15s ease;
+  animation: sh-fadeIn var(--yd-transition-fast);
 }
 
 @keyframes sh-fadeIn {
@@ -28,7 +28,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: sh-slideUp 0.2s ease;
+  animation: sh-slideUp var(--yd-transition-base);
 }
 
 @keyframes sh-slideUp {

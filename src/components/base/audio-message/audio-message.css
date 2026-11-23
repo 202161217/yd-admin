@@ -14,8 +14,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--yd-ai-control);
+  height: var(--yd-ai-control);
   flex-shrink: 0;
   border: none;
   border-radius: 50%;
@@ -102,13 +102,13 @@
 
 /* Size variants */
 .yd-audio-message--small .yd-audio-message__toggle {
-  width: 30px;
-  height: 30px;
+  width: var(--yd-ai-control-sm);
+  height: var(--yd-ai-control-sm);
 }
 
 .yd-audio-message--large .yd-audio-message__toggle {
-  width: 42px;
-  height: 42px;
+  width: var(--yd-ai-control-lg);
+  height: var(--yd-ai-control-lg);
 }
 
 /* 尊重系统减少动效偏好 */

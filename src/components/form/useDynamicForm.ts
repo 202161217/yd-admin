@@ -201,7 +201,8 @@ export function useDynamicForm(
       const modelObj = { ...model };
 
       try {
-        await validator.validate(modelObj);
+        // suppressValidatorError：validator throw 时 async-validator 默认 setTimeout 重抛
+        await validator.validate(modelObj, { suppressValidatorError: true });
         delete errors[field.name];
       } catch (err: unknown) {
         const validationErrors = err as { errors: Array<{ message: string }> };
@@ -228,7 +229,8 @@ export function useDynamicForm(
     const modelObj = { ...model };
 
     try {
-      await validator.validate(modelObj);
+      // suppressValidatorError：同 validate()，抑制库内 setTimeout 重抛
+      await validator.validate(modelObj, { suppressValidatorError: true });
       delete errors[name];
       return true;
     } catch (err: unknown) {

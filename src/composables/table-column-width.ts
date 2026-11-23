@@ -61,7 +61,7 @@ export function parseColumnWidthToPx(width: string | number | undefined): number
   //    不能走下面的「无法解析」告警分支，否则等于把一个正常用法报成配置错误。
   //    该列一旦测出像素值，会经 `leafColumns` 流回固定列偏移，无需在此告警。
   if (isAutoColumnWidth(width)) return DEFAULT_COLUMN_WIDTH_PX;
-  if (import.meta.env.DEV && !warnedWidths.has(width)) {
+  if (import.meta.env?.DEV && !warnedWidths.has(width)) {
     warnedWidths.add(width);
     console.warn(
       `[YdTable] 列宽 "${width}" 无法解析为像素值，已回落为 ${DEFAULT_COLUMN_WIDTH_PX}px。` +

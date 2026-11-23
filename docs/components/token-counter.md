@@ -90,7 +90,7 @@ import YdTokenCounter from '../../src/components/base/token-counter/token-counte
 | tokenizer        | `(text) => number` | `undefined` | 外部真分词器，优先于内置启发式；抛错时回退到启发式                |
 | label            | `string`           | `''`        | 标签文本（如「本次回答」）                                        |
 | showEstimate     | `boolean`          | `false`     | 是否显示预估费用                                                  |
-| pricePer1kTokens | `number`           | `0`         | 每 1000 token 的价格（美元）                                      |     | pricePer1kTokens | `number` | `0` | 每 1000 token 的价格（美元） |
+| pricePer1kTokens | `number`           | `0`         | 每 1000 token 的价格（美元）                                      |
 | currency         | `CurrencyCode`     | 'USD'       | 费用币种（USD/CNY/EUR/JPY/GBP）；JPY 等零小数币种按 ISO 4217 取整 |
 | contextLength    | `number`           | `undefined` | 上下文窗口，**单位千 token**（`128` = 128k）；不传则不渲染占条    |
 | size             | `ComponentSize`    | config.size | 尺寸                                                              |
@@ -101,7 +101,7 @@ import YdTokenCounter from '../../src/components/base/token-counter/token-counte
 - 仅当 `showEstimate` 为 `true` 且 `pricePer1kTokens > 0` 时显示费用估算（低于 `$0.01` 显示 `$0.01`）
 - `pricePer1kTokens` 仅用于展示估算，费用计算：`(count / 1000) * pricePer1kTokens`
 - 窗口未知（`contextLength` 缺省 / `0` / 非法值）时**不渲染占条** —— 一根 0% 的条会被读成「窗口很大、几乎没用」，与「不知道窗口多大」是两件事
-- 估算比例常量（`TOKEN_LATIN_CHARS_PER_TOKEN` / `TOKEN_OTHER_PER_CHAR`）与 `estimateTokens` / `resolveTokenCount` 一并从 `yd-admin/utils` 导出，便于在发请求前先预估用量
+- 估算比例常量（`TOKEN_LATIN_CHARS_PER_TOKEN` / `TOKEN_OTHER_PER_CHAR`）与 `estimateTokens` / `resolveTokenCount` 一并从 `yd-admin` 根入口导出，便于在发请求前先预估用量
 
 ## 无障碍
 

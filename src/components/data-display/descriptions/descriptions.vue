@@ -94,22 +94,39 @@ const labelWidth = computed(() =>
   props.size === "small" ? "72px" : props.size === "large" ? "112px" : "96px",
 );
 
+/**
+ * 归一后的每行列数。
+ *
+ * `column` 同时是**除数之外的分组边界**：它既被写进 `grid-template-columns`（模板的
+ * `repeat(column, 1fr)`），又是 `span` 的钳制上界。脏值实测：
+ *  - `column=-2` → 单元格内联 `grid-column: span -2`（**非法 CSS**，整表布局错乱）；
+ *  - `NaN` → 所有 `span` 变 `NaN`（同样非法）；
+ *  - `0` → `used >= 0` 恒真，**每项单独占一整行**（列宽塌成一列）。
+ * 下限取 1：0 列没有可渲染的网格。
+ */
+const safeColumn = computed(() => {
+  const v = props.column;
+  if (typeof v !== "number" || !Number.isFinite(v)) return 3;
+  return Math.max(1, Math.floor(v));
+});
+
 /** 按 column 与 span 将 items 切分为行（span 超出行宽时截断到行尾） */
 const rows = computed<{ item: DescriptionsItem; span: number }[][]>(() => {
   const result: { item: DescriptionsItem; span: number }[][] = [];
+  const column = safeColumn.value;
   let row: { item: DescriptionsItem; span: number }[] = [];
   let used = 0;
   for (const item of props.items ?? []) {
-    const span = Math.min(Math.max(item.span ?? 1, 1), props.column);
-    if (used + span > props.column && row.length > 0) {
+    const span = Math.min(Math.max(item.span ?? 1, 1), column);
+    if (used + span > column && row.length > 0) {
       result.push(row);
       row = [];
       used = 0;
     }
-    const effective = Math.min(span, props.column - used) || 1;
+    const effective = Math.min(span, column - used) || 1;
     row.push({ item, span: effective });
     used += effective;
-    if (used >= props.column) {
+    if (used >= column) {
       result.push(row);
       row = [];
       used = 0;

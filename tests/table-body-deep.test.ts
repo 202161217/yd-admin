@@ -518,7 +518,8 @@ describe("YdTable deep", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find("[role='table']").attributes("aria-label")).toBe("Test table");
+    // 非虚拟模式的表格语义落在原生 <table> 上（根 div 不再承载 role="table"）
+    expect(wrapper.find("table").attributes("aria-label")).toBe("Test table");
   });
 
   test("aria-busy set when loading", async () => {
@@ -530,6 +531,6 @@ describe("YdTable deep", () => {
       },
     });
     await nextTick();
-    expect(wrapper.find("[role='table']").attributes("aria-busy")).toBe("true");
+    expect(wrapper.find("table").attributes("aria-busy")).toBe("true");
   });
 });

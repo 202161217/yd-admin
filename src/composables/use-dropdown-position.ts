@@ -46,7 +46,23 @@ export interface UseDropdownPositionReturn {
 export function useDropdownPosition(
   options: UseDropdownPositionOptions,
 ): UseDropdownPositionReturn {
-  const { targetRef, visibleRef, offset = 4, zIndex = "2000", maxHeight = 300 } = options;
+  const { targetRef, visibleRef, zIndex = "2000" } = options;
+  /**
+   * ⚠️ `maxHeight` 必须归一（第九十一轮）。它同时参与两处：
+   * ① 翻转条件 `spaceBelow < maxHeight` —— `NaN` 让比较**恒为 false**，弹层永远不向上翻；
+   * ② `maxHeight: "${maxHeight}px"` —— `NaNpx` 被浏览器整条丢弃，高度上限失效。
+   * 消费者显式传 `NaN`（常见来源是 `Number(props.x)` 解析失败）时应当回落默认 300，
+   * 而不是同时静默关掉两个约束。
+   *
+   * `offset` 同理：它进 `top` / `bottom` 的像素计算，`NaN` 会让浮层**完全没有定位**。
+   */
+  const rawMaxHeight = options.maxHeight ?? 300;
+  const maxHeight =
+    typeof rawMaxHeight === "number" && Number.isFinite(rawMaxHeight)
+      ? Math.max(0, rawMaxHeight)
+      : 300;
+  const rawOffset = options.offset ?? 4;
+  const offset = typeof rawOffset === "number" && Number.isFinite(rawOffset) ? rawOffset : 4;
   const cachedStyle = ref<Record<string, string>>({});
 
   function updatePosition() {

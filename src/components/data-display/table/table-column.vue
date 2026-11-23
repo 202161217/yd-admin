@@ -135,7 +135,7 @@ const props = defineProps<{
 const warned = new Set<string>();
 
 function warnOnce(kind: string, message: string): void {
-  if (!import.meta.env.DEV || warned.has(kind)) return;
+  if (!import.meta.env?.DEV || warned.has(kind)) return;
   warned.add(kind);
   console.warn(message);
 }

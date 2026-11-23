@@ -20,6 +20,7 @@
           <div v-if="showHeader" :class="e('header')" @mousedown="onDragStart">
             <h3 :id="titleId" :class="e('title')">{{ title }}</h3>
             <button
+              type="button"
               v-if="fullscreenable"
               :class="e('fullscreen-toggle')"
               :aria-label="isFullscreen ? t('modal.restore') : t('modal.fullscreen')"
@@ -28,6 +29,7 @@
               <YdIcon name="maximize" :size="16" />
             </button>
             <button
+              type="button"
               v-if="closable"
               :class="e('close')"
               :aria-label="t('modal.close')"
@@ -59,8 +61,8 @@
 
 <script setup lang="ts">
 import "./modal.css";
-import { computed, ref, watch, onBeforeUnmount, type Ref } from "vue";
-import { cn, generateId } from "../../../utils/core";
+import { computed, ref, watch, onBeforeUnmount, useId, type Ref } from "vue";
+import { cn } from "../../../utils/core";
 import { useOverlay } from "../../../composables/use-overlay";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import YdButton from "../../base/button/button.vue";
@@ -138,16 +140,23 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>();
 
-const titleId = `yd-modal-title-${generateId()}`;
+const titleId = `yd-modal-title-${useId()}`;
 
-const { visibleValue, containerRef, handleClose, handleOverlayClick, onAfterEnter, onAfterLeave } =
-  useOverlay(
-    computed(() => props.modelValue),
-    (val) => emit("update:modelValue", val),
-    () => emit("close"),
-    () => emit("open"),
-    { maskClosable: props.maskClosable },
-  );
+const {
+  visibleValue,
+  containerRef,
+  handleClose,
+  handleOverlayClick,
+  onAfterEnter,
+  onAfterLeave,
+  setVisible,
+} = useOverlay(
+  computed(() => props.modelValue),
+  (val) => emit("update:modelValue", val),
+  () => emit("close"),
+  () => emit("open"),
+  { maskClosable: props.maskClosable },
+);
 
 // ---- Fullscreen ----
 const isFullscreen = ref(props.fullscreen);
@@ -201,10 +210,22 @@ onBeforeUnmount(() => {
   document.removeEventListener("mouseup", onDragEnd);
 });
 
+/**
+ * `width` 的口径与 `YdTransfer` 一致：数字 → px，字符串 → 原样 CSS 值。
+ * 数字分支此前不校验有限性 —— `NaN` / `Infinity` 拼成 `"NaNpx"` / `"Infinitypx"`，
+ * 浏览器**丢弃该声明**，而 `.yd-modal` 本身没有 width 兜底，弹窗直接塌成内容宽度
+ * （默认 520px 完全不生效，且没有任何报错）。
+ */
+const modalWidthStyle = computed(() => {
+  const v = props.width;
+  if (typeof v === "number") return Number.isFinite(v) ? `${v}px` : "520px";
+  return v || "520px";
+});
+
 const modalStyle = computed(() => ({
   ...(isFullscreen.value
     ? { width: "100vw", height: "100vh", maxWidth: "none" }
-    : { width: typeof props.width === "number" ? `${props.width}px` : props.width }),
+    : { width: modalWidthStyle.value }),
   transform: `translate(${dragOffset.value.x}px, ${dragOffset.value.y}px)`,
 }));
 
@@ -247,17 +268,17 @@ function handleCancel() {
 }
 
 defineExpose({
-  /** 打开弹窗 */
+  /** 打开弹窗（同步 v-model 与 body 滚动锁） */
   open: () => {
-    visibleValue.value = true;
+    setVisible(true);
   },
   /** 查询当前拖拽偏移（§9.5 查询方法） */
   getDragOffset: () => ({ ...dragOffset.value }),
   /** 查询是否处于全屏（§9.5 查询方法） */
   getFullscreen: () => isFullscreen.value,
-  /** 关闭弹窗 */
+  /** 关闭弹窗（同步 v-model） */
   close: () => {
-    visibleValue.value = false;
+    setVisible(false);
   },
 });
 </script>

@@ -428,4 +428,37 @@ describe("useCanvasEvents — touch", () => {
     h.api.handleTouchMove(touchEvent([{ clientX: 60, clientY: 70 }]));
     expect(h.panX.value).toBe(0);
   });
+
+  test("pannable=false 时双指捏合仍可缩放（缩放开关注入不依赖平移开关）", () => {
+    const h = makeHarness({ pannable: false });
+    h.svgRef.value = fakeSvg();
+    h.zoom.value = 1;
+    const t1 = { clientX: 100, clientY: 200 };
+    const t2 = { clientX: 200, clientY: 200 };
+    h.api.handleTouchStart(touchEvent([t1, t2]));
+    h.api.handleTouchMove(
+      touchEvent([
+        { clientX: 50, clientY: 200 },
+        { clientX: 250, clientY: 200 },
+      ]),
+    );
+    // 距离翻倍 → 缩放翻倍；文档中 pannable / zoomable 是两个独立开关
+    expect(h.zoom.value).toBeCloseTo(2, 5);
+  });
+
+  test("pannable=false 时单指移动不平移（含双指松开回单指）", () => {
+    const h = makeHarness({ pannable: false });
+    h.svgRef.value = fakeSvg();
+    // 直接进入双指 → 松开一根
+    h.api.handleTouchStart(
+      touchEvent([
+        { clientX: 100, clientY: 200 },
+        { clientX: 200, clientY: 200 },
+      ]),
+    );
+    h.api.handleTouchEnd(touchEvent([{ clientX: 60, clientY: 70 }]));
+    h.api.handleTouchMove(touchEvent([{ clientX: 300, clientY: 300 }]));
+    expect(h.panX.value).toBe(0);
+    expect(h.panY.value).toBe(0);
+  });
 });

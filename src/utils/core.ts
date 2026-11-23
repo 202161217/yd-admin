@@ -61,12 +61,30 @@ export function cn(...inputs: ClassValue[]): string {
 /**
  * 生成唯一 ID
  * 使用 crypto.getRandomValues() 替代 Math.random()，碰撞概率更低
+ *
+ * ⚠️ 必须守卫 `crypto`：本函数在组件 setup 期被大量调用（aria 关联 id、
+ * 内部 key 等），而 `crypto` 并非在所有运行环境都存在 —— 旧版 Node 的 SSR、
+ * 以及非 secure context 下的某些嵌入式 WebView（六审 J）。缺失时退回
+ * 时间戳 + Math.random 组合，唯一性仍足够（id 只在本页生命周期内使用）。
  */
 export function generateId(prefix = "yd"): string {
-  const randomPart = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =>
-    b.toString(36).padStart(2, "0"),
-  ).join("");
-  return `${prefix}-${randomPart}`;
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const randomPart = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =>
+      b.toString(36).padStart(2, "0"),
+    ).join("");
+    return `${prefix}-${randomPart}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * 延时参数归一：默认参数只在 `undefined` 时生效，而 `NaN` / `Infinity` / 负数
+ * 都会原样进 `setTimeout` —— 浏览器钳到 ≈0ms，防抖与节流**同时退化为直通**。
+ * 对「高频滚动 / 输入」场景，这等于把节流的保护整条关掉且没有任何报错。
+ * `0` 保留为合法值（显式要求下一个宏任务执行）。
+ */
+export function normalizeDelay(delay: number, fallback: number): number {
+  return typeof delay === "number" && Number.isFinite(delay) && delay >= 0 ? delay : fallback;
 }
 
 /**
@@ -78,6 +96,7 @@ export function debounce<T extends (...args: any[]) => any>(
   fn: T,
   delay: number = DEBOUNCE_DEFAULTS.default,
 ): ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void } {
+  const ms = normalizeDelay(delay, DEBOUNCE_DEFAULTS.default);
   let timer: ReturnType<typeof setTimeout>;
   let lastArgs: Parameters<T> | null = null;
 
@@ -87,7 +106,7 @@ export function debounce<T extends (...args: any[]) => any>(
     timer = setTimeout(() => {
       lastArgs = null;
       fn.apply(this, args);
-    }, delay);
+    }, ms);
   };
 
   debounced.cancel = () => {
@@ -116,6 +135,7 @@ export function throttle<T extends (...args: unknown[]) => unknown>(
   fn: T,
   limit: number = THROTTLE_DEFAULTS.default,
 ): ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void } {
+  const ms = normalizeDelay(limit, THROTTLE_DEFAULTS.default);
   let inThrottle = false;
   let pendingArgs: Parameters<T> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -137,7 +157,7 @@ export function throttle<T extends (...args: unknown[]) => unknown>(
     }
     fn.apply(this, args);
     inThrottle = true;
-    timer = setTimeout(() => trailing.call(this), limit);
+    timer = setTimeout(() => trailing.call(this), ms);
   } as ((...args: Parameters<T>) => void) & { cancel: () => void; flush: () => void };
 
   throttled.cancel = () => {

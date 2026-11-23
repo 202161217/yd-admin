@@ -141,7 +141,7 @@ const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   readonly: false,
   clearable: false,
-  size: "medium",
+  size: undefined,
   variant: "outlined",
   type: "text",
   prefixIcon: undefined,

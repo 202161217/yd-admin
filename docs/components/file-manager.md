@@ -38,10 +38,10 @@ const files: FileItem[] = [
 
 ## 事件
 
-| 事件     | 参数                              | 说明                                            |
-| -------- | --------------------------------- | ----------------------------------------------- |
-| select   | `(node: FileItem)`                | 选中文件/文件夹（子节点点击会冒泡携带被点节点） |
-| download | `(node: FileItem)`                | 触发下载                                        |
-| rename   | `(node: FileItem)`                | 触发重命名                                      |
-| remove   | `(node: FileItem)`                | 触发删除                                        |
-| upload   | `(files: File[], target: FileItem | null)`                                          | 选择待上传文件；`target` 为当前所在文件夹（根为 `null`） |
+| 事件     | 参数                                        | 说明                                                     |
+| -------- | ------------------------------------------- | -------------------------------------------------------- |
+| select   | `(node: FileItem)`                          | 选中文件/文件夹（子节点点击会冒泡携带被点节点）          |
+| download | `(node: FileItem)`                          | 触发下载                                                 |
+| rename   | `(node: FileItem)`                          | 触发重命名                                               |
+| remove   | `(node: FileItem)`                          | 触发删除                                                 |
+| upload   | `(files: File[], target: FileItem \| null)` | 选择待上传文件；`target` 为当前所在文件夹（根为 `null`） |

@@ -65,6 +65,18 @@ export function useCanvasEvents(params: UseCanvasEventsParams) {
     target?.releasePointerCapture?.(e.pointerId);
   }
 
+  /**
+   * pointercancel：系统手势（滚动/触摸板/笔中断）会取消指针序列，
+   * pointerup 不会到来 —— 不复位则 dragging 卡在 true，
+   * 后续任意 pointermove（未按键）都会持续平移画布。
+   */
+  function handlePointerCancel(e: PointerEvent): void {
+    if (!dragging.value) return;
+    dragging.value = false;
+    const target = e.target as Element | null;
+    target?.releasePointerCapture?.(e.pointerId);
+  }
+
   function handleCanvasClick(): void {
     params.onCanvasClick?.();
   }
@@ -138,6 +150,7 @@ export function useCanvasEvents(params: UseCanvasEventsParams) {
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerCancel,
     handleCanvasClick,
     handleTouchStart,
     handleTouchMove,

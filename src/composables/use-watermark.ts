@@ -274,6 +274,7 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
   // 返回清理函数供外部调用（需在组件 onUnmounted 中调用 cleanup()）
   const cleanup = () => {
     unsubscribeResize();
+    debouncedHandleResize.cancel();
     remove();
   };
 

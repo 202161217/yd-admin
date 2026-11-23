@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
-import { nextTick } from "vue";
+import { defineComponent, h, nextTick } from "vue";
 import YdFormItem from "../src/components/form/form-item/form-item.vue";
 import { YD_FORM_KEY } from "../src/constants/injection-keys";
 
@@ -413,19 +413,23 @@ describe("YdFormItem", () => {
   });
 
   test("inputId is unique even for same-named props (no duplicate DOM ids)", () => {
-    // 修复前 inputId = `yd-form-input-${prop}`：同页两个表单含同名字段时
-    // 产出重复 id，label for 关联错乱。现在一律 generateId
-    const w1 = mount(YdFormItem, {
-      props: { label: "Email", prop: "user_email" },
+    // 同页两个表单含同名字段时不得产出重复 id，label for 关联才不错乱。
+    //
+    // ⚠️ 两个实例必须挂在**同一个 app** 里：`useId()` 的计数器按 app 作用域递增，
+    // 两次独立 `mount()` 各建一个 app，都会从 `v-0` 起 —— 那样的对比结论是假的。
+    const host = defineComponent({
+      render: () => [
+        h("div", { class: "a" }, [h(YdFormItem, { label: "Email", prop: "user_email" })]),
+        h("div", { class: "b" }, [h(YdFormItem, { label: "Email", prop: "user_email" })]),
+      ],
     });
-    const w2 = mount(YdFormItem, {
-      props: { label: "Email", prop: "user_email" },
-    });
-    const id1 = w1.attributes("data-input-id");
-    const id2 = w2.attributes("data-input-id");
+    const w = mount(host);
+    const id1 = w.find(".a .yd-form-item").attributes("data-input-id");
+    const id2 = w.find(".b .yd-form-item").attributes("data-input-id");
     expect(id1).toMatch(/^yd-form-input-/);
     expect(id2).toMatch(/^yd-form-input-/);
     expect(id1).not.toBe(id2);
-    expect(w1.find("label").attributes("for")).toBe(id1);
+    expect(w.find(".a label").attributes("for")).toBe(id1);
+    w.unmount();
   });
 });

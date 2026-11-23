@@ -147,6 +147,52 @@ describe("YdSlider", () => {
     expect(wrapper.emitted("change")!.at(-1)).toEqual([80]);
   });
 
+  // `rect.width === 0` 时 `(x - left) / width` 是 NaN（0/0），而 `Math.min/max` **拦不住 NaN** ——
+  // 修复前会 emit 出 NaN 污染消费者 v-model。宽度为 0 的元素仍可收到合成点击，
+  // `width: 0` 初始态与折叠容器内都可能命中。
+  test("轨道宽度为 0 时点击不 emit NaN（几何不可用就不改值）", async () => {
+    const wrapper = mount(YdSlider, {
+      props: { modelValue: 50, min: 0, max: 100 },
+      attachTo: document.body,
+    });
+    const rail = wrapper.find(".yd-slider__rail");
+    // 关键：left === clientX 且 width === 0 —— 这正是 0/0 产生 NaN 的那一格
+    vi.spyOn(rail.element, "getBoundingClientRect").mockReturnValue({
+      left: 100,
+      width: 0,
+      right: 100,
+      top: 0,
+      bottom: 10,
+      x: 100,
+      y: 0,
+    } as DOMRect);
+    await rail.trigger("click", { clientX: 100 });
+
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(wrapper.emitted("change")).toBeUndefined();
+  });
+
+  test("正向对照：正常宽度下点击左边界仍 emit 最小值", async () => {
+    const wrapper = mount(YdSlider, {
+      props: { modelValue: 50, min: 0, max: 100 },
+      attachTo: document.body,
+    });
+    const rail = wrapper.find(".yd-slider__rail");
+    vi.spyOn(rail.element, "getBoundingClientRect").mockReturnValue({
+      left: 100,
+      width: 200,
+      right: 300,
+      top: 0,
+      bottom: 10,
+      x: 100,
+      y: 0,
+    } as DOMRect);
+    await rail.trigger("click", { clientX: 100 });
+
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual([0]);
+    expect(wrapper.emitted("change")!.at(-1)).toEqual([0]);
+  });
+
   test("onBeforeUnmount cleans up drag listeners", async () => {
     const wrapper = mount(YdSlider, {
       props: { modelValue: 50, min: 0, max: 100 },
