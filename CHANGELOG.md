@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - 2026-11-27
 
+### 📦 依赖与工具链升级（2026-11-27）
+
+**工具链一致性集合（catalog 联动）**
+
+- `vite-plus` 1.7.0 → 1.8.0（catalog 三件套联动：`vite` → `@voidzero-dev/vite-plus-core` 8.3.8000 → **8.3.8001**；内部 vitest 锁版 5.1.0 → **5.1.1**，`@vitest/coverage-v8` 5.1.0 → **5.1.1** 同步 —— 三者必须同版，coverage-v8 5.1.2 的 peer 是精确 `vitest: 5.1.2`，与 vite-plus 1.8.0 内部锁版 5.1.1 冲突，勿升）
+- `pnpm-workspace.yaml` catalog 注释同步新锁版事实；exclude 清单清理（移除已不存在的 `dompurify` / `marked` 旧 pin，仅保留 vite-plus 工具链家族）
+- oxlint / oxfmt 在 1.7.0 与 1.8.0 间未变，无 lint 行为差异
+
+**依赖升级（devDependencies）**
+
+- `@types/node` ^26.6.6 → **^26.6.11**；`dompurify` ^3.4.18 → **^3.5.0**（override 同步 ^3.5.0）；`marked` ^18.2.1 → **^18.3.0**；`vue-i18n` ^11.4.23 → **^11.4.24**
+
+**冷却期暂缓（minimumReleaseAge 24h）**
+
+- `vue-router` 5.5.2（2026-11-26 17:05 UTC 发布）在执行时刻（11-27 ~13:23 UTC）不满 24 小时冷却期，保持 `^5.5.1`，下轮再评估
+
+**升级后全量门禁实测（vite-plus 1.8.0 下）**
+
+- `pnpm check`（36 守卫）→ `pnpm test` **753 files / 10437 tests 全绿 exit 0** → `pnpm build` → `validate:exports` → `validate:entry-closure`（14 个入口全部在基线内，无漂移、未重收）→ `validate:consumer-types` → `validate:types` → `validate:types:docs` → `validate:size`（files +0，raw +17.91 kB / gz +6.26 kB，容差内通过，基线未动）—— 九步全绿，工具链 1.7.0 → 1.8.0 零回归
+
 ### 🔬 第二百八十五轮：mention 是最后一个不响应 `<YdForm disabled>` 的表单控件 —— 第 54 轮同族收口（2026-11-27）
 
 第 54 轮建立 `isDisabled = props.disabled || formContext?.disabled?.value` 继承链时，`YdMention` 尚未存在，后续入库时只读了 `props.disabled` —— 守卫 `check-form-disabled.js` 把它点名（受检控件 25 → 26，mention 不在豁免清单），是这条链上最后一个缺口。后果三层同时静默：表单级禁用时输入框仍可输入；`dropdownVisible` 不受禁用门控，禁用态输入 `@` 依旧弹出候选面板；根元素无 `--disabled` 修饰类，禁用样式无法生效。

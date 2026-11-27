@@ -23,12 +23,13 @@ supportedArchitectures:
 #
 # ⚠️ 2026-11-02 修复：此前只有 `minimumReleaseAgeExclude` 而没有
 # `minimumReleaseAge` 本身 —— 排除列表是死配置，防线根本不存在。
-# 下面两个排除项是**有意**的：dompurify（消毒库）与 marked（markdown 解析器）
-# 是本库的安全敏感依赖，需要及时跟进安全修复，不能被冷静期挡住。
+#
+# 2026-11-27 收敛：排除列表只保留 vite-plus 工具链家族（发版极快、
+# 与 lockfile 强耦合，跟版是刚需）。安全敏感的 dompurify / marked
+# 已从排除项移除 —— 当前安装版本均已远超 24h 冷却期，正常走冷静
+# 流程即可，无需为它们开永久豁免。
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - dompurify@3.4.17
-  - marked@18.1.3
   - vite-plus
   - "@voidzero-dev/*"
   - oxlint
@@ -47,23 +48,23 @@ overrides:
   # 仅 docs 构建期使用，运行时不可达；升级后跑 pnpm docs:build 验证 demo 容器插件。
   markdown-it: ^14.3.2
   # mermaid 内嵌 dompurify 3.4.16（3 项 low）、katex 0.16.47（原型污染），
-  # 与直接依赖的 3.4.18 / 0.19.1 形成同仓双版本。override 收敛到单版本，
+  # 与直接依赖形成同仓双版本。override 收敛到单版本，
   # 同时消除 dompurify 的已知漏洞。上游声明 dompurify ^3.3.3 / katex ^0.16 兼容此提升。
-  dompurify: ^3.4.18
+  dompurify: ^3.5.0
   katex: ^0.19.1
   # @vue/test-utils>js-beautify 链上的 glob 13 / minimatch 7-10（AbortSignal 绕过、
   # globparts 放大，各 1 项 moderate）。测试期依赖，提升到修复版。
   glob: ^14.0.2
   minimatch: ^11.0.1
 catalog:
-  # vite-plus 内部按精确版本锁定 vitest 与 @vitest/* 全家桶（1.7.0 → 5.1.0），
-  # @vitest/coverage-v8 的 peer 也是精确 "vitest": "5.1.0"。
+  # vite-plus 内部按精确版本锁定 vitest 与 @vitest/* 全家桶（1.8.0 → 5.1.1），
+  # @vitest/coverage-v8 的 peer 也是精确 "vitest": "5.1.1"。
   # 三者必须同版，否则出现 vitest 与 @vitest/mocker 混装的
   # 「vi.mock 对 src 模块静默失效」缺陷（见 memory/2026-10-13.md）。
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vitest: 5.1.0
-  vite-plus: 1.7.0
-  "@vitest/coverage-v8": 5.1.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vitest: 5.1.1
+  vite-plus: 1.8.0
+  "@vitest/coverage-v8": 5.1.1
 peerDependencyRules:
   allowAny:
     - vite
