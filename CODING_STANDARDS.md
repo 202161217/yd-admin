@@ -103,7 +103,7 @@ const emit = defineEmits<{
 
 **Props / Events / Exposed Methods 命名规范：**
 
-组件属性、事件与暴露方法的完整命名规范（含通用语义维度标准映射表、与主流库对照、自查清单）见 [第 9 章 组件命名规范](#9-组件命名规范)。本章仅保留强制底线：
+组件属性、事件与暴露方法的完整命名规范（含通用语义维度标准映射表、自查清单）见 [第 9 章 组件命名规范](#9-组件命名规范)。本章仅保留强制底线：
 
 - Props 在 `<script>` 中用 **camelCase** 定义，模板中通过 **kebab-case** 传递（如 `:model-value`）
 - 事件名使用 **kebab-case** 或 `update:` 前缀，禁止使用 `on` 前缀（Vue 会自动添加）
@@ -781,7 +781,7 @@ import { cn, debounce, throttle, generateId, deepClone } from "yd-admin";
 
 ## 9. 组件命名规范
 
-本章定义组件 **Props（属性）、Events（事件）、Exposed Methods（暴露方法）** 的命名标准，目标是消除同义维度多命名并存的问题，使 yd-admin 的命名与 Element Plus / Ant Design Vue / Naive UI / Arco Design 等主流库保持一致，降低使用者心智负担。
+本章定义组件 **Props（属性）、Events（事件）、Exposed Methods（暴露方法）** 的命名标准，目标是消除同义维度多命名并存的问题：每个语义维度全库只用一个词（「一维一名」），降低使用者心智负担。
 
 ### 9.1 基本原则
 
@@ -847,7 +847,7 @@ import { cn, debounce, throttle, generateId, deepClone } from "yd-admin";
 
 > **布尔属性命名原则**：
 >
-> - **裸形容词优先**：表示状态或能力的布尔属性直接使用形容词，如 `disabled`、`readonly`、`clearable`、`editable`、`draggable`、`resizable`、`filterable`、`bordered`（符合 Element Plus / Ant Design / Vuetify 等行业标准）
+> - **裸形容词优先**：表示状态或能力的布尔属性直接使用形容词，如 `disabled`、`readonly`、`clearable`、`editable`、`draggable`、`resizable`、`filterable`、`bordered`（语义即属性名，无动词噪音）
 > - **使用前缀的场景**：
 >   - `show*`：控制某个 UI 元素的显隐，如 `showHeader`、`showFooter`、`showTooltip`
 >   - `can*`：表示权限或能力许可，如 `canEdit`、`canSelect`、`canDelete`
@@ -894,22 +894,22 @@ import { cn, debounce, throttle, generateId, deepClone } from "yd-admin";
 5. 方法名避免与事件名混淆（方法用动词原形，事件用过去式/名词化短语）。
 6. **实例句柄暴露命名**：当 `defineExpose` 暴露的是组件实例句柄（供父组件 `ref.value.xxx` 直接调用其方法/属性）时，推荐使用 `<ComponentName>Ref` 或 `<componentName>Ref` 格式（如 `tableRef`、`markdownRef`），保持语义清晰即可。动作方法仍须遵守 1–5 条的动词短语约定。实例句柄必须在组件文档的 **Exposes** 节显式列出。
 
-### 9.6 与主流组件库命名对照
+### 9.6 语义维度命名的一维一名原则
 
-新组件命名以 **Element Plus 体系为主参照**（同时兼容 Ant Design Vue / Naive UI / Arco），差异取舍如下：
+本标准为每个语义维度固定唯一属性名，同一维度全库只用一个词：
 
-| 维度     | yd-admin（本标准）     | Element Plus           | Ant Design Vue     | Naive UI    | 取舍说明                   |
-| -------- | ---------------------- | ---------------------- | ------------------ | ----------- | -------------------------- |
-| 组件前缀 | `Yd`                   | `El`                   | `A`                | `N`         | 已在 9.2 固定              |
-| 尺寸     | `size`                 | `size`                 | `size`             | `size`      | 一致                       |
-| 变体     | `variant`              | `type`*                | `variant`          | —           | 取 Ant/Arco 的 `variant`   |
-| 清空     | `clearable`            | `clearable`            | `allowClear`       | `clearable` | 取 EP/Naive 的 `clearable` |
-| 边框     | `bordered`             | —                      | `bordered`         | `bordered`  | 取 Ant/Arco                |
-| 浮层方位 | `placement`            | `placement`            | `placement`        | `placement` | 一致                       |
-| v-model  | `update:modelValue`    | 同左                   | 同左               | 同左        | 一致                       |
-| 事件风格 | kebab-case + `update:` | kebab-case + `update:` | camelCase(`onXxx`) | kebab-case  | 取 EP/Naive kebab 风格     |
+| 维度     | 标准名                 | 说明                                     |
+| -------- | ---------------------- | ---------------------------------------- |
+| 组件前缀 | `Yd`                   | 已在 9.2 固定                            |
+| 尺寸     | `size`                 | 四档统一                                 |
+| 变体     | `variant`              | 语义/状态颜色（`info/success/...`）      |
+| 清空     | `clearable`            | 裸形容词（见 9.3）                       |
+| 边框     | `bordered`             | 裸形容词（见 9.3）                       |
+| 浮层方位 | `placement`            | 弹层展开方位                             |
+| v-model  | `update:modelValue`    | 双向绑定事件与 prop 名严格一致（见 9.4） |
+| 事件风格 | kebab-case + `update:` | 见 9.4                                   |
 
-> *Element Plus 用 `type` 表达变体（如 `el-button type="primary"`），本标准统一改为 `variant`，避免与业务 `type` 冲突。
+> 变体统一用 `variant` 而非 `type`：`type` 保留给组件特定的结构形态 / 功能模式 / 场景预设（见 §9.11），避免与业务数据的 `type` 字段冲突。
 
 ### 9.7 自查清单（PR 前必检）
 
@@ -939,9 +939,9 @@ import { cn, debounce, throttle, generateId, deepClone } from "yd-admin";
 - 暴露方法命名复核：动作方法用动词短语，实例句柄统一 `<ComponentName>-ref` 后缀（见 9.5 第 6 条）。
 - 插槽 kebab-case 复核 + 禁止隐式全量透传（见 9.9 第 5 条）。
 
-**`type` 属性使用规范（§9.11，2026-08-29 决议，参照 View UI Plus）**
+**`type` 属性使用规范（§9.11，2026-08-29 决议）**
 
-View UI Plus（iView）是 `type` 用法最全的参照：它把 `type` 同时用于语义变体（Button/Alert/Message 的 `info/success/...`）、结构形态（Tabs 的 `line/card`、Tag 的 `border/dot`、Upload 的 `select/drag`）、选择模式（DatePicker 的 `date/month`）与功能类型（Table 列的 `index/selection/expand`、Icon 的图标名）。本库在其基础上按「一维一名」收敛：**语义变体剥离给 `variant`，布局排列剥离给 `mode`，`type` 专职"组件特定的结构形态 / 功能模式 / 场景预设"**。
+`type` 是组件生态里被滥用最广的属性名：语义变体、结构形态、选择模式、功能类型常被混进同一个词。本标准按「一维一名」收敛：**语义变体剥离给 `variant`，布局排列剥离给 `mode`，`type` 专职"组件特定的结构形态 / 功能模式 / 场景预设"**（配置对象 legacy `type` 已由 `toButtonVariant()` 归一化为 `variant`）。
 
 新组件的 `type` 判定流程（按序自问，命中即停）：
 
@@ -952,28 +952,28 @@ View UI Plus（iView）是 `type` 用法最全的参照：它把 `type` 同时�
 5. 值集是具体颜色？→ 用 **`color`**
 6. 其余——组件特定的结构形态、功能模式、场景预设、原生语义（如原生 input type）→ 用 **`type`**
 
-与 View UI Plus 的用法对照：
+本库 `type` 的实际取值域（对照上述判定流程）：
 
-| 组件             | View UI Plus 用法                              | 本库标准                                                                         |
-| ---------------- | ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| Button           | `type: primary/info/success/...`（语义变体）   | **`variant`**（§9.3 已定；配置对象 legacy `type` 经 `toButtonVariant()` 归一化） |
-| Tag              | `type: border/dot`（形态）+ `color`            | 形态用 `type` ✓；颜色走 `color`/`variant`                                        |
-| Tabs             | `type: line/card`                              | `type` ✓（本库扩展 `segment/border-card/chrome/rounded`）                        |
-| Upload           | `type: select/drag`                            | `type` ✓（未来实现上传形态时）                                                   |
-| DatePicker       | `type: date/month/daterange`                   | `type` ✓（`date/month/year`）                                                    |
-| Table 列         | `type: index/selection/expand`                 | `type` ✓（`seq/checkbox/radio`）                                                 |
-| Menu / Split     | `mode: horizontal/vertical`                    | `mode` ✓                                                                         |
-| Progress         | 形态 + `status: normal/active/wrong/success`   | 形态 `type: line/circle/dashboard` ✓；流程状态 `status` ✓                        |
-| Steps            | Step `status: wait/process/finish/error`       | `status` ✓                                                                       |
-| Divider          | `type: horizontal/vertical` + `dashed` boolean | 方向归 `direction`（§9.3）；线型 `type: default/dashed/dotted` ✓                 |
-| Message / Notice | `type: info/success/warning/error`             | **`variant`**（语义变体；`type` @deprecated 双轨过渡）                           |
-| Icon             | `type`（图标名）                               | `name`（避免与上述语义混淆）                                                     |
+| 组件             | `type` / 归属                                                                    |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Button           | **`variant`**（§9.3 已定；配置对象 legacy `type` 经 `toButtonVariant()` 归一化） |
+| Tag              | 形态 `type: border/dot` ✓；颜色走 `color`/`variant`                              |
+| Tabs             | `type` ✓（`line/card`，本库扩展 `segment/border-card/chrome/rounded`）           |
+| Upload           | `type` ✓（`select/drag`，未来实现上传形态时）                                    |
+| DatePicker       | `type` ✓（`date/month/year`）                                                    |
+| Table 列         | `type` ✓（`seq/checkbox/radio`）                                                 |
+| Menu / Split     | `mode` ✓（`horizontal/vertical`）                                                |
+| Progress         | 形态 `type: line/circle/dashboard` ✓；流程状态 `status` ✓                        |
+| Steps            | `status` ✓（`wait/process/finish/error`）                                        |
+| Divider          | 方向归 `direction`（§9.3）；线型 `type: default/dashed/dotted` ✓                 |
+| Message / Notice | **`variant`**（语义变体归 `variant`，不占 `type`）                               |
+| Icon             | `name`（图标名不占用 `type`）                                                    |
 
 存量整改结论：`Message`/`Notification`/`Toast`/`Modal` 工厂的语义 `type` → `variant`；`Timeline` 的 `type: default/alternate`（布局排列）并入 `mode`；`Tabs`/`RadioGroup`/`Progress`/`Divider`/`DatePicker`/`Empty`/`Table` 列/`Dropdown` 菜单项的 `type` **合法保留，不得整改**。
 
 **发布策略（0.x 期间的 breaking 收敛决议，2026-08-29 修订为彻底革新）**
 
-1. 0.x 期间所有破坏性更名（上表各批次）**以一次 minor 版本收敛发布**（0.3.0），不散落在多个版本。
+1. 0.x 期间所有破坏性更名（上述各批次）**以一次 minor 版本收敛发布**（0.3.0），不散落在多个版本。
 2. **不保留 `@deprecated` 别名、不做双轨过渡**：更名直接生效，旧名即刻移除；迁移路径由 CHANGELOG 的迁移对照表与文档 API 表承载。
 3. 每批更名须同步更新 `docs/components/*.md` 的 Props/Events 表与 demo 示例，并由 `scripts/check-naming.js` 守卫确认无回归（存量违规记录于 `scripts/naming-baseline.json`，整改后用 `--update-baseline` 收缩）。
 4. `enable*` 前缀布尔属性一律废止（§9.3「裸形容词优先」）：只允许裸形容词标准名，别名已全部移除。
@@ -984,7 +984,7 @@ View UI Plus（iView）是 `type` 用法最全的参照：它把 `type` 同时�
 插槽名遵循与 Props 一致的语义，统一约束如下：
 
 1. **具名插槽用 kebab-case**：`<slot name="header" />`、`<slot name="prefix" />`。
-2. **保留插槽名约定**（与主流库对齐，禁止自创）：
+2. **保留插槽名约定**（全库统一，禁止自创）：
 
 | 插槽名    | 含义                       |
 | --------- | -------------------------- |

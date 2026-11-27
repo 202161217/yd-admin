@@ -138,24 +138,24 @@
 | 事件名            | 参数                                                               | 说明                                                                                    |
 | ----------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | drag-start        | `—`                                                                | 开始拖拽分割条                                                                          |
-| move-start        | `—`                                                                | 开始拖拽（同 drag-start，View UI Plus 兼容别名）                                        |
+| move-start        | `—`                                                                | 开始拖拽（`drag-start` 的别名事件）                                                     |
 | moving            | `{ value: number, atMin: boolean, atMax: boolean, event?: Event }` | 拖拽中，包含当前值、边界状态和原始事件；键盘 / Home / End 路径下 `event` 为 `undefined` |
 | drag-end          | `—`                                                                | 结束拖拽分割条                                                                          |
-| move-end          | `—`                                                                | 结束拖拽（同 drag-end，View UI Plus 兼容别名）                                          |
+| move-end          | `—`                                                                | 结束拖拽（`drag-end` 的别名事件）                                                       |
 | collapse          | `pane: 'first' \| 'second'`                                        | 面板折叠                                                                                |
 | expand            | `pane: 'first' \| 'second'`                                        | 面板展开                                                                                |
 | update:modelValue | `(value: number)`                                                  | 分割位置变化（`v-model`）                                                               |
 
 ## 插槽
 
-| 插槽名          | 说明                                |
-| --------------- | ----------------------------------- |
-| first           | 第一个面板内容                      |
-| second          | 第二个面板内容                      |
-| divider         | 自定义分割条内容                    |
-| trigger         | 同 divider（View UI Plus 兼容别名） |
-| collapse-first  | 折叠第一个面板的按钮                |
-| collapse-second | 折叠第二个面板的按钮                |
+| 插槽名          | 说明                   |
+| --------------- | ---------------------- |
+| first           | 第一个面板内容         |
+| second          | 第二个面板内容         |
+| divider         | 自定义分割条内容       |
+| trigger         | 同 divider（别名插槽） |
+| collapse-first  | 折叠第一个面板的按钮   |
+| collapse-second | 折叠第二个面板的按钮   |
 
 ## 方法（通过 ref 调用）
 

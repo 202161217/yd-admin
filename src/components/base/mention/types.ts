@@ -1,6 +1,6 @@
 /**
  * YdMention 提及
- * 对标 Element Plus el-mention / antd Mentions（单行输入形态）
+ * 单行输入形态：键入触发符后弹出候选项，选中写入输入框
  */
 
 export interface MentionOption {

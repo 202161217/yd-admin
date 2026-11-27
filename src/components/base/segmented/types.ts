@@ -1,6 +1,6 @@
 /**
  * YdSegmented 分段控制器
- * 对标 Element Plus el-segmented / antd Segmented
+ * 一组互斥选项的紧凑切换控件
  */
 
 /** 选项：原始值或配置对象 */

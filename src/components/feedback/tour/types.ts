@@ -1,6 +1,6 @@
 /**
  * YdTour 漫游引导
- * 对标 antd Tour：分步引导，高亮目标元素
+ * 分步引导：按步骤高亮页面目标元素，逐步骤呈现说明
  */
 
 export interface TourStep {

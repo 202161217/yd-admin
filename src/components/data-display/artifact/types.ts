@@ -22,7 +22,7 @@ export interface ArtifactItem {
   language?: string;
   filename?: string;
   chartOption?: ArtifactChartOption;
-  /** 版本历史（Claude Canvas 版本滑杆对标） */
+  /** 版本历史，按序追加，驱动版本滑杆切换 */
   versions?: string[];
 }
 

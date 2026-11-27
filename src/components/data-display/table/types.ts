@@ -21,7 +21,7 @@ export interface CheckboxConfig {
   /**
    * 翻页 / 改每页条数时是否**保留**已选中的行（跨页保留）。
    *
-   * - `false`（**默认**，对齐 vxe-table / Element Plus）：翻页即清空选中；
+   * - `false`（**默认**）：翻页即清空选中，已选 key 只属于当前页语义；
    * - `true`：跨页保留，回到原页时原行仍处于勾选态。
    *
    * @remarks 0.4.5 之前本项不存在，选中 key 会静默跨页残留 —— 由于
@@ -536,7 +536,7 @@ export interface TreeConfig {
   /** 展开图标尺寸 */
   expandIconSize?: number;
   /**
-   * **树连接线**（对齐 vxe-table 的 `tree-config.showLine`）。默认 `false`。
+   * **树连接线**：为树形数据画层级分支线。默认 `false`。
    *
    * 开启后为第 L 层节点渲染 L 个「槽位」（每个宽 `indent`，**总缩进宽度与关闭时完全一致**），
    * 槽位画竖线或 `├` / `└` 分支线，把层级关系画出来：
@@ -587,7 +587,7 @@ export interface TreeConfig {
    */
   expandRowKeys?: (string | number)[];
   /**
-   * **深度筛选**（对齐 vxe-table 的 `filterConfig.isDeep` + `searchTree`）。默认 `false`。
+   * **深度筛选**：筛选匹配是否深入树的每一层。默认 `false`。
    *
    * - `false`（默认，历史行为）：筛选只作用于**根层级** —— 根节点自身命中即整棵子树保留，
    *   未命中的根连同子树一起消失，**后代从不参与匹配**。
@@ -606,7 +606,7 @@ export interface TreeConfig {
 }
 
 /**
- * **横向虚拟滚动**配置（对齐 vxe-table 的 `virtualXConfig`）。
+ * **横向虚拟滚动**配置：宽表只渲染可视区内的列。
  *
  * 宽表（列数很多）时，只渲染**横向可视区**内的列，两侧用占位宽度撑住，
  * 使滚动条长度 / 列位置与「全量渲染」**完全一致**（占位只是把不可见的列折叠掉）。

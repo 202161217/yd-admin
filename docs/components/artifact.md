@@ -1,6 +1,6 @@
 # YdArtifactsPanel / YdArtifact
 
-生成式画布（Artifacts）：在独立面板中渲染 AI 生成的代码 / 文档 / 图表 / HTML，支持多产物标签切换、编辑-预览分屏、全屏、复制与下载。对标 Claude Artifacts / ChatGPT Canvas。
+生成式画布（Artifacts）：在独立面板中渲染 AI 生成的代码 / 文档 / 图表 / HTML，支持多产物标签切换、编辑-预览分屏、全屏、复制与下载。
 
 ## 用法
 

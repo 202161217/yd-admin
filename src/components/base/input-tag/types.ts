@@ -1,6 +1,6 @@
 /**
  * YdInputTag 标签输入
- * 对标 Arco input-tag / antd 标签输入
+ * 单行输入框内以标签承载多个值，支持增删与上限
  */
 import type { ComponentSize } from "../../../types";
 

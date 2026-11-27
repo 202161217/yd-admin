@@ -1,6 +1,6 @@
 /**
  * YdAffix 固钉
- * 对标 Element Plus el-affix / antd Affix：目标滚动容器内固定偏移
+ * 目标滚动容器内固定偏移
  */
 export interface AffixProps {
   /** 距离容器顶部的偏移（固定在顶部时的触发距离） */

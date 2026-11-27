@@ -4,7 +4,7 @@ import YdDescriptions from '../../src/components/data-display/descriptions/descr
 
 # Descriptions 描述列表
 
-成组展示只读字段，对标 Element Plus `el-descriptions` 的 items 形态。
+成组展示只读字段，以 items 数组声明式描述字段清单。
 
 ## 基本用法
 

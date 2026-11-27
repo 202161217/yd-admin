@@ -1,6 +1,6 @@
 # PromptLibrary 提示词模板库
 
-提示词模板的浏览、筛选与选择。对标 Ant Design X 的 Prompts 组件：模板可分类、可搜索，选中时把 `{var}` 占位符按 `variables[].default` 代入后交给调用方（通常是填进 `YdPromptInput`）。
+提示词模板的浏览、筛选与选择：模板可分类、可搜索，选中时把 `{var}` 占位符按 `variables[].default` 代入后交给调用方（通常是填进 `YdPromptInput`）。
 
 ## 基本用法
 

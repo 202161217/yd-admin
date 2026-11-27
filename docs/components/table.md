@@ -509,7 +509,7 @@ const columns = [ { title: '姓名', key: 'name', width: 'auto' }, { title: '备
 width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 ```
 
-**算法（对齐 vxe-table 的「实测 + 均值分配」）**
+**算法（实测 + 均值分配）**
 
 1. 实测每列内容的**固有宽度**（表头标题与已渲染的单元格取最大值）；
 2. 若所有 `auto` 列的固有宽之和**小于**可用宽（= 容器宽 − 定宽列宽 − 行首特殊列宽），
@@ -663,8 +663,8 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 - 未实测到的行按 `rowHeight` 估位；实测行取实测高度。
 - 组件对自适应行写的是 `min-height: rowHeight`（而非 `height`），因此**实测值必然 ≥ `rowHeight`** ——
-  内容更矮的行也不会比关闭时更矮，两套模式的视觉基线一致。与 vxe-table 的
-  `getRowMaxHeight()`（取实测与配置的较大者）同语义。
+  内容更矮的行也不会比关闭时更矮，两套模式的视觉基线一致 —— 语义即「取实测高度与
+  `rowHeight` 中的较大者」。
 
 **前置条件与边界**
 
@@ -1077,11 +1077,11 @@ const customSummary = ({ columns, data }) => {
 />
 ```
 
-规则（对齐 vxe-table 的 `filterConfig.isDeep` + `XEUtils.searchTree`）：
+规则：
 
 - 节点**保留** ⟺ ① 自身命中筛选 或 ② 有**任一后代**命中（作为通往命中项的路径保留）。
-- 自身命中的节点，其**整棵子树**一并保留（命中即认为整支都相关）；这与「仅保留命中的行」
-  不同，是 `searchTree` 的既定语义（`isEvery: false`）。
+- 自身命中的节点，其**整棵子树**一并保留 —— 命中被视为「整支都相关」的信号，
+  而不是只保留命中行本身。
 - 若没有任何节点命中 → 结果为空数组。
 
 ```text
@@ -1103,7 +1103,7 @@ const customSummary = ({ columns, data }) => {
 - **`transform` 两种数据形态都支持**：嵌套（`childrenField`）与扁平（`transform: true`）
   走各自实现，扁平形态下父链成环 / 自引用不会死循环（按 key 去重 + 访问集）。
 - **不改动传入数据**：未命中但有后代命中的节点返回**浅拷贝**；自身命中的节点返回**原对象**
-  （与 vxe 一致，便于下游按引用做 diff）。所以 `filteredData` 里的行引用**可能**与源数据不同，
+  （便于下游按引用做 diff）。所以 `filteredData` 里的行引用**可能**与源数据不同，
   写回请以 `rowField` 定位，不要按引用相等判断。
 - **缓存键已带上筛选配置**：运行时切换 `filterDeep` / `transform` / `childrenField` /
   `rowField` / `parentField` 会**自动重算**，无需手动清缓存。
@@ -1148,9 +1148,8 @@ B
 - **纯装饰**：`pointer-events: none` + `aria-hidden`，不挡单元格的点击 / 双击编辑 / 右键菜单，
   也不进入无障碍树。
 - 与 `transform`（扁平转树）、`lazy`、`filterDeep`、受控展开等**正交**，可任意组合。
-- ⚠️ 与 vxe 的差异：vxe 另有 `treeConfig.showRootLine`（默认 `true`）控制**根级**连线。
-  本仓**不实现** —— 根节点无父可连，为其再画一条贯穿竖线只增加视觉噪声；
-  本仓 `showLine: true` 的视觉等价于 vxe 的 `showRootLine: false`。
+- ⚠️ **根级节点不画线** —— 根节点无父可连，为其再画一条贯穿竖线只增加视觉噪声；
+  连接线只覆盖存在父子关系的层级。
 - ⚠️ 真机几何由 `node scripts/browser-verify-tree-line.mjs` 核验（jsdom 没有布局引擎，
   「竖线是否铺满整行」这类结论单测测不了）。
 
@@ -1378,7 +1377,7 @@ B
 
 #### `'shared'` 的契约（默认）
 
-**嵌套对象与父组件共享同一个引用**，这与 antd / vxe-table / PrimeVue 的通行做法一致。
+**嵌套对象与父组件共享同一个引用**。
 父组件请用**不可变更新**：
 
 ```js

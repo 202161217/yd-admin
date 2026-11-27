@@ -6,7 +6,7 @@ const view = ref('week')
 
 # Segmented 分段控制器
 
-在一组互斥选项间切换视图，对标 Element Plus `el-segmented` / antd Segmented。
+在一组互斥选项间切换视图。
 
 ## 基本用法
 

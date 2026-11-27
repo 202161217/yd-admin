@@ -1,6 +1,6 @@
 /**
  * YdDescriptions 描述列表
- * 对标 Element Plus el-descriptions / antd Descriptions 的 items 形态
+ * items 数组形态：label / value / span 三字段描述一行
  */
 
 /** 描述列表单项 */

@@ -49,7 +49,7 @@ import ButtonGhostDemo from './demos/ButtonGhostDemo.vue'
   <ButtonDisabledDemo />
 </div>
 
-## UI 优化（对标 View UI Plus）
+## UI 优化
 
 ### Transition 过渡
 

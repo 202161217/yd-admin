@@ -133,7 +133,7 @@ const checked = ref(false);
 </script>
 ```
 
-## UI 优化（对标 View UI Plus）
+## UI 优化
 
 - **默认 border**: 所有 Tag 带有 1px 边框，视觉更精致
 - **关闭按钮垂直对齐**: 使用 `top: -1px` 修正与文字的垂直偏移

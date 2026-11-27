@@ -43,7 +43,7 @@ export { default as YdCalendar } from "./calendar/calendar.vue";
 export type { CalendarEvent } from "./calendar/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AI 组件族 —— 按 RICH 交互阶段分组（详见 docs/ai/index.md「设计立场」）
+// AI 组件族 —— 按用户旅程的四个交互阶段分组（详见 docs/ai/index.md「设计立场」）
 // 分组依据是「用户旅程的站点」，不是原子性。新增 AI 组件请归入对应阶段。
 // ─────────────────────────────────────────────────────────────────────────────
 
