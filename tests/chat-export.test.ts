@@ -44,6 +44,17 @@ describe("sanitizeFilename", () => {
     expect(sanitizeFilename("com10")).toBe("com10");
   });
 
+  test("保留名带扩展名同样加前缀（Windows 按主干名判定设备）", () => {
+    // `CON.json` 与裸 `CON` 一样无法创建：扩展名被忽略，设备名仍生效
+    expect(sanitizeFilename("con.json")).toBe("_con.json");
+    expect(sanitizeFilename("NUL.txt")).toBe("_NUL.txt");
+    expect(sanitizeFilename("com9.md")).toBe("_com9.md");
+    // 反向下限：前缀合法的名字不能被误伤
+    expect(sanitizeFilename("console.json")).toBe("console.json");
+    expect(sanitizeFilename("com10.json")).toBe("com10.json");
+    expect(sanitizeFilename("con-notes.json")).toBe("con-notes.json");
+  });
+
   test("纯点号名被裁成空串（交给调用方兜底命名）", () => {
     expect(sanitizeFilename(".")).toBe("");
     expect(sanitizeFilename("..")).toBe("");

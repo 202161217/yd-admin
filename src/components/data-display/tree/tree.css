@@ -3,6 +3,12 @@
   overflow: hidden;
   outline: none;
 }
+/* 根节点是 role="tree" + tabindex="0" 的键盘入口；outline: none 会盖掉全局
+   *:focus-visible（同特异性、本条在后），必须自带焦点环（WCAG 2.4.7） */
+.yd-tree:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
+  outline-offset: -2px;
+}
 .yd-tree__virtual-wrapper {
   position: relative;
   overflow-y: auto;
@@ -35,6 +41,12 @@
 .yd-tree-node__content--disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+/* 键盘游标落点：焦点在根容器上（aria-activedescendant 模式），节点自身拿不到 :focus，
+   必须由 JS 标记；与选中态分开，否则纯键盘导航看起来像改了选中 */
+.yd-tree-node--focused > .yd-tree-node__content {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
+  outline-offset: calc(-1 * var(--yd-focus-ring-width));
 }
 .yd-tree-node--drag-over > .yd-tree-node__content {
   background: var(--yd-color-primary-100);
@@ -306,5 +318,15 @@
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+/* 加载旋转与骨架 shimmer 是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-tree-node__icon--loading,
+  .yd-tree__skeleton-icon,
+  .yd-tree__skeleton-checkbox,
+  .yd-tree__skeleton-title {
+    animation: none !important;
   }
 }

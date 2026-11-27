@@ -193,6 +193,7 @@ function wheelEvent(deltaY: number) {
     deltaY,
     clientX: 100,
     clientY: 100,
+    preventDefault: () => {},
     currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
   } as unknown as WheelEvent;
 }

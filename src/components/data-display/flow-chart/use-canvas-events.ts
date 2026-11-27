@@ -1,6 +1,15 @@
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import type { FlowNode } from "./types";
-import { clientToSvg, IDENTITY_TRANSFORM, svgRootToWorld, type WorldTransform } from "./utils";
+import {
+  clientToSvg,
+  IDENTITY_TRANSFORM,
+  svgRootToWorld,
+  getNodeWidth,
+  getNodeHeight,
+  getNodeX,
+  getNodeY,
+  type WorldTransform,
+} from "./utils";
 
 /**
  * Canvas-level mouse event handlers: pan, wheel zoom, rubber band selection,
@@ -113,6 +122,9 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
 
   function handleWheel(e: WheelEvent) {
     if (!zoomable.value || autoFit.value) return;
+    // 不能靠模板 `.prevent`：修饰符在调用处理器之前就无条件 preventDefault，
+    // 会让上面这条守卫失效（不可缩放时仍吞掉页面滚动/手势缩放）。
+    e.preventDefault();
     const rect = (e.currentTarget as SVGElement).getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -208,10 +220,12 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
         // Find nodes within the selection box
         const selectedIds: string[] = [];
         for (const node of displayNodes.value) {
-          const w = node.width || 120;
-          const h = node.height || 60;
-          const nodeCx = node.x + w / 2;
-          const nodeCy = node.y + h / 2;
+          // `node.width || 120` 兜不住 `Infinity` / 负数 → 命中区中心偏出节点，框选失灵。
+          // 坐标同理：`node.x` 为 NaN 时两个 `>=` / `<=` 比较恒 false ⇒ 该节点永远框不中。
+          const w = getNodeWidth(node);
+          const h = getNodeHeight(node);
+          const nodeCx = getNodeX(node) + w / 2;
+          const nodeCy = getNodeY(node) + h / 2;
 
           if (nodeCx >= min.x && nodeCx <= max.x && nodeCy >= min.y && nodeCy <= max.y) {
             selectedIds.push(node.id);
@@ -256,6 +270,14 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
       // Two finger: start pinch zoom
       isTouchPanning = false;
       const rect = svgEl.getBoundingClientRect();
+      // 起始间距过小 ⇒ 本次手势不进入 pinch。
+      //
+      // 两指落在同一点（或移动端把触点量化到同一像素）时起始距离是 0，
+      // `currentDistance / 0` 得到 `Infinity`，经 `Math.min(maxZoom, Infinity)`
+      // 直接跳到缩放上限 —— 用户只是把双指放开，视图却瞬间放大到最大。
+      // 也不能简单地把基数夹到 1px：从 1px 张开到 200px 仍是 200 倍，同样打满上限。
+      // 正确的语义是「起点不可信 ⇒ 这次手势只平移、不缩放」，由 `touchStartDistance = 0`
+      // 作为哨兵值，`handleTouchMove` 见到 0 就跳过缩放分支。
       touchStartDistance = getTouchDistance(touches[0]!, touches[1]!);
       touchStartZoom = zoom.value;
       touchStartPanX = panX.value;
@@ -279,6 +301,9 @@ export function useCanvasEvents(opts: CanvasEventsOptions): CanvasEventsReturn {
       panX.value = touches[0]!.clientX - panStartX.value;
       panY.value = touches[0]!.clientY - panStartY.value;
     } else if (touches.length === 2 && svgEl && zoomable.value) {
+      // 起始间距不可信（两指同点按下）⇒ 本次手势只平移，不缩放。
+      // 见 `handleTouchStart` 的说明：此处除零会得到 `Infinity`，直接打满缩放上限。
+      if (touchStartDistance <= 0) return;
       // Pinch zoom
       const rect = svgEl.getBoundingClientRect();
       const currentDistance = getTouchDistance(touches[0]!, touches[1]!);

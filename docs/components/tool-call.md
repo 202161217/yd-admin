@@ -15,6 +15,8 @@
 
 `status` 支持 `pending`、`running`、`success`、`error`、`approval`。`approval` 状态会显示「同意 / 拒绝」按钮并触发对应事件。
 
+五个枚举值之外的取值（后端回填、导入的旧会话、JS 消费者传入）在渲染层回落到 `success`：不抛错、不生成无效的修饰类、状态图标与读屏文案均按 `success` 呈现 —— 避免把 `toolCall.xxx` 这样的原始语言键泄漏到界面上。
+
 :::demo
 
 <div style="max-width: 420px;">
@@ -66,3 +68,5 @@ function onReject() {
 ## 无障碍
 
 折叠头部渲染为 `<button>` 并带有 `aria-expanded` / `aria-controls`，可使用键盘 Tab 聚焦、Enter/Space 展开/折叠。
+
+`collapsible: false` 表示**始终展开、不可折叠**：内容区常驻渲染（不受 `defaultExpanded` 影响），头部 `aria-expanded` 恒为 `true` 且 `aria-controls` 始终可解析，展开箭头不渲染。

@@ -30,6 +30,8 @@ export interface SegmentedProps {
   size?: SegmentedSize;
   /** 是否整体禁用 */
   disabled?: boolean;
+  /** 容器自身的可访问名（不在 `<YdFormItem>` 内时生效） */
+  ariaLabel?: string;
 }
 
 export interface SegmentedEmits {

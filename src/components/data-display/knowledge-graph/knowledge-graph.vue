@@ -18,7 +18,7 @@
         @pointercancel="onPointerCancel"
         @click="onCanvasClick"
         @touchstart="onTouchStart"
-        @touchmove.prevent="onTouchMove"
+        @touchmove="onTouchMove"
         @touchend="onTouchEnd"
         @touchcancel="onTouchEnd"
       >
@@ -114,7 +114,7 @@
       <kg-legend
         v-if="showLegend"
         :class="ns.e('overlay-legend')"
-        :schema="data.schema"
+        :schema="graphData.schema"
         :hidden-entity-types="hiddenEntityTypes"
         :hidden-relation-types="hiddenRelationTypes"
         @toggle-entity-type="toggleEntityType"
@@ -124,11 +124,11 @@
       <kg-minimap
         v-if="showMinimap"
         :class="ns.e('overlay-minimap')"
-        :entities="data.entities"
+        :entities="graphData.entities"
         :positions="positions"
         :transform="viewport.transform.value"
         :view-size="viewport.viewSize.value"
-        :schema="data.schema"
+        :schema="graphData.schema"
         @navigate="onMinimapNavigate"
       />
 
@@ -141,7 +141,7 @@
           :placeholder="t('knowledgeGraph.searchPlaceholder')"
         />
         <span v-if="searchActive" :class="ns.e('search-count')">
-          {{ matchedIds.size }} / {{ data.entities.length }}
+          {{ matchedIds.size }} / {{ graphData.entities.length }}
         </span>
       </div>
 
@@ -158,7 +158,7 @@
           </button>
         </div>
         <div :class="ns.e('detail-type')">
-          {{ resolveEntityType(data.schema, detailEntity.type).label }}
+          {{ resolveEntityType(graphData.schema, detailEntity.type).label }}
         </div>
         <div :class="ns.e('detail-section')">
           <div :class="ns.e('detail-section-title')">{{ t("knowledgeGraph.properties") }}</div>
@@ -210,13 +210,14 @@ import {
 } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useResizeObserver } from "../../../composables/use-resize-observer";
+import { stripXmlIllegalChars } from "../../../utils/strip-xml-illegal";
 import { t } from "../../../locales";
 import { useViewport } from "./use-viewport";
 import { useGraphLayout } from "./use-graph-layout";
 import { useVirtualRender } from "./use-virtual-render";
 import { useCanvasEvents } from "./use-canvas-events";
 import { resolveEntityType, resolveRelationType, KG_DEFAULT_ENTITY_SIZE } from "./kg-schema";
-import { aggregateRelations, clientToWorld, computeBoundingBox } from "./utils";
+import { aggregateRelations, clientToWorld, computeBoundingBox, normalizeGraphData } from "./utils";
 import type {
   KgEntity,
   KgLayoutConfig,
@@ -309,8 +310,14 @@ const safeLayoutConfig = computed<KgLayoutConfig>(() => props.layoutConfig ?? {}
 const zoomableRef = toRef(props, "zoomable");
 const pannableRef = toRef(props, "pannable");
 
+// id 归一的唯一汇合点：缺 id / 重复 id / 数字 id 在类型上都是合法输入（JS 消费者与
+// 后端回填的常态），而 id 同时是 positions 键、`v-for :key`、`find()` 定位依据 ——
+// 不归一时会叠在同一个坐标、`find()` 恒命中第一个、搜索永远不命中。
+// 下游（布局 / 渲染 / 搜索 / 详情 / 导出）一律读这份 graphData，不再直接读 props.data。
+const graphData = computed<KnowledgeGraphData>(() => normalizeGraphData(props.data));
+
 const { positions, relayout } = useGraphLayout({
-  data: toRef(props, "data"),
+  data: graphData,
   type: toRef(props, "type"),
   config: safeLayoutConfig,
   rootId: toRef(props, "rootId"),
@@ -336,7 +343,7 @@ const toastMsg = ref("");
 const searchInputRef = ref<HTMLInputElement | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-const isEmpty = computed(() => props.data.entities.length === 0);
+const isEmpty = computed(() => graphData.value.entities.length === 0);
 
 const emptyTextLocal = computed(() => props.emptyText || t("knowledgeGraph.empty"));
 
@@ -365,7 +372,9 @@ const panTransform = computed(
 
 // ── 渲染计算 ────────────────────────────────────────────────
 const renderEntities = computed<KgEntity[]>(() =>
-  props.data.entities.filter((e) => !hiddenEntityTypes.value.has(e.type) && positions.value[e.id]),
+  graphData.value.entities.filter(
+    (e) => !hiddenEntityTypes.value.has(e.type) && positions.value[e.id],
+  ),
 );
 
 const { visibleIds, markGridDirty } = useVirtualRender({
@@ -373,12 +382,11 @@ const { visibleIds, markGridDirty } = useVirtualRender({
   positions,
   transform: viewport.transform,
   viewSize: viewport.viewSize,
-  config: safeLayoutConfig as never,
   // 直接由 schema 推导半径：renderedEntities 依赖 visibleIds，此处引用会形成循环
   getRadii: () => {
     const m = new Map<string, number>();
     for (const e of renderEntities.value) {
-      const cfg = resolveEntityType(props.data.schema, e.type);
+      const cfg = resolveEntityType(graphData.value.schema, e.type);
       m.set(e.id, (cfg.size ?? KG_DEFAULT_ENTITY_SIZE) / 2);
     }
     return m;
@@ -391,7 +399,7 @@ const renderedEntities = computed(() =>
   renderEntities.value
     .filter((e) => visibleSet.value.has(e.id))
     .map((entity) => {
-      const config = resolveEntityType(props.data.schema, entity.type);
+      const config = resolveEntityType(graphData.value.schema, entity.type);
       const radius = (config.size ?? KG_DEFAULT_ENTITY_SIZE) / 2;
       return { entity, position: positions.value[entity.id] as KgPoint, config, radius };
     }),
@@ -413,7 +421,7 @@ interface RenderedRelation {
 
 const relationsToRender = computed<RenderedRelation[]>(() => {
   const pos = positions.value;
-  return props.data.relations
+  return graphData.value.relations
     .filter((r) => {
       if (hiddenRelationTypes.value.has(r.type)) return false;
       const s = pos[r.source];
@@ -423,7 +431,7 @@ const relationsToRender = computed<RenderedRelation[]>(() => {
       return true;
     })
     .map((r) => {
-      const cfg = resolveRelationType(props.data.schema, r.type);
+      const cfg = resolveRelationType(graphData.value.schema, r.type);
       const isHi = highlightedIds.value.has(r.source) || highlightedIds.value.has(r.target);
       return {
         id: r.id,
@@ -448,10 +456,10 @@ const AGG_ENTITY_THRESHOLD = 60;
 const useAggregation = computed(
   () =>
     viewport.transform.value.scale <= AGGREGATE_LOD_SCALE &&
-    props.data.entities.length > AGG_ENTITY_THRESHOLD,
+    graphData.value.entities.length > AGG_ENTITY_THRESHOLD,
 );
 const aggregatedRelations = computed<RenderedRelation[]>(() =>
-  aggregateRelations(props.data, positions.value).map((a) => ({
+  aggregateRelations(graphData.value, positions.value).map((a) => ({
     id: a.id,
     source: a.source,
     target: a.target,
@@ -470,7 +478,7 @@ const relationsForRender = computed<RenderedRelation[]>(() =>
 );
 
 function onRelationClick(id: string): void {
-  const r = props.data.relations.find((x) => x.id === id);
+  const r = graphData.value.relations.find((x) => x.id === id);
   if (!r) return;
   const ends = new Set([r.source, r.target]);
   highlightedIds.value = ends;
@@ -487,10 +495,15 @@ const matchedIds = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return new Set<string>();
   const set = new Set<string>();
-  for (const e of props.data.entities) {
-    const typeLabel = resolveEntityType(props.data.schema, e.type).label.toLowerCase();
+  for (const e of graphData.value.entities) {
+    // ⚠️ `label` / `id` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+    // 裸 `.toLowerCase()` 会抛 TypeError（Vue 吞进 errorHandler），实测搜索后**全部实体消失**，
+    // 且命中判据还会在 `e.label` 短路时掩盖 `e.id` 的同类缺陷。与 flow-chart 的
+    // `use-search.ts`（`node.label?.toLowerCase()`）保持同一口径。
+    // id 已由 normalizeGraphData 归一为唯一非空 string（含合成 id），此处无需再判空。
+    const typeLabel = resolveEntityType(graphData.value.schema, e.type).label.toLowerCase();
     if (
-      e.label.toLowerCase().includes(q) ||
+      (typeof e.label === "string" && e.label.toLowerCase().includes(q)) ||
       e.id.toLowerCase().includes(q) ||
       typeLabel.includes(q)
     ) {
@@ -503,19 +516,19 @@ const matchedIds = computed(() => {
 const showLabels = computed(() => viewport.transform.value.scale > LABEL_LOD_SCALE);
 
 const detailEntity = computed(
-  () => props.data.entities.find((e) => e.id === detailEntityId.value) ?? null,
+  () => graphData.value.entities.find((e) => e.id === detailEntityId.value) ?? null,
 );
 
 // 邻接表与实体索引：随 data 变化重算一次，供高亮/路径/详情复用（避免每次查询全量扫边）。
 const adjacency = computed(() => adjacencyMap());
-const entityById = computed(() => new Map(props.data.entities.map((e) => [e.id, e])));
+const entityById = computed(() => new Map(graphData.value.entities.map((e) => [e.id, e])));
 
 const detailRelations = computed(() => {
   const e = detailEntity.value;
   if (!e) return [];
   const out: { id: string; direction: "in" | "out"; other: KgEntity; relationTypeLabel: string }[] =
     [];
-  for (const r of props.data.relations) {
+  for (const r of graphData.value.relations) {
     if (r.source === e.id) {
       const other = entityById.value.get(r.target);
       if (other) {
@@ -523,7 +536,7 @@ const detailRelations = computed(() => {
           id: r.target,
           direction: "out",
           other,
-          relationTypeLabel: resolveRelationType(props.data.schema, r.type).label,
+          relationTypeLabel: resolveRelationType(graphData.value.schema, r.type).label,
         });
       }
     } else if (r.target === e.id) {
@@ -533,7 +546,7 @@ const detailRelations = computed(() => {
           id: r.source,
           direction: "in",
           other,
-          relationTypeLabel: resolveRelationType(props.data.schema, r.type).label,
+          relationTypeLabel: resolveRelationType(graphData.value.schema, r.type).label,
         });
       }
     }
@@ -570,7 +583,7 @@ const marquee = useMarquee({
     const next = additive ? new Set(selectedIds.value) : new Set<string>();
     for (const id of ids) next.add(id);
     selectedIds.value = next;
-    const picked = props.data.entities.filter((e) => next.has(e.id));
+    const picked = graphData.value.entities.filter((e) => next.has(e.id));
     if (picked.length) emit("selection-change", picked);
   },
 });
@@ -697,7 +710,10 @@ function onEntityPointerDown(id: string, e: PointerEvent): void {
 }
 
 function onDragMove(e: PointerEvent): void {
-  if (!draggingId.value) return;
+  // 用 `=== null` 而不是真假判断：`""` 是合法 id（normalizeGraphData 保留它），
+  // `!draggingId.value` 会让空串 id 的实体整个拖不动（pointerdown 已生效、
+  // 监听也已挂上，唯独移动被丢弃，松手后坐标复原）。
+  if (draggingId.value === null) return;
   if (Math.abs(e.clientX - dragStartX) + Math.abs(e.clientY - dragStartY) > 3) dragMoved = true;
   const svg = svgRef.value;
   if (!svg) return;
@@ -827,8 +843,8 @@ function onGlobalKeydown(ev: KeyboardEvent): void {
 // ── 图查询（纯逻辑） ─────────────────────────────────────────
 function adjacencyMap(): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>();
-  for (const e of props.data.entities) map.set(e.id, new Set());
-  for (const r of props.data.relations) {
+  for (const e of graphData.value.entities) map.set(e.id, new Set());
+  for (const r of graphData.value.relations) {
     map.get(r.source)?.add(r.target);
     map.get(r.target)?.add(r.source);
   }
@@ -858,8 +874,9 @@ function findPath(sourceId: string, targetId: string): KgEntity[] | null {
   }
   if (!visited.has(targetId)) return null;
   const path: string[] = [];
+  // 不能用 `while (cur)`：`""` 是合法 id，空串会让循环在第一跳就结束、丢掉源节点。
   let cur: string | undefined = targetId;
-  while (cur) {
+  while (cur !== undefined) {
     path.unshift(cur);
     cur = prev.get(cur);
   }
@@ -874,8 +891,10 @@ function findPath(sourceId: string, targetId: string): KgEntity[] | null {
 const autoExpandedIds = computed(() => {
   const depth = props.expandDepth ?? 0;
   if (depth <= 0) return [] as string[];
-  const startId = props.rootId ?? props.data.entities[0]?.id;
-  if (!startId || !entityById.value.has(startId)) return [] as string[];
+  const startId = props.rootId ?? graphData.value.entities[0]?.id;
+  // `""` 是合法 id（normalizeGraphData 保留它），`!startId` 会把空串根判成「没有根」，
+  // 于是 expandDepth 对整张图静默失效。
+  if (startId === undefined || !entityById.value.has(startId)) return [] as string[];
 
   const adj = adjacency.value;
   const collected: string[] = [];
@@ -920,7 +939,7 @@ watch(
 
 // ── 暴露在模板上的事件别名（useCanvasEvents 返回函数，已绑定） ──
 function fitView(): void {
-  const box = computeBoundingBox(props.data.entities, positions.value);
+  const box = computeBoundingBox(graphData.value.entities, positions.value);
   viewport.fitView(box);
 }
 
@@ -934,14 +953,14 @@ function focus(id: string): void {
 }
 
 function expand(id: string, direction: "in" | "out" = "out"): void {
+  // 未命中任何实体时直接返回：旧实现用 `find()!` 把 `undefined` 当作实体 emit，
+  // 消费者监听器里 `entity.id` 立即抛 TypeError（无 id 实体叠在同一坐标时更易触发）。
+  const target = entityById.value.get(id);
+  if (!target) return;
   const next = new Set(expandedIds.value);
   next.add(id);
   expandedIds.value = next;
-  emit(
-    "entity-expand",
-    props.data.entities.find((e) => e.id === id)!,
-    direction,
-  );
+  emit("entity-expand", target, direction);
 }
 
 function collapse(id: string): void {
@@ -952,7 +971,7 @@ function collapse(id: string): void {
 
 function expandAll(): void {
   const next = new Set(expandedIds.value);
-  for (const e of props.data.entities) {
+  for (const e of graphData.value.entities) {
     if (!next.has(e.id)) {
       next.add(e.id);
       emit("entity-expand", e, "out");
@@ -973,7 +992,7 @@ function getNeighbors(id: string): KgEntity[] {
 
 function getSelected(): KgEntity[] {
   return [...selectedIds.value]
-    .map((id) => props.data.entities.find((e) => e.id === id))
+    .map((id) => graphData.value.entities.find((e) => e.id === id))
     .filter((e): e is KgEntity => Boolean(e));
 }
 
@@ -982,7 +1001,7 @@ async function exportSvgString(full = true): Promise<string> {
   if (!svg) return "";
   const clone = svg.cloneNode(true) as SVGSVGElement;
   if (full) {
-    const b = computeBoundingBox(props.data.entities, positions.value);
+    const b = computeBoundingBox(graphData.value.entities, positions.value);
     if (b) {
       const pad = 40;
       const w = b.maxX - b.minX + pad * 2;
@@ -994,7 +1013,10 @@ async function exportSvgString(full = true): Promise<string> {
       if (world) world.setAttribute("transform", "translate(0,0) scale(1)");
     }
   }
-  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+  // 实体 / 关系名来自消费者的 `data`：`XMLSerializer` 只转义 `<` `&` `"`，
+  // 不过滤 XML 1.0 非法码点 —— 带一个控制字符就让整份 `.svg` 不良构。
+  const xml = new XMLSerializer().serializeToString(clone);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + stripXmlIllegalChars(xml);
 }
 
 async function exportSvg(): Promise<string> {
@@ -1004,8 +1026,12 @@ async function exportSvg(): Promise<string> {
 async function exportPng(scale = 2): Promise<string> {
   const svg = svgRef.value;
   if (!svg) return "";
+  // `scale` 是公开方法的可选参数（`exportPng(2)`），`Math.max(1, Math.round(w * scale))`
+  // 是**假守卫**：`Math.max` 对 `NaN` 原样返回 ⇒ `canvas.width = NaN` 被浏览器钳回
+  // 默认 300×150，导出图静默降级成缩略图；`Infinity` / 负数 / `0` 同理。
+  const pixelRatio = typeof scale === "number" && Number.isFinite(scale) && scale > 0 ? scale : 2;
   const xml = await exportSvgString(true);
-  const b = computeBoundingBox(props.data.entities, positions.value);
+  const b = computeBoundingBox(graphData.value.entities, positions.value);
   const pad = 40;
   const w = b ? b.maxX - b.minX + pad * 2 : 800;
   const h = b ? b.maxY - b.minY + pad * 2 : 480;
@@ -1015,8 +1041,8 @@ async function exportPng(scale = 2): Promise<string> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.width = Math.max(1, Math.round(w * pixelRatio));
+      canvas.height = Math.max(1, Math.round(h * pixelRatio));
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.fillStyle = "#ffffff";

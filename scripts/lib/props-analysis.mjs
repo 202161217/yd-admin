@@ -140,12 +140,28 @@ export function createPropsAnalysis(root) {
     return out;
   }
 
-  const sources = walkFiles(SRC).map((file) => ({
-    file,
-    rel: relative(root, file).split(sep).join("/"),
-    raw: readFileSync(file, "utf8"),
-    text: stripComments(readFileSync(file, "utf8")),
-  }));
+  // ⚠️ 「枚举目录 → 逐文件读取」之间有窗口：写入型守卫测试（本仓有 5 个往被跟踪
+  //    的真实目录写临时探针、再启动真实守卫遍历 src/）跨 worker 踩进来，删除落进
+  //    枚举窗口就会让整个守卫 exit 1（实测 `check-doc-slots-methods.js` 因此报
+  //    `ENOENT: _probe-doc-defaults.vue`）。文件在扫描窗口内消失 ⇒ 不属于当前
+  //    仓库快照 ⇒ 跳过；内容存在但写错时必须仍报错，所以只吞 ENOENT。
+  //    另外把 `raw` / `text` 两次 readFileSync 合成一次 —— 窗口减半。
+  const sources = [];
+  for (const file of walkFiles(SRC)) {
+    let raw;
+    try {
+      raw = readFileSync(file, "utf8");
+    } catch (err) {
+      if (err.code === "ENOENT") continue;
+      throw err;
+    }
+    sources.push({
+      file,
+      rel: relative(root, file).split(sep).join("/"),
+      raw,
+      text: stripComments(raw),
+    });
+  }
 
   /** 全库 `interface Name { … }` 索引（仅供基接口解析；props 接口不走它） */
   const interfaceMap = new Map();
@@ -200,7 +216,16 @@ export function createPropsAnalysis(root) {
    * @returns {{ props: Set<string>, iface: string, declFile: string } | null}
    */
   function parseComponentProps(vueFile) {
-    const text = stripComments(readFileSync(vueFile, "utf8"));
+    // 调用方传的是「自己枚举出来的路径」——写入型守卫测试在枚举与读取之间
+    // 删除探针文件会抛 ENOENT（同 `createPropsAnalysis` 里的 `sources` 循环）。
+    // 文件已不在 ⇒ 不属于当前快照 ⇒ 返回 `null`（调用方本就按可空处理）。
+    let text;
+    try {
+      text = stripComments(readFileSync(vueFile, "utf8"));
+    } catch (err) {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    }
     const gp = text.match(/defineProps<\s*([A-Za-z_$][\w$]*)\s*>/);
     const names = gp ? [gp[1]] : ["Props"];
     if (gp && gp[1] !== "Props") names.push("Props");
@@ -208,7 +233,12 @@ export function createPropsAnalysis(root) {
     const candidates = [{ file: vueFile, text }];
     const typesPath = join(vueFile, "..", "types.ts");
     if (existsSync(typesPath)) {
-      candidates.push({ file: typesPath, text: stripComments(readFileSync(typesPath, "utf8")) });
+      // `existsSync` 与读取之间同样有窗口（探针目录整体被删）
+      try {
+        candidates.push({ file: typesPath, text: stripComments(readFileSync(typesPath, "utf8")) });
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
     }
 
     for (const cand of candidates) {

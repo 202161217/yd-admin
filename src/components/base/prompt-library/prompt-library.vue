@@ -30,10 +30,10 @@
         type="button"
         role="tab"
         :id="tabId(ALL_CATEGORY)"
-        :class="[ns.e('tab'), activeCategory === null && ns.is('active')]"
-        :aria-selected="activeCategory === null"
+        :class="[ns.e('tab'), effectiveCategory === null && ns.is('active')]"
+        :aria-selected="effectiveCategory === null"
         :aria-controls="tabControls"
-        :tabindex="activeCategory === null ? 0 : -1"
+        :tabindex="effectiveCategory === null ? 0 : -1"
         @click="activeCategory = null"
       >
         {{ t("promptLibrary.all") }}
@@ -44,10 +44,10 @@
         type="button"
         role="tab"
         :id="tabId(cat)"
-        :class="[ns.e('tab'), activeCategory === cat && ns.is('active')]"
-        :aria-selected="activeCategory === cat"
+        :class="[ns.e('tab'), effectiveCategory === cat && ns.is('active')]"
+        :aria-selected="effectiveCategory === cat"
         :aria-controls="tabControls"
-        :tabindex="activeCategory === cat ? 0 : -1"
+        :tabindex="effectiveCategory === cat ? 0 : -1"
         @click="activeCategory = cat"
       >
         {{ cat }}
@@ -86,6 +86,7 @@
 import "./prompt-library.css";
 import { computed, nextTick, ref, useId } from "vue";
 import { cn } from "../../../utils/core";
+import { safeEncodeURIComponent } from "../../../utils/safe-encode-uri.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -150,6 +151,20 @@ const categories = computed<string[]>(() => {
 });
 
 /**
+ * 生效分类 —— `activeCategory` 与当前分类清单取交集。
+ *
+ * `activeCategory` 是内部状态，而分类清单由 `templates` / `categories` 派生。
+ * 消费者替换清单后，先前选中的分类可能已不存在；若直接使用 `activeCategory`：
+ * ① 没有任何 tab 是 `aria-selected`，且全部 `tabindex="-1"` —— 键盘用户
+ * 完全无法进入 tablist；② 面板的 `aria-labelledby` 指向已消失的 tab（悬空
+ * idref）；③ 列表被过滤成空。回落「全部」是唯一无歧义的语义。
+ */
+const effectiveCategory = computed<string | null>(() => {
+  const current = activeCategory.value;
+  return current !== null && categories.value.includes(current) ? current : null;
+});
+
+/**
  * tab / tabpanel 的 id。
  * WAI-ARIA tabs 模式要求 tab 与 panel 双向关联（`aria-controls` ↔ `aria-labelledby`），
  * 双方都需要稳定 id；用 `useId()` 保证同页多个实例不撞。
@@ -159,11 +174,11 @@ const uid = `yd-prompt-library-${useId()}`;
 const panelId = `${uid}-panel`;
 const ALL_CATEGORY = "__all__";
 function tabId(category: string): string {
-  return `${uid}-tab-${encodeURIComponent(category)}`;
+  return `${uid}-tab-${safeEncodeURIComponent(category)}`;
 }
 /** 当前激活 tab 的 id（panel 的 aria-labelledby 指向它）；无分类分组时为 undefined */
 const activeTabId = computed(() =>
-  categories.value.length > 0 ? tabId(activeCategory.value ?? ALL_CATEGORY) : undefined,
+  categories.value.length > 0 ? tabId(effectiveCategory.value ?? ALL_CATEGORY) : undefined,
 );
 
 /**
@@ -182,7 +197,7 @@ const tabControls = computed(() => (props.loading ? undefined : panelId));
 function onTabsKeydown(event: KeyboardEvent): void {
   const keys = [ALL_CATEGORY, ...categories.value];
   if (keys.length === 0) return;
-  const currentKey = activeCategory.value ?? ALL_CATEGORY;
+  const currentKey = effectiveCategory.value ?? ALL_CATEGORY;
   let index = keys.indexOf(currentKey);
   if (index < 0) index = 0;
 
@@ -219,9 +234,15 @@ function onTabsKeydown(event: KeyboardEvent): void {
 const visible = computed<PromptTemplate[]>(() => {
   const q = query.value.trim().toLowerCase();
   return templates.value.filter((tpl) => {
-    if (activeCategory.value !== null && tpl.category !== activeCategory.value) return false;
+    if (effectiveCategory.value !== null && tpl.category !== effectiveCategory.value) return false;
     if (!q) return true;
-    return tpl.title.toLowerCase().includes(q) || (tpl.description ?? "").toLowerCase().includes(q);
+    // `title` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段 ——
+    // 同一行里 `description` 已用 `?? ""` 兜底、`title` 却是裸读，这种不对称就是遗漏位置。
+    return (
+      String(tpl.title ?? "")
+        .toLowerCase()
+        .includes(q) || (tpl.description ?? "").toLowerCase().includes(q)
+    );
   });
 });
 

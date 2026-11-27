@@ -156,6 +156,53 @@ describe("YdFlowChart 图数据编辑写回（内部状态 + v-model）", () => 
   });
 });
 
+describe("YdFlowChart 层级调整（右键菜单 → 历史栈）", () => {
+  async function clickMenuItem(wrapper: ChartWrapper, label: string) {
+    const item = wrapper.findAll(".yd-context-menu__item-label").find((el) => el.text() === label);
+    expect(item).toBeTruthy();
+    await item!.trigger("click");
+    await nextTick();
+  }
+
+  test("右键置于顶层：节点顺序改变并可撤销", async () => {
+    const { wrapper } = mountChart();
+    await nextTick();
+    expect(renderedNodeIds(wrapper)).toEqual(["n1", "n2"]);
+
+    await wrapper.find('[data-node-id="n1"]').trigger("contextmenu", { clientX: 20, clientY: 20 });
+    await clickMenuItem(wrapper, "置于顶层");
+    expect(renderedNodeIds(wrapper)).toEqual(["n2", "n1"]);
+    expect(exposed(wrapper)["getCanUndo"]?.()).toBe(true);
+
+    exposed(wrapper)["undo"]?.();
+    await nextTick();
+    expect(renderedNodeIds(wrapper)).toEqual(["n1", "n2"]);
+  });
+
+  test("无效果的层级调整不清空 redo 栈（已置顶节点再点置于顶层）", async () => {
+    const { wrapper } = mountChart();
+    await nextTick();
+    await selectN1(wrapper);
+    exposed(wrapper)["deleteSelected"]?.();
+    await nextTick();
+    exposed(wrapper)["undo"]?.();
+    await nextTick();
+    expect(exposed(wrapper)["getCanRedo"]?.()).toBe(true);
+
+    // n2 已是最后一个（最顶层），此操作无效果，不得调用 pushState
+    await wrapper.find('[data-node-id="n2"]').trigger("contextmenu", { clientX: 20, clientY: 20 });
+    await clickMenuItem(wrapper, "置于顶层");
+    expect(renderedNodeIds(wrapper)).toEqual(["n1", "n2"]);
+    expect(exposed(wrapper)["getCanRedo"]?.()).toBe(true);
+
+    // 正对照：真实改变层级的操作会进入历史，redo 栈随之清空
+    await wrapper.find('[data-node-id="n1"]').trigger("contextmenu", { clientX: 20, clientY: 20 });
+    await clickMenuItem(wrapper, "置于顶层");
+    expect(renderedNodeIds(wrapper)).toEqual(["n2", "n1"]);
+    expect(exposed(wrapper)["getCanRedo"]?.()).toBe(false);
+  });
+});
+
 describe("YdFlowChart 位置写回（微调 / 对齐）", () => {
   function nodeTransform(wrapper: ChartWrapper, id: string) {
     return wrapper.find(`[data-node-id='${id}']`).attributes("transform");

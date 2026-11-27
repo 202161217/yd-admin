@@ -67,10 +67,20 @@ function trimTrailingZero(value: number): string {
 /**
  * token 数量的紧凑展示：`999` / `1.2k` / `128k` / `1.5M`。
  * 非有限值与非正数统一为 `"0"`。
+ *
+ * ⚠️ 分档依据必须是**舍入之后**的值：`999950` 在 k 档舍入成 `"1000.0"`，
+ * 若仍按原始值 >= 1000 留在 k 档，就渲染出刻度上不存在的 `"1000k"` ——
+ * 与 `"1M"` 同值两写法，跨过 100 万又突然跳回 k 档精度。下限同理：
+ * `999.6` 舍入成 `1000` 时应进 k 档而不是显示 `"1000"`。
+ * `formatTokens`（utils/format-duration.ts）早已按同一判据修过，这是同族的第二处。
  */
 export function formatTokenCount(count: number): string {
   if (!Number.isFinite(count) || count <= 0) return "0";
-  if (count >= 1_000_000) return `${trimTrailingZero(count / 1_000_000)}M`;
-  if (count >= 1_000) return `${trimTrailingZero(count / 1_000)}k`;
-  return String(Math.round(count));
+  const safe = Math.round(count);
+  if (safe < 1_000) return String(safe);
+  const k = Number((safe / 1_000).toFixed(1));
+  if (k < 1_000) return `${trimTrailingZero(k)}k`;
+  const m = Number((safe / 1_000_000).toFixed(1));
+  if (m < 1_000) return `${trimTrailingZero(m)}M`;
+  return `${trimTrailingZero(safe / 1_000_000_000)}G`;
 }

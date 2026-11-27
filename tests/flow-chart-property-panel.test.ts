@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { nextTick } from "vue";
 import YdFlowChart from "../src/components/data-display/flow-chart/flow-chart.vue";
 import YdFlowPropertyPanel from "../src/components/data-display/flow-chart/components/flow-property-panel.vue";
@@ -321,5 +323,108 @@ describe("FlowPropertyPanel — validationIssues 渲染", () => {
     expect(wrapper.find(".yd-flow-chart__property-validation").exists()).toBe(true);
     const items = wrapper.findAll(".yd-flow-chart__property-validation-item");
     expect(items.length).toBe(2);
+  });
+
+  test("校验区小标题的类名在样式表里有规则（第九十八轮）", () => {
+    // 此处曾写成 yd-flow-chart__property-section-title，而 CSS 里只有
+    // .yd-flow-chart__property-panel-title —— 该标题因此完全没有字号/颜色/间距，
+    // 是复制粘贴改错了名字。check-prop-drift 比 prop 名、check-prop-values 比
+    // 字面量 union，两者都不校验「类名有没有样式」，所以只能靠这条断言拦。
+    const issues = [
+      {
+        ruleId: "r1",
+        severity: "error" as const,
+        message: "Missing label",
+        target: "node" as const,
+      },
+    ];
+    const wrapper = mount(YdFlowPropertyPanel, {
+      props: {
+        selectedNode: {
+          id: "n1",
+          label: "Start",
+          type: "rect",
+          x: 100,
+          y: 100,
+          width: 120,
+          height: 60,
+          color: "#ff0000",
+          borderColor: "#00ff00",
+        },
+        selectedConnection: null,
+        validationIssues: issues,
+      },
+    });
+    const title = wrapper.find(".yd-flow-chart__property-section-title");
+    expect(title.exists()).toBe(true);
+
+    const css = readFileSync(
+      join(
+        resolve(import.meta.dirname, ".."),
+        "src/components/data-display/flow-chart/components/flow-property-panel.css",
+      ),
+      "utf-8",
+    );
+    expect(css).toMatch(/\.yd-flow-chart__property-section-title\s*\{/);
+  });
+});
+
+describe("FlowPropertyPanel — 尺寸输入归一（第一百八十九轮）", () => {
+  const target: FlowNode = {
+    id: "n1",
+    type: "rect",
+    x: 10,
+    y: 20,
+    width: 120,
+    height: 60,
+    label: "N",
+  };
+  const sizeInputs = (w: ReturnType<typeof mount>) => {
+    const all = w.findAll('input[type="number"]');
+    return { width: all[0]!, height: all[1]! };
+  };
+
+  test("清空 / 0 / 负数都不写回节点（否则 width:0 落进消费者数据）", async () => {
+    const w = mount(YdFlowPropertyPanel, { props: { selectedNode: target } });
+    for (const raw of ["", "0", "-5", "abc"]) {
+      const input = sizeInputs(w).width;
+      (input.element as HTMLInputElement).value = raw;
+      await input.trigger("input");
+    }
+    expect(w.emitted("update:selectedNode")).toBeUndefined();
+
+    const height = sizeInputs(w).height;
+    (height.element as HTMLInputElement).value = "";
+    await height.trigger("input");
+    expect(w.emitted("update:selectedNode")).toBeUndefined();
+  });
+
+  test("合法值照常写回，且不受 min/max 之外的额外裁剪（正对照）", async () => {
+    const w = mount(YdFlowPropertyPanel, { props: { selectedNode: target } });
+    const input = sizeInputs(w).width;
+    (input.element as HTMLInputElement).value = "200";
+    await input.trigger("input");
+    expect(w.emitted("update:selectedNode")!.at(-1)![0]).toMatchObject({ width: 200, height: 60 });
+  });
+
+  test("min 以外的合法正数不被拦截（用户明知故犯仍尊重）", async () => {
+    const w = mount(YdFlowPropertyPanel, { props: { selectedNode: target } });
+    const input = sizeInputs(w).width;
+    (input.element as HTMLInputElement).value = "20";
+    await input.trigger("input");
+    expect(w.emitted("update:selectedNode")!.at(-1)![0]).toMatchObject({ width: 20 });
+  });
+
+  test("circle 节点的 radius 走同一口径", async () => {
+    const circle: FlowNode = { id: "c1", type: "circle", x: 10, y: 10, radius: 30, label: "C" };
+    const w = mount(YdFlowPropertyPanel, { props: { selectedNode: circle } });
+    const input = w.find('input[type="number"]');
+    (input.element as HTMLInputElement).value = "";
+    await input.trigger("input");
+    expect(w.emitted("update:selectedNode")).toBeUndefined();
+
+    (input.element as HTMLInputElement).value = "44";
+    await input.trigger("input");
+    expect(w.emitted("update:selectedNode")!.at(-1)![0]).toMatchObject({ radius: 44 });
   });
 });

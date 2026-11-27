@@ -166,7 +166,10 @@ export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
 
   // ===== ResizeObserver 动态测量：条目内容变化（如流式输出/图片加载）时自动更新缓存 =====
   let observer: ResizeObserver | null = null;
-  const observed = new WeakSet<HTMLElement>();
+  // ⚠️ 必须可重置：`WeakSet` 没有 `clear()`，而 `stopObserving()` 会丢弃旧观察器。
+  // 若不复位，重启后同一批**复用的**行元素仍被记为「已观察」→ 新观察器一个都接不上
+  // （实测 stop→start + refresh 后 observe 调用数为 0），动态测量静默停摆。
+  let observed = new WeakSet<HTMLElement>();
   let resolveItem: ItemResolver | null = null;
 
   function observeElement(index: number, el: HTMLElement) {
@@ -210,6 +213,8 @@ export function useChatScrollVirtual(options: ChatScrollVirtualOptions) {
   function stopObserving() {
     observer?.disconnect();
     observer = null;
+    // 旧观察器的「已观察」记录随之作废，否则重启后同一批元素会被跳过
+    observed = new WeakSet<HTMLElement>();
   }
 
   // ===== 滚动位置记忆（按 key 存取，切会话时恢复） =====

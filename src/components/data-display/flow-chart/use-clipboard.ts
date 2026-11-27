@@ -1,5 +1,6 @@
 import { ref, computed, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import type { FlowNode, FlowConnection, ClipboardOptions } from "./types";
+import { getNodeX, getNodeY } from "./utils";
 
 export interface ClipboardState {
   /** Stored nodes */
@@ -111,8 +112,11 @@ export function useClipboard(
       newNodes.push({
         ...node,
         id: newId,
-        x: node.x + pasteOffset,
-        y: node.y + pasteOffset,
+        // 粘贴位移的基准必须与渲染同源：源节点 `x` 为 NaN 时 `NaN + offset` 仍是 NaN，
+        // 粘贴出的副本**在画布上根本不存在**（`x="NaN"` 被浏览器丢弃），而它已进
+        // `nodes` 数组、会被导出与持久化 —— 用户看到的是「粘贴了但什么都没出现」。
+        x: getNodeX(node) + pasteOffset,
+        y: getNodeY(node) + pasteOffset,
       });
     }
 

@@ -31,6 +31,8 @@
         :aria-expanded="visible"
         aria-haspopup="listbox"
         :aria-label="accessibleLabel"
+        :aria-controls="listboxOpen ? listboxId : undefined"
+        aria-autocomplete="list"
         :aria-activedescendant="activeDescendantId"
         v-bind="errorAriaAttrs"
         @input="handleSearch"
@@ -48,6 +50,7 @@
         aria-haspopup="listbox"
         :aria-label="accessibleLabel"
         :aria-labelledby="formItemContext?.labelId"
+        :aria-controls="listboxOpen ? listboxId : undefined"
         :aria-activedescendant="activeDescendantId"
         v-bind="errorAriaAttrs"
         @keydown="handleKeydown"
@@ -108,8 +111,11 @@
           </div>
           <div
             v-else
+            :id="listboxId"
             :class="e('list')"
             role="listbox"
+            :aria-label="accessibleLabel"
+            :aria-labelledby="formItemContext?.labelId"
             :aria-multiselectable="multiple"
             :style="{ maxHeight: `${safeDropdownHeight}px` }"
             ref="scrollContainerRef"
@@ -135,6 +141,7 @@
                 :id="optionDomId(item.__flatIndex)"
                 role="option"
                 :aria-selected="isSelected(item.value)"
+                :aria-disabled="item.disabled ? 'true' : undefined"
                 :class="[
                   e('option'),
                   {
@@ -245,7 +252,13 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const options = computed<(SelectOption | SelectGroup)[]>(() => props.options ?? []);
+const options = computed<(SelectOption | SelectGroup)[]>(() => {
+  const list = props.options ?? [];
+  // 数组项为 `null` 时，`displayItems` 的 `"options" in opt` 会抛
+  // `Cannot use 'in' operator to search for 'options' in null` —— 下拉面板
+  // （进而整个选择器）挂载即崩。无 null 项时保持原引用，避免多余的重渲染。
+  return list.some((opt) => !opt) ? (list.filter(Boolean) as (SelectOption | SelectGroup)[]) : list;
+});
 
 const { t } = useI18nSafe();
 const resolvedPlaceholder = computed(
@@ -463,13 +476,24 @@ function filterOptions(
   options: (SelectOption | SelectGroup)[],
   query: string,
 ): (SelectOption | SelectGroup)[] {
+  // `label` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+  // 裸 `.toLowerCase()` 抛 TypeError（Vue 吞进 errorHandler，表现为整块下拉空白）。
+  // 与同文件 `labelByValue` 的 `o.label ?? String(o.value)` 保持同一口径。
   return options
     .map((opt) => {
       if ("options" in opt) {
-        const filtered = opt.options.filter((o) => o.label.toLowerCase().includes(query));
+        const filtered = opt.options.filter((o) =>
+          String(o.label ?? o.value)
+            .toLowerCase()
+            .includes(query),
+        );
         return filtered.length ? { label: opt.label, options: filtered } : null;
       }
-      return opt.label.toLowerCase().includes(query) ? opt : null;
+      return String(opt.label ?? opt.value)
+        .toLowerCase()
+        .includes(query)
+        ? opt
+        : null;
     })
     .filter(Boolean) as (SelectOption | SelectGroup)[];
 }
@@ -510,6 +534,19 @@ const activeDescendantId = computed<string | undefined>(() => {
   return optionDomId(focusedIndex.value);
 });
 
+/**
+ * 选项列表的 DOM id（`aria-controls` 的目标）。
+ *
+ * ⚠️ `listboxOpen` 必须与 listbox 的渲染条件同源：加载中与空结果时面板渲染的是
+ * `.yd-select__loading` / `.yd-select__empty`，`role="listbox"` 节点不存在 ——
+ * 此时仍绑 `aria-controls` 就是悬空 idref（与 `activeDescendantId` 同一个坑）。
+ * 同族 `auto-complete` 的 `listboxOpen` 正是这个口径。
+ */
+const listboxId = computed(() => `yd-select-listbox-${uid}`);
+const listboxOpen = computed(
+  () => visible.value && !loading.value && filteredOptions.value.length > 0,
+);
+
 /** Items to actually render — includes __flatIndex for virtual scroll positioning */
 const renderedItems = computed(() => {
   if (!shouldUseVirtualScroll.value) {
@@ -528,7 +565,27 @@ watch(displayItems, () => {
   if (scrollContainerRef.value) scrollContainerRef.value.scrollTop = 0;
 });
 
-// Keyboard navigation — operates on displayItems indices (skips group headers)
+/**
+ * 把键盘游标朝 `step` 方向移动一格，跳过组标题与 `disabled` 选项。
+ *
+ * ⚠️ 此前只跳 `__isGroup`，`disabled` 项照样成为落点 —— `aria-activedescendant`
+ * 指向它、读屏念得出，但 `handleSelect` 首行 `if (option.disabled) return` 静默
+ * 拒绝，Enter 毫无反馈。同族 `tree-select._moveFocus` / `mention` 早就是「跳过
+ * disabled」，这里是唯一漏掉的一处。
+ */
+function moveFocus(step: 1 | -1) {
+  const items = displayItems.value;
+  for (let next = focusedIndex.value + step; next >= 0 && next < items.length; next += step) {
+    const item = items[next];
+    if (item && !("__isGroup" in item) && !item.disabled) {
+      focusedIndex.value = next;
+      nextTick(() => scrollToIndex(next));
+      return;
+    }
+  }
+}
+
+// Keyboard navigation — operates on displayItems indices (skips group headers & disabled)
 function handleKeydown(e: KeyboardEvent) {
   if (isDisabled.value) return;
   // 输入法组合期间的回车/空格属于候选词确认，不能当选择指令；
@@ -550,17 +607,7 @@ function handleKeydown(e: KeyboardEvent) {
       if (!visible.value) {
         openFromKeyboard();
       } else {
-        let next = focusedIndex.value + 1;
-        // Skip group headers
-        while (next < items.length) {
-          const item = items[next];
-          if (!item || !("__isGroup" in item)) break;
-          next++;
-        }
-        if (next < items.length) {
-          focusedIndex.value = next;
-          scrollToIndex(next);
-        }
+        moveFocus(1);
       }
       break;
     case "ArrowUp":
@@ -568,17 +615,7 @@ function handleKeydown(e: KeyboardEvent) {
       if (!visible.value) {
         openFromKeyboard();
       } else {
-        let prev = focusedIndex.value - 1;
-        // Skip group headers
-        while (prev >= 0) {
-          const item = items[prev];
-          if (!item || !("__isGroup" in item)) break;
-          prev--;
-        }
-        if (prev >= 0) {
-          focusedIndex.value = prev;
-          scrollToIndex(prev);
-        }
+        moveFocus(-1);
       }
       break;
     case "Enter":
@@ -623,12 +660,33 @@ function openFromKeyboard() {
   });
 }
 
-/** Scroll the virtual list so that the item at `index` is visible */
+/**
+ * Scroll the list so that the item at `index` is visible.
+ *
+ * 两条分支必须都滚：虚拟模式按 `optionHeight` 估算位置（元素可能尚未渲染），
+ * 非虚拟模式读真实 DOM（默认阈值 100 项以下走这条）。此前非虚拟模式直接
+ * `return` —— 30 项的下拉连按 20 次 ArrowDown，`focusedIndex` 走到 19、高亮正确，
+ * 但 `scrollTop` 恒 0，用户完全看不到焦点在哪。
+ */
 function scrollToIndex(index: number) {
-  if (!shouldUseVirtualScroll.value || !scrollContainerRef.value) return;
+  const container = scrollContainerRef.value;
+  if (!container) return;
+
+  if (!shouldUseVirtualScroll.value) {
+    const target = container.querySelector<HTMLElement>(`#${CSS.escape(optionDomId(index))}`);
+    if (!target) return;
+    const itemTop = target.offsetTop;
+    const itemBottom = itemTop + target.offsetHeight;
+    if (itemTop < container.scrollTop) {
+      container.scrollTop = itemTop;
+    } else if (itemBottom > container.scrollTop + container.clientHeight) {
+      container.scrollTop = itemBottom - container.clientHeight;
+    }
+    return;
+  }
+
   const itemTop = index * safeOptionHeight.value;
   const itemBottom = itemTop + safeOptionHeight.value;
-  const container = scrollContainerRef.value;
   if (itemTop < container.scrollTop) {
     container.scrollTop = itemTop;
   } else if (itemBottom > container.scrollTop + container.clientHeight) {
@@ -776,7 +834,10 @@ defineExpose({
     input?.blur();
   },
   getValue: () => props.modelValue,
-  getLabel: () => selectedLabel.value,
+  getLabel: () => {
+    if (props.multiple) return selectedLabels.value.join(", ");
+    return selectedLabel.value;
+  },
   open: () => {
     visible.value = true;
   },

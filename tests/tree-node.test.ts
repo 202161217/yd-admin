@@ -215,6 +215,30 @@ describe("YdTreeNode — context menu & drag", () => {
     expect(wrapper.emitted("drag-end")).toHaveLength(1);
     wrapper.unmount();
   });
+
+  // 合成 DragEvent 不带 dataTransfer（规范为 null，happy-dom 给 undefined，两者都非真值）。
+  // 处理器必须在无 dataTransfer 时照常上抛事件，而不是在写 effectAllowed 时抛错。
+  test("drag handlers survive a null dataTransfer", async () => {
+    const wrapper = mountNode(leaf);
+    const el = wrapper.find(".yd-tree-node").element;
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue({ top: 0, height: 60 } as DOMRect);
+
+    const dragstart = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+    expect(dragstart.dataTransfer).toBeFalsy();
+    el.dispatchEvent(dragstart);
+    expect(wrapper.emitted("drag-start")).toHaveLength(1);
+
+    const dragover = new DragEvent("dragover", { bubbles: true, cancelable: true });
+    // happy-dom 的 DragEvent 构造器不认 clientY（MouseEventInit 未透传），需显式定义才能命中「上三分区」。
+    Object.defineProperty(dragover, "clientY", { value: 10 });
+    expect(dragover.dataTransfer).toBeFalsy();
+    el.dispatchEvent(dragover);
+    expect(dragover.defaultPrevented).toBe(true);
+    expect(wrapper.emitted("drag-over")).toHaveLength(1);
+    await flushPromises();
+    expect(wrapper.find(".yd-tree-node--drag-before").exists()).toBe(true);
+    wrapper.unmount();
+  });
 });
 
 describe("YdTreeNode — search highlight & icons", () => {

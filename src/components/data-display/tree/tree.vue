@@ -12,6 +12,7 @@
     role="tree"
     :aria-label="ariaLabel"
     :aria-multiselectable="selectConfig?.selectMode === 'multiple' ? 'true' : undefined"
+    :aria-activedescendant="activeDescendantId"
     :tabindex="0"
     @keydown="handleKeydown"
   >
@@ -197,10 +198,11 @@
 
 <script setup lang="ts">
 import "./tree.css";
-import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { cn } from "../../../utils/core";
 import { buildNodeMap, buildParentMap } from "../../../utils/tree-utils";
+import { scrollBehavior } from "../../../utils/prefers-reduced-motion";
 import YdContextMenu from "../../feedback/context-menu/context-menu.vue";
 // ⚠️ 类型从 `./types` 取，不能从 `.vue` 取 —— `.vue` 里的重复声明已删除（会漂移）。
 import type { ContextMenuItem } from "../../feedback/context-menu/types";
@@ -342,6 +344,19 @@ const renderMode = computed(() => {
 const expandedKeys = shallowRef<string[]>(props.expandConfig?.defaultExpandedKeys ?? []);
 const selectedKeys = shallowRef<string[]>(props.selectConfig?.defaultSelectedKeys ?? []);
 
+/**
+ * 键盘导航游标（与选中状态无关）。
+ *
+ * 根元素是 `tabindex="0"` 的焦点落点，方向键只移动这个游标并通过
+ * `aria-activedescendant` 告知读屏，不改 `selectedKeys` —— APG tree 模式里
+ * 「移动焦点」与「选中」是两个动作，混为一谈会让方向键顺带改写消费者的选中值。
+ */
+const focusedKey = ref<string | undefined>(undefined);
+const treeIdPrefix = `yd-tree-${useId()}`;
+const activeDescendantId = computed(() =>
+  focusedKey.value === undefined ? undefined : `${treeIdPrefix}-node-${focusedKey.value}`,
+);
+
 // 用户已交互标记：一旦置位，default*Keys 的响应式变化不再覆盖运行期状态。
 // 交互入口 = 点击（select/toggle/check）、键盘导航、expose setter。
 let _userInteracted = false;
@@ -360,15 +375,51 @@ const selectedKeySet = computed(() => new Set(selectedKeys.value));
  * ⚠️ 配置了自定义字段名时，事件回传的是归一化后的**浅拷贝**（原有字段全部保留，
  * 但对象身份与原数据不同）；**不配置时直接返回原数组**，身份与历史行为完全一致。
  */
+/**
+ * 递归剔除 `null` 数组项（**含所有层级**）。
+ *
+ * 顶层过滤挡不住子级：`tree-node.ts` 在递归渲染子节点时读 `child.key`，
+ * 子级里的 `null` 直接抛 `Cannot read properties of null (reading 'key')`。
+ * 实测默认用法（不配 `fieldMapping`）下 `children: [{...}, null]` 挂载即崩 ——
+ * 原先的 `normalizeTreeData` 在「无 fieldMapping」时提前 `return items`，
+ * 递归根本没执行。
+ *
+ * 无 null 时返回**原引用**：文档承诺不配置字段名时数据身份与历史行为一致。
+ */
+function pruneNullNodes(list: TreeNodeType[]): TreeNodeType[] {
+  let changed = false;
+  const result: TreeNodeType[] = [];
+  for (const node of list) {
+    if (!node) {
+      changed = true;
+      continue;
+    }
+    if (Array.isArray(node.children)) {
+      const children = pruneNullNodes(node.children);
+      if (children !== node.children) {
+        result.push({ ...node, children });
+        changed = true;
+        continue;
+      }
+    }
+    result.push(node);
+  }
+  return changed ? result : list;
+}
+
 function normalizeTreeData(
   list: TreeNodeType[],
   rowField: string | undefined,
   childrenField: string | undefined,
 ): TreeNodeType[] {
-  if (!rowField && !childrenField) return list;
+  // 数组项为 `null`（后端稀疏结果、`any` 化的接口层）时 `node[childKey]` 直接抛
+  // TypeError，整棵树挂载即崩。必须在两条返回路径**之前**过滤，否则无 fieldMapping
+  // 的默认用法（直接 `return list`）仍是裸数组。
+  const items = Array.isArray(list) ? pruneNullNodes(list) : [];
+  if (!rowField && !childrenField) return items;
   const keyField = rowField ?? "key";
   const childKey = childrenField ?? "children";
-  return list.map((node) => {
+  return items.map((node) => {
     const rawChildren = node[childKey] as TreeNodeType[] | undefined;
     return {
       ...node,
@@ -391,10 +442,26 @@ function normalizeTreeData(
 const lazyChildren = ref(new Map<string, TreeNodeType[]>());
 
 /**
+ * 父组件正在加载的节点 key。
+ *
+ * 加载从 `tree-node` 上移到父组件，是因为除「点击展开图标」外还有几条程序化展开
+ * 入口（键盘 Enter / ArrowRight、expose 的 `setExpandedKeys` / `expandAll`），它们
+ * 全都汇合在 `handleToggle` 上 —— 加载留在子节点里，这些入口展开懒节点后永远是空的。
+ *
+ * 用 Set 兼作去重：请求在途时重复展开不会重复调用 `loadMethod`。每次变化都换新
+ * Set —— 对同一 Set 增删不会让 `computed` / props 感知到变化。
+ */
+const loadingKeys = ref(new Set<string>());
+
+/** 数据代次：整棵树被替换时递增，让替换前发出的请求全部失效（同代次内并发互不影响） */
+let lazyDataGeneration = 0;
+
+/**
  * 把懒加载缓存合并进归一化后的树。
  *
  * 缓存命中时用缓存子树替换节点 children，并**只重建命中路径上的对象**
  * （未命中的节点保持原引用，避免整棵树每次渲染都换身份、连带子树重渲染）。
+ * 命中后仍继续下探合并结果，让多级懒加载的深层缓存同样生效。
  * 缓存为空时直接返回原数组 —— 不开懒加载的场景零额外开销。
  */
 function applyLazyChildren(
@@ -413,9 +480,18 @@ function applyLazyChildren(
     const cached = cache.get(node.key);
     if (cached) {
       changed = true;
+      // ⚠️ 合并出的子树必须**再递归一次**：缓存里的子节点自身也可能有缓存条目
+      // （三级以上懒加载）。只做一层「命中即替换」，深层懒节点加载完成后
+      // normalizedData 仍是空的 —— 实测 c1 的 loadMethod 已 resolve、缓存里也有 c1，
+      // 但渲染树上 c1 的子节点永远是空的。
       return {
         ...node,
-        children: normalizeTreeData(cached, rowField, childrenField),
+        children: applyLazyChildren(
+          normalizeTreeData(cached, rowField, childrenField),
+          cache,
+          rowField,
+          childrenField,
+        ),
       };
     }
     if (patched !== children) {
@@ -456,6 +532,7 @@ const virtual = useTreeVirtual({
   virtualConfig: () => props.virtualConfig,
   nodeMap: () => nodeMap.value,
   scrollContainer,
+  flatModeActive: () => renderMode.value === "flat",
 });
 
 const check = useTreeCheck({
@@ -542,8 +619,9 @@ function collectAncestorKeys(targetKeys: string[]): Set<string> {
   const ancestors = new Set<string>();
   const map = parentMap.value;
   for (const key of targetKeys) {
+    // `""` 是合法 key：真值判据会在空串祖先处停住，匹配节点之上的层级不再展开。
     let current = map.get(key);
-    while (current) {
+    while (current !== undefined) {
       if (!expandedKeySet.value.has(current)) ancestors.add(current);
       current = map.get(current);
     }
@@ -604,10 +682,17 @@ const _treeContext = computed(() =>
     animate: props.expandConfig?.animate ?? true,
     loadFunction: props.loadConfig?.loadMethod,
     loadingText: props.loadConfig?.loadingText ?? "",
+    // 加载统一在父组件的 handleToggle / loadChildrenIfNeeded 里完成，
+    // 让键盘、expose 等程序化展开入口与点击图标行为一致。
+    loadingKeys: loadingKeys.value,
+    parentHandlesLoad: true,
     draggable: props.dragConfig?.draggable ?? false,
     contextMenuItems: props.contextMenuItems,
     searchValue: props.searchValue,
     renderMode: renderMode.value,
+    // 两者配合根节点的 aria-activedescendant：节点据此取 id 与键盘游标态
+    focusedKey: focusedKey.value,
+    idPrefix: treeIdPrefix,
   }),
 );
 
@@ -665,6 +750,60 @@ function handleLoadError(key: string, error: unknown, node: TreeNodeType) {
   emit("load-error", key, error, node);
 }
 
+/**
+ * 展开一个懒节点前按需拉取子节点。
+ *
+ * 与 `tree-node` 的 `isLeaf` 判定保持一致：`isLeaf === true` 不加载；已有 children
+ * 不加载；只有 `isLeaf === false`（或未声明但配了 `loadMethod`）才走加载。
+ * 失败只派发 `load-error`，不向上抛 —— 调用方多在事件回调里，reject 会变成
+ * unhandled rejection。
+ */
+async function loadChildrenIfNeeded(node: TreeNodeType): Promise<void> {
+  const loadMethod = props.loadConfig?.loadMethod;
+  if (!loadMethod) return;
+  if (node.isLeaf === true) return;
+  if (node.children && node.children.length > 0) return;
+  if (loadingKeys.value.has(node.key)) return;
+  // 已加载过的节点再次展开直接用缓存，不重复请求
+  if (lazyChildren.value.has(node.key)) return;
+
+  // 记录**数据代次**而非请求序号：并发请求（不同节点）之间不得互相作废。
+  // 用请求序号会让「后发起的请求」取消「先发起的请求」，实测二级懒加载因此拿不到子节点。
+  const generation = lazyDataGeneration;
+  const next = new Set(loadingKeys.value);
+  next.add(node.key);
+  loadingKeys.value = next;
+  try {
+    const children = await loadMethod(node);
+    // 整棵树已被替换：结果属于旧数据树，直接丢弃
+    if (generation !== lazyDataGeneration) return;
+    handleLoadComplete(node.key, children);
+  } catch (error: unknown) {
+    if (generation !== lazyDataGeneration) return;
+    handleLoadError(node.key, error, node);
+  } finally {
+    // 无条件清理自己的 key：过期结果也要释放加载态，否则节点会永久卡住
+    const done = new Set(loadingKeys.value);
+    done.delete(node.key);
+    loadingKeys.value = done;
+  }
+}
+
+/**
+ * 为一批**新展开**的 key 补触发懒加载。
+ *
+ * `setExpandedKeys` 是整体赋值，不经过 `handleToggle`，不会自然触达
+ * `loadChildrenIfNeeded` —— 不补这一下，程序化展开的懒节点永远是空的。
+ */
+function loadForExpandedKeys(previous: readonly string[], next: readonly string[]) {
+  const before = new Set(previous);
+  for (const key of next) {
+    if (before.has(key)) continue;
+    const node = nodeMap.value.get(key);
+    if (node) void loadChildrenIfNeeded(node);
+  }
+}
+
 function handleToggle(node: TreeNodeType) {
   _userInteracted = true;
   const accordion = props.treeConfig?.accordion ?? false;
@@ -673,7 +812,9 @@ function handleToggle(node: TreeNodeType) {
 
   if (accordion) {
     const parentKey = parentMap.value.get(node.key);
-    if (parentKey) {
+    // `""` 是合法 key：真值判据会把「父节点是空串」误判成根节点，
+    // 于是手风琴收起的是一批根节点，而不是该节点的兄弟。
+    if (parentKey != null) {
       const parent = nodeMap.value.get(parentKey);
       if (parent?.children) {
         for (const child of parent.children) {
@@ -692,9 +833,12 @@ function handleToggle(node: TreeNodeType) {
 
   if (wasExpanded === s.has(node.key) && !accordion) return;
 
+  const willExpand = !wasExpanded;
   expandedKeys.value = Array.from(s);
   emit("expand", node, expandedKeys.value);
   emit("expand-change", expandedKeys.value);
+  // 只在「展开」时按需加载；折叠不发请求
+  if (willExpand) void loadChildrenIfNeeded(node);
 }
 
 function handleCheck(key: string, checked: boolean) {
@@ -743,37 +887,70 @@ function handleKeydown(event: KeyboardEvent) {
   const flatList = virtual.flatNodes.value;
   if (!flatList.length) return;
 
-  const currentIdx =
-    selectedKeys.value.length > 0
-      ? (virtual.flatNodeIndexMap.value.get(selectedKeys.value[0]!) ?? -1)
-      : -1;
+  /**
+   * 游标起点：优先运行期的 `focusedKey`，其次已选中项，最后首项。
+   *
+   * 旧实现直接拿 `selectedKeys[0]` 当游标 —— 于是「移动焦点」与「改变选中」
+   * 被绑成同一件事：方向键会 emit `select`/`select-change` 改写消费者的选中值，
+   * 且在 `selectable: false` 时仍然如此（鼠标点击走 `handleSelect` 会被拦，
+   * 键盘这条通道绕过了那条判据）。
+   */
+  const currentIdx = (() => {
+    if (focusedKey.value !== undefined) {
+      const at = virtual.flatNodeIndexMap.value.get(focusedKey.value);
+      if (at !== undefined) return at;
+    }
+    if (selectedKeys.value.length > 0) {
+      const at = virtual.flatNodeIndexMap.value.get(selectedKeys.value[0]!);
+      if (at !== undefined) return at;
+    }
+    return -1;
+  })();
 
-  function _selectNode(idx: number) {
+  /** 把游标移到 `idx`；`idx` 越界或落在禁用节点上时返回 false */
+  function _focusNode(idx: number): boolean {
     const node = flatList[idx];
-    if (!node) return;
-    selectedKeys.value = [node.key];
-    emit("select", node, selectedKeys.value);
-    emit("select-change", selectedKeys.value);
+    if (!node || node.disabled) return false;
+    focusedKey.value = node.key;
     _scrollNodeIntoView(idx);
+    return true;
+  }
+
+  /** 沿 `step` 找到下一个可聚焦节点（跳过 disabled，到边界即停） */
+  function _focusNext(from: number, step: 1 | -1): boolean {
+    for (let i = from + step; i >= 0 && i < flatList.length; i += step) {
+      if (_focusNode(i)) return true;
+    }
+    return false;
   }
 
   switch (key) {
     case "ArrowDown": {
       event.preventDefault();
-      _selectNode(Math.min(currentIdx + 1, flatList.length - 1));
+      _focusNext(currentIdx === -1 ? -1 : currentIdx, 1);
       break;
     }
     case "ArrowUp": {
       event.preventDefault();
-      _selectNode(Math.max(currentIdx - 1, 0));
+      if (currentIdx === -1) {
+        _focusNext(flatList.length, -1);
+      } else {
+        _focusNext(currentIdx, -1);
+      }
       break;
     }
     case "ArrowRight": {
       event.preventDefault();
       if (currentIdx >= 0) {
         const node = flatList[currentIdx];
-        if (node && node.children && !expandedKeySet.value.has(node.key)) {
+        // 懒节点没有 children，不能拿 `node.children` 当可展开判据 —— 否则键盘
+        // 永远展不开一个懒节点（点击图标不受影响，是独立通道）。
+        const expandable = !!node?.children?.length || node?.isLeaf === false;
+        if (node && expandable && !expandedKeySet.value.has(node.key)) {
           handleToggle(node);
+        } else if (node && expandedKeySet.value.has(node.key)) {
+          // 已展开：进入第一个子节点（与 ARIA tree 的 Right 语义一致）
+          _focusNext(currentIdx, 1);
         }
       }
       break;
@@ -784,27 +961,38 @@ function handleKeydown(event: KeyboardEvent) {
         const node = flatList[currentIdx];
         if (node && expandedKeySet.value.has(node.key)) {
           handleToggle(node);
+        } else {
+          // 叶子/已折叠：回到父节点
+          const parentKey = node ? parentMap.value.get(node.key) : undefined;
+          if (parentKey !== undefined) {
+            const at = virtual.flatNodeIndexMap.value.get(parentKey);
+            if (at !== undefined) _focusNode(at);
+          }
         }
       }
       break;
     }
     case "Home": {
       event.preventDefault();
-      _selectNode(0);
+      _focusNext(-1, 1);
       break;
     }
     case "End": {
       event.preventDefault();
-      _selectNode(flatList.length - 1);
+      _focusNext(flatList.length, -1);
       break;
     }
     case " ": {
       event.preventDefault();
-      if (currentIdx >= 0 && props.checkConfig?.showCheckbox) {
-        const node = flatList[currentIdx];
-        if (node && !node.disabled) {
-          handleCheck(node.key, !checkedKeySet.value.has(node.key));
-        }
+      if (currentIdx < 0) break;
+      const node = flatList[currentIdx];
+      if (!node || node.disabled) break;
+      // 有复选框时空格是「勾选」，否则是「选中」—— 与 `tree-select` 的既有形状一致。
+      // 方向键改为只移动游标后，这里若不补选中，纯键盘用户将没有任何选中通道。
+      if (props.checkConfig?.showCheckbox) {
+        handleCheck(node.key, !checkedKeySet.value.has(node.key));
+      } else {
+        handleSelect(node);
       }
       break;
     }
@@ -851,7 +1039,7 @@ async function scrollToNode(key: string) {
     const nodeEl = Array.from(container.querySelectorAll<HTMLElement>("[data-node-key]")).find(
       (el) => el.dataset.nodeKey === key,
     );
-    if (nodeEl) nodeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (nodeEl) nodeEl.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
   }
 }
 
@@ -882,15 +1070,93 @@ async function setSelectedKeys(
 
 function setExpandedKeys(keys: string[]) {
   _userInteracted = true;
+  const previous = expandedKeys.value;
   expandedKeys.value = [...keys];
   emit("expand-change", expandedKeys.value);
+  loadForExpandedKeys(previous, expandedKeys.value);
 }
 
 // --- Initialization ---
 
-if (props.treeConfig?.defaultExpandAll) {
-  expandedKeys.value = Array.from(nodeMap.value.keys());
+/**
+ * 收集所有**非叶子**节点的 key（迭代 DFS，避免递归爆栈）。
+ *
+ * ⚠️ 只收父节点：把叶子也塞进展开集会让 `getExpandedKeys()` 返回一堆语义上
+ * 「不可展开」的 key，与 `YdTable` 的 `collectAllParentKeys` 口径不一致。
+ * ⚠️ 懒加载下**未加载**的节点不在结果里 —— 只能展开已加载的节点。
+ */
+function collectExpandableKeys(): string[] {
+  const keys: string[] = [];
+  const stack: TreeNodeType[] = [...normalizedData.value];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    const children = node.children;
+    if (children && children.length > 0) {
+      keys.push(node.key);
+      for (const child of children) stack.push(child);
+    }
+  }
+  return keys;
 }
+
+/**
+ * `defaultExpandAll` 落定（只应用一次）。
+ *
+ * ⚠️ 数据还空着时不落定：异步树的 `data` 在挂载时是 `[]`，展开全部会收集到空集合 →
+ * 之后数据到达也不再展开（「声明了但不生效」）。异步加载才是树的常态。
+ * ⚠️ 用户已交互（或已通过 expose setter 设置）时不落定：迟到的数据不得覆盖运行期状态。
+ */
+let expandAllInitialized = false;
+
+function initDefaultExpandAll() {
+  if (expandAllInitialized) return;
+  if (!props.treeConfig?.defaultExpandAll) return;
+  if (_userInteracted) {
+    expandAllInitialized = true;
+    return;
+  }
+  if (normalizedData.value.length === 0) return;
+  const keys = collectExpandableKeys();
+  if (keys.length === 0) {
+    // 全是叶子：无需展开，但已完成落定，避免后续每次数据变化都重算。
+    expandAllInitialized = true;
+    return;
+  }
+  // ⚠️ 直接写状态而不走 `expandAll()`：初始化不是用户操作，不应派发 `expand-change`。
+  expandedKeys.value = keys;
+  expandAllInitialized = true;
+}
+
+initDefaultExpandAll();
+
+// 数据首次非空时补落定；已落定后不再触发（`watch` 每轮只做一次早退）。
+watch(
+  () => normalizedData.value.length,
+  () => {
+    initDefaultExpandAll();
+    loadForInitiallyExpandedKeys();
+  },
+);
+
+/**
+ * `defaultExpandedKeys` 里点名了懒节点时补一次加载。
+ *
+ * 构造期就直接写 `expandedKeys` 了，但那时 `nodeMap` 还是空的；数据到达后若不补
+ * 这一下，被点名的懒节点展开后**永远**是空的 —— 与 `setExpandedKeys` 同一个缺口。
+ * 只在数据刚就绪时跑一次，之后交给 `handleToggle` / `setExpandedKeys`。
+ */
+let initialExpandLoadDone = false;
+function loadForInitiallyExpandedKeys() {
+  if (initialExpandLoadDone) return;
+  if (normalizedData.value.length === 0) return;
+  initialExpandLoadDone = true;
+  if (_userInteracted) return;
+  const keys = props.expandConfig?.defaultExpandedKeys;
+  if (!keys || keys.length === 0) return;
+  loadForExpandedKeys([], keys);
+}
+
+loadForInitiallyExpandedKeys();
 
 watch(
   [
@@ -914,6 +1180,12 @@ watch(
   () => props.data,
   () => {
     if (lazyChildren.value.size) lazyChildren.value = new Map();
+    // 在途请求作废：其结果属于旧数据树，写进新树会让同名 key 长出旧子节点。
+    // 递增代次即让所有已发出的请求在 resolve 时校验失败。
+    if (loadingKeys.value.size) {
+      lazyDataGeneration++;
+      loadingKeys.value = new Set();
+    }
   },
 );
 
@@ -928,7 +1200,8 @@ onBeforeUnmount(() => {
 
 defineExpose({
   expandAll: () => {
-    expandedKeys.value = Array.from(nodeMap.value.keys());
+    // 只展开已加载节点：懒节点此时没有 children，不在 collectExpandableKeys 的结果里
+    expandedKeys.value = collectExpandableKeys();
   },
   collapseAll: () => {
     expandedKeys.value = [];

@@ -43,6 +43,10 @@ function errorLoading() {
 
 > `getSize()` / `getColor()` 读的是**实例内部状态**，会跟随 `size` / `color` prop 变化。
 >
+> `error()` 会把当前实例切换到失败态（`--error` 类与 `--yd-color-error` 取色），
+> 随后 `start()` / `finish()` 会将其恢复为 `status` prop 的值。
+> 未调用 `error()` 时状态完全由 `status` prop 决定。
+>
 > ⚠️ **必须用 `setSize()` / `setColor()` 而不是给 `instance.size` 赋值**。组件由
 > `createApp(YdLoadingBar)` 创建且不传 props，`defineExpose` 只导出函数时，
 > `instance.size = "large"` 只会写进 Vue 的 exposeProxy 成为普通属性 —— getter 读得回来，

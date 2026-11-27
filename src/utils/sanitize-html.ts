@@ -76,17 +76,25 @@ const SAFE_DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i;
  *    `sanitize('<p>safe</p><script>alert(1)</script>')` 返回原串。
  *    VitePress 预渲染与任何以 happy-dom 为宿主的环境都会命中这条路径。
  *
- * 与 DOMPurify 的两处已知差异：
- * - 白名单外元素是**整体移除**（含子节点），DOMPurify 默认是「保留子节点、去标签」。
- *   本仓库白名单已覆盖全部 markdown 产物标签，走到这里的是 script / marquee / iframe
- *   这类根本不该出现的节点，整体移除更安全。
+ * 与 DOMPurify 的一处已知差异：
  * - 额外对 `href` / `src` 做协议检查。本仓库的 URI 安全主要由 `safe-href.ts` 在
  *   **生成阶段**负责（renderer 的 link / image 都过 `safeHref`），这里补第二道。
  */
 /**
  * 「无名单」形态下必须剥掉的执行类标签。
- * ⚠️ 刻意**不**含 `style` / `link` / `meta` —— 它们在 `USE_PROFILES` 形态下是
- * mermaid / katex 的合法产物，误删会静默丢失图表配色与公式样式。
+ * ⚠️ 刻意**不**含 `style` —— 它在 `USE_PROFILES` 形态下是 mermaid / katex 的合法产物，
+ * 误删会静默丢失图表配色与公式样式。
+ *
+ * `link` / `meta` 曾与 `style` 一起被放过，但**没有任何调用点需要它们**：
+ * 实测 `mermaid` 产物只用 `style`（`<link>` / `<meta>` 零出现），而二者都不在
+ * DOMPurify 的 `DEFAULT_ALLOWED_TAGS`（`html$1 + svg$1 + svgFilters + mathMl$1`，
+ * 从 `node_modules/dompurify/dist/purify.es.mjs` 直接解析出 215 项核对）——
+ * 真浏览器路径会剥掉它们，兜底层却原样保留，同一份 HTML 在两种宿主里结果不同。
+ * 外部样式表与 `http-equiv=refresh` 也正是这两者的全部用途。
+ *
+ * `noscript` 同理：不在默认白名单，且已在 `FORBID_CONTENTS` 里（内容应一起丢）。
+ * 此前它只出现在 `FORBID_CONTENTS` 中，而那份集合只在「标签被拒绝」分支内生效 ——
+ * 不在拒绝集合里的 `noscript` 根本走不到那里，等于两处都没管它。
  */
 const EXECUTABLE_TAGS = new Set([
   "script",
@@ -98,12 +106,54 @@ const EXECUTABLE_TAGS = new Set([
   "applet",
   "frame",
   "frameset",
+  "link",
+  "meta",
+  "noscript",
 ]);
 /** 无名单时按前缀拦掉全部内联事件处理器（`on*`）—— 比枚举更全，不会漏新事件 */
 const EVENT_ATTR_RE = /^on/i;
 
+/**
+ * 被拒绝时**内容也要一起丢弃**的标签（照抄 DOMPurify 的 `DEFAULT_FORBID_CONTENTS`）。
+ *
+ * DOMPurify 剔除白名单外元素时默认 `KEEP_CONTENT: true` —— 把子节点**上提到父级**、
+ * 只删标签本身。但 `FORBID_CONTENTS` 里的标签例外：整棵子树丢弃。
+ * 名单不照抄的话，`<script>alert(1)</script>` 会被「上提」成可见文本
+ * `alert(1)`，`<style>` / `<iframe>` / `<noscript>` 同理 —— 等于把代码当正文渲染。
+ */
+const FORBID_CONTENTS = new Set([
+  "annotation-xml",
+  "audio",
+  "colgroup",
+  "desc",
+  "foreignobject",
+  "head",
+  "iframe",
+  "math",
+  "mi",
+  "mn",
+  "mo",
+  "ms",
+  "mtext",
+  "noembed",
+  "noframes",
+  "noscript",
+  "plaintext",
+  "script",
+  "selectedcontent",
+  "style",
+  "svg",
+  "template",
+  "thead",
+  "title",
+  "video",
+  "xmp",
+]);
+
 function filterByConfig(html: string, config?: Config): string {
-  if (typeof DOMParser === "undefined") return html;
+  // 解析器不可用 ⇒ 无法做任何基于 DOM 的过滤。原样放行会把未消毒 HTML 直接
+  // 交给浏览器首次解析（与模块顶部 SSR 降级同一条判据），因此退回纯文本。
+  if (typeof DOMParser === "undefined") return stripTagsToText(html);
   const allowedTags = config?.ALLOWED_TAGS;
   const allowedAttrs = config?.ALLOWED_ATTR;
   const forbidTags = config?.FORBID_TAGS;
@@ -117,19 +167,40 @@ function filterByConfig(html: string, config?: Config): string {
     : null;
   // 没有 FORBID_TAGS 时用执行类集合兜底；白名单形态由 tagSet 独占判定
   const tagFallback = forbidTagSet ?? EXECUTABLE_TAGS;
+  const forbidContentSet = new Set(FORBID_CONTENTS);
+  for (const t of config?.FORBID_CONTENTS ?? []) forbidContentSet.add(String(t).toLowerCase());
+  for (const t of config?.ADD_FORBID_CONTENTS ?? []) forbidContentSet.add(String(t).toLowerCase());
 
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   const root = doc.body;
-  if (!root) return html;
+  // 解析成功但无 body 属宿主异常，同样不能原样放行未过滤的 HTML
+  if (!root) return stripTagsToText(html);
 
   for (const el of Array.from(root.querySelectorAll("*"))) {
+    // 祖先整棵被丢弃后，静态列表里的后代已不在树上；再处理只会改到游离子树
+    if (!root.contains(el)) continue;
     const tag = el.tagName.toLowerCase();
-    if (tagSet) {
-      if (!tagSet.has(tag)) {
-        el.remove();
-        continue;
+    const rejected = tagSet ? !tagSet.has(tag) : tagFallback.has(tag);
+    if (rejected) {
+      // 同 DOMPurify 的 KEEP_CONTENT 语义：子节点上提、只删标签本身。
+      // `FORBID_CONTENTS` 里的标签（script / style / iframe…）例外，整棵丢弃。
+      if (!forbidContentSet.has(tag)) {
+        const parent = el.parentNode;
+        if (parent) {
+          for (const child of Array.from(el.childNodes)) {
+            // 本该随父级一起丢弃的子节点不要先搬上台面：把 `<iframe>` / `<object>`
+            // 接进文档会真的触发加载（happy-dom 实测抛 NotSupportedError 并尝试
+            // 打开 `javascript:` 地址），随后又要立刻删掉
+            if (
+              child.nodeType === 1 &&
+              forbidContentSet.has((child as Element).tagName.toLowerCase())
+            ) {
+              continue;
+            }
+            parent.insertBefore(child, el);
+          }
+        }
       }
-    } else if (tagFallback.has(tag)) {
       el.remove();
       continue;
     }
@@ -158,13 +229,26 @@ function filterByConfig(html: string, config?: Config): string {
 }
 
 /**
- * 无 DOM 环境的保守降级：剥除全部标签（含其内容），只留纯文本。
+ * 标签词法：`<` 仅在后接字母 / `!` / `?` 时才可能是标签起始（HTML 分词规则），
+ * 属性值里的引号会把 `>` 吞进去（`<img alt="5 > 3">`）—— 必须整体匹配，
+ * 否则属性尾部会漏进正文。
+ */
+const TAG_RE = /<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>|<!--[\s\S]*?-->|<![^>]*>|<\?[^>]*>/g;
+
+/**
+ * 无 DOM 环境的保守降级：剥除全部标签、只留纯文本（同 `textContent` 语义）。
  * `<script>alert(1)</script>` → `alert(1)` —— 脚本体成了无害文本；
  * 若连正则环境都异常则返回空串，绝不放行原 HTML。
+ *
+ * ⚠️ 不能用 `/<[^>]*>/g`（2026-11-24 第一百四十三轮）：它把**数学比较符**当标签。
+ * `x < 3 and y > 2` → `"x  2"`、`5 < 10 > 3` → `"5  3"`；而同一条 HTML 在浏览器
+ * 路径下走 DOMPurify，`<` 原样保留 —— 同一个字符串在 SSR 与 hydration 后渲染出
+ * 两种结果。可达路径：`docs:build` 未关 SSR，`flow-node.htmlContent` /
+ * `menu.iconFallback` 都接受消费者数据。
  */
 function stripTagsToText(html: string): string {
   try {
-    return html.replace(/<[^>]*>/g, "");
+    return html.replace(TAG_RE, "");
   } catch {
     return "";
   }
@@ -172,8 +256,11 @@ function stripTagsToText(html: string): string {
 
 export function sanitizeHtml(html: string, config?: Config): string {
   if (typeof window === "undefined") return stripTagsToText(html);
-  const result = DOMPurify.sanitize(html, config);
   // 真浏览器（DOMPurify 正常工作）直接返回，与改动前逐字节相同
-  if (isDomPurifyFunctional()) return result;
-  return filterByConfig(result, config);
+  if (isDomPurifyFunctional()) return DOMPurify.sanitize(html, config);
+  // ⚠️ 必须喂**原始输入**，不能喂上面那个 `DOMPurify.sanitize` 的返回值：
+  //    坏实现会剥掉首个顶层元素的标签，**其前置文本节点也一并消失**
+  //    （`a<b>b</b>c` → `<b>b</b>c`，`a` 已不可恢复）。兜底层自己完整解析，
+  //    从原串重做才能拿回被上游吞掉的文本。
+  return filterByConfig(html, config);
 }

@@ -1,7 +1,7 @@
 import { generateSessionKey } from "../crypto.js";
 import { getSafeStorage } from "../safe-storage.js";
 import type { KeySource, StorageType, SecureStorageConfig } from "./types";
-import { setAdapter, setDebug, doEncrypt, doDecrypt } from "./crypto-helper";
+import { setAdapter, setDebug, doEncrypt, doDecrypt, getActiveAdapter } from "./crypto-helper";
 
 // ===== Module-level key state =====
 
@@ -177,6 +177,22 @@ async function resolveSessionKey(
   return { key: getEnvSessionKey(), source: "dynamic" };
 }
 
+/** 生成一次性随机密钥字符串，用于 DEV 无配置与「适配器生成密钥」两条路径。 */
+function randomKeyString(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // `crypto.randomUUID` 与 `crypto.subtle` 同为安全上下文门槛成员：HTTP 页面里
+  // `crypto` 存在、`randomUUID` 却是 `undefined`。`getRandomValues` 不受此限，
+  // 全不可用时回落 `Math.random`（DEV 一次性密钥，不需要密码学强度）。
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 // ===== Initialization =====
 
 export async function initSecureStorage(config?: SecureStorageConfig): Promise<void> {
@@ -190,10 +206,9 @@ export async function initSecureStorage(config?: SecureStorageConfig): Promise<v
   const localResolved = await resolveLocalKey(config);
   if (localResolved.source === "dynamic") {
     // DEV 无配置：生成**随机字符串密钥**（local 走 deriveKey 的字符串路径）。
-    // 用 crypto.randomUUID 足够——它只在本进程生命周期内有效，用于避免「空密码
-    // 派生密钥」这种可被任何人解密的情况。代价是刷新后旧数据读不出来，
-    // 这在 DEV 下是正确取舍（宁可读不到，也不要假加密）。
-    localStorageKey = `dev-${crypto.randomUUID()}`;
+    // 只在本进程生命周期内有效，用于避免「空密码派生密钥」这种可被任何人解密的情况。
+    // 代价是刷新后旧数据读不出来，这在 DEV 下是正确取舍（宁可读不到，也不要假加密）。
+    localStorageKey = `dev-${randomKeyString()}`;
   } else {
     localStorageKey = localResolved.key;
   }
@@ -201,8 +216,33 @@ export async function initSecureStorage(config?: SecureStorageConfig): Promise<v
 
   const sessionResolved = await resolveSessionKey(config);
   if (sessionResolved.source === "dynamic") {
-    sessionKey = await generateSessionKey();
-    sessionKeyIsString = false;
+    // ⚠️ 适配器优先：`CryptoAdapter.generateKey?()` 存在的唯一用途就是「没有 Web Crypto
+    // 的宿主也能生成密钥」—— 文档把自定义适配器宣传为 Web Crypto 的替代品，而
+    // `crypto.subtle` 只在安全上下文可用（HTTP 页面 / 沙箱 iframe 里是 `undefined`）。
+    // 此前这里无条件走 `generateSessionKey()`，适配器注入后**仍**在 `crypto.subtle` 处崩
+    // （实测：形态「缺 subtle + 注入适配器」直接 reject）。
+    //
+    // 适配器返回的是字符串密钥，必须同时置 `sessionKeyIsString` —— 否则 `getCurrentKey()`
+    // 会返回 `null`（`sessionKey` 为空且未写 `globalSessionStorageKey`），
+    // `setItem` 的前置判据把它当「密钥未就绪」而拒绝写入。
+    const adapter = getActiveAdapter();
+    if (adapter?.generateKey) {
+      globalSessionStorageKey = await adapter.generateKey();
+      sessionKey = null;
+      sessionKeyIsString = true;
+    } else if (typeof globalThis.crypto?.subtle?.generateKey === "function") {
+      sessionKey = await generateSessionKey();
+      sessionKeyIsString = false;
+    } else {
+      // 既没有适配器、也没有 `crypto.subtle`：本环境**根本无法加解密**（字符串密钥也要经
+      // `deriveKey` → `crypto.subtle.digest` 派生），此时不能假装初始化成功 ——
+      // 那样 `isStorageReady()` 为真、每次写入才在加密阶段抛错，比启动时报错更难排查。
+      // 明确抛错并给出两条出路：换 HTTPS / localhost，或注入自定义适配器。
+      throw new Error(
+        "[secure-storage] crypto.subtle is unavailable (requires a secure context: HTTPS or localhost). " +
+          "Provide a custom crypto adapter via initSecureStorage({ crypto }) for plain-HTTP hosts.",
+      );
+    }
   } else {
     sessionKey = null;
     sessionKeyIsString = true;

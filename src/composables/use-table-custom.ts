@@ -25,11 +25,20 @@ export function useTableCustom(
 ): UseTableCustomReturn {
   const STORAGE_PREFIX = "yd-table-custom-";
 
+  /**
+   * ⚠️ `storageKey` **没有默认值**：未配置即不持久化（与文档默认值 `-` 一致）。
+   *
+   * 旧实现用 `"default"` 兜底，导致**所有未配置的表格共用一个 localStorage 键**
+   *（`yd-table-custom-default`）。实测后果：同页表格 A 隐藏一列后，表格 B
+   *（可能压根没传 `customConfig`、也没有工具栏入口）挂载时会读回这份存档，
+   * 把同名 key 的列静默隐藏，用户无从恢复。`saveToStorage` 里本就写着
+   * `if (!cfg.storageKey) return` —— 兜底值让它成了死代码。
+   *
+   * `enabled` / `showToolbarButton` 不在此解析：它们只决定工具栏入口是否渲染，
+   * 由调用方（`table.vue`）读原始 prop 判定，本 composable 不读。
+   */
   const resolvedConfig = computed<CustomConfig>(() => ({
-    enabled: true,
-    storageKey: "default",
     defaultHidden: [],
-    showToolbarButton: true,
     ...customConfig.value,
   }));
 
@@ -55,14 +64,16 @@ export function useTableCustom(
     const leafKeys = getLeafKeys(columns.value);
 
     // Try loading from localStorage first
-    const storageKey = `${STORAGE_PREFIX}${cfg.storageKey}`;
+    // 未配置 `storageKey` ⇒ 不持久化，既不读也不写（否则会拼出
+    // `yd-table-custom-undefined` 这个跨实例共享的伪键，与 `"default"` 同一个病）。
     let savedState: ColumnVisibleState | null = null;
+    const storageKey = cfg.storageKey ? `${STORAGE_PREFIX}${cfg.storageKey}` : "";
 
     // SSR 兼容：无 localStorage 环境（服务端渲染）跳过持久化读取。
     // ⚠️ 必须走 `getSafeStorage`：`typeof localStorage` 会触发 window 上的 getter，
     // 在存储被禁用的上下文（sandbox iframe / 屏蔽第三方 Cookie）里**探针自身抛
     // SecurityError**，组件挂载即崩（第九十三轮）。
-    const storage = getSafeStorage("local");
+    const storage = storageKey ? getSafeStorage("local") : null;
     if (storage) {
       try {
         const stored = storage.getItem(storageKey);

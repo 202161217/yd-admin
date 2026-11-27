@@ -88,6 +88,14 @@
   color: var(--yd-color-text-primary);
 }
 
+/* `bordered` prop：assistant 的 `border: 1px solid transparent` 正是为它留的 ——
+   默认不显示描边，置真后填实色。user 已自带描边、tool / compact 变体亦然，
+   故只对 assistant / system 生效。 */
+.yd-chat-bubble--bordered.yd-chat-bubble--assistant .yd-chat-bubble__bubble,
+.yd-chat-bubble--bordered.yd-chat-bubble--system .yd-chat-bubble__bubble {
+  border: 1px solid var(--yd-ai-border);
+}
+
 /* ===== R10 compact 变体：会话流（YdChatPage 消息区）专用 =====
    原 chat-page 自有 __message-bubble 视觉迁移至此，token 取值保持一致：
    内边距 sm/md、圆角 --yd-ai-radius、助手描边 --yd-chat-assistant-msg-border、

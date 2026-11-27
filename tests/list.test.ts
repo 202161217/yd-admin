@@ -156,6 +156,17 @@ describe("YdList", () => {
       expect(items[0].classes()).toContain("yd-list__item--selected");
     });
 
+    it("marks the selected item with aria-current instead of illegal aria-selected on listitem", () => {
+      const wrapper = mount(YdList, {
+        props: { dataSource, selectedKey: 1, rowKey: "id" },
+      });
+      const items = wrapper.findAll("[role='listitem']");
+      expect(items[0].attributes("aria-current")).toBe("true");
+      expect(items[1].attributes("aria-current")).toBeUndefined();
+      expect(items[0].attributes("aria-selected")).toBeUndefined();
+      expect(items[1].attributes("aria-selected")).toBeUndefined();
+    });
+
     it("does not emit click event on disabled item", async () => {
       const wrapper = mount(YdList, {
         props: { dataSource, disabledKeys: [2], rowKey: "id" },
@@ -327,11 +338,13 @@ describe("YdList", () => {
     });
   });
 
-  // Accessibility: aria-live on body
+  // Accessibility: body must NOT be a live region (it wraps the whole auto-updating
+  // list; re-announcing on every data replacement is WCAG 2.2.2 chatter. Loading is
+  // announced by the overlay's own role="status".)
   describe("aria-live", () => {
-    it("sets aria-live=polite on body container", () => {
+    it("does not turn the whole body into a live region", () => {
       const wrapper = mount(YdList);
-      expect(wrapper.find(".yd-list__body").attributes("aria-live")).toBe("polite");
+      expect(wrapper.find(".yd-list__body").attributes("aria-live")).toBeUndefined();
     });
   });
 

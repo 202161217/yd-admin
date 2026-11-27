@@ -30,6 +30,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
 import { getToolRenderer } from "./register-tool";
+import type { AiToolCallStatus } from "../../../types/ai-message";
 import type { ToolUiProps } from "./types";
 
 defineOptions({
@@ -42,11 +43,27 @@ const ns = useNamespace("yd-tool-ui");
 const { t } = useI18nSafe();
 const open = ref(props.defaultExpanded);
 
-const resolvedStatus = computed(() => props.call.status || "running");
-/** 状态文案走 toolCall.* 语言键（枚举值与 AiToolCallStatus 同源）；缺键时回落原值 */
-const statusLabel = computed(
-  () => t(`toolCall.${resolvedStatus.value}` as never) || resolvedStatus.value,
-);
+const VALID_STATUS: readonly AiToolCallStatus[] = [
+  "pending",
+  "running",
+  "success",
+  "error",
+  "approval",
+];
+/**
+ * 越界 status 回落 `"running"`，并以此作为 CSS 修饰类与语言键的唯一来源。
+ *
+ * `AiToolCallStatus` 只是编译期约束：`use-chat.ts` 把流式 `chunk.status` 原样写回，
+ * 导入的会话快照也只校验 `id` / `role`。原样透传的后果是可见文本直接渲染
+ * `toolCall.weird`（`t()` 缺键时返回 key 本身，`||` 兜底永远不触发）
+ * 外加 `is-weird` 这个 CSS 里不存在的修饰类。
+ */
+const resolvedStatus = computed<AiToolCallStatus>(() => {
+  const raw = props.call.status;
+  return raw && VALID_STATUS.includes(raw) ? raw : "running";
+});
+/** 状态文案走 toolCall.* 语言键（枚举值与 AiToolCallStatus 同源） */
+const statusLabel = computed(() => t(`toolCall.${resolvedStatus.value}` as never));
 
 /** 折叠头与内容区的 a11y 关联（`aria-controls` 指向内容容器） */
 const bodyId = `yd-tool-ui-body-${useId()}`;

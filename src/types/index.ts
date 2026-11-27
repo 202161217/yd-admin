@@ -171,6 +171,7 @@ export type {
   // Base Components
   InputInstance,
   SelectInstance,
+  TreeSelectInstance,
   TextareaInstance,
   AutoCompleteInstance,
   PinInputInstance,

@@ -21,8 +21,8 @@
         </span>
       </div>
       <div v-if="showDetail" :class="ns.e('detail')">
-        <span v-if="totalSteps > 0">
-          {{ t("agentStatusBar.progress", { current: currentStep, total: totalSteps }) }}
+        <span v-if="safeTotalSteps > 0">
+          {{ t("agentStatusBar.progress", { current: safeCurrentStep, total: safeTotalSteps }) }}
         </span>
         <span v-if="duration > 0">{{ formatDuration(duration) }}</span>
         <span v-if="tokens > 0">{{ formatTokens(tokens) }}</span>
@@ -152,6 +152,21 @@ const normalizedProgress = computed(() => {
   if (!Number.isFinite(props.progress)) return 0;
   return Math.max(0, Math.min(100, props.progress as number));
 });
+
+/**
+ * 步骤计数的统一出口（第二百一十九轮）。与 `formatDuration` / `formatTokens` 一样，
+ * 这两个数字会被原样拼进文案 `"{current}/{total} 已完成"` —— `currentStep: Infinity`
+ * 实测渲染出 `"Infinity/5 已完成"`。`totalSteps` 还兼任渲染开关（`> 0`），
+ * 而 `Infinity > 0` 为真，所以它必须与配额一起归一，不能只在文案里兜。
+ * 语义是「非负整数计数」：非有限数回落 0，负数回到 0。
+ */
+function safeCount(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.floor(value));
+}
+
+const safeCurrentStep = computed(() => safeCount(props.currentStep));
+const safeTotalSteps = computed(() => safeCount(props.totalSteps));
 
 const classes = computed(() =>
   cn(

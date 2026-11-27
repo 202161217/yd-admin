@@ -89,7 +89,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const tools = computed<McpTool[]>(() => props.tools ?? []);
+const tools = computed<McpTool[]>(() => {
+  const list = Array.isArray(props.tools) ? props.tools : [];
+  return list.some((tool) => !tool) ? list.filter(Boolean) : list;
+});
 // `modelValue` 同样只兜 undefined，而它是**渲染期**读的（`isEnabled` 在模板里逐行调用）：
 // 显式 null 会让 `props.modelValue.includes(...)` 在挂载阶段抛 TypeError，整个面板白屏。
 const modelValue = computed<string[]>(() => props.modelValue ?? []);

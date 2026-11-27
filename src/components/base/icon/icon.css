@@ -23,3 +23,11 @@
     transform: rotate(360deg);
   }
 }
+
+/* 旋转是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-icon[style*="animation"] .yd-icon__svg,
+  .yd-icon__svg--spin {
+    animation: none !important;
+  }
+}

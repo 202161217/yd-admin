@@ -1,6 +1,6 @@
 <template>
   <div :class="collapseClasses">
-    <div v-for="item in items" :key="item.key" :class="e('item')">
+    <div v-for="item in itemsSafe" :key="item.key" :class="e('item')">
       <div
         :class="[
           e('header'),
@@ -36,7 +36,7 @@
       </Transition>
     </div>
     <YdEmpty
-      v-if="showEmpty && (!items || items.length === 0)"
+      v-if="showEmpty && itemsSafe.length === 0"
       :description="emptyText || t('empty.description')"
     />
   </div>
@@ -94,6 +94,16 @@ watch(
 );
 
 const collapseClasses = computed(() => cn("yd-collapse"));
+
+/**
+ * 归一后的折叠面板项。
+ * `withDefaults` 只兜 `undefined`：数组项为 `null`（后端稀疏结果、`any` 化的
+ * 接口层）时模板读 `item.key` / `item.title` 会抛 TypeError，整块折叠面板挂载即崩。
+ */
+const itemsSafe = computed(() => {
+  const list = props.items ?? [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 // 过渡兜底定时器集合：组件卸载时统一清理，避免卸载后仍回调
 const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();

@@ -140,3 +140,105 @@ describe("useHistory — incremental op stack", () => {
     expect(history.canRedo.value).toBe(false);
   });
 });
+
+describe("useHistory — maxDepth normalization", () => {
+  async function recordOps(maxDepth: number, steps: number) {
+    const { nodes, connections } = makeGraph(1);
+    const nodesRef = ref(nodes);
+    const history = useHistory(nodesRef, ref(connections), { maxDepth });
+    for (let i = 0; i < steps; i++) {
+      history.pushState();
+      nodesRef.value = [{ ...nodesRef.value[0]!, x: i * 10 }];
+      await nextTick();
+    }
+    history.pushState(); // flush the last op
+    return history.historyLength.value;
+  }
+
+  test("maxDepth = 1 keeps exactly one op", async () => {
+    // 旧实现用 slice(-(maxDepth - 1)) === slice(-0)，负数取整等于 slice(0)，完全无界。
+    expect(await recordOps(1, 10)).toBe(1);
+  });
+
+  for (const invalid of [0, -5, NaN, Infinity]) {
+    test(`invalid maxDepth (${invalid}) falls back to 50`, async () => {
+      expect(await recordOps(invalid, 60)).toBe(50);
+    });
+  }
+
+  test("maxDepth = 50 keeps the most recent 50 ops", async () => {
+    expect(await recordOps(50, 60)).toBe(50);
+  });
+});
+
+describe("useHistory — z-order changes enter the stack", () => {
+  const mk = (id: string, x = 0): FlowNode =>
+    ({ id, x, y: 0, width: 120, height: 60, type: "rect" }) as FlowNode;
+
+  test("pure reorder is recorded and undo restores the original order", async () => {
+    const nodesRef = ref<FlowNode[]>([mk("a"), mk("b"), mk("c")]);
+    const history = useHistory(nodesRef, ref([]));
+
+    history.pushState();
+    // bring "a" to front: move it to the end of the array
+    const idx = nodesRef.value.findIndex((n) => n.id === "a");
+    nodesRef.value = [
+      ...nodesRef.value.slice(0, idx),
+      ...nodesRef.value.slice(idx + 1),
+      nodesRef.value[idx]!,
+    ];
+    await nextTick();
+    history.pushState(); // flush
+
+    expect(history.historyLength.value).toBe(1);
+    const undone = history.undo()!;
+    expect(undone.nodes.map((n) => n.id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("reorder combined with a content change restores both", async () => {
+    const nodesRef = ref<FlowNode[]>([mk("a"), mk("b"), mk("c")]);
+    const history = useHistory(nodesRef, ref([]));
+
+    history.pushState();
+    const idx = nodesRef.value.findIndex((n) => n.id === "a");
+    const moved = { ...nodesRef.value[idx]!, x: 999 };
+    nodesRef.value = [...nodesRef.value.slice(0, idx), ...nodesRef.value.slice(idx + 1), moved];
+    await nextTick();
+
+    const undone = history.undo()!;
+    expect(undone.nodes.map((n) => n.id)).toEqual(["a", "b", "c"]);
+    expect(undone.nodes[0]!.x).toBe(0);
+  });
+
+  test("redo re-applies the reordered sequence", async () => {
+    const nodesRef = ref<FlowNode[]>([mk("a"), mk("b"), mk("c")]);
+    const history = useHistory(nodesRef, ref([]));
+
+    history.pushState();
+    const idx = nodesRef.value.findIndex((n) => n.id === "a");
+    nodesRef.value = [
+      ...nodesRef.value.slice(0, idx),
+      ...nodesRef.value.slice(idx + 1),
+      nodesRef.value[idx]!,
+    ];
+    await nextTick();
+
+    const undone = history.undo()!;
+    nodesRef.value = undone.nodes;
+    const redone = history.redo()!;
+    expect(redone.nodes.map((n) => n.id)).toEqual(["b", "c", "a"]);
+  });
+
+  test("no-op reorder of the last node is not recorded", async () => {
+    const nodesRef = ref<FlowNode[]>([mk("a"), mk("b"), mk("c")]);
+    const history = useHistory(nodesRef, ref([]));
+
+    history.pushState();
+    // move "c" (already last) to the end: array identity changes, content does not
+    nodesRef.value = [nodesRef.value[0]!, nodesRef.value[1]!, nodesRef.value[2]!];
+    await nextTick();
+    history.pushState();
+
+    expect(history.historyLength.value).toBe(0);
+  });
+});

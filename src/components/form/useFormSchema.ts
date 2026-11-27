@@ -3,6 +3,7 @@
  */
 import { reactive, ref, type Ref } from "vue";
 import { t } from "../../locales";
+import { scrollBehavior } from "../../utils/prefers-reduced-motion";
 import type {
   FormSchema,
   FieldSchema,
@@ -479,12 +480,18 @@ export function useFormSchema(
                           ? err.message
                           : typeof err === "string"
                             ? err
-                            : t("schemaForm.validatorError"),
+                            : t("schemaForm.validatorError", {
+                                label: field.label || field.name,
+                              }),
                       ),
                   );
                 }
               } catch (err: unknown) {
-                settle(err instanceof Error ? err.message : t("schemaForm.validatorError"));
+                settle(
+                  err instanceof Error
+                    ? err.message
+                    : t("schemaForm.validatorError", { label: field.label || field.name }),
+                );
               }
             });
           }
@@ -502,14 +509,17 @@ export function useFormSchema(
         }
       }
 
-      await traverse(schemaSource());
+      // 必须走与渲染同一份过滤结果：`if` 不满足的字段不会渲染，也就无从填写，
+      // 若仍参与校验则该表单**永远无法通过**（错误指向一个界面上不存在的输入框）。
+      // 注意 filterFields 对 `dependencies` 未就绪的字段是保留而非丢弃 —— 与渲染一致。
+      await traverse(filterFields(schemaSource(), modelValue));
       return { valid: errors.length === 0, errors };
     },
 
     scrollToField: (name: string, container?: HTMLElement) => {
       if (!container) return;
       const el = container.querySelector(`[data-field="${CSS.escape(name)}"]`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
     },
 
     submit: async () => {

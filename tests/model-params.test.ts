@@ -70,6 +70,21 @@ describe("precisionFromStep — 步长 ⇒ 小数位数", () => {
     expect(precisionFromStep(-1)).toBe(1);
     expect(precisionFromStep(Number.NaN)).toBe(1);
   });
+
+  /**
+   * `String(1e-7)` 是 `"1e-7"`，**不含小数点** —— 只按 `indexOf(".")` 取小数位会把
+   * 极小步长判成 0 位精度。后果不是抛错而是**静默截断**：`YdInputNumber` 的
+   * `toFixed(0)` 把用户输入四舍五入到整数，步长 < 1e-6 的采样参数完全无法微调。
+   *
+   * 更隐蔽的是 `1.5e-7`：字符串里**碰巧**有小数点（`"1.5e-7"`），按长度取到 4，
+   * 而真实小数位是 8 —— 值错但不离谱，肉眼几乎不可能发现。
+   */
+  test("科学计数法形态的极小步长不能丢精度", () => {
+    expect(precisionFromStep(1e-7)).toBe(7);
+    expect(precisionFromStep(1e-8)).toBe(8);
+    expect(precisionFromStep(1.5e-7)).toBe(8);
+    expect(precisionFromStep(1e-9)).toBe(9);
+  });
 });
 
 describe("defaultParamValue", () => {
@@ -94,6 +109,23 @@ describe("defaultParamValue", () => {
       }),
     ).toBe("a");
     expect(defaultParamValue({ key: "a", type: "enum" })).toBe("");
+  });
+
+  test("⚠️ 非有限的 min / default 不构成可用初始值（否则 NaN 从第一帧就在参数里）", () => {
+    // min=NaN：旧实现直接把它当默认值返回，`resolveParams` 产出的就是 NaN
+    expect(defaultParamValue({ key: "a", type: "number", min: Number.NaN })).toBe(0);
+    expect(defaultParamValue({ key: "a", type: "number", min: Number.NEGATIVE_INFINITY })).toBe(0);
+    // 非有限 default 与「未给 default」同义
+    expect(defaultParamValue({ key: "a", type: "number", default: Number.NaN, min: 1 })).toBe(1);
+    expect(defaultParamValue({ key: "a", type: "number", default: Number.POSITIVE_INFINITY })).toBe(
+      0,
+    );
+  });
+
+  test("合法的 0 / 负数 default 与 min 仍然原样采信", () => {
+    expect(defaultParamValue({ key: "a", type: "number", default: 0, min: 1 })).toBe(0);
+    expect(defaultParamValue({ key: "a", type: "number", min: -2 })).toBe(-2);
+    expect(defaultParamValue({ key: "a", type: "number", min: 0 })).toBe(0);
   });
 });
 
@@ -129,6 +161,20 @@ describe("resolveParams — 与 schema 对齐", () => {
     expect(result).toEqual({ a: 1 });
     expect(result).not.toBe(input);
   });
+
+  /**
+   * ⚠️ 端到端判据落在**序列化后的载荷**上：`JSON.stringify(NaN)` 是 `null`，
+   * 请求体里 `temperature: null` 会被后端当成「显式置空」或直接 400，
+   * 而界面上参数值看起来还在。断言「内部不含 NaN」不足以锁死这一点。
+   */
+  test("⚠️ schema 边界为 NaN 时产出的参数仍可序列化为数字（不是 null）", () => {
+    const schema: ModelParamSchema[] = [
+      { key: "temperature", type: "number", min: Number.NaN, max: 2 },
+      { key: "top_p", type: "number", max: Number.NaN },
+    ];
+    expect(resolveParams(undefined, schema)).toEqual({ temperature: 0, top_p: 0 });
+    expect(JSON.stringify(resolveParams(undefined, schema))).toBe('{"temperature":0,"top_p":0}');
+  });
 });
 
 describe("clampParamNumber", () => {
@@ -148,6 +194,25 @@ describe("clampParamNumber", () => {
     const schema: ModelParamSchema = { key: "t", type: "number", min: 0, max: 2, default: 0.7 };
     expect(clampParamNumber(schema, Number.NaN)).toBe(0.7);
     expect(clampParamNumber(schema, Number.POSITIVE_INFINITY)).toBe(0.7);
+  });
+
+  /**
+   * ⚠️ 边界侧也必须归一：`Math.max(NaN, 0.7)` 原样返回 `NaN`，
+   * 于是「防 NaN」的函数自己成了 NaN 发生器 —— 经 JSON.stringify 写入请求体是 `null`。
+   * 与 `input-number.vue` 的 `boundaryOf` 同口径（那里实测 `max=NaN` 会 emit NaN）。
+   */
+  test("非有限的 min / max 视为「未声明」，不再把 NaN 传染给返回值", () => {
+    expect(clampParamNumber({ key: "t", type: "number", min: Number.NaN }, 0.7)).toBe(0.7);
+    expect(clampParamNumber({ key: "t", type: "number", max: Number.NaN }, 5)).toBe(5);
+    expect(clampParamNumber({ key: "t", type: "number", min: 0, max: Number.NaN }, 99)).toBe(99);
+    expect(clampParamNumber({ key: "t", type: "number", min: Number.NEGATIVE_INFINITY }, -3)).toBe(
+      -3,
+    );
+  });
+
+  test("非有限边界下合法的一侧仍然生效", () => {
+    expect(clampParamNumber({ key: "t", type: "number", min: 1, max: Number.NaN }, 0)).toBe(1);
+    expect(clampParamNumber({ key: "t", type: "number", min: Number.NaN, max: 2 }, 99)).toBe(2);
   });
 });
 
@@ -169,6 +234,20 @@ describe("coerceParamValue — 控件回传值收敛", () => {
     expect(coerceParamValue(num, Number.NaN)).toBeUndefined();
     expect(coerceParamValue(num, {})).toBeUndefined();
     expect(coerceParamValue(num, undefined)).toBeUndefined();
+  });
+
+  /**
+   * ⚠️ 组件层 `handleParamChange` 的守卫是 `if (coerced === undefined) return`。
+   * 因此边界为 NaN 时若本函数返回 `NaN`（而不是 `undefined`），守卫**不会触发** ——
+   * `NaN` 会被写进 `localParams` 并经 `update:params` 交给调用方。
+   */
+  test("⚠️ schema 边界为 NaN 时收敛结果仍是合法数字，不得是 NaN", () => {
+    const nanMin: ModelParamSchema = { key: "t", type: "number", min: Number.NaN, max: 2 };
+    expect(coerceParamValue(nanMin, 0.7)).toBe(0.7);
+    expect(coerceParamValue(nanMin, "1.5")).toBe(1.5);
+    const nanMax: ModelParamSchema = { key: "t", type: "number", max: Number.NaN };
+    expect(coerceParamValue(nanMax, 99)).toBe(99);
+    expect(Number.isFinite(coerceParamValue(nanMin, 0.7))).toBe(true);
   });
 
   test("boolean 只接受真正的布尔值（不接受 'false' 这类字符串）", () => {

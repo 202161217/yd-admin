@@ -40,14 +40,14 @@ const current2 = ref(2)
 
 ## 属性
 
-| 属性名    | 类型                             | 默认值         | 说明                                 |
-| --------- | -------------------------------- | -------------- | ------------------------------------ |
-| items     | `StepItem[]`                     | `[]`           | 步骤列表                             |
-| current   | `number`                         | `0`            | 当前步骤索引（从 `0` 开始）          |
-| direction | `"horizontal" \| "vertical"`     | `"horizontal"` | 排列方向                             |
-| size      | `"small" \| "medium" \| "large"` | 全局配置       | 尺寸                                 |
-| clickable | `boolean`                        | `false`        | 是否允许点击切换（仅当前步骤及之前） |
-| readonly  | `boolean`                        | `false`        | 只读，禁用所有点击                   |
+| 属性名    | 类型                             | 默认值         | 说明                                                                                                                                |
+| --------- | -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| items     | `StepItem[]`                     | `[]`           | 步骤列表                                                                                                                            |
+| current   | `number`                         | `0`            | 当前步骤索引（从 `0` 开始）；越界时夹紧到 `[0, items.length]`，非有限数与负数回落到 `0`。等于 `items.length` 表示全部完成、无当前步 |
+| direction | `"horizontal" \| "vertical"`     | `"horizontal"` | 排列方向                                                                                                                            |
+| size      | `"small" \| "medium" \| "large"` | 全局配置       | 尺寸                                                                                                                                |
+| clickable | `boolean`                        | `false`        | 是否允许点击切换（仅当前步骤及之前）                                                                                                |
+| readonly  | `boolean`                        | `false`        | 只读，禁用所有点击                                                                                                                  |
 
 ### StepItem
 

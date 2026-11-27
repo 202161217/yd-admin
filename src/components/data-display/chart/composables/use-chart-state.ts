@@ -12,13 +12,23 @@
  *   - 悬停项变成 emphasis（即使有选中项也不影响悬停）
  */
 
-import { ref, type Ref } from "vue";
+import { ref, toValue, watch, type MaybeRefOrGetter, type Ref } from "vue";
 
 export type ItemState = "normal" | "emphasis" | "selected" | "blur";
 
 export interface ChartStateOptions {
   /** 外部控制的高亮索引（hover 和 select 之上） */
   highlightedIndex?: Ref<number | undefined>;
+  /**
+   * 条目清单来源，引用变化时清空 hover / select 状态。
+   *
+   * 索引只在当前这份清单里有意义：数据从 3 项缩到 2 项时越界的索引会让全部
+   * 条目落进 blur（整图变暗、无一高亮）；换成另一批同长度的条目时同一个索引
+   * 指向的是完全不同的条目。两种情况都不报错，只是被交互的项静默错位。
+   *
+   * 选中项一并清空是有意的：它针对的是已经不在清单里的那条数据。
+   */
+  items?: MaybeRefOrGetter<readonly unknown[] | undefined>;
 }
 
 export function useChartState(options?: ChartStateOptions) {
@@ -88,6 +98,12 @@ export function useChartState(options?: ChartStateOptions) {
   function reset() {
     hoveredIndex.value = null;
     selectedIndex.value = null;
+  }
+
+  const itemsSource = options?.items;
+  if (itemsSource) {
+    // watch 的 getter 源在创建时就会求值，故调用方必须把本调用写在清单声明之后
+    watch(() => toValue(itemsSource), reset);
   }
 
   return {

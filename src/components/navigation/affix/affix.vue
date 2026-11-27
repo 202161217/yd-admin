@@ -13,6 +13,7 @@
 <script setup lang="ts">
 import "./affix.css";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { safeQuerySelector } from "../../../utils/safe-query-selector";
 import type { AffixEmits, AffixProps } from "./types";
 
 defineOptions({
@@ -73,7 +74,10 @@ function setPlaceholderRef(el: unknown) {
 
 function getScrollContainer(): HTMLElement | Window {
   if (props.target) {
-    const el = document.querySelector<HTMLElement>(props.target);
+    // `target` 是消费者传入的裸选择器：写错（`.foo[` / `#1abc`）会让
+    // `querySelector` 抛 `DOMException`，而调用点在 `onMounted` 与 target 的
+    // watcher 里 —— **组件挂载即崩**。写错与「没匹配到」同语义：回落 window。
+    const el = safeQuerySelector(props.target);
     if (el) return el;
   }
   return window;
@@ -116,8 +120,7 @@ function update() {
 
 function getContainerTop(): number {
   if (!props.target) return 0;
-  const el = document.querySelector<HTMLElement>(props.target);
-  return el?.getBoundingClientRect().top ?? 0;
+  return safeQuerySelector(props.target)?.getBoundingClientRect().top ?? 0;
 }
 
 function captureSize() {

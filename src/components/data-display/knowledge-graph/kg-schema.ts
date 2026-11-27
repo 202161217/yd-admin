@@ -42,12 +42,19 @@ export function getDefaultEntityShape(type: string): KgEntityTypeConfig["shape"]
 
 /** 解析实体类型配置，缺省时回退到兜底色板/形状 */
 export function resolveEntityType(schema: KgSchema | undefined, type: string): KgEntityTypeConfig {
-  const declared = schema?.entityTypes?.[type];
+  // ⚠️ `type` 在类型上是必填 string，但 JS 消费者与后端回填的数据经常整字段缺失。
+  // 实测缺失时 `hashIndex` 里读 `key.length` 抛 TypeError，而调用点在挂载期的
+  // `renderedEntities` computed 里 —— **整张图直接渲染失败**。归一放在这里（唯一汇合点），
+  // `renderedEntities` / 图例 / 缩略图 / 搜索 / 详情面板五处消费点一并覆盖。
+  const safeType = typeof type === "string" ? type : "";
+  const declared = schema?.entityTypes?.[safeType];
   if (declared) {
     return {
-      label: declared.label,
-      color: declared.color ?? getDefaultEntityColor(type),
-      shape: declared.shape ?? getDefaultEntityShape(type),
+      // 声明了类型却漏写 `label` 时原来直接透传非字符串值：图例渲染成空白，
+      // `matchedIds` 里 `.toLowerCase()` 抛错。回退到类型名，与「未声明」分支口径一致。
+      label: typeof declared.label === "string" && declared.label ? declared.label : safeType,
+      color: declared.color ?? getDefaultEntityColor(safeType),
+      shape: declared.shape ?? getDefaultEntityShape(safeType),
       icon: declared.icon,
       // ⚠️ `size` 是消费者 schema 里的 `number`：`NaN` / `Infinity` / 负数都合法。
       // 下游 `radius = size / 2` 直接进 `rect x="-r" width="r*2"` 与 polygon points ——
@@ -61,9 +68,9 @@ export function resolveEntityType(schema: KgSchema | undefined, type: string): K
     };
   }
   return {
-    label: type,
-    color: getDefaultEntityColor(type),
-    shape: getDefaultEntityShape(type),
+    label: safeType,
+    color: getDefaultEntityColor(safeType),
+    shape: getDefaultEntityShape(safeType),
   };
 }
 
@@ -72,16 +79,17 @@ export function resolveRelationType(
   schema: KgSchema | undefined,
   type: string,
 ): KgRelationTypeConfig {
-  const declared = schema?.relationTypes?.[type];
+  const safeType = typeof type === "string" ? type : "";
+  const declared = schema?.relationTypes?.[safeType];
   if (declared) {
     return {
-      label: declared.label,
+      label: typeof declared.label === "string" && declared.label ? declared.label : safeType,
       color: declared.color ?? "#94a3b8",
       dashed: declared.dashed ?? false,
     };
   }
   return {
-    label: type,
+    label: safeType,
     color: "#94a3b8",
     dashed: false,
   };

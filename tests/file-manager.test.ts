@@ -3,6 +3,8 @@
  */
 import { expect, test, describe, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { YdFileManager } from "../src/components/base/file-manager/index";
 import type { FileItem } from "../src/components/base/file-manager/types";
 
@@ -50,6 +52,50 @@ describe("YdFileManager", () => {
     const acts = wrapper.findAll(".yd-file-manager__act");
     await acts[acts.length - 1].trigger("click");
     expect(wrapper.emitted("remove")).toBeTruthy();
+  });
+
+  // role="button" 会把后代整体从无障碍树移除（ARIA 1.2 presentational children），
+  // 操作钮即使可 Tab 聚焦也不会被读屏念到；且卡片的 keydown 会吞掉焦点在按钮上
+  // 时的回车/空格（keydown 冒泡，而 .prevent 抑制了按钮的原生激活）。
+  test("action buttons live outside the button-role card", () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    const card = wrapper.findAll(".yd-file-manager__card")[0];
+    expect(card.findAll(".yd-file-manager__act")).toHaveLength(0);
+    const wrap = wrapper.findAll(".yd-file-manager__card-wrap")[0];
+    expect(wrap.findAll(".yd-file-manager__act")).toHaveLength(3);
+    // 卡片自身的键盘契约不受影响
+    expect(card.attributes("role")).toBe("button");
+    expect(card.attributes("tabindex")).toBe("0");
+  });
+
+  // 操作钮移出卡片后，绝对定位基准随之改变 —— 包裹层必须真的有定位规则。
+  // happy-dom 不做布局，这类「类名写了、规则没写」的缺陷只能静态断言（第 98 轮）。
+  test("card-wrap carries the positioning and reveal rules", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/components/base/file-manager/file-manager.css"),
+      "utf8",
+    );
+    expect(css).toMatch(/\.yd-file-manager__card-wrap\s*\{[^}]*position:\s*relative/);
+    expect(css).toMatch(/\.yd-file-manager__card-wrap:hover\s+\.yd-file-manager__card-actions/);
+    expect(css).toMatch(
+      /\.yd-file-manager__card-wrap:focus-within\s+\.yd-file-manager__card-actions/,
+    );
+  });
+
+  test("keys on an action button never select the card", async () => {
+    const wrapper = mount(YdFileManager, { props: { data } });
+    const acts = wrapper.findAll(".yd-file-manager__act");
+    expect(acts).toHaveLength(6); // 每个卡片 3 个（download / rename / remove）
+    await acts[0].trigger("keydown", { key: "Enter" });
+    await acts[0].trigger("keydown", { key: " " });
+    expect(wrapper.emitted("select")).toBeUndefined();
+    // 鼠标路径保持原样：按钮自身动作照常触发
+    await acts[0].trigger("click");
+    expect(wrapper.emitted("download")).toHaveLength(1);
+    expect(wrapper.emitted("select")).toBeUndefined();
+    // 正对照：同一实例上卡片自身的回车仍然选中
+    await wrapper.findAll(".yd-file-manager__card")[0].trigger("keydown", { key: "Enter" });
+    expect(wrapper.emitted("select")).toHaveLength(1);
   });
 
   test("title prop renders a header spanning the whole root, before tree and grid", () => {

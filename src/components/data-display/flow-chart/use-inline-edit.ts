@@ -1,6 +1,6 @@
 import { ref, nextTick, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import type { FlowNode, FlowConnection } from "./types";
-import { getNodeWidth, worldToClient, IDENTITY_TRANSFORM } from "./utils";
+import { getNodeWidth, getNodeX, getNodeY, worldToClient, IDENTITY_TRANSFORM } from "./utils";
 import type { WorldTransform } from "./utils";
 
 export interface InlineEditState {
@@ -53,13 +53,16 @@ export function useInlineEdit(
   function startEditNode(node: FlowNode, svgElement?: SVGSVGElement | null) {
     if (!node) return;
     const w = getNodeWidth(node);
-    let screenX = node.x;
-    let screenY = node.y;
+    // `Math.max(40, NaN)` 原样返回 NaN ⇒ 编辑框宽高与定位全失效、输入框落在视口外
+    const x = getNodeX(node);
+    const y = getNodeY(node);
+    let screenX = x;
+    let screenY = y;
     let screenWidth = w;
     if (svgElement) {
       const t = transform();
-      const corner = worldToClient(svgElement, node.x, node.y, t);
-      const cornerEnd = worldToClient(svgElement, node.x + w, node.y, t);
+      const corner = worldToClient(svgElement, x, y, t);
+      const cornerEnd = worldToClient(svgElement, x + w, y, t);
       screenX = corner.x;
       screenY = corner.y;
       screenWidth = Math.max(40, cornerEnd.x - corner.x);

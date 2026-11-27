@@ -48,13 +48,14 @@ const view = ref('week')
 
 ## 属性
 
-| 属性名     | 类型                                                  | 默认值     | 说明                       |
-| ---------- | ----------------------------------------------------- | ---------- | -------------------------- |
-| modelValue | `string \| number`                                    | `''`       | 选中值（v-model 双向绑定） |
-| options    | `(string \| number \| { label, value, disabled? })[]` | `[]`       | 选项列表                   |
-| block      | `boolean`                                             | `false`    | 占满父容器宽度             |
-| size       | `'small' \| 'medium' \| 'large'`                      | `'medium'` | 尺寸                       |
-| disabled   | `boolean`                                             | `false`    | 整体禁用                   |
+| 属性名     | 类型                                                  | 默认值     | 说明                               |
+| ---------- | ----------------------------------------------------- | ---------- | ---------------------------------- |
+| modelValue | `string \| number`                                    | `''`       | 选中值（v-model 双向绑定）         |
+| options    | `(string \| number \| { label, value, disabled? })[]` | `[]`       | 选项列表                           |
+| block      | `boolean`                                             | `false`    | 占满父容器宽度                     |
+| size       | `'small' \| 'medium' \| 'large'`                      | `'medium'` | 尺寸                               |
+| disabled   | `boolean`                                             | `false`    | 整体禁用                           |
+| ariaLabel  | `string`                                              | `''`       | 容器可访问名（不在表单项内时生效） |
 
 ## 事件
 

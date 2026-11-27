@@ -4,6 +4,13 @@
   align-items: center;
   justify-content: center;
 }
+/* 触发器是 role="button" + tabindex="0" 的 <div>（非原生按钮，拿不到浏览器
+   默认焦点环），必须自带（WCAG 2.4.7） */
+.yd-dropdown:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
+  outline-offset: 2px;
+  border-radius: var(--yd-radius-sm);
+}
 .yd-dropdown__menu {
   min-width: 120px;
   max-width: min(280px, 90vw);

@@ -511,7 +511,7 @@ const config = useConfig();
 const resolvedConfigTheme = computed<LayoutTheme>(() => {
   const t = config.theme.value;
   if (t === "dark" || t === "corporate") return t;
-  if (t === "auto" && typeof window !== "undefined") {
+  if (t === "auto" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
   return "light";
@@ -710,13 +710,17 @@ const layoutStyle = computed(() => {
 
 // 计算侧边栏当前宽度（用于主内容区的 margin-left）
 // 移动端展开时全屏覆盖，不需要 margin-left
+// ⚠️ 展开态读的是 `internalSiderWidth`（`siderWidth` 的同步副本），它与两个兄弟尺寸
+// 走的是同一个 CSS 变量出口，必须同样过 `safeSize`（第二百一十九轮）：`useSyncedProp`
+// 只做同步不做校验，`siderWidth: Infinity` 会写出 `--yd-layout-sidebar-width: Infinitypx`
+// —— 非法 var 值让 `margin-inline-start: var(...)` 整条失效，主内容区压到侧边栏下面。
 const siderCurrentWidth = computed(() => {
   if (isMobileMode.value && !internalCollapsed.value) {
     return 0;
   }
   return internalCollapsed.value
     ? safeSize(props.siderCollapsedWidth, DEFAULT_LAYOUT_SIZE.siderCollapsedWidth)
-    : internalSiderWidth.value;
+    : safeSize(internalSiderWidth.value, DEFAULT_LAYOUT_SIZE.siderWidth);
 });
 
 const contentStyle = computed(() => {

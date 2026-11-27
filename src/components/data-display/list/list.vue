@@ -39,13 +39,9 @@
       <div v-if="$slots.header || header" :class="e('header')">
         <slot name="header">{{ header }}</slot>
       </div>
-      <div
-        ref="bodyRef"
-        :class="e('body')"
-        :style="containerStyle"
-        aria-live="polite"
-        @scroll="handleScroll"
-      >
+      <!-- 不进 live region：body 包着整个会自动刷新的列表（数据替换/虚拟滚动都会整片重播），
+           加载态已由下方 loading 遮罩的 role="status" 播报 -->
+      <div ref="bodyRef" :class="e('body')" :style="containerStyle" @scroll="handleScroll">
         <!-- Virtual scroll: spacer for total height -->
         <div v-if="isVirtual" :class="e('virtual-spacer')" :style="{ height: `${totalHeight}px` }">
           <div
@@ -60,7 +56,7 @@
               :aria-setsize="dataSource?.length || 0"
               :aria-posinset="meta.index + 1"
               :aria-disabled="disabledKeySet.has(meta.key) || undefined"
-              :aria-selected="selectedKey === meta.key || undefined"
+              :aria-current="selectedKey === meta.key ? 'true' : undefined"
               tabindex="0"
               @click="handleItemClick(meta.item, meta.index, meta.key)"
               @keydown.enter="handleItemClick(meta.item, meta.index, meta.key)"
@@ -85,7 +81,7 @@
             :aria-setsize="dataSource?.length || 0"
             :aria-posinset="meta.index + 1"
             :aria-disabled="disabledKeySet.has(meta.key) || undefined"
-            :aria-selected="selectedKey === meta.key || undefined"
+            :aria-current="selectedKey === meta.key ? 'true' : undefined"
             tabindex="0"
             @click="handleItemClick(meta.item, meta.index, meta.key)"
             @keydown.enter="handleItemClick(meta.item, meta.index, meta.key)"

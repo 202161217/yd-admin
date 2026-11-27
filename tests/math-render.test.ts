@@ -2,12 +2,10 @@
  * R8 KaTeX — 数学扩展占位输出、tex 提取、真 katex 渲染缓存与产物消毒。
  * katex 以 devDependency 安装（optional peer），本套测试走真实 katex。
  *
- * ⚠️ happy-dom 的 DOMPurify 会把片段里「第一个元素子节点」整体脱壳
- * （标签与属性丢失、子节点上提；实测稳定成立，真实浏览器无此行为——
- * 同 R8 mermaid 的 happy-dom 失真谱系）。katex inline 产物只有一个顶层
- * span.katex，happy-dom 下被脱壳只剩 span.katex-html、display 产物只剩
- * 内层 span.katex；本文件断言只挑两种环境都稳定成立的属性，
- * 顶层类名保真以真浏览器验证为准。
+ * ℹ️ 历史：happy-dom 的坏 DOMPurify 曾把片段里「第一个元素子节点」整体脱壳
+ * （标签与属性丢失、子节点上提），于是 inline 产物只剩 span.katex-html。
+ * 该失真已由 `sanitize-html` 兜底层修复（第一百四十二轮：按 DOMPurify 的
+ * KEEP_CONTENT 语义上提子节点、只删标签），现在两种环境的产物形状一致。
  */
 import { describe, expect, test, vi } from "vite-plus/test";
 import { Marked } from "marked";
@@ -87,7 +85,7 @@ describe("renderMathHtmlCached — 真 katex 渲染 + 缓存 + 消毒", () => {
     expect(html).toContain("katex");
   });
 
-  test("display 渲染保留内层 katex 根（happy-dom 脱掉最外 katex-display 壳）", async () => {
+  test("display 渲染保留 katex-display 外壳与内层 katex 根", async () => {
     const html = await renderMathHtmlCached("\\frac{1}{2}", true);
     expect(html).toContain('class="katex"');
     expect(html).toContain("mfrac");
@@ -103,9 +101,12 @@ describe("renderMathHtmlCached — 真 katex 渲染 + 缓存 + 消毒", () => {
     const inline = await renderMathHtmlCached("c", false);
     const display = await renderMathHtmlCached("c", true);
     expect(inline).not.toBe(display);
-    // display 少脱一层壳（katex 根存活），inline 的 katex 根被脱壳
+    // 两种模式都保留 katex 根（sanitizeKatexHtml 的白名单含 span/class）；
+    // 差异只在 display 多一层 katex-display 外壳 —— 与真实浏览器产物一致。
     expect(display).toContain('class="katex"');
-    expect(inline).not.toContain('class="katex"');
+    expect(display).toContain("katex-display");
+    expect(inline).toContain('class="katex"');
+    expect(inline).not.toContain("katex-display");
   });
 
   test("throwOnError=false：非法宏不抛错，产出错误回退", async () => {
@@ -116,7 +117,7 @@ describe("renderMathHtmlCached — 真 katex 渲染 + 缓存 + 消毒", () => {
 });
 
 describe("sanitizeKatexHtml — katex 产物白名单", () => {
-  // 首个元素会被 happy-dom 脱壳，测试输入统一放前导文本哨兵（w1 实测保护成立）
+  // 前导文本哨兵：防止后续再引入「首个元素被脱壳」类失真时，用例因整段消失而误判
   test("保留 span/class/style（katex 布局依赖内联 style）", () => {
     const html = sanitizeKatexHtml('s<span class="katex" style="height:0.5em;">x</span>');
     expect(html).toContain('class="katex"');
@@ -140,7 +141,7 @@ describe("hydrateMathMarks — DOM 水合", () => {
     const host = document.createElement("div");
     host.innerHTML = '<span class="yd-md-math"><code class="yd-md-math-src">$x^2$</code></span>';
     await hydrateMathMarks(host);
-    // happy-dom 下 katex 根被脱壳，稳定的是内层 katex-html（真浏览器保真）
+    // 修复后 katex 根保留；katex-html 是更内层的稳定锚点（两处都在才说明水合完整）
     expect(host.querySelector(".katex-html")).toBeTruthy();
     expect(host.querySelector(".yd-md-math-src")).toBeFalsy();
     expect(host.querySelector(".yd-md-math")?.dataset.ydMathDone).toBe("1");

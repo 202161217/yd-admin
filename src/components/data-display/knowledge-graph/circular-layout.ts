@@ -1,4 +1,5 @@
 import type { KgEntity, KgRelation, KgPositions } from "./types";
+import { finiteOr } from "./utils";
 
 /**
  * 环形 / 径向 / 同心圆布局（纯函数，不依赖 Vue）
@@ -7,13 +8,29 @@ import type { KgEntity, KgRelation, KgPositions } from "./types";
 const DEFAULT_WIDTH = 800;
 const DEFAULT_HEIGHT = 600;
 
+/**
+ * 画布尺寸归一：`config.width ?? DEFAULT` 只兜 `undefined`，而三个布局函数的入参
+ * 直接来自 `KgLayoutConfig`（`number` ⇒ `NaN` / `Infinity` 合法）。
+ * 实测 `width: NaN` 让 `cx` 与 `cx + cos*radius` 全变 NaN ⇒ 所有实体坐标 NaN；
+ * `height: Infinity` 让 `Math.min(width, height)/2 - 60` 为 Infinity ⇒ y 全为 Infinity。
+ * 两者在 DOM 上的表现都是「实体一个都不出现」，控制台无报错。
+ */
+function resolveSize(config: { width?: number; height?: number }): {
+  width: number;
+  height: number;
+} {
+  return {
+    width: finiteOr(config.width, DEFAULT_WIDTH),
+    height: finiteOr(config.height, DEFAULT_HEIGHT),
+  };
+}
+
 /** 环形：所有实体均匀分布在圆周上 */
 export function circularLayout(
   entities: KgEntity[],
   config: { width?: number; height?: number } = {},
 ): KgPositions {
-  const width = config.width ?? DEFAULT_WIDTH;
-  const height = config.height ?? DEFAULT_HEIGHT;
+  const { width, height } = resolveSize(config);
   const cx = width / 2;
   const cy = height / 2;
   const radius = Math.min(width, height) / 2 - 60;
@@ -39,8 +56,7 @@ export function radialLayout(
   rootId: string | undefined,
   config: { width?: number; height?: number } = {},
 ): KgPositions {
-  const width = config.width ?? DEFAULT_WIDTH;
-  const height = config.height ?? DEFAULT_HEIGHT;
+  const { width, height } = resolveSize(config);
   const cx = width / 2;
   const cy = height / 2;
   const positions: KgPositions = {};
@@ -52,8 +68,10 @@ export function radialLayout(
     adjacency.get(r.target)?.add(r.source);
   }
 
-  const root = rootId && adjacency.has(rootId) ? rootId : entities[0]?.id;
-  if (!root) return positions;
+  // `""` 是合法的唯一 id（normalizeGraphData 保留它，改写会孤立引用 `""` 的关系）：
+  // 写成 `rootId && …` / `if (!root)` 会把空串根当成「没有根」，整张径向布局渲染为空白。
+  const root = rootId !== undefined && adjacency.has(rootId) ? rootId : entities[0]?.id;
+  if (root === undefined) return positions;
 
   const levelOf = new Map<string, number>();
   levelOf.set(root, 0);
@@ -104,8 +122,7 @@ export function concentricLayout(
   entities: KgEntity[],
   config: { width?: number; height?: number } = {},
 ): KgPositions {
-  const width = config.width ?? DEFAULT_WIDTH;
-  const height = config.height ?? DEFAULT_HEIGHT;
+  const { width, height } = resolveSize(config);
   const cx = width / 2;
   const cy = height / 2;
   const positions: KgPositions = {};

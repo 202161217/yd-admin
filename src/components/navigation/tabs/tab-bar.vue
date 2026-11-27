@@ -25,7 +25,7 @@
         <YdIcon name="chevron-left" :size="14" />
       </div>
 
-      <div ref="headerRef" :class="e('header')" @wheel.prevent="handleWheel">
+      <div ref="headerRef" :class="e('header')" @wheel="handleWheel">
         <div ref="navRef" :class="e('nav')" :style="navStyle">
           <!-- 插入指示线 -->
           <div
@@ -81,7 +81,7 @@
               @dragstart="handleDragStart(visibleRange.start + idx, $event)"
               @dragover.prevent="handleDragOver($event, visibleRange.start + idx)"
               @dragend="handleDragEnd"
-              @drop="handleDrop(visibleRange.start + idx)"
+              @drop.prevent="handleDrop(visibleRange.start + idx)"
               @mouseenter="showTooltip($event, tab)"
               @mouseleave="hideTooltipDelayed"
               @touchstart="handleTouchStart($event, visibleRange.start + idx)"
@@ -150,7 +150,7 @@
               @dragstart="handleDragStart(index, $event)"
               @dragover.prevent="handleDragOver($event, index)"
               @dragend="handleDragEnd"
-              @drop="handleDrop(index)"
+              @drop.prevent="handleDrop(index)"
               @mouseenter="showTooltip($event, tab)"
               @mouseleave="hideTooltipDelayed"
               @touchstart="handleTouchStart($event, index)"
@@ -348,7 +348,6 @@ const tabbableKey = computed(() => {
 // Refs
 const headerRef = ref<HTMLElement>();
 const navRef = ref<HTMLElement>();
-const virtualContainerRef = ref<HTMLElement>();
 
 // Drag + Touch + Auto-scroll
 const {
@@ -377,7 +376,22 @@ const HIDE_TOOLTIP_DELAY = 200;
 const hideTooltipTimer = ref<number | null>(null);
 
 // ===== Virtual Scroll =====
-const scrollOffset = ref(0);
+// 派生自 `navOffset`，不再单独维护：曾用独立 ref 且只在 `checkScroll` 里同步，
+// 而左右箭头 / 滚轮只改 `navOffset`、不调 `checkScroll` —— 滚动后可见窗口纹丝不动，
+// 可视区右侧只剩 trailing spacer 的空白（实测点 5 次右箭头已 translateX(-1000px)，
+// 渲染的仍是 t0..t16）。派生量让任何改变 `navOffset` 的入口自动带动窗口。
+const scrollOffset = computed(() => navOffset.value);
+
+/**
+ * 用户是否主动滚动过（箭头 / 滚轮）。
+ *
+ * 激活项夹取（见 `visibleRange`）是给「切换到窗口外的标签」用的：此时必须先把
+ * 目标渲染出来，`scrollToActive` 才量得到元素、偏移才会动。但它不能一直生效 ——
+ * 否则用户滚动后窗口仍被固定回激活项，可视区右侧只剩 trailing spacer 的空白
+ * （实测点 5 次右箭头已 `translateX(-1000px)`，渲染的仍是 t0..t16）。
+ * 滚动入口置真、激活项变化置假。
+ */
+const userScrolled = ref(false);
 
 // `itemHeight` 参与**除法与乘法**，脏值让标签栏整片消失。实测（40 个标签 + `virtualScroll`）：
 // `itemHeight=0` / `NaN` / `null` → **渲染 0 个标签**（栏全空、零报错）；`-20` → 只渲染 4 个，
@@ -392,11 +406,31 @@ const visibleRange = computed(() => {
   if (!props.virtualScroll || mergedTabs.value.length <= 10) {
     return { start: 0, end: mergedTabs.value.length };
   }
-  const containerWidth = virtualContainerRef.value?.clientWidth ?? 800;
+  // 宽度取已绑定的 headerRef：此前读的是一个从未在模板绑定过的 ref，
+  // `?? 800` 因此不是兜底而是唯一取值，可见窗口恒按 800px 估算、与真实宽度脱钩。
+  const rawWidth = headerRef.value?.clientWidth;
+  const containerWidth = typeof rawWidth === "number" && rawWidth > 0 ? rawWidth : 800;
   const visibleCount = Math.ceil(containerWidth / safeItemHeight.value) + 4;
   const startIndex = Math.floor(scrollOffset.value / safeItemHeight.value);
-  const start = Math.max(0, startIndex - 2);
-  const end = Math.min(mergedTabs.value.length, start + visibleCount);
+  let start = Math.max(0, startIndex - 2);
+  let end = Math.min(mergedTabs.value.length, start + visibleCount);
+  // 激活项必须始终在窗口内：窗口是按 scrollOffset 算的，而 scrollOffset 又只在
+  // scrollToActive 量到激活元素后才更新 —— 激活项一旦在窗口外，scrollToActive
+  // 找不到元素直接返回，偏移永远不动，窗口锁死（实测 60 个标签激活 t29 起：
+  // 该标签完全不渲染、aria-selected 归零、整条标签栏失去 tabindex=0 的键盘入口）。
+  // 仅用于「激活项刚变化」这一次布局；用户随后手动滚动时让位给真实偏移。
+  const activeIndex = userScrolled.value
+    ? -1
+    : mergedTabs.value.findIndex((tab) => tab.key === props.modelValue);
+  if (activeIndex >= 0) {
+    if (activeIndex < start) {
+      start = Math.max(0, activeIndex - 2);
+      end = Math.min(mergedTabs.value.length, start + visibleCount);
+    } else if (activeIndex >= end) {
+      end = Math.min(mergedTabs.value.length, activeIndex + 3);
+      start = Math.max(0, end - visibleCount);
+    }
+  }
   return { start, end };
 });
 
@@ -432,6 +466,32 @@ const navOffset = ref(0);
 // 仅在用户点击箭头按钮 / 滚轮滚动时启用过渡（runWithTransition）
 const enableTransition = ref(false);
 let transitionTimer: number | null = null;
+/**
+ * 挂载期的延迟测量句柄。
+ *
+ * `checkScroll` 会读 `window.getComputedStyle` —— 组件在 500ms 内被卸载时，
+ * 裸 `setTimeout` 仍会执行并抛 `ReferenceError: window is not defined`
+ * （实测：全量跑用例时由 `layout-extra-coverage` 命中未捕获异常）。
+ * 卸载时必须连同 rAF 一起取消。
+ */
+const pendingTimers: number[] = [];
+const pendingFrames: number[] = [];
+function later(fn: () => void, delay: number): void {
+  const id = window.setTimeout(() => {
+    const at = pendingTimers.indexOf(id);
+    if (at >= 0) pendingTimers.splice(at, 1);
+    fn();
+  }, delay);
+  pendingTimers.push(id);
+}
+function nextFrame(fn: () => void): void {
+  const id = requestAnimationFrame(() => {
+    const at = pendingFrames.indexOf(id);
+    if (at >= 0) pendingFrames.splice(at, 1);
+    fn();
+  });
+  pendingFrames.push(id);
+}
 
 function runWithTransition(fn: () => void) {
   if (transitionTimer) {
@@ -484,6 +544,9 @@ const isEmpty = computed(() => mergedTabs.value.length === 0);
 
 function getMaxNavOffset(): number {
   if (!headerRef.value || !navRef.value) return 0;
+  // 延迟测量会在卸载 / 宿主环境销毁之后才执行（实测全量跑命中
+  // `ReferenceError: window is not defined`）：无 window 时按「不可滚动」处理
+  if (typeof window === "undefined") return 0;
 
   // 使用 header.clientWidth（padding-box 宽度）减去 computed padding，
   // 得到 header 的实际内容区宽度（content area）。
@@ -523,11 +586,6 @@ function checkScroll() {
   }
 
   if (canScroll.value) updateScrollState();
-
-  // 虚拟滚动偏移同步
-  if (props.virtualScroll) {
-    scrollOffset.value = navOffset.value;
-  }
 }
 
 function updateScrollState() {
@@ -555,6 +613,7 @@ function adaptiveStep(remainingForward: number, remainingBack: number): number {
 
 function scrollLeft() {
   if (!navRef.value) return;
+  userScrolled.value = true;
   runWithTransition(() => {
     const step = adaptiveStep(navOffset.value, 0);
     navOffset.value = Math.max(0, navOffset.value - step);
@@ -564,6 +623,7 @@ function scrollLeft() {
 
 function scrollRight() {
   if (!navRef.value) return;
+  userScrolled.value = true;
   runWithTransition(() => {
     const maxOffset = getMaxNavOffset();
     const remaining = maxOffset - navOffset.value;
@@ -579,6 +639,7 @@ function handleWheel(event: WheelEvent) {
   const maxOffset = getMaxNavOffset();
   if (maxOffset <= 0) return;
   event.preventDefault();
+  userScrolled.value = true;
   runWithTransition(() => {
     const remaining = maxOffset - navOffset.value;
     const rawStep = scrollStep();
@@ -607,7 +668,12 @@ function cancelTransition() {
 function scrollToActive() {
   if (!headerRef.value || !navRef.value || !props.modelValue) return;
   cancelTransition();
-  const escapedKey = CSS.escape(String(props.modelValue));
+  // 激活项变化会走到这里，此时窗口必须让位给激活项（见 `userScrolled`）。
+  userScrolled.value = false;
+  // 与 chat-page 同口径：`CSS` 在小程序 / 旧 WebView / happy-dom 里不存在，
+  // 裸调用会抛 ReferenceError，而本函数经 `nextTick` 调度、脱离组件错误边界。
+  const key = String(props.modelValue);
+  const escapedKey = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(key) : key;
   const activeTab = navRef.value.querySelector(`[data-key="${escapedKey}"]`) as HTMLElement;
   if (!activeTab) return;
 
@@ -750,17 +816,17 @@ function handleWindowBlur() {
 onMounted(() => {
   window.addEventListener("blur", handleWindowBlur);
   // 1. 立即触发（macrotask 确保 DOM 已渲染）
-  setTimeout(checkScroll, 0);
+  later(checkScroll, 0);
   // 2. requestAnimationFrame 确保布局已计算
-  requestAnimationFrame(() => {
+  nextFrame(() => {
     checkScroll();
     // 3. 额外一帧兜底（CSS 变量/字体可能需要两帧才能完全解析）
-    requestAnimationFrame(checkScroll);
+    nextFrame(checkScroll);
   });
   // 4. 长延迟兜底（适配动态加载/CSS 变量延迟解析场景）
-  setTimeout(checkScroll, 500);
+  later(checkScroll, 500);
   // 6. 首次滚动到激活 tab（无过渡动画）
-  setTimeout(scrollToActive, 100);
+  later(scrollToActive, 100);
   // 7. ResizeObserver 监听 header 尺寸变化（RAF 防抖回调见上方 Lifecycle 声明处）
   if (headerRef.value) {
     resizeObserver.observe(headerRef.value);
@@ -786,6 +852,9 @@ onUnmounted(() => {
   if (tooltipTimer.value) clearTimeout(tooltipTimer.value);
   if (hideTooltipTimer.value) clearTimeout(hideTooltipTimer.value);
   if (transitionTimer) clearTimeout(transitionTimer);
+  // 卸载后回调仍会读 window / DOM ref —— 必须在此统一取消
+  for (const id of pendingTimers.splice(0)) clearTimeout(id);
+  for (const id of pendingFrames.splice(0)) cancelAnimationFrame(id);
 });
 watch(
   () => props.modelValue,
@@ -799,14 +868,14 @@ watch(
 watch(
   () => props.tabs,
   () => {
-    setTimeout(checkScroll, 0);
+    later(checkScroll, 0);
   },
   { deep: true },
 );
 watch(
   () => props.editable,
   () => {
-    setTimeout(checkScroll, 0);
+    later(checkScroll, 0);
   },
 );
 </script>

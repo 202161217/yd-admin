@@ -1,5 +1,11 @@
 <template>
-  <div :class="classes" role="group" :aria-label="t('voiceInput.label')">
+  <div
+    :class="classes"
+    role="group"
+    :aria-label="formItemContext?.labelId ? undefined : t('voiceInput.label')"
+    :aria-labelledby="formItemContext?.labelId"
+    v-bind="formItemContext?.errorAriaAttrs?.value"
+  >
     <!-- 录音按钮 -->
     <button
       type="button"
@@ -14,7 +20,8 @@
 
     <!-- 录音状态 -->
     <template v-if="isActive">
-      <div :class="ns.e('timer')" aria-live="polite">
+      <!-- 计时器不进 live region：它每秒自动刷新，包在 aria-live 里会让读屏每秒播报一次 -->
+      <div :class="ns.e('timer')">
         {{ formattedDuration }}
       </div>
       <div :class="ns.e('wave')" aria-hidden="true">
@@ -47,9 +54,10 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useVoiceChat, VOICE_CHAT_PHASES } from "../../../composables/use-voice-chat.js";
 import { AUDIO_RECORDER_BAR_COUNT } from "../../../composables/use-audio-recorder.js";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { ComponentSize } from "../../../types";
 import type { VoiceChatResult } from "../../../composables/use-voice-chat.js";
 
@@ -94,6 +102,7 @@ const emit = defineEmits<{
 
 const ns = useNamespace("yd-voice-input");
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 /** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();

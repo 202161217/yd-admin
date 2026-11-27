@@ -80,7 +80,8 @@ import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
-import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
+import { getActiveElement, useFocusTrap } from "../../../composables/use-focus-trap";
 import YdIcon from "../icon/icon.vue";
 import type { ComponentSize } from "../../../types";
 import type { SourceItem } from "../sources/sources.vue";
@@ -111,7 +112,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const sources = computed<SourceItem[]>(() => props.sources ?? []);
+const sources = computed<SourceItem[]>(() => {
+  const list = Array.isArray(props.sources) ? props.sources : [];
+  return list.some((src) => !src) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   (e: "update:visible", value: boolean): void;
@@ -175,8 +179,16 @@ function close() {
   emit("close");
 }
 
+const escapeLayer = useEscapeLayer(() => props.visible);
+
+/**
+ * ⚠️ Escape 分支必须先经 `claim()`：本监听挂在面板根元素上，宿主 Modal / Drawer
+ * 的焦点陷阱在 `document` 上。`stopPropagation` 只在**认领成功**时调用 ——
+ * 若面板不在栈顶（其上又开了一层），必须放行让上层响应，否则两层都不关。
+ */
 function handleDialogKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") {
+    if (!escapeLayer.claim(e)) return;
     e.stopPropagation();
     close();
     return;
@@ -193,13 +205,19 @@ onBeforeUnmount(() => {
   previouslyFocused = null;
 });
 
-// 打开时移入焦点并记录来源（选中项回到默认）；关闭时回退焦点
+/**
+ * 打开时移入焦点并记录来源（选中项回到默认）；关闭时回退焦点。
+ *
+ * ⚠️ 必须 `immediate: true`：`visible` 由父组件传入，首帧即 `true` 是最常见
+ * 的用法（路由直达的来源面板）。没有 `immediate` 时焦点留在 body，而 Esc
+ * 监听挂在面板根元素上 —— 收不到 keydown，首次打开按 Esc 完全无响应。
+ */
 watch(
   () => props.visible,
   (visible) => {
     if (visible) {
       selectedIndex.value = normalizeIndex(props.defaultSelectedIndex);
-      previouslyFocused = document.activeElement as HTMLElement | null;
+      previouslyFocused = getActiveElement();
       nextTick(() => {
         panelEl.value?.focus();
       });
@@ -208,6 +226,7 @@ watch(
       previouslyFocused = null;
     }
   },
+  { immediate: true },
 );
 
 // 外部更新默认选中项 → 跟随（同样要归一，否则 NaN / 负数会让详情区空白）

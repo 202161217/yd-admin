@@ -162,6 +162,65 @@ describe("useJsonSerializer — deserialize validation", () => {
     expect(result.data!.groups).toHaveLength(1);
     expect(result.data!.meta).toEqual({});
   });
+
+  // `typeof x === "number"` 放行 `NaN` / `±Infinity`：坐标会一路传到 flow-node 的
+  // `translate(${x}, ${y})`，非法 SVG transform 被浏览器丢弃 → 节点静默消失。
+  // 文本路径经 JSON.parse 会转 null，但对象路径与 `1e999`（指数溢出 → Infinity）不会。
+  test("rejects non-finite node coordinates from the object path", () => {
+    const api = makeApi();
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      const result = api.deserialize({
+        ...validData(),
+        nodes: [{ id: "n1", label: "N1", x: bad, y: 0 }],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("n1");
+    }
+    // 正对照：同结构的有限坐标必须通过，证明上面的拒绝不是无条件拒绝
+    const ok = api.deserialize(validData());
+    expect(ok.success).toBe(true);
+    expect(ok.data!.nodes[0]!.x).toBe(0);
+  });
+
+  test("fromJSON rejects 1e999 coordinates that parse to Infinity", () => {
+    const api = makeApi();
+    const text = JSON.stringify(validData()).replace('"x":0', '"x":1e999');
+    expect(text).toContain("1e999");
+    const result = api.fromJSON(text);
+    expect(result.success).toBe(false);
+  });
+
+  test("NaN version is treated as legacy and normalized, not passed through", () => {
+    const api = makeApi();
+    const result = api.deserialize({ ...validData(), version: Number.NaN });
+    expect(result.success).toBe(true);
+    expect(result.data!.version).toBe(1);
+    expect(Number.isNaN(result.data!.version)).toBe(false);
+  });
+
+  // viewport 的 panX/panY 在 flow-chart 里是裸 ref（zoom 有 setter 归一，pan 没有），
+  // 脏值直接拼进 `translate(${panX}, ${panY})` —— 非法 SVG transform ⇒ 整图消失。
+  test("rejects non-finite viewport values but keeps finite ones", () => {
+    const api = makeApi();
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      for (const key of ["zoom", "panX", "panY"] as const) {
+        const result = api.deserialize({
+          ...validData(),
+          viewport: { zoom: 1, panX: 0, panY: 0, [key]: bad },
+        });
+        expect(result.success).toBe(false);
+        expect(typeof result.error).toBe("string");
+      }
+    }
+    // 正对照：有限 viewport 必须原样通过，且三项都保留
+    const ok = api.deserialize({ ...validData(), viewport: { zoom: 2, panX: -30, panY: 40 } });
+    expect(ok.success).toBe(true);
+    expect(ok.data!.viewport).toEqual({ zoom: 2, panX: -30, panY: 40 });
+    // 未提供 viewport 时字段保持 undefined（不能被"校验"改写成默认对象）
+    const none = api.deserialize(validData());
+    expect(none.success).toBe(true);
+    expect(none.data!.viewport).toBeUndefined();
+  });
 });
 
 describe("useJsonSerializer — fromJSON / validate / import", () => {

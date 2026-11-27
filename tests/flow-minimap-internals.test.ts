@@ -103,3 +103,116 @@ describe("FlowMinimap internals", () => {
     expect(wrapper!.find(".yd-flow-chart__minimap").exists()).toBe(true);
   });
 });
+
+/**
+ * `MinimapConfig.draggable` 此前**零消费** —— 类型、默认值解构、`resolvedConfig()`
+ * 返回值里都有它，却没有任何分支读取，`draggable: false` 完全不生效。
+ * 同一族的另一半漏洞在坐标换算：全局 mousemove 用 `e.target.closest("svg")`
+ * 取基准，指针一旦移出缩略图（target 变成外部元素）整条拖拽就静默中断。
+ */
+describe("MinimapConfig.draggable 生效", () => {
+  function viewportRect() {
+    const rect = wrapper!.find(".yd-flow-chart__minimap-viewport");
+    expect(rect.exists(), "viewport 指示框必须渲染").toBe(true);
+    return rect;
+  }
+
+  test("默认（未传 draggable）为可拖拽：光标 grab", async () => {
+    mountChart({ minimap: true, minimapConfig: { width: 200, height: 150 } });
+    await nextTick();
+    expect(viewportRect().attributes("style")).toContain("grab");
+  });
+
+  test("draggable: true 同样为 grab", async () => {
+    mountChart({
+      minimap: true,
+      minimapConfig: { width: 200, height: 150, draggable: true },
+    });
+    await nextTick();
+    expect(viewportRect().attributes("style")).toContain("grab");
+  });
+
+  test("draggable: false 时不再是 grab 光标", async () => {
+    mountChart({
+      minimap: true,
+      minimapConfig: { width: 200, height: 150, draggable: false },
+    });
+    await nextTick();
+    const style = viewportRect().attributes("style") ?? "";
+    expect(style).not.toContain("grab");
+    expect(style).toContain("pointer");
+  });
+
+  test("draggable: false 时 mousedown 不进入拖拽（不派发 drag）", async () => {
+    mountChart({
+      minimap: true,
+      minimapConfig: { width: 200, height: 150, draggable: false },
+    });
+    await nextTick();
+
+    const svgEl = wrapper!.find(".yd-flow-chart__minimap svg").element as SVGSVGElement;
+    const minimapComp = wrapper!.findComponent({ name: "YdFlowMinimap" });
+    svgEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 10, clientY: 10 }));
+    document.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, clientX: 40, clientY: 20 }),
+    );
+    await nextTick();
+
+    expect(minimapComp.emitted("drag")).toBeUndefined();
+  });
+
+  test("可拖拽时同一手势内的 Mousemove 派发 drag（对照）", async () => {
+    mountChart({ minimap: true, minimapConfig: { width: 200, height: 150 } });
+    await nextTick();
+
+    const svgEl = wrapper!.find(".yd-flow-chart__minimap svg").element as SVGSVGElement;
+    const minimapComp = wrapper!.findComponent({ name: "YdFlowMinimap" });
+    svgEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 10, clientY: 10 }));
+    document.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, clientX: 40, clientY: 20 }),
+    );
+    await nextTick();
+
+    const drags = minimapComp.emitted("drag") as unknown[] | undefined;
+    expect(drags, "可拖拽时 mousemove 必须派发 drag").toBeTruthy();
+    expect(drags!.length).toBeGreaterThan(0);
+  });
+
+  test("指针移出缩略图后拖拽仍继续（不再依赖 e.target 的祖先 svg）", async () => {
+    mountChart({ minimap: true, minimapConfig: { width: 200, height: 150 } });
+    await nextTick();
+
+    const svgEl = wrapper!.find(".yd-flow-chart__minimap svg").element as SVGSVGElement;
+    const minimapComp = wrapper!.findComponent({ name: "YdFlowMinimap" });
+    svgEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 10, clientY: 10 }));
+
+    // 目标落在画布外部元素上：旧实现 closest("svg") 为 null ⇒ 直接 return
+    document.body.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, clientX: 40, clientY: 20 }),
+    );
+    await nextTick();
+
+    const drags = minimapComp.emitted("drag") as unknown[] | undefined;
+    expect(drags, "移出缩略图后仍应派发 drag").toBeTruthy();
+    expect(drags!.length).toBeGreaterThan(0);
+    // 载荷必须用「按下时的 svg 矩形」换算（happy-dom 下为 0），而不是相对外部 target
+    expect(drags![0]).toEqual([10, 10, 40, 20]);
+  });
+});
+
+describe("draggable: false 时点击导航仍可用", () => {
+  test("mousedown 冒泡到容器，仍派发 mousedown（父组件据此导航）", async () => {
+    mountChart({
+      minimap: true,
+      minimapConfig: { width: 200, height: 150, draggable: false },
+    });
+    await nextTick();
+
+    const svgEl = wrapper!.find(".yd-flow-chart__minimap svg").element as SVGSVGElement;
+    const minimapComp = wrapper!.findComponent({ name: "YdFlowMinimap" });
+    svgEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 10, clientY: 10 }));
+    await nextTick();
+
+    expect(minimapComp.emitted("mousedown")).toBeTruthy();
+  });
+});

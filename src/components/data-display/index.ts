@@ -61,7 +61,12 @@ export { default as YdTimeline } from "./timeline/timeline.vue";
 export type { TimelineItem } from "./timeline/timeline.vue";
 export { default as YdTree } from "./tree/tree.vue";
 // tree.md / tree-node.md 的配置与 props 表以这些类型作标注 —— 不转发则 import type 不可达
-export { YdTreeNode, type TreeNodeType, type TreeContext } from "./tree/tree-node";
+export {
+  YdTreeNode,
+  type TreeNodeType,
+  type TreeContext,
+  type DropPosition,
+} from "./tree/tree-node";
 // tree.md 的 props 表以这些配置接口作参数标注 —— 不转发则 import type 不可达
 // ⚠️ 树形组件的配置接口叫 YdTreeConfig：table/types.ts 已有树形表格的 TreeConfig，
 // 同名会让两者在根 barrel 上静默不可用（check-doc-types 的冲突检测会拦）。

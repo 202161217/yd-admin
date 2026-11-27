@@ -67,6 +67,18 @@ export function getFocusableElements(container: ParentNode): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isTabbable);
 }
 
+/**
+ * 当前聚焦元素；无 `document`（SSR）时返回 `null`。
+ *
+ * 弹层组件常在 `watch(..., { immediate: true })` 里记录「打开前的焦点」以便关闭后归还。
+ * `immediate` 会在 **setup 阶段同步执行**，而服务端渲染首帧即打开（`modelValue: true`）
+ * 时 `document` 不存在 —— 裸读 `document.activeElement` 直接抛
+ * `TypeError: Cannot read properties of undefined`，整个页面 SSR 失败。
+ */
+export function getActiveElement(): HTMLElement | null {
+  return typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+}
+
 export function useFocusTrap(container: Ref<HTMLElement | null | undefined>) {
   /** 处理容器内 Tab/Shift+Tab（在 @keydown 里仅对 Tab 调用） */
   function handleTabKey(e: KeyboardEvent): boolean {

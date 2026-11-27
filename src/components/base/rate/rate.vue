@@ -33,7 +33,7 @@
       </span>
     </template>
     <span v-if="showText" :class="e('text')">{{
-      texts[Math.ceil(modelValue) - 1] || t("rate.score", { value: modelValue })
+      textsSafe[Math.ceil(modelValue) - 1] || t("rate.score", { value: modelValue })
     }}</span>
   </div>
 </template>
@@ -83,6 +83,15 @@ const emit = defineEmits<Emits>();
 const hoverValue = ref(0);
 
 /**
+ * 归一后的辅助文字表。
+ *
+ * 模板在 `showText` 为真时用 `texts[...]` 取值 —— `withDefaults` 只兜 `undefined`，
+ * 消费者显式传 `:texts="null"` 时下标访问抛 `Cannot read properties of null (reading '0')`，
+ * 整块评分挂载即崩（`showText` 默认 false，所以只有开启文字时才暴露）。
+ */
+const textsSafe = computed(() => (Array.isArray(props.texts) ? props.texts : []));
+
+/**
  * 归一后的星数。
  *
  * `count` 直接驱动 `v-for`，三类脏值各有不同的坏结果（与 `pin-input.length` 同族）：
@@ -114,8 +123,22 @@ watch(
   { immediate: true },
 );
 
-/** 半星值 2.5 → 第 3 颗（向上取整）；0 → 无选中 */
-const checkedIndex = computed(() => (props.modelValue > 0 ? Math.ceil(props.modelValue) : 0));
+/**
+ * 半星值 2.5 → 第 3 颗（向上取整）；0 → 无选中。
+ *
+ * ⚠️ 必须与 `focusIndex` 一样夹到 `safeCount`：`modelValue` 是受控 prop，
+ * 消费者按自己的业务（如把评分从 5 星改成 `count=3` 的紧凑展示）传 `4` / `Infinity`
+ * 时，`aria-checked` 只在「第 i 颗 === checkedIndex」时置真 —— 越界值让**每一颗都不匹配**，
+ * 整个 radiogroup 一个选中项都没有，读屏无法播报当前分值，界面也零高亮。
+ * `focusIndex` 的 watch 早就夹过，这里是同文件内的漏改。
+ */
+const checkedIndex = computed(() => {
+  const v = props.modelValue;
+  // `NaN` 无「饱和」语义（比较恒 false）⇒ 无选中；`Infinity` 是「远超上限」⇒ 饱和到最后一颗，
+  // 与上面 `focusIndex` 的 `Math.min(Math.ceil(v), safeCount)` 同口径。
+  if (typeof v !== "number" || Number.isNaN(v) || v <= 0) return 0;
+  return Math.min(Math.ceil(v), safeCount.value);
+});
 
 const { size: configSize } = useConfig();
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);

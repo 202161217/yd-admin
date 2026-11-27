@@ -92,6 +92,28 @@ describe("YdReasoning — controlled expanded (v-model)", () => {
     await wrapper.find(".yd-reasoning__header").trigger("click");
     expect(wrapper.emitted("update:expanded")!.at(-1)).toEqual([false]);
   });
+
+  // `expanded` 是受控 prop，首帧即 true 是常见用法（直接渲染已展开的推理过程）。
+  // watch 默认不对初值触发，缺 immediate 时挂载瞬间的状态同步会被静默丢弃。
+  test("initial expanded=true renders expanded on first frame", () => {
+    const wrapper = mountReasoning({ content: "x", expanded: true });
+    expect(wrapper.find(".yd-reasoning__content").exists()).toBe(true);
+    expect(wrapper.classes()).toContain("yd-reasoning--expanded");
+    expect(wrapper.find(".yd-reasoning__trigger").exists()).toBe(false);
+  });
+
+  // 初始化不是用户操作：immediate 同步置值时 emit 的回写 watcher 尚未注册，
+  // 不应对外多派发一次 update:expanded。
+  test("initial expanded=true does not emit update:expanded", () => {
+    const wrapper = mountReasoning({ content: "x", expanded: true });
+    expect(wrapper.emitted("update:expanded")).toBeUndefined();
+  });
+
+  test("initial expanded=false stays collapsed and silent", () => {
+    const wrapper = mountReasoning({ content: "x", expanded: false });
+    expect(wrapper.find(".yd-reasoning__content").exists()).toBe(false);
+    expect(wrapper.emitted("update:expanded")).toBeUndefined();
+  });
 });
 
 describe("YdReasoning — content rendering", () => {

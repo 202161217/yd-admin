@@ -1,4 +1,4 @@
-﻿/**
+/**
  * create-router tests — router factory, default routes and guard installation.
  */
 import { describe, test, expect, vi, afterEach } from "vite-plus/test";

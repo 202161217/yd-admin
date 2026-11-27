@@ -194,3 +194,54 @@ describe("useMenuPopover — 边界夹紧不得产出非法 CSS 值", () => {
     expect(px(style, "height")).toBeGreaterThan(0);
   });
 });
+
+/**
+ * 滚动条宽度探针的 DOM 清理（第一百八十六轮）。
+ *
+ * `getScrollbarWidth` 往 body 挂一个隐藏 div 读 `offsetWidth`，再 `remove()`。
+ * `offsetWidth` 会**强制同步布局**，上游 v-if 切换 / 重排期可能抛错；旧实现的
+ * `remove()` 写在 try 内，一旦抛错就永远不执行 —— 探针 div 永久留在 body 上
+ * （每实例一个，`position:absolute; top:-9999px`）。
+ */
+describe("useMenuPopover — getScrollbarWidth 的探针清理", () => {
+  test("offsetWidth 读取抛错时，隐藏探针 div 仍被移除", () => {
+    document.body.innerHTML = "";
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get() {
+        throw new Error("layout forced during mutation");
+      },
+    });
+    try {
+      const popover = useMenuPopover({
+        props: {},
+        submenuPositions: ref({}),
+        menuRef: ref(undefined),
+      });
+      // 抛错路径的回落值
+      expect(popover.getScrollbarWidth()).toBe(17);
+      expect(document.body.children.length).toBe(0);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", originalDescriptor);
+      } else {
+        delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+      }
+    }
+  });
+
+  test("正向对照：正常读取时探针被移除且宽度被缓存", () => {
+    document.body.innerHTML = "";
+    const popover = useMenuPopover({
+      props: {},
+      submenuPositions: ref({}),
+      menuRef: ref(undefined),
+    });
+    expect(Number.isFinite(popover.getScrollbarWidth())).toBe(true);
+    expect(document.body.children.length).toBe(0);
+  });
+});

@@ -45,6 +45,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { usePopper } from "../../../composables/use-popper";
 import { usePopperPosition } from "../../../composables/use-popper-position";
 import { Z_INDEX } from "../../../styles/tokens";
+import { restoreFocusFromPanel } from "../../../utils/restore-focus";
 import { t } from "../../../locales/index.js";
 
 const { e } = useNamespace("yd-popconfirm");
@@ -85,6 +86,18 @@ const popper = usePopper({
   clickOpenDelay: false,
   interactiveHover: false,
   popupRef,
+  /**
+   * 关闭时把焦点还给触发器。
+   *
+   * 气泡里是真实的确认 / 取消按钮，键盘用户 Tab 进气泡按 Enter 后气泡被 `v-if`
+   * 卸载，浏览器会把 `activeElement` 复位成 `<body>` —— 焦点丢失，后续 Tab 从页首
+   * 开始。`dropdown` 的 Escape 路径同样显式 `triggerRef.focus()`，这里统一走
+   * `restoreFocusFromPanel`：只在焦点确实在气泡内时归还，点击页面别处关闭不抢焦点。
+   *
+   * 必须挂在 `onHide`（`setVisible` 同步触发、DOM 尚未卸载）而不是 watch 之后：
+   * 那时面板已移除，`contains` 恒假。
+   */
+  onHide: () => restoreFocusFromPanel(popupRef.value, triggerRef.value),
 });
 
 const { triggerRef, visible, repositionKey, setVisible, onTriggerClick } = popper;

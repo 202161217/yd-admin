@@ -172,3 +172,58 @@ describe("YdStreamingMarkdown — code copy delegation", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * `debounceInterval` 归一。它是公开 prop（文档标称「渲染防抖间隔」），类型 `number`
+ * 但 `NaN` / 负数 / `Infinity` 全部合法，且被直接写进 `setTimeout`：
+ * 三者都会被钳到 ≈0ms ⇒ **每个分片都立即渲染，防抖整条失效**（流式场景下每帧一次全量解析）。
+ * `0` 是合法值（显式不防抖），不能回落成 50。
+ *
+ * 断言落在「传给 setTimeout 的延时」上：渲染链路是异步 + 动态 import，
+ * 用 DOM 是否已更新来反推防抖时长受环境速度影响，证伪不出来。
+ */
+describe("YdStreamingMarkdown — debounceInterval 归一", () => {
+  function captureDelays(): { delays: number[]; restore: () => void } {
+    const delays: number[] = [];
+    const original = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      fn: () => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      if (typeof ms === "number") delays.push(ms);
+      return original(fn, 0, ...args);
+    }) as typeof setTimeout);
+    return { delays, restore: () => spy.mockRestore() };
+  }
+
+  test.each([Number.NaN, Infinity, -50])(
+    "debounceInterval=%s falls back to 50ms",
+    async (debounceInterval) => {
+      const capture = captureDelays();
+      const wrapper = mount(YdStreamingMarkdown, {
+        props: { content: "hello", debounceInterval },
+        attachTo: document.body,
+      });
+      await flushPromises();
+      capture.restore();
+      // 挂载期的渲染防抖定时器必须拿到归一后的 50，而不是 NaN / Infinity / 负数
+      expect(capture.delays).toContain(50);
+      expect(capture.delays).not.toContain(debounceInterval);
+      wrapper.unmount();
+    },
+  );
+
+  test("debounceInterval=0 is preserved as a legal value", async () => {
+    const capture = captureDelays();
+    const wrapper = mount(YdStreamingMarkdown, {
+      props: { content: "hello", debounceInterval: 0 },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    capture.restore();
+    expect(capture.delays).toContain(0);
+    expect(capture.delays).not.toContain(50);
+    wrapper.unmount();
+  });
+});

@@ -1,6 +1,7 @@
 <template>
   <div
     :class="classes"
+    v-bind="restAttrs"
     @dragenter="handleDragEnter"
     @dragover.prevent
     @dragleave="handleDragLeave"
@@ -231,6 +232,7 @@ import { ref, computed, watch, nextTick, inject, useAttrs, useId } from "vue";
 import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
 import YdAttachmentPreview from "../attachment-preview/attachment-preview.vue";
@@ -247,6 +249,7 @@ import type { PromptContextItem } from "./prompt-context";
 
 defineOptions({
   name: "YdPromptInput",
+  inheritAttrs: false,
 });
 
 interface Props {
@@ -344,6 +347,12 @@ const mergedId = computed<string | undefined>(() => {
   if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
   return formItemContext?.inputId;
 });
+/** 根元素属性：剔除 `id`（已由 `mergedId` 落到内部 `<textarea>`），否则同一 id 会在文档里出现两次 */
+const restAttrs = computed(() => {
+  const { id: _ignored, ...rest } = attrs;
+  void _ignored;
+  return rest;
+});
 const { size: configSize } = useConfig();
 const textareaRef = ref<HTMLTextAreaElement>();
 const fileInputRef = ref<HTMLInputElement>();
@@ -421,6 +430,9 @@ const showContextMenu = computed(
     contextList.value.length > 0,
 );
 
+// 命令菜单 / 上下文菜单是独立的一层：宿主弹窗内按 Escape 只应收起菜单
+const menuEscapeLayer = useEscapeLayer(() => showCommands.value || showContextMenu.value);
+
 /** 当前展开的 listbox（两者互斥；都未展开时为 undefined，不产生悬空 `aria-controls`） */
 const activeListboxId = computed<string | undefined>(() => {
   if (showCommands.value) return commandListboxId.value;
@@ -447,6 +459,29 @@ const activeDescendantId = computed<string | undefined>(() => {
   }
   return undefined;
 });
+
+/**
+ * 让当前键盘游标对应的选项滚进视口。
+ *
+ * 命令 / 上下文面板都是 `max-height: 240px; overflow-y: auto`，而 `matchPromptCommands`
+ * 的 `limit` 是 8 项、每项 `min-height: 40px` —— 满列表 320px 必然溢出。
+ * 键盘分支此前只改 `activeCommandIndex`，`scrollTop` 恒 0：走到第 7 项时游标
+ * 已在可视区外，用户看不到高亮，但 `Enter` 会执行它（与第二百六十四轮
+ * `YdDropdown` 的非虚拟滚动是同一条缺陷）。
+ */
+function scrollActiveOptionIntoView(optionId: string): void {
+  const el = document.getElementById(optionId);
+  if (!el) return;
+  const container = el.closest<HTMLElement>(`.${ns.e("commands")}`);
+  if (!container) return;
+  const itemTop = el.offsetTop;
+  const itemBottom = itemTop + el.offsetHeight;
+  if (itemTop < container.scrollTop) {
+    container.scrollTop = itemTop;
+  } else if (itemBottom > container.scrollTop + container.clientHeight) {
+    container.scrollTop = itemBottom - container.clientHeight;
+  }
+}
 
 // token 估算文本 = 输入内容 + 已选引用的 key（近似真实发给模型的可见上下文）
 const tokenEstimateText = computed(() => {
@@ -500,11 +535,13 @@ function handleKeydown(event: KeyboardEvent) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       activeCommandIndex.value = (activeCommandIndex.value + 1) % list.length;
+      scrollActiveOptionIntoView(commandOptionId(activeCommandIndex.value));
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
       activeCommandIndex.value = (activeCommandIndex.value - 1 + list.length) % list.length;
+      scrollActiveOptionIntoView(commandOptionId(activeCommandIndex.value));
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -520,6 +557,8 @@ function handleKeydown(event: KeyboardEvent) {
       return;
     }
     if (event.key === "Escape") {
+      // 内嵌在 Modal 等弹层里时，只有本层是栈顶才消费这次按键
+      if (!menuEscapeLayer.claim(event)) return;
       event.preventDefault();
       commandsDismissed.value = true;
       return;
@@ -531,11 +570,13 @@ function handleKeydown(event: KeyboardEvent) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       activeContextIndex.value = (activeContextIndex.value + 1) % list.length;
+      scrollActiveOptionIntoView(contextOptionId(activeContextIndex.value));
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
       activeContextIndex.value = (activeContextIndex.value - 1 + list.length) % list.length;
+      scrollActiveOptionIntoView(contextOptionId(activeContextIndex.value));
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -551,6 +592,7 @@ function handleKeydown(event: KeyboardEvent) {
       return;
     }
     if (event.key === "Escape") {
+      if (!menuEscapeLayer.claim(event)) return;
       event.preventDefault();
       contextDismissed.value = true;
       return;
@@ -746,10 +788,18 @@ function adjustHeight() {
   if (textarea && props.autoResize) {
     const computedStyle = window.getComputedStyle(textarea);
     const lineHeight = parseFloat(computedStyle.lineHeight) || 24;
-    const maxHeight = lineHeight * props.maxRows + 8;
+    // `maxRows: number` 允许 NaN / Infinity / 负数（vue-tsc 与 prop 门禁全放行）：
+    // NaN 让 `Math.min(x, NaN)` 原样返回 ⇒ 写出 `height: NaNpx` 被浏览器丢弃、
+    // 退化成 `auto` 即**无上限**；负数写出负高度同样被丢弃。三者都让行数上限
+    // 静默消失（实测 NaN → "auto"、-1 → "-12px"）。与 `textarea.vue` 同口径。
+    const maxHeight =
+      typeof props.maxRows === "number" && Number.isFinite(props.maxRows) && props.maxRows > 0
+        ? lineHeight * props.maxRows + 8
+        : undefined;
 
     textarea.style.height = "auto";
-    const newHeight = Math.min(textarea.scrollHeight, maxHeight);
+    const newHeight =
+      maxHeight === undefined ? textarea.scrollHeight : Math.min(textarea.scrollHeight, maxHeight);
     textarea.style.height = `${newHeight}px`;
   }
 }

@@ -344,7 +344,7 @@
 
 <script setup lang="ts">
 import "./flow-node.css";
-import { computed } from "vue";
+import { computed, useSlots } from "vue";
 import type { Slot, VNode } from "vue";
 import type { FlowNode, FlowPort } from "../types";
 import { gatewaySymbolPath } from "../use-connection-render";
@@ -355,6 +355,8 @@ import {
   resolveNodePorts,
   getNodeWidth,
   getNodeHeight,
+  getNodeX,
+  getNodeY,
   computePortAbsolutePosition,
 } from "../utils";
 
@@ -385,6 +387,8 @@ const props = defineProps<{
   /** Custom `node-{kebab-type}` scoped slots forwarded from YdFlowChart */
   nodeSlots?: Record<string, Slot>;
 }>();
+
+const slots = useSlots();
 
 /** Resolve editable: new name takes precedence over deprecated */
 const _editable = computed(() => props.editable ?? false);
@@ -466,7 +470,11 @@ const nodeR = computed(() => {
 });
 
 const nodeTransform = computed(() => {
-  const { x, y, type, rotation } = props.node;
+  const { type, rotation } = props.node;
+  // 坐标与尺寸同源归一：`translate(NaN, 20)` / `translate(10, Infinity)` 都是非法
+  // transform，浏览器整条丢弃 ⇒ 节点静默落回 (0, 0)，无报错无告警。
+  const x = getNodeX(props.node);
+  const y = getNodeY(props.node);
   const w = type === "circle" ? nodeR.value * 2 : nodeW.value;
   const h = type === "circle" ? nodeR.value * 2 : nodeH.value;
   const cx = w / 2;
@@ -526,6 +534,10 @@ function toKebabCase(value: string): string {
  * Custom node content — takes precedence over the native template branch.
  * Resolution order: matching `node-{kebab-type}` scoped slot, then a globally
  * registered renderer for the node type, else the built-in template.
+ *
+ * 插槽来源有两处：`YdFlowChart` 内部以 `nodeSlots` prop 转发（插槽不跨组件继承），
+ * 而本组件被直接使用时由消费者写 `#node-{kebab-type}` —— `defineSlots` 声明的是后者，
+ * 只读 prop 会让直接使用时的插槽被静默丢弃。
  */
 const customNodeRender = computed<{ render: () => VNode[] } | null>(() => {
   const type = props.node.type ?? "";
@@ -535,7 +547,10 @@ const customNodeRender = computed<{ render: () => VNode[] } | null>(() => {
     selected: props.isSelected,
     editable: _editable.value,
   };
-  const slotFn = props.nodeSlots?.[`node-${kebab}`];
+  const name = `node-${kebab}`;
+  const slotFn =
+    props.nodeSlots?.[name] ??
+    (typeof slots[name] === "function" ? (slots[name] as Slot) : undefined);
   if (slotFn) {
     return { render: () => slotFn(scope) as VNode[] };
   }

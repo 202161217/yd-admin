@@ -48,3 +48,19 @@ const rangeValue2 = ref([])
 | ----------------- | ------------------- | -------- |
 | update:modelValue | `(value: string[])` | 值更新   |
 | change            | `(value: string[])` | 变化事件 |
+
+## 键盘操作
+
+触发器（`role="combobox"`）聚焦后：
+
+| 按键                            | 说明     |
+| ------------------------------- | -------- |
+| `Enter` / `Space` / `ArrowDown` | 打开面板 |
+| `Esc`                           | 关闭面板 |
+
+`disabled` 时所有键盘交互直接返回。
+
+面板内的日期格是原生 `<button>`，可用 `Tab` 逐个遍历、`Enter` 选中。
+
+> 面板内的方向键网格导航（`ArrowLeft/Right/Up/Down` 移动聚焦日）**尚未实现** —— `date-picker` 支持，
+> 本组件目前不支持。需要键盘高效选择日期时请使用 `YdDatePicker` 两次。

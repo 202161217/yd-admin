@@ -31,13 +31,13 @@
           {{ step.description }}
         </div>
         <div :class="e('panel-footer')">
-          <span :class="e('panel-indicator')"> {{ current + 1 }} / {{ steps.length }} </span>
+          <span :class="e('panel-indicator')"> {{ current + 1 }} / {{ stepsList.length }} </span>
           <span :class="e('panel-actions')">
             <button type="button" v-if="current > 0" :class="e('panel-btn')" @click="prev">
               {{ t("tour.prev") }}
             </button>
             <button type="button" :class="[e('panel-btn'), e('panel-btn--primary')]" @click="next">
-              {{ current === steps.length - 1 ? t("tour.finish") : t("tour.next") }}
+              {{ current === stepsList.length - 1 ? t("tour.finish") : t("tour.next") }}
             </button>
           </span>
         </div>
@@ -50,8 +50,9 @@
 import "./tour.css";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { throttle } from "../../../utils/core";
+import { safeQuerySelector } from "../../../utils/safe-query-selector";
 import { useNamespace } from "../../../composables/use-namespace";
-import { useFocusTrap } from "../../../composables/use-focus-trap";
+import { getActiveElement, useFocusTrap } from "../../../composables/use-focus-trap";
 import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { t } from "../../../locales/index.js";
 import type { TourEmits, TourProps } from "./types";
@@ -74,15 +75,23 @@ const { b, e } = useNamespace("yd-tour");
 
 const visible = ref(props.modelValue);
 /**
+ * 归一后的步骤列表。
+ *
+ * `withDefaults` 只兜 `undefined`：消费者传 `:steps="null"`（接口字段为 null 是常态）时
+ * `null` 会原样进来。模板的 `steps.length`、`step = steps[current]` 与 `next()` 的
+ * 长度比较都会在它上面抛 TypeError —— 整块组件挂载即崩。所有读取点统一走这里。
+ */
+const stepsList = computed(() => (Array.isArray(props.steps) ? props.steps : []));
+
+/**
  * 起始步骤索引。模板是 `v-if="visible && step"`，而 `step = steps[current]` ——
  * 索引一旦不是合法下标（`NaN` / `Infinity` / 负数 / 越界），`step` 为 `undefined`，
  * **整个引导弹窗不渲染**：没有遮罩、没有面板、没有任何报错，调用方只会觉得「引导没弹出来」。
  * `null` 也走同一路径（`steps[null]` 等于 `steps["null"]`）。故三处赋值点统一归一。
  */
 function normalizeStepIndex(value: unknown): number {
-  const list = props.steps ?? [];
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
-  const last = list.length - 1;
+  const last = stepsList.value.length - 1;
   if (last < 0) return 0;
   return Math.min(Math.max(Math.trunc(value), 0), last);
 }
@@ -96,7 +105,7 @@ const targetRect = ref<{
   height: number;
 } | null>(null);
 
-const step = computed(() => props.steps[current.value]);
+const step = computed(() => stepsList.value[current.value]);
 
 const panelRef = ref<HTMLElement | null>(null);
 const titleId = `yd-tour-title-${useId()}`;
@@ -129,7 +138,7 @@ watch(
   () => visible.value,
   (on) => {
     if (on) {
-      previousFocus = document.activeElement as HTMLElement | null;
+      previousFocus = getActiveElement();
       nextTick(() => focusFirst());
     } else if (previousFocus) {
       previousFocus.focus?.();
@@ -153,7 +162,10 @@ function measure() {
     targetRect.value = null;
     return;
   }
-  const el = document.querySelector<HTMLElement>(selector);
+  // `step.target` 是消费者提供的裸选择器：写错会让 `querySelector` 抛 `DOMException`，
+  // 而 measure() 挂在 onMounted / resize / scroll / v-model watcher 上 —— 一路崩到组件挂载。
+  // 写错与「没匹配到」同语义：不画高亮，面板居中。
+  const el = safeQuerySelector<HTMLElement>(selector);
   if (!el) {
     targetRect.value = null;
     return;
@@ -197,7 +209,7 @@ function close() {
 }
 
 function next() {
-  if (current.value >= props.steps.length - 1) {
+  if (current.value >= stepsList.value.length - 1) {
     visible.value = false;
     emit("update:modelValue", false);
     emit("finish");

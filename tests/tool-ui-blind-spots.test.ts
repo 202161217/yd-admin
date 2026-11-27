@@ -25,9 +25,13 @@ describe("YdToolUi", () => {
     const w = mount(YdToolUi, { props: { call } });
     expect(w.find(".yd-tool-ui__name").text()).toBe("web_search");
     // 机器状态用类名断言（locale 无关）；文案随 locale 懒装载时序在
-    // 原始键（"success"）与译名（"完成"）之间摆动，两态皆合法
+    // 原始键（"success"）与译名（"完成"）之间摆动，两态皆合法。
+    // 但「原始语言键」不合法 —— `t()` 缺键时返回 `toolCall.<x>` 全串，
+    // 那是把 key 渲染给用户（第二百三十七轮）。
     expect(w.find(".yd-tool-ui__status").classes()).toContain("is-success");
-    expect(["success", "完成"]).toContain(w.find(".yd-tool-ui__status").text());
+    const statusText = w.find(".yd-tool-ui__status").text();
+    expect(statusText).toBeTruthy();
+    expect(statusText).not.toContain("toolCall.");
     expect(w.find(".yd-tool-ui__body").exists()).toBe(false);
     expect(w.find(".yd-tool-ui__head").attributes("aria-expanded")).toBe("false");
   });

@@ -224,7 +224,13 @@ export function useCrudPageFilter(
   // ===========================================================================
 
   function executeQuery() {
-    const pageSize = props.pageSize ?? 20;
+    // ⚠️ `pageSize` 是 `number` prop：`0` / `NaN` / 负数全部合法，`??` 只兜
+    //    `null` / `undefined`，坏值会原样进 `query` 事件载荷（消费方直接拿它
+    //    请求后端 → 全量返回或 500）。与 `useCrudPage.buildParams`、
+    //    `use-table-data-pipeline.effectivePageSize` 同口径钳制到 ≥1 的整数。
+    const rawPageSize = props.pageSize ?? 20;
+    const pageSize =
+      Number.isFinite(rawPageSize) && rawPageSize >= 1 ? Math.floor(rawPageSize) : 20;
     const activeFilterValues = getActiveFilterValues();
     const params = { page: 1, pageSize, ...activeFilterValues };
 

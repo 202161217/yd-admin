@@ -106,6 +106,7 @@ import { safeHref } from "../../../utils/safe-href";
 import { useConfig } from "../../../composables/use-config";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import YdIcon from "../icon/icon.vue";
@@ -214,11 +215,15 @@ const isImage = computed(() => {
 const formattedSize = computed(() => {
   // 非有限数（±Infinity）会绕过 `!size` 守卫（它们 truthy），
   // 直接拼成 "Infinity MB" / "-Infinity B" 上屏。NaN 因 falsy 已落入空串分支。
-  if (!Number.isFinite(resolvedSizeBytes.value) || !resolvedSizeBytes.value) return "";
+  // 负值同理：`size` 多由后端回填（`{ name, url, size }`，不保证非负），
+  // `-5` 会原样渲染成 "-5 B"。0 仍是「未提供大小」，不渲染 "0 B"。
+  // 与 `upload.vue` 的 `formatSize` 同口径。
+  if (!Number.isFinite(resolvedSizeBytes.value) || resolvedSizeBytes.value <= 0) return "";
   if (resolvedSizeBytes.value < 1024) return `${resolvedSizeBytes.value} B`;
-  if (resolvedSizeBytes.value < 1024 * 1024) {
-    return `${(resolvedSizeBytes.value / 1024).toFixed(1)} KB`;
-  }
+  // ⚠️ 分档依据必须是舍入后的值：1048575 字节舍成 "1024.0" 却留在 KB 档
+  // 会渲染刻度上不存在的 "1024.0 KB"（下一字节就是 "1.0 MB"）。
+  const kb = Number((resolvedSizeBytes.value / 1024).toFixed(1));
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
   return `${(resolvedSizeBytes.value / (1024 * 1024)).toFixed(1)} MB`;
 });
 
@@ -287,9 +292,19 @@ function closePreview() {
   imageRef.value?.focus();
 }
 
-/** 浮层内的键盘处理：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式） */
+const escapeLayer = useEscapeLayer(showPreview);
+
+/**
+ * 浮层内的键盘处理：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式）。
+ *
+ * ⚠️ Escape 分支必须先经 `claim()`：监听挂在浮层元素上，宿主 Modal / Drawer
+ * 的焦点陷阱在 `document` 上 —— 互不知情时一次按键会同时关掉两层。
+ * Tab 圈闭与层级无关，必须在认领失败时照常执行。
+ */
 function onModalKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" || e.key === "Esc") closePreview();
+  if (e.key === "Escape" || e.key === "Esc") {
+    if (escapeLayer.claim(e)) closePreview();
+  }
   handleTabKey(e);
 }
 

@@ -64,7 +64,12 @@ function splitCSVRecords(text: string): CSVField[][] {
       }
       continue;
     }
-    if (char === '"') {
+    if (char === '"' && current === "") {
+      // ⚠️ 只在一个字段的**开头**识别引号段。值中间的裸引号（`5" screen`、
+      //    英寸标注、代码片段）若被当成段开头，会进入引号态吞掉后续所有
+      //    逗号与换行 —— 实测 `alice,5" screen\nbob,ok` 解析成 **1 行**，
+      //    `note` 变成 `5 screen\nbob,ok`，第二行数据整体消失且无报错。
+      //    与 `use-table-clipboard` 的 `parseClipboardGrid` 同口径。
       inQuotes = true;
       quoted = true;
     } else if (char === ",") {
@@ -198,7 +203,12 @@ export function useTableImport(
       const content = await readFileContent(file);
       importProgress.value = 50;
 
-      const type = file.name.endsWith(".csv") ? "csv" : "json";
+      // ⚠️ 扩展名判定必须大小写不敏感：Windows / macOS 的文件名普遍带大写扩展名
+      //    （`REPORT.CSV`、`导出.Csv`），而 `accept` 是 `.csv,.json` —— 文件选择器
+      //    里这些文件**可被选中**。`endsWith(".csv")` 严格匹配会把它们判成 JSON，
+      //    于是用户选了一个合法的 CSV 却收到
+      //    「Import failed: Unexpected token 'n', "name,age..." is not valid JSON」。
+      const type = file.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
       const data = importFromString(content, type);
 
       importProgress.value = 100;

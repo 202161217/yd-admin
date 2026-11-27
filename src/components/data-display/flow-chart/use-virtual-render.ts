@@ -50,10 +50,31 @@ export function useVirtualRender(
   viewport: Ref<ViewportBounds>,
   config?: VirtualRenderConfig,
 ): VirtualRenderResult {
-  const buffer = computed(() => toValue(config?.buffer) ?? 200);
-  const threshold = computed(() => toValue(config?.threshold) ?? 200);
+  /**
+   * 配置项归一化。
+   *
+   * `buffer` / `threshold` / `gridSize` 的类型都是 `number`，`NaN` / `Infinity` /
+   * `0` / 负数全部合法，组件侧又是公开 prop `virtualRenderConfig`。实测三档后果：
+   *
+   * | 输入 | 后果 |
+   * | ---- | ---- |
+   * | `gridSize: 0` | `Math.floor(x / 0)` → `±Infinity` → `for (c = -Infinity; c <= Infinity; c++)` **死循环**（`-Infinity + 1` 仍是 `-Infinity`） |
+   * | `buffer: NaN` | `expandedViewport` 全 `NaN` → 与任何节点都不相交 → **可见节点 0 个**（画布空白） |
+   * | `threshold: NaN` | `nodes.length >= NaN` 恒 false → 虚拟渲染静默关闭 |
+   *
+   * 回落值取文档默认（200 / 200 / 300）；`threshold` 的 `0` 是合法值（总是启用）。
+   */
+  function finiteOr(raw: number | undefined, fallback: number, allowZero: boolean): number {
+    if (raw === undefined) return fallback;
+    if (!Number.isFinite(raw)) return fallback;
+    if (allowZero) return raw >= 0 ? raw : fallback;
+    return raw > 0 ? raw : fallback;
+  }
+
+  const buffer = computed(() => finiteOr(toValue(config?.buffer), 200, true));
+  const threshold = computed(() => finiteOr(toValue(config?.threshold), 200, true));
   const useSpatialIndex = computed(() => toValue(config?.spatialIndex) ?? true);
-  const cellSize = computed(() => toValue(config?.gridSize) ?? 300);
+  const cellSize = computed(() => finiteOr(toValue(config?.gridSize), 300, false));
 
   // Dirty flag: skip grid rebuild during rapid viewport-only changes (pan/zoom)
   const gridDirty = shallowRef(true);

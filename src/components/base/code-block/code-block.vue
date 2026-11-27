@@ -76,6 +76,7 @@ import { copyText } from "../../../utils/clipboard";
 import { renderShikiHtml } from "../../../utils/shiki-render.js";
 import { useConfig } from "../../../composables/use-config";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import YdIcon from "../icon/icon.vue";
@@ -225,8 +226,15 @@ function handleInsert() {
 }
 
 // 全屏：进入时挂 ESC 监听，退出/卸载即摘除
+//
+// ⚠️ 必须经 `useEscapeLayer` 认领：宿主 Modal / Drawer 在 document 上监听 Escape，
+// 而本监听挂在 window 上，两者互不知情 —— 一次按键会把全屏与宿主弹窗一起关掉
+// （实测：Modal 内打开全屏后按 Esc，`modalOpen` 与全屏态同时翻转）。接入层级栈后
+// 只有栈顶层响应，且认领过的事件会被 `consumedEvents` 挡住后续监听。
+const escapeLayer = useEscapeLayer(fullscreen);
 function onEscKeydown(event: KeyboardEvent) {
   if (event.key !== "Escape") return;
+  if (!escapeLayer.claim(event)) return;
   fullscreen.value = false;
   window.removeEventListener("keydown", onEscKeydown);
 }

@@ -53,7 +53,16 @@
   border: 1px solid var(--yd-color-border);
   border-radius: var(--yd-radius-sm);
 }
-.yd-time-picker__column:focus-within {
+/*
+ * 键盘游标所在的列。
+ *
+ * 此前这里写的是 `:focus-within`，但焦点**从不进入面板** —— 项是 `div[role=option]`
+ * 不可聚焦，整个键盘模型的落点是触发器 `<input>`（面板走 Teleport，属触发器
+ * `aria-controls` 指向的外部区域）。于是这条补偿在现代码里一次都没命中过：
+ * 用户按方向键在改哪一列，屏幕上没有任何提示。
+ * 改为由 `activeColumn` 驱动的修饰类，与 `aria-activedescendant` 同源。
+ */
+.yd-time-picker__column--active {
   border-color: var(--yd-color-primary);
   box-shadow: 0 0 0 2px var(--yd-color-primary-100);
 }

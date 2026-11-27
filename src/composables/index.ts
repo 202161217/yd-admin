@@ -7,6 +7,7 @@ export { useNamespace } from "./use-namespace.js";
 export { useConfig } from "./use-config.js";
 export { useEscapeLayer, getEscapeLayerDepth, getTopEscapeLayerId } from "./use-escape-layer.js";
 export type { UseEscapeLayerReturn } from "./use-escape-layer.js";
+export { useHtmlDirection } from "./use-html-direction.js";
 export type { ConfigContext } from "./use-config.js";
 export { useDirection, mirrorPlacement } from "./use-direction.js";
 export type { UseDirectionReturn } from "./use-direction.js";
@@ -21,12 +22,16 @@ export { useBreakpoint } from "./use-breakpoint.js";
 export type { UseBreakpointOptions, UseBreakpointReturn } from "./use-breakpoint.js";
 export { useFormValidate } from "./use-form-validate.js";
 export { useLoginForm } from "./use-login-form.js";
+export type { LoginFormData, UseLoginFormOptions, UseLoginFormReturn } from "./use-login-form.js";
 export { useLoadingBar, loadingBar } from "./use-loading-bar.js";
 export { createWatermark, removeWatermark } from "./use-watermark.js";
 
 // Overlay composable
 export { useOverlay } from "./use-overlay.js";
 export type { UseOverlayOptions, UseOverlayReturn } from "./use-overlay.js";
+
+// Body scroll lock — 全局引用计数，自定义浮层必须复用它才能与内置浮层正确嵌套
+export { useBodyScrollLock, lockBodyScroll, unlockBodyScroll } from "./use-body-scroll-lock.js";
 
 // Drag slider composable
 export { useDragSlider } from "./use-drag-slider.js";
@@ -102,6 +107,7 @@ export type {
   AiTokenUsage,
   UseChatOptions,
   UseChatReturn,
+  UseChatAbortInfo,
 } from "./use-chat.js";
 
 // AI streaming / voice / mcp composables

@@ -35,6 +35,27 @@ describe("stringifyCellValue", () => {
     expect(stringifyCellValue({ a: 1 })).toBe('{"a":1}');
   });
 
+  /**
+   * 单元格值来自消费者的 `data`，类型是 `unknown` —— ORM 实体、API 响应里带
+   * 自引用（`node.parent.children[0] === node` 这类树结构）是常见形态。
+   * `JSON.stringify` 对循环引用抛 `TypeError`，而本函数在**数据管道的逐行谓词**里
+   * 被调用（`use-table-data-pipeline` 的 text 分支），抛点即表格渲染期 ——
+   * 整张表白屏，而不是单个单元格显示异常。
+   *
+   * 与 `tool-call` / `agent-workflow` / `tool-ui` 的同族函数保持同一契约：
+   * 序列化失败时返回可读的兜底文本，绝不抛。
+   */
+  test("循环引用对象不能抛错（与其它 stringify 辅助同契约）", () => {
+    const cyclic: Record<string, unknown> = { name: "n" };
+    cyclic.self = cyclic;
+    expect(() => stringifyCellValue(cyclic)).not.toThrow();
+    expect(typeof stringifyCellValue(cyclic)).toBe("string");
+  });
+
+  test("含 BigInt 的对象也不能抛错", () => {
+    expect(() => stringifyCellValue({ n: 1n })).not.toThrow();
+  });
+
   test("原始值走 String()", () => {
     expect(stringifyCellValue("x")).toBe("x");
     expect(stringifyCellValue(12)).toBe("12");

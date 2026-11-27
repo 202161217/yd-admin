@@ -2,7 +2,7 @@
  * 纯 SVG 图表共享 Composable
  * 提供缩放、坐标轴、tooltip、颜色（支持暗色模式CSS变量）、动画、自适应等通用能力
  */
-import { ref, computed, type Ref } from "vue";
+import { ref, computed, watch, type Ref } from "vue";
 import { t } from "../../../../locales";
 import { useResizeObserver } from "../../../../composables/use-resize-observer";
 
@@ -139,11 +139,16 @@ export function getChartPrimaryAlpha(alpha: number): string {
   } catch {
     // fall through
   }
-  const hex = getChartPrimaryColor().replace("#", "");
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  // `--yd-color-primary` 的值是消费者直接写的，可能是 `#abc` 简写、`rgb(...)` 或颜色名。
+  // 只按 6 位切分会产出 `rgba(240, 0, NaN, …)` 这类非法色值，浏览器静默丢弃 ⇒ 选区框不可见。
+  // 与 `chart-heatmap.vue` 的 `interpolateColor` 同口径：展开 3 位、非十六进制通道回 0。
+  const raw = getChartPrimaryColor().trim().replace(/^#/, "");
+  const hex = raw.length === 3 ? raw.replace(/./g, (ch) => ch + ch) : raw;
+  const channel = (start: number): number => {
+    const v = parseInt(hex.slice(start, start + 2), 16);
+    return Number.isNaN(v) ? 0 : v;
+  };
+  return `rgba(${channel(0)}, ${channel(2)}, ${channel(4)}, ${alpha})`;
 }
 export function getChartErrorColor(): string {
   return cssVar("--yd-color-error", "#ef4444");
@@ -305,17 +310,29 @@ export function useTooltipPosition(containerRef: Ref<HTMLElement | null>) {
 }
 
 // ====== Main Composable ======
+/**
+ * 配置项可传普通对象，也可传 getter 对象（`{ get height() { return props.height } }`）。
+ *
+ * ⚠️ 传**普通对象**时它是一个 setup 期快照：`{ height: props.height, colors: colors.value }`
+ * 在组件创建时求值一次就固化，父组件之后改 prop 不会再进入 `useChart`。实测 7 个图表
+ * 都这样传：`height` 从 300 改成 500 后 `<svg height>` 与 `viewBox` 仍是 300、`colors`
+ * 改了填充色不变、`showAxis` 置 false 后坐标轴照常渲染，全都无报错。
+ * 传 getter 对象时 `opts` 每次求值都重新读取，配置随 props 变化生效。
+ */
+export type ChartOptionsSource = ChartOptions | (() => ChartOptions);
+
 export function useChart(
   svgRef: Ref<SVGSVGElement | null>,
   tooltipRef: Ref<HTMLDivElement | null>,
-  options?: ChartOptions,
+  options?: ChartOptionsSource,
 ) {
-  const opts = {
+  const readOptions = typeof options === "function" ? options : () => options;
+  const opts = computed(() => ({
     padding: [20, 20, 40, 50] as [number, number, number, number],
     showGrid: true,
     showAxis: true,
     showLabel: true,
-    labelPosition: "top",
+    labelPosition: "top" as "top" | "inside",
     showTooltip: true,
     showLegend: false,
     smooth: false,
@@ -323,8 +340,8 @@ export function useChart(
     nice: true,
     animationDuration: 300,
     emptyText: t("common.noData"),
-    ...options,
-  };
+    ...readOptions(),
+  }));
 
   /**
    * ⚠️ `width` / `height` 是消费者的 `number`（默认 600 / 400），`NaN` / `Infinity` /
@@ -335,8 +352,16 @@ export function useChart(
    */
   const safeSize = (raw: number | undefined, fallback: number): number =>
     typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : fallback;
-  const width = ref(safeSize(opts.width, 600));
-  const height = ref(safeSize(opts.height, 400));
+  const width = ref(safeSize(opts.value.width, 600));
+  const height = ref(safeSize(opts.value.height, 400));
+  // 高度 prop 变化要落地到 svg（ResizeObserver 只覆盖「容器自身尺寸变了」的情形：
+  // 容器高度由 svg 撑开时，不更新 height 就不会触发观察回调，图表永久停在旧高度）
+  watch(
+    () => safeSize(opts.value.height, 400),
+    (next) => {
+      height.value = next;
+    },
+  );
   const tooltipData = ref<TooltipData | null>(null);
   const dataLoaded = ref(false);
   const loading = ref(false);
@@ -372,11 +397,15 @@ export function useChart(
   const transitionTimers = new Set<ReturnType<typeof setTimeout>>();
 
   // ====== Computed Viewport ======
-  const viewWidth = computed(() => Math.max(width.value - opts.padding[1] - opts.padding[3], 10));
-  const viewHeight = computed(() => Math.max(height.value - opts.padding[0] - opts.padding[2], 10));
+  const viewWidth = computed(() =>
+    Math.max(width.value - opts.value.padding[1] - opts.value.padding[3], 10),
+  );
+  const viewHeight = computed(() =>
+    Math.max(height.value - opts.value.padding[0] - opts.value.padding[2], 10),
+  );
 
-  const chartLeft = computed(() => opts.padding[3]);
-  const chartTop = computed(() => opts.padding[0]);
+  const chartLeft = computed(() => opts.value.padding[3]);
+  const chartTop = computed(() => opts.value.padding[0]);
 
   // ====== Scale Creation ======
   /**
@@ -397,7 +426,7 @@ export function useChart(
     }
     const min = Math.min(...finite);
     const max = Math.max(...finite);
-    const [niceMin, niceMax] = opts.nice ? niceRange(min, max) : [min, max];
+    const [niceMin, niceMax] = opts.value.nice ? niceRange(min, max) : [min, max];
     return createLinearScale([niceMin, niceMax], range);
   }
 
@@ -432,7 +461,7 @@ export function useChart(
    * 归一为「非负有限数」，非法值回落默认 300；`0` 保留（= 关闭动画）。
    */
   const safeDuration = (duration?: number): number => {
-    const raw = duration ?? opts.animationDuration;
+    const raw = duration ?? opts.value.animationDuration;
     return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 300;
   };
 
@@ -510,7 +539,7 @@ export function useChart(
   ) {
     const borderColor = getChartBorderColor();
     const textColor = getChartTextColor();
-    const showAxis = opts.showAxis !== false;
+    const showAxis = opts.value.showAxis !== false;
 
     // X axis line
     if (showAxis) {
@@ -545,8 +574,8 @@ export function useChart(
     // X ticks & labels
     // showLabel 只管类目文案，刻度线属于坐标轴本体（随 showAxis 显隐）
     if (showAxis && "bandwidth" in xScale) {
-      const showLabel = opts.showLabel !== false;
-      const insideLabel = opts.labelPosition === "inside";
+      const showLabel = opts.value.showLabel !== false;
+      const insideLabel = opts.value.labelPosition === "inside";
       xData.forEach((d) => {
         const x = xScale.map(String(d)) + xScale.bandwidth / 2;
         const tick = createSvgElement("line", {
@@ -616,7 +645,7 @@ export function useChart(
   // ====== Legend ======
   function drawLegend(svg: SVGSVGElement, items: LegendItem[], onToggle?: (name: string) => void) {
     const legendGroup = createSvgElement("g", {
-      transform: `translate(0, ${-opts.padding[0] + 4})`,
+      transform: `translate(0, ${-opts.value.padding[0] + 4})`,
     });
     let offset = 0;
 
@@ -670,7 +699,7 @@ export function useChart(
   function initLegend(names: string[]) {
     const items: LegendItem[] = names.map((name, i) => ({
       name,
-      color: opts.colors[i % opts.colors.length] ?? getDefaultColors()[i % 10]!,
+      color: opts.value.colors[i % opts.value.colors.length] ?? getDefaultColors()[i % 10]!,
       active: true,
     }));
     legendItems.value = items;
@@ -709,7 +738,7 @@ export function useChart(
       "font-size": 14,
       fill: textColor,
     });
-    text.textContent = opts.emptyText;
+    text.textContent = opts.value.emptyText;
     svg.appendChild(text);
   }
 
@@ -729,6 +758,15 @@ export function useChart(
     for (const timer of transitionTimers) clearTimeout(timer);
     transitionTimers.clear();
   }
+
+  /**
+   * `colors` 对外是**响应式**的：4 个图表的模板直接用它作填充色（`chartColors[i % …]`），
+   * 返回快照会让 `colors` prop 的变更只在 tooltip / 标签上生效、填充色不动 ——
+   * 同一份配置两套来源，实测改色后图形颜色不变。
+   * `options` 是合并后的配置快照（`width` / `height` 的注释本就写明「初始」），
+   * 内部逻辑一律读响应式的 `opts`，不读它。
+   */
+  const chartColors = computed(() => opts.value.colors);
 
   return {
     width,
@@ -760,7 +798,7 @@ export function useChart(
     setLoading,
     initResize,
     destroy,
-    colors: opts.colors,
-    options: opts,
+    colors: chartColors,
+    options: opts.value,
   };
 }

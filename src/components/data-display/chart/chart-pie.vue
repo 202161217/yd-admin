@@ -177,6 +177,7 @@ const svgRef = ref<SVGSVGElement | null>(null);
 
 const chartState = useChartState({
   highlightedIndex: computed(() => props.highlightedIndex),
+  items: data,
 });
 
 const hoverOffset = 10; // px, distance slice moves outward on hover
@@ -191,14 +192,23 @@ const sliceTransforms = computed(() => {
   });
 });
 
+// ⚠️ 传 getter 对象而不是裸值：裸值在 setup 期求值一次就固化，prop 后续变化静默失效。
 const chart = useChart(
   svgRef as Ref<SVGSVGElement | null>,
   ref(null) as Ref<HTMLDivElement | null>,
   {
-    height: props.height,
-    showTooltip: props.showTooltip,
-    emptyText: props.emptyText,
-    colors: colors.value,
+    get height() {
+      return props.height;
+    },
+    get showTooltip() {
+      return props.showTooltip;
+    },
+    get emptyText() {
+      return props.emptyText;
+    },
+    get colors() {
+      return colors.value;
+    },
   },
 );
 

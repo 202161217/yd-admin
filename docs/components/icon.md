@@ -102,3 +102,27 @@ const customSvg =
 
 > ⚠️ 名称是**复数 / 完整拼写**：是 `settings` 不是 `setting`，也没有 `home`。
 > 名字写错不会报错，只会渲染成空（回退到默认插槽），属易漏的静默失败。
+
+## 注册自定义图标
+
+```ts
+import { registerIcon, getIcon } from "yd-admin";
+
+registerIcon("custom-star", '<path d="M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4-2-7.5L-2 9h7z"/>');
+
+getIcon("custom-star"); // => '<path d="M12 2l3 7h7l…"></path>'
+```
+
+`registerIcon(name, svg)` 把一段 SVG 片段写入全局注册表，之后 `<YdIcon name="custom-star" />` 即可使用。
+`getIcon(name)` 返回片段原文，`getIconRegistry()` 返回冻结的副本。
+
+| 规则        | 说明                                                                              |
+| ----------- | --------------------------------------------------------------------------------- |
+| 重名        | 已存在的名字不会被覆盖（内置图标不可替换），开发期打印警告                        |
+| 容量        | 上限 500 个；超出后新增被拒绝并警告                                               |
+| 内容形态    | 接受裸片段（`<path/>`），也接受整段 `<svg>…</svg>`                                |
+| **净化**    | 入库前经 DOMPurify 按 SVG 白名单过滤：脚本类标签、`on*` 事件与危险 URL 属性被剥除 |
+| 无 DOM 环境 | SSR / 纯 Node 下无法做 DOM 净化，注册内容在该环境渲染为空（客户端重新注册后正常） |
+
+> ⚠️ **不要**把未经校验的用户输入直接拼进 `getIcon` 的返回值再交给 `v-html` ——
+> 净化发生在**注册**时，`getIcon` 的输出按可信内容处理。

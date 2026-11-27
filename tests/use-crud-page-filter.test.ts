@@ -140,6 +140,24 @@ describe("useCrudPageFilter — query and reset", () => {
     expect(queryEvent![1]).toEqual({ page: 1, pageSize: 20, name: "zhang" });
   });
 
+  /**
+   * `pageSize` 是组件 prop（`number` 类型），`0` / `NaN` / 负数全部合法，而
+   * `query` 事件的载荷就是消费方拿去请求后端的参数 —— `?? 20` 只兜
+   * `null` / `undefined`，坏值会原样进 `pageSize: 0`（后端 500 或返回全量）。
+   * 与 `useCrudPage.buildParams` / `use-table-data-pipeline.effectivePageSize`
+   * 同口径钳制到 ≥1。
+   */
+  test("degenerate pageSize never reaches the query payload", () => {
+    for (const bad of [0, Number.NaN, -5, 2.7]) {
+      const { handleQuery, events } = setup({ pageSize: bad });
+      handleQuery();
+      const queryEvent = events.find((e) => e[0] === "query");
+      const payload = queryEvent![1] as { pageSize: number };
+      expect(payload.pageSize).toBeGreaterThanOrEqual(1);
+      expect(Number.isInteger(payload.pageSize)).toBe(true);
+    }
+  });
+
   test("handleReset clears values and resets enabled state", () => {
     const modelValue = { name: "zhang", status: "a" };
     const { handleReset, events, filterValues, enabledFilters, toggleFilter } = setup({

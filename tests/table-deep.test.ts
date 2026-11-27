@@ -1,4 +1,4 @@
-﻿import { describe, test, expect, vi, afterEach } from "vite-plus/test";
+import { describe, test, expect, vi, afterEach } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick, ref } from "vue";
 import YdTable from "../src/components/data-display/table/table.vue";

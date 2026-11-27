@@ -108,6 +108,21 @@ describe("formatTokenCount", () => {
     expect(formatTokenCount(Number.NaN)).toBe("0");
     expect(formatTokenCount(Number.POSITIVE_INFINITY)).toBe("0");
   });
+
+  test("舍入跨档时让给下一档，不渲染不存在的刻度 1000k", () => {
+    // k 档 toFixed(1) 后 999950 会舍成 "1000.0"，若仍留在 k 档就是 "1000k"
+    expect(formatTokenCount(999_949)).toBe("999.9k");
+    expect(formatTokenCount(999_950)).toBe("1M");
+    expect(formatTokenCount(999_999)).toBe("1M");
+    // 与真正的 100 万逐字符一致 —— 同值不能有两种写法
+    expect(formatTokenCount(999_950)).toBe(formatTokenCount(1_000_000));
+    // 下限同理：999.6 舍入成 1000 时应进 k 档而不是显示 "1000"
+    expect(formatTokenCount(999.4)).toBe("999");
+    expect(formatTokenCount(999.6)).toBe("1k");
+    // M 档跨 G 档：999950000 舍成 "1000.0" 时同样不能渲染 "1000M"
+    expect(formatTokenCount(999_949_999)).toBe("999.9M");
+    expect(formatTokenCount(999_950_000)).toBe("1G");
+  });
 });
 
 describe("端到端：model meta ⇒ 占用档位", () => {

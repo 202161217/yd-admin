@@ -1,4 +1,5 @@
 import type { KgEntity, KgLayoutConfig, KgPositions, KgRelation } from "./types";
+import { finiteCoord, finiteOr, finiteRatio } from "./utils";
 
 /**
  * 力导向布局仿真（纯函数，不依赖 Vue）
@@ -50,37 +51,86 @@ export function simulateForce(
   rawConfig: Partial<KgLayoutConfig> = {},
   initial?: KgPositions,
 ): KgPositions {
-  const config = { ...DEFAULT_CONFIG, ...rawConfig };
+  // `{ ...DEFAULT_CONFIG, ...rawConfig }` 只兜 `undefined`：`KgLayoutConfig` 的数值项
+  // 类型是 `number`，`NaN` / `±Infinity` 全部穿透并进入算术。实测后果分三档：
+  // ① `alphaThreshold: -0.5` ⇒ `pow(负数, 1/300) = NaN` ⇒ `alphaDecay = NaN` ⇒
+  //    所有节点坐标 NaN（实体全部不渲染，控制台零报错）；
+  // ② `alphaThreshold: 1.5` / `velocityDecay: 2` / 负数 ⇒ 坐标飞到 1e13 ~ 1e89；
+  // ③ `maxIterations: Infinity` ⇒ `pow(x, 0) = 1` ⇒ `alphaDecay = 0` ⇒ alpha 永不衰减
+  //    ⇒ **正式循环永不终止**（页面冻结）。
+  // 逐项归一的语义见 utils.ts 的三个函数族注释。
+  const config = {
+    width: finiteOr(rawConfig.width, DEFAULT_CONFIG.width),
+    height: finiteOr(rawConfig.height, DEFAULT_CONFIG.height),
+    linkDistance: finiteCoord(rawConfig.linkDistance, DEFAULT_CONFIG.linkDistance),
+    chargeStrength: finiteCoord(rawConfig.chargeStrength, DEFAULT_CONFIG.chargeStrength),
+    centerGravity: finiteCoord(rawConfig.centerGravity, DEFAULT_CONFIG.centerGravity),
+    // kg 的语义是 `vx *= 1 - velocityDecay`（与 flow-chart 的 `vx *= velocityDecay`
+    // 相反）：合法域是 `[0, 1]`，`1` = 立即停住、`0` = 不衰减。越界会让速度指数增长。
+    velocityDecay: finiteRatio(rawConfig.velocityDecay, DEFAULT_CONFIG.velocityDecay),
+    // 迭代上限同时是 `pow` 的指数分母（`pow(threshold, 1/maxIterations)`）⇒ 必须为正。
+    // 实测 `maxIterations: -1` + `warmupTicks: 200` 让 `alphaDecay = 1 - pow(0.005, -1) = -199`
+    // ⇒ 每轮 `alpha *= 200` ⇒ 200 轮后 alpha 溢出为 Infinity ⇒ 坐标全 NaN；
+    // `Infinity` 让指数为 0 ⇒ `alphaDecay = 0` ⇒ **正式循环永不终止**（页面冻结）。
+    maxIterations: finiteOr(rawConfig.maxIterations, DEFAULT_CONFIG.maxIterations),
+    // 阈值同时是 `pow` 的底数与循环终止判据 ⇒ 合法域是 `(0, 1]`。`0` 会让
+    // `pow(0, 1/300) = 0` ⇒ decay = 1 ⇒ 首轮后 alpha 归零（退化成「只迭代一次」）；
+    // 负数 ⇒ `pow(负, 分数) = NaN`；`> 1` ⇒ decay 为负、alpha 反向增长。
+    alphaThreshold:
+      typeof rawConfig.alphaThreshold === "number" &&
+      Number.isFinite(rawConfig.alphaThreshold) &&
+      rawConfig.alphaThreshold > 0 &&
+      rawConfig.alphaThreshold <= 1
+        ? rawConfig.alphaThreshold
+        : DEFAULT_CONFIG.alphaThreshold,
+    barnesHut: rawConfig.barnesHut ?? DEFAULT_CONFIG.barnesHut,
+    warmupTicks: finiteCoord(rawConfig.warmupTicks, DEFAULT_CONFIG.warmupTicks),
+    preserveExisting: rawConfig.preserveExisting ?? DEFAULT_CONFIG.preserveExisting,
+  };
   const count = Math.max(entities.length, 1);
   const radius = Math.sqrt(count) * 30;
 
   const nodes: SimNode[] = entities.map((e, i) => {
     const init = initial?.[e.id];
     const angle = (i / count) * Math.PI * 2;
+    // 初值同样要归一：`preset` 布局把消费者的 `x` / `y` 原样写进 positions，
+    // 随后切到 `force` 时它们又作为 `initial` 回来并因 `preserveExisting` 被
+    // `fixed` 锁死 —— 一个 `NaN` 初值会让该节点**永久**停在 NaN（其余节点正常）。
+    const ix = typeof init?.x === "number" && Number.isFinite(init.x) ? init.x : undefined;
+    const iy = typeof init?.y === "number" && Number.isFinite(init.y) ? init.y : undefined;
     return {
       id: e.id,
-      x: init?.x ?? config.width / 2 + Math.cos(angle) * radius,
-      y: init?.y ?? config.height / 2 + Math.sin(angle) * radius,
+      x: ix ?? config.width / 2 + Math.cos(angle) * radius,
+      y: iy ?? config.height / 2 + Math.sin(angle) * radius,
       vx: 0,
       vy: 0,
-      fixed: config.preserveExisting && init != null,
+      // 只有两个分量都可信时才锁定；否则该节点应参与松弛而不是钉在坏坐标上
+      fixed: config.preserveExisting && ix !== undefined && iy !== undefined,
     };
   });
 
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const links: SimLink[] = relations
     .filter((r) => nodeById.has(r.source) && nodeById.has(r.target))
-    .map((r) => ({ source: r.source, target: r.target, weight: r.weight ?? 1 }));
+    .map((r) => ({
+      source: r.source,
+      target: r.target,
+      // `weight` 来自消费者 `KgRelation`，`?? 1` 兜不住 `NaN` —— 一个坏权重会让
+      // 该边的 `k` 变 NaN，两个端点的速度一起被污染，最终坐标 NaN（实体不渲染）。
+      // 语义是「吸引力倍数」，负数会把连线变成排斥、`0` 是「无边」的合法写法。
+      weight: finiteCoord(r.weight, 1),
+    }));
 
   const useBH = config.barnesHut && nodes.length > 200;
   const alphaDecay = 1 - Math.pow(config.alphaThreshold, 1 / config.maxIterations);
   let alpha = 1;
 
-  for (let iter = 0; iter < config.maxIterations; iter++) {
+  /** 单轮受力 + 积分（主循环与预热循环共用） */
+  function stepForces(forceAlpha: number): void {
     if (useBH) {
-      applyRepulsionBarnesHut(nodes, config.chargeStrength * alpha);
+      applyRepulsionBarnesHut(nodes, config.chargeStrength * forceAlpha);
     } else {
-      applyRepulsionNaive(nodes, config.chargeStrength * alpha);
+      applyRepulsionNaive(nodes, config.chargeStrength * forceAlpha);
     }
 
     // Hooke 引力
@@ -90,7 +140,7 @@ export function simulateForce(
       const dx = t.x - s.x;
       const dy = t.y - s.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      const k = ((dist - config.linkDistance) / dist) * l.weight * alpha;
+      const k = ((dist - config.linkDistance) / dist) * l.weight * forceAlpha;
       s.vx += dx * k * 0.5;
       s.vy += dy * k * 0.5;
       t.vx -= dx * k * 0.5;
@@ -99,8 +149,8 @@ export function simulateForce(
 
     // 中心重力
     for (const n of nodes) {
-      n.vx += (config.width / 2 - n.x) * config.centerGravity * alpha;
-      n.vy += (config.height / 2 - n.y) * config.centerGravity * alpha;
+      n.vx += (config.width / 2 - n.x) * config.centerGravity * forceAlpha;
+      n.vy += (config.height / 2 - n.y) * config.centerGravity * forceAlpha;
     }
 
     // 速度积分
@@ -115,7 +165,29 @@ export function simulateForce(
       n.x += n.vx;
       n.y += n.vy;
     }
+  }
 
+  /**
+   * 预热轮次：在正式迭代前先跑若干轮松弛，让节点从初始环状分布铺开。
+   *
+   * 布局是纯函数、一次算出终态，没有「渲染中间态」这回事，因此这里的预热
+   * 是**额外迭代**：不消耗 `maxIterations` 预算，alpha 按同比例衰减。
+   * 默认 0 时循环次数不变（行为与引入前逐字节一致）。
+   *
+   * 归一化：`warmupTicks` 是 `number`，`NaN` / `Infinity` / 负数全部合法。
+   * `Infinity` 会让预热循环永不终止（页面冻结）；负数无意义。回落 0。
+   */
+  const warmupTicks =
+    Number.isFinite(config.warmupTicks) && config.warmupTicks > 0
+      ? Math.floor(config.warmupTicks)
+      : 0;
+  for (let iter = 0; iter < warmupTicks; iter++) {
+    stepForces(alpha);
+    alpha *= 1 - alphaDecay;
+  }
+
+  for (let iter = 0; iter < config.maxIterations; iter++) {
+    stepForces(alpha);
     alpha *= 1 - alphaDecay;
     if (alpha < config.alphaThreshold) break;
   }

@@ -64,6 +64,7 @@ import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { dt } from "../../../locales/index.js";
 import YdButton from "../button/button.vue";
 import YdIcon from "../icon/icon.vue";
 import type { ComponentSize } from "../../../types";
@@ -166,6 +167,9 @@ function formatTime(value: number | string | Date): string {
   if (diff < 60000) return t("conversationSidebar.justNow");
   if (diff < 3600000) return t("conversationSidebar.minutesAgo", { n: Math.floor(diff / 60000) });
   if (diff < 86400000) return t("conversationSidebar.hoursAgo", { n: Math.floor(diff / 3600000) });
-  return date.toLocaleDateString();
+  // 走 `dt()` 而非 `toLocaleDateString()`：后者不带 locale 参数时按**浏览器默认语言**
+  // 格式化，与组件库 i18n 语言无关 —— 切成英文后这里仍输出 `2026/11/19`。
+  // `dt()` 内部经 `safeIntlLocale` 归一 locale，并带 formatter 缓存。
+  return dt(date, { dateStyle: "medium" });
 }
 </script>

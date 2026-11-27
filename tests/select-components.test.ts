@@ -350,6 +350,15 @@ describe("YdSelect component deep branches", () => {
     expect(wrapper.vm.getLabel()).toBe("Cherry");
   });
 
+  test("getLabel joins labels in multiple mode", async () => {
+    wrapper = mount(YdSelect, {
+      props: { options: flatOptions, modelValue: ["apple", "cherry"], multiple: true },
+    });
+    await nextTick();
+    expect(wrapper.vm.getValue()).toEqual(["apple", "cherry"]);
+    expect(wrapper.vm.getLabel()).toBe("Apple, Cherry");
+  });
+
   test("dropdown renders in document body when open", async () => {
     wrapper = mount(YdSelect, {
       props: { options: flatOptions },

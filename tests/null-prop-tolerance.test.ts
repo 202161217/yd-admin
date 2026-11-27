@@ -12,10 +12,12 @@ import { mount } from "@vue/test-utils";
  * 只有「空挂载成功、传 null 失败」才算归因于 null —— 必需 prop 缺失导致的崩溃
  * 属误用，不在此列。
  */
-const mods = import.meta.glob("../src/components/**/*.vue", { eager: true }) as Record<
-  string,
-  { default: unknown }
->;
+// 排除 `_probe-*`：守卫测试会在 `src/components/**` 下临时写入探针 `.vue` 并在随后删除，
+// 而 eager glob 在**模块解析阶段**就把它纳入 import 图 —— 删除落进解析窗口时整个文件
+// 抛 `Failed to resolve import`，看起来像源码缺陷。探针本来也不是真实组件。
+const mods = import.meta.glob(["../src/components/**/*.vue", "!**/_probe-*"], {
+  eager: true,
+}) as Record<string, { default: unknown }>;
 
 function mountError(comp: unknown, props: Record<string, unknown>): string | null {
   let wrapper: ReturnType<typeof mount> | undefined;

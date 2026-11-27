@@ -170,13 +170,11 @@ describe("useTreeCheck", () => {
       }),
     );
 
-    // setCheckedKeys sets exact keys — does NOT auto-add parents
+    // 与点击路径同一套级联：子孙全勾 ⇒ 祖先补进 checkedKeys
     api.setCheckedKeys(["1-1-1", "1-1-2"]);
-    expect(api.checkedKeys.value).toEqual(["1-1-1", "1-1-2"]);
-    // Indeterminate: only computed from direct children in keySet
-    // Node "1-1" children (1-1-1, 1-1-2) are ALL in keySet → not indeterminate
-    // Node "1" children (1-1, 1-2) are NOT in keySet → not indeterminate
-    expect(api.indeterminateKeys.value).toHaveLength(0);
+    expect(api.checkedKeys.value).toEqual(["1-1-1", "1-1-2", "1-1"]);
+    // "1-1" 的子节点全勾 ⇒ 自身已勾选，不再算半选；"1" 只有 1-1 被勾 ⇒ 半选
+    expect(api.indeterminateKeys.value).toEqual(["1"]);
   });
 
   test("handleCheck uncheck removes all descendants", () => {
@@ -582,6 +580,39 @@ describe("useTreeVirtual", () => {
     api.cleanup();
     expect(cancel).toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  test("flatNodes 在 data 被原地深层修改后重新展开（不命中过期缓存）", async () => {
+    const seedTree: TreeNodeType[] = [
+      { key: "p", title: "P", children: [{ key: "c", title: "C" }] },
+    ];
+    const dataRef = ref(seedTree);
+    const expandedKeys = ref(new Set(["p"]));
+    const scrollContainer = shallowRef<HTMLElement | undefined>(undefined);
+
+    const { api } = withSetup(() =>
+      useTreeVirtual({
+        data: () => dataRef.value,
+        expandedKeySet: () => expandedKeys.value,
+        virtualConfig: () => ({ enabled: true }),
+        nodeMap: () => buildNodeMap(dataRef.value),
+        scrollContainer,
+        flatModeActive: () => true,
+      }),
+    );
+
+    expect(api.flatNodes.value.map((n) => n.key)).toEqual(["p", "c"]);
+
+    // ① 原地改标题：flatNodes 里必须出现新标题
+    dataRef.value[0]!.children[0]!.title = "C-mutated";
+    await nextTick();
+    const mutated = api.flatNodes.value.find((n) => n.key === "c");
+    expect(mutated?.title).toBe("C-mutated");
+
+    // ② 原地 push 新子节点：必须进入扁平列表
+    dataRef.value[0]!.children.push({ key: "d", title: "D" });
+    await nextTick();
+    expect(api.flatNodes.value.map((n) => n.key)).toEqual(["p", "c", "d"]);
   });
 });
 

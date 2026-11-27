@@ -111,7 +111,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const items = computed<TaskQueueItem[]>(() => props.items ?? []);
+// 数组项也可能为 null（后端稀疏结果 / `any` 化的接口层）：`statusOf(item)` 读
+// `item.status` 会抛 TypeError，症状与上一条相同 —— 整个队列白屏。
+const items = computed<TaskQueueItem[]>(() => {
+  const list = Array.isArray(props.items) ? props.items : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   /** 取消任务 */
@@ -127,9 +132,25 @@ const { t } = useI18nSafe();
 const resolvedSize = computed(() => props.size ?? configSize.value);
 const classes = computed(() => cn("yd-task-queue", `yd-task-queue--${resolvedSize.value}`));
 
-/** 未显式给 status 时按「排队中」处理（新建队列项的默认语义） */
+const VALID_STATUS: readonly TaskQueueStatus[] = [
+  "queued",
+  "running",
+  "done",
+  "failed",
+  "cancelled",
+];
+
+/**
+ * 未显式给 status 时按「排队中」处理（新建队列项的默认语义）。
+ *
+ * 越界值同样回落：`TaskQueueStatus` 只是编译期约束，JS 消费者与后端回填的数据
+ * 可能带任意字符串。原样透传会让 `t(\`taskQueue.status.${…}\`)` 缺键、把
+ * `taskQueue.status.weird` 这串原始 key 直接渲染到界面上（`t()` 缺键时返回 key 本身），
+ * 同时生成一条 CSS 里不存在的修饰类。
+ */
 function statusOf(item: TaskQueueItem): TaskQueueStatus {
-  return item.status ?? "queued";
+  const raw = item.status;
+  return raw && VALID_STATUS.includes(raw) ? raw : "queued";
 }
 
 /** 待处理数量（queued + running） */

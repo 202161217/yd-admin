@@ -42,6 +42,7 @@ import FlowToolbar from "../src/components/data-display/flow-chart/components/fl
 import { useInlineEdit } from "../src/components/data-display/flow-chart/use-inline-edit";
 import YdInputTag from "../src/components/base/input-tag/input-tag.vue";
 import YdPromptInput from "../src/components/base/prompt-input/prompt-input.vue";
+import YdAutoComplete from "../src/components/base/auto-complete/auto-complete.vue";
 import type { FlowNode, FlowConnection } from "../src/components/data-display/flow-chart/types";
 
 /** 构造一个 keydown 事件；`composing` 走标准 `isComposing` */
@@ -333,5 +334,53 @@ describe("YdPromptInput — 组合态 Enter 不得提交", () => {
     await nextTick();
 
     expect(wrapper.emitted("submit") ?? []).toHaveLength(1);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// 7. 自动补全（全库最后一个缺 229 兜底的站点）
+// ────────────────────────────────────────────────────────────────────────
+describe("YdAutoComplete — 组合态 Enter 不得选中选项", () => {
+  async function mountAndType() {
+    wrapper = mount(YdAutoComplete, {
+      props: {
+        modelValue: "",
+        options: [
+          { label: "zhongwen", value: "zhongwen" },
+          { label: "zhongguo", value: "zhongguo" },
+        ],
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const input = wrapper.find("input");
+    expect(input.exists()).toBe(true);
+    await input.setValue("zhong");
+    await nextTick();
+    // 下拉必须打开且有候选 —— 否则「没选中」是因为没有选项可选，测的不是守卫
+    const opts = document.querySelectorAll(".yd-auto-complete__option");
+    expect(opts.length).toBeGreaterThan(0);
+    return input;
+  }
+
+  test("keyCode 229 的 Enter 不选中（旧版 IME 兜底）", async () => {
+    const input = await mountAndType();
+    input.element.dispatchEvent(keydown("Enter", false, 229));
+    await nextTick();
+    expect(wrapper!.emitted("select")).toBeUndefined();
+  });
+
+  test("isComposing 的 Enter 不选中", async () => {
+    const input = await mountAndType();
+    input.element.dispatchEvent(keydown("Enter", true));
+    await nextTick();
+    expect(wrapper!.emitted("select")).toBeUndefined();
+  });
+
+  test("正对照：普通 Enter 仍选中首项", async () => {
+    const input = await mountAndType();
+    input.element.dispatchEvent(keydown("Enter"));
+    await nextTick();
+    expect(wrapper!.emitted("select") ?? []).toHaveLength(1);
   });
 });

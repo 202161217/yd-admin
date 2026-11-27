@@ -40,3 +40,25 @@ const timelineItems = [
 
 > ⚠️ TimelineItem 的字段是 **`label` / `description`**，不是 `time` / `title`（历史版本文档误记，
 > 按旧写法传会让标题与描述都渲染为空）。
+
+## 插槽
+
+按索引命名的动态插槽，用于替换单个节点的默认内容。
+
+| 插槽名            | 参数 | 说明                                                   |
+| ----------------- | ---- | ------------------------------------------------------ |
+| `dot-{index}`     | `—`  | 替换第 `index` 个节点的圆点内容（优先于 `item.dot`）   |
+| `content-{index}` | `—`  | 替换第 `index` 个节点的正文区（优先于 `item.content`） |
+
+```vue
+<YdTimeline :items="items">
+  <template #dot-1>
+    <YdIcon name="check" />
+  </template>
+  <template #content-1>
+    <YdTag variant="success">已完成</YdTag>
+  </template>
+</YdTimeline>
+```
+
+`index` 从 `0` 开始，与 `items` 的数组下标一致。

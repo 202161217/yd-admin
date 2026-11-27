@@ -99,7 +99,10 @@ export function useCanvasEvents(params: UseCanvasEventsParams) {
     } else if (e.touches.length >= 2) {
       const a = touchLocalAt(e, 0);
       const b = touchLocalAt(e, 1);
-      pinchPrevDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      // 起始间距为 0（两指落在同一像素）时不能用 `|| 1` 把基数伪造为 1px：
+      // 随后张开到 200px 就是 200 倍因子，`Math.min(maxZoom, 200)` 直接打满上限。
+      // 0 在这里是「基准不可信」的哨兵，由 `handleTouchMove` 跳过缩放分支。
+      pinchPrevDist = Math.hypot(a.x - b.x, a.y - b.y);
       pinchPrevMidX = (a.x + b.x) / 2;
       pinchPrevMidY = (a.y + b.y) / 2;
     }
@@ -116,16 +119,22 @@ export function useCanvasEvents(params: UseCanvasEventsParams) {
     } else if (e.touches.length >= 2) {
       const a = touchLocalAt(e, 0);
       const b = touchLocalAt(e, 1);
-      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      // 与 `handleTouchStart` 同口径：`dist` 为 0 表示这一帧两指仍重合，没有可信比例。
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
       const midX = (a.x + b.x) / 2;
       const midY = (a.y + b.y) / 2;
       if (params.pannable.value) {
         params.viewport.panBy(midX - pinchPrevMidX, midY - pinchPrevMidY);
       }
-      if (params.zoomable.value) {
+      // `pinchPrevDist` 为 0（起始两指重合）或 `dist` 为 0（本帧仍重合）时
+      // `dist / pinchPrevDist` 是 0/0 或 x/0，经 `Math.min(maxZoom, …)` 会落到
+      // 上限或 NaN —— 本次手势的缩放必须整体跳过，只保留平移。
+      if (params.zoomable.value && pinchPrevDist > 0 && dist > 0) {
         // zoomBy 锚点为 svg 局部屏幕坐标（相对 svg 左上角）
         params.viewport.zoomBy(dist / pinchPrevDist, midX, midY);
       }
+      // 基准只接受可信值：本帧仍重合时保留 0，让下一帧继续走「只平移」分支，
+      // 直到两指真正分开出现第一个正距离。
       pinchPrevDist = dist;
       pinchPrevMidX = midX;
       pinchPrevMidY = midY;

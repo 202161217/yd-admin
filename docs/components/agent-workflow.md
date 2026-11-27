@@ -96,17 +96,17 @@ const parallelSteps = [
 
 ## 属性
 
-| 属性名          | 类型             | 默认值      | 说明                            |
-| --------------- | ---------------- | ----------- | ------------------------------- |
-| steps           | `WorkflowStep[]` | `[]`        | 步骤列表                        |
-| collapsible     | `boolean`        | `true`      | 是否可折叠                      |
-| showOverview    | `boolean`        | `true`      | 是否显示顶部概览条              |
-| showTimeline    | `boolean`        | `false`     | 是否显示底部时间线              |
-| defaultExpanded | `boolean`        | `false`     | 是否默认展开所有步骤            |
-| size            | `ComponentSize`  | config.size | 尺寸                            |
-| showStop        | `boolean`        | `true`      | 运行中是否显示「停止」按钮      |
-| retryable       | `boolean`        | `true`      | 失败步骤是否提供「重试」入口    |
-| approvable      | `boolean`        | `true`      | 待审批步骤是否提供「通过/拒绝」 |
+| 属性名          | 类型             | 默认值      | 说明                                             |
+| --------------- | ---------------- | ----------- | ------------------------------------------------ |
+| steps           | `WorkflowStep[]` | `[]`        | 步骤列表                                         |
+| collapsible     | `boolean`        | `true`      | 是否可折叠                                       |
+| showOverview    | `boolean`        | `true`      | 是否显示顶部概览条                               |
+| showTimeline    | `boolean`        | `false`     | 是否显示底部时间线                               |
+| defaultExpanded | `boolean`        | `false`     | 默认展开所有步骤（在**步骤首次非空**时生效一次） |
+| size            | `ComponentSize`  | config.size | 尺寸                                             |
+| showStop        | `boolean`        | `true`      | 运行中是否显示「停止」按钮                       |
+| retryable       | `boolean`        | `true`      | 失败步骤是否提供「重试」入口                     |
+| approvable      | `boolean`        | `true`      | 待审批步骤是否提供「通过/拒绝」                  |
 
 `WorkflowStep` 结构：
 

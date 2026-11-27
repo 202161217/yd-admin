@@ -420,6 +420,18 @@ function commitEdit(id: string) {
   editDraft.value = "";
 }
 
+/**
+ * ⚠️ 编辑框是 `<textarea>`：中文/日文/韩文输入法用 Enter 确认候选词时，
+ * 浏览器派发的 keydown 依然带 `key === "Enter"`。旧写法直接 `commitEdit`，
+ * 结果是「输入 `nihao`，按 Enter 选词 → 消息被提交成半截拼音并退出编辑态」。
+ * `isComposing` 是标准判定；`keyCode === 229` 兜底个别旧版 IME / 浏览器。
+ */
+function handleEditEnter(event: KeyboardEvent, id: string) {
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  commitEdit(id);
+}
+
 function cancelEdit() {
   editingId.value = null;
   editDraft.value = "";
@@ -568,16 +580,27 @@ function onItemRef(el: unknown, index: number) {
 }
 
 // 启用虚拟滚动时启动 ResizeObserver 动态测量（内容变化自动更新高度缓存）
-watch(useVirtualEnabled, (enabled) => {
-  if (enabled) {
-    virtual.startObserving((i) => {
-      const container = conversationRef.value?.$el as HTMLElement | undefined;
-      return container?.querySelector<HTMLElement>(`[data-yd-virtual-index="${i}"]`) ?? null;
-    });
-  } else {
-    virtual.stopObserving();
-  }
-});
+//
+// ⚠️ 必须 `immediate: true`：恢复的历史会话挂载时 `messages` 就已经超过
+// `virtualThreshold`（默认 200），`useVirtualEnabled` 首次求值即为 true，
+// 不带 immediate 的 watch 只在**变化时**触发 —— 观察器永远不创建，流式输出 /
+// 图片加载导致的行高变化全部量不到，虚拟窗口按挂载时的过期高度计算。
+// 与 `use-table-virtual.ts` 的容器 watch 同口径（那里也带 immediate 并注明理由）。
+// `startObserving` 只存 resolver + `new ResizeObserver`，不读 DOM，setup 期调用安全。
+watch(
+  useVirtualEnabled,
+  (enabled) => {
+    if (enabled) {
+      virtual.startObserving((i) => {
+        const container = conversationRef.value?.$el as HTMLElement | undefined;
+        return container?.querySelector<HTMLElement>(`[data-yd-virtual-index="${i}"]`) ?? null;
+      });
+    } else {
+      virtual.stopObserving();
+    }
+  },
+  { immediate: true },
+);
 
 // 切换会话时记忆 / 恢复滚动位置
 watch(
@@ -737,7 +760,12 @@ defineExpose({ scrollToBottom });
             <!-- 批量操作栏 -->
             <div v-if="selectMode" :class="ns.e('select-bar')">
               <label :class="ns.e('select-all')">
-                <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
+                <input
+                  type="checkbox"
+                  :checked="allSelected"
+                  :indeterminate="selectedCount > 0 && !allSelected"
+                  @change="toggleSelectAll"
+                />
                 <span>{{ t("chatPage.selectAll") }}</span>
               </label>
               <span :class="ns.e('select-count')">
@@ -849,7 +877,7 @@ defineExpose({ scrollToBottom });
                           :class="ns.e('edit-input')"
                           v-model="editDraft"
                           :aria-label="t('chatPage.editMessage')"
-                          @keydown.enter.exact.prevent="commitEdit(msg.id)"
+                          @keydown.enter.exact="handleEditEnter($event, msg.id)"
                         />
                         <div :class="ns.e('edit-actions')">
                           <YdButton size="small" @click="commitEdit(msg.id)">

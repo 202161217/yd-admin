@@ -22,6 +22,11 @@
               type="button"
               :class="e('group-toggle')"
               :aria-expanded="!isGroupCollapsed(field, fieldIndex)"
+              :aria-label="
+                isGroupCollapsed(field, fieldIndex)
+                  ? t('schemaForm.expandGroup')
+                  : t('schemaForm.collapseGroup')
+              "
               @click.stop="toggleGroup(field, fieldIndex)"
             >
               <YdIcon
@@ -213,6 +218,7 @@ import YdRate from "../../base/rate/rate.vue";
 import YdSlider from "../../base/slider/slider.vue";
 import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { t } from "../../../locales";
 const { e } = useNamespace("yd-schema-form");
 
 defineOptions({

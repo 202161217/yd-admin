@@ -33,10 +33,30 @@ export function useTabPersistence(props: UseTabPersistenceProps): UseTabPersiste
     });
   }
 
+  /**
+   * 从存储读回标签页。
+   *
+   * ⚠️ `secureLocal.getItem<TabItem[]>` 的泛型只是**编译期断言**，运行时拿到的完全
+   * 可能是任意 JSON：旧版本结构、被篡改的条目、手动写入的 `"oops"`。调用方
+   * （`tabs.vue`）会把结果直接赋给 `internalTabs`，而 `mergedTabs` 的
+   * `.find((tab) => tab.key === …)` 与 tab-bar 的渲染都假定它是 `TabItem[]` ——
+   * 实测 `[null]` 让 `YdTabs` 挂载即崩（渲染出空 DOM，两条 errorHandler 事件），
+   * 字符串则抛未处理的 `TypeError: list.find is not a function`。
+   * 因此这里必须做结构校验，不能把泛型当运行时保证。
+   */
   async function loadTabs(): Promise<TabItem[] | null> {
     if (!props.storageKey) return null;
     try {
-      return await secureLocal.getItem<TabItem[]>(props.storageKey);
+      const raw = await secureLocal.getItem<unknown>(props.storageKey);
+      if (!Array.isArray(raw)) return null;
+      const valid = raw.filter(
+        (item): item is TabItem =>
+          !!item &&
+          typeof item === "object" &&
+          typeof (item as TabItem).key === "string" &&
+          typeof (item as TabItem).label === "string",
+      );
+      return valid.length > 0 ? valid : null;
     } catch (e) {
       logger.create("tabs").warn("[YdTabs] Failed to load:", e);
       return null;

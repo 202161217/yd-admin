@@ -86,3 +86,10 @@
   stroke: var(--yd-flow-chart-color-warning) !important;
   stroke-width: 2.5 !important;
 }
+
+/* 流动虚线是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-flow-chart__connection--animated path {
+    animation: none !important;
+  }
+}

@@ -63,9 +63,17 @@ export function matchPromptContext(
   if (!segment.startsWith(trigger)) return null;
 
   const query = segment.slice(trigger.length).toLowerCase();
+  // `key` / `label` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+  // 裸 `.toLowerCase()` 抛 TypeError，整个 @ 候选面板打不开。
   const matches = items
     .filter(
-      (item) => item.key.toLowerCase().includes(query) || item.label.toLowerCase().includes(query),
+      (item) =>
+        String(item.key ?? "")
+          .toLowerCase()
+          .includes(query) ||
+        String(item.label ?? "")
+          .toLowerCase()
+          .includes(query),
     )
     .slice(0, limit);
 

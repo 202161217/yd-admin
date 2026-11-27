@@ -176,6 +176,12 @@ export function useDynamicForm(
     }
   }
 
+  // 重置基线：构造完成后 model 的初始状态（含 initialValues 覆盖）快照冻结。
+  // 调用方常传 `props.modelValue` 这类响应式对象，用户编辑后它本身就变了 ——
+  // reset() 时重新读 initialValues 等于「重置到当前值」，已修改的字段永远回滚不了。
+  // 与 useFormSchema 的 `baseline` 同口径。
+  const baseline: Record<string, unknown> = { ...model };
+
   const errors = reactive<DynamicFormErrors>({});
 
   const hasErrors = computed(() => {
@@ -189,7 +195,12 @@ export function useDynamicForm(
     let allValid = true;
 
     for (const field of fields) {
-      if (field.hidden) continue;
+      if (field.hidden) {
+        // 隐藏字段不参与校验，但它上一轮的旧错误必须一并清掉 —— 否则
+        // validate() 返回 true 而 hasErrors 仍为 true，UI 一边放行一边报错
+        delete errors[field.name];
+        continue;
+      }
 
       if (!field.rules || field.rules.length === 0) {
         delete errors[field.name];
@@ -219,7 +230,8 @@ export function useDynamicForm(
    */
   async function validateField(name: string): Promise<boolean> {
     const field = fields.find((f) => f.name === name);
-    if (!field || !field.rules || field.rules.length === 0) {
+    // 与 validate() 同口径：隐藏字段与无规则字段都不参与校验，旧错误一并清掉
+    if (!field || field.hidden || !field.rules || field.rules.length === 0) {
       delete errors[name];
       return true;
     }
@@ -276,14 +288,11 @@ export function useDynamicForm(
    * 重置所有字段到默认值
    */
   function reset(): void {
-    const defaults = buildInitialValues(fields);
-    Object.keys(model).forEach((key) => {
-      if (key in defaults) {
-        model[key] = defaults[key];
-      } else {
-        model[key] = "";
-      }
-    });
+    // 回到冻结的 baseline，而不是用字段默认值重建 —— 后者会丢掉构造时的
+    // initialValues，让「重置」变成「重置到默认值」而非「重置到初始值」
+    for (const key of Object.keys(model)) {
+      model[key] = key in baseline ? baseline[key] : "";
+    }
     clearErrors();
   }
 

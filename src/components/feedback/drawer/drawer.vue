@@ -33,7 +33,7 @@
           <!-- Body -->
           <div :class="[e('body'), loading && e('body--loading')]">
             <slot />
-            <Transition name="yd-fade">
+            <Transition name="yd-drawer-fade">
               <div v-if="loading" :class="e('loading')">
                 <YdSpin :size="32" />
               </div>
@@ -146,7 +146,8 @@ const {
   (val) => emit("update:modelValue", val),
   () => emit("close"),
   () => emit("open"),
-  { maskClosable: props.maskClosable },
+  // 同 modal：静态对象只在 setup 求值一次，运行时改 maskClosable 不生效
+  () => ({ maskClosable: props.maskClosable }),
 );
 
 /**

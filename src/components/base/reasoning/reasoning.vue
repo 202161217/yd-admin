@@ -178,7 +178,17 @@ function formatDuration(ms: number): string {
   return formatDurationShared(ms, { minutes: false });
 }
 
-// 同步外部 expanded 状态（v-model:expanded 受控）
+/**
+ * 同步外部 expanded 状态（v-model:expanded 受控）。
+ *
+ * ⚠️ 必须 `immediate: true`：`expanded` 由 `v-model:expanded` 传入，首帧即 `true`
+ * 是常见用法（直接渲染已展开的推理过程）。`watch` 默认不对初值触发，缺了它时
+ * 组件按 `isExpanded = false` 渲染成折叠态，传入的 `true` 被静默丢弃。
+ *
+ * 该 watch 声明在 `watch(isExpanded)` 之前，immediate 同步置值时 emit 的回写
+ * watcher 尚未注册，因此初始化不会多派发一次 `update:expanded`；`val !== isExpanded.value`
+ * 的守卫让默认（未传）情况下的 immediate 调用成为空操作。
+ */
 watch(
   () => props.expanded,
   (val) => {
@@ -186,6 +196,7 @@ watch(
       isExpanded.value = val;
     }
   },
+  { immediate: true },
 );
 
 // 内部状态变化通知外部

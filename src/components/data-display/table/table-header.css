@@ -1,4 +1,8 @@
-input:where([class*="select-all-checkbox"]) {
+/*
+ * 必须限定 `.yd-table-wrapper`：`[class*="select-all-checkbox"]` 是子串匹配，
+ * 裸用会命中宿主页面上任何类名含该片段的 input。
+ */
+.yd-table-wrapper input:where([class*="select-all-checkbox"]) {
   accent-color: var(--yd-color-primary, #409eff);
   cursor: pointer;
   width: 16px;

@@ -127,7 +127,9 @@
       ]"
       role="button"
       tabindex="0"
-      :aria-label="t('upload.clickOrDrag')"
+      :aria-label="formItemContext?.labelId ? undefined : t('upload.clickOrDrag')"
+      :aria-labelledby="formItemContext?.labelId"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :aria-disabled="isDisabled || undefined"
       @click="handleClick"
       @keydown.enter="handleClick"
@@ -165,8 +167,9 @@ import { t } from "../../../locales";
 import YdIcon from "../icon/icon.vue";
 import YdSpin from "../../feedback/spin/spin.vue";
 import { useNamespace } from "../../../composables/use-namespace";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { UploadFile, CustomRequestContext } from "./types";
 const { e } = useNamespace("yd-upload");
 
@@ -304,6 +307,7 @@ const emit = defineEmits<Emits>();
 const inputRef = ref<HTMLInputElement>();
 const isDragOver = ref(false);
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 /** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -325,12 +329,33 @@ let isUnmounted = false;
 //   - 内部变更 → localList 直接改 + emit("update:fileList")
 //   - 当父组件正确响应 emit 时，双写保证 fileList.value 和 localList 一致
 // ─────────────────────────────────────────────────────────────────────────────
-const localList = ref<UploadFile[]>([...fileList.value]);
+/**
+ * 为**外部传入**的文件条目补齐 `uid`。
+ *
+ * `UploadFile.uid` 在类型上是必填，但运行时挡不住 JS 消费者与后端回填的数据
+ * （`{ name, url, size }` 是最常见的服务端形态）。缺失时全表 `uid` 都是
+ * `undefined`，而增删定位一律走 `findIndex(f => f.uid === uid)`——
+ * **删任何一项都命中索引 0**：实测外部三条无 uid 记录，点第 2 项的删除按钮，
+ * `a.txt` 消失、`b` 与 `c` 留在原地。`v-for :key="file.uid"` 同时退化为重复键。
+ *
+ * 同值的重复 uid 一并重建：`findIndex` 只能定位第一个，后者永远删不掉。
+ */
+function ensureUids(list: UploadFile[]): UploadFile[] {
+  const seen = new Set<string>();
+  return list.map((file) => {
+    let uid = typeof file.uid === "string" && file.uid ? file.uid : generateId("upload");
+    if (seen.has(uid)) uid = generateId("upload");
+    seen.add(uid);
+    return uid === file.uid ? file : { ...file, uid };
+  });
+}
+
+const localList = ref<UploadFile[]>(ensureUids([...fileList.value]));
 
 watch(
   () => fileList.value,
   (newList) => {
-    localList.value = [...newList];
+    localList.value = ensureUids([...newList]);
   },
 );
 
@@ -421,9 +446,20 @@ function getThumbnail(file: UploadFile): string {
   return "";
 }
 
+/**
+ * `file.size` 来自消费者传入的 `fileList`，`NaN` / `±Infinity` 都是合法 `number`：
+ * 前两者让两个 `<` 判据恒 false、落到 MB 分支渲染 `"NaN MB"` / `"Infinity MB"`；
+ * 负值与 `-Infinity` 则渲染 `"-5 B"`。全部静默上屏。
+ *
+ * ⚠️ KB→MB 的分档依据必须是**舍入之后**的值：`1048575` 字节在 KB 档
+ * `toFixed(1)` 后是 `"1024.0"`，若仍按原始值 < 1MB 留在 KB 档就渲染出
+ * 刻度上不存在的 `"1024.0 KB"`，而下一字节又跳成 `"1.0 MB"`。
+ */
 function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  const kb = Number((bytes / 1024).toFixed(1));
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 

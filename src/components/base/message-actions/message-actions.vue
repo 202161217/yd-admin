@@ -45,13 +45,15 @@
       :radius="GEOMETRY.radius"
       @click="handleLike"
     />
+    <!-- 面板根是 `<div v-if="open" :id="panelId">`，收起时该 id 不在 DOM 里 ——
+         `aria-controls` 必须跟着一起撤销，否则是指向不存在控件的悬空引用。 -->
     <YdAiActionButton
       v-if="showFeedback"
       icon="thumbsDown"
       :label="t('feedback.dislike')"
       :active="liked === false"
       :pressed="liked === false"
-      :controls="feedbackPanelId"
+      :controls="showFeedbackPanel ? feedbackPanelId : undefined"
       :expanded="showFeedbackPanel"
       :box-size="GEOMETRY.box"
       :icon-size="GEOMETRY.icon"

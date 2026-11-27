@@ -1,4 +1,4 @@
-﻿/* YdTable — Unscoped global styles
+/* YdTable — Unscoped global styles
  * Required because:
  *   1. Table sub-components (table-header, table-body, table-pagination) share the same BEM namespace
  *   2. Teleported elements (context menu, tooltip) are outside the scoped style boundary
@@ -1372,4 +1372,11 @@ table .yd-table__summary-row {
 table .yd-table__summary-cell {
   display: table-cell;
   flex: none;
+}
+
+/* 骨架 shimmer 是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-table__skeleton-content {
+    animation: none !important;
+  }
 }

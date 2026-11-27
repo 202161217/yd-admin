@@ -25,6 +25,7 @@
 import "./anchor.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
+import { scrollBehavior } from "../../../utils/prefers-reduced-motion";
 import { useNamespace } from "../../../composables/use-namespace";
 const { e } = useNamespace("yd-anchor");
 defineOptions({ name: "YdAnchor" });
@@ -45,7 +46,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const items = computed<AnchorItem[]>(() => props.items ?? []);
+const items = computed<AnchorItem[]>(() => {
+  const list = Array.isArray(props.items) ? props.items : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 /**
  * ⚠️ `offset` / `bounds` 必须归一（第九十一轮），原因比样式类缺陷更重：
@@ -75,7 +79,7 @@ function handleClick(item: AnchorItem) {
   if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return;
   const target = document.getElementById(id);
   if (target) {
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   }
 }
 
@@ -93,6 +97,10 @@ function getActiveHref(): string {
 
 function setupObserver() {
   if (!items.value.length) return;
+  // 运行环境可能没有 IntersectionObserver（旧浏览器、内嵌 WebView、SSR 后的
+  // 受限宿主）。裸构造会在 onMounted 里直接抛 TypeError，整棵组件树挂载失败 ——
+  // 锚点列表本身完全不依赖它，缺这个 API 时降级为「只渲染列表 + 点击跳转」。
+  if (typeof IntersectionObserver === "undefined") return;
   observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {

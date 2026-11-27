@@ -1,5 +1,5 @@
-import { type ComputedRef, type WatchStopHandle, watch } from "vue";
-import { useRoute } from "vue-router";
+import { type ComputedRef, type WatchStopHandle, inject, watch } from "vue";
+import { routeLocationKey } from "vue-router";
 import type { MenuItem, TabItem } from "../components/layout/layout/types";
 
 export interface UseLayoutRouterOptions {
@@ -43,7 +43,13 @@ export function useLayoutRouter(options: UseLayoutRouterOptions) {
   function setupRouteSync() {
     if (!options.syncWithRouter) return;
 
-    const route = useRoute();
+    // `useRoute()` 就是无默认值的 `inject(routeLocationKey)`：应用没装 vue-router
+    // （或 SSR 首帧、单元测试里没 install）时返回 `undefined`，下一行的 `route.path`
+    // 会在 `onMounted` 抛 `Cannot read properties of undefined (reading 'path')`，
+    // 整个布局挂载即崩。与 `use-menu-interactive` 同口径：带默认值注入，没有路由
+    // 就退化成「不同步」，其余布局能力全保留。
+    const route = inject(routeLocationKey, null);
+    if (!route) return;
 
     syncWithRoute(route.path);
 

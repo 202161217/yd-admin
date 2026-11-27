@@ -68,7 +68,10 @@ describe("YdWatermark deep", () => {
   test("offset prop", async () => {
     wrapper = mountWatermark({ content: "X", offsetX: 50, offsetY: 50 });
     await nextTick();
+    // 生效判据在 translate 偏移量上，见 watermark-props-wiring.test.ts；
+    // 这里只保留「带 offset 也能正常出图」的冒烟断言
     expect(wrapper.find(".yd-watermark").exists()).toBe(true);
+    expect(wrapper.find(".yd-watermark__overlay").exists()).toBe(true);
   });
 
   test("zIndex prop", async () => {

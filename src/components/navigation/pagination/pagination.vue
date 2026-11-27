@@ -3,9 +3,9 @@
     <button
       type="button"
       :class="e('btn')"
-      :disabled="currentPage <= 1"
+      :disabled="safeCurrentPage <= 1"
       :aria-label="t('pagination.prev')"
-      @click="handlePageChange(currentPage - 1)"
+      @click="handlePageChange(safeCurrentPage - 1)"
     >
       <YdIcon name="chevron-left" :size="16" />
     </button>
@@ -17,9 +17,9 @@
       <button
         type="button"
         v-else
-        :class="[e('btn'), { [e('btn--active')]: page === currentPage }]"
+        :class="[e('btn'), { [e('btn--active')]: page === safeCurrentPage }]"
         :aria-label="t('pagination.page', { page })"
-        :aria-current="page === currentPage ? 'page' : undefined"
+        :aria-current="page === safeCurrentPage ? 'page' : undefined"
         @click="handlePageChange(page as number)"
       >
         {{ page }}
@@ -29,9 +29,9 @@
     <button
       type="button"
       :class="e('btn')"
-      :disabled="currentPage >= totalPages"
+      :disabled="safeCurrentPage >= totalPages"
       :aria-label="t('pagination.next')"
-      @click="handlePageChange(currentPage + 1)"
+      @click="handlePageChange(safeCurrentPage + 1)"
     >
       <YdIcon name="chevron-right" :size="16" />
     </button>
@@ -142,19 +142,34 @@ const safeTotal = computed(() =>
   Number.isFinite(props.total) && props.total > 0 ? props.total : 0,
 );
 
+/**
+ * 渲染与交互共用的当前页。
+ *
+ * `currentPage` 是受控 prop，但「总条数变小」时父组件往往来不及回写 —— 用户输入
+ * 筛选条件后 `total` 从 100 变成 30，`currentPage` 仍停在 5。此时旧实现：
+ * 页码条只渲染 1/2/3，而高亮条件是 `page === currentPage` ⇒ **一个都不高亮**、
+ * `aria-current` 全缺；「上一页」按钮 `:disabled="currentPage <= 1"` 为假（看着可用），
+ * 点击后 emit 的 4 又被 `handlePageChange` 的范围检查拒绝 ⇒ **点了毫无反应**，
+ * 用户被彻底困住且没有任何当前位置提示。
+ *
+ * 用夹紧后的值驱动渲染与前后翻页基准：视觉上给出唯一的当前页，交互也总能走出去。
+ * 不静默 emit（父组件的状态是它自己的责任），只在用户真实点击时按新基准回写。
+ */
+const safeCurrentPage = computed(() => {
+  const raw = props.currentPage;
+  const page = Number.isFinite(raw) ? Math.floor(raw) : 1;
+  return Math.min(totalPages.value, Math.max(1, page));
+});
+
 const visiblePages = computed(() => {
-  if (props.simple) return [props.currentPage];
+  if (props.simple) return [safeCurrentPage.value];
   const total = totalPages.value;
+  const current = safeCurrentPage.value;
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
   const pages: (number | string)[] = [1];
-  if (props.currentPage > 3) pages.push("...");
-  for (
-    let i = Math.max(2, props.currentPage - 1);
-    i <= Math.min(total - 1, props.currentPage + 1);
-    i++
-  )
-    pages.push(i);
-  if (props.currentPage < total - 2) pages.push("...");
+  if (current > 3) pages.push("...");
+  for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) pages.push(i);
+  if (current < total - 2) pages.push("...");
   pages.push(total);
   return pages;
 });

@@ -416,7 +416,11 @@ const data = computed<Array<{ label: string; value: number }>>(() => props.data 
 // 组件在挂载阶段就白屏，且错误栈指向 `computed` 内部，调用方很难定位到「少传一个数组」。
 // 命名避开 `series`：模板 `v-for="(series, si) in positionedData"` 已占用该标识符。
 const safeColors = computed<string[]>(() => props.colors ?? getDefaultColors(4));
-const safeSeries = computed<SeriesItem[]>(() => props.series ?? []);
+// `series` 同样只兜 undefined：数组项为 null 时模板读 `series.name` 会抛 TypeError。
+const safeSeries = computed<SeriesItem[]>(() => {
+  const list = Array.isArray(props.series) ? props.series : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 // 新名优先，deprecated 别名兜底，出厂默认 true
 const _animated = computed(() => props.animated ?? true);
@@ -428,24 +432,41 @@ const axisGroupRef = ref<SVGGElement | null>(null);
 const gridGroupRef = ref<SVGGElement | null>(null);
 
 // ====== Composables ======
+// ⚠️ 传 getter 对象而不是裸值：裸值在 setup 期求值一次就固化，
+// 父组件改 height / showAxis / colors 等 prop 后图表不会更新（实测全部静默失效）。
 const chart = useChart(
   svgRef as Ref<SVGSVGElement | null>,
   ref(null) as Ref<HTMLDivElement | null>,
   {
-    height: props.height,
-    showGrid: props.showGrid,
-    showAxis: props.showAxis,
-    showLabel: props.showLabel,
-    labelPosition: props.labelPosition,
-    showTooltip: props.showTooltip,
-    emptyText: props.emptyText,
-    colors: safeColors.value,
-    animationDuration: props.animationDuration,
+    get height() {
+      return props.height;
+    },
+    get showGrid() {
+      return props.showGrid;
+    },
+    get showAxis() {
+      return props.showAxis;
+    },
+    get showLabel() {
+      return props.showLabel;
+    },
+    get labelPosition() {
+      return props.labelPosition;
+    },
+    get showTooltip() {
+      return props.showTooltip;
+    },
+    get emptyText() {
+      return props.emptyText;
+    },
+    get colors() {
+      return safeColors.value;
+    },
+    get animationDuration() {
+      return props.animationDuration;
+    },
   },
 );
-
-const highlightedIndexRef = computed(() => props.highlightedIndex);
-const chartState = useChartState({ highlightedIndex: highlightedIndexRef });
 
 // ====== Data normalization ======
 const normalizedData = computed(() => {
@@ -524,6 +545,14 @@ const zoomFilteredData = computed(() => {
   }));
 });
 
+const highlightedIndexRef = computed(() => props.highlightedIndex);
+// 索引空间是 `getBarIndex()`：分母取 `zoomFilteredData[0].values.length`，
+// 所以数据替换与缩放都会改变下标含义，两者都必须清空游标。
+const chartState = useChartState({
+  highlightedIndex: highlightedIndexRef,
+  items: zoomFilteredData,
+});
+
 const loaded = computed(() => {
   if (props.racingData && props.racingData.length > 0) return true;
   return (
@@ -561,10 +590,14 @@ const currentRacingTime = computed(() => {
 
 const racingMaxValue = computed(() => {
   if (!props.racingData) return 0;
+  // ⚠️ `value` 来自消费者的 `racingData`（类型是 `number`，`NaN` / `Infinity` 都合法）。
+  // 不归一有两个静默后果：`Infinity` 直接把 max 抬成 `Infinity` ⇒ 全部正常条
+  // `value / Infinity` 算 0 ⇒ **整张图只剩空气**；`NaN` 虽被 `>` 天然挡住，
+  // 但它自己那条的宽度仍是 `NaN / max` ⇒ 渲染 `width="NaN"`（非法属性被浏览器丢弃）。
   let max = -Infinity;
   for (const frame of props.racingData) {
     for (const d of frame.data) {
-      if (d.value > max) max = d.value;
+      if (Number.isFinite(d.value) && d.value > max) max = d.value;
     }
   }
   return max === -Infinity ? 0 : max;
@@ -581,7 +614,11 @@ const currentRacingBars = computed(() => {
   if (!props.racingData || props.racingData.length === 0) return [];
   const frame = props.racingData[currentFrame.value];
   if (!frame) return [];
-  const sorted = [...frame.data].sort((a, b) => b.value - a.value);
+  // 与 `racingMaxValue` 同一口径：非有限值归 0。只归一 max 不够 —— 坏值自己那条
+  // 的 width 是 `Infinity / max` 或 `NaN / max`，会渲染成非法 SVG 属性。
+  const sorted = frame.data
+    .map((d) => ({ ...d, value: Number.isFinite(d.value) ? d.value : 0 }))
+    .sort((a, b) => b.value - a.value);
   const maxBars = Math.floor(
     (viewHeight.value - racingOffsetTop.value - 10) / (racingBarHeight.value + 4),
   );
@@ -923,6 +960,10 @@ watch(
     () => chart.viewHeight.value,
     () => props.stacked,
     () => props.showGrid,
+    // 轴/标签的显隐与位置由 drawAxis 在重绘时读取，不重绘就永远停在挂载时的配置
+    () => props.showAxis,
+    () => props.showLabel,
+    () => props.labelPosition,
     () => zoom.visibleRange.value,
   ],
   async () => {

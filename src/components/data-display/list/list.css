@@ -129,3 +129,10 @@
   position: relative;
   padding: 6px 10px;
 }
+
+/* 骨架 shimmer 是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-list__skeleton-line {
+    animation: none !important;
+  }
+}

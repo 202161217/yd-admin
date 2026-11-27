@@ -19,7 +19,8 @@ describe("icon registry — 读取", () => {
 describe("icon registry — 注册", () => {
   test("registerIcon adds and retrieves a new icon", () => {
     registerIcon("custom-star", '<path d="M0 0"/>');
-    expect(getIcon("custom-star")).toBe('<path d="M0 0"/>');
+    // 入库前经过净化，序列化形态可能从自闭合变为成对标签 —— 语义等价即通过
+    expect(getIcon("custom-star")).toMatch(/^<path d="M0 0"\s*\/?>/);
   });
 
   test("registerIcon ignores empty or non-string names", () => {
@@ -50,7 +51,61 @@ describe("icon registry — 注册", () => {
     expect(getIcon("xss-href")).toBe("");
     expect(getIcon("xss-event")).toBe("");
   });
+});
 
+// ── 黑名单拦不住的绕过形态：净化必须在入库前收口 ──
+// 三条正则只认字面量，实体编码 / 中缀换行 / <style> 都能穿过去；
+// 而 getIcon 的返回值会被 icon.vue 与 modal-factory 以 v-html 注入。
+describe("icon registry — 净化收口（绕过形态）", () => {
+  test("实体编码的 javascript: href 被剥除", () => {
+    registerIcon("bypass-entity", '<path xlink:href="&#x6a;avascript:alert(1)"/>');
+    const stored = getIcon("bypass-entity");
+    expect(stored).not.toContain("javascript");
+    expect(stored).not.toContain("xlink:href");
+  });
+
+  test("中缀换行的 href 被剥除", () => {
+    registerIcon("bypass-newline", '<rect href="java\nscript:alert(1)"/>');
+    const stored = getIcon("bypass-newline");
+    expect(stored).not.toContain("javascript");
+    expect(stored).not.toContain("href");
+  });
+
+  test("<style> @import 被剥除", () => {
+    registerIcon("bypass-style", `<style>@import 'https://evil.example/x.css';</style>`);
+    const stored = getIcon("bypass-style");
+    expect(stored).not.toContain("<style");
+    expect(stored).not.toContain("evil.example");
+  });
+
+  test("正常的多元素片段完整保留（净化不得误伤）", () => {
+    registerIcon("legit-multi", '<path d="M0 0"/><circle cx="1" cy="1" r="1"/>');
+    const stored = getIcon("legit-multi");
+    expect(stored).toContain('<path d="M0 0"');
+    expect(stored).toContain("<circle");
+    expect(stored).toContain('cx="1"');
+  });
+
+  test("带描边属性的片段保留其属性", () => {
+    registerIcon("legit-stroke", '<path d="M1 1L2 2" stroke="currentColor" stroke-width="2"/>');
+    const stored = getIcon("legit-stroke");
+    expect(stored).toContain('stroke="currentColor"');
+    expect(stored).toContain('stroke-width="2"');
+  });
+});
+
+describe("icon registry — 导出", () => {
+  test("getIconRegistry returns a frozen copy", () => {
+    const reg = getIconRegistry();
+    expect(Object.isFrozen(reg)).toBe(true);
+    expect(reg).not.toBe(getIconRegistry());
+    expect(Object.keys(reg).length).toBeGreaterThan(50);
+  });
+});
+
+// ⚠️ 容量上限用例必须放在文件最后：它会把注册表填满到 500，
+// 之后任何 registerIcon 都会被拒绝，后续断言会静默读到空串。
+describe("icon registry — 容量上限", () => {
   test("registerIcon rejects registrations past the capacity limit", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const safe = '<path d="M0 0"/>';
@@ -61,15 +116,6 @@ describe("icon registry — 注册", () => {
     registerIcon("one-more", safe);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("capacity limit"));
     expect(Object.keys(getIconRegistry()).length).toBe(count);
-  });
-});
-
-describe("icon registry — 导出", () => {
-  test("getIconRegistry returns a frozen copy", () => {
-    const reg = getIconRegistry();
-    expect(Object.isFrozen(reg)).toBe(true);
-    expect(reg).not.toBe(getIconRegistry());
-    expect(Object.keys(reg).length).toBeGreaterThan(50);
   });
 });
 

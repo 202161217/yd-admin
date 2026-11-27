@@ -45,23 +45,35 @@ export function useFlowAnimation(
   connectionPaths: Ref<string[]>,
   config?: MaybeRefOrGetter<FlowAnimationConfig>,
 ) {
-  /** 每次读取而非启动时快照：animationConfig prop 变更需即时改变粒子开关/速度/尺寸/配色 */
+  const DEFAULT_PARTICLE_COLOR = "var(--yd-color-primary-500, #3b82f6)";
+
+  /** 有限非负数原样返回，否则回落默认值；`0` 是合法值（速度 0 = 静止、尺寸 0 = 不可见、时长 0 = 瞬时到位） */
+  function finiteOr(raw: number | undefined, fallback: number): number {
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+  }
+
+  /**
+   * 每次读取而非启动时快照：animationConfig prop 变更需即时改变粒子开关/速度/尺寸/配色。
+   * 数值项在此统一归一 —— 这里是 tick / computeDrawClips / particlePositions 的唯一汇合点：
+   * 未归一的值会直接进入 `progress += speed`（NaN 冻结粒子、Infinity 永不回绕）、
+   * `elapsed / duration`（NaN / 负值产出非法 dashoffset）与 SVG `r` 属性。
+   */
   function resolvedConfig(): Required<FlowAnimationConfig> {
     const {
       particle = false,
       particleSpeed = 0.008,
       particleSize = 4,
-      particleColor = "var(--yd-color-primary-500, #3b82f6)",
+      particleColor = DEFAULT_PARTICLE_COLOR,
       connectionDraw = false,
       connectionDrawDuration = 500,
     } = toValue(config) ?? {};
     return {
       particle,
-      particleSpeed,
-      particleSize,
-      particleColor,
+      particleSpeed: finiteOr(particleSpeed, 0.008),
+      particleSize: finiteOr(particleSize, 4),
+      particleColor: particleColor || DEFAULT_PARTICLE_COLOR,
       connectionDraw,
-      connectionDrawDuration,
+      connectionDrawDuration: finiteOr(connectionDrawDuration, 500),
     };
   }
 
@@ -182,10 +194,9 @@ export function useFlowAnimation(
     const { particle, particleSpeed } = resolvedConfig();
     if (particle && particles.value.length > 0) {
       for (const p of particles.value) {
-        p.progress += particleSpeed;
-        if (p.progress >= 1) {
-          p.progress -= 1;
-        }
+        // 取模而非 `>= 1` 时减一：单帧位移 >= 1（或此前累积溢出）时，减一只能回绕一次，
+        // 进度会单调突破 1 并永久停在路径终点之外。
+        p.progress = (p.progress + particleSpeed) % 1;
       }
     }
 
@@ -224,7 +235,8 @@ export function useFlowAnimation(
       // Stagger: each connection starts drawing 50ms after the previous
       const delay = i * 50;
       const adjustedElapsed = Math.max(0, elapsed - delay);
-      const progress = Math.min(1, adjustedElapsed / drawDuration);
+      // 时长为 0 表示「瞬时画完」；不能直接除 —— `0 / 0` 是 NaN，会在首帧产出非法 dashoffset
+      const progress = drawDuration > 0 ? Math.min(1, adjustedElapsed / drawDuration) : 1;
 
       result.set(connId, totalLength * (1 - progress));
     }

@@ -50,3 +50,11 @@
     background-position: -200% 0;
   }
 }
+
+/* 骨架屏 shimmer 是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-skeleton__title--animated,
+  .yd-skeleton__row--animated {
+    animation: none !important;
+  }
+}

@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from "vue";
-import type { KgEntity, KgLayoutConfig, KgPositions } from "./types";
+import type { KgEntity, KgPositions } from "./types";
 import type { WorldTransform } from "./utils";
 
 /**
@@ -17,7 +17,6 @@ export interface UseVirtualRenderParams {
   positions: Ref<KgPositions>;
   transform: Ref<WorldTransform>;
   viewSize: Ref<{ width: number; height: number }>;
-  config: Ref<KgLayoutConfig>;
   /** 渲染上限，超过则启用虚拟裁剪 */
   enabled?: boolean;
   cellSize?: number;
@@ -87,6 +86,21 @@ export function useVirtualRender(params: UseVirtualRenderParams) {
 
     const t = params.transform.value;
     const { width, height } = params.viewSize.value;
+    // 下面用 `Math.floor(坐标 / scale)` 当格子循环的起止边界，`-Infinity + 1 === -Infinity`，
+    // 因此 scale 为 0 / 负数时 `for (gx = -Infinity; gx <= Infinity; gx++)` **永不终止**
+    // （实测 2100 实体下进程被 timeout 杀掉）。上游 `computeFitToView` 已保证 scale 为正，
+    // 但裁剪是优化不是正确性 —— 变换不可信时退回全量渲染，而不是按坏范围裁剪。
+    // `x` / `y` / 视口宽高非有限时同理：范围算成 NaN 会让所有实体被判为不可见（整图空白）。
+    if (
+      !Number.isFinite(t.scale) ||
+      t.scale <= 0 ||
+      !Number.isFinite(t.x) ||
+      !Number.isFinite(t.y) ||
+      !Number.isFinite(width) ||
+      !Number.isFinite(height)
+    ) {
+      return list.map((e) => e.id);
+    }
     const margin = 80;
     const radii = params.getRadii?.();
     // 视野外扩量至少覆盖最大半径：半径 > margin 时，节点的可见部分可能来自相邻格子

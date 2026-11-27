@@ -2,7 +2,13 @@
   <div :class="emptyClasses">
     <div v-if="$slots.image || imageUrl || type !== 'none'" :class="e('icon-wrapper')">
       <slot name="image">
-        <img v-if="imageUrl" :src="imageUrl" :style="imageStyle" :class="e('image')" />
+        <img
+          v-if="imageUrl"
+          :src="imageUrl"
+          :alt="imageAlt"
+          :style="imageStyle"
+          :class="e('image')"
+        />
         <div v-else-if="iconName" :class="e('icon-circle')">
           <YdIcon :name="iconName" :size="iconSize" />
         </div>
@@ -45,6 +51,11 @@ interface Props {
   size?: EmptySize;
   /** 自定义图片 URL */
   imageUrl?: string;
+  /**
+   * 自定义图片的替代文本。默认空串 = 装饰性图片（读屏跳过）。
+   * 不写 `alt` 属性时浏览器会朗读 URL 文件名，因此必须显式渲染。
+   */
+  imageAlt?: string;
   /** 自定义图标名 */
   icon?: string;
   /** 图片样式 */
@@ -57,6 +68,7 @@ const props = withDefaults(defineProps<Props>(), {
   type: "default",
   size: "medium",
   imageUrl: "",
+  imageAlt: "",
   icon: "",
   imageStyle: () => ({}),
 });

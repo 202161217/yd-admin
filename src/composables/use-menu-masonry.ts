@@ -150,7 +150,13 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   ): { positions: MasonryPosition[]; height: number } {
     if (cols <= 0 || itemHeights.length === 0) return { positions: [], height: 0 };
     const availableWidth = containerWidth - (cols - 1) * columnGap;
+    // `clientWidth` 在读到时为 0 不是罕见情况（`display:none`、`v-if` 弹层刚挂载的
+    // 首帧、被测容器尚未布局），而 0 宽会让 columnWidth 变负数 ⇒ 每个卡片渲染出
+    // `width: -4px` / `left: 4px`（浏览器丢弃非法宽度，卡片退回自然尺寸后绝对定位
+    // 叠成一堆），控制台无任何报错。宁可先不布局，等 RO/rAF 拿到有效宽度再排。
+    if (!(availableWidth > 0)) return { positions: [], height: 0 };
     const columnWidth = Math.floor(availableWidth / cols);
+    if (!(columnWidth > 0)) return { positions: [], height: 0 };
     const columnHeights = Array.from({ length: cols }).fill(0) as number[];
     const result: MasonryPosition[] = [];
     for (const itemHeight of itemHeights) {
@@ -167,13 +173,45 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
   }
 
   /**
+   * 测量容器内各卡片并写入布局（首遍与「空布局补测」共用）。
+   * @param followUp 是否在写入后安排一次复测（首遍需要；复测内的补测不再自排，防自激）
+   * @returns 是否产出了有效定位（容器尚不可测时为 false）
+   */
+  function measureAndApply(container: HTMLElement, followUp: boolean): boolean {
+    const items = Array.from(container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group"));
+    if (items.length === 0) {
+      positions.value = [];
+      containerHeight.value = 0;
+      return false;
+    }
+    lastHeights = items.map((el) => el.offsetHeight);
+    lastContainerWidth = container.clientWidth;
+    const layout = computeLayout(lastHeights, getColumnCount(), lastContainerWidth);
+    positions.value = layout.positions;
+    containerHeight.value = layout.height;
+    // 观察目标跟随当前弹层容器（弹层随 v-if 反复挂卸，元素每次都是新的）
+    ensureObserved(container);
+    if (followUp) requestLayoutPass();
+    return layout.positions.length > 0;
+  }
+
+  /**
    * 两遍布局的第二遍：首遍测量时卡片还处于静态流布局（容器全宽），
    * 应用 position/width 后同一帧内高度可能变化，下一帧复测真实列高；
    * 高度/容器宽/列数任一漂移则以新输入重排。
    */
   function verifyLayout(): void {
     const container = containerRef.value;
-    if (!container || itemCount.value === 0 || positions.value.length === 0) return;
+    if (!container || itemCount.value === 0) return;
+
+    // 首遍若因容器尚不可测（clientWidth=0，弹层刚挂载）产出空布局，RO 到货后必须
+    // 补一次完整测量，否则下面的漂移复测会因空 positions 直接退出，布局永远停在空白。
+    if (positions.value.length === 0) {
+      // 仍不可测就不排后续，避免「0 宽 → 补测 → 仍 0 宽」的 rAF 自激循环
+      if (measureAndApply(container, false)) requestLayoutPass();
+      return;
+    }
+
     const items = Array.from(container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group"));
     // 结构变化（组数与已布位置数不符）交给 watch(itemCount) 走完整重算，这里不处理
     if (items.length !== positions.value.length) return;
@@ -215,29 +253,7 @@ export function useMenuMasonry(options: UseMenuMasonryOptions) {
       containerHeight.value = 0;
       return;
     }
-
-    // Get all masonry items
-    const items = Array.from(container.querySelectorAll<HTMLElement>(".yd-menu__dropdown-group"));
-    if (items.length === 0) {
-      positions.value = [];
-      containerHeight.value = 0;
-      return;
-    }
-
-    // Calculate column width
-    const cols = getColumnCount();
-    const containerWidth = container.clientWidth;
-
-    // 首遍测量：记录输入快照后放置
-    lastHeights = items.map((el) => el.offsetHeight);
-    lastContainerWidth = containerWidth;
-    const layout = computeLayout(lastHeights, cols, containerWidth);
-    positions.value = layout.positions;
-    containerHeight.value = layout.height;
-
-    // 观察目标跟随当前弹层容器（弹层随 v-if 反复挂卸，元素每次都是新的）
-    ensureObserved(container);
-    requestLayoutPass();
+    measureAndApply(container, true);
   }
 
   /**

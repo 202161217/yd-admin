@@ -1,7 +1,11 @@
 <template>
   <div
     :class="rootClasses"
+    ref="rootRef"
     role="radiogroup"
+    :aria-label="formItemContext?.labelId ? undefined : ariaLabel || undefined"
+    :aria-labelledby="formItemContext?.labelId"
+    v-bind="formItemContext?.errorAriaAttrs?.value"
     @keydown.left.prevent="move(-1)"
     @keydown.right.prevent="move(1)"
   >
@@ -30,11 +34,12 @@
 
 <script setup lang="ts">
 import "./segmented.css";
-import { computed, inject } from "vue";
+import { computed, inject, nextTick, ref } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { SegmentedEmits, SegmentedProps } from "./types";
 
 defineOptions({
@@ -49,13 +54,17 @@ const props = withDefaults(defineProps<Props>(), {
   block: false,
   size: "medium",
   disabled: false,
+  ariaLabel: "",
 });
 
 const emit = defineEmits<SegmentedEmits>();
 
 const { b, e, m, em } = useNamespace("yd-segmented");
 
+const rootRef = ref<HTMLElement>();
+
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 /** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 
@@ -97,7 +106,16 @@ const tabbableIndex = computed(() => {
   return list.findIndex((o) => !o.disabled);
 });
 
-/** 键盘左右导航（WAI-ARIA radiogroup 模式）：移动到相邻可用选项并选中 */
+/**
+ * 键盘左右导航（WAI-ARIA radiogroup 模式）：移动到相邻可用选项并选中。
+ *
+ * ⚠️ 焦点必须跟着选中走 —— 这是 roving tabindex 的另一半。只 emit `update:modelValue`
+ * 时新项变为 `tabindex=0`、旧项变 `-1`，但 `document.activeElement` 仍停在旧项上：
+ * 读屏同时播报「未选中」与「已选中」，且焦点所在的元素已不可 Tab（下一次 Tab 直接
+ * 跳出整组）。同族 `rate.vue` 一直是对的，`segmented` 此前漏了这一段。
+ *
+ * `nextTick` 是必须的：`tabindex` 由 `selectedIndex` 派生，DOM 要等受控回写后才更新。
+ */
 function move(delta: number) {
   if (isDisabled.value) return;
   const list = normalized.value;
@@ -105,16 +123,30 @@ function move(delta: number) {
   const startIndex = selectedIndex.value;
   // 无选中时按 APG：方向键直接选中首个可用项（而不是从回落项再跳一格跳过它）
   if (startIndex < 0) {
-    const first = list.find((o) => !o.disabled);
-    if (first) select(first);
+    const firstIndex = list.findIndex((o) => !o.disabled);
+    if (firstIndex >= 0) {
+      select(list[firstIndex]!);
+      focusItemAt(firstIndex);
+    }
     return;
   }
   for (let step = 1; step <= list.length; step++) {
-    const next = list[(startIndex + delta * step + list.length * step) % list.length];
+    const nextIndex = (startIndex + delta * step + list.length * step) % list.length;
+    const next = list[nextIndex];
     if (next && !next.disabled) {
       select(next);
+      focusItemAt(nextIndex);
       return;
     }
   }
+}
+
+/** 把焦点搬到第 index 个 `role="radio"` 上（不传则什么都不做） */
+function focusItemAt(index: number) {
+  void nextTick(() => {
+    const root = rootRef.value;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
+  });
 }
 </script>

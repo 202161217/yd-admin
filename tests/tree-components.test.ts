@@ -354,18 +354,28 @@ describe("YdTree - keyboard navigation", () => {
     expect(wrapper.find(".yd-tree").exists()).toBe(true);
   });
 
-  test("Home key selects first node", async () => {
+  // 方向键只移动键盘游标（aria-activedescendant），不改变选中 —— APG tree 模式里
+  // 「移动焦点」与「选中」是两个动作。旧用例断言 `getSelectedKeys().length > 0`，
+  // 固化的是「导航即选中」的旧语义，且连落在哪一项都没有断言。
+  test("Home key moves the keyboard cursor to first node", async () => {
     wrapper = mount(YdTree, { props: { data } });
     await wrapper.find(".yd-tree").trigger("keydown", { key: "Home" });
     await nextTick();
-    expect(wrapper.vm.getSelectedKeys().length).toBeGreaterThan(0);
+    const active = wrapper.find(".yd-tree").attributes("aria-activedescendant");
+    expect(active).toBeTruthy();
+    const firstNode = wrapper.find("[role='treeitem']");
+    expect(active).toBe(firstNode.attributes("id"));
   });
 
-  test("End key selects last node", async () => {
+  test("End key moves the keyboard cursor to last node", async () => {
     wrapper = mount(YdTree, { props: { data } });
     await wrapper.find(".yd-tree").trigger("keydown", { key: "End" });
     await nextTick();
-    expect(wrapper.vm.getSelectedKeys().length).toBeGreaterThan(0);
+    const active = wrapper.find(".yd-tree").attributes("aria-activedescendant");
+    expect(active).toBeTruthy();
+    const items = wrapper.findAll("[role='treeitem']");
+    expect(items.length).toBeGreaterThan(1);
+    expect(active).toBe(items[items.length - 1]!.attributes("id"));
   });
 
   test("Enter key toggles node expansion", async () => {

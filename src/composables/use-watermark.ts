@@ -4,6 +4,7 @@
  */
 import { ref, type Ref } from "vue";
 import { generateId, debounce, THROTTLE_DEFAULTS } from "../utils/core";
+import { safeQuerySelector } from "../utils/safe-query-selector";
 import { logger } from "../utils/logger.js";
 import { onEvent } from "../utils/event-registry";
 import { t } from "../locales/index.js";
@@ -46,6 +47,50 @@ export interface WatermarkOptions {
 }
 
 /**
+ * 归一化后的水印配置。
+ *
+ * `image` 有意写成可选：文字水印下它就是 `undefined`，用
+ * `Required<WatermarkOptions>` 会逼出一个 `undefined as unknown as string`
+ * 的类型谎言（`config.value.image` 声明为 `string`、实际恒为 `undefined`）。
+ */
+export type ResolvedWatermarkConfig = Required<Omit<WatermarkOptions, "image">> & {
+  image?: string;
+};
+
+const DEFAULT_WATERMARK: ResolvedWatermarkConfig = {
+  content: t("watermark.content"),
+  image: undefined,
+  imageWidth: 120,
+  imageHeight: 64,
+  fontSize: 14,
+  fontColor: "rgba(0, 0, 0, 0.15)",
+  fontFamily: "sans-serif",
+  fontWeight: "normal",
+  rotate: -30,
+  opacity: 1,
+  gapX: 100,
+  gapY: 80,
+  offsetX: 0,
+  offsetY: 0,
+  mode: "tiled",
+  position: "left",
+  zIndex: 9999,
+};
+
+function resolveDefaults(options: WatermarkOptions): ResolvedWatermarkConfig {
+  // 不能写成 `{ ...DEFAULT_WATERMARK, ...options }`：消费者常把多份配置展开合并，
+  // 其中 `fontSize: undefined` 这类显式空值同样会覆盖默认值，拼出 `undefinedpx`。
+  const resolved = { ...DEFAULT_WATERMARK };
+  for (const key of Object.keys(options) as (keyof WatermarkOptions)[]) {
+    const value = options[key];
+    if (value !== undefined) {
+      Object.assign(resolved, { [key]: value });
+    }
+  }
+  return resolved;
+}
+
+/**
  * 创建全局水印
  *
  * @param container - 水印容器元素或选择器
@@ -62,35 +107,24 @@ export interface WatermarkOptions {
  * ```
  */
 export function createWatermark(container: string | HTMLElement, options: WatermarkOptions = {}) {
+  // `container` 是消费者传入的裸选择器：写错（`.foo[` / `#1abc`）会让
+  // `querySelector` 抛 `DOMException`。写错与「没找到容器」同语义，统一走日志 + 空实现。
   const containerEl: HTMLElement | null =
-    typeof container === "string" ? document.querySelector(container) : container;
+    typeof container === "string" ? safeQuerySelector(container) : container;
 
+  // 两条分支必须返回**同一个形状**：`cleanup` / `config` 只在找到容器时才存在，
+  // 会让选择器写错的消费者拿到 `TypeError: cleanup is not a function`。
   if (!containerEl) {
     logger.watermark.error("Container not found:", container);
-    return { update: () => {}, remove: () => {} };
+    return {
+      update: () => {},
+      remove: () => {},
+      cleanup: () => {},
+      config: ref(resolveDefaults(options)) as Ref<ResolvedWatermarkConfig>,
+    };
   }
 
-  const defaults: Required<WatermarkOptions> = {
-    content: t("watermark.content"),
-    image: undefined as unknown as string,
-    imageWidth: 120,
-    imageHeight: 64,
-    fontSize: 14,
-    fontColor: "rgba(0, 0, 0, 0.15)",
-    fontFamily: "sans-serif",
-    fontWeight: "normal",
-    rotate: -30,
-    opacity: 1,
-    gapX: 100,
-    gapY: 80,
-    offsetX: 0,
-    offsetY: 0,
-    mode: "tiled",
-    position: "left",
-    zIndex: 9999,
-  };
-
-  const config = { ...defaults, ...options };
+  const config: ResolvedWatermarkConfig = resolveDefaults(options);
   const watermarkId = generateId("wm_");
   let watermarkEl: HTMLElement | null = null;
   let isCleared = false; // 防止重复清理
@@ -190,10 +224,10 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
     if (!ctx) return [];
     ctx.scale(dpr, dpr);
 
-    const fontSize = cfg.fontSize ?? defaults.fontSize;
-    const rotate = cfg.rotate ?? defaults.rotate;
-    const gapXVal = cfg.gapX ?? defaults.gapX;
-    const gapYVal = cfg.gapY ?? defaults.gapY;
+    const fontSize = cfg.fontSize;
+    const rotate = cfg.rotate;
+    const gapXVal = cfg.gapX;
+    const gapYVal = cfg.gapY;
     const rotateRad = (rotate * Math.PI) / 180;
 
     ctx.globalAlpha = cfg.opacity;
@@ -233,21 +267,32 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
     return [canvas];
   };
 
+  /**
+   * 移除当前挂着的节点（内部原语）。
+   *
+   * ⚠️ `update()` 不能调 `remove()`：后者会把 `isCleared` 置为 `true`，而
+   * `update()` 紧接着又把新节点插回 DOM —— 于是「元素在树上」与「已清理」
+   * 同时成立，此后 `remove()` / `cleanup()` 全部早退，水印永久残留。
+   * 实测：`create → update (resize 自动触发) → remove()` 后节点仍在。
+   * 两件事必须分开：`detach()` 只摘节点，`remove()` 额外记录「已清理」。
+   */
+  const detach = () => {
+    if (watermarkEl?.parentNode) {
+      watermarkEl.parentNode.removeChild(watermarkEl);
+    }
+    watermarkEl = null;
+  };
+
   const update = () => {
     isCleared = false; // 重新更新时重置清理状态
-    if (watermarkEl) {
-      remove();
-    }
+    detach();
     watermarkEl = createWatermarkElement();
     containerEl.appendChild(watermarkEl);
   };
 
   const remove = () => {
     if (isCleared) return;
-    if (watermarkEl && watermarkEl.parentNode) {
-      watermarkEl.parentNode.removeChild(watermarkEl);
-      watermarkEl = null;
-    }
+    detach();
     isCleared = true;
   };
 
@@ -282,7 +327,7 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
     update,
     remove,
     cleanup, // 显式清理函数，供非Vue组件上下文使用
-    config: ref(config) as Ref<typeof config>,
+    config: ref<ResolvedWatermarkConfig>(config),
   };
 }
 
@@ -290,7 +335,7 @@ export function createWatermark(container: string | HTMLElement, options: Waterm
  * 移除全局水印
  */
 export function removeWatermark(container: string | HTMLElement) {
-  const containerEl = typeof container === "string" ? document.querySelector(container) : container;
+  const containerEl = typeof container === "string" ? safeQuerySelector(container) : container;
 
   if (containerEl) {
     const watermark = containerEl.querySelector(".yd-watermark-global");

@@ -137,12 +137,23 @@ const emit = defineEmits<{
 }>();
 
 const fill = computed(() => props.color);
-const stroke = computed(() =>
-  props.selected
-    ? "var(--yd-knowledge-graph-selected-ring)"
-    : "var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.25))",
-);
-const strokeWidth = computed(() => (props.selected ? 3 : props.focused ? 2 : 1));
+const stroke = computed(() => {
+  // 选中 > 高亮 > 默认。高亮此前**完全没有视觉**：`highlighted` 只被拼进类名，
+  // 而全库没有任何 `.kg-entity--highlighted` 规则，fill/stroke/strokeWidth 也都不读它。
+  // 后果是悬停邻居 / `highlightPath()` / 点击关系边的「高亮两端实体」三条文档承诺
+  // 在实体侧全部落空 —— 只有连线变粗（`kg-relation` 的 stroke-width 读了 highlighted）。
+  if (props.selected) return "var(--yd-knowledge-graph-selected-ring)";
+  if (props.highlighted) {
+    return "var(--yd-knowledge-graph-selected-ring, #3b82f6)";
+  }
+  return "var(--yd-knowledge-graph-border, rgba(15, 23, 42, 0.25))";
+});
+const strokeWidth = computed(() => {
+  if (props.selected) return 3;
+  if (props.focused) return 2;
+  if (props.highlighted) return 1.8;
+  return 1;
+});
 
 const diamondPoints = computed(() => {
   const r = props.radius;

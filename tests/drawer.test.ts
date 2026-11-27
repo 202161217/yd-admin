@@ -6,6 +6,8 @@
 import { describe, expect, test } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { ref } from "vue";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import YdDrawer from "../src/components/feedback/drawer/drawer.vue";
 import { YD_CONFIG_KEY } from "../src/constants/injection-keys";
 
@@ -166,5 +168,32 @@ describe("YdDrawer — textDirection 方位镜像", () => {
     });
     expect(w.find(".yd-drawer").classes()).toContain("yd-drawer--top");
     w.unmount();
+  });
+});
+
+describe("YdDrawer — 过渡名与样式对齐（第一百九十轮）", () => {
+  // `name="yd-fade"` 曾指向全库不存在的规则，loading 遮罩因此瞬间出现/消失，
+  // 且 Vue 不报任何错。判据落在「模板里用到的每个过渡名都在 drawer.css 有规则」。
+  const readSource = () => {
+    const dir = resolve(import.meta.dirname, "..", "src", "components", "feedback", "drawer");
+    return {
+      vue: readFileSync(resolve(dir, "drawer.vue"), "utf-8"),
+      css: readFileSync(resolve(dir, "drawer.css"), "utf-8"),
+    };
+  };
+
+  test("模板中每个 Transition name 都有对应的 enter-active 规则", () => {
+    const { vue, css } = readSource();
+    const names = [...vue.matchAll(/<Transition[^>]*\bname="([^"]+)"/g)].map((m) => m[1]!);
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const name of names) {
+      expect(css).toContain(`.${name}-enter-active`);
+    }
+  });
+
+  test("loading 遮罩的过渡名与外层一致（同一文件内不得有两种过渡名）", () => {
+    const { vue } = readSource();
+    const names = new Set([...vue.matchAll(/<Transition[^>]*\bname="([^"]+)"/g)].map((m) => m[1]!));
+    expect([...names]).toEqual(["yd-drawer-fade"]);
   });
 });

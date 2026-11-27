@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
 import { nextTick, reactive } from "vue";
 import YdKnowledgeGraph from "../src/components/data-display/knowledge-graph/knowledge-graph.vue";
@@ -209,6 +209,64 @@ describe("YdKnowledgeGraph", () => {
     await nextTick();
     const png = (w.vm as unknown as { exportPng: () => Promise<string> }).exportPng();
     expect(typeof (png as unknown as { then: unknown }).then).toBe("function");
+  });
+
+  /**
+   * `scale` 是公开方法的可选参数。`Math.max(1, Math.round(w * scale))` 是**假守卫**：
+   * `Math.max` 对 `NaN` 原样返回 ⇒ `canvas.width = NaN` 被浏览器钳回默认 300×150，
+   * 导出图静默降级成缩略图；`0` / `Infinity` / 负数同理。
+   */
+  test("exportPng 的非法 scale 归一为 2，不把 NaN/0/Infinity 写进 canvas 尺寸", async () => {
+    const created: HTMLCanvasElement[] = [];
+    const originalCreate = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      const el = originalCreate(tag);
+      if (tag === "canvas") created.push(el as HTMLCanvasElement);
+      return el;
+    }) as typeof document.createElement);
+    // 让 Image 立即"加载成功"，从而进入 onload 分支创建 canvas
+    const originalImage = globalThis.Image;
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = () => ({
+      fillStyle: "",
+      fillRect: () => {},
+      drawImage: () => {},
+    });
+    (HTMLCanvasElement.prototype as unknown as { toDataURL: unknown }).toDataURL = () => "data:";
+
+    try {
+      // 正对照：合法 scale 必须真的影响尺寸，否则下面的断言在坏实现下也会绿
+      const widthFor = async (scale: number) => {
+        created.length = 0;
+        w = mount(YdKnowledgeGraph, { props: { data: makeData() } });
+        await nextTick();
+        await (w.vm as unknown as { exportPng: (s: number) => Promise<string> }).exportPng(scale);
+        const width = created[0]!.width;
+        w.unmount();
+        w = null;
+        return width;
+      };
+
+      const atTwo = await widthFor(2);
+      const atThree = await widthFor(3);
+      expect(atTwo).toBeGreaterThan(0);
+      expect(atThree).toBeGreaterThan(atTwo);
+
+      for (const scale of [Number.NaN, 0, Infinity, -3]) {
+        // 归一后应等价于 scale=2
+        expect(await widthFor(scale)).toBe(atTwo);
+      }
+    } finally {
+      vi.stubGlobal("Image", originalImage);
+      vi.restoreAllMocks();
+    }
   });
 
   test("点击关系触发 relation-click 并高亮两端", async () => {

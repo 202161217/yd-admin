@@ -50,6 +50,16 @@ export interface FormItemContext {
 }
 export const YD_FORM_ITEM_KEY: InjectionKey<FormItemContext> = Symbol("ydFormItem");
 
+/**
+ * 分组容器注入键：组内的复选框 / 单选框不应抢占 FormItem 的 `inputId`。
+ * 一个组会渲染多个实例，共享同一个 id 会让 `label[for]` 只命中第一个。
+ * ⚠️ 必须是 Symbol —— 字符串键（如 `"YdCheckboxGroup"`）会被
+ * `style-map-core` 的模板扫描读成组件依赖，产出 `checkbox → checkbox-group`
+ * 的伪依赖边与循环。
+ */
+export const CHECKBOX_GROUP_KEY: InjectionKey<{ readonly inGroup: boolean }> =
+  Symbol("ydCheckboxGroup");
+
 /** ImagePreviewGroup 注入键 */
 export const IMAGE_PREVIEW_GROUP_KEY: InjectionKey<Ref<string[]>> = Symbol("imagePreviewGroup");
 export const IMAGE_PREVIEW_INDEX_KEY: InjectionKey<Ref<number>> = Symbol("imagePreviewIndex");

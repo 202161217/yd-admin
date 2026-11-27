@@ -67,24 +67,27 @@
     </div>
 
     <div :class="ns.e('grid')">
-      <div
-        v-for="item in currentChildren"
-        :key="item.id"
-        :class="[ns.e('card'), item.id === selected?.id && ns.is('selected')]"
-        role="button"
-        tabindex="0"
-        :aria-label="item.name"
-        :aria-pressed="item.id === selected?.id"
-        @click="onSelect(item)"
-        @keydown.enter.prevent="onSelect(item)"
-        @keydown.space.prevent="onSelect(item)"
-      >
-        <YdIcon
-          :name="item.type === 'folder' ? 'folder' : 'file'"
-          :size="28"
-          :class="ns.e('card-icon')"
-        />
-        <span :class="ns.e('card-name')">{{ item.name }}</span>
+      <!-- 操作钮与卡片是兄弟节点：role="button" 会把后代全部从无障碍树中移除
+           （ARIA 1.2 presentational children），且卡片的 keydown 会吞掉焦点在
+           按钮上时的回车/空格。与 folder.vue 的「行可点 + 按钮同级」同形。 -->
+      <div v-for="item in currentChildren" :key="item.id" :class="ns.e('card-wrap')">
+        <div
+          :class="[ns.e('card'), item.id === selected?.id && ns.is('selected')]"
+          role="button"
+          tabindex="0"
+          :aria-label="item.name"
+          :aria-pressed="item.id === selected?.id"
+          @click="onSelect(item)"
+          @keydown.enter.prevent="onSelect(item)"
+          @keydown.space.prevent="onSelect(item)"
+        >
+          <YdIcon
+            :name="item.type === 'folder' ? 'folder' : 'file'"
+            :size="28"
+            :class="ns.e('card-icon')"
+          />
+          <span :class="ns.e('card-name')">{{ item.name }}</span>
+        </div>
         <div :class="ns.e('card-actions')">
           <button
             type="button"
@@ -138,7 +141,10 @@ const props = withDefaults(defineProps<FileManagerProps>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const data = computed<FileItem[]>(() => props.data ?? []);
+const data = computed<FileItem[]>(() => {
+  const list = Array.isArray(props.data) ? props.data : [];
+  return list.some((node) => !node) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   (e: "select", node: FileItem): void;

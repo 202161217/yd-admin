@@ -1,5 +1,6 @@
 import type { ComputedRef, Ref } from "vue";
 import type { FlowNode } from "./types";
+import { getNodeWidth, getNodeHeight, getNodeX, getNodeY } from "./utils";
 
 export interface AlignmentCallbacks {
   pushState: () => void;
@@ -31,12 +32,16 @@ export function useAlignment(
       maxX = -Infinity,
       maxY = -Infinity;
     for (const node of selectedNodes) {
-      const w = node.width || 120;
-      const h = node.height || 60;
-      minX = Math.min(minX, node.x);
-      minY = Math.min(minY, node.y);
-      maxX = Math.max(maxX, node.x + w);
-      maxY = Math.max(maxY, node.y + h);
+      // `|| 120` 兜不住 `Infinity` / 负数：包围盒会被撑到 ±Infinity 或缩成负宽。
+      // 坐标同理：`Math.min(0, NaN)` 原样返回 `NaN`，一个坏坐标让整次对齐 emit 出 NaN。
+      const w = getNodeWidth(node);
+      const h = getNodeHeight(node);
+      const x = getNodeX(node);
+      const y = getNodeY(node);
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x + w);
+      maxY = Math.max(maxY, y + h);
     }
 
     // Calculate target position based on alignment direction
@@ -66,10 +71,12 @@ export function useAlignment(
 
     // Move each node to the target position
     for (const node of selectedNodes) {
-      const w = node.width || 120;
-      const h = node.height || 60;
-      let newX = node.x;
-      let newY = node.y;
+      // `|| 120` 兜不住 `Infinity` / 负数：包围盒会被撑到 ±Infinity 或缩成负宽。
+      // 未参与对齐的那一轴也要归一：emit 的载荷是两轴一起送出去的，留原始值等于把坏坐标外泄。
+      const w = getNodeWidth(node);
+      const h = getNodeHeight(node);
+      let newX = getNodeX(node);
+      let newY = getNodeY(node);
 
       switch (direction) {
         case "left":

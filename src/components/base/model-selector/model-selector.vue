@@ -205,8 +205,16 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const options = computed<ModelOption[]>(() => props.options ?? []);
-const paramSchema = computed<ModelParamSchema[]>(() => props.paramSchema ?? []);
+const options = computed<ModelOption[]>(() => {
+  const list = Array.isArray(props.options) ? props.options : [];
+  return list.some((opt) => !opt) ? list.filter(Boolean) : list;
+});
+// 同一形态的第二处：模板 `v-for="item in paramSchema" :key="item.key"` 读 `item.key`，
+// 数组项为 null 时抛 TypeError（与 options 崩溃形态一致）。
+const paramSchema = computed<ModelParamSchema[]>(() => {
+  const list = Array.isArray(props.paramSchema) ? props.paramSchema : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;

@@ -55,6 +55,7 @@ import { getSafeStorage } from "../../utils/safe-storage";
 import { YD_CONFIG_KEY } from "../../constants/injection-keys";
 import { logger } from "../../utils/logger";
 import { Z_INDEX } from "../../styles/tokens";
+import { useHtmlDirection } from "../../composables/use-html-direction";
 
 defineOptions({ name: "YdConfigProvider" });
 
@@ -73,30 +74,61 @@ const STORAGE_KEY = props.storageKey;
 /** Internal writable state — props are initial values, setters override at runtime */
 type PersistedState = { theme: string };
 
-function readPersisted(): Partial<PersistedState> | null {
+/** 合法主题字符串 —— "custom" 只是对象主题的渲染产物，不是可恢复的输入值 */
+const THEME_NAMES = ["light", "dark", "auto", "corporate"] as const;
+type ThemeName = (typeof THEME_NAMES)[number];
+
+function toThemeName(value: unknown): ThemeName | null {
+  return typeof value === "string" && (THEME_NAMES as readonly string[]).includes(value)
+    ? (value as ThemeName)
+    : null;
+}
+
+/**
+ * 读取持久化主题。
+ *
+ * 载荷来自 localStorage —— 与 props 一样属于「外部输入」，而泛型转换挡不住
+ * 写坏的记录（第二百五十二轮）。`{"theme": 42}` 这类载荷会原样进入 `themeRef`，
+ * 使 `data-theme="42"` 匹配不到任何主题、`getTheme()` 违反 `string | ThemeTokens`
+ * 契约；旧版本写出的哨兵 `"custom"` 则会覆盖消费者重新传入的对象 prop，
+ * 让自定义 token 全部丢失。这里按白名单校验，不合法的记录等同于「没存过」。
+ */
+function readPersisted(): ThemeName | null {
   if (!props.persist) return null;
   try {
     // ⚠️ 不能写 `typeof localStorage === "undefined"` 守卫：`localStorage` 是 window
     // 上的 getter，`typeof` 会触发读取，在 sandbox iframe / 屏蔽第三方 Cookie 的
     // 上下文里抛 `SecurityError`（第九十三轮）。`getSafeStorage` 内部 try 住读取。
     const raw = getSafeStorage("local")?.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<PersistedState>) : null;
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return toThemeName((parsed as Partial<PersistedState>).theme);
   } catch {
     return null;
   }
 }
 
-const persisted = readPersisted();
-const themeRef = ref<string | ThemeTokens>(persisted?.theme ?? props.theme);
+const persistedTheme = readPersisted();
+const themeRef = ref<string | ThemeTokens>(persistedTheme ?? props.theme);
 
 /** Persist current theme (no-op when persist is disabled) */
 function persistState() {
   if (!props.persist) return;
-  const state: PersistedState = {
-    theme: typeof themeRef.value === "object" ? "custom" : (themeRef.value as string),
-  };
   try {
-    getSafeStorage("local")?.setItem(STORAGE_KEY, JSON.stringify(state));
+    const storage = getSafeStorage("local");
+    if (!storage) return;
+    // 对象主题无法序列化（token 不是可还原的字符串）：旧实现写哨兵 "custom"，
+    // 刷新后会压过消费者重新传入的对象 prop。记录必须一并清掉，让 reload
+    // 回落到 props.theme，与「从未持久化」呈现一致。
+    if (typeof themeRef.value === "object") {
+      storage.removeItem(STORAGE_KEY);
+      return;
+    }
+    const name = toThemeName(themeRef.value);
+    if (!name) return; // 类型外字符串（JS 调用方）不写入，避免污染下一次启动
+    const state: PersistedState = { theme: name };
+    storage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     /* ignore quota / serialization errors */
   }
@@ -148,17 +180,19 @@ function applyTokens(style: Record<string, string>, tokens: Partial<ThemeTokens>
   if (tokens.sidebarFgMuted) style["--yd-layout-sidebar-fg-muted"] = tokens.sidebarFgMuted;
   if (tokens.headerBg) style["--yd-layout-header-bg"] = tokens.headerBg;
   if (tokens.headerBorder) style["--yd-layout-header-border"] = tokens.headerBorder;
-  if (tokens.fontSize)
+  // 数值型 token 用 != null 判空：0 是合法值（无圆角 / 无滚动条 / 基础字号归零），
+  // 按真值判断会静默回落到默认 token，与下方自定义 --* 通道（value !== undefined）口径分叉。
+  if (tokens.fontSize != null)
     style["--yd-font-size-base"] =
       typeof tokens.fontSize === "number" ? `${tokens.fontSize}px` : tokens.fontSize;
-  if (tokens.lineHeight) style["--yd-line-height-base"] = String(tokens.lineHeight);
-  if (tokens.borderRadius)
+  if (tokens.lineHeight != null) style["--yd-line-height-base"] = String(tokens.lineHeight);
+  if (tokens.borderRadius != null)
     style["--yd-radius-base"] =
       typeof tokens.borderRadius === "number" ? `${tokens.borderRadius}px` : tokens.borderRadius;
   if (tokens.scrollbarThumb) style["--yd-scrollbar-thumb"] = tokens.scrollbarThumb;
   if (tokens.scrollbarThumbHover) style["--yd-scrollbar-thumb-hover"] = tokens.scrollbarThumbHover;
   if (tokens.scrollbarTrack) style["--yd-scrollbar-track"] = tokens.scrollbarTrack;
-  if (tokens.scrollbarWidth)
+  if (tokens.scrollbarWidth != null)
     style["--yd-scrollbar-width"] =
       typeof tokens.scrollbarWidth === "number"
         ? `${tokens.scrollbarWidth}px`
@@ -273,7 +307,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopMediaQueryTracking();
-  restoreDocumentDirection();
 });
 
 // ===== 书写方向（RTL）=====
@@ -290,31 +323,10 @@ onUnmounted(() => {
 //   这与库内既有做法一致：`changeLocale()` 也是同步 `<html lang>` 而非只改容器
 //   （见 `src/locales/index.ts`）。`provide` 出去的 `textDirection` 仍然保留，
 //   供 JS 侧做方位名映射（`useDirection`）。
-
-/** 记录挂载前的原始值，卸载时还原（避免污染宿主页面） */
-let originalHtmlDir: string | null = null;
-
-function applyDocumentDirection(dir: string | undefined) {
-  if (typeof document === "undefined") return; // SSR 安全
-  const html = document.documentElement;
-  if (originalHtmlDir === null) originalHtmlDir = html.getAttribute("dir");
-  if (dir === "rtl") html.setAttribute("dir", "rtl");
-  else html.removeAttribute("dir");
-}
-
-function restoreDocumentDirection() {
-  if (typeof document === "undefined") return;
-  const html = document.documentElement;
-  if (originalHtmlDir === null) html.removeAttribute("dir");
-  else html.setAttribute("dir", originalHtmlDir);
-  originalHtmlDir = null;
-}
-
-watch(
-  () => props.textDirection,
-  (dir) => applyDocumentDirection(dir),
-  { immediate: true },
-);
+//
+// 多实例的栈语义由 `useHtmlDirection` 的模块级状态保证（不能写在本文件的
+// `<script setup>` 里：栈数组会随实例各持一份，基线却是模块级，栈根本不成立）。
+useHtmlDirection(() => props.textDirection);
 
 /** Merge theme object tokens for downstream consumers */
 const mergedTokens = computed<Partial<ThemeTokens> | undefined>(() => {

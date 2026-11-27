@@ -141,7 +141,7 @@
 import "./shortcut-help-overlay.css";
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18nSafe } from "../../../../composables/use-i18n.js";
-import { useFocusTrap } from "../../../../composables/use-focus-trap.js";
+import { getActiveElement, useFocusTrap } from "../../../../composables/use-focus-trap.js";
 import { useEscapeLayer } from "../../../../composables/use-escape-layer.js";
 
 const props = defineProps<{
@@ -168,7 +168,7 @@ watch(
   () => props.visible,
   async (open) => {
     if (open) {
-      previousFocus = document.activeElement as HTMLElement | null;
+      previousFocus = getActiveElement();
       await nextTick();
       focusFirst();
     } else {

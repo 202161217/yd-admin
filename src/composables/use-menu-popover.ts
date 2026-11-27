@@ -61,8 +61,9 @@ export function useMenuPopover(options: MenuPopoverOptions) {
   let cachedScrollbarWidth: number | null = null;
   function getScrollbarWidth(): number {
     if (cachedScrollbarWidth !== null) return cachedScrollbarWidth;
+    let outer: HTMLElement | null = null;
     try {
-      const outer = document.createElement("div");
+      outer = document.createElement("div");
       outer.style.visibility = "hidden";
       outer.style.overflow = "scroll";
       outer.style.position = "absolute";
@@ -71,9 +72,12 @@ export function useMenuPopover(options: MenuPopoverOptions) {
       const inner = document.createElement("div");
       outer.appendChild(inner);
       cachedScrollbarWidth = outer.offsetWidth - inner.offsetWidth;
-      outer.remove();
     } catch {
       cachedScrollbarWidth = 17;
+    } finally {
+      // 读取 offsetWidth 会强制同步布局，重排期（如上游 v-if 切换）可能抛错；
+      // 若 remove() 留在 try 内，探针 div 就永久留在 body 上。
+      outer?.remove();
     }
     return cachedScrollbarWidth;
   }

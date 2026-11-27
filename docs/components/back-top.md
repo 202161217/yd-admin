@@ -37,7 +37,7 @@ import YdBackTop from '../../src/components/navigation/back-top/back-top.vue'
 | bottom   | `number` | `30`   | 距离底部的距离 (px)；非有限值 / 负数回落 `30` |
 | right    | `number` | `30`   | 距离右侧的距离 (px)；非有限值 / 负数回落 `30` |
 | duration | `number` | `1000` | 滚动动画时长 (ms)，设为 `0` 则立即跳转        |
-| target   | `string` | `''`   | 触发滚动的容器选择器；为空时监听 window       |
+| target   | `string` | `''`   | 触发滚动的容器选择器；为空或非法时监听 window |
 
 ## 事件
 

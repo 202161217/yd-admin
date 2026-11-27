@@ -93,39 +93,39 @@ const threeLevelMenuItems = [
 
 ## 属性
 
-| 属性名                   | 类型                                     | 默认值     | 说明                                    |
-| ------------------------ | ---------------------------------------- | ---------- | --------------------------------------- |
-| model-value              | `string`                                 | `''`       | 当前选中的菜单项 key                    |
-| items                    | `MenuItem[]`                             | `[]`       | 菜单项列表（支持三层嵌套）              |
-| menus                    | `Record<string, unknown>[]`              | -          | 原始菜单数据（配合 fieldMapping 使用）  |
-| field-mapping            | `MenuFieldMapping`                       | -          | 字段映射配置（配合 menus 使用）         |
-| i18n                     | `(key: string) => string`                | -          | i18n 翻译函数（配合 menus 使用）        |
-| filter-fn                | `(item) => boolean`                      | -          | 过滤函数（配合 menus 使用，如权限过滤） |
-| mode                     | `'vertical' \| 'horizontal'`             | `vertical` | 菜单方向                                |
-| collapsed                | `boolean`                                | `false`    | 是否折叠                                |
-| waterfall                | `boolean`                                | `false`    | 是否使用瀑布式下拉                      |
-| layout                   | `'auto' \| 'classic' \| 'masonry'`       | `auto`     | 瀑布流布局算法                          |
-| image-style              | `'default' \| 'category' \| 'elegant'`   | `category` | 图片风格瀑布式布局                      |
-| router                   | `boolean`                                | `false`    | 是否启用路由                            |
-| popup-align              | `'trigger' \| 'container'`               | `trigger`  | 瀑布式下拉对齐方式                      |
-| dropdown-theme           | `'default' \| 'glass' \| 'dark'`         | `default`  | 下拉主题                                |
-| reserve-icon-space       | `boolean`                                | `true`     | 是否预留图标空间                        |
-| keyboard-navigation      | `boolean`                                | `false`    | 启用键盘导航                            |
-| icon-fallback            | `string`                                 | `''`       | 图标加载失败时的回退图标                |
-| aria-label               | `string`                                 | `''`       | ARIA 标签                               |
-| show-submenu-icon        | `boolean`                                | `false`    | 二级/三级菜单是否显示前缀图标           |
-| size                     | `ComponentSize`                          | -          | 菜单尺寸                                |
-| popup-offset-x           | `number`                                 | `0`        | 弹窗水平偏移量（px）                    |
-| popup-offset-y           | `number`                                 | `4`        | 弹窗垂直偏移量（px）                    |
-| popup-fixed-top          | `number`                                 | -          | 弹出层固定顶部位置（px）                |
-| popup-height-offset      | `number`                                 | `0`        | 弹窗底部偏移量（px）                    |
-| dropdown-padding         | `number`                                 | `12`       | 弹窗内边距（px），与 CSS 默认值一致     |
-| dropdown-gap             | `number`                                 | `12`       | 列间距（px），与 CSS 默认值一致         |
-| dropdown-min-col-width   | `number`                                 | `140`      | 列最小宽度（px）                        |
-| dropdown-min-popup-width | `number`                                 | `200`      | 弹窗最小宽度（px）                      |
-| dropdown-max-width       | `number`                                 | `800`      | 弹窗最大宽度（px）                      |
-| dropdown-card-border     | `number`                                 | `2`        | Card 边框宽度（px）                     |
-| dropdown-breakpoints     | `{ threshold: number; ratio: number }[]` | -          | 自定义断点配置，覆盖默认渐进式比例      |
+| 属性名                   | 类型                                     | 默认值     | 说明                                                                                                |
+| ------------------------ | ---------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| model-value              | `string`                                 | `''`       | 当前选中的菜单项 key                                                                                |
+| items                    | `MenuItem[]`                             | `[]`       | 菜单项列表（支持三层嵌套）                                                                          |
+| menus                    | `Record<string, unknown>[]`              | -          | 原始菜单数据（配合 fieldMapping 使用）                                                              |
+| field-mapping            | `MenuFieldMapping`                       | -          | 字段映射配置（配合 menus 使用）                                                                     |
+| i18n                     | `(key: string) => string`                | -          | i18n 翻译函数（配合 menus 使用）                                                                    |
+| filter-fn                | `(item) => boolean`                      | -          | 过滤函数（配合 menus 使用，如权限过滤）                                                             |
+| mode                     | `'vertical' \| 'horizontal'`             | `vertical` | 菜单方向                                                                                            |
+| collapsed                | `boolean`                                | `false`    | 是否折叠                                                                                            |
+| waterfall                | `boolean`                                | `false`    | 是否使用瀑布式下拉                                                                                  |
+| layout                   | `'auto' \| 'classic' \| 'masonry'`       | `auto`     | 瀑布流布局算法                                                                                      |
+| image-style              | `'default' \| 'category' \| 'elegant'`   | `category` | 图片风格瀑布式布局                                                                                  |
+| router                   | `boolean`                                | `false`    | 是否启用路由                                                                                        |
+| popup-align              | `'trigger' \| 'container'`               | `trigger`  | 瀑布式下拉对齐方式                                                                                  |
+| dropdown-theme           | `'default' \| 'glass' \| 'dark'`         | `default`  | 下拉主题                                                                                            |
+| reserve-icon-space       | `boolean`                                | `true`     | 是否预留图标空间                                                                                    |
+| keyboard-navigation      | `boolean`                                | `false`    | 启用键盘导航（↑/↓ 移动、Enter 或空格激活、Esc 关闭子菜单；未启用时子菜单标题仍可用 Enter/空格展开） |
+| icon-fallback            | `string`                                 | `''`       | 图标加载失败时的回退图标                                                                            |
+| aria-label               | `string`                                 | `''`       | ARIA 标签                                                                                           |
+| show-submenu-icon        | `boolean`                                | `false`    | 二级/三级菜单是否显示前缀图标                                                                       |
+| size                     | `ComponentSize`                          | -          | 菜单尺寸                                                                                            |
+| popup-offset-x           | `number`                                 | `0`        | 弹窗水平偏移量（px）                                                                                |
+| popup-offset-y           | `number`                                 | `4`        | 弹窗垂直偏移量（px）                                                                                |
+| popup-fixed-top          | `number`                                 | -          | 弹出层固定顶部位置（px）                                                                            |
+| popup-height-offset      | `number`                                 | `0`        | 弹窗底部偏移量（px）                                                                                |
+| dropdown-padding         | `number`                                 | `12`       | 弹窗内边距（px），与 CSS 默认值一致                                                                 |
+| dropdown-gap             | `number`                                 | `12`       | 列间距（px），与 CSS 默认值一致                                                                     |
+| dropdown-min-col-width   | `number`                                 | `140`      | 列最小宽度（px）                                                                                    |
+| dropdown-min-popup-width | `number`                                 | `200`      | 弹窗最小宽度（px）                                                                                  |
+| dropdown-max-width       | `number`                                 | `800`      | 弹窗最大宽度（px）                                                                                  |
+| dropdown-card-border     | `number`                                 | `2`        | Card 边框宽度（px）                                                                                 |
+| dropdown-breakpoints     | `{ threshold: number; ratio: number }[]` | -          | 自定义断点配置，覆盖默认渐进式比例                                                                  |
 
 ::: tip image-category 变体与 CSS 变量覆盖
 `image-style="category"` 变体的 dropdown 使用固定值（hardcoded）定义间距和内边距，而非 `var(--yd-spacing-*)` 变量。这是为了确保在 `<Teleport to="body">` 渲染后，dropdown 的尺寸不受全局 CSS 变量覆盖的影响。

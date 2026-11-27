@@ -1,6 +1,7 @@
 import { escapeHtml } from "./escape-html.js";
 import { logger } from "./logger.js";
 import { sanitizeHtml } from "./sanitize-html.js";
+import { safeEncodeURIComponent } from "./safe-encode-uri.js";
 
 /**
  * shiki 可选懒加载适配层（R7d；2026-10 起为代码高亮唯一引擎）。
@@ -294,7 +295,7 @@ export async function hydrateShikiBlocks(
 export function shikiPlaceholder(text: string, lang: string | undefined, copyBtnHtml = ""): string {
   const safeLang = escapeHtml(lang || "");
   const langLabel = safeLang ? `<span class="hljs-lang">${safeLang}</span>` : "";
-  const langAttr = encodeURIComponent(lang || "");
+  const langAttr = safeEncodeURIComponent(lang || "");
   return (
     `<div class="hljs-pre"><div class="hljs-header">${langLabel}${copyBtnHtml}</div>` +
     `<div class="yd-shiki" data-yd-shiki-lang="${langAttr}">` +

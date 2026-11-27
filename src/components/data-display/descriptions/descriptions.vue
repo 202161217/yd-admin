@@ -117,6 +117,9 @@ const rows = computed<{ item: DescriptionsItem; span: number }[][]>(() => {
   let row: { item: DescriptionsItem; span: number }[] = [];
   let used = 0;
   for (const item of props.items ?? []) {
+    // 数组项为 `null`（后端稀疏结果、`any` 化的接口层）时 `item.span` 直接抛
+    // TypeError，整块描述列表挂载即崩。null 项没有可渲染内容，跳过。
+    if (!item) continue;
     const span = Math.min(Math.max(item.span ?? 1, 1), column);
     if (used + span > column && row.length > 0) {
       result.push(row);

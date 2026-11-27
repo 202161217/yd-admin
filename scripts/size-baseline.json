@@ -1,10 +1,10 @@
 {
-  "date": "2026-11-23",
-  "files": 247,
-  "raw": 4993503,
-  "gzip": 1246250,
-  "runtimeRaw": 4194270,
-  "runtimeGzip": 1023152,
-  "dtsRaw": 799233,
-  "dtsGzip": 223098
+  "date": "2026-11-26",
+  "files": 252,
+  "raw": 5232078,
+  "gzip": 1342885,
+  "runtimeRaw": 4418333,
+  "runtimeGzip": 1113308,
+  "dtsRaw": 813745,
+  "dtsGzip": 229577
 }

@@ -72,3 +72,7 @@ const shortTime = ref('09:30')
 | `Escape` / `Tab`           | 关闭面板                                                  |
 
 `disabled` 时所有键盘交互直接返回。
+
+当前列带 `.yd-time-picker__column--active` 高亮边框，触发器上的 `aria-activedescendant` 同步指向该列选中的 `role="option"`，读屏会播报被改动的列与数值。用鼠标点击某一列的任一项后，键盘游标会一并移到那一列。
+
+`showSeconds` 在面板打开期间由 `true` 改为 `false` 时，游标会自动回落到分钟列；面板关闭时 `aria-activedescendant` 一并撤销，不留悬空引用。

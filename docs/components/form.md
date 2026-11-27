@@ -125,6 +125,10 @@ Form 组件通过 Vue 的 `provide/inject` 机制自动将 `size` 传递给所�
 
 校验失败时控件同时获得 `aria-invalid="true"` 与 `aria-describedby`（指向错误文本）。
 
+必填字段（`required` prop）会给控件下发 `aria-required="true"`，读屏据此播报必填态。
+它与 `required-mark` 无关：后者只控制星号（视觉），`required-mark=false` 时字段仍必填、
+`aria-required` 照常下发。
+
 ## 全局禁用
 
 `<YdForm disabled>` 会禁用以下控件（它们都注入表单上下文并合并自身 `disabled`）：

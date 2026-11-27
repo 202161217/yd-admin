@@ -1,8 +1,8 @@
 <template>
   <nav :class="e('nav')" :aria-label="t('breadcrumb.ariaLabel')">
     <ol :class="breadcrumbClasses">
-      <li v-for="(item, index) in items" :key="item.label" :class="e('item')">
-        <template v-if="index < items.length - 1">
+      <li v-for="(item, index) in itemsSafe" :key="item.label" :class="e('item')">
+        <template v-if="index < itemsSafe.length - 1">
           <component
             :is="item.to ? 'a' : 'span'"
             :class="e('link')"
@@ -55,4 +55,14 @@ interface Emits {
 defineEmits<Emits>();
 
 const breadcrumbClasses = computed(() => cn("yd-breadcrumb"));
+
+/**
+ * 归一后的面包屑项。
+ * `withDefaults` 只兜 `undefined`：数组项为 `null`（后端稀疏结果、`any` 化的
+ * 接口层）时模板读 `item.label` 会抛 TypeError，整条面包屑挂载即崩。
+ */
+const itemsSafe = computed(() => {
+  const list = props.items ?? [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 </script>

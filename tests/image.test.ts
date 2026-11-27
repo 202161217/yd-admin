@@ -142,3 +142,56 @@ describe("YdImage", () => {
     expect(style).toContain("object-fit: contain");
   });
 });
+
+describe("YdImage — 预览大图的 alt（第一百九十一轮）", () => {
+  // 缩略图一直有 :alt="alt"，预览层却漏了 —— 读屏在预览态只听得到 URL 文件名。
+  const openPreview = async (props: Record<string, unknown> = {}) => {
+    const wrapper = mount(YdImage, { props: { src: "a.png", ...props } });
+    await wrapper.find("img").trigger("load");
+    await wrapper.find(".yd-image").trigger("click");
+    await nextTick();
+    const img = document.body.querySelector(".yd-image__preview-img");
+    return { wrapper, img };
+  };
+
+  test("非组模式：预览大图沿用自身的 alt", async () => {
+    const { wrapper, img } = await openPreview({ alt: "示例图片" });
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute("alt")).toBe("示例图片");
+    wrapper.unmount();
+    document.body.innerHTML = "";
+  });
+
+  test("alt 为空时渲染空串而非缺属性（读屏跳过，不朗读文件名）", async () => {
+    const { wrapper, img } = await openPreview();
+    expect(img!.hasAttribute("alt")).toBe(true);
+    expect(img!.getAttribute("alt")).toBe("");
+    wrapper.unmount();
+    document.body.innerHTML = "";
+  });
+
+  test("组模式滑到别的图：不套用当前缩略图的 alt", async () => {
+    const wrapper = mount(YdImage, {
+      props: { src: "b.png", alt: "第二张" },
+      global: {
+        provide: {
+          [IMAGE_PREVIEW_GROUP_KEY]: ref(["a.png", "b.png", "c.png"]),
+          [IMAGE_PREVIEW_INDEX_KEY]: ref(0),
+        },
+      },
+    });
+    await wrapper.find("img").trigger("load");
+    await wrapper.find(".yd-image").trigger("click");
+    await nextTick();
+    const body = document.body;
+    // 起始就是自身 b.png —— 沿用 "第二张"
+    expect(body.querySelector(".yd-image__preview-img")!.getAttribute("alt")).toBe("第二张");
+    (body.querySelector(".yd-image__preview-nav--next") as HTMLElement).click();
+    await nextTick();
+    const img = body.querySelector(".yd-image__preview-img")!;
+    expect(img.getAttribute("src")).toBe("c.png");
+    expect(img.getAttribute("alt")).toBe("");
+    wrapper.unmount();
+    document.body.innerHTML = "";
+  });
+});

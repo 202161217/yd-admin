@@ -290,7 +290,8 @@ describe("Split", () => {
       slots: { first: "Top", second: "Bottom" },
     });
     expect(wrapper.classes()).toContain("yd-split--vertical");
-    expect(wrapper.find(".yd-split__divider").attributes("aria-orientation")).toBe("vertical");
+    // direction="vertical"（上下两栏）→ 分隔条是一条横线，aria-orientation 描述分隔条自身朝向
+    expect(wrapper.find(".yd-split__divider").attributes("aria-orientation")).toBe("horizontal");
   });
 });
 

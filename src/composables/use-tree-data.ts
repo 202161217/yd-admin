@@ -33,7 +33,12 @@ export function useTreeData(
   function filterNodes(nodes: TreeNode[], query: string): TreeNode[] {
     const result: TreeNode[] = [];
     for (const node of nodes) {
-      const titleMatch = node.title.toLowerCase().includes(query);
+      // `title` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+      // 裸 `.toLowerCase()` 抛 TypeError（Vue 吞进 errorHandler），
+      // 实测树搜索后**整棵候选树消失**。同族 `use-search.ts` 的 `node.label?.toLowerCase()` 同口径。
+      const titleMatch = String(node.title ?? "")
+        .toLowerCase()
+        .includes(query);
       const children = node.children ? filterNodes(node.children, query) : [];
       if (titleMatch || children.length > 0) {
         result.push({

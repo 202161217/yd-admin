@@ -33,17 +33,17 @@ const size2 = ref(20)
 
 ## 属性
 
-| 属性名          | 类型                             | 默认值              | 说明                               |
-| --------------- | -------------------------------- | ------------------- | ---------------------------------- |
-| currentPage     | `number`                         | `1`                 | 当前页码（`v-model:current-page`） |
-| pageSize        | `number`                         | `10`                | 每页条数（`v-model:page-size`）    |
-| total           | `number`                         | `0`                 | 总数据量                           |
-| pageSizes       | `number[]`                       | `[10, 20, 50, 100]` | 每页条数可选项                     |
-| showTotal       | `boolean`                        | `false`             | 是否显示总条数                     |
-| showSizeChanger | `boolean`                        | `false`             | 是否显示每页条数选择器             |
-| showQuickJumper | `boolean`                        | `false`             | 是否显示快速跳页                   |
-| simple          | `boolean`                        | `false`             | 简洁模式（只显示当前页）           |
-| size            | `"small" \| "medium" \| "large"` | `"medium"`          | 尺寸                               |
+| 属性名          | 类型                             | 默认值              | 说明                                                                  |
+| --------------- | -------------------------------- | ------------------- | --------------------------------------------------------------------- |
+| currentPage     | `number`                         | `1`                 | 当前页码（`v-model:current-page`）；越界时按 `[1, 总页数]` 夹紧后渲染 |
+| pageSize        | `number`                         | `10`                | 每页条数（`v-model:page-size`）                                       |
+| total           | `number`                         | `0`                 | 总数据量                                                              |
+| pageSizes       | `number[]`                       | `[10, 20, 50, 100]` | 每页条数可选项                                                        |
+| showTotal       | `boolean`                        | `false`             | 是否显示总条数                                                        |
+| showSizeChanger | `boolean`                        | `false`             | 是否显示每页条数选择器                                                |
+| showQuickJumper | `boolean`                        | `false`             | 是否显示快速跳页                                                      |
+| simple          | `boolean`                        | `false`             | 简洁模式（只显示当前页）                                              |
+| size            | `"small" \| "medium" \| "large"` | `"medium"`          | 尺寸                                                                  |
 
 ## 事件
 

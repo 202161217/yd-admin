@@ -18,7 +18,7 @@
 import "./icon.css";
 import { computed } from "vue";
 import { cn } from "../../../utils/core";
-import { getIcon } from "./registry";
+import { getIcon, ICON_SANITIZE_CONFIG } from "./registry";
 import { useNamespace } from "../../../composables/use-namespace";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 
@@ -63,11 +63,7 @@ const svgContent = computed(() => {
   if (props.name.includes("<svg") || props.name.includes("<path")) {
     let cached = sanitizeCache.get(props.name);
     if (!cached) {
-      cached = sanitizeHtml(props.name, {
-        USE_PROFILES: { svg: true },
-        FORBID_TAGS: ["foreignObject", "script", "iframe", "object", "embed", "form", "a"],
-        FORBID_ATTR: ["onload", "onclick", "onerror", "onmouseover", "onfocus", "onblur"],
-      });
+      cached = sanitizeHtml(props.name, ICON_SANITIZE_CONFIG);
       if (sanitizeCache.size >= MAX_SANITIZE_CACHE) {
         const firstKey = sanitizeCache.keys().next().value;
         if (firstKey !== undefined) sanitizeCache.delete(firstKey);

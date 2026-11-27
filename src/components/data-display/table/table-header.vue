@@ -15,6 +15,13 @@
             <span :class="e('th-label')">#</span>
           </span>
         </th>
+        <!-- 行拖拽把手列（表体渲染 40px，此处同宽占位；缺了会让后续标题整体左移一格） -->
+        <th
+          v-if="rowIndex === 0 && rowDragEnabled"
+          :class="[e('th'), e('th--center')]"
+          :style="thStyle({ width: '40px' })"
+          :rowspan="maxHeaderDepth"
+        />
         <th
           v-if="rowIndex === 0 && checkboxColumn"
           :class="[e('th'), e('th--center')]"
@@ -28,6 +35,7 @@
               :checked="isAllChecked"
               :indeterminate="isIndeterminate"
               :class="e('select-all-checkbox')"
+              :aria-label="t('transfer.selectAllRows')"
               @change="$emit('toggle-select-all')"
             />
           </div>
@@ -55,6 +63,7 @@
             @click="$emit('toggle-expand-all')"
             @keydown.enter="$emit('toggle-expand-all')"
             @keydown.space.prevent="$emit('toggle-expand-all')"
+            :aria-label="t(allExpanded ? 'table.collapseAll' : 'table.expandAll')"
           >
             <YdIcon :name="allExpanded ? 'expand-down' : 'expand-right'" :size="14" />
           </span>
@@ -192,6 +201,12 @@
             <span :class="e('th-label')">#</span>
           </span>
         </th>
+        <!-- 行拖拽把手列占位：理由同多级表头 -->
+        <th
+          v-if="rowDragEnabled"
+          :class="[e('th'), e('th--center')]"
+          :style="thStyle({ width: '40px' })"
+        />
         <th
           v-if="checkboxColumn"
           :class="[e('th'), e('th--center')]"
@@ -204,6 +219,7 @@
               :checked="isAllChecked"
               :indeterminate="isIndeterminate"
               :class="e('select-all-checkbox')"
+              :aria-label="t('transfer.selectAllRows')"
               @change="$emit('toggle-select-all')"
             />
           </div>
@@ -229,6 +245,7 @@
             @click="$emit('toggle-expand-all')"
             @keydown.enter="$emit('toggle-expand-all')"
             @keydown.space.prevent="$emit('toggle-expand-all')"
+            :aria-label="t(allExpanded ? 'table.collapseAll' : 'table.expandAll')"
           >
             <YdIcon :name="allExpanded ? 'expand-down' : 'expand-right'" :size="14" />
           </span>
@@ -299,6 +316,7 @@
                   e('filter-btn'),
                   { [e('filter-btn--active')]: filteredKeySet.has(col.key) },
                 ]"
+                :aria-label="t('table.filterBy', { label: col.title })"
                 :aria-expanded="activeFilterKey === col.key"
                 @click.stop="$emit('toggle-filter', col.key)"
               >
@@ -362,6 +380,13 @@
         <span :class="e('th-label')">#</span>
       </span>
     </div>
+    <!-- 行拖拽把手列占位：理由同普通模式 -->
+    <div
+      v-if="rowDragEnabled"
+      role="columnheader"
+      :class="e('th')"
+      :style="{ width: '40px', flexShrink: 0, justifyContent: 'center', ...headerHeightStyle }"
+    />
     <div
       v-if="checkboxColumn"
       role="columnheader"
@@ -403,6 +428,7 @@
         @click="$emit('toggle-expand-all')"
         @keydown.enter="$emit('toggle-expand-all')"
         @keydown.space.prevent="$emit('toggle-expand-all')"
+        :aria-label="t(allExpanded ? 'table.collapseAll' : 'table.expandAll')"
       >
         <YdIcon :name="allExpanded ? 'expand-down' : 'expand-right'" :size="14" />
       </span>
@@ -479,6 +505,7 @@
             <button
               type="button"
               :class="[e('filter-btn'), { [e('filter-btn--active')]: filteredKeySet.has(col.key) }]"
+              :aria-label="t('table.filterBy', { label: col.title })"
               :aria-expanded="activeFilterKey === col.key"
               @click.stop="$emit('toggle-filter', col.key)"
             >

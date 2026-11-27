@@ -266,7 +266,12 @@ export function searchMenuItems(
     }
 
     // 检查是否匹配搜索词
-    const labelMatch = item.label.toLowerCase().includes(searchTerm);
+    // `label` 在类型上是必填 string，但 JS 消费者与后端回填的菜单数据常常缺字段；
+    // 裸 `.toLowerCase()` 抛 TypeError，整个搜索返回空结果。
+    // 与同目录 `use-search.ts` 的 `node.label?.toLowerCase()` 保持同一口径。
+    const labelMatch = String(item.label ?? "")
+      .toLowerCase()
+      .includes(searchTerm);
 
     // 递归搜索子菜单；异步加载函数（() => Promise<MenuItem[]>）不是数组，
     // 不能展开搜索（否则 for...of 抛 TypeError）—— 按无匹配处理并原样保留

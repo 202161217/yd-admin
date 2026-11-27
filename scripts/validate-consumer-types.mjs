@@ -78,9 +78,9 @@ const subRefs = subpaths.map((_, i) => `sub${i}`).join(", ");
 writeFileSync(
   join(work, "probe.ts"),
   `import { h, defineComponent } from "vue";
-import { YdButton, YdTable } from "yd-admin";
+import { YdButton, YdTable, SecureIndexedDB } from "yd-admin";
 import type {
-  Column, TableRow, KgEntity, KgSchema, FormSchema, ComponentSize,
+  Column, TableRow, KgEntity, KgSchema, FormSchema, ComponentSize, IndexedDBConfig,
 } from "yd-admin";
 ${subImports}
 
@@ -91,6 +91,12 @@ const entities: KgEntity[] = [{ id: "a", label: "A", type: "t" }];
 const schema: KgSchema = { entityTypes: { t: { label: "T" } }, relationTypes: {} };
 const formSchema: FormSchema[] = [{ name: "n", component: "Input" }];
 const size: ComponentSize = "medium";
+
+// 1b) class 必须在值空间可用：import type 看不出这一层，正是
+// 「子 barrel 导出 ≠ 根入口可达」的漏网形态 —— SecureIndexedDB 曾长期
+// 只存在于 secure-storage/index.ts，根 barrel 与全部 exports 子路径都没有它。
+const idbConfig: IndexedDBConfig = { dbName: "probe", storeName: "s" };
+const idb: SecureIndexedDB = new SecureIndexedDB(idbConfig);
 
 // 2) 组件必须能被 h() 调用（props 形状可推导）
 const App = defineComponent({
@@ -103,7 +109,7 @@ const App = defineComponent({
 });
 
 // 3) 每条子路径都必须可解析
-export const probe = [App, columns, entities, schema, formSchema, size, ${subRefs}];
+export const probe = [App, columns, entities, schema, formSchema, size, idb, ${subRefs}];
 `,
 );
 

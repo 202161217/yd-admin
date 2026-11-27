@@ -57,6 +57,7 @@ import type {
   PopoverInstance,
   SelectInstance,
   SplitInstance,
+  TreeSelectInstance,
   TabsInstance,
   TextareaInstance,
   TreeInstance,
@@ -65,6 +66,7 @@ import type {
 import type YdLoginComponent from "../components/base/login/login.vue";
 import type YdInputComponent from "../components/base/input/input.vue";
 import type YdSelectComponent from "../components/base/select/select.vue";
+import type YdTreeSelectComponent from "../components/base/tree-select/tree-select.vue";
 import type YdTextareaComponent from "../components/base/textarea/textarea.vue";
 import type YdAutoCompleteComponent from "../components/base/auto-complete/auto-complete.vue";
 import type YdPinInputComponent from "../components/base/pin-input/pin-input.vue";
@@ -100,6 +102,10 @@ export type InputInstanceContract = AssertNoDrift<
 
 export type SelectInstanceContract = AssertNoDrift<
   DriftedKeys<InstanceType<typeof YdSelectComponent>, SelectInstance>
+>;
+
+export type TreeSelectInstanceContract = AssertNoDrift<
+  DriftedKeys<InstanceType<typeof YdTreeSelectComponent>, TreeSelectInstance>
 >;
 
 export type TextareaInstanceContract = AssertNoDrift<

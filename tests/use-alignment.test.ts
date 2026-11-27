@@ -53,6 +53,30 @@ describe("useAlignment", () => {
     expect(h.emit).toHaveBeenCalledWith("position-change", "n2", 200, 200);
   });
 
+  // 包围盒用 `node.width || 120` 时，`Infinity` / 负数会让 maxX 撑到 Infinity 或缩成负宽，
+  // 对齐结果写成 Infinity —— 必须按 getNodeWidth 归一（含按类型取默认值）。
+  // 选 `centerH`：`right` 方向 maxX 与 w 互相抵消，观测不到差异（实测回退后仍全绿）。
+  test("non-finite node size does not poison the bounding box", () => {
+    const h = makeHarness();
+    h.nodes.value = [
+      { ...N1, width: Infinity, height: 40 },
+      { ...N2, width: -30 },
+    ];
+    h.selectedNodeIds.value = new Set(["n1", "n2"]);
+    h.api.alignSelectedNodes("centerH");
+    const emitted = h.emit.mock.calls.map((c) => [c[1], c[2], c[3]]);
+    expect(emitted.length).toBe(2);
+    for (const [, x, y] of emitted) {
+      expect(Number.isFinite(x)).toBe(true);
+      expect(Number.isFinite(y)).toBe(true);
+    }
+    // 正对照：同结构下有限尺寸给出有限结果（两个 120 宽 → 中心 260）
+    const h2 = makeHarness();
+    h2.selectedNodeIds.value = new Set(["n1", "n2"]);
+    h2.api.alignSelectedNodes("centerH");
+    expect(h2.emit).toHaveBeenCalledWith("position-change", "n1", 200, 100);
+  });
+
   test("aligns to top edge", () => {
     const h = makeHarness();
     h.selectedNodeIds.value = new Set(["n1", "n2"]);

@@ -2,7 +2,7 @@
  * Calendar composables 单元测试 — use-calendar-grid, use-calendar-events, use-calendar-nav
  */
 import { expect, test, describe, vi } from "vite-plus/test";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h, nextTick, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import type { CalendarEvent, CalendarDay } from "../src/components/base/calendar/types";
 import { useCalendarGrid } from "../src/composables/use-calendar-grid";
@@ -527,7 +527,7 @@ describe("useCalendarNav", () => {
     expect(emit).toHaveBeenCalledWith("date-click", day);
   });
 
-  test("ArrowRight moves focus to the next visible day", () => {
+  test("ArrowRight moves focus to the next visible day", async () => {
     const opts = makeNavOptions();
     opts.allVisibleDays.value = Array.from({ length: 7 }, (_, i) => ({
       date: new Date(2025, 5, i + 1),
@@ -545,11 +545,13 @@ describe("useCalendarNav", () => {
     const focusSpy = vi.spyOn(el, "focus");
     const event = new KeyboardEvent("keydown", { key: "ArrowRight" });
     api.handleKeydown(event, opts.allVisibleDays.value[0]!);
+    // 焦点搬迁等 roving tabindex 渲染落位后才执行，因此延后到 nextTick
+    await nextTick();
     expect(focusSpy).toHaveBeenCalled();
     el.remove();
   });
 
-  test("ArrowUp moves focus up a row", () => {
+  test("ArrowUp moves focus up a row", async () => {
     const opts = makeNavOptions();
     opts.allVisibleDays.value = Array.from({ length: 14 }, (_, i) => ({
       date: new Date(2025, 5, i + 1),
@@ -567,8 +569,65 @@ describe("useCalendarNav", () => {
     const focusSpy = vi.spyOn(el, "focus");
     const event = new KeyboardEvent("keydown", { key: "ArrowUp" });
     api.handleKeydown(event, opts.allVisibleDays.value[7]!);
+    await nextTick();
     expect(focusSpy).toHaveBeenCalled();
     el.remove();
+  });
+
+  test("handleKeydown 同步 roving 游标 focusedKey", () => {
+    const opts = makeNavOptions();
+    const focusedKey = ref("2025-06-01");
+    opts.allVisibleDays.value = Array.from({ length: 7 }, (_, i) => ({
+      date: new Date(2025, 5, i + 1),
+      key: `2025-06-0${i + 1}`,
+      currentMonth: true,
+      isSelected: false,
+      isToday: false,
+      isDisabled: false,
+    }));
+    const { api } = withSetup(() => useCalendarNav({ ...opts, focusedKey }));
+
+    api.handleKeydown(
+      new KeyboardEvent("keydown", { key: "ArrowRight" }),
+      opts.allVisibleDays.value[0]!,
+    );
+    expect(focusedKey.value).toBe("2025-06-02");
+  });
+
+  test("rootRef 限定 DOM 查找范围，多实例不互相抢焦点", async () => {
+    const opts = makeNavOptions();
+    opts.allVisibleDays.value = Array.from({ length: 7 }, (_, i) => ({
+      date: new Date(2025, 5, i + 1),
+      key: `2025-06-0${i + 1}`,
+      currentMonth: true,
+      isSelected: false,
+      isToday: false,
+      isDisabled: false,
+    }));
+    const scopeA = document.createElement("div");
+    const scopeB = document.createElement("div");
+    const elA = document.createElement("button");
+    const elB = document.createElement("button");
+    elA.setAttribute("data-day-key", "2025-06-02");
+    elB.setAttribute("data-day-key", "2025-06-02");
+    scopeA.appendChild(elA);
+    scopeB.appendChild(elB);
+    document.body.appendChild(scopeA);
+    document.body.appendChild(scopeB);
+    const spyA = vi.spyOn(elA, "focus");
+    const spyB = vi.spyOn(elB, "focus");
+    const rootRef = ref<HTMLElement | null>(scopeB);
+    const { api } = withSetup(() => useCalendarNav({ ...opts, rootRef }));
+
+    api.handleKeydown(
+      new KeyboardEvent("keydown", { key: "ArrowRight" }),
+      opts.allVisibleDays.value[0]!,
+    );
+    await nextTick();
+    expect(spyB).toHaveBeenCalled();
+    expect(spyA).not.toHaveBeenCalled();
+    scopeA.remove();
+    scopeB.remove();
   });
 
   test("ArrowLeft at the first day navigates to the previous month", () => {
@@ -590,9 +649,10 @@ describe("useCalendarNav", () => {
 
   test("ArrowRight at the last day navigates to the next month", () => {
     const opts = makeNavOptions();
+    // 以真实月末收尾：跨格时由目标日期推导月份，合成列表的末位若不是月末就不会换月
     opts.allVisibleDays.value = Array.from({ length: 7 }, (_, i) => ({
-      date: new Date(2025, 5, i + 1),
-      key: `2025-06-0${i + 1}`,
+      date: new Date(2025, 5, 24 + i),
+      key: `2025-06-${24 + i}`,
       currentMonth: true,
       isSelected: false,
       isToday: false,
@@ -603,6 +663,27 @@ describe("useCalendarNav", () => {
     const event = new KeyboardEvent("keydown", { key: "ArrowRight" });
     api.handleKeydown(event, opts.allVisibleDays.value[6]!);
     expect(opts.currentMonth.value).toBe(6);
+  });
+
+  test("跨格导航时 roving 游标跟随进入新月份", () => {
+    const opts = makeNavOptions();
+    const focusedKey = ref("2025-06-30");
+    opts.allVisibleDays.value = Array.from({ length: 7 }, (_, i) => ({
+      date: new Date(2025, 5, 24 + i),
+      key: `2025-06-${24 + i}`,
+      currentMonth: true,
+      isSelected: false,
+      isToday: false,
+      isDisabled: false,
+    }));
+    const { api } = withSetup(() => useCalendarNav({ ...opts, focusedKey }));
+
+    api.handleKeydown(
+      new KeyboardEvent("keydown", { key: "ArrowRight" }),
+      opts.allVisibleDays.value[6]!,
+    );
+    expect(opts.currentMonth.value).toBe(6);
+    expect(focusedKey.value).toBe("2025-07-01");
   });
 
   test("handleKeydown ignores keys without navigation meaning", () => {

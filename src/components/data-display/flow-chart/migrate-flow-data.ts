@@ -21,7 +21,9 @@ export function migrateFlowData(data: unknown): FlowData {
   }
 
   const obj = data as Record<string, unknown>;
-  let version = typeof obj.version === "number" ? obj.version : 0;
+  // `NaN` / `±Infinity` 是合法 `number`，但 `NaN < 1` 恒 false 会让下面的
+  // 0 → 1 迁移被整个跳过，产物版本号原样返回成脏值。非有限值按"无 version"处理。
+  let version = typeof obj.version === "number" && Number.isFinite(obj.version) ? obj.version : 0;
 
   // Migration 0 → 1: initial schema stabilization
   if (version < 1) {

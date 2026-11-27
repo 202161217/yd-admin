@@ -18,9 +18,9 @@
       <YdIcon :name="node.type === 'folder' ? 'folder' : 'file'" :size="16" :class="ns.e('icon')" />
       <span :class="ns.e('name')">{{ node.name }}</span>
     </div>
-    <div v-if="hasChildren && open" :class="ns.e('children')">
+    <div v-if="childNodes.length && open" :class="ns.e('children')">
       <Folder
-        v-for="c in node.children"
+        v-for="c in childNodes"
         :key="c.id"
         :node="c"
         :selected-id="selectedId"
@@ -49,5 +49,18 @@ defineEmits<{ (e: "select", node: FileItem): void }>();
 const ns = useNamespace("yd-folder");
 const { t } = useI18nSafe();
 const open = ref(true);
-const hasChildren = computed(() => !!props.node.children?.length);
+
+/**
+ * 子节点递归归一：`v-for` 的 `:key="c.id"` 遇到 `null` 项直接抛
+ * `Cannot read properties of null (reading 'id')`。`file-manager.vue` 的
+ * `data` computed 只清得掉**顶层**，而本组件是递归渲染的 —— 两层都必须过滤。
+ * 无 null 时返回原引用，避免每层多一份浅拷贝。
+ */
+const childNodes = computed<FileItem[]>(() => {
+  const list = props.node.children;
+  if (!Array.isArray(list)) return [];
+  return list.some((c) => !c) ? list.filter(Boolean) : list;
+});
+
+const hasChildren = computed(() => childNodes.value.length > 0);
 </script>

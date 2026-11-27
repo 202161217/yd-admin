@@ -51,7 +51,7 @@
 
 <script setup lang="ts">
 import "./statistic.css";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { safeHref } from "../../../utils/safe-href";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -152,11 +152,56 @@ const displaySubTotal = computed(() => {
   return v;
 });
 
+/**
+ * 把 `String(number)` 的科学计数法形态展开为十进制字面量。
+ *
+ * `Number.prototype.toString()` 只在 |x| < 1e-6 或 ≥ 1e21 时返回 `1e-7` / `1e+21`，
+ * 而那两种形态既没有小数点（`decimalSeparator` 被跳过），又会把 `"1e-7"` 原样上屏。
+ * 纯字符串展开，不经过 `toFixed` / `Intl` —— 任意量级都不丢精度、不引入舍入。
+ */
+function expandExponential(text: string): string {
+  const m = text.match(/^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i);
+  if (!m) return text;
+  const [, sign, intPart = "0", fracPart = "", expText] = m;
+  const digits = intPart + fracPart;
+  const pointPos = intPart.length + Number(expText);
+  if (pointPos <= 0) return `${sign}0.${"0".repeat(-pointPos)}${digits}`;
+  if (pointPos >= digits.length) return `${sign}${digits}${"0".repeat(pointPos - digits.length)}`;
+  return `${sign}${digits.slice(0, pointPos)}.${digits.slice(pointPos)}`;
+}
+
 function formatNumber(num: number): string {
-  const parts = num.toString().split(".");
-  parts[0] = (parts[0] ?? "0").replace(/\B(?=(\d{3})+(?!\d))/g, props.groupSeparator);
+  const parts = expandExponential(num.toString()).split(".");
+  // ⚠️ 必须用函数形式：`groupSeparator` 是消费者传入的字符串，而字符串实参里
+  // `$&` / `$$` 是**替换模式**。传 `$&` 会让每个千分位位置被展开成它前面的
+  // 整段已匹配文本（`1234567` 直接炸成 `123456745674567` 这类错乱串）。
+  // 函数返回值不参与模式解析，分隔符按字面量落地。
+  parts[0] = (parts[0] ?? "0").replace(/\B(?=(\d{3})+(?!\d))/g, () => props.groupSeparator);
   return parts.join(props.decimalSeparator);
 }
+
+/**
+ * 动画时长归一。
+ *
+ * `animationDuration` 的类型是 `number`，`NaN` / `Infinity` / `0` / 负数全部合法。
+ * 它直接进入 `progress = elapsed / duration`：
+ *
+ * | 输入 | 后果 |
+ * | ---- | ---- |
+ * | 负数（如 `-500`） | `progress` 恒为负 ⇒ `Math.min(负, 1)` 仍是负 ⇒ `easeOut` 为负 ⇒ **负值上屏**（实测 `-109` → 终值 `-1447`，且因 `progress < 1` 恒真而**永不收敛**） |
+ * | `0` | `elapsed / 0` 为 `Infinity` ⇒ `Math.min(Infinity, 1)` 为 1 ⇒ 瞬时到位（可接受） |
+ * | `NaN` | `progress` 为 `NaN` ⇒ `animatedValue` 为 `NaN`，但被 `displayValue` 的 `|| 0` 兜成 0（显示错值但不崩） |
+ * | `Infinity` | 进度恒 0 ⇒ 停在起点 |
+ *
+ * 回落 `2000`（文档默认值）；`0` 保留为「无动画、直接到位」。
+ *
+ * ⚠️ 必须定义在 `watch(…, { immediate: true })` 之前：immediate 回调在 setup
+ * 阶段同步执行，`const` 声明不提升，后置会抛 `Cannot access before initialization`。
+ */
+const safeDuration = computed(() => {
+  const raw = props.animationDuration;
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 2000;
+});
 
 watch(
   () => props.value,
@@ -164,6 +209,9 @@ watch(
     if (typeof newVal === "number" && props.animation) {
       animateValue(targetValue.value, newVal);
     }
+    // 起点必须是「上一次动画的目标」，而不是首次挂载时的值：不更新会让每次
+    // 变化都从陈旧起点重算（连续变值时表现为大幅跳变）。
+    if (typeof newVal === "number") targetValue.value = newVal;
   },
   { immediate: true },
 );
@@ -181,7 +229,14 @@ function animateValue(from: number, to: number) {
   }
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
   const start = performance.now();
-  const duration = props.animationDuration;
+  const duration = safeDuration.value;
+
+  // 时长为 0 = 「无动画、直接到位」，不必等第一帧
+  if (duration === 0) {
+    animatedValue.value = to;
+    animationFrameId = null;
+    return;
+  }
 
   function update(currentTime: number) {
     const elapsed = currentTime - start;
@@ -197,13 +252,6 @@ function animateValue(from: number, to: number) {
   }
   animationFrameId = requestAnimationFrame(update);
 }
-
-onMounted(() => {
-  if (typeof props.value === "number") {
-    targetValue.value = props.value;
-    animateValue(0, props.value);
-  }
-});
 
 onUnmounted(() => {
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);

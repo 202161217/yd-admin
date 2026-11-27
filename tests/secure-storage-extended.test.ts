@@ -277,14 +277,13 @@ describe("key-resolver — 密钥轮换", () => {
 });
 
 describe("storage — 边界行为", () => {
-  test("session setItem warns and skips when not ready", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  test("session setItem rejects when no key is available", async () => {
+    // ⚠️ 旧实现只 `warn` 后 `return`（resolve）—— 「写入成功」与「什么都没落盘」
+    // 在调用方看来完全一致。第 212 轮已确立「凡是『写』的入口失败都必须拒绝」，
+    // 这条用例原先固化的正是被废弃的那半（silently skips）。
+    vi.stubEnv("VITE_SESSION_STORAGE_KEY", "");
     const [, st] = await freshModules();
-    await st.secureSession.setItem("k", { v: 1 });
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.stringContaining("sessionStorage key not ready"),
-    );
+    await expect(st.secureSession.setItem("k", { v: 1 })).rejects.toThrow(/key not ready/);
     expect(sessionStorage.getItem("k")).toBeNull();
   });
 

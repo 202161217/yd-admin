@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div :class="wrapperClasses">
     <div v-if="$slots.prefix || prefixIcon" :class="e('prefix')">
       <slot name="prefix">
@@ -29,8 +29,11 @@
       v-if="clearable && modelValue && !isDisabled"
       :class="e('clear')"
       role="button"
+      tabindex="0"
       :aria-label="t('input.clear')"
       @click="handleClear"
+      @keydown.enter.prevent="handleClear"
+      @keydown.space.prevent="handleClear"
     >
       <YdIcon name="close" :size="14" />
     </span>

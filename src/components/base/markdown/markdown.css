@@ -235,6 +235,12 @@
   background-color: var(--yd-color-muted);
 }
 
+/* 编辑区 border: none + outline: none，父容器无 focus 补偿（WCAG 2.4.7） */
+.yd-markdown__textarea:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
+  outline-offset: -2px;
+}
+
 .yd-markdown__textarea::placeholder {
   color: var(--yd-color-muted-fg);
 }
@@ -353,15 +359,19 @@
   color: var(--yd-code-fg);
 }
 
-/* Enhanced code block styles */
-.hljs-pre {
+/*
+ * Enhanced code block styles —— 必须限定 `.yd-markdown__content`（或分屏预览容器）：
+ * `hljs-*` 是通用类名，裸规则会命中宿主页面上任何同名元素（本文件其余内容
+ * 规则一律带 `.yd-markdown__content` 前缀，这一块此前是唯一的例外）。
+ */
+.yd-markdown__content .hljs-pre {
   margin: 0 0 var(--yd-spacing-base);
   background-color: var(--yd-code-bg);
   border-radius: var(--yd-radius-md);
   overflow: hidden;
 }
 
-.hljs-header {
+.yd-markdown__content .hljs-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -370,7 +380,7 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.hljs-lang {
+.yd-markdown__content .hljs-lang {
   font-size: 11px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.6);
@@ -378,7 +388,7 @@
   letter-spacing: 0.05em;
 }
 
-.hljs-copy {
+.yd-markdown__content .hljs-copy {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -396,18 +406,18 @@
     box-shadow var(--yd-motion-duration-fast);
 }
 
-.hljs-copy:hover {
+.yd-markdown__content .hljs-copy:hover {
   background-color: rgba(255, 255, 255, 0.2);
   color: var(--yd-text-inverse);
 }
 
-.hljs-pre pre {
+.yd-markdown__content .hljs-pre pre {
   margin: 0;
   padding: var(--yd-spacing-base);
   overflow-x: auto;
 }
 
-.hljs-pre code {
+.yd-markdown__content .hljs-pre code {
   padding: 0;
   background: transparent;
   color: var(--yd-code-fg);
@@ -507,6 +517,12 @@
   line-height: 1.6;
   resize: none;
   outline: none;
+}
+
+/* 分屏编辑框同上：无焦点指示（WCAG 2.4.7） */
+.yd-markdown__split-editor textarea:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary-500);
+  outline-offset: -2px;
 }
 
 .yd-markdown__split-preview {

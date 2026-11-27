@@ -83,6 +83,54 @@ describe("YdStepper", () => {
   });
 });
 
+describe("YdStepper — current 值域归一", () => {
+  const counts = (w: ReturnType<typeof mount>) => {
+    const nodes = w.findAll(".yd-stepper__item");
+    const has = (n: (typeof nodes)[number], cls: string) => n.classes().includes(cls);
+    return {
+      active: nodes.filter((n) => has(n, "yd-stepper__item--active")).length,
+      finish: nodes.filter((n) => has(n, "yd-stepper__item--finish")).length,
+      aria: nodes.filter((n) => n.attributes("aria-current") === "step").length,
+      tabbable: nodes.filter((n) => n.attributes("tabindex") === "0").length,
+    };
+  };
+
+  test("current=-1 / NaN / ±Infinity 回落到第一步，clickable 仍可用", async () => {
+    for (const current of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const w = mount(YdStepper, { props: { items, current, clickable: true } });
+      expect(counts(w)).toEqual({ active: 1, finish: 0, aria: 1, tabbable: 1 });
+      expect(w.findAll(".yd-stepper__item")[0]!.attributes("aria-current")).toBe("step");
+
+      await w.findAll(".yd-stepper__item")[0]!.trigger("click");
+      expect(w.emitted("click")!.at(-1)).toEqual([0]);
+    }
+  });
+
+  test("current > 总步数：夹紧到「全部完成」，不凭空产生当前步", () => {
+    const w = mount(YdStepper, { props: { items, current: 9, clickable: true } });
+    expect(counts(w)).toEqual({ active: 0, finish: 4, aria: 0, tabbable: 4 });
+  });
+
+  test("current === items.length（全部完成、无当前步）是合法语义", () => {
+    const w = mount(YdStepper, { props: { items, current: 4 } });
+    expect(counts(w)).toEqual({ active: 0, finish: 4, aria: 0, tabbable: 0 });
+  });
+
+  test("小数按向下取整，且与等价整数渲染一致", () => {
+    const frac = mount(YdStepper, { props: { items, current: 1.7, clickable: true } });
+    const whole = mount(YdStepper, { props: { items, current: 1, clickable: true } });
+    expect(counts(frac)).toEqual(counts(whole));
+    expect(counts(frac)).toEqual({ active: 1, finish: 1, aria: 1, tabbable: 2 });
+  });
+
+  test("正对照：未越界的 current=2 点击范围限定在前三步", async () => {
+    const w = mount(YdStepper, { props: { items, current: 2, clickable: true } });
+    expect(counts(w)).toEqual({ active: 1, finish: 2, aria: 1, tabbable: 3 });
+    await w.findAll(".yd-stepper__item")[3]!.trigger("click");
+    expect(w.emitted("click")).toBeUndefined();
+  });
+});
+
 describe("YdSteps（YdStepper 的薄包装）", () => {
   test("透传 items 与 current：渲染与 Stepper 一致", () => {
     const w = mount(YdSteps, { props: { items, current: 1 } });

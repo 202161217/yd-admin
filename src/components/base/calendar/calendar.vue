@@ -1,5 +1,5 @@
 <template>
-  <div :class="[b(), { [e('--full')]: fullPage }]">
+  <div ref="rootRef" :class="[b(), { [e('--full')]: fullPage }]">
     <!-- Screen reader announcements -->
     <div :class="e('sr-only')" aria-live="polite" aria-atomic="true">
       {{ currentYear }}{{ t("datePicker.year") }}{{ currentMonth + 1 }}{{ t("datePicker.month") }}
@@ -162,7 +162,12 @@
     </div>
 
     <!-- ==================== 小日历模式 ==================== -->
-    <div v-else-if="!fullPage" :class="e('mini')">
+    <div
+      v-else-if="!fullPage"
+      :class="e('mini')"
+      role="grid"
+      :aria-label="t('datePicker.yearMonth', { year: currentYear, month: currentMonth + 1 })"
+    >
       <!-- Weekday headers -->
       <div :class="e('weekdays')" role="row">
         <span
@@ -175,53 +180,57 @@
         </span>
       </div>
       <!-- Days grid -->
-      <div
-        :class="e('days')"
-        role="grid"
-        :aria-label="t('datePicker.yearMonth', { year: currentYear, month: currentMonth + 1 })"
-      >
-        <div
-          v-for="day in calendarDays"
-          :key="day.key"
-          :class="[
-            e('day'),
-            {
-              [e('day--other')]: !day.currentMonth,
-              [e('day--today')]: day.isToday,
-              [e('day--selected')]: day.isSelected,
-              [e('day--disabled')]: day.isDisabled,
-              [e('day--weekend')]: isWeekend(day.date),
-            },
-          ]"
-          :style="{ pointerEvents: day.isDisabled ? 'none' : 'auto' }"
-          role="gridcell"
-          :aria-selected="day.isSelected"
-          :aria-disabled="day.isDisabled"
-          :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.isToday ? t('calendar.todaySuffix') : ''}`"
-          tabindex="0"
-          :data-day-key="day.key"
-          @click="selectDay(day)"
-          @keydown="handleKeydown($event, day)"
-        >
-          <!-- 日期数字 -->
-          <span :class="e('day-number')">{{ day.date.getDate() }}</span>
-          <!-- 事件指示点 -->
-          <div v-if="getEventsForDay(day.date).length > 0" :class="e('dots')">
-            <span
-              v-for="(dot, idx) in getEventDots(day.date)"
-              :key="idx"
-              :class="e('dot')"
-              :style="{ background: dot.color }"
-            />
+      <div :class="e('days')" role="rowgroup">
+        <div v-for="(week, wi) in miniWeeks" :key="wi" :class="e('week')" role="row">
+          <div
+            v-for="day in week"
+            :key="day.key"
+            :class="[
+              e('day'),
+              {
+                [e('day--other')]: !day.currentMonth,
+                [e('day--today')]: day.isToday,
+                [e('day--selected')]: day.isSelected,
+                [e('day--disabled')]: day.isDisabled,
+                [e('day--weekend')]: isWeekend(day.date),
+                [e('day--focused')]: day.key === focusedKey,
+              },
+            ]"
+            :style="{ pointerEvents: day.isDisabled ? 'none' : 'auto' }"
+            role="gridcell"
+            :aria-selected="day.isSelected"
+            :aria-disabled="day.isDisabled"
+            :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.isToday ? t('calendar.todaySuffix') : ''}`"
+            :tabindex="day.key === focusedKey ? 0 : -1"
+            :data-day-key="day.key"
+            @click="selectDay(day)"
+            @keydown="handleKeydown($event, day)"
+          >
+            <!-- 日期数字 -->
+            <span :class="e('day-number')">{{ day.date.getDate() }}</span>
+            <!-- 事件指示点 -->
+            <div v-if="getEventsForDay(day.date).length > 0" :class="e('dots')">
+              <span
+                v-for="(dot, idx) in getEventDots(day.date)"
+                :key="idx"
+                :class="e('dot')"
+                :style="{ background: dot.color }"
+              />
+            </div>
+            <!-- 默认插槽 (自定义日期内容) -->
+            <slot name="date-cell" :day="day" :events="getEventsForDay(day.date)"> </slot>
           </div>
-          <!-- 默认插槽 (自定义日期内容) -->
-          <slot name="date-cell" :day="day" :events="getEventsForDay(day.date)"> </slot>
         </div>
       </div>
     </div>
 
     <!-- ==================== 大日历模式 ==================== -->
-    <div v-else :class="e('full')">
+    <div
+      v-else
+      :class="e('full')"
+      role="grid"
+      :aria-label="t('datePicker.yearMonth', { year: currentYear, month: currentMonth + 1 })"
+    >
       <!-- Weekday headers -->
       <div :class="e('weekday-row')" role="row">
         <div :class="e('weekday-cell')" role="columnheader">{{ t("calendar.week") }}</div>
@@ -235,11 +244,7 @@
         </div>
       </div>
       <!-- Day rows -->
-      <div
-        :class="e('body')"
-        role="grid"
-        :aria-label="t('datePicker.yearMonth', { year: currentYear, month: currentMonth + 1 })"
-      >
+      <div :class="e('body')" role="rowgroup">
         <div
           v-for="(week, weekIndex) in calendarWeeks"
           :key="weekIndex"
@@ -266,13 +271,17 @@
                 [e('day-cell--other')]: !day.currentMonth,
                 [e('day-cell--today')]: day.isToday,
                 [e('day-cell--selected')]: day.isSelected,
+                [e('day-cell--disabled')]: day.isDisabled,
                 [e('day-cell--weekend')]: isWeekend(day.date),
+                [e('day-cell--focused')]: day.key === focusedKey,
               },
             ]"
+            :style="{ pointerEvents: day.isDisabled ? 'none' : 'auto' }"
             role="gridcell"
             :aria-selected="day.isSelected"
+            :aria-disabled="day.isDisabled"
             :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.isToday ? t('calendar.todaySuffix') : ''}`"
-            tabindex="0"
+            :tabindex="day.key === focusedKey ? 0 : -1"
             :data-day-key="day.key"
             @click="selectDay(day)"
             @keydown="handleKeydown($event, day)"
@@ -344,7 +353,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { safeIntlLocale } from "../../../locales/index.js";
 import type { CalendarEvent, CalendarDay } from "./types";
-import { getWeekNumber, isWeekend, parseDate } from "../../../utils/date";
+import { formatDate, getWeekNumber, isWeekend, parseDate } from "../../../utils/date";
 import { useCalendarGrid } from "../../../composables/use-calendar-grid";
 import { useCalendarEvents } from "./use-calendar-events";
 import { useCalendarNav } from "./use-calendar-nav";
@@ -402,6 +411,11 @@ const selectedDate = ref<Date | null>(null);
 const currentYear = ref(new Date().getFullYear());
 const currentMonth = ref(new Date().getMonth());
 
+const rootRef = ref<HTMLElement | null>(null);
+// Roving tabindex 光标：键型（YYYY-MM-DD）而非索引型 —— 42 格会随月份整体平移，
+// 索引在切月后指向另一天；键在跨月边界时由 handleKeydown 显式改写。
+const focusedKey = ref<string>(formatDate(new Date()));
+
 // Months & Weekdays
 const months = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 const weekdays = computed(() => {
@@ -438,6 +452,23 @@ const { calendarDays, calendarWeeks, allVisibleDays } = useCalendarGrid({
   fullPage: fullPageRef,
 });
 
+/**
+ * 小日历的 6 行 × 7 列切分。
+ *
+ * ARIA 的 `grid` 要求直接子元素是 `row`（或 `rowgroup`）—— 42 个 `gridcell`
+ * 平铺会让读屏器失去「第几行」的坐标，日期无法按周播报。`calendarWeeks`
+ * 是大日历（整页）模式的产物，其 `fullPage` 分支会把 `calendarDays` 置空，
+ * 两者数据同源但互斥，故此处直接对 `calendarDays` 按 7 个一组切分。
+ */
+const miniWeeks = computed(() => {
+  const days = calendarDays.value;
+  const weeks: (typeof days)[] = [];
+  for (let i = 0; i < days.length; i += 7) {
+    weeks.push(days.slice(i, i + 7));
+  }
+  return weeks;
+});
+
 const { getEventsForDay, formatEventTime, getEventDots, getVisibleEvents, getHiddenEventsCount } =
   useCalendarEvents(eventsRef, maxEventsPerDayRef);
 
@@ -458,6 +489,8 @@ const {
   selectedMonth,
   selectedDate,
   allVisibleDays,
+  focusedKey,
+  rootRef,
   emit: emit as (event: string, ...args: unknown[]) => void,
 });
 
@@ -496,33 +529,47 @@ function handleShowMore(day: CalendarDay) {
   emit("show-more", day, events);
 }
 
-// Init from modelValue
-if (props.modelValue) {
-  const d = parseDate(props.modelValue);
-  if (d) {
-    selectedDate.value = d;
-    selectedYear.value = d.getFullYear();
-    selectedMonth.value = d.getMonth();
-    currentYear.value = d.getFullYear();
-    currentMonth.value = d.getMonth();
+// 初始化与 watch 必须共用同一份同步：年 / 月视图的高亮分别读 selectedYear、
+// (selectedYear, selectedMonth)，漏同步任何一项都会让高亮停在旧值。
+function applyModelDate(d: Date | null) {
+  if (!d) {
+    const today = new Date();
+    selectedDate.value = null;
+    selectedYear.value = today.getFullYear();
+    selectedMonth.value = today.getMonth();
+    currentYear.value = today.getFullYear();
+    currentMonth.value = today.getMonth();
+    focusedKey.value = formatDate(today);
+    return;
   }
+  selectedDate.value = d;
+  selectedYear.value = d.getFullYear();
+  selectedMonth.value = d.getMonth();
+  currentYear.value = d.getFullYear();
+  currentMonth.value = d.getMonth();
+  focusedKey.value = formatDate(d);
 }
 
-// Watch for external modelValue changes
+applyModelDate(parseDate(props.modelValue));
+
 watch(
   () => props.modelValue,
-  (val) => {
-    if (!val) {
-      selectedDate.value = null;
-      return;
-    }
-    const d = parseDate(val);
-    if (d) {
-      selectedDate.value = d;
-      currentYear.value = d.getFullYear();
-      currentMonth.value = d.getMonth();
-    }
+  (val) => applyModelDate(parseDate(val)),
+);
+
+// 保证网格内恒有一个 tabindex="0"：切月 / 切年 / 视图往返后，键型光标可能落在
+// 当前 42 格之外（例如从 3 月切到 9 月），此时回落到当月 1 日。全空格场景
+// （如 currentMonth 被外部改成非法值）同样由这里兜住。
+// 数据源必须是 allVisibleDays 而非 calendarDays：fullPage 模式下后者为空数组。
+watch(
+  [currentYear, currentMonth],
+  () => {
+    const days = allVisibleDays.value;
+    if (days.length === 0) return;
+    if (days.some((d) => d.key === focusedKey.value)) return;
+    focusedKey.value = formatDate(new Date(currentYear.value, currentMonth.value, 1));
   },
+  { flush: "post" },
 );
 
 // Expose methods

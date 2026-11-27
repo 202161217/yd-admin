@@ -34,9 +34,50 @@ const treeData = ref([
 />
 :::
 
+## 键盘交互
+
+根元素是唯一的焦点落点（`tabindex="0"` + `role="tree"`），节点自身不接收焦点 ——
+键盘位置通过 `aria-activedescendant` 指向当前节点的 `id` 暴露给读屏，
+被指向的节点带 `.yd-tree-node--focused` 类显示视觉落点。
+
+**移动游标与改变选中是两个动作**：方向键只移动游标，不写 `selectedKeys`、不触发
+`select` / `select-change`；选中要按空格（有 `checkConfig.showCheckbox` 时空格改为勾选）。
+
+| 按键                    | 行为                                                      |
+| ----------------------- | --------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | 移动到上/下一个**可聚焦**节点，跳过 `disabled` 项，不回绕 |
+| `Home` / `End`          | 移动到首个 / 最后一个可聚焦节点                           |
+| `ArrowRight`            | 折叠态且可展开 → 展开；已展开 → 进入第一个子节点          |
+| `ArrowLeft`             | 已展开 → 折叠；否则回到父节点                             |
+| `Enter`                 | 展开 / 折叠游标所在节点                                   |
+| `Space`                 | 有复选框 → 勾选 / 取消勾选；否则选中 / 取消选中           |
+
+游标起点按「运行期游标 → `selectedKeys[0]` → 无」的顺序回落，因此鼠标点选后
+可以接着用方向键导航。`selectConfig.selectable: false` 时游标照常移动，但任何按键
+都不会产生选中。
+
 ## 懒加载
 
 通过 `loadConfig.loadMethod` 实现节点懒加载。当节点有 `isLeaf: false` 属性时，展开时会调用 `loadMethod` 加载子节点。
+
+**所有展开入口都会触发加载**，不只是点击展开图标：
+
+| 入口                               | 触发时机                       |
+| ---------------------------------- | ------------------------------ |
+| 点击展开图标                       | 展开时                         |
+| 键盘 `Enter` / `ArrowRight`        | 游标所在节点上按下时           |
+| `defaultExpandedKeys` 点名的懒节点 | 数据就绪后自动加载一次         |
+| `ref.setExpandedKeys(keys)`        | 调用时，为新出现的懒节点补加载 |
+
+请求在途时重复展开不会重复调用 `loadMethod`；加载中替换整棵树，迟到的结果会被丢弃。
+
+**支持多级懒加载**：每一层节点都可以声明 `isLeaf: false`，逐层展开时各自调用 `loadMethod`，
+已加载的层再次展开不会重复请求。不同节点的请求可以并发进行 —— 一个节点的返回不会作废
+另一个节点在途请求的结果。
+
+**已加载节点的后续展开**：调用过 `loadMethod` 的节点即使折叠再展开也不会重新请求；
+只有父组件整体替换 `data` 时缓存才清空。
+`expandAll()` 与 `defaultExpandAll` **只展开已加载的节点**（懒节点此时没有子节点可展开），这是有意行为。
 
 ```vue
 <template>
@@ -79,23 +120,37 @@ async function loadNode(node) {
 
 通过 `ref` 获取组件实例后，可调用以下方法：
 
-| 方法名                 | 类型                                          | 说明                                                     |
-| ---------------------- | --------------------------------------------- | -------------------------------------------------------- |
-| `scrollToNode`         | `(key: string) => Promise<void>`              | 滚动到指定节点。若节点不在展开路径上，会自动展开父节点   |
-| `setCheckedKeys`       | `(keys: string[]) => void`                    | 设置勾选的节点 key 数组                                  |
-| `setSelectedKeys`      | `(keys: string[], options?) => Promise<void>` | 设置选中的节点 key 数组（可 `expandParents` / `scroll`） |
-| `setExpandedKeys`      | `(keys: string[]) => void`                    | 设置展开的节点 key 数组                                  |
-| `getCheckedKeys`       | `() => string[]`                              | 获取当前勾选的节点 key 数组                              |
-| `getSelectedKeys`      | `() => string[]`                              | 获取当前选中的节点 key 数组                              |
-| `getExpandedKeys`      | `() => string[]`                              | 获取当前展开的节点 key 数组                              |
-| `getIndeterminateKeys` | `() => string[]`                              | 获取当前半选（indeterminate）的节点 key 数组             |
-| `expandAll`            | `() => void`                                  | 展开所有节点                                             |
-| `collapseAll`          | `() => void`                                  | 折叠所有节点                                             |
+| 方法名                 | 类型                                          | 说明                                                            |
+| ---------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| `scrollToNode`         | `(key: string) => Promise<void>`              | 滚动到指定节点。若节点不在展开路径上，会自动展开父节点          |
+| `setCheckedKeys`       | `(keys: string[]) => void`                    | 设置勾选的节点 key 数组（父子联动模式下会自动级联，见下方说明） |
+| `setSelectedKeys`      | `(keys: string[], options?) => Promise<void>` | 设置选中的节点 key 数组（可 `expandParents` / `scroll`）        |
+| `setExpandedKeys`      | `(keys: string[]) => void`                    | 设置展开的节点 key 数组                                         |
+| `getCheckedKeys`       | `() => string[]`                              | 获取当前勾选的节点 key 数组                                     |
+| `getSelectedKeys`      | `() => string[]`                              | 获取当前选中的节点 key 数组                                     |
+| `getExpandedKeys`      | `() => string[]`                              | 获取当前展开的节点 key 数组                                     |
+| `getIndeterminateKeys` | `() => string[]`                              | 获取当前半选（indeterminate）的节点 key 数组                    |
+| `expandAll`            | `() => void`                                  | 展开所有节点                                                    |
+| `collapseAll`          | `() => void`                                  | 折叠所有节点                                                    |
 
 > ⚠️ 0.4.11 起，`selectedKeys` / `checkedKeys` / `expandedKeys` / `indeterminateKeys`
 > 这 4 个**数据成员已从实例类型中删除** —— 它们从未被 `defineExpose` 暴露过
 > （声明里有、运行时取到 `undefined`）。请改用上表的 `get*Keys()` 方法。
 > `setSelectedKeys` 的 `options` 为 `{ expandParents?: boolean; scroll?: boolean }`。
+
+#### `setCheckedKeys` 的级联语义
+
+`checkStrictly: false`（默认的父子联动）下，`setCheckedKeys` 与**点击勾选框**产出同一套状态：
+
+- **传入父节点 key → 整棵子树勾选**（含孙辈）。`setCheckedKeys(["1"])` 等价于用户点击节点 1。
+- **后代全部勾选 → 祖先也进 `getCheckedKeys()`**：`setCheckedKeys(["1-1-1", "1-1-2"])`
+  的返回集合包含 `"1-1"`。不补的话「事实上已全选」的父节点会从结果里消失。
+- **部分勾选 → 祖先逐级标为半选**，不只是直接父节点：勾一个三级树的叶子时，
+  `getIndeterminateKeys()` 同时包含父节点与祖父节点。
+- 数据里不存在的 key（异步 / 动态树）**原样保留**，不会被丢弃。
+- `checkStrictly: true` 下**不做任何级联**，写入什么就是什么。
+
+`checkConfig.defaultCheckedKeys` 与 `tree-select` 的受控 `modelValue` 走同一套归一。
 
 ### 使用示例
 
@@ -167,7 +222,7 @@ function setChecked() {
 
 | 字段             | 类型                        | 默认值         | 说明                                                         |
 | ---------------- | --------------------------- | -------------- | ------------------------------------------------------------ |
-| defaultExpandAll | `boolean`                   | `false`        | 初始展开全部节点                                             |
+| defaultExpandAll | `boolean`                   | `false`        | 展开全部节点（在**树数据首次非空**时生效一次，见下方说明）   |
 | accordion        | `boolean`                   | `false`        | 手风琴模式（同级只保留一个展开）                             |
 | showLine         | `boolean`                   | `false`        | 是否显示层级连线                                             |
 | showIcon         | `boolean`                   | `false`        | 是否显示节点图标                                             |
@@ -175,9 +230,22 @@ function setChecked() {
 | rowField         | `string`                    | `'key'`        | 节点**主键**取自哪个字段（数据里没有 `key` 时用）            |
 | childrenField    | `string`                    | `'children'`   | **子节点**取自哪个字段                                       |
 
+> 两种渲染模式对数据更新的语义**完全一致**：整体替换 `data`、原地改某个节点的标题、
+> 向已展开节点 `push` 新子节点，都会立即反映到 DOM。渲染模式只影响性能，不影响行为。
+
 > ⚠️ 配了 `rowField` / `childrenField` 时，组件会先把数据**归一化**成标准的
 > `key` / `title` / `children` 形状再渲染：原有字段全部保留，但事件（`select` 等）
 > 回传的是归一化后的对象，与原数据**不是同一个引用**。不配置时直接用原数组，无任何拷贝。
+
+#### `defaultExpandAll` 的生效时机
+
+「默认展开」在**树数据首次非空**的那一刻应用一次，之后由用户的手动展开/折叠接管
+（与 `YdTable` 的 `treeConfig.defaultExpandAll` 同一套语义）：
+
+- **异步加载**（挂载时 `data` 还是 `[]`，请求回来后才有数据）→ 数据到达后自动展开。
+- **只应用一次**：展开后用户手动折叠，再刷新数据**不会**被强行重新展开。
+  需要重新全展开请显式调用 `expandAll()`。
+- 展开集只包含**非叶子**节点 —— `getExpandedKeys()` 不会返回无法展开的叶子 key。
 
 ### `SelectConfig`
 
@@ -206,10 +274,10 @@ function setChecked() {
 
 ### `LoadConfig`
 
-| 字段        | 类型                                              | 默认值 | 说明                                   |
-| ----------- | ------------------------------------------------- | ------ | -------------------------------------- |
-| loadMethod  | `(node: TreeNodeType) => Promise<TreeNodeType[]>` | —      | 展开懒加载节点时调用                   |
-| loadingText | `string`                                          | `''`   | 加载中显示的文案；为空则只显示 spinner |
+| 字段        | 类型                                              | 默认值 | 说明                                                     |
+| ----------- | ------------------------------------------------- | ------ | -------------------------------------------------------- |
+| loadMethod  | `(node: TreeNodeType) => Promise<TreeNodeType[]>` | —      | 展开懒加载节点时调用（键盘 / expose / 默认展开同样生效） |
+| loadingText | `string`                                          | `''`   | 加载中显示的文案；为空则只显示 spinner                   |
 
 ### `VirtualConfig`
 
@@ -223,21 +291,21 @@ function setChecked() {
 
 ## 事件
 
-| 事件名              | 参数                                  | 说明                                                    |
-| ------------------- | ------------------------------------- | ------------------------------------------------------- |
-| select              | `(node, selectedKeys: string[])`      | 节点被选中                                              |
-| select-change       | `(selectedKeys: string[])`            | 选中集合变化                                            |
-| check               | `(node, checkedKeys: string[])`       | 节点勾选状态变化                                        |
-| check-change        | `(checkedKeys: string[])`             | 勾选集合变化                                            |
-| expand              | `(node, expandedKeys: string[])`      | 节点展开 / 折叠                                         |
-| expand-change       | `(expandedKeys: string[])`            | 展开集合变化                                            |
-| node-drag-start     | `(node)`                              | 开始拖拽节点                                            |
-| node-drag-over      | `(node)`                              | 拖拽经过节点                                            |
-| node-drag-end       | `(node)`                              | 拖拽结束                                                |
-| node-drop           | `(dragNode, dropNode, type: string)`  | 放置节点，`type` 为放置位置                             |
-| node-contextmenu    | `(event: MouseEvent, node)`           | 节点上触发右键                                          |
-| context-menu-select | `(item: ContextMenuItem, node)`       | 右键菜单项被点击（`item` 为 `contextMenuItems` 中的项） |
-| load-error          | `(key: string, error: unknown, node)` | `loadMethod` 抛错 / reject；不向外冒泡，加载态自动复位  |
+| 事件名              | 参数                                       | 说明                                                    |
+| ------------------- | ------------------------------------------ | ------------------------------------------------------- |
+| select              | `(node, selectedKeys: string[])`           | 节点被选中                                              |
+| select-change       | `(selectedKeys: string[])`                 | 选中集合变化                                            |
+| check               | `(node, checkedKeys: string[])`            | 节点勾选状态变化                                        |
+| check-change        | `(checkedKeys: string[])`                  | 勾选集合变化                                            |
+| expand              | `(node, expandedKeys: string[])`           | 节点展开 / 折叠                                         |
+| expand-change       | `(expandedKeys: string[])`                 | 展开集合变化                                            |
+| node-drag-start     | `(node)`                                   | 开始拖拽节点                                            |
+| node-drag-over      | `(node)`                                   | 拖拽经过节点                                            |
+| node-drag-end       | `(node)`                                   | 拖拽结束                                                |
+| node-drop           | `(dragNode, dropNode, type: DropPosition)` | 放置节点，`type` 为 `before` / `after` / `inner`        |
+| node-contextmenu    | `(event: MouseEvent, node)`                | 节点上触发右键                                          |
+| context-menu-select | `(item: ContextMenuItem, node)`            | 右键菜单项被点击（`item` 为 `contextMenuItems` 中的项） |
+| load-error          | `(key: string, error: unknown, node)`      | `loadMethod` 抛错 / reject；不向外冒泡，加载态自动复位  |
 
 ## 节点数据结构
 

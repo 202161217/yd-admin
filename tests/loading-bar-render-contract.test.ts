@@ -144,3 +144,47 @@ describe("loadingBar 单例 — size/color 必须真的渲染", () => {
     expect(loadingBar.color).toBe("");
   });
 });
+
+/**
+ * `duration` 归一。它是 `number`，`NaN` / `Infinity` / 负数全部通过类型检查，
+ * 而有两个消费位会被它们分别破坏：
+ *
+ * - CSS `transition: width var(--yd-loading-bar-duration) ease` —— `NaNms` / `Infinityms`
+ *   是非法值，浏览器丢弃**整条声明** ⇒ 宽度变化瞬时完成，「动画时长」配置静默失效；
+ *   `-200ms` 是合法值但会反向过渡。
+ * - `setTimeout(fn, duration)` —— `NaN` / 负数被钳到 ≈0ms ⇒ `finish()` 的收尾隐藏立即执行。
+ *
+ * `0` 是合法值（无过渡、立即收尾），不能回落成 200。
+ */
+describe("YdLoadingBar — duration 归一", () => {
+  function cssDuration(): string {
+    return bar()!.style.getPropertyValue("--yd-loading-bar-duration").trim();
+  }
+
+  test("baseline: 合法 duration 原样进入 CSS 变量（对照）", async () => {
+    const w = mount(YdLoadingBar, {
+      props: { percent: 10, duration: 350 },
+      attachTo: document.body,
+    });
+    await nextTick();
+    expect(cssDuration()).toBe("350ms");
+    w.unmount();
+  });
+
+  test.each([Number.NaN, Infinity, -200])(
+    "duration=%s 回落 200ms，不产出非法 CSS 值",
+    async (duration) => {
+      const w = mount(YdLoadingBar, { props: { percent: 10, duration }, attachTo: document.body });
+      await nextTick();
+      expect(cssDuration()).toBe("200ms");
+      w.unmount();
+    },
+  );
+
+  test("duration=0 保留为合法值（无过渡），不被回落成 200", async () => {
+    const w = mount(YdLoadingBar, { props: { percent: 10, duration: 0 }, attachTo: document.body });
+    await nextTick();
+    expect(cssDuration()).toBe("0ms");
+    w.unmount();
+  });
+});

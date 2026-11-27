@@ -80,6 +80,10 @@ describe("IME 组合输入 — YdTreeSelect", () => {
     const normal = mount(YdTreeSelect, { props, attachTo: document.body });
     const normalInput = normal.find("input");
     await normalInput.trigger("focus");
+    // 两次 ArrowDown：第一次只展开（与 YdSelect 同口径，未展开时方向键不移动高亮），
+    // 第二次才让 focusedIndex 落到首项。
+    await normalInput.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
     await normalInput.trigger("keydown", { key: "ArrowDown" });
     await flushPromises();
     keydown(normalInput.element, "Enter", false);

@@ -47,6 +47,12 @@
   background: var(--yd-color-muted);
   cursor: not-allowed;
 }
+/* __controls 声明了 border-color / box-shadow 的 transition 却从未改动它们
+   （预留式声明信号）；输入框 outline: none 也没补偿 —— 焦点态落在这里 */
+.yd-input-number__controls:focus-within {
+  border-color: var(--yd-color-primary-500);
+  box-shadow: 0 0 0 var(--yd-focus-ring-width) var(--yd-color-primary-100);
+}
 .yd-input-number__prefix,
 .yd-input-number__suffix {
   display: flex;

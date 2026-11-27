@@ -224,3 +224,69 @@ describe("useDropdownPosition — 数值选项归一", () => {
     expect((slot.style.value as Record<string, string>).top).toBe("100px");
   });
 });
+
+/**
+ * 高度必须收敛到「该方向真正有多少空间」。
+ *
+ * 只翻转、不收敛高度会留下一个**永远够不着**的区间：上下空间都小于 `maxHeight`、
+ * 但上方略多时，浮层翻到上方却仍按 `maxHeight` 撑开 ⇒ 顶部伸出视口。浮层是
+ * `position: fixed`，列表的 `scrollTop` 最小为 0，被顶出去的那几项没有任何操作
+ * 能让它们进入视野。
+ *
+ * 真机实测（360 高视口、触发器在 200px 处、maxHeight 默认 300）：
+ * 修复前浮层 `top=-95`、首项 `top=-94`、`scrollTop=0`；修复后 `top=0`、首项 `top=1`。
+ */
+describe("useDropdownPosition — 高度收敛到可用空间", () => {
+  test("向下打开：maxHeight 收敛到「视口底 - 触发器底 - offset」", () => {
+    // 视口 360、触发器 bottom=245、offset=4 ⇒ 可用 111
+    setViewportHeight(360);
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () =>
+      ({ left: 10, right: 210, top: 200, bottom: 245, width: 200, height: 45 }) as DOMRect;
+    // 下方可用 111 < 300，上方 200-4=196 > 111 ⇒ 会翻转。先构造一个不翻转的场景：
+    // 触发器靠近顶部（上方空间更小），此时留在下方。
+    el.getBoundingClientRect = () =>
+      ({ left: 10, right: 210, top: 30, bottom: 75, width: 200, height: 45 }) as DOMRect;
+    const { slot, wrapper } = setupWith({ maxHeight: 300 }, el);
+    slot.update();
+    const style = slot.style.value as Record<string, string>;
+    expect(style).not.toHaveProperty("bottom");
+    // 可用 = 360 - 75 - 4 = 281
+    expect(style.maxHeight).toBe("281px");
+    wrapper.unmount();
+  });
+
+  test("翻到上方：maxHeight 收敛到「触发器顶 - offset」，浮层顶部不伸出视口", () => {
+    // 视口 360、触发器 top=200/ bottom=245、offset=4
+    // 下方可用 111、上方可用 196 ⇒ 翻转；若不收敛则 maxHeight=300 ⇒ 顶部 = 200-4-300 = -104
+    setViewportHeight(360);
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () =>
+      ({ left: 10, right: 210, top: 200, bottom: 245, width: 200, height: 45 }) as DOMRect;
+    const { slot, wrapper } = setupWith({ maxHeight: 300 }, el);
+    slot.update();
+    const style = slot.style.value as Record<string, string>;
+    expect(style).toHaveProperty("bottom");
+    expect(style.maxHeight).toBe("196px");
+    // 顶部 = viewport - bottom - maxHeight = 360 - 164 - 196 = 0
+    const top = 360 - Number.parseFloat(style.bottom!) - Number.parseFloat(style.maxHeight!);
+    expect(top).toBeGreaterThanOrEqual(0);
+    wrapper.unmount();
+  });
+
+  test("空间充裕时仍取配置值（收敛不会把大屏压小）", () => {
+    setViewportHeight(1200);
+    const { slot, wrapper } = setupWith({ maxHeight: 300 });
+    slot.update();
+    expect((slot.style.value as Record<string, string>).maxHeight).toBe("300px");
+    wrapper.unmount();
+  });
+
+  test("正向对照：收敛值永不超过配置上限", () => {
+    setViewportHeight(2000);
+    const { slot, wrapper } = setupWith({ maxHeight: 180 });
+    slot.update();
+    expect((slot.style.value as Record<string, string>).maxHeight).toBe("180px");
+    wrapper.unmount();
+  });
+});

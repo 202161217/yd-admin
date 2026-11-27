@@ -52,7 +52,7 @@
           v-model="findQuery"
           :placeholder="t('markdown.find')"
           :class="ns.e('find-replace-input')"
-          @keydown.enter="handleFindNext"
+          @keydown="handleFindInputKeydown($event, 'next')"
           @keydown.esc="showFindReplace = false"
         />
         <span :class="ns.e('find-replace-count')">
@@ -80,7 +80,7 @@
           v-model="replaceQuery"
           :placeholder="t('markdown.replace')"
           :class="ns.e('find-replace-input')"
-          @keydown.enter="handleReplaceOne"
+          @keydown="handleFindInputKeydown($event, 'replace')"
         />
         <button
           type="button"
@@ -250,8 +250,11 @@ import { renderMermaidSvgCached } from "../../../utils/mermaid-render.js";
 import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
 import { hydrateMathMarks } from "../../../utils/math-render.js";
 import { hydrateShikiBlocks, shikiPlaceholder } from "../../../utils/shiki-render.js";
+import { safeEncodeURIComponent } from "../../../utils/safe-encode-uri.js";
+import { scrollBehavior } from "../../../utils/prefers-reduced-motion.js";
 import { useConfig } from "../../../composables/use-config";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales";
 import MarkdownToolbar from "./markdown-toolbar.vue";
@@ -295,7 +298,7 @@ async function ensureDeps(): Promise<MarkdownDeps> {
       // codeBlock 接管模式：内层只出纯 escaped（YdCodeBlock 挂载后自行走 shiki
       // 高亮），不产 shiki 占位——避免「占位水合 + 组件接管」双重异步渲染
       if (props.codeBlock) {
-        const langAttr = encodeURIComponent(lang || "");
+        const langAttr = safeEncodeURIComponent(lang || "");
         return `<div class="yd-md-code" data-yd-code-lang="${langAttr}">${plainCodeShell({ langLabel, copyBtn, codeHtml: escapeHtml(text) })}</div>`;
       }
       // 默认高亮：escaped 保底占位，v-html 提交后由 hydrateShikiBlocks 替换为
@@ -423,6 +426,8 @@ const mode = ref<"edit" | "preview" | "split">("edit");
 const isFullscreen = ref(props.fullscreen);
 // 全屏编辑态锁 body 滚动（引用计数基建，同 mermaid/artifacts-panel）
 useBodyScrollLock(isFullscreen);
+/** Escape 层级栈：与宿主 Modal / Drawer 叠开时只有最上层响应 */
+const escapeLayer = useEscapeLayer(isFullscreen);
 const parseError = ref<string | null>(null);
 
 // Feature states
@@ -945,6 +950,19 @@ function updateFindState() {
 
 watch(findQuery, updateFindState);
 
+/**
+ * ⚠️ 查找 / 替换框是真实 `<input>`：中文/日文/韩文输入法用 Enter 确认候选词时，
+ * 浏览器派发的 keydown 依然带 `key === "Enter"`。旧写法直接前进到下一个匹配 /
+ * 执行替换，结果是「输入 `zhong`，按 Enter 选词 → 跳走并吞掉候选词上屏」。
+ * `isComposing` 是标准判定；`keyCode === 229` 兜底个别旧版 IME / 浏览器。
+ */
+function handleFindInputKeydown(event: KeyboardEvent, action: "next" | "replace") {
+  if (event.key !== "Enter") return;
+  if (event.isComposing || event.keyCode === 229) return;
+  if (action === "replace") handleReplaceOne();
+  else handleFindNext();
+}
+
 function handleFindNext() {
   if (!findQuery.value) return;
   const textarea = activeTextareaRef.value;
@@ -1048,20 +1066,34 @@ function scrollToHeading(id: string) {
     heading.getBoundingClientRect().top -
     scrollRoot.getBoundingClientRect().top +
     scrollRoot.scrollTop;
-  scrollRoot.scrollTo({ top, behavior: "smooth" });
+  scrollRoot.scrollTo({ top, behavior: scrollBehavior() });
 }
 
 // Export Markdown
 function handleExport() {
+  // 与 chat-export / use-table-export / artifacts-panel 同一规范：
+  // SSR 无 `document` / `URL.createObjectURL` 时直接返回；点击抛错要回收 URL。
+  if (typeof document === "undefined" || typeof URL === "undefined") return;
+  if (typeof URL.createObjectURL !== "function") return;
+
   const content = localValue.value || "";
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
-  link.download = "document.md";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  try {
+    link.href = url;
+    link.download = "document.md";
+    link.rel = "noopener";
+    link.style.display = "none";
+    // 必须挂进文档再 click：Firefox 对游离节点不触发下载
+    document.body.appendChild(link);
+    link.click();
+  } catch {
+    URL.revokeObjectURL(url);
+    return;
+  } finally {
+    link.remove();
+  }
   // Delay revocation to ensure download starts in all browsers
   setTimeout(() => URL.revokeObjectURL(url), 100);
 }
@@ -1154,10 +1186,15 @@ function toggleFullscreen() {
   setFullscreen(!isFullscreen.value);
 }
 
+/**
+ * ⚠️ 必须先经 `claim()`：本监听挂在 `document` 上，与宿主 Modal / Drawer 的
+ * 焦点陷阱是同一级 —— 互不知情时一次 Escape 会同时退出全屏并关闭宿主弹窗。
+ * 层级栈保证只有最上面那层响应，认领过的事件也会挡住后续监听。
+ */
 function handleEscapeKey(e: KeyboardEvent) {
-  if (e.key === "Escape" && isFullscreen.value) {
-    setFullscreen(false);
-  }
+  if (e.key !== "Escape" || !isFullscreen.value) return;
+  if (!escapeLayer.claim(e)) return;
+  setFullscreen(false);
 }
 
 // `fullscreen` 是双向绑定 prop（文档同时列了 `update:fullscreen`），

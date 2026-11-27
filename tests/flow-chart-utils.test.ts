@@ -308,6 +308,32 @@ describe("port resolution and positioning", () => {
     expect(ports[2]!.canSource).toBe(true);
   });
 
+  /**
+   * `count` 是 `number`，`0` / 负数 / `NaN` / 小数全部合法，而它直接当循环边界。
+   * 属性面板里清空 `<input type="number">` 得到空串 → `Number("") === 0`，
+   * 于是该分组生成**零个端口**：`getClosestPort` 恒 `null`，节点再也无法从
+   * 已配置端口接线，而输入框显示 0 —— 用户不知道是自己清空导致的。
+   */
+  test("resolveNodePorts clamps degenerate group counts to the default", () => {
+    const make = (count: number) =>
+      resolveNodePorts({
+        id: "g",
+        label: "g",
+        type: "rect",
+        x: 0,
+        y: 0,
+        portGroups: [{ id: "out", position: "right", count }],
+      });
+
+    expect(make(2)).toHaveLength(2); // 正对照
+    expect(make(0)).toHaveLength(2); // 清空输入框
+    expect(make(-1)).toHaveLength(2);
+    expect(make(Number.NaN)).toHaveLength(2);
+    expect(make(Number.POSITIVE_INFINITY)).toHaveLength(2);
+    expect(make(3)).toHaveLength(3); // 合法值不被默认值吞掉
+    expect(make(1)).toHaveLength(1);
+  });
+
   test("computePortAbsolutePosition offsets multiple ports on a side", () => {
     expect(computePortAbsolutePosition(node, node.ports![0]!, 120, 60)).toEqual({ x: 120, y: 10 });
     expect(computePortAbsolutePosition(node, node.ports![1]!, 120, 60)).toEqual({ x: 120, y: 30 });

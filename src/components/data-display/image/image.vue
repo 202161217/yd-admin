@@ -53,24 +53,24 @@
         </button>
         <button
           type="button"
-          v-if="previewGroup.length > 1"
+          v-if="canNavigate"
           :class="[e('preview-nav'), e('preview-nav--prev')]"
           :aria-label="t('image.previous')"
           @click.stop="prevImage"
         >
           <YdIcon name="arrowLeft" size="24" />
         </button>
-        <img :src="currentPreviewSrc" :class="e('preview-img')" @click.stop />
+        <img :src="currentPreviewSrc" :alt="previewAlt" :class="e('preview-img')" @click.stop />
         <button
           type="button"
-          v-if="previewGroup.length > 1"
+          v-if="canNavigate"
           :class="[e('preview-nav'), e('preview-nav--next')]"
           :aria-label="t('image.next')"
           @click.stop="nextImage"
         >
           <YdIcon name="arrowRight" size="24" />
         </button>
-        <div v-if="previewGroup.length > 1" :class="e('preview-counter')">
+        <div v-if="canNavigate" :class="e('preview-counter')">
           {{ currentIndex + 1 }} / {{ previewGroup.length }}
         </div>
       </div>
@@ -87,6 +87,7 @@ import YdIcon from "../../base/icon/icon.vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import {
   IMAGE_PREVIEW_GROUP_KEY,
@@ -142,7 +143,38 @@ const imageElRef = ref<HTMLElement | null>(null);
 const previewGroupRef = inject<Ref<string[]>>(IMAGE_PREVIEW_GROUP_KEY, ref([]));
 const previewGroup = computed(() => previewGroupRef.value);
 const currentIndex = inject<Ref<number>>(IMAGE_PREVIEW_INDEX_KEY, ref(0));
-const currentPreviewSrc = computed(() => previewGroup.value[currentIndex.value] || props.src);
+
+/**
+ * 当前预览在图组中的有效下标；`-1` 表示「本图不在组内」。
+ *
+ * 索引由组内**任意一张**图共享（同一份 `currentIndex`），因此每次点击都必须重新
+ * 校验：`images` 运行时收缩、或组内 `src` 与 `images` 的字符串不完全等价
+ * （如带 `?v=2` 缓存查询串）时，旧索引会指向**另一张图** —— 预览弹出后显示的
+ * 不是用户点的那张。越界一律按「不在组内」处理，由 `currentPreviewSrc` 回落本图。
+ */
+const activeIndex = computed(() => {
+  const i = currentIndex.value;
+  return Number.isInteger(i) && i >= 0 && i < previewGroup.value.length ? i : -1;
+});
+const currentPreviewSrc = computed(() => previewGroup.value[activeIndex.value] || props.src);
+
+/**
+ * 预览大图的 alt。
+ *
+ * 缩略图一直有 `:alt="alt"`，预览层却漏了 —— 读屏用户在预览态听不到图片描述，
+ * 只剩浏览器对无 alt 的 `<img>` 朗读 URL 文件名（`/a8f3c1.png`）。
+ * 组模式下滑到别的图时 `props.alt` 描述的是**当前这张缩略图**，套到别的图上
+ * 属于错误描述，因此只有「当前预览的就是自身」时才沿用；其余情况给空串
+ * （装饰性语义，读屏跳过），不当成「没有 alt」朗读文件名。
+ */
+const previewAlt = computed(() => {
+  if (activeIndex.value >= 0 && previewGroup.value[activeIndex.value] !== props.src) {
+    return "";
+  }
+  return props.alt;
+});
+/** 只有确实在组内且组内多于一张时才提供左右切换（否则计数器会显示无意义的 0 / N） */
+const canNavigate = computed(() => activeIndex.value >= 0 && previewGroup.value.length > 1);
 
 const imageClasses = computed(() =>
   cn(
@@ -164,13 +196,11 @@ const imageStyle = computed(() => {
 function handleClick(event: MouseEvent) {
   emit("click", event);
   if (props.preview && !hasError.value) {
-    if (previewGroup.value.length > 0) {
-      const idx = previewGroup.value.indexOf(props.src);
-      if (idx > -1 && currentIndex) currentIndex.value = idx;
-      openPreview();
-    } else {
-      openPreview();
+    if (previewGroup.value.length > 0 && currentIndex) {
+      // 命中就定位到该张；未命中写 -1，让预览回落本图（而不是沿用上一张的索引）
+      currentIndex.value = previewGroup.value.indexOf(props.src);
     }
+    openPreview();
   }
 }
 
@@ -193,19 +223,33 @@ function closePreview() {
   imageElRef.value?.focus();
 }
 
-/** 浮层内键盘处理：Escape 关闭 + Tab 圈闭 */
+const escapeLayer = useEscapeLayer(showPreview);
+
+/**
+ * 浮层内键盘处理：Escape 关闭 + Tab 圈闭。
+ *
+ * ⚠️ Escape 分支必须先经 `claim()`：监听挂在预览层元素上，宿主 Modal / Drawer
+ * 的焦点陷阱在 `document` 上 —— 互不知情时一次按键会同时关掉两层。
+ * Tab 圈闭与层级无关，必须在认领失败时照常执行。
+ */
 function onPreviewKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" || e.key === "Esc") closePreview();
+  if (e.key === "Escape" || e.key === "Esc") {
+    if (escapeLayer.claim(e)) closePreview();
+  }
   handleTabKey(e);
 }
 
+// 导航按钮仅在 canNavigate（activeIndex >= 0）时渲染，基准仍是 activeIndex 而非
+// currentIndex —— 后者可能是越界残留值，直接取模会落到意料之外的图上。
 function prevImage() {
-  if (currentIndex)
-    currentIndex.value =
-      (currentIndex.value - 1 + previewGroup.value.length) % previewGroup.value.length;
+  const len = previewGroup.value.length;
+  if (currentIndex && len > 0 && activeIndex.value >= 0)
+    currentIndex.value = (activeIndex.value - 1 + len) % len;
 }
 function nextImage() {
-  if (currentIndex) currentIndex.value = (currentIndex.value + 1) % previewGroup.value.length;
+  const len = previewGroup.value.length;
+  if (currentIndex && len > 0 && activeIndex.value >= 0)
+    currentIndex.value = (activeIndex.value + 1) % len;
 }
 
 function handleError(event: Event) {

@@ -42,3 +42,11 @@
     opacity: 1;
   }
 }
+
+/* 脉冲点是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-reasoning__streaming-dot,
+  .yd-sources__loading-dot {
+    animation: none !important;
+  }
+}

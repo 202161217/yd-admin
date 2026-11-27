@@ -106,10 +106,12 @@ export {
   isStorageReady,
   storageReady,
   createSecureStorage,
+  SecureIndexedDB,
   signData,
   verifyData,
   // Types
   type CryptoAdapter,
+  type IndexedDBConfig,
   type KeySource,
   type StorageType,
   type SecureStorageConfig,
@@ -136,6 +138,18 @@ export {
 
 // 点击外部判定原语（v-click-outside 指令废弃后，自定义场景的公开迁移入口）
 export { isClickOutside } from "./click-outside.js";
+
+// 容错选择器查询（消费者传入裸选择器时使用：非法 CSS 会抛 DOMException 而非返回 null）
+export { safeQuerySelector } from "./safe-query-selector.js";
+
+// 容错 URI 编码（孤立 UTF-16 代理项会让 encodeURIComponent 抛 URIError）
+export { safeEncodeURIComponent } from "./safe-encode-uri.js";
+
+// 剔除 XML 1.0 非法码点（SVG / SpreadsheetML 导出产物：XMLSerializer 不过滤它们）
+export { stripXmlIllegalChars } from "./strip-xml-illegal.js";
+
+// 减少动态偏好 → 滚动行为（写死 behavior:"smooth" 会绕过 CSS 的 scroll-behavior 契约）
+export { prefersReducedMotion, scrollBehavior } from "./prefers-reduced-motion.js";
 
 // AI 组件共享的耗时 / token 格式化（agent-status-bar / agent-workflow / reasoning / tool-call）
 export { formatDuration, formatTokens } from "./format-duration.js";

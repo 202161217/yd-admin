@@ -1,6 +1,13 @@
 import { computed, ref, toValue } from "vue";
 import type { MaybeRefOrGetter, Ref, ComputedRef } from "vue";
-import { clientToWorld, IDENTITY_TRANSFORM } from "./utils";
+import {
+  clientToWorld,
+  IDENTITY_TRANSFORM,
+  getNodeX,
+  getNodeY,
+  getNodeWidth,
+  getNodeHeight,
+} from "./utils";
 import type { RoutePoint, WorldTransform } from "./utils";
 import type { FlowNode } from "./types";
 
@@ -123,25 +130,27 @@ export function useDragResize(options: DragResizeOptions) {
     dragNode.value = node; // Cache reference for use in handleGlobalMouseMove
 
     // Record initial positions of all selected nodes for multi-node drag
+    // 起点快照必须与渲染同源归一：坏坐标会让 `deltaX = newX - NaN` 变 NaN，
+    // 于是「拖动一个坏节点」把同批选中的健康节点一并写到 NaN 坐标上。
     const positions = new Map<string, { x: number; y: number }>();
     if (selection.selectedNodeIds.value.size > 0) {
       for (const id of selection.selectedNodeIds.value) {
         const n = displayNodes.value.find((nd) => nd.id === id);
-        if (n) positions.set(id, { x: n.x, y: n.y });
+        if (n) positions.set(id, { x: getNodeX(n), y: getNodeY(n) });
       }
     } else {
-      positions.set(node.id, { x: node.x, y: node.y });
+      positions.set(node.id, { x: getNodeX(node), y: getNodeY(node) });
     }
     dragStartPositions.value = positions;
 
     // Store offset in world coordinates (accounting for zoom/pan)
     const worldCoords = mouseToWorld(e);
     if (worldCoords) {
-      dragOffsetX.value = worldCoords.x - node.x;
-      dragOffsetY.value = worldCoords.y - node.y;
+      dragOffsetX.value = worldCoords.x - getNodeX(node);
+      dragOffsetY.value = worldCoords.y - getNodeY(node);
     } else {
-      dragOffsetX.value = e.clientX - node.x;
-      dragOffsetY.value = e.clientY - node.y;
+      dragOffsetX.value = e.clientX - getNodeX(node);
+      dragOffsetY.value = e.clientY - getNodeY(node);
     }
     onNodeDragStart(node);
     e.stopPropagation();
@@ -183,8 +192,9 @@ export function useDragResize(options: DragResizeOptions) {
       if (isSnaplineEnabled.value && !autoFit.value) {
         const node = dragNode.value;
         if (node) {
-          const w = node.width || 120;
-          const h = node.height || 60;
+          // 吸附按「归一后的尺寸」算，否则 `w: Infinity` 让整批吸附目标失效。
+          const w = getNodeWidth(node);
+          const h = getNodeHeight(node);
           const { dx, dy } = snapline.computeSnapLines(dragNodeId.value, newX, newY, w, h);
           newX += dx;
           newY += dy;
@@ -273,10 +283,12 @@ export function useDragResize(options: DragResizeOptions) {
       resizeStartX.value = worldCoords.x;
       resizeStartY.value = worldCoords.y;
     }
-    resizeStartWidth.value = node.width || 120;
-    resizeStartHeight.value = node.height || 60;
-    resizeStartNodeX.value = node.x;
-    resizeStartNodeY.value = node.y;
+    resizeStartWidth.value = getNodeWidth(node);
+    resizeStartHeight.value = getNodeHeight(node);
+    // 缩放基准与渲染同源：`node.x` 为 NaN 时，`newX = NaN + (w - newW)` 恒 NaN，
+    // 每次拖拽手柄都把坏坐标写回节点（`x="NaN"` ⇒ 浏览器丢弃，节点消失）。
+    resizeStartNodeX.value = getNodeX(node);
+    resizeStartNodeY.value = getNodeY(node);
   }
 
   // ---- Resize mouse move ----
@@ -347,10 +359,12 @@ export function useDragResize(options: DragResizeOptions) {
 
     const worldCoords = mouseToWorld(e);
     if (worldCoords) {
-      const w = node.width || 120;
-      const h = node.height || 60;
-      const cx = node.x + w / 2;
-      const cy = node.y + h / 2;
+      // 旋转中心与渲染同源：NaN 让 `atan2` 得 NaN ⇒ 起始角变 NaN，
+      // 此后每一次 move 算出的角度都是 NaN（旋转静默失效）。
+      const w = getNodeWidth(node);
+      const h = getNodeHeight(node);
+      const cx = getNodeX(node) + w / 2;
+      const cy = getNodeY(node) + h / 2;
       rotateStartMouseAngle.value = Math.atan2(worldCoords.y - cy, worldCoords.x - cx);
       rotateStartAngle.value = node.rotation || 0;
     }
@@ -364,10 +378,10 @@ export function useDragResize(options: DragResizeOptions) {
     if (!worldCoords) return;
 
     const node = rotateNode.value;
-    const w = node.width || 120;
-    const h = node.height || 60;
-    const cx = node.x + w / 2;
-    const cy = node.y + h / 2;
+    const w = getNodeWidth(node);
+    const h = getNodeHeight(node);
+    const cx = getNodeX(node) + w / 2;
+    const cy = getNodeY(node) + h / 2;
 
     const currentAngle = Math.atan2(worldCoords.y - cy, worldCoords.x - cx);
     const deltaAngle = currentAngle - rotateStartMouseAngle.value;

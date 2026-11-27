@@ -12,7 +12,7 @@
       :style="dividerStyle"
       tabindex="0"
       role="separator"
-      :aria-orientation="direction"
+      :aria-orientation="dividerOrientation"
       :aria-valuenow="Math.round(splitPercent)"
       :aria-valuemin="Math.round(minPercent)"
       :aria-valuemax="Math.round(maxPercent)"
@@ -165,6 +165,18 @@ const containerSize = ref(0);
 // ====== Computed ======
 const isHorizontal = computed(() => props.direction === "horizontal");
 
+/**
+ * 分隔条**自身**的朝向，供 `aria-orientation` 使用。
+ *
+ * `direction` 描述的是「分栏怎么排」：`horizontal` = 左右两栏，分隔条是一条**竖线**
+ * （`cursor: col-resize`、`border-width: 0 1px`）；`vertical` = 上下两栏，分隔条是**横线**。
+ * 而 ARIA `separator` 的 `aria-orientation` 描述的是**分隔条本身**的朝向 ——
+ * 两者恰好相反。同族的 `YdLayoutSidebar` 拖拽手柄是竖线、写 `vertical`，可作对照。
+ *
+ * 直接绑 `direction` 会让读屏把竖分隔条播报成「水平」，把横的播报成「垂直」。
+ */
+const dividerOrientation = computed(() => (isHorizontal.value ? "vertical" : "horizontal"));
+
 const splitValue = computed(() => {
   if (props.modelValue !== undefined) return props.modelValue;
   return internalSplit.value;
@@ -213,7 +225,10 @@ const minPercent = computed(() => {
   } else {
     pct = parseFloat(raw) || 0;
   }
-  return Number.isFinite(pct) ? pct : 10;
+  if (!Number.isFinite(pct)) return 10;
+  // 边界本身必须落在 [0, 100]：`-20` 让 Home 后面板 `calc(-20% - 3px)`（负宽度，
+  // 浏览器整条丢弃、面板退回自然宽度），`150` 则让 End 后溢出容器。
+  return Math.min(100, Math.max(0, pct));
 });
 
 const maxPercent = computed(() => {
@@ -227,7 +242,14 @@ const maxPercent = computed(() => {
     // percentage string
     pct = parseFloat(raw) || 100;
   }
-  return Number.isFinite(pct) ? pct : 90;
+  if (!Number.isFinite(pct)) return 90;
+  const bounded = Math.min(100, Math.max(0, pct));
+  // `max < min` 时区间倒置，`clamp(pct, min, max)` 会恒等于 max —— 声明的下限被
+  // 静默丢弃（min=80/max=20 时 Home/End/方向键全部 emit 20、键盘彻底失效），
+  // 且渲染出 `aria-valuenow < aria-valuemin` 这一 ARIA 不允许的组合。
+  // 回落 100（min 已被夹到 ≤100，故必满足 max ≥ min）；`max === min` 是合法的
+  // 固定分栏写法，不在此列。
+  return bounded >= minPercent.value ? bounded : 100;
 });
 
 /** Current split as a percentage, normalized into [minPercent, maxPercent] */
@@ -351,6 +373,50 @@ function removeDragListeners() {
   document.removeEventListener("touchcancel", handleTouchEnd);
 }
 
+/**
+ * 拖拽期间本实例往 `body` 上写过哪些声明。
+ *
+ * ⚠️ 不能无条件清两条：`body` 上的 `userSelect` / `cursor` 是**全局共享**的，
+ * 嵌套布局里很可能有另一个 `YdSplit` 正在拖拽。实测两种错法：
+ * ① 卸载一个**从未拖拽过**的实例 → 把正在拖拽那层的 `userSelect: none` 抹掉
+ *    （拖动中突然又能选中文本）；② 触摸路径只写 `userSelect`、不写 `cursor`，
+ *    却在结束时清 `cursor` —— 抹掉的是别人的值。
+ *
+ * 按路径记账后，只有「本实例真的写过」才清，且清的顺序与写相反无妨（两者独立）。
+ */
+const bodyStylesWritten = { userSelect: false, cursor: false };
+
+/** 写拖拽期全局样式，并记录本实例写过哪些 */
+function applyDragBodyStyle(cursor?: string) {
+  document.body.style.userSelect = "none";
+  bodyStylesWritten.userSelect = true;
+  if (cursor) {
+    document.body.style.cursor = cursor;
+    bodyStylesWritten.cursor = true;
+  }
+}
+
+/**
+ * 清除本实例写到 `body` 上的全局样式。
+ *
+ * ⚠️ 必须与 `removeDragListeners` **一并**在卸载路径调用：用户正拖拽时组件被卸载
+ * （路由切换 / 条件渲染 / 弹窗内使用时父层关闭）会走不到 `mouseup`/`touchend`，
+ * 而 `body { user-select: none }` 是全局的 —— 卸载后**整页都无法选中文本**，
+ * 且没有任何视觉线索指向「曾经拖过分栏」。
+ *
+ * 用空串而非 `"none"`：这两条声明是拖拽期临时加的，清空即回到样式表里的值。
+ */
+function clearDragBodyStyle() {
+  if (bodyStylesWritten.userSelect) {
+    document.body.style.userSelect = "";
+    bodyStylesWritten.userSelect = false;
+  }
+  if (bodyStylesWritten.cursor) {
+    document.body.style.cursor = "";
+    bodyStylesWritten.cursor = false;
+  }
+}
+
 onMounted(() => {
   internalSplit.value = parseInitialValue(props.defaultSplit, containerRef.value);
   updateContainerSize();
@@ -360,11 +426,16 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener("resize", handleResize);
   removeDragListeners();
+  clearDragBodyStyle();
 });
 
 // ====== Functions ======
 function parseInitialValue(val: number | string, containerEl: HTMLElement | null): number {
+  // `withDefaults` 只兜 `undefined`：显式 `:default-split="null"` 会穿透到
+  // 下面的 `.includes` 并在 `onMounted` 抛 TypeError。同文件的 `minSize` /
+  // `maxSize` 早已用 `typeof raw === "string"` 守住，这里补齐同一口径。
   if (typeof val === "number") return val;
+  if (typeof val !== "string") return 50;
   if (val.includes("%")) return parseFloat(val);
   if (val.includes("px") && containerEl) {
     const sz = isHorizontal.value ? containerEl.offsetWidth : containerEl.offsetHeight;
@@ -413,8 +484,7 @@ function handleMouseDown(e: MouseEvent) {
   updateContainerSize();
   emit("drag-start");
   emit("move-start");
-  document.body.style.userSelect = "none";
-  document.body.style.cursor = isHorizontal.value ? "col-resize" : "row-resize";
+  applyDragBodyStyle(isHorizontal.value ? "col-resize" : "row-resize");
 }
 
 function handleMouseMove(e: MouseEvent) {
@@ -433,8 +503,7 @@ function handleMouseUp() {
   removeDragListeners();
   emit("drag-end");
   emit("move-end");
-  document.body.style.userSelect = "";
-  document.body.style.cursor = "";
+  clearDragBodyStyle();
 }
 
 // ====== Touch Events ======
@@ -448,7 +517,8 @@ function handleTouchStart(e: TouchEvent) {
   updateContainerSize();
   emit("drag-start");
   emit("move-start");
-  document.body.style.userSelect = "none";
+  // 触摸路径不写 cursor（手指没有光标概念），记账后也不会去清别人的
+  applyDragBodyStyle();
 }
 
 function handleTouchMove(e: TouchEvent) {
@@ -469,7 +539,7 @@ function handleTouchEnd() {
   removeDragListeners();
   emit("drag-end");
   emit("move-end");
-  document.body.style.userSelect = "";
+  clearDragBodyStyle();
 }
 
 // ====== Keyboard ======

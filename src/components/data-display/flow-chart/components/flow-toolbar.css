@@ -122,6 +122,12 @@
   margin: 0;
 }
 
+/* 同目录 stencil-search 有完整 :focus 三件套，这里两处输入框一个都没有（WCAG 2.4.7） */
+.yd-flow-chart__toolbar-zoom-input:focus {
+  border-color: var(--yd-flow-chart-primary);
+  box-shadow: 0 0 0 2px var(--yd-flow-chart-primary-light);
+}
+
 /* Search box */
 .yd-flow-chart__toolbar-search {
   display: flex;
@@ -149,6 +155,12 @@
 
 .yd-flow-chart__toolbar-search-input::placeholder {
   color: var(--yd-flow-chart-text-tertiary);
+}
+
+/* 搜索框套在 search--expanded 容器里，焦点环画在容器上更完整 */
+.yd-flow-chart__toolbar-search--expanded:focus-within {
+  border-color: var(--yd-flow-chart-primary);
+  box-shadow: 0 0 0 2px var(--yd-flow-chart-primary-light);
 }
 
 .yd-flow-chart__toolbar-search-count {

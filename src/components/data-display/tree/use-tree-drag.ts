@@ -2,14 +2,14 @@
  * useTreeDrag — Drag-and-drop logic with auto-scroll for YdTree.
  */
 import { ref, type Ref } from "vue";
-import type { TreeNodeType } from "./tree-node";
+import type { DropPosition, TreeNodeType } from "./tree-node";
 
 export interface TreeDragOptions {
   virtualEnabled: () => boolean;
   onDragStart: (node: TreeNodeType) => void;
   onDragOver: (node: TreeNodeType) => void;
   onDragEnd: (node: TreeNodeType) => void;
-  onDrop: (dragNode: TreeNodeType, dropNode: TreeNodeType, type: string) => void;
+  onDrop: (dragNode: TreeNodeType, dropNode: TreeNodeType, type: DropPosition) => void;
   scrollContainer: Ref<HTMLElement | undefined>;
 }
 
@@ -70,7 +70,7 @@ export function useTreeDrag(options: TreeDragOptions) {
     _stopDragAutoScroll();
   }
 
-  function handleDrop(targetNode: TreeNodeType, position: "before" | "after" | "inner" = "inner") {
+  function handleDrop(targetNode: TreeNodeType, position: DropPosition = "inner") {
     if (dragNode.value && dragNode.value.key !== targetNode.key) {
       onDrop(dragNode.value, targetNode, position);
     }

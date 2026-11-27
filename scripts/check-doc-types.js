@@ -22,13 +22,20 @@
  *      （源码有、barrel 没导出）在文档里被教了 4 处，而 A 只查 `import type`。
  *
  * 只读、无基线：它比对的是「源码事实」而非历史欠债，任何新增漂移都该失败。
+ *
+ * 用法：`node scripts/check-doc-types.js` / `--docs-dir=<dir>`
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "fs";
 import { join, resolve } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "src");
-const DOCS = join(ROOT, "docs");
+// `--docs-dir=<dir>` 供测试在隔离目录里跑：本守卫扫描整个 docs/**，而写入型用例
+// 需要往某个页面注入虚构类型名。往真实 docs/ 写探针会被并发运行的其它守卫
+// （check-docs / check-doc-tables / check-doc-slots-methods …）读到半成品，
+// 也会被本守卫的同类用例读到并互相污染（第一百零九 / 一百二十五 / 二百二十五轮）。
+const docsArg = process.argv.find((a) => a.startsWith("--docs-dir="));
+const DOCS = docsArg ? resolve(docsArg.slice("--docs-dir=".length)) : join(ROOT, "docs");
 
 /** 解析模块说明符到真实文件（兼容 TS 的 `.js` 说明符） */
 function resolveSpec(fromFile, spec) {
@@ -91,18 +98,35 @@ function collectTypeExports(entry, seen = new Set(), out = new Map()) {
     for (const n of parseSpecifiers(m[1])) add(n, entry);
   }
   // export { type A, B } from "..."
+  //
+  // ⚠️ 无 `type` 前缀的说明符是**值绑定**（`verbatimModuleSyntax` 下类型转发必须带
+  // 前缀，编译器会强制），但 `class` / `enum` 同时在类型空间占位 —— 只按「有没有
+  // `type` 前缀」判断，会把「转发一个 class」当成非类型导出，于是 C 通道对
+  // `import type { Foo }` 误报会失败。本库 2026-11-25 时仅 `SecureIndexedDB`
+  // 一个导出 class，它经 `secure-storage/index.ts` 与 `utils/index.ts` 两层
+  // **裸转发**才到根入口，正是这条误报的唯一受害者。
+  // 处置：沿转发链取目标的类型导出面（`seen` 切断环），命中才计入。
   for (const m of src.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*["']([^"']+)["']/g)) {
     const body = m[1];
-    if (!/\btype\s+/.test(body)) continue;
+    const target = resolveSpec(entry, m[2]);
+    const targetTypes =
+      target && !seen.has(target) ? collectTypeExports(target, new Set(seen), new Map()) : null;
     for (const spec of body.split(",")) {
-      const t = spec.replace(/\/\/.*$/, "").trim();
-      if (!/^type\s+/.test(t)) continue;
-      const n = t
+      const t = spec
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/, "")
+        .trim();
+      if (!t) continue;
+      const isExplicitType = /^type\s+/.test(t);
+      const parts = t
         .replace(/^type\s+/, "")
         .split(/\s+as\s+/)
-        .map((s) => s.trim())
-        .pop();
-      if (n && /^[A-Za-z_$][\w$]*$/.test(n)) add(n, entry);
+        .map((s) => s.trim());
+      const orig = parts[0];
+      const exported = parts[1] ?? parts[0];
+      if (!exported || !/^[A-Za-z_$][\w$]*$/.test(exported)) continue;
+      if (isExplicitType) add(exported, entry);
+      else if (targetTypes?.has(orig)) add(exported, entry);
     }
   }
   // export * from "..."
@@ -110,7 +134,16 @@ function collectTypeExports(entry, seen = new Set(), out = new Map()) {
     collectTypeExports(resolveSpec(entry, m[1]), seen, out);
   }
   // 就地声明
-  for (const m of src.matchAll(/^export\s+(?:interface|type|enum)\s+([A-Za-z0-9_]+)/gm)) {
+  //
+  // ⚠️ `class` 必须计入：它同时在值空间与**类型空间**占一个名字，
+  // `import type { Foo } from "yd-admin"` 完全合法（进而能写 `const f: Foo`）。
+  // 旧正则只认 `interface|type|enum`，于是 C 通道对「文档反引号标注了一个
+  // 真实导出的 class」误报「import type 会失败」—— 实测把
+  // `bar`（function）用于 `import type` 时 TS 只在使用**值**时报 TS1361，
+  // 声明位置本身不报错。本库 2026-11-25 时仅 `SecureIndexedDB` 一个导出 class。
+  for (const m of src.matchAll(
+    /^export\s+(?:interface|type|enum|class|abstract\s+class)\s+([A-Za-z0-9_]+)/gm,
+  )) {
     add(m[1], entry);
   }
   return out;
@@ -128,7 +161,15 @@ function collectDocTypeRefs(dir, out = new Map()) {
     if (!e.name.endsWith(".md")) continue;
     // CHANGELOG 归档分卷：历史段落描述的是**当时**的 API 面，不是当前承诺，排除
     if (p.replace(ROOT, "").replace(/\\/g, "/") === "/docs/changelog-archive.md") continue;
-    const src = readFileSync(p, "utf-8");
+    // 目录枚举与读取之间存在窗口：本仓的守卫测试会往 docs/ 写临时探针文档再删掉，
+    // 并发运行时（`maxWorkers: 3`）可能正好在这个窗口里被清走。文件消失说明
+    // 「它已不属于当前仓库」而不是「守卫该崩」，跳过即可。
+    let src;
+    try {
+      src = readFileSync(p, "utf-8");
+    } catch {
+      continue;
+    }
     for (const m of src.matchAll(/import\s+type\s*\{([^}]+)\}\s*from\s*["']yd-admin["']/g)) {
       for (const s of m[1].split(",")) {
         const n = s.trim();
@@ -220,7 +261,12 @@ function collectDocValueRefs(dir, out = new Map()) {
     }
     if (!e.name.endsWith(".md")) continue;
     if (p.replace(ROOT, "").replace(/\\/g, "/") === "/docs/changelog-archive.md") continue;
-    const src = readFileSync(p, "utf-8");
+    let src;
+    try {
+      src = readFileSync(p, "utf-8");
+    } catch {
+      continue;
+    }
     for (const m of src.matchAll(/import\s+(?!type\s)\{([^}]+)\}\s*from\s*["']yd-admin["']/g)) {
       for (const s of m[1].split(",")) {
         const raw = s
@@ -380,26 +426,33 @@ const ANNOTATION_ALLOWLIST = new Set([
   "Event",
   "Fetch",
   "File",
+  "FocusEvent",
   "HTMLElement",
+  "InputEvent",
   "IntersectionObserver",
   "Intl",
   "Iterable",
   "JSON",
+  "KeyboardEvent",
   "Math",
   "MediaRecorder",
+  "MouseEvent",
   "Node",
   "Number",
+  "PointerEvent",
   "Promise",
   "ReadableStream",
   "Record",
   "Ref",
   "RegExp",
   "ResizeObserver",
+  "ScrollToOptions",
   "SpeechRecognition",
   "String",
   "Symbol",
   "SVGElement",
   "Teleport",
+  "Transition",
   "URL",
   "WebSocket",
   "Window",
@@ -514,7 +567,12 @@ function walkAnnotations(dir, out) {
       continue;
     }
     if (!e.name.endsWith(".md")) continue;
-    const src = readFileSync(p, "utf-8");
+    let src;
+    try {
+      src = readFileSync(p, "utf-8");
+    } catch {
+      continue;
+    }
     for (const m of src.matchAll(ANNOTATION_RE)) {
       const name = m[1];
       // Yd* 是组件名（值导出），不是类型；不以 `Yd` 开头的大写词才按类型对待
@@ -532,6 +590,89 @@ const annotationRefs = collectAnnotationRefs(ANNOTATION_SCAN_DIRS);
 const annotationMissing = [];
 for (const [name, files] of [...annotationRefs].sort((a, b) => a[0].localeCompare(b[0]))) {
   if (!rootExports.has(name)) annotationMissing.push({ name, files });
+}
+
+// E. 签名内类型标置：`(node: TreeNodeType, position: DropPosition)` 这类
+//
+// C 通道的 `ANNOTATION_RE` 要求反引号内**整格**恰是 `Name` 或 `Name[]`。
+// 事件表「参数」列、方法表「签名」列写的是完整签名，整格永远不匹配，
+// 于是标注里出现的类型名从未被解析过。实测 `docs/components/tree-node.md`
+// 的 `drop` 事件写着 `position: DropPosition`，而源码用内联联合字面量
+// `"before" | "after" | "inner"`，根本没有 `DropPosition` 这个类型 ——
+// 消费者照着写 `import type { DropPosition } from "yd-admin"` 必然 TS2614，
+// 而 C 通道报「0 unresolvable」。
+//
+// 口径：只取**类型位置**（`:` 之后 / 泛型 `<` 内 / `|` `&` `,` `[` 之后）的
+// PascalCase 标识符，避免把参数名或说明文字当类型。`Date` `Event` 等
+// Web / TS 内建与 ANNOTATION_ALLOWLIST 共用。
+//
+// ⚠️ 解析面**不限于根入口**：`chat-store.md` 的 `Promise<ChatStoreImportResult>`
+// 来自 `yd-admin/stores/chat` 子路径（pinia 是 optional peer，不能进主 barrel，
+// 文档第 19 行写明了这个约束）。只按根闭包判会把它当缺陷误报。凡能在任一
+// `exports` 子入口的闭包里解析到的名字都算可达 —— 与 `validate:consumer-types`
+// 的口径一致（那里也是走真实 exports 链）。
+const SUBPATH_ENTRIES = [
+  "src/components/base/index.ts",
+  "src/components/base/chat.ts",
+  "src/components/form/index.ts",
+  "src/components/layout/index.ts",
+  "src/components/data-display/index.ts",
+  "src/components/data-display/flow-chart/index.ts",
+  "src/components/data-display/chart/index.ts",
+  "src/components/data-display/knowledge-graph/index.ts",
+  "src/components/data-display/table/index.ts",
+  "src/components/data-display/knowledge-graph/engines/kg-force-index.ts",
+  "src/components/navigation/index.ts",
+  "src/components/feedback/index.ts",
+  "src/components/config-provider/index.ts",
+  "src/stores/chat/index.ts",
+  "src/resolver/index.ts",
+];
+const subpathExports = new Map();
+for (const rel of SUBPATH_ENTRIES) {
+  const abs = join(SRC, rel.replace(/^src\//, ""));
+  if (!existsSync(abs)) continue;
+  for (const [name, from] of collectTypeExports(abs)) {
+    if (!subpathExports.has(name)) subpathExports.set(name, []);
+    subpathExports.get(name).push(from);
+  }
+}
+const SIG_TYPE_RE = /(?:[:<(|,&[]\s*)([A-Z][A-Za-z0-9_]{2,})(?=\[\]|[>,)|&\s]|$)/g;
+const sigTypeRefs = new Map();
+function walkSigTypes(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+      walkSigTypes(p);
+      continue;
+    }
+    if (!e.name.endsWith(".md")) continue;
+    let src;
+    try {
+      src = readFileSync(p, "utf-8");
+    } catch {
+      continue;
+    }
+    const rel = p.replace(ROOT, "").replace(/\\/g, "/");
+    for (const m of src.matchAll(/`([^`\n]{2,300})`/g)) {
+      const cell = m[1];
+      if (!/[:<>|]/.test(cell)) continue;
+      for (const t of cell.matchAll(SIG_TYPE_RE)) {
+        const name = t[1];
+        if (name.startsWith("Yd")) continue;
+        if (ANNOTATION_ALLOWLIST.has(name)) continue;
+        const arr = sigTypeRefs.get(name) ?? [];
+        if (!arr.includes(rel)) arr.push(rel);
+        sigTypeRefs.set(name, arr);
+      }
+    }
+  }
+}
+for (const dir of ANNOTATION_SCAN_DIRS) if (existsSync(dir)) walkSigTypes(dir);
+const sigTypeMissing = [];
+for (const [name, files] of [...sigTypeRefs].sort((a, b) => a[0].localeCompare(b[0]))) {
+  if (!rootExports.has(name) && !subpathExports.has(name)) sigTypeMissing.push({ name, files });
 }
 
 let failed = false;
@@ -573,6 +714,17 @@ for (const { name, files } of valueMissing) {
   failed = true;
 }
 
+// E. 签名内类型标置：消费者照着事件表/方法表的参数列写 `import type` 会失败
+for (const { name, files } of sigTypeMissing) {
+  console.error(
+    `❌ [doc-types] 文档签名标注里的类型 \`${name}\` 不是根导出（\`import type { ${name} } from "yd-admin"\` 会 TS2614）—— ${files.join(", ")}`,
+  );
+  console.error(
+    `   修法：从分类 index.ts 导出该类型；若源码根本没定义这个名字（文档虚构），改成真实类型或内联字面量。`,
+  );
+  failed = true;
+}
+
 // B. 反向：根入口同名冲突（多来源导出同一类型名 → 静默不可用）
 //
 // ⚠️ 关键区分：`composables/index.ts` 转发 `types/index.ts` 的定义是**同一符号**，
@@ -599,6 +751,7 @@ for (const { name, origins } of conflicts) {
 console.log(
   `Doc-types guard: ${docRefs.size} doc-referenced types, ${rootExports.size} root exports, ` +
     `${missing.length} missing, ${annotationRefs.size} annotated names (${annotationMissing.length} unresolvable), ` +
+    `${sigTypeRefs.size} signature annotations (${sigTypeMissing.length} unresolvable), ` +
     `${docValueRefs.size} value imports (${valueMissing.length} unresolvable), ` +
     `${conflicts.filter((c) => new Set(c.sources).size > 1).length} conflict(s)`,
 );

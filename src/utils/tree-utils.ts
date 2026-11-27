@@ -101,10 +101,12 @@ export function findNodePath<T extends { key?: string; children?: T[] }>(
 
   if (!found || found.key == null) return [];
 
-  // Reconstruct path by walking up the parent map
+  // Reconstruct path by walking up the parent map.
+  // `""` 是合法 key（与 buildNodeMap / buildParentMap 的口径一致），
+  // 真值判据 `while (current)` 会在空串祖先处截断，返回残缺路径。
   const path: T[] = [];
   let current: string | undefined = found.key;
-  while (current) {
+  while (current !== undefined) {
     const node = nodeMap.get(current);
     if (!node) break;
     path.push(node);

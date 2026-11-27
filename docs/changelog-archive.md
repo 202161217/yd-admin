@@ -1,6 +1,8 @@
 # CHANGELOG 归档（从未发布到 npm 的版本）
 
-> 本文件是 [CHANGELOG.md](./CHANGELOG.md) 的归档分卷，收录**从未发布到 npm 的版本记录**（核对于 2026-11-22，依据 npm registry 的 versions 列表与 time 映射比对）。
+> 本文件是仓库根目录 `CHANGELOG.md` 的归档分卷，收录**从未发布到 npm 的版本记录**（核对于 2026-11-22，依据 npm registry 的 versions 列表与 time 映射比对）。
+>
+> ⚠️ 不写成 Markdown 链接：`CHANGELOG.md` 位于 `docs/` 之外，VitePress 的 dead-link 检查只解析站内页面，`../CHANGELOG.md` 与 `./CHANGELOG.md` 都会被判为死链并阻断 `docs:build`。
 >
 > 这些版本在仓库历史中真实开发过，但从未出现在 npm 的可安装版本列表里（部分曾发布后撤回的版本——`0.1.0` / `0.1.1` / `0.1.2`——**不在**本文件，仍保留在主 CHANGELOG 中）。
 >
@@ -1732,7 +1734,7 @@ composable 提前 return（不发），wrapper 却**无条件照发 1 条**（pa
 > 本轮主题：**消灭 YdTable 里「声明了但不生效」的配置**，并加一道守卫防复发。
 > 起因是此前遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
 > **11 个字段 + 3 个非字段缺陷**，且原清单漏掉了最严重的一类。
-> 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](docs/analysis/table-config-audit-2026-10-09.md)。
+> 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](./analysis/table-config-audit-2026-10-09.md)。
 
 ### 新增
 

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <YdStepper :items="items" :current="current" :direction="direction" :size="size" />
 </template>
 

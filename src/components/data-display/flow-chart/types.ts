@@ -256,17 +256,18 @@ export interface FlowContextMenuKey {
 
 /**
  * Export options
+ *
+ * ⚠️ 格式由导出方法名决定（`exportPng` / `exportSvg` / `exportJpeg`），
+ * 本接口不含 `format` 字段 —— 早期曾声明过，但全库从不读取。
  */
 export interface FlowExportOptions {
-  /** Export format */
-  format?: "png" | "svg" | "jpeg";
   /** Background color */
   backgroundColor?: string;
-  /** Pixel ratio for raster export */
+  /** Pixel ratio for raster export（有限且 > 0，否则回落 2） */
   pixelRatio?: number;
-  /** Quality for JPEG (0-1) */
+  /** Quality for JPEG (0-1)（钳到 [0,1]，`NaN` 回落 0.92） */
   quality?: number;
-  /** Padding around content */
+  /** Padding around content（有限且 >= 0，否则回落 40；`0` = 紧贴内容） */
   padding?: number;
 }
 
@@ -282,7 +283,10 @@ export interface MinimapConfig {
   viewportColor?: string;
   /** Node color in minimap */
   nodeColor?: string;
-  /** Whether minimap is draggable */
+  /**
+   * Whether the viewport indicator can be dragged to pan the canvas. Default: true.
+   * When `false`, clicking the minimap still navigates; only dragging is disabled.
+   */
   draggable?: boolean;
 }
 
@@ -364,13 +368,14 @@ export interface ForceLayoutConfig {
 
 /**
  * Circular/radial layout configuration
+ *
+ * 注意：此处没有 `direction` —— 放射布局的「方向」由 `startAngle` 完整表达，
+ * 该字段曾在此声明但从未被读取（配任何值输出逐字节相同）。
  */
 export interface CircularLayoutConfig {
-  /** Layout direction for tree structures */
-  direction?: LayoutDirection;
   /** Radius of the outer ring (auto-calculated if not provided) */
   radius?: number;
-  /** Minimum spacing between nodes (default: 60) */
+  /** Minimum spacing between nodes (default: 100) */
   nodeSpacing?: number;
   /** Start angle in radians (default: -PI/2, top) */
   startAngle?: number;
@@ -603,15 +608,15 @@ export interface ValidationResult {
 export interface FlowAnimationConfig {
   /** Enable particle animation on connections */
   particle?: boolean;
-  /** Particle speed in px/frame (default: 2) */
+  /** Progress advanced per frame, as a fraction of the path (default: 0.008, i.e. one loop in ~125 frames) */
   particleSpeed?: number;
-  /** Particle size (default: 4) */
+  /** Particle radius in px (default: 4) */
   particleSize?: number;
   /** Particle color */
   particleColor?: string;
   /** Enable connection draw animation on mount */
   connectionDraw?: boolean;
-  /** Connection draw duration in ms (default: 500) */
+  /** Connection draw duration in ms (default: 500); 0 draws instantly */
   connectionDrawDuration?: number;
 }
 

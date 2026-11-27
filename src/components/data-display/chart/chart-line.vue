@@ -330,7 +330,10 @@ const props = withDefaults(defineProps<Props>(), {
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
 const categories = computed<string[]>(() => props.categories ?? []);
-const series = computed<SeriesItem[]>(() => props.series ?? []);
+const series = computed<SeriesItem[]>(() => {
+  const list = Array.isArray(props.series) ? props.series : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 const data = computed<Array<{ label: string; value: number }>>(() => props.data ?? []);
 // `colors` 只被 `withDefaults` 兜住 undefined：显式 null 会传到
 // `props.colors[i % props.colors.length]`（渲染期读 `.length`）抛 TypeError，挂载即白屏。
@@ -351,15 +354,26 @@ function setPathRef(el: unknown, si: number) {
   }
 }
 
+// ⚠️ 传 getter 对象而不是裸值：裸值在 setup 期求值一次就固化，prop 后续变化静默失效。
 const chart = useChart(
   svgRef as Ref<SVGSVGElement | null>,
   ref(null) as Ref<HTMLDivElement | null>,
   {
-    height: props.height,
-    showGrid: props.showGrid,
-    showTooltip: props.showTooltip,
-    emptyText: props.emptyText,
-    colors: colors.value,
+    get height() {
+      return props.height;
+    },
+    get showGrid() {
+      return props.showGrid;
+    },
+    get showTooltip() {
+      return props.showTooltip;
+    },
+    get emptyText() {
+      return props.emptyText;
+    },
+    get colors() {
+      return colors.value;
+    },
   },
 );
 

@@ -418,6 +418,131 @@ describe("YdTabBar – virtual scroll with scrollIntoView", () => {
   });
 });
 
+describe("YdTabBar – 虚拟滚动窗口（2026-11 修复）", () => {
+  let wrapper: ReturnType<typeof mount>;
+  afterEach(() => {
+    restoreLayoutMetrics();
+    wrapper?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  /**
+   * 窗口宽度曾读一个从未在模板绑定过的 ref（`?? 800` 因此是唯一取值），
+   * 可见数量恒为 `ceil(800/32)+4 = 29`，与容器真实宽度无关。
+   */
+  test("可见数量随容器真实宽度变化（而非恒按 800 估算）", async () => {
+    const renderCount = async (width: number): Promise<number> => {
+      // clientWidth 不是响应式数据：必须在挂载前注入，computed 首次求值才读得到
+      restoreLayoutMetrics();
+      installLayoutMetrics([{ match: "yd-tabs__header", clientWidth: width }]);
+      wrapper = mount(YdTabBar, {
+        props: { tabs: makeTabs(60), modelValue: "t0", virtualScroll: true },
+        attachTo: document.body,
+      });
+      await nextTick();
+      const count = wrapper.findAll(".yd-tabs__tab").length;
+      wrapper.unmount();
+      document.body.innerHTML = "";
+      return count;
+    };
+
+    // ceil(300/32)+4 = 14
+    expect(await renderCount(300)).toBe(14);
+    // ceil(2400/32)+4 = 79 ⇒ 封顶到全量 60
+    expect(await renderCount(2400)).toBe(60);
+  });
+
+  /**
+   * 激活项在窗口外时，`scrollToActive` 因找不到元素直接返回 ⇒ navOffset 不动 ⇒
+   * scrollOffset 不动 ⇒ 窗口锁死。实测激活 t29 起：该标签完全不渲染、
+   * `aria-selected` 归零、整条标签栏失去 `tabindex="0"` 的键盘入口。
+   */
+  test("激活第 30 个及之后的标签仍在窗口内（aria-selected / tabindex 不丢）", async () => {
+    for (const active of ["t29", "t45", "t59"]) {
+      wrapper = mount(YdTabBar, {
+        props: { tabs: makeTabs(60), modelValue: active, virtualScroll: true },
+        attachTo: document.body,
+      });
+      await nextTick();
+      await nextTick();
+      expect(wrapper.find(`[data-key="${active}"]`).exists(), `${active} 应已渲染`).toBe(true);
+      expect(wrapper.findAll('[aria-selected="true"]')).toHaveLength(1);
+      expect(
+        wrapper.findAll('[tabindex="0"]').map((el) => el.attributes("data-key")),
+        `${active} 应是唯一 tab 键入口`,
+      ).toContain(active);
+      wrapper.unmount();
+      document.body.innerHTML = "";
+    }
+  });
+
+  test("正向对照：激活首屏内标签时窗口从 0 开始", async () => {
+    wrapper = mount(YdTabBar, {
+      props: { tabs: makeTabs(60), modelValue: "t3", virtualScroll: true },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const spacer = wrapper.find(".yd-tabs__virtual-spacer");
+    expect(spacer.exists()).toBe(true);
+    expect(spacer.attributes("style")).toContain("width: 0px");
+    expect(wrapper.find('[data-key="t3"]').exists()).toBe(true);
+  });
+
+  /**
+   * 箭头 / 滚轮只改 `navOffset`，而 `scrollOffset` 此前是独立 ref 且只在
+   * `checkScroll` 里同步 —— 滚动后可见窗口纹丝不动，可视区右侧只剩 trailing
+   * spacer 的空白。实测点 5 次右箭头：`translateX(-1000px)`，渲染的仍是 t0..t16。
+   */
+  test("箭头滚动后可见窗口跟随偏移（不再停在激活项）", async () => {
+    overflowMetrics();
+    wrapper = mount(YdTabBar, {
+      props: { tabs: makeTabs(60), modelValue: "t0", virtualScroll: true },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
+    await nextTick();
+    const rightArrow = wrapper.find(".yd-tabs__arrow--right");
+    expect(rightArrow.exists(), "rightArrow 应渲染（否则本用例无意义）").toBe(true);
+
+    const firstKeyBefore = wrapper.findAll(".yd-tabs__tab")[0]!.attributes("data-key");
+    for (let i = 0; i < 5; i++) {
+      await rightArrow.trigger("click");
+      await nextTick();
+    }
+    // nav 位移 5 × max(200, 400*0.4) = 1000px ⇒ startIndex 31、start 29
+    expect(wrapper.find(".yd-tabs__nav").attributes("style")).toContain("translateX(-1000px)");
+    const firstKeyAfter = wrapper.findAll(".yd-tabs__tab")[0]!.attributes("data-key");
+    expect(firstKeyBefore).toBe("t0");
+    expect(firstKeyAfter).toBe("t29");
+    const [leading, trailing] = wrapper.findAll(".yd-tabs__virtual-spacer");
+    expect(leading!.attributes("style")).toContain("width: 928px");
+    expect(trailing!.attributes("style")).toContain("width: 448px");
+  });
+
+  /** 用户滚动后切换激活项，窗口必须重新让位给激活项（`userScrolled` 复位）。 */
+  test("滚动后切换激活项仍会把目标拉进窗口", async () => {
+    overflowMetrics();
+    wrapper = mount(YdTabBar, {
+      props: { tabs: makeTabs(60), modelValue: "t0", virtualScroll: true },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
+    await nextTick();
+    const rightArrow = wrapper.find(".yd-tabs__arrow--right");
+    await rightArrow.trigger("click");
+    await nextTick();
+    expect(wrapper.findAll(".yd-tabs__tab")[0]!.attributes("data-key")).not.toBe("t0");
+
+    await wrapper.setProps({ modelValue: "t2" });
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[data-key="t2"]').exists(), "t2 应重新渲染").toBe(true);
+    expect(wrapper.findAll('[aria-selected="true"]')).toHaveLength(1);
+  });
+});
+
 describe("YdTabBar – empty and sanitize edge cases", () => {
   let wrapper: ReturnType<typeof mount>;
   afterEach(() => {

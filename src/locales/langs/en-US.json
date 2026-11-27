@@ -174,7 +174,10 @@
     "filterConfirm": "OK",
     "refresh": "Refresh",
     "sortBy": "Sort by {label}",
-    "filterBy": "Filter {label}"
+    "filterBy": "Filter {label}",
+    "toggleZoom": "Toggle full height",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all"
   },
   "pagination": {
     "prev": "Previous",
@@ -300,7 +303,9 @@
     "loading": "Loading...",
     "clearSearch": "Clear search",
     "moveAllToTarget": "Move All Right",
-    "moveAllToSource": "Move All Left"
+    "moveAllToSource": "Move All Left",
+    "moveToTarget": "Move Right",
+    "moveToSource": "Move Left"
   },
   "tree": {
     "ariaLabel": "Tree"
@@ -350,7 +355,8 @@
     "clear": "Clear"
   },
   "inputTag": {
-    "remove": "Remove tag"
+    "remove": "Remove tag",
+    "clear": "Clear all tags"
   },
   "empty": {
     "description": "No Data",
@@ -631,6 +637,7 @@
     "invalidGroupData": "Invalid group data",
     "missingGroupFields": "Group missing required fields (id, label)",
     "missingGroupNodeIds": "Group {id} missing nodeIds array",
+    "invalidViewport": "Invalid viewport (zoom, panX, panY must be finite numbers)",
     "jsonParseFailed": "JSON parse failed: {error}",
     "jsonSyntaxError": "JSON syntax error: {error}",
     "fileReadFailed": "File read failed",
@@ -850,7 +857,9 @@
     "minValue": "{label} minimum value is {min}",
     "maxValue": "{label} maximum value is {max}",
     "pattern": "{label} format is incorrect",
-    "validatorError": "{label} failed validation"
+    "validatorError": "{label} failed validation",
+    "expandGroup": "Expand group",
+    "collapseGroup": "Collapse group"
   },
   "chartFormats": {
     "wan": "K",
@@ -1002,6 +1011,7 @@
   },
   "artifact": {
     "copy": "Copy",
+    "copied": "Copied",
     "download": "Download",
     "fullscreen": "Fullscreen",
     "split": "Split",
@@ -1012,6 +1022,8 @@
     "diffHint": "Pick two versions to compare",
     "diffFrom": "Base",
     "diffTo": "Target",
+    "diffLineAdded": "Added line",
+    "diffLineRemoved": "Removed line",
     "previewFrame": "Artifact preview",
     "previewLoading": "Loading preview…",
     "refreshPreview": "Refresh preview",

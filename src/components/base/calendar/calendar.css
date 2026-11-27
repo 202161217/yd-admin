@@ -227,6 +227,14 @@
 }
 
 .yd-calendar__days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+}
+
+/* 6 周行；`role="grid"` 的直接子元素必须是 row（或 rowgroup），
+   一行一个 7 列网格与原有单张 7 列网格的间距完全一致。 */
+.yd-calendar__week {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: var(--yd-spacing-xs);
@@ -273,6 +281,16 @@
 .yd-calendar__day--disabled {
   opacity: 0.3;
   cursor: not-allowed;
+}
+
+/* 键盘焦点环：roving tabindex 下焦点落在当前格，与 date-picker 同一形态 */
+.yd-calendar__day--focused {
+  outline: var(--yd-focus-ring-width) solid var(--cal-accent);
+  outline-offset: -2px;
+}
+
+.yd-calendar__day--weekend {
+  color: var(--cal-text-muted);
 }
 
 .yd-calendar__day-number {
@@ -395,6 +413,17 @@
 .yd-calendar__day-cell--selected {
   outline: var(--yd-focus-ring-width) solid var(--cal-accent);
   outline-offset: -2px;
+}
+
+.yd-calendar__day-cell--focused {
+  outline: var(--yd-focus-ring-width) solid var(--cal-accent);
+  outline-offset: -2px;
+}
+
+/* 与 mini 模式的 __day--disabled 同口径：禁用格必须与可用格有可见差异 */
+.yd-calendar__day-cell--disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .yd-calendar__day-header {

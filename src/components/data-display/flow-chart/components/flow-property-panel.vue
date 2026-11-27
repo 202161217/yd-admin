@@ -165,12 +165,7 @@
             :min="40"
             :max="500"
             class="yd-flow-chart__property-input"
-            @input="
-              $emit('update:selectedNode', {
-                ...selectedNode,
-                width: Number(($event.target as HTMLInputElement).value),
-              })
-            "
+            @input="commitSize('width', ($event.target as HTMLInputElement).value)"
           />
         </div>
         <div class="yd-flow-chart__property-field yd-flow-chart__property-field--half">
@@ -181,12 +176,7 @@
             :min="30"
             :max="500"
             class="yd-flow-chart__property-input"
-            @input="
-              $emit('update:selectedNode', {
-                ...selectedNode,
-                height: Number(($event.target as HTMLInputElement).value),
-              })
-            "
+            @input="commitSize('height', ($event.target as HTMLInputElement).value)"
           />
         </div>
       </div>
@@ -200,12 +190,7 @@
           :min="10"
           :max="200"
           class="yd-flow-chart__property-input"
-          @input="
-            $emit('update:selectedNode', {
-              ...selectedNode,
-              radius: Number(($event.target as HTMLInputElement).value),
-            })
-          "
+          @input="commitSize('radius', ($event.target as HTMLInputElement).value)"
         />
       </div>
 
@@ -778,13 +763,35 @@ const validationIssues = computed<
     target: "node" | "connection" | "graph";
     targetId?: string;
   }>
->(() => props.validationIssues ?? []);
+>(() => {
+  const list = Array.isArray(props.validationIssues) ? props.validationIssues : [];
+  return list.some((issue) => !issue) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   close: [];
   "update:selectedNode": [node: FlowNode];
   "update:selectedConnection": [connection: FlowConnection];
 }>();
+
+/**
+ * 尺寸输入归一：`<input type="number">` 被清空时 `Number("")` 是 **0**，
+ * 直接 emit 会把 `width: 0` / `height: 0` / `radius: 0` 写进消费者数据。
+ * 渲染层（`flow-node.vue` 的 `nodeW` / `nodeH` / `nodeR`）对这种值回落默认尺寸，
+ * 于是画布上节点看起来正常、属性面板因 `:value="selectedNode.width || 120"`
+ * 也显示回 120，**唯独数据里留着 0** —— 再次打开面板、导出 JSON、
+ * 或任何按 `node.width` 计算布局的下游全部拿到 0。
+ *
+ * 口径与渲染层一致：必须是有限正数，否则保持节点原值不 emit（输入框随后被
+ * `:value` 拉回真实值），绝不把非法值静默落盘。`min` / `max` 上界交给
+ * `input` 元素的 `min` / `max` 约束，超界仍按用户意愿写入。
+ */
+function commitSize(field: "width" | "height" | "radius", raw: string): void {
+  if (!props.selectedNode) return;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return;
+  emit("update:selectedNode", { ...props.selectedNode, [field]: value });
+}
 
 /** Resolve hex color from node default or fallback */
 const nodeFillColor = computed(() => {

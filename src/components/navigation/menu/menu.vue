@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div
     ref="menuRef"
     :class="menuClasses"
@@ -30,6 +30,7 @@
           :tabindex="0"
           @click="toggleSubmenu(item.key)"
           @keydown.enter="toggleSubmenu(item.key)"
+          @keydown.space.prevent="toggleSubmenu(item.key)"
           @keydown.esc="handleSubmenuLeave(item.key)"
         >
           <YdMenuItemContent
@@ -497,7 +498,10 @@ const computedItems = computed<MenuItem[]>(() => {
       props.filterFn,
     ) as MenuItem[];
   }
-  return props.items || [];
+  // 数组项为 `null` 时（后端稀疏结果、`any` 化的接口层），模板读 `item.key`
+  // 会让整块菜单挂载即崩。无 null 项时保持原引用。
+  const list = props.items || [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
 });
 
 /**

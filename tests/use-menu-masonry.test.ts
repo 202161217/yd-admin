@@ -314,3 +314,85 @@ describe("useMenuMasonry — 数值参数归一", () => {
     expect(slot.positions.value[0]!.width).toBe(200);
   });
 });
+
+/**
+ * 容器宽度不可测 —— `clientWidth` 读到 0 是任意元素都可能出现的状态（display:none、
+ * v-show 隐藏面板、挂载首帧尚未布局）。未归一时 availableWidth = 0 − (cols−1)×gap
+ * 为负数 ⇒ 每个卡片拿到 `width:-8px` 这类非法定位，浏览器丢弃宽度后卡片叠成一堆，
+ * 控制台无任何报错。未可测时的正确行为是「先不布局」，等 RO 拿到有效宽度再排。
+ */
+describe("useMenuMasonry — 容器宽度不可测（2026-11 修复）", () => {
+  test("clientWidth=0 时不出定位，而非产出负宽度", async () => {
+    const { container } = makeContainer(0, [100, 120, 80]);
+    const { slot } = mountMasonry({
+      container,
+      columnCount: 2,
+      columnGap: 16,
+      rowGap: 16,
+      itemCount: 3,
+    });
+    await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+    // 修复前：floor((0−16)/2) = −8 ⇒ 三项都拿到 width:-8 / left 逐列递增的定位
+    expect(slot.positions.value).toEqual([]);
+    expect(slot.height.value).toBe(0);
+  });
+
+  test("正向对照：相同数据下 clientWidth=400 正常出布局", async () => {
+    const { container } = makeContainer(400, [100, 120, 80]);
+    const { slot } = mountMasonry({
+      container,
+      columnCount: 2,
+      columnGap: 16,
+      rowGap: 16,
+      itemCount: 3,
+    });
+    await setupObserverSafe(wrappers[0] as ReturnType<typeof mount>);
+    expect(slot.positions.value).toHaveLength(3);
+    expect(slot.positions.value[0]!.width).toBe(192);
+  });
+
+  test("空布局在容器可测后由 RO 补测恢复，不会永久停在空白", async () => {
+    const rafCallbacks: Array<() => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: (time: number) => void) => {
+      rafCallbacks.push(() => cb(0));
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    let roCallback: ResizeObserverCallback | null = null;
+    class ROCapture {
+      constructor(cb: ResizeObserverCallback) {
+        roCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    (globalThis as Record<string, unknown>).ResizeObserver = ROCapture;
+    try {
+      const { container } = makeContainer(0, [100, 100]);
+      const { slot, wrapper } = mountMasonry({
+        container,
+        columnCount: 2,
+        columnGap: 16,
+        rowGap: 16,
+        itemCount: 2,
+      });
+      await setupObserverSafe(wrapper);
+      expect(slot.positions.value).toEqual([]);
+
+      // 容器进入可视区宽度到位：RO 通知 → 待执行复测以新宽度补测量
+      Object.defineProperty(container, "clientWidth", { value: 400, configurable: true });
+      roCallback?.([], {} as ResizeObserver);
+      rafCallbacks.splice(0).forEach((cb) => cb());
+      await nextTick();
+
+      expect(slot.positions.value).toHaveLength(2);
+      expect(slot.positions.value[0]!.width).toBe(192);
+      expect(slot.height.value).toBeGreaterThan(0);
+    } finally {
+      (globalThis as Record<string, unknown>).ResizeObserver = OriginalResizeObserver;
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import YdMenu from "../src/components/navigation/menu/menu.vue";
@@ -204,5 +206,43 @@ describe("YdMenu deep", () => {
     await disabledItem.trigger("click");
     await nextTick();
     expect(wrapper.emitted("update:modelValue")).toBeFalsy();
+  });
+});
+
+describe("YdMenu — 过渡名与 CSS 规则对齐（第一百九十轮）", () => {
+  // 主题动画块曾写成 `.yd-menu__dropdown-enter-active`（BEM 元素名），
+  // 而模板是 name="yd-menu-dropdown" —— 8 条规则永远匹配不到。
+  const readPair = () => {
+    const dir = resolve(import.meta.dirname, "..", "src", "components", "navigation", "menu");
+    return {
+      vue: readFileSync(resolve(dir, "menu.vue"), "utf-8"),
+      css: readFileSync(resolve(dir, "menu.css"), "utf-8"),
+    };
+  };
+
+  test("模板中的每个过渡名都有 enter-active 与 leave-active 规则", () => {
+    const { vue, css } = readPair();
+    const names = [
+      ...new Set([...vue.matchAll(/<Transition[^>]*\bname="([^"]+)"/g)].map((m) => m[1]!)),
+    ];
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const name of names) {
+      expect(css).toContain(`.${name}-enter-active`);
+      expect(css).toContain(`.${name}-leave-active`);
+    }
+  });
+
+  test("主题动画规则不再使用 BEM 元素名（__dropdown 不是过渡名）", () => {
+    const { css } = readPair();
+    expect(css).not.toMatch(/\.yd-menu__dropdown-(enter|leave)-(active|from|to)/);
+  });
+
+  test("minimal / elegant 主题都覆盖到 dropdown 过渡（各 4 条）", () => {
+    const { css } = readPair();
+    for (const theme of ["minimal", "elegant"]) {
+      for (const suffix of ["enter-active", "leave-active", "enter-from", "leave-to"]) {
+        expect(css).toContain(`.yd-menu--${theme} .yd-menu-dropdown-${suffix}`);
+      }
+    }
   });
 });

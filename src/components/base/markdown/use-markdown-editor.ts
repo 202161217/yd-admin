@@ -263,7 +263,11 @@ export function useMarkdownEditor(options: UseMarkdownEditorOptions) {
   function replaceAll(query: string, replacement: string): void {
     if (!query) return;
     const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    const newValue = value.value.replace(regex, replacement);
+    // ⚠️ 必须用函数形式：字符串实参里的 `$&` / `$1` / `` $` `` / `$$` 是**替换模式**，
+    // 不是字面量。用户把「替换为」填成 `$&` 时，字符串形式会让文本**一字不变**
+    //（`$&` 展开成匹配到的原文）；填 `$&$&` 会把每个匹配写成两份。
+    // 函数返回值不参与模式解析，用户输入按字面量落盘。
+    const newValue = value.value.replace(regex, () => replacement);
     onUpdate(newValue);
   }
 

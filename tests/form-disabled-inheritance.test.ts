@@ -1,9 +1,9 @@
 /**
  * `<YdForm disabled>` 的契约是「全局禁用所有子输入组件」（见 docs/components/form.md）。
  *
- * 19 个控件走 `isDisabled = props.disabled || formContext?.disabled?.value` 这条链，
- * 但下列 5 个有 `disabled` prop 的交互控件原先直接读 `props.disabled`，
- * 在表单内完全不响应全局禁用：date-range-picker / input-tag / segmented / upload / voice-input。
+ * 20 个控件走 `isDisabled = props.disabled || formContext?.disabled?.value` 这条链，
+ * 但下列 6 个有 `disabled` prop 的交互控件原先直接读 `props.disabled`，
+ * 在表单内完全不响应全局禁用：date-range-picker / input-tag / mention / segmented / upload / voice-input。
  *
  * 每条用例都带正反对照（显式 `:disabled="false"` 时仍可用），
  * 否则「守卫被移除后组件恰好也不可用」这类假绿无法区分。
@@ -15,6 +15,7 @@ import YdForm from "../src/components/form/form/form.vue";
 import YdFormItem from "../src/components/form/form-item/form-item.vue";
 import YdDateRangePicker from "../src/components/base/date-picker/date-range-picker.vue";
 import YdInputTag from "../src/components/base/input-tag/input-tag.vue";
+import YdMention from "../src/components/base/mention/mention.vue";
 import YdSegmented from "../src/components/base/segmented/segmented.vue";
 import YdUpload from "../src/components/base/upload/upload.vue";
 import YdVoiceInput from "../src/components/base/voice-input/voice-input.vue";
@@ -82,6 +83,31 @@ describe("form disabled inheritance", () => {
     expect((w.find("input").element as HTMLInputElement).disabled).toBe(false);
     expect(w.find("[class*=yd-input-tag__clear]").exists()).toBe(true);
     w.unmount();
+  });
+
+  test("YdMention 继承表单 disabled（输入框 + 根类 + 候选面板）", async () => {
+    const w = inForm(YdMention, {
+      formDisabled: true,
+      props: { options: [{ value: "alice" }], modelValue: "" },
+    });
+    await nextTick();
+    expect((w.find("input").element as HTMLInputElement).disabled).toBe(true);
+    expect(w.find("[class*=yd-mention]").classes()).toContain("yd-mention--disabled");
+    // 输入 @ 触发后候选面板也不打开（dropdownVisible 对 isDisabled 短路）
+    const input = w.find("input");
+    (input.element as HTMLInputElement).value = "hi @al";
+    (input.element as HTMLInputElement).setSelectionRange(6, 6);
+    await input.trigger("input");
+    expect(w.find(".yd-mention__dropdown").exists()).toBe(false);
+    w.unmount();
+    document.body.textContent = "";
+  });
+
+  test("YdMention 独立使用时不被误伤", async () => {
+    const w = mount(YdMention, { props: { options: [{ value: "alice" }], modelValue: "" } });
+    expect((w.find("input").element as HTMLInputElement).disabled).toBe(false);
+    w.unmount();
+    document.body.textContent = "";
   });
 
   test("YdSegmented 继承表单 disabled（按钮 + 根类）", async () => {

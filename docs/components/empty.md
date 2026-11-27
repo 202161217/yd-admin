@@ -100,15 +100,16 @@ import YdEmpty from '../../src/components/data-display/empty/empty.vue'
 
 ## 属性
 
-| 属性名      | 类型            | 默认值      | 说明           |
-| ----------- | --------------- | ----------- | -------------- |
-| title       | `string`        | `''`        | 标题文本       |
-| description | `string`        | `''`        | 描述文本       |
-| type        | `EmptyType`     | `'default'` | 类型预设       |
-| size        | `EmptySize`     | `'medium'`  | 尺寸           |
-| imageUrl    | `string`        | `''`        | 自定义图片 URL |
-| icon        | `string`        | `''`        | 自定义图标名   |
-| imageStyle  | `CSSProperties` | `{}`        | 图片样式       |
+| 属性名      | 类型            | 默认值      | 说明                                                |
+| ----------- | --------------- | ----------- | --------------------------------------------------- |
+| title       | `string`        | `''`        | 标题文本                                            |
+| description | `string`        | `''`        | 描述文本                                            |
+| type        | `EmptyType`     | `'default'` | 类型预设                                            |
+| size        | `EmptySize`     | `'medium'`  | 尺寸                                                |
+| imageUrl    | `string`        | `''`        | 自定义图片 URL                                      |
+| imageAlt    | `string`        | `''`        | 自定义图片的替代文本；空串 = 装饰性图片（读屏跳过） |
+| icon        | `string`        | `''`        | 自定义图标名                                        |
+| imageStyle  | `CSSProperties` | `{}`        | 图片样式                                            |
 
 ### EmptyType
 

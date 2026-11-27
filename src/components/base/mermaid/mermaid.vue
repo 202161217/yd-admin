@@ -61,6 +61,7 @@ import type { MermaidThemeMode } from "../../../utils/mermaid-render.js";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import YdCodeBlock from "../code-block/code-block.vue";
 import type { MermaidProps } from "./types";
 
@@ -151,9 +152,17 @@ watch(
   },
 );
 
-/** ESC 退出全屏；仅在全屏态挂监听。 */
+/**
+ * ESC 退出全屏；仅在全屏态挂监听。
+ *
+ * ⚠️ 必须经 `useEscapeLayer` 认领：本监听挂在 `window` 上，宿主 Modal / Drawer
+ * 的焦点陷阱挂在 `document` 上，两者互不知情 —— 一次 Escape 会同时退出全屏
+ * 并关闭宿主弹窗。与 `code-block.vue` 同一模式（层级栈 + `consumedEvents`）。
+ */
+const escapeLayer = useEscapeLayer(zoomed);
 function onEscKeydown(event: KeyboardEvent) {
   if (event.key !== "Escape" || !zoomed.value) return;
+  if (!escapeLayer.claim(event)) return;
   zoomed.value = false;
 }
 

@@ -1,7 +1,7 @@
 <template>
   <!-- Virtual scroll mode: div-based rows -->
   <template v-if="virtualScroll">
-    <div :class="e('virtual-container')" :style="{ height: `${totalHeight}px` }">
+    <div :class="e('virtual-container')" role="rowgroup" :style="{ height: `${totalHeight}px` }">
       <template v-for="(row, index) in visibleRows" :key="row.__virtualIndex">
         <div
           role="row"

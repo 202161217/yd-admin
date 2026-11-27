@@ -23,3 +23,9 @@
 .yd-spin:not(.yd-spin--loading) .yd-spin__icon > svg {
   animation: none;
 }
+/* 旋转是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-spin__icon > svg {
+    animation: none !important;
+  }
+}

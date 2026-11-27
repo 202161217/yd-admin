@@ -2,13 +2,14 @@
   <div
     :class="cn('yd-pin-input', `yd-pin-input--${resolvedSize}`)"
     :style="{ '--pin-length': slotCount }"
+    v-bind="restAttrs"
   >
     <div :class="e('group')">
       <input
         v-for="i in slotCount"
         :key="i"
         ref="inputRefs"
-        :id="mergedId"
+        :id="cellId(i - 1)"
         v-bind="formItemContext?.errorAriaAttrs?.value"
         :class="[
           e('input'),
@@ -44,7 +45,7 @@ import type { FormItemContext } from "../../../constants/injection-keys";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-pin-input");
 
-defineOptions({ name: "YdPinInput" });
+defineOptions({ name: "YdPinInput", inheritAttrs: false });
 
 interface Props {
   modelValue?: string;
@@ -100,6 +101,22 @@ const mergedId = computed<string | undefined>(() => {
   if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
   return formItemContext?.inputId;
 });
+/** 根元素属性：剔除 `id`（已由 `cellId` 分发给各格子），否则首格与根会撞同一 id */
+const restAttrs = computed(() => {
+  const { id: _ignored, ...rest } = attrs;
+  void _ignored;
+  return rest;
+});
+
+/**
+ * 每格的唯一 id：首格沿用 `mergedId`（FormItem 的 `<label :for>` 指向它），
+ * 其余带后缀。把同一个 id 复制到 N 个 `<input>` 上违反 id 唯一性 ——
+ * 实测修复前 6 格 id 全等、`label[for]` 命中 6 个。
+ */
+function cellId(index: number): string | undefined {
+  if (index === 0) return mergedId.value;
+  return mergedId.value ? `${mergedId.value}-${index + 1}` : undefined;
+}
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const pins = ref<string[]>([]);

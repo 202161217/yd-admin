@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 import type { FlowNode, FlowConnection, CircularLayoutConfig } from "./types";
-import { getNodeWidth, getNodeHeight } from "./utils";
+import { finiteCoord, finiteOr, getNodeWidth, getNodeHeight } from "./utils";
 
 /**
  * Circular/radial layout composable.
@@ -16,8 +16,30 @@ export function useCircularLayout(
   connections: Ref<FlowConnection[]>,
   config?: CircularLayoutConfig,
 ) {
-  const radius = config?.radius;
-  const startAngle = config?.startAngle ?? -Math.PI / 2;
+  /**
+   * 每次调用时解析，而非在 setup 期快照 —— 原实现 `const radius = config?.radius` 让
+   * 消费者后续修改配置对象后再调 `runCircularLayout()` 仍走旧值（实测 radius 100 → 400
+   * 输出逐字节相同）。
+   *
+   * ⚠️ `radius` / `startAngle` 此前完全没有归一：`radius: NaN` 让 `cx` / `cy` 变 `NaN`
+   * ⇒ **所有节点坐标 `NaN`**，`flow-chart` 的 `applyPositionChanges` 再把它们写回消费者
+   * `v-model`；`Infinity` 同理（`Infinity * Math.cos()` 是 `NaN`）。
+   */
+  function resolvedConfig() {
+    const raw = config ?? {};
+    const radius = raw.radius;
+    return {
+      // 非法半径视为「未配置」→ 回落到自动计算，与 `radius` 省略时同义。
+      // 0 / 负数会让整圈塌到圆心，与「没有布局」不可区分，一并归入非法。
+      radius:
+        typeof radius === "number" && Number.isFinite(radius) && radius > 0 ? radius : undefined,
+      startAngle: finiteCoord(raw.startAngle, -Math.PI / 2),
+      // 文档承诺「Minimum spacing between nodes」—— 原实现是硬编码 `ARC_SPACING = 100`，
+      // 该字段从未被读取（实测配 60 与配 400 输出逐字节相同）。默认值取 100 而非文档
+      // 写的 60：让字段生效不应连带改变既有图形的排布（见 AGENTS.md 第一百四十六轮）。
+      nodeSpacing: finiteOr(raw.nodeSpacing, 100),
+    };
+  }
 
   const positionedNodes = ref<FlowNode[]>([]);
 
@@ -99,6 +121,7 @@ export function useCircularLayout(
 
     const { adj, roots } = buildGraph();
     const levels = assignLevels(adj, roots);
+    const { radius, startAngle, nodeSpacing } = resolvedConfig();
 
     // Group nodes by level
     const levelGroups = new Map<number, FlowNode[]>();
@@ -123,12 +146,11 @@ export function useCircularLayout(
     // Per-level radius: proportional to level, but never smaller than the
     // radius needed to fit that level's nodes around the circumference.
     // Without this, multiple level-0 roots would all land at r=0 (center).
-    const ARC_SPACING = 100; // approx px of arc per node
     const ringRadii: number[] = [];
     for (let level = 0; level < numRings; level++) {
       const count = levelGroups.get(level)?.length ?? 0;
       const proportional = numRings === 1 ? 0 : (level / (numRings - 1)) * baseRadius;
-      const minRadius = count > 1 ? (count * ARC_SPACING) / (2 * Math.PI) : 0;
+      const minRadius = count > 1 ? (count * nodeSpacing) / (2 * Math.PI) : 0;
       const prevRadius = level > 0 ? ringRadii[level - 1]! : 0;
       ringRadii.push(Math.max(proportional, minRadius, prevRadius));
     }

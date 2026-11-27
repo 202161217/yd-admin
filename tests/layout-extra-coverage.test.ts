@@ -1,9 +1,10 @@
 import { describe, test, expect, afterEach, beforeEach, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
-import { defineComponent, h, inject, nextTick } from "vue";
+import { defineComponent, computed, h, inject, nextTick } from "vue";
 import YdLayout from "../src/components/layout/layout/layout.vue";
 import YdConfigProvider from "../src/components/config-provider/config-provider.vue";
 import { LAYOUT_CONTEXT_KEY } from "../src/components/layout/layout/types";
+import { YD_CONFIG_KEY } from "../src/constants/injection-keys";
 
 const mountLayout = (props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) => {
   return mount(YdLayout, {
@@ -824,5 +825,77 @@ describe("layout theme bridge with ConfigProvider", () => {
     });
     const layout = wrapper.find(".yd-layout");
     expect(layout.classes()).toContain("yd-layout--light");
+  });
+
+  test("missing matchMedia API falls back to light instead of throwing", () => {
+    // ⚠️ 回归锚点：非安全上下文 / 极简宿主可能没有 window.matchMedia。
+    // ConfigProvider 同源语义是「探测不到 → 保持 light」；layout 的 auto 分支
+    // 若裸调用 matchMedia，useSyncedProp 会在 setup 期同步求值 source()，
+    // 整个布局挂载即崩（而不是回落 light）。
+    vi.stubGlobal("matchMedia", undefined);
+    try {
+      const wrapper = mount(YdConfigProvider, {
+        props: { theme: "auto" },
+        slots: { default: YdLayout },
+      });
+      const layout = wrapper.find(".yd-layout");
+      expect(layout.exists(), "YdLayout 应渲染（否则本用例无意义）").toBe(true);
+      expect(layout.classes()).toContain("yd-layout--light");
+      expect(layout.classes()).not.toContain("yd-layout--dark");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// ⚠️ ConfigProvider 会在 provide 前把 "auto" 解析成 light/dark（matchMedia 缺席时
+// systemTheme 初始为 "light"），因此上面的回归用例永远走不到 layout 的 auto 分支。
+// 唯一能注入裸 "auto" 的路径是 plugin.ts 的 app.provide(YD_CONFIG_KEY, …)：
+// theme ref 原样透传，setTheme("auto") 又是 ConfigContext.setTheme 签名里的合法值。
+describe("layout auto-theme via plugin-provided raw config", () => {
+  const provideRawAuto = {
+    theme: computed<"auto">(() => "auto"),
+    tokens: computed(() => undefined),
+    locale: computed(() => "zh-CN"),
+    size: computed(() => "medium" as const),
+    zIndex: computed(() => 1000),
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+  });
+
+  test("dark system preference resolves to dark", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("dark") }));
+    const wrapper = mount(YdLayout, {
+      global: { provide: { [YD_CONFIG_KEY as symbol]: provideRawAuto }, stubs: { teleport: true } },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.exists(), "YdLayout 应渲染（否则本用例无意义）").toBe(true);
+    expect(layout.classes()).toContain("yd-layout--dark");
+    expect(layout.classes()).not.toContain("yd-layout--light");
+  });
+
+  test("light system preference resolves to light", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false }));
+    const wrapper = mount(YdLayout, {
+      global: { provide: { [YD_CONFIG_KEY as symbol]: provideRawAuto }, stubs: { teleport: true } },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.exists(), "YdLayout 应渲染（否则本用例无意义）").toBe(true);
+    expect(layout.classes()).toContain("yd-layout--light");
+    expect(layout.classes()).not.toContain("yd-layout--dark");
+  });
+
+  test("missing matchMedia API falls back to light instead of throwing", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    const wrapper = mount(YdLayout, {
+      global: { provide: { [YD_CONFIG_KEY as symbol]: provideRawAuto }, stubs: { teleport: true } },
+    });
+    const layout = wrapper.find(".yd-layout");
+    expect(layout.exists(), "YdLayout 应渲染（否则本用例无意义）").toBe(true);
+    expect(layout.classes()).toContain("yd-layout--light");
+    expect(layout.classes()).not.toContain("yd-layout--dark");
   });
 });

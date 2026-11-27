@@ -63,6 +63,8 @@ export interface TreeVirtualOptions {
     | undefined;
   nodeMap: () => Map<string, TreeNodeType>;
   scrollContainer: Ref<HTMLElement | undefined>;
+  /** 扁平渲染是否激活（`renderMode === 'flat'`）。为 `false` 时跳过深层侦听。 */
+  flatModeActive?: () => boolean;
 }
 
 export function useTreeVirtual(options: TreeVirtualOptions) {
@@ -75,6 +77,31 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
   const _flatNodesCache = shallowRef<FlatNode[]>([]);
   let _lastData: TreeNodeType[] | null = null;
   let _lastExpandedKeys = new Set<string>();
+  let _lastDataVersion = 0;
+
+  /**
+   * 深层数据版本号：`data` 内任何对象被原地修改（改标题、push 子节点）时递增。
+   *
+   * ⚠️ 快速补丁路径（`_patchFlatNodes`）只处理「展开集合变化」，它输出的行对象是
+   * `{...node}` 展开的**普通对象**，不含响应式依赖。没有这个版本号时，
+   * 原地深层修改既不触发重算、也命中不了正确的数据 —— 实测扁平模式下
+   * 子节点标题改了、或向已展开节点 push 新子节点，DOM 完全不变，
+   * 而同一份数据在递归模式下会立即更新。两种渲染模式对同一 prop 行为必须一致，
+   * 所以深层变更一律作废快速路径、回落完整扁平化。
+   *
+   * ⚠️ 侦听 condition 里带 `flatModeActive`：递归模式不渲染 `flatNodes`，
+   * 让它去深遍历整棵树纯属空转（实测 1000 节点 / 4000 实例下单次 mutate
+   * 从 8.8ms 涨到 76.9ms）。非扁平模式下 getter 直接返回 `null`、不读 `data()`，
+   * 不会建立任何深层依赖。省略该选项时按「可能扁平」处理，保持安全默认。
+   */
+  const _dataVersion = ref(0);
+  watch(
+    () => (options.flatModeActive?.() === false ? null : data()),
+    () => {
+      _dataVersion.value++;
+    },
+    { deep: true },
+  );
 
   function _collectDescendants(
     children: TreeNodeType[],
@@ -154,8 +181,9 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
   const flatNodes = computed(() => {
     const d = data();
     const expanded = expandedKeySet();
+    const version = _dataVersion.value;
 
-    if (_lastData === d && _lastExpandedKeys.size > 0) {
+    if (_lastData === d && _lastDataVersion === version && _lastExpandedKeys.size > 0) {
       const addedKeys: string[] = [];
       const removedKeys: string[] = [];
 
@@ -176,6 +204,7 @@ export function useTreeVirtual(options: TreeVirtualOptions) {
     const result = flattenTree(d, expanded, 0) as FlatNode[];
     _flatNodesCache.value = result;
     _lastData = d;
+    _lastDataVersion = version;
     _lastExpandedKeys = new Set(expanded);
     return result;
   });

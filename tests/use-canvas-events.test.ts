@@ -113,7 +113,14 @@ function wheelEvent(overrides: Partial<WheelEvent> = {}): WheelEvent {
   const currentTarget = {
     getBoundingClientRect: () => ({ left: 100, top: 50 }),
   } as unknown as HTMLElement;
-  return { currentTarget, clientX: 150, clientY: 90, deltaY: 100, ...overrides } as WheelEvent;
+  return {
+    currentTarget,
+    clientX: 150,
+    clientY: 90,
+    deltaY: 100,
+    preventDefault: vi.fn(),
+    ...overrides,
+  } as unknown as WheelEvent;
 }
 
 function mouseEvent(overrides: Partial<MouseEvent> = {}): MouseEvent {
@@ -136,21 +143,28 @@ function touchEvent(touches: Array<{ clientX: number; clientY: number }>): Touch
 describe("useCanvasEvents — handleWheel", () => {
   test("zoomable=false and autoFit=true early-return", () => {
     const h1 = makeHarness({ zoomable: false });
-    h1.api.handleWheel(wheelEvent());
+    const e1 = wheelEvent();
+    h1.api.handleWheel(e1);
     expect(h1.zoom.value).toBe(1);
+    expect(e1.preventDefault).not.toHaveBeenCalled();
 
     const h2 = makeHarness({ autoFit: true });
-    h2.api.handleWheel(wheelEvent());
+    const e2 = wheelEvent();
+    h2.api.handleWheel(e2);
     expect(h2.zoom.value).toBe(1);
+    expect(e2.preventDefault).not.toHaveBeenCalled();
   });
 
   test("scroll down zooms out toward mouse position", () => {
     const h = makeHarness();
-    h.api.handleWheel(wheelEvent({ deltaY: 100 }));
+    const e = wheelEvent({ deltaY: 100 });
+    h.api.handleWheel(e);
     const expected = 1 / 1.15;
     expect(h.zoom.value).toBeCloseTo(expected, 5);
     expect(h.panX.value).toBeCloseTo(50 - 50 * (expected / 1), 5);
     expect(h.panY.value).toBeCloseTo(40 - 40 * (expected / 1), 5);
+    // 真正缩放了才吞掉页面滚动
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
   });
 
   test("scroll up zooms in, clamped by min/max", () => {
@@ -460,5 +474,48 @@ describe("useCanvasEvents — touch", () => {
     h.api.handleTouchMove(touchEvent([{ clientX: 300, clientY: 300 }]));
     expect(h.panX.value).toBe(0);
     expect(h.panY.value).toBe(0);
+  });
+
+  test("双指起点重合时本次手势不缩放（避免除零打满 maxZoom）", () => {
+    // 缺陷形态：`touchStartDistance = 0` 时 `currentDistance / 0` 是 `Infinity`，
+    // 经 `Math.min(maxZoom, Infinity)` 直接落到缩放上限 —— 用户只是把双指从同一点
+    // 张开，视图瞬间放大到最大。移动端把触点量化到同一像素时同样命中。
+    const h = makeHarness();
+    h.svgRef.value = fakeSvg();
+    h.api.handleTouchStart(
+      touchEvent([
+        { clientX: 150, clientY: 200 },
+        { clientX: 150, clientY: 200 },
+      ]),
+    );
+    h.api.handleTouchMove(
+      touchEvent([
+        { clientX: 50, clientY: 200 },
+        { clientX: 250, clientY: 200 },
+      ]),
+    );
+    expect(h.zoom.value).toBe(1);
+    expect(Number.isFinite(h.zoom.value)).toBe(true);
+  });
+
+  test("对照：起点间距极小但非零时也按比例缩放，不跳到上限", () => {
+    // 只夹「基数到 1px」仍然不够：1px → 200px 是 200 倍，同样打满上限。
+    // 判据落在「缩放值必须是有限且与距离比一致」，而不是「没有 Infinity」。
+    const h = makeHarness();
+    h.svgRef.value = fakeSvg();
+    h.api.handleTouchStart(
+      touchEvent([
+        { clientX: 100, clientY: 200 },
+        { clientX: 101, clientY: 200 },
+      ]),
+    );
+    h.api.handleTouchMove(
+      touchEvent([
+        { clientX: 100, clientY: 200 },
+        { clientX: 102, clientY: 200 },
+      ]),
+    );
+    // 1px → 2px，scale = 2
+    expect(h.zoom.value).toBeCloseTo(2, 5);
   });
 });

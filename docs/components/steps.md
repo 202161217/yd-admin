@@ -28,12 +28,12 @@ const stepItems = [
 
 ## 属性
 
-| 属性名    | 类型                         | 默认值       | 说明                  |
-| --------- | ---------------------------- | ------------ | --------------------- |
-| items     | `StepItem[]`                 | `[]`         | 步骤列表              |
-| current   | `number`                     | `0`          | 当前步骤（从 0 开始） |
-| direction | `"horizontal" \| "vertical"` | `horizontal` | 方向                  |
-| size      | `ComponentSize`              | -            | 尺寸                  |
+| 属性名    | 类型                         | 默认值       | 说明                                                                                    |
+| --------- | ---------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| items     | `StepItem[]`                 | `[]`         | 步骤列表                                                                                |
+| current   | `number`                     | `0`          | 当前步骤索引（从 `0` 开始）；越界时夹紧到 `[0, items.length]`，非有限数与负数回落到 `0` |
+| direction | `"horizontal" \| "vertical"` | `horizontal` | 方向                                                                                    |
+| size      | `ComponentSize`              | -            | 尺寸                                                                                    |
 
 ### StepItem
 

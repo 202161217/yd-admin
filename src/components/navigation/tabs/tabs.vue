@@ -36,7 +36,7 @@
     <YdTabContextMenu
       :visible="contextMenuVisible"
       :style="contextMenuStyle"
-      :items="contextMenuItems"
+      :items="contextMenuResolved"
       :current-tab="contextTab"
       @select="handleCtxSelect"
       @close="closeContextMenu"
@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 import "./tabs.css";
-import { computed, onUnmounted, ref, useId, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, useId, watch } from "vue";
 import { cn } from "../../../utils/core";
 import type { TabItem } from "../../../types";
 import { useTabPersistence } from "../../../composables/use-tab-persistence";
@@ -166,9 +166,18 @@ const persistence = useTabPersistence(props);
 /**
  * `withDefaults` 只兜 undefined；显式传 null（后端接口返回 null 是常态）会穿透到组件内。
  * 两个列表 prop 统一在这里归一，下游（含 YdTabBar 的 `[...mergedTabs]`）才不必各自守卫。
+ *
+ * 数组项也可能为 `null`（后端稀疏结果、`any` 化的接口层）：`mergedTabs` 的
+ * `.find((tab) => tab.key === …)` 与 tab-bar 的渲染都会抛 TypeError，整块标签页挂载即崩。
  */
-const safeItems = computed<TabItem[]>(() => props.items ?? []);
-const safeModelTabs = computed<TabItem[]>(() => props.modelTabs ?? []);
+const safeItems = computed<TabItem[]>(() => {
+  const list = props.items ?? [];
+  return list.some((tab) => !tab) ? list.filter(Boolean) : list;
+});
+const safeModelTabs = computed<TabItem[]>(() => {
+  const list = props.modelTabs ?? [];
+  return list.some((tab) => !tab) ? list.filter(Boolean) : list;
+});
 
 const mergedTabs = computed(() => {
   if (safeModelTabs.value.length > 0) return safeModelTabs.value;
@@ -237,6 +246,37 @@ const contextMenuItems = computed(() => {
   return props.contextMenuItems;
 });
 
+/**
+ * 传给右键菜单的项。
+ *
+ * ⚠️ `YdTabContextMenu` 在拿不到非空 `items` 时会回落到**全部 6 项**，
+ * 于是只剩下一个标签时仍能点到「关闭右侧」「关闭全部」—— 点了没有任何反应
+ * （处理函数的目标集为空）。实测「1 个 tab → 6 个菜单项」。
+ * 这里按当前标签状态算出真正可执行的子集；消费者显式配置了菜单则原样尊重。
+ */
+const contextMenuResolved = computed(() => {
+  const configured = contextMenuItems.value;
+  if (configured && configured.length > 0) return configured;
+
+  const tab = contextTab.value;
+  if (!tab) return undefined;
+  const list = mergedTabs.value;
+  const index = list.findIndex((t) => t.key === tab.key);
+  const closable = tab.closable !== false;
+  const hasClosableRight = index >= 0 && list.slice(index + 1).some((t) => t.closable !== false);
+  const hasClosableOther = list.some((t) => t.key !== tab.key && t.closable !== false);
+
+  const items: NonNullable<Props["contextMenuItems"]> = ["refresh"];
+  if (closable) items.push("close");
+  if (hasClosableRight) items.push("closeRight");
+  if (hasClosableOther) {
+    if (closable) items.push("closeOthers");
+    items.push("closeAll");
+  }
+  items.push("fullscreen");
+  return items;
+});
+
 function openContextMenu(event: MouseEvent, tab: TabItem) {
   contextTab.value = tab;
   contextMenuStyle.value = {
@@ -265,7 +305,11 @@ function handleCtxSelect(action: string) {
       break;
     case "close":
       emit("context-menu", "close", contextTab.value);
-      emit("edit", "remove", contextTab.value);
+      // ⚠️ `closable: false` 的 tab 连 × 按钮都不渲染（tab-bar 的 `v-if="tab.closable"`），
+      // 右键菜单不得越过这一契约把它删掉 —— 实测菜单「关闭」会直接移除它。
+      // `closeRight` / `closeOthers` / `closeAll` 的目标本就已按 `closable !== false` 过滤，
+      // 只有「关闭」这一条作用于上下文 tab 自身、此前漏了同一判据。
+      if (contextTab.value.closable !== false) emit("edit", "remove", contextTab.value);
       break;
     case "closeRight":
       emit("context-menu", "closeRight", contextTab.value);
@@ -311,38 +355,78 @@ function handleReorder(payload: { from: number; to: number; tabs: TabItem[]; tab
 // Keyboard Navigation (A11y)
 // ============================================
 
+/**
+ * 选中某个 tab 并把焦点一起搬过去。
+ *
+ * ⚠️ roving tabindex 的两半必须同时做：`update:modelValue` 只让 `tabindex`
+ * 从 `0` 变成 `-1`，**焦点不会自己跟过去** —— 焦点仍停在旧 tab 上，而它此刻
+ * 已经不可 Tab（`tabindex="-1"`），读屏同时播报「未选中」与「已选中」两个矛盾状态。
+ * 同族 `prompt-library` 的注释写得很明确：「焦点跟着选中走（roving tabindex 的必要一半）」。
+ */
+function activateTab(key: string) {
+  emit("update:modelValue", key);
+  nextTick(() => {
+    document.getElementById(`${uidPrefix}-tab-${key}`)?.focus();
+  });
+}
+
+/**
+ * 沿方向找下一个可聚焦的 tab（**跳过 disabled**，到边界即停、不回绕）。
+ *
+ * ⚠️ 旧实现直接取 `currentIndex ± 1` 并 emit —— 方向键会「选中」一个
+ * `aria-disabled="true"` 的 tab（实测 `aria-selected` 落在禁用项上），
+ * 而 `tabbableKey` 又因为禁用而回落到别处，选中态与 roving 落点当场分叉。
+ * WAI-ARIA tabs 模式要求禁用项不参与键盘巡检。
+ *
+ * ⚠️ 不回绕是既有契约（`tabs-branches-extra` 的「首项 ArrowLeft / 末项 ArrowRight
+ * 什么都不做」两条用例），APG 对是否回绕两种做法都允许 —— 这里保持原有语义。
+ */
+function findEnabledKey(from: number, step: 1 | -1): string | undefined {
+  const list = mergedTabs.value;
+  for (let i = from + step; i >= 0 && i < list.length; i += step) {
+    const candidate = list[i];
+    if (candidate && !candidate.disabled) return candidate.key;
+  }
+  return undefined;
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (!props.keyboardNavigation || mergedTabs.value.length === 0) return;
+  /**
+   * ⚠️ 根元素同时包住 tablist 与 tabpanel，而 keydown 监听只能挂在根上 ——
+   * 面板内容里的按键会一路冒泡到这里。实测（受控 v-model 探针）：
+   * 面板输入框里按 Backspace **直接关掉当前标签页**（`edit:remove` + 选中回退），
+   * 方向键 / Home / End 则抢走光标导航去切标签。
+   * 面板内的按键属于面板内容，与 tablist 的键盘模型无关，必须整体放行。
+   */
+  const target = event.target as HTMLElement | null;
+  if (target?.closest?.('[role="tabpanel"]')) return;
   const currentIndex = mergedTabs.value.findIndex((t) => t.key === props.modelValue);
+  // modelValue 指向已关闭 / 非法 key 时，从 roving 落点起算，否则箭头会从 -1 起步跳错项
+  const baseIndex =
+    currentIndex >= 0
+      ? currentIndex
+      : mergedTabs.value.findIndex((t) => t.key === tabbableKey.value);
   switch (event.key) {
     case "ArrowLeft":
+    case "ArrowRight": {
       event.preventDefault();
-      if (currentIndex > 0) {
-        const prevTab = mergedTabs.value[currentIndex - 1];
-        if (prevTab) emit("update:modelValue", prevTab.key);
-      }
+      const key = findEnabledKey(baseIndex, event.key === "ArrowLeft" ? -1 : 1);
+      if (key !== undefined) activateTab(key);
       break;
-    case "ArrowRight":
+    }
+    case "Home": {
       event.preventDefault();
-      if (currentIndex < mergedTabs.value.length - 1) {
-        const nextTab = mergedTabs.value[currentIndex + 1];
-        if (nextTab) emit("update:modelValue", nextTab.key);
-      }
+      const first = findEnabledKey(-1, 1);
+      if (first !== undefined) activateTab(first);
       break;
-    case "Home":
+    }
+    case "End": {
       event.preventDefault();
-      if (mergedTabs.value.length > 0) {
-        const firstTab = mergedTabs.value[0];
-        if (firstTab) emit("update:modelValue", firstTab.key);
-      }
+      const last = findEnabledKey(mergedTabs.value.length, -1);
+      if (last !== undefined) activateTab(last);
       break;
-    case "End":
-      event.preventDefault();
-      if (mergedTabs.value.length > 0) {
-        const lastTab = mergedTabs.value[mergedTabs.value.length - 1];
-        if (lastTab) emit("update:modelValue", lastTab.key);
-      }
-      break;
+    }
     case "Delete":
     case "Backspace": {
       const currentTab = currentIndex >= 0 ? mergedTabs.value[currentIndex] : undefined;
@@ -389,15 +473,31 @@ watch(
   { immediate: true },
 );
 
+/**
+ * 存储读回的序号。
+ *
+ * `loadTabs` 是异步的（解密 + 可选解压），而 `storageKey` 是可变的 prop。
+ * 没有序号时旧键的读回**可能在切换之后才返回**，把新键刚渲染出来的标签页覆盖掉
+ * —— 实测 A→B 时 B 先到（渲染 B1）、A 迟到后界面变回 A1，全程无报错。
+ */
+let storageLoadSeq = 0;
+
 watch(
   () => props.storageKey,
   (key) => {
-    if (key) {
-      (async () => {
-        const stored = await persistence.loadTabs();
-        if (stored && stored.length > 0) internalTabs.value = stored;
-      })();
+    const seq = ++storageLoadSeq;
+    // 切到「无持久化」的键：上一个键的标签页必须一并清掉，
+    // 否则界面停留在旧命名空间的内容上（实测 A→B 且 B 无存档时仍显示 A1）。
+    if (!key) {
+      internalTabs.value = safeItems.value;
+      return;
     }
+    void (async () => {
+      const stored = await persistence.loadTabs();
+      // 迟到的旧键结果丢弃；新键无存档时回落到 items，而不是保留旧键状态。
+      if (seq !== storageLoadSeq) return;
+      internalTabs.value = stored && stored.length > 0 ? stored : safeItems.value;
+    })();
   },
   { immediate: true },
 );

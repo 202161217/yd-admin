@@ -24,16 +24,16 @@ import YdButton from '../../src/components/base/button/button.vue'
 
 ### Props
 
-| 属性          | 类型                                       | 默认值             | 说明                                                 |
-| ------------- | ------------------------------------------ | ------------------ | ---------------------------------------------------- |
-| theme         | `'light' \| 'dark' \| 'auto'`              | `'light'`          | 主题模式                                             |
-| locale        | `string`                                   | `'zh-CN'`          | 语言设置                                             |
-| size          | `'mini' \| 'small' \| 'medium' \| 'large'` | `'medium'`         | 组件尺寸                                             |
-| zIndex        | `number`                                   | `1000`             | 弹层基础 z-index                                     |
-| table         | `TableConfig`                              | —                  | 表格全局默认配置                                     |
-| textDirection | `'ltr' \| 'rtl'`                           | `'ltr'`            | 书写方向（RTL 支持），见 [RTL 指南](../guide/rtl.md) |
-| persist       | `boolean`                                  | `false`            | 是否把当前主题持久化到 `localStorage`（刷新后恢复）  |
-| storageKey    | `string`                                   | `'yd-admin-theme'` | 持久化使用的 storage key（仅 `persist` 为真时生效）  |
+| 属性          | 类型                                                        | 默认值             | 说明                                                 |
+| ------------- | ----------------------------------------------------------- | ------------------ | ---------------------------------------------------- |
+| theme         | `'light' \| 'dark' \| 'auto' \| 'corporate' \| ThemeTokens` | `'light'`          | 主题模式；也可传 `ThemeTokens` 对象做细粒度覆盖      |
+| locale        | `string`                                                    | `'zh-CN'`          | 语言设置                                             |
+| size          | `'mini' \| 'small' \| 'medium' \| 'large'`                  | `'medium'`         | 组件尺寸                                             |
+| zIndex        | `number`                                                    | `1000`             | 弹层基础 z-index                                     |
+| table         | `TableConfig`                                               | —                  | 表格全局默认配置                                     |
+| textDirection | `'ltr' \| 'rtl'`                                            | `'ltr'`            | 书写方向（RTL 支持），见 [RTL 指南](../guide/rtl.md) |
+| persist       | `boolean`                                                   | `false`            | 是否把当前主题持久化到 `localStorage`（刷新后恢复）  |
+| storageKey    | `string`                                                    | `'yd-admin-theme'` | 持久化使用的 storage key（仅 `persist` 为真时生效）  |
 
 > `textDirection` 会同时同步到 `<html dir>` —— 因为 `<Teleport to="body">` 出去的浮层
 > 拿不到 Provider 的祖先关系，仅靠根元素 `dir` 会让浮层静默失效。详见
@@ -146,3 +146,5 @@ ConfigProvider 接受对象形式的 `theme` 属性，支持细粒度覆盖：
 ```
 
 支持的 Token 列表（含滚动条字段 `scrollbarThumb` / `scrollbarThumbHover` / `scrollbarTrack` / `scrollbarWidth`）见 [Design Token 完整参考](/guide/design-tokens#完整-token-列表)。
+
+> 数值型字段（`fontSize` / `lineHeight` / `borderRadius` / `scrollbarWidth`）的合法域含 `0`（如 `borderRadius: 0` 表示无圆角），会以 `value != null` 判定后正常写入；字符串色值仍按真值判断，空串视为未设置。

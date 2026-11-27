@@ -331,21 +331,30 @@ describe("TreeSelect - uncovered branches", () => {
     expect(emitted![0]![0]).toEqual([]);
   });
 
-  test("disabled node not selectable via keyboard Enter", async () => {
+  // 方向键现在会跳过 disabled（第一百九十八轮），无法再把游标停在禁用项上 ——
+  // 旧写法借三次 ArrowDown 构造该场景，改动后游标落在 p2 并正常选中。
+  // 「禁用节点不可选中」由 handleNodeClick 的守卫与点击路径的用例保障；
+  // 这里改为断言键盘遍历确实不会经过禁用项。
+  test("keyboard navigation skips disabled nodes", async () => {
     wrapper = mount(YdTreeSelect, {
       props: { treeData, filterable: true, defaultExpandedKeys: ["p1"] },
     });
     const input = wrapper.find("input");
     await input.trigger("click");
     await nextTick();
-    await input.trigger("keydown", { key: "ArrowDown" });
-    await input.trigger("keydown", { key: "ArrowDown" });
-    await input.trigger("keydown", { key: "ArrowDown" });
+    await input.trigger("keydown", { key: "ArrowDown" }); // p1
+    await input.trigger("keydown", { key: "ArrowDown" }); // c1
+    await input.trigger("keydown", { key: "ArrowDown" }); // 跳过 c2(disabled) → p2
     await nextTick();
+    const focused = document.body.querySelector(".yd-tree-select__node--focused");
+    expect(focused, "游标必须可见").not.toBeNull();
+    expect(focused!.textContent).toContain("Parent 2");
+
     await input.trigger("keydown", { key: "Enter" });
     await nextTick();
     const emitted = wrapper.emitted("update:modelValue");
-    expect(emitted).toBeFalsy();
+    expect(emitted, "选中的是可用项").toBeTruthy();
+    expect(emitted![0]![0]).toBe("p2");
   });
 
   test("displayPlaceholder renders in multiple mode", () => {

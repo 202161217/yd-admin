@@ -1,5 +1,10 @@
 <template>
-  <div v-if="groups.length > 0" :class="ns.e('stencil')" @dragover.prevent @drop="handleDrop">
+  <div
+    v-if="groupsSafe.length > 0"
+    :class="ns.e('stencil')"
+    @dragover.prevent
+    @drop.prevent="handleDrop"
+  >
     <!-- Header with search -->
     <div :class="ns.e('stencil-header')">
       <div :class="ns.e('stencil-search-wrapper')">
@@ -163,12 +168,21 @@ const emit = defineEmits<{
 // Search
 const searchQuery = ref("");
 
+/**
+ * 归一后的分组列表。
+ *
+ * `withDefaults` 只兜 `undefined`：消费者显式传 `:stencil-groups="null"` 时
+ * `null` 原样进来，`onMounted` 的 `for...of` 与 `filteredGroups` 的 `.map`
+ * 都会抛 TypeError —— 节点面板整块挂载即崩。三处读取点统一从这里取。
+ */
+const groupsSafe = computed(() => (Array.isArray(props.groups) ? props.groups : []));
+
 // Group expand/collapse
 const expandedGroups = ref<Set<string>>(new Set());
 
 // Initialize expanded groups on mount
 onMounted(() => {
-  for (const group of props.groups) {
+  for (const group of groupsSafe.value) {
     if (group.collapsed !== true) {
       expandedGroups.value.add(group.id);
     }
@@ -189,14 +203,18 @@ function toggleGroup(groupId: string) {
 // Filter groups by search query
 const filteredGroups = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
-  if (!query) return props.groups;
+  if (!query) return groupsSafe.value;
 
-  return props.groups
+  return groupsSafe.value
     .map((group) => ({
       ...group,
       nodes: group.nodes.filter(
         (node) =>
-          node.label.toLowerCase().includes(query) || node.type?.toLowerCase().includes(query),
+          // `label` 在类型上是必填 string，但 JS 消费者构造的模板数据常常缺字段 ——
+          // 同一行里 `node.type?.` 已是可选链、`node.label` 却是裸读，这种不对称就是遗漏位置。
+          String(node.label ?? "")
+            .toLowerCase()
+            .includes(query) || node.type?.toLowerCase().includes(query),
       ),
     }))
     .filter((group) => group.nodes.length > 0);

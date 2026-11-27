@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import "./streaming-markdown.css";
 import { ref, computed, watch, onUnmounted, nextTick } from "vue";
-import { cn } from "../../../utils/core";
+import { cn, normalizeDelay } from "../../../utils/core";
 import { copyText } from "../../../utils/clipboard";
 import { escapeHtml } from "../../../utils/escape-html.js";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
@@ -274,10 +274,15 @@ let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 function debouncedRender(content: string) {
   if (renderTimer) clearTimeout(renderTimer);
-  renderTimer = setTimeout(() => {
-    void renderMarkdown(content, props.final);
-    renderTimer = null;
-  }, props.debounceInterval);
+  // `NaN` / 负数会被 setTimeout 钳到 ≈0ms ⇒ 每个分片都立即渲染，防抖整条失效；
+  // `Infinity` 则触发 TimeoutOverflowWarning 并同样钳到 1ms。`0` 合法（不防抖）。
+  renderTimer = setTimeout(
+    () => {
+      void renderMarkdown(content, props.final);
+      renderTimer = null;
+    },
+    normalizeDelay(props.debounceInterval, 50),
+  );
 }
 
 watch(() => props.content, debouncedRender, { immediate: true });

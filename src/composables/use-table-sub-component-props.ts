@@ -289,6 +289,8 @@ export function useTableSubComponentProps(
     draggedColIndex: sources.draggedColumnIndex.value,
     draggedOverColIndex: sources.draggedOverColumnIndex.value,
     seqColumn: sources.props.seqColumn,
+    // 行拖拽把手列：表体渲染 40px，表头必须同宽占位（否则列标题整体左移一格）
+    rowDragEnabled: !!sources.props.rowDrag?.enabled,
     checkboxColumn: sources.props.checkboxColumn,
     radioColumn: sources.props.radioColumn,
     checkboxConfig: sources.props.checkboxConfig,

@@ -37,8 +37,11 @@
         v-if="clearable && modelValue && !isDisabled"
         :class="e('clear')"
         role="button"
+        tabindex="0"
         :aria-label="t('colorPicker.clear')"
         @click.stop="handleClear"
+        @keydown.enter.prevent.stop="handleClear"
+        @keydown.space.prevent.stop="handleClear"
       >
         <YdIcon name="close" :size="14" />
       </span>

@@ -207,7 +207,12 @@ function computePopover(params: ComputePopperPositionParams): PopperPositionResu
     const mh = toPx(maxHeight);
     if (mh !== undefined) style.maxHeight = mh;
   }
-  const baseDir = params.placement.split("-")[0] ?? "top";
+  // `placement` 是 `PopperPlacement | undefined`，但显式 `:placement="null"` 会穿透
+  // `withDefaults`（只兜 `undefined`）。上面的 `in` 判断对 `null` 安全，这里 `.split`
+  // 会抛 —— 同函数的 tooltip 分支用 `Array.includes`、popconfirm 分支压根不读它，
+  // 三处口径不一致。统一按「未知方位」回落到 top。
+  const baseDir =
+    typeof params.placement === "string" ? (params.placement.split("-")[0] ?? "top") : "top";
   const arrowPlacement = POPOVER_ARROW_MAP[baseDir] ?? "bottom";
   return { style, arrowPlacement };
 }

@@ -80,7 +80,13 @@ const isGroup = computed(() => !!group);
 const isDisabled = computed(
   () => props.disabled || formContext?.disabled?.value || (group?.disabled ?? false),
 );
-const mergedId = computed(() => formItemContext?.inputId);
+/**
+ * 组内实例不下发 `id`：一个 `YdRadioGroup` 会渲染多个 radio，而它们都会读到
+ * 同一个 `formItemContext.inputId` —— 重复 id 让 FormItem 的 `<label for>` 只命中
+ * 第一个（点字段标签会选中第一个选项），`getElementById` 也失去唯一性。
+ * 单独使用时仍保留该 id，`label[for]` 的既有契约不变。
+ */
+const mergedId = computed(() => (isGroup.value ? undefined : formItemContext?.inputId));
 
 const { size: configSize } = useConfig();
 const resolvedSize = computed(

@@ -1,6 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import type { FlowNode, FlowConnection } from "./types";
 import { getNodeBounds, computeExitEntry, type RoutePoint, type NodeBounds } from "./utils";
+import { parsePathToSegments } from "./use-jumpover";
 
 interface RouteData {
   /** SVG path string */
@@ -125,10 +126,14 @@ export function useBezierRoute(
 
   /**
    * Path cache: memoize path strings by connection signature.
-   * Key: "fromId:toId:style:curvature"
-   * Value: computed path + label position
-   * This avoids recomputing identical paths when only viewport changes.
    * Capped at 500 entries to prevent unbounded memory growth.
+   *
+   * ⚠️ 键必须写进**完整的** `x/y/width/height`，不能只记中心点：
+   * `computeExitEntry` 用的是 `x + width` / `y + height`，而
+   * `{x:-60,y:-30,w:240,h:120}` 与 `{x:0,y:0,w:120,h:60}` 中心完全相同、
+   * 出口却差 120px。实测宽高翻倍后仍返回上一份路径（`M 220 130 …`，
+   * 正确应为 `M 280 130 …`）。中心点是四个字段的有损投影，用它做键等于
+   * 把「尺寸变了、中心没变」的更新全部固化成旧几何。
    */
   const PATH_CACHE_MAX = 500;
   const pathCache = new Map<string, { path: string; labelX: number; labelY: number }>();
@@ -139,8 +144,9 @@ export function useBezierRoute(
     toBounds: NodeBounds,
     branchIdx: number,
   ): string {
+    const geom = (b: NodeBounds): string => `${b.x},${b.y},${b.width},${b.height}`;
     // branchIdx 必须入 key：同一 from/to 的平行连线交替出向端口，路径并不相同
-    return `${conn.from}:${conn.to}:${conn.style || defaultStyle()}:${curvature}:${branchIdx}:${fromBounds.cx}:${fromBounds.cy}:${toBounds.cx}:${toBounds.cy}`;
+    return `${conn.from}:${conn.to}:${conn.style || defaultStyle()}:${curvature}:${branchIdx}:${geom(fromBounds)}:${geom(toBounds)}`;
   }
 
   /** Evict oldest cache entries when size exceeds cap */
@@ -321,21 +327,37 @@ export function useBezierRoute(
 
   /**
    * Check if a point is near any connection path (for selection)
+   *
+   * ⚠️ 不能用「起终点包围盒」代替距离：`bezier` 风格两节点不同高时，包围盒
+   * 的远端角点（如 `(entryX, exitY)`）离真实曲线可达 200px，却会被判为命中 ——
+   * 在空白处点击选中了一条根本不在指针下的连线。这里改为对 `path` 做折线
+   * 展平后逐段算距离，与 `useOrthogonalRoute` 的判定口径一致。
    */
   function findConnectionAtPoint(x: number, y: number, threshold: number = 5): string | null {
     for (let i = 0; i < connections.value.length; i++) {
       const route = routeData.value[i];
       if (!route || !route.path) continue;
 
-      // Simple bounding box check first
-      const minX = Math.min(route.exitX, route.entryX) - threshold;
-      const maxX = Math.max(route.exitX, route.entryX) + threshold;
-      const minY = Math.min(route.exitY, route.entryY) - threshold;
-      const maxY = Math.max(route.exitY, route.entryY) + threshold;
+      for (const seg of parsePathToSegments(route.path)) {
+        const dx = seg.x2 - seg.x1;
+        const dy = seg.y2 - seg.y1;
+        const lenSq = dx * dx + dy * dy;
 
-      if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
-        const conn = connections.value[i];
-        return conn?.id ?? null;
+        if (lenSq === 0) {
+          if (Math.hypot(x - seg.x1, y - seg.y1) <= threshold) {
+            return connections.value[i]?.id ?? null;
+          }
+          continue;
+        }
+
+        let t = ((x - seg.x1) * dx + (y - seg.y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const projX = seg.x1 + t * dx;
+        const projY = seg.y1 + t * dy;
+
+        if (Math.hypot(x - projX, y - projY) <= threshold) {
+          return connections.value[i]?.id ?? null;
+        }
       }
     }
     return null;

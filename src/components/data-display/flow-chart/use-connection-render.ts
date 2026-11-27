@@ -2,6 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref, type ComputedRef } 
 import type { FlowNode, FlowConnection, GatewayType, LayoutDirection } from "./types";
 import { parsePathToSegments, detectCrossings, addJumpsToPath } from "./use-jumpover";
 import { manhattanRoute, type ManhattanObstacle } from "./use-manhattan-router";
+import { getNodeWidth, getNodeHeight, getNodeX, getNodeY, finiteOr } from "./utils";
 
 export interface ConnectionRenderOptions {
   activeRoutingStyle: Ref<"bezier" | "orthogonal" | "straight" | "manhattan">;
@@ -88,15 +89,22 @@ export function useConnectionRender(
         const to = nodeMap.value.get(conn.to);
         if (!from || !to) return { path: "", labelX: 0, labelY: 0, exitX: 0, exitY: 0 };
 
-        const fromW = from.width || 120;
-        const fromH = from.height || 60;
-        const toW = to.width || 120;
-        const toH = to.height || 60;
+        // `node.width || 120` 兜不住 `Infinity`（truthy）与负数：实测连线端点算成
+        // `M 0 30` / `M -30 30`，而节点经 getNodeWidth 归一后仍按 120 宽绘制 —— 端点飞出节点。
+        // 坐标同理：`from.x` 的 NaN 让整条路径变 `M NaN NaN`，浏览器丢弃后连线整体消失。
+        const fromW = getNodeWidth(from);
+        const fromH = getNodeHeight(from);
+        const toW = getNodeWidth(to);
+        const toH = getNodeHeight(to);
+        const fromX = getNodeX(from);
+        const fromY = getNodeY(from);
+        const toX = getNodeX(to);
+        const toY = getNodeY(to);
 
-        const fromCx = from.x + fromW / 2;
-        const fromCy = from.y + fromH / 2;
-        const toCx = to.x + toW / 2;
-        const toCy = to.y + toH / 2;
+        const fromCx = fromX + fromW / 2;
+        const fromCy = fromY + fromH / 2;
+        const toCx = toX + toW / 2;
+        const toCy = toY + toH / 2;
 
         const dx = toCx - fromCx;
         const dy = toCy - fromCy;
@@ -127,17 +135,17 @@ export function useConnectionRender(
         let midX: number, midY: number;
 
         if (useHorizontalFinal) {
-          exitX = dx >= 0 ? from.x + fromW : from.x;
+          exitX = dx >= 0 ? fromX + fromW : fromX;
           exitY = fromCy;
-          entryX = dx >= 0 ? to.x : to.x + toW;
+          entryX = dx >= 0 ? toX : toX + toW;
           entryY = toCy;
           midX = entryX;
           midY = exitY;
         } else {
           exitX = fromCx;
-          exitY = dy >= 0 ? from.y + fromH : from.y;
+          exitY = dy >= 0 ? fromY + fromH : fromY;
           entryX = toCx;
-          entryY = dy >= 0 ? to.y : to.y + toH;
+          entryY = dy >= 0 ? toY : toY + toH;
           midX = exitX;
           midY = entryY;
         }
@@ -155,16 +163,17 @@ export function useConnectionRender(
 
         // Manhattan: obstacle-avoiding orthogonal route via A*
         if (options.activeRoutingStyle.value === "manhattan") {
-          const fromRect = { x: from.x, y: from.y, width: fromW, height: fromH };
-          const toRect = { x: to.x, y: to.y, width: toW, height: toH };
+          const fromRect = { x: fromX, y: fromY, width: fromW, height: fromH };
+          const toRect = { x: toX, y: toY, width: toW, height: toH };
           const obstacles: ManhattanObstacle[] = [];
           for (const other of nodeMap.value.values()) {
             if (other.id === conn.from || other.id === conn.to) continue;
             obstacles.push({
-              x: other.x,
-              y: other.y,
-              width: other.width || 120,
-              height: other.height || 60,
+              // 障碍坐标同样归一：坏坐标让障碍框整块变 NaN，A* 判定「无碰撞」直接穿过去。
+              x: getNodeX(other),
+              y: getNodeY(other),
+              width: getNodeWidth(other),
+              height: getNodeHeight(other),
             });
           }
           const route = manhattanRoute(fromRect, toRect, obstacles, {
@@ -242,8 +251,10 @@ export function useConnectionRender(
     const map: Record<string, string> = {};
     for (const node of displayNodes.value) {
       if (node.type === "diamond" || node.type === "gateway") {
-        const width = node.width || (node.type === "gateway" ? 60 : 80);
-        const height = node.height || (node.type === "gateway" ? 60 : 80);
+        // 只拦脏值，不动默认尺寸：多边形的可视尺寸必须与 flow-node 的 NODE_DEFAULTS 一致。
+        const fallback = node.type === "gateway" ? 60 : 80;
+        const width = finiteOr(node.width, fallback);
+        const height = finiteOr(node.height, fallback);
         map[node.id] =
           `${width / 2},0 ${width},${height / 2} ${width / 2},${height} 0,${height / 2}`;
       }

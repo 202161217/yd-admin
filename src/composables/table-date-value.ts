@@ -36,10 +36,26 @@ import type { FilterState } from "../components/data-display/table/types";
 // 值归一化
 // ============================================================
 
-/** 单元格值 → 字符串。与数据管道的 `strValue` 语义一致（对象走 `JSON.stringify`） */
+/**
+ * 单元格值 → 字符串。与数据管道的 `strValue` 语义一致（对象走 `JSON.stringify`）。
+ *
+ * ⚠️ `JSON.stringify` 对**循环引用**与 **`BigInt`** 抛 `TypeError`。单元格值来自消费者的
+ * `data`（类型 `unknown`），ORM 实体的自引用（`node.parent.children[0] === node`）
+ * 是常见形态；本函数又在数据管道的**逐行谓词**里被调用（text 筛选分支），
+ * 抛点即表格渲染期 —— 整张表白屏，而不是单个单元格显示异常。
+ * 与 `tool-call` / `agent-workflow` / `tool-ui` 的同族辅助保持同一契约：失败时返回
+ * 可读兜底文本，绝不抛。
+ */
 export function stringifyCellValue(value: unknown): string {
   if (value == null) return "";
-  if (typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      // oxlint-disable-next-line typescript/no-base-to-string -- 兜底路径：序列化失败时退回 String()
+      return String(value);
+    }
+  }
   // oxlint-disable-next-line typescript/no-base-to-string -- 非对象值一律走 String()，与数据管道原语义一致
   return String(value);
 }

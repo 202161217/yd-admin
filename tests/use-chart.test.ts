@@ -47,6 +47,18 @@ describe("chart CSS variable helpers", () => {
     expect(getChartPrimaryAlpha(0.5)).toBe("rgba(18, 52, 86, 0.5)");
   });
 
+  test("getChartPrimaryAlpha expands 3-digit hex shorthand", () => {
+    document.documentElement.style.setProperty("--yd-color-primary", "#f00");
+    expect(getChartPrimaryAlpha(0.5)).toBe("rgba(255, 0, 0, 0.5)");
+  });
+
+  test("getChartPrimaryAlpha never emits invalid channels for non-hex primaries", () => {
+    document.documentElement.style.setProperty("--yd-color-primary", "rgb(255, 0, 0)");
+    expect(getChartPrimaryAlpha(0.5)).not.toMatch(/NaN/);
+    document.documentElement.style.setProperty("--yd-color-primary", "red");
+    expect(getChartPrimaryAlpha(0.5)).not.toMatch(/NaN/);
+  });
+
   test("getChartPrimaryAlpha prefers the alpha variable", () => {
     document.documentElement.style.setProperty(
       "--yd-color-primary-alpha-25",
@@ -114,7 +126,7 @@ describe("useChart — scales", () => {
     expect(api.options.width).toBe(800);
     expect(api.options.showLegend).toBe(true);
     expect(api.options.animationDuration).toBe(300);
-    expect(api.colors).toHaveLength(10);
+    expect(api.colors.value).toHaveLength(10);
     expect(api.width.value).toBe(800);
     expect(api.height.value).toBe(400);
     expect(api.viewWidth.value).toBe(800 - 20 - 50);

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * YdPinInput pin-input component tests.
  */
 import { describe, expect, test } from "vite-plus/test";

@@ -38,9 +38,18 @@ export function useFlowSerialization(deps: FlowSerializationDeps) {
     });
   }
 
+  /**
+   * 导出 JSON 文件并广播同一份数据。
+   *
+   * ⚠️ 落盘内容必须与 `json-export` 载荷来自**同一次**序列化。原实现先
+   * `serializeCurrent()`（含 viewport / groups）交给 emit，再调无参 `downloadJSON()`
+   * 自行重序列化一遍 —— 文件名侧拿到的是 `groups: []` 且**整键缺失 viewport**，
+   * 与消费者在事件里看到的数据不是同一份：保存下来的文件恢复不了视图，看起来像
+   * 「导出丢数据」，而控制台零报错。
+   */
   function handleJsonExport() {
     const data = serializeCurrent();
-    jsonSerializer.downloadJSON();
+    jsonSerializer.downloadJSON(undefined, undefined, data);
     deps.emit("json-export", data);
   }
 

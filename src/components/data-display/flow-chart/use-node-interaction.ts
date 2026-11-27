@@ -1,7 +1,7 @@
 import { computed, ref, toValue, type Ref, type MaybeRefOrGetter } from "vue";
 import type { FlowNode, FlowConnection } from "./types";
 import type { ContextMenuItem } from "../../feedback/context-menu/types";
-import { getNodeWidth, getNodeHeight } from "./utils";
+import { getNodeWidth, getNodeHeight, getNodeX, getNodeY } from "./utils";
 
 /**
  * Node & connection interaction handlers: click, double-click, context menu,
@@ -208,8 +208,10 @@ export function useNodeInteraction(opts: NodeInteractionOptions): NodeInteractio
 
     const w = getNodeWidth(node);
     const h = getNodeHeight(node);
-    let portX = node.x;
-    let portY = node.y;
+    // 端口起点同样走归一：`startCreateConnection` 的坐标会在拖拽全程被当作
+    // 连线预览的固定端点，NaN 会让预览路径整条失效（`M NaN NaN`）。
+    let portX = getNodeX(node);
+    let portY = getNodeY(node);
 
     switch (port) {
       case "top":

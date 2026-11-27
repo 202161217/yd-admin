@@ -1,3 +1,6 @@
+import type { Config } from "dompurify";
+import { sanitizeHtml } from "../../../utils/sanitize-html.js";
+
 // Icon registry — null-prototype object to prevent prototype chain pollution
 // Capacity limit prevents memory exhaustion from unbounded registerIcon calls
 const MAX_ICONS = 500;
@@ -335,12 +338,55 @@ const iconRegistry: Record<string, string> = Object.assign(Object.create(null), 
 
 /**
  * SVG path 安全验证: 阻止 <script>, <foreignObject>, <use href="javascript:"> 等 XSS 向量
+ *
+ * ⚠️ 这三条只是**廉价前置拒绝**，不足以作为最终判据：`JS_PROTOCOL_RE` 匹配的是
+ * `href=javascript:` 的字面形态，而 `&#x6a;avascript:`（实体编码）与
+ * `java\nscript:`（中缀换行）都能绕过，浏览器解析属性值时却会还原成可执行 URL。
+ * 真正的收口在下方 `sanitizeHtml`。
  */
 const DANGEROUS_SVG_RE =
   /<(script|foreignObject|iframe|object|embed|use|a\s|form|input|textarea|button|select|img|image|video|audio|animate|set|animateTransform)(\s|\/|>|\/>)/i;
 const JS_PROTOCOL_RE = /href\s*=\s*["']?\s*javascript:/i;
 const EVENT_ATTR_RE = /\bon\w+\s*=/i;
 
+/**
+ * 图标 SVG 的净化配置 —— `registerIcon`、`icon.vue` 的内联 SVG 分支与
+ * `modal-factory` 的图标渲染共用同一份，避免三处副本各自漂移。
+ */
+export const ICON_SANITIZE_CONFIG: Config = {
+  USE_PROFILES: { svg: true },
+  FORBID_TAGS: ["foreignObject", "script", "iframe", "object", "embed", "form", "a"],
+  FORBID_ATTR: ["onload", "onclick", "onerror", "onmouseover", "onfocus", "onblur"],
+};
+
+const SCOPE_ATTR = "data-yd-icon-scope";
+
+/**
+ * 净化裸 SVG 片段（`<path/>` 这类没有外层 `<svg>` 的写法）。
+ *
+ * 必须先套一层 `<svg>` 再交给 DOMPurify：DOMPurify 依赖元素上下文解析，某些宿主
+ * （happy-dom 实测）会把**第一个顶层元素**的标签剥掉，裸片段因此整段消失。
+ * 套壳后片段落在 SVG 命名空间里，净化完成再把外壳剥掉，返回值形状与输入一致。
+ */
+function sanitizeSvgFragment(fragment: string): string {
+  const sanitized = sanitizeHtml(`<svg ${SCOPE_ATTR}="1">${fragment}</svg>`, ICON_SANITIZE_CONFIG);
+  const open = sanitized.match(/^<svg[^>]*\bdata-yd-icon-scope="1"[^>]*>/i);
+  if (!open) return sanitized;
+  const closeIndex = sanitized.lastIndexOf("</svg>");
+  if (closeIndex < open[0].length) return sanitized;
+  return sanitized.slice(open[0].length, closeIndex);
+}
+
+/**
+ * 注册自定义图标。
+ *
+ * 注册的是**不可信输入**（典型来源：后端下发、用户上传的图标集），因此内容在入库
+ * 前就走与 `icon.vue` 内联分支相同的 DOMPurify 净化 —— 否则 `getIcon` 的返回值会被
+ * `v-html` 原样注入，实体编码的 `javascript:` 即可执行。
+ *
+ * ⚠️ 无 DOM 环境（SSR / 纯 Node 脚本）下 `sanitizeHtml` 会剥除全部标签，此处注册的
+ * 图标在该环境渲染为空。这是安全侧取舍：客户端模块会独立求值并重新注册，正常渲染。
+ */
 export function registerIcon(name: string, svg: string) {
   if (!name || typeof name !== "string") return;
   if (typeof svg !== "string") return;
@@ -364,7 +410,7 @@ export function registerIcon(name: string, svg: string) {
     }
     return;
   }
-  iconRegistry[name] = svg;
+  iconRegistry[name] = sanitizeSvgFragment(svg);
 }
 
 /**

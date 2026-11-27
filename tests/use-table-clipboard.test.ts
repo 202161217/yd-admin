@@ -79,6 +79,34 @@ describe("useTableClipboard", () => {
     expect(handleEditSave).not.toHaveBeenCalled();
   });
 
+  /**
+   * Excel / Sheets 复制含空单元格的区域时，空格子在剪贴板里就是空串（或纯空白）。
+   * 裸 `Number(raw)` 会把它们读成 **0** —— 粘贴 3×3 区域时中间空白的数字格
+   * 把目标行原有的 2 静默改成 0，用户看到的是「数字被清零」而没有任何提示。
+   * 与 `table-body.vue` 的 `resolveEditorValue` 同口径：空 → null（列可被清空）。
+   */
+  test("blank cells in a number column become null, not 0", () => {
+    const { api, editingCell, handleEditSave } = makeOptions();
+    editingCell.value = { rowIndex: 0, columnKey: "a" };
+    // 第 2 行第 2 列（数字列 b）为空
+    api.handleTablePaste(pasteEvent("1\t2\n3\t"));
+    const bCalls = handleEditSave.mock.calls.filter((c) => c[1].key === "b");
+    expect(bCalls).toHaveLength(2);
+    expect(bCalls[0]![2]).toBe(2);
+    expect(bCalls[1]![2]).toBeNull();
+  });
+
+  test("whitespace-only number cell also becomes null", () => {
+    const { api, editingCell, handleEditSave } = makeOptions();
+    editingCell.value = { rowIndex: 0, columnKey: "b" };
+    api.handleTablePaste(pasteEvent(" "));
+    expect(handleEditSave).toHaveBeenCalledWith(
+      { key: "r0", a: "x", b: 1 },
+      expect.anything(),
+      null,
+    );
+  });
+
   test("pastes a multi-row / multi-column block from the editing cell", () => {
     const { api, editingCell, handleEditSave } = makeOptions();
     editingCell.value = { rowIndex: 0, columnKey: "a" };
@@ -172,5 +200,98 @@ describe("useTableClipboard", () => {
       ["r0", "v1"],
       ["r1", "v2"],
     ]);
+  });
+});
+
+/**
+ * RFC 4180 引号规则 —— 与**导出侧**是同一规范的两半。
+ *
+ * Excel / Sheets / Numbers 复制含换行或制表符的单元格时会用双引号包裹：
+ * `"line1\nline2"\tx`。朴素按 `\n` / `\t` 切会得到 3 行 4 格 —— 多行文本溢出到
+ * 错误的行、后续数据整体错位，单元格里还残留引号。`formatCSVCell` 已在写入侧
+ * 按 §2.6 包裹，读出侧不认引号则「导出再粘回」的往返是断的。
+ */
+describe("useTableClipboard — RFC 4180 引号解析", () => {
+  /** 两列文本列，三行，便于观察跨行错位 */
+  function threeRows() {
+    const editingCell = ref<{ rowIndex: number; columnKey: string } | null>(null);
+    const visibleLeafColumns = computed<Column[]>(() => [
+      { title: "A", key: "a", editor: "input" },
+      { title: "B", key: "b", editor: "input" },
+    ]);
+    const displayData = computed(() => [{ key: "r0" }, { key: "r1" }, { key: "r2" }]);
+    const handleEditSave = vi.fn();
+    const api = useTableClipboard({ editingCell, visibleLeafColumns, displayData, handleEditSave });
+    editingCell.value = { rowIndex: 0, columnKey: "a" };
+    return { api, handleEditSave };
+  }
+
+  const pasted = (h: ReturnType<typeof threeRows>) =>
+    h.handleEditSave.mock.calls.map((c) => [c[0].key, c[1].key, c[2]]);
+
+  test("引号内的换行不是记录分隔符", () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('"line1\nline2"\tx'));
+    // 一行两格，第一格保留完整的两行文本（引号已剥掉）
+    expect(pasted(h)).toEqual([
+      ["r0", "a", "line1\nline2"],
+      ["r0", "b", "x"],
+    ]);
+  });
+
+  test("引号内的制表符不是列分隔符", () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('"a\tb"\tc'));
+    expect(pasted(h)).toEqual([
+      ["r0", "a", "a\tb"],
+      ["r0", "b", "c"],
+    ]);
+  });
+
+  test('"" 解码为字面量双引号', () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('"say ""hi"""\tnext'));
+    expect(pasted(h)).toEqual([
+      ["r0", "a", 'say "hi"'],
+      ["r0", "b", "next"],
+    ]);
+  });
+
+  test("引号段结束后同一行仍有后续单元格", () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('"x\ny"\tq\r\np\tr'));
+    expect(pasted(h)).toEqual([
+      ["r0", "a", "x\ny"],
+      ["r0", "b", "q"],
+      ["r1", "a", "p"],
+      ["r1", "b", "r"],
+    ]);
+  });
+
+  test("未加引号的普通粘贴行为不变（正对照）", () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent("v1\tw1\r\nv2\tw2"));
+    expect(pasted(h)).toEqual([
+      ["r0", "a", "v1"],
+      ["r0", "b", "w1"],
+      ["r1", "a", "v2"],
+      ["r1", "b", "w2"],
+    ]);
+  });
+
+  test("值中间的裸引号按字面量保留（只在单元格开头识别引号段）", () => {
+    // 5" 是常见的数据写法；把它当成引号段开头会吞掉后续所有内容
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('5" screen\tok'));
+    expect(pasted(h)).toEqual([
+      ["r0", "a", '5" screen'],
+      ["r0", "b", "ok"],
+    ]);
+  });
+
+  test("末尾未闭合的引号段不丢数据", () => {
+    const h = threeRows();
+    h.api.handleTablePaste(pasteEvent('"unterminated\ntext'));
+    expect(pasted(h)).toEqual([["r0", "a", "unterminated\ntext"]]);
   });
 });

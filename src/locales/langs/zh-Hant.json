@@ -174,7 +174,10 @@
     "filterConfirm": "確定",
     "refresh": "刷新",
     "sortBy": "按 {label} 排序",
-    "filterBy": "篩選 {label}"
+    "filterBy": "篩選 {label}",
+    "toggleZoom": "切換全螢幕高度",
+    "expandAll": "全部展開",
+    "collapseAll": "全部收起"
   },
   "pagination": {
     "prev": "上一頁",
@@ -300,7 +303,9 @@
     "loading": "加載中...",
     "clearSearch": "清除搜索",
     "moveAllToTarget": "全部右移",
-    "moveAllToSource": "全部左移"
+    "moveAllToSource": "全部左移",
+    "moveToTarget": "移入右側",
+    "moveToSource": "移入左側"
   },
   "tree": {
     "ariaLabel": "樹"
@@ -350,7 +355,8 @@
     "clear": "清空"
   },
   "inputTag": {
-    "remove": "移除標籤"
+    "remove": "移除標籤",
+    "clear": "清空全部標籤"
   },
   "empty": {
     "description": "暫無數據",
@@ -631,6 +637,7 @@
     "invalidGroupData": "無效的分組數據",
     "missingGroupFields": "分組缺少必要字段 (id, label)",
     "missingGroupNodeIds": "分組 {id} 缺少 nodeIds 數組",
+    "invalidViewport": "無效的視圖狀態 (zoom, panX, panY 必須為有限數)",
     "jsonParseFailed": "JSON 解析失敗: {error}",
     "jsonSyntaxError": "JSON 語法錯誤: {error}",
     "fileReadFailed": "文件讀取失敗",
@@ -850,7 +857,9 @@
     "minValue": "{label}最小值爲{min}",
     "maxValue": "{label}最大值爲{max}",
     "pattern": "{label}格式不正確",
-    "validatorError": "{label}校驗未通過"
+    "validatorError": "{label}校驗未通過",
+    "expandGroup": "展開分組",
+    "collapseGroup": "收合分組"
   },
   "chartFormats": {
     "wan": "萬",
@@ -1002,6 +1011,7 @@
   },
   "artifact": {
     "copy": "複製",
+    "copied": "已複製",
     "download": "下載",
     "fullscreen": "全屏",
     "split": "分屏",
@@ -1012,6 +1022,8 @@
     "diffHint": "選擇兩個版本進行對比",
     "diffFrom": "對比基準",
     "diffTo": "對比目標",
+    "diffLineAdded": "新增行",
+    "diffLineRemoved": "刪除行",
     "previewFrame": "產物預覽",
     "previewLoading": "預覽載入中…",
     "refreshPreview": "重新整理預覽",

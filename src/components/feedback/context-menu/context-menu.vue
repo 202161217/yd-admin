@@ -75,6 +75,7 @@ import "./context-menu.css";
 import { computed, nextTick, onUnmounted, ref } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { Z_INDEX } from "../../../styles/tokens";
 import YdIcon from "../../base/icon/icon.vue";
 import { onEvent } from "../../../utils/event-registry";
@@ -110,6 +111,8 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const menuRef = ref<HTMLElement>();
+// 菜单是独立的一层：宿主弹窗内右键菜单打开时，Escape 应只关菜单
+const escapeLayer = useEscapeLayer(() => props.visible);
 const activeSubmenuKey = ref<string | null>(null);
 const focusedIndex = ref(-1);
 
@@ -131,8 +134,23 @@ interface RenderEntry {
   action?: ContextMenuActionItem;
 }
 
+/**
+ * 归一后的条目列表。
+ *
+ * `withDefaults` 只兜 `undefined`：消费者传 `:items="null"`（接口字段为 null 是常态）时
+ * `null` 会原样进来，`renderItems` 的 `.map` 在它上面抛 TypeError ——
+ * `visible` 为真时整块菜单挂载即崩。模板与 `renderItems` 统一从这里取。
+ *
+ * 数组项也可能为 `null`（后端稀疏结果、`any` 化的接口层）：`renderItems` 读
+ * `item.separator` / `item.key` 会抛 TypeError，症状与上一条完全相同。
+ */
+const menuItems = computed(() => {
+  const list = Array.isArray(props.items) ? props.items : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
+
 const renderItems = computed<RenderEntry[]>(() =>
-  props.items.map((item) =>
+  menuItems.value.map((item) =>
     item.separator
       ? { key: item.key, separator: true }
       : { key: item.key, separator: false, action: item },
@@ -190,6 +208,8 @@ function handleKeydown(event: KeyboardEvent) {
       break;
     }
     case "Escape":
+      // 内嵌在 Modal 等弹层里时，只有本层是栈顶才消费这次按键
+      if (!escapeLayer.claim(event)) break;
       event.preventDefault();
       closeMenu();
       break;

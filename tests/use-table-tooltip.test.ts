@@ -130,4 +130,63 @@ describe("useTableTooltip", () => {
     expect(api.tooltipVisible.value).toBe(true);
     wrapper.unmount();
   });
+
+  /**
+   * 真实浏览器里 `currentTarget` 只在**事件派发期间**有值，派发一结束就被置为
+   * `null`（DOM 规范）。throttle 把窗口期内的后续调用暂存到 `pendingArgs`，
+   * 50ms 后才补发 —— 如果实现留到那个时刻再读 `event.currentTarget`，
+   * 拿到的一定是 `null`。
+   *
+   * 上面所有用例的 `mouseAt()` 都是对象字面量，`currentTarget` 永远有值，
+   * 所以从诞生起就测不出这条。下面的 `liveEvent()` 复刻真实生命周期。
+   */
+  function liveEvent(cell: HTMLElement): { event: MouseEvent; end: () => void } {
+    let live: HTMLElement | null = cell;
+    const event = {
+      get currentTarget() {
+        return live;
+      },
+      clientX: 0,
+      clientY: 0,
+    } as unknown as MouseEvent;
+    return { event, end: () => (live = null) };
+  }
+
+  test("trailing 补发时 currentTarget 已归 null，仍必须显示（取元素不能延后）", () => {
+    const { wrapper, api } = setup();
+    const cell = makeCell();
+
+    const first = liveEvent(cell);
+    api.showCellTooltip(first.event, "first");
+    first.end();
+
+    vi.advanceTimersByTime(30);
+    const second = liveEvent(cell);
+    api.showCellTooltip(second.event, "second");
+    second.end();
+
+    vi.advanceTimersByTime(20);
+    expect(api.tooltipContent.value).toBe("second");
+    vi.advanceTimersByTime(300);
+    expect(api.tooltipVisible.value).toBe(true);
+    wrapper.unmount();
+  });
+
+  test("窗口外第一次调用立即处理后，同一格再次进入也走 trailing（对照）", () => {
+    const { wrapper, api } = setup();
+    const cell = makeCell();
+
+    const first = liveEvent(cell);
+    api.showCellTooltip(first.event, "a");
+    first.end();
+    expect(api.tooltipContent.value).toBe("a");
+
+    // 越过整个节流窗口，第二次调用回到 leading
+    vi.advanceTimersByTime(60);
+    const second = liveEvent(cell);
+    api.showCellTooltip(second.event, "b");
+    second.end();
+    expect(api.tooltipContent.value).toBe("b");
+    wrapper.unmount();
+  });
 });

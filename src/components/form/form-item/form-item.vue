@@ -38,7 +38,7 @@
       <slot />
     </div>
 
-    <div v-if="errorMessage" :id="errorId" role="alert" aria-live="polite" :class="e('error')">
+    <div v-if="errorMessage" :id="errorId" role="alert" :class="e('error')">
       {{ errorMessage }}
     </div>
     <div v-else-if="extra" :class="e('extra')">
@@ -160,11 +160,17 @@ const inputId = `yd-form-input-${useId()}`;
 const labelId = `yd-form-label-${useId()}`;
 // aria-invalid / aria-describedby 必须落在**控件本身**（读屏才播报错误态），
 // 由 provide 下发、控件的 mergedAttrs 透传（审计 #23）
-const ariaAttrs = computed<Record<string, string>>(() =>
-  errorMessage.value
-    ? { "aria-invalid": "true", "aria-describedby": errorId }
-    : ({} as Record<string, string>),
-);
+// aria-required 同理：required prop 是语义承诺，与 requiredMark（仅视觉）无关 ——
+// requiredMark=false 时星号消失但字段仍必填，读屏必须照常播报（审计 #279）
+const ariaAttrs = computed<Record<string, string>>(() => {
+  const attrs: Record<string, string> = {};
+  if (props.required) attrs["aria-required"] = "true";
+  if (errorMessage.value) {
+    attrs["aria-invalid"] = "true";
+    attrs["aria-describedby"] = errorId;
+  }
+  return attrs;
+});
 provide(YD_FORM_ITEM_KEY, {
   inputId,
   // getter：`showTitle` 在本文件更下方才声明，立即求值会命中 TDZ

@@ -6,7 +6,8 @@
         :class="overlayClasses"
         role="dialog"
         aria-modal="true"
-        :aria-labelledby="showHeader ? titleId : undefined"
+        :aria-labelledby="showHeader && title ? titleId : undefined"
+        :aria-label="showHeader && title ? undefined : title || t('modal.title')"
         @click.self="handleOverlayClick"
         @keydown="onKeydown"
       >
@@ -155,7 +156,9 @@ const {
   (val) => emit("update:modelValue", val),
   () => emit("close"),
   () => emit("open"),
-  { maskClosable: props.maskClosable },
+  // 必须传 getter：对象字面量只在 setup 求值一次，运行时改 maskClosable 不生效
+  // （`escapeClosable` 默认跟随它，会一起失效）
+  () => ({ maskClosable: props.maskClosable }),
 );
 
 // ---- Fullscreen ----

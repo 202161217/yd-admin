@@ -13,10 +13,11 @@ const stubs = {
   YdIcon: { props: ["name"], template: "<span class='yd-icon-stub'>{{ name }}</span>" },
 };
 
-function mountActions(props: Record<string, unknown> = {}) {
+function mountActions(props: Record<string, unknown> = {}, attach = false) {
   return mount(YdMessageActions, {
     props: { ...props },
     global: { stubs },
+    ...(attach ? { attachTo: document.body } : {}),
   });
 }
 
@@ -26,6 +27,9 @@ function stubClipboard(impl: () => Promise<void> = async () => {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // attachTo: document.body 的用例会留下残留节点，清理必须放 beforeEach/afterEach，
+  // 不能只写在用例末尾 —— 断言抛错时末尾清理不执行，残留节点会让后续 idref 断言假绿。
+  document.body.innerHTML = "";
 });
 
 describe("YdMessageActions — 按钮渲染", () => {
@@ -134,5 +138,40 @@ describe("YdMessageActions — 反馈入口（R11-2 新增）", () => {
     await wrapper.find("button[aria-label='点踩']").trigger("click");
     await wrapper.find("button.yd-ai-feedback-panel__submit-btn").trigger("click");
     expect(wrapper.emitted("feedback")).toBeFalsy();
+  });
+
+  /**
+   * `aria-controls` 是 idref —— 目标元素不渲染时挂属性就是悬空引用。
+   * `YdAiFeedbackPanel` 的根是 `<div v-if="open" :id="panelId">`，默认收起时
+   * 该 id 根本不在 DOM 里，此时点踩按钮若仍绑 `aria-controls`，读屏会指向
+   * 一个不存在的控件。同族 `feedback-buttons.vue` 早已写成条件绑定
+   * （`:controls="panelOpen ? feedbackPanelId : undefined"`），这里是对照。
+   */
+  test("点踩的 aria-controls 只在浮层真实渲染时存在", async () => {
+    const wrapper = mountActions({ showFeedback: true }, true);
+    const dislike = () => wrapper.find("button[aria-label='点踩']");
+
+    // 收起态：属性必须缺席（Vue 对 undefined 值是移除属性，不是渲染 "undefined"）
+    expect(dislike().attributes("aria-controls")).toBeUndefined();
+    expect(dislike().attributes("aria-expanded")).toBe("false");
+
+    await dislike().trigger("click");
+
+    // 展开态：属性存在，且**解析得到真实的 dialog 节点** —— 只断言非空会漏掉
+    // 「id 指向不存在的元素」这一类（缺陷版正好也是非空）。
+    const controls = dislike().attributes("aria-controls");
+    expect(controls).toBeTruthy();
+    const panel = document.getElementById(controls!);
+    expect(panel).not.toBeNull();
+    expect(panel!.getAttribute("role")).toBe("dialog");
+    expect(dislike().attributes("aria-expanded")).toBe("true");
+
+    // 收起态：引用必须一起撤销。收起只有一条真实路径 —— 提交成功
+    //（`handleDislike` 是「打开」不是「切换」，同族 feedback-buttons 亦然）。
+    await wrapper.find("textarea").setValue("需要更详细的引用");
+    await wrapper.find("button.yd-ai-feedback-panel__submit-btn").trigger("click");
+    expect(dislike().attributes("aria-controls")).toBeUndefined();
+    expect(dislike().attributes("aria-expanded")).toBe("false");
+    expect(document.getElementById(controls!)).toBeNull();
   });
 });

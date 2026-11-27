@@ -31,20 +31,20 @@ async function mockCustomRequest() {
 
 ## 属性
 
-| 属性名         | 类型                                                       | 默认值   | 说明                                                                                                        |
-| -------------- | ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| file-list      | `UploadFile[]`                                             | `[]`     | 文件列表（`v-model:file-list`）                                                                             |
-| multiple       | `boolean`                                                  | `false`  | 多文件选择                                                                                                  |
-| accept         | `string`                                                   | -        | 允许的文件类型                                                                                              |
-| disabled       | `boolean`                                                  | `false`  | 禁用上传（选择与删除均不可用）                                                                              |
-| tip            | `string`                                                   | `""`     | 提示文案（显示在选择区下方）                                                                                |
-| max-size       | `number`                                                   | `10`     | 单文件大小上限（MB，客户端校验，服务端应再次校验）；非有限值回落到 `10`                                     |
-| max-count      | `number`                                                   | `9`      | 文件数量上限；非有限值或 `< 1` 回落到 `9`                                                                   |
-| custom-request | `(file: File) => Promise<{ url?: string }>`                | -        | 自定义上传函数（唯一的真实上传通道）                                                                        |
-| before-upload  | `(file, fileList) => boolean \| Promise<boolean>`          | -        | 上传前校验，返回 `false` 取消                                                                               |
-| after-upload   | `(response, file) => Promise<{ success, url?, message? }>` | -        | 上传后服务端校验钩子                                                                                        |
-| mock-upload    | `boolean`                                                  | `false`  | 演示行为：未配置 `custom-request` 时延时置 success。**默认关闭**——无处理器时条目置 `error` 并输出控制台警告 |
-| list-type      | `'text' \| 'picture'`                                      | `'text'` | 文件列表展示形态：文本行 / 图片缩略图                                                                       |
+| 属性名         | 类型                                                       | 默认值   | 说明                                                                                                                       |
+| -------------- | ---------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| file-list      | `UploadFile[]`                                             | `[]`     | 文件列表（`v-model:file-list`）。条目缺 `uid` 或 `uid` 重复时组件会自动补齐（后端回填的 `{ name, url, size }` 可直接传入） |
+| multiple       | `boolean`                                                  | `false`  | 多文件选择                                                                                                                 |
+| accept         | `string`                                                   | -        | 允许的文件类型                                                                                                             |
+| disabled       | `boolean`                                                  | `false`  | 禁用上传（选择与删除均不可用）                                                                                             |
+| tip            | `string`                                                   | `""`     | 提示文案（显示在选择区下方）                                                                                               |
+| max-size       | `number`                                                   | `10`     | 单文件大小上限（MB，客户端校验，服务端应再次校验）；非有限值回落到 `10`                                                    |
+| max-count      | `number`                                                   | `9`      | 文件数量上限；非有限值或 `< 1` 回落到 `9`                                                                                  |
+| custom-request | `(file: File) => Promise<{ url?: string }>`                | -        | 自定义上传函数（唯一的真实上传通道）                                                                                       |
+| before-upload  | `(file, fileList) => boolean \| Promise<boolean>`          | -        | 上传前校验，返回 `false` 取消                                                                                              |
+| after-upload   | `(response, file) => Promise<{ success, url?, message? }>` | -        | 上传后服务端校验钩子                                                                                                       |
+| mock-upload    | `boolean`                                                  | `false`  | 演示行为：未配置 `custom-request` 时延时置 success。**默认关闭**——无处理器时条目置 `error` 并输出控制台警告                |
+| list-type      | `'text' \| 'picture'`                                      | `'text'` | 文件列表展示形态：文本行 / 图片缩略图                                                                                      |
 
 ## 事件
 

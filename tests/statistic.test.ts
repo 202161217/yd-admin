@@ -3,6 +3,7 @@
  */
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { mount } from "@vue/test-utils";
+import { nextTick, ref } from "vue";
 import YdStatistic from "../src/components/data-display/statistic/statistic.vue";
 import { safeHref } from "../src/utils/safe-href";
 
@@ -26,6 +27,26 @@ describe("YdStatistic", () => {
   test("uses a custom decimal separator", () => {
     const wrapper = mount(YdStatistic, { props: { value: 1234.5, decimalSeparator: "," } });
     expect(wrapper.find(".yd-statistic__value").text()).toBe("1,234,5");
+  });
+
+  /**
+   * `Number.prototype.toString()` 对 |x| < 1e-6 与 ≥ 1e21 返回**科学计数法**，
+   * 而 `formatNumber` 只按 `split(".")` 切分 —— 没有小数点就意味着：
+   * ① `decimalSeparator` 被完全跳过；② 字面量 `"1e-7"` 直接上屏。
+   * 后者与本文件前面已修过的 `±Infinity` 上屏属同一类：规范行为不是「可接受」的理由，
+   * 组件契约是「把数值展示成人类可读的形式」。
+   */
+  test("极小/极大数值不能以科学计数法字面量上屏", () => {
+    const tiny = mount(YdStatistic, { props: { value: 1e-7 } });
+    expect(tiny.find(".yd-statistic__value").text()).toBe("0.0000001");
+
+    const tinyWithSep = mount(YdStatistic, {
+      props: { value: 1.5e-7, decimalSeparator: "," },
+    });
+    expect(tinyWithSep.find(".yd-statistic__value").text()).toBe("0,00000015");
+
+    const huge = mount(YdStatistic, { props: { value: 1e21 } });
+    expect(huge.find(".yd-statistic__value").text()).toBe("1,000,000,000,000,000,000,000");
   });
 
   test("returns string values as-is", () => {
@@ -211,5 +232,130 @@ describe("YdStatistic — SSR 无 requestAnimationFrame", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     mount(YdStatistic, { props: { value: 500 } });
     expect(raf).toHaveBeenCalled();
+  });
+});
+
+/**
+ * `animationDuration` 归一（第一百一十九轮）。
+ *
+ * 类型是 `number`，`NaN` / `Infinity` / `0` / 负数全部合法，而它直接进
+ * `progress = elapsed / duration`。实测 `-500` 时 `progress` 恒为负 ⇒
+ * `Math.min(负, 1)` 仍是负 ⇒ `easeOut` 为负 ⇒ **负值上屏**（中途 `-109`、
+ * 终值 `-1447`），且因 `progress < 1` 恒真而**永不收敛**。
+ */
+describe("YdStatistic — animationDuration 归一", () => {
+  function rafHarness() {
+    let now = 0;
+    const frames: Array<(t: number) => void> = [];
+    let scheduled = 0;
+    // 必须返回**可变**的 now：固定为 0 会让每段的 `start` 恒为 0、
+    // `elapsed` 从首帧起就包含了之前所有段的时间，进度计算失真
+    vi.stubGlobal("performance", { now: () => now });
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+      frames.push(cb);
+      scheduled += 1;
+      return scheduled;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    return {
+      frames,
+      get scheduled() {
+        return scheduled;
+      },
+      step(ms: number, n = 1) {
+        for (let i = 0; i < n; i++) {
+          const cb = frames.shift();
+          if (!cb) return;
+          now += ms;
+          cb(now);
+        }
+      },
+    };
+  }
+
+  test.each([-500, -1, -0.5])("负数时长 %s 不会把负值渲染上屏", async (duration) => {
+    const raf = rafHarness();
+    const wrapper = mount(YdStatistic, { props: { value: 150, animationDuration: duration } });
+    await nextTick();
+    raf.step(100);
+    await nextTick();
+    expect(wrapper.find(".yd-statistic__value").text()).not.toContain("-");
+
+    raf.step(100, 25);
+    await nextTick();
+    // 终值必须是目标值，而不是被负方向拉走的更大负数
+    expect(wrapper.find(".yd-statistic__value").text()).toBe("150");
+  });
+
+  test("NaN / Infinity 时长回落默认 2000ms（按 ~0 进度起步）", async () => {
+    for (const duration of [Number.NaN, Infinity]) {
+      vi.unstubAllGlobals();
+      const raf = rafHarness();
+      const wrapper = mount(YdStatistic, { props: { value: 150, animationDuration: duration } });
+      await nextTick();
+      raf.step(100);
+      await nextTick();
+      const mid = Number(wrapper.find(".yd-statistic__value").text().replace(/,/g, ""));
+      // 2000ms 的 100ms 处约 14%（easeOut），远小于终点
+      expect(mid).toBeGreaterThan(0);
+      expect(mid).toBeLessThan(75);
+      raf.step(100, 30);
+      await nextTick();
+      expect(wrapper.find(".yd-statistic__value").text()).toBe("150");
+      wrapper.unmount();
+    }
+  });
+
+  test("duration = 0 直接到位，不调度 rAF（0 是合法的无动画）", async () => {
+    const raf = rafHarness();
+    const wrapper = mount(YdStatistic, { props: { value: 150, animationDuration: 0 } });
+    await nextTick();
+    expect(wrapper.find(".yd-statistic__value").text()).toBe("150");
+    expect(raf.scheduled).toBe(0);
+    wrapper.unmount();
+  });
+
+  test("挂载期只调度一次 rAF（immediate watch 与 onMounted 曾各启动一次）", async () => {
+    const raf = rafHarness();
+    const wrapper = mount(YdStatistic, { props: { value: 100 } });
+    await nextTick();
+    expect(raf.scheduled).toBe(1);
+    wrapper.unmount();
+  });
+
+  test("连续变值：新一段动画从上一段的目标起算，不回到陈旧起点", async () => {
+    const raf = rafHarness();
+    const value = ref(100);
+    const wrapper = mount(YdStatistic, { props: { value: value.value, animationDuration: 1000 } });
+    await nextTick();
+    raf.step(100, 5);
+    await nextTick();
+
+    // 第二段**只跑 3 帧就打断**（约 30% 进度），确保动画尚未收敛
+    // 清掉上一段残留的 pending 帧：桩的 cancelAnimationFrame 是 noop，
+    // 旧帧仍在队列里，不清会被当成本段的帧消费掉
+    raf.frames.length = 0;
+    value.value = 200;
+    await wrapper.setProps({ value: 200 });
+    await nextTick();
+    raf.step(100, 3);
+    await nextTick();
+    const afterSecond = Number(wrapper.find(".yd-statistic__value").text().replace(/,/g, ""));
+    expect(afterSecond).toBeGreaterThan(100);
+    expect(afterSecond).toBeLessThan(200);
+
+    // 第三段从 200 起算（第二段的**目标**，不是当前显示值、也不是首次的 100）
+    raf.frames.length = 0;
+    value.value = 300;
+    await wrapper.setProps({ value: 300 });
+    await nextTick();
+    raf.step(100, 1);
+    await nextTick();
+    const afterThird = Number(wrapper.find(".yd-statistic__value").text().replace(/,/g, ""));
+    // 起点为 200 且目标 300，一帧（10%）后应落在 200..300 之间、且明显高于 200；
+    // 若起点陈留（100 或 0），结果会小于 200 甚至小于 100。
+    expect(afterThird).toBeGreaterThan(200);
+    expect(afterThird).toBeLessThan(300);
+    wrapper.unmount();
   });
 });

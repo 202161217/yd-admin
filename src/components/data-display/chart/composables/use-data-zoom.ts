@@ -7,7 +7,7 @@
  * - 重置
  */
 
-import { ref, computed, type Ref } from "vue";
+import { ref, computed, watch, type Ref } from "vue";
 
 export interface DataZoomOptions {
   /** 最小可见数据量 */
@@ -20,7 +20,25 @@ export function useDataZoom(options?: DataZoomOptions) {
   const totalCount = options?.totalCount ?? ref(0);
 
   const startIndex = ref(0);
+  /**
+   * ⚠️ 初始值必须跟住 `totalCount`，否则异步数据到达后可见范围停在 `[0, 0]`。
+   *
+   * 图表数据几乎总是异步的（挂载时 `[]`，请求回来才有内容），而 `endIndex` 只在
+   * 这里求值一次。实测 `dataZoom` 打开时挂载于空数据、随后到达 100 条 ⇒
+   * `endIndex` 仍是 0、`isZoomed` 变 `true` ⇒ 消费侧的 `slice(0, 0)` 返回空数组，
+   * **整张图空白**，同时「重置缩放」按钮被误显示（看起来像用户自己缩过头）。
+   * 只在「未处于缩放状态」时跟随：用户刷选出的窗口不能被新数据重置。
+   */
   const endIndex = ref(totalCount.value);
+  // 「上一次的数据总量」——用于区分「数据变长了」与「用户刷选过」
+  let previousTotal = totalCount.value;
+  watch(totalCount, (next) => {
+    // 未缩放（起点为 0 且终点仍贴着上一次的总量）⇒ 可见范围整体跟随新数据
+    if (startIndex.value === 0 && endIndex.value === previousTotal) {
+      endIndex.value = next;
+    }
+    previousTotal = next;
+  });
   const isDragging = ref(false);
   const dragStartPx = ref(0);
   const dragEndPx = ref(0);

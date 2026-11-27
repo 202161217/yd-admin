@@ -41,6 +41,13 @@
   border-inline-end: 1px solid var(--yd-color-border);
 }
 
+/* 分屏编辑框 border: none + outline: none，父容器也无 focus 补偿 —— 键盘进入后
+   完全无焦点指示（WCAG 2.4.7）；同文件其余按钮都有 :focus-visible */
+.yd-artifact__editor:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-color-primary);
+  outline-offset: -2px;
+}
+
 .yd-artifact__code-wrap > .yd-code-block,
 .yd-artifact__md-wrap > .yd-markdown,
 .yd-artifact__html-wrap > .yd-artifact__sandbox {

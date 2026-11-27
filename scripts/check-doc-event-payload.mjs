@@ -29,7 +29,14 @@ import { readFileSync, readdirSync, existsSync } from "fs";
 import { join, resolve, basename, relative } from "path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DOCS = join(ROOT, "docs", "components");
+// `--docs-dir=<dir>`：守卫测试要往被扫描的文档里写探针，直接改真实 `docs/` 会与
+// 并发工作的其余守卫（`check-doc-slots-methods` / `check-doc-defaults` …）互相踩，
+// 且中断时探针会**永久留在被跟踪文件里**（2026-11-25 实测：`upload.md` 的
+// `progress` 参数列残留成 `(file: string, percent: number)`，全量测试因此单红）。
+const docsArg = process.argv.find((a) => a.startsWith("--docs-dir="));
+const DOCS = docsArg
+  ? resolve(docsArg.slice("--docs-dir=".length))
+  : join(ROOT, "docs", "components");
 const COMP = join(ROOT, "src", "components");
 
 function walk(dir, out = []) {
@@ -81,30 +88,83 @@ function docEventParams(text) {
  * 类型族判定。三种族足够覆盖「说 string 实际给对象」这类真缺陷；
  * 判不出的一律 unknown ⇒ 调用方跳过，宁可漏报不误报。
  */
+/** 文档「参数」列是否显式声明「无参数」 */
+function docDeclaresNoParam(raw) {
+  return /^(-|—|无|（空）|\(\)|\(\s*\))$/.test(raw.replace(/`/g, "").trim());
+}
+
+/**
+ * 顶层逗号切分。多参数签名（`file: UploadFile, percent: number`）必须先拆开再判定 ——
+ * 整个串喂给 `typeFamily` 时，前缀不是 `{`/`[`/小写标量，后缀正则也要求类型名紧贴
+ * `Item|Event|…`，于是 25 个**最复杂的核心事件**（`table.edit` / `tree.node-drop` /
+ * `upload.progress`）长期被判 unknown 而从不比对。实测拆分后可比对事件 139 → 147，
+ * 且仓库现状 0 处不一致。
+ */
+function splitParams(text) {
+  const out = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of text) {
+    if ("{[<(".includes(ch)) depth++;
+    else if ("}])>".includes(ch)) depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur);
+  return out.map((p) => p.trim()).filter(Boolean);
+}
+
+/** 从单个参数取类型体：`file: UploadFile` → `UploadFile`；无冒号则原样 */
+function paramType(param) {
+  const m = param.match(/^[A-Za-z_$][\w$]*\s*\??\s*:\s*([\s\S]+)$/);
+  return (m ? m[1] : param).trim();
+}
+
 function typeFamily(raw) {
   let text = raw.replace(/`/g, "").trim();
-  // `(item: DropdownItem)` / `(value: number)` → 取冒号后的类型体
-  text = text.replace(/^\(\s*[A-Za-z_$][\w$]*\s*\??\s*:\s*/, "(").replace(/\)\s*$/, "");
+  // 取首个参数的类型（多参数时其余参数不参与首族判定）
+  text = text
+    .replace(/^\(\s*/, "")
+    .replace(/\s*\)$/, "")
+    .trim();
+  const first = splitParams(text)[0];
+  if (first !== undefined) text = paramType(first);
   text = text
     .replace(/^\(\s*/, "")
     .replace(/\s*\)$/, "")
     .trim();
   if (/^\{/.test(text)) return "object";
+  // ⚠️ `Event` 本身必须单列：后缀式 `[A-Z][A-Za-z]*(?:Item|Event|…)` 要求 `Event` 前
+  // 至少还有一个字母，裸 `Event` 因此被判 unknown —— `image.load` / `image.error`
+  // 的文档写「-」、源码传 `Event` 这条真实缺陷曾因此被完全跳过。
+  if (/^(?:Event|Element|HTMLElement|FocusEvent|KeyboardEvent|TouchEvent)$/.test(text))
+    return "object";
   if (/\b[A-Z][A-Za-z]*(?:Item|Event|Options?|Config|Payload)\b|\bRecord<|\bMap<|\bSet</.test(text))
     return "object";
+  // 自定义类型名（`UploadFile` / `TableRow` / `TreeNodeType`）没有可穷举的后缀表，
+  // 首字母大写即按 object 族处理；字符串字面量 union（`"first" | "second"`）是 primitive
+  if (/^[A-Z][A-Za-z0-9_$]*$/.test(text)) return "object";
+  if (/^["']/.test(text)) return "primitive";
   if (/^\[/.test(text) || /\[\]\s*$/.test(text)) return "array";
   if (/^(?:string|number|boolean)\b/.test(text)) return "primitive";
   if (/\bundefined\b|\bnull\b/.test(text)) return "unknown";
   return "unknown";
 }
 
-/** Map<事件名, 类型原文> —— 只认 `(e: "name", arg: Type): void` 重载写法 */
+/** Map<事件名, 类型原文 | null> —— 认 `(e: "name", arg: Type): void` 与零参 `(e: "name"): void`
+ *
+ * ⚠️ 零参签名必须入表（值记 `null`）。此前完全跳过，导致「文档写有参、源码零参」
+ * 这条反向通道**没有任何检查**：`srcEventTypes` 返回空 ⇒ `if (!srcType) continue`
+ * 把事件当作「源码没声明」，而事件名的存在性由 `audit-emits` 负责，于是静默放过。
+ */
 function srcEventTypes(source) {
   const map = new Map();
   for (const m of source.matchAll(
-    /\(\s*e\s*:\s*["']([^"']+)["']\s*,\s*[A-Za-z_$][\w$]*\s*\??\s*:\s*([^)]+?)\)\s*:\s*void/g,
+    /\(\s*e\s*:\s*["']([^"']+)["']\s*(?:,\s*[A-Za-z_$][\w$]*\s*\??\s*:\s*([^)]+?))?\)\s*:\s*void/g,
   )) {
-    if (!map.has(m[1])) map.set(m[1], m[2].trim());
+    if (!map.has(m[1])) map.set(m[1], m[2] === undefined ? null : m[2].trim());
   }
   return map;
 }
@@ -124,7 +184,14 @@ let compared = 0;
 
 for (const docFile of readdirSync(DOCS).filter((f) => f.endsWith(".md"))) {
   const page = basename(docFile, ".md");
-  const text = readFileSync(join(DOCS, docFile), "utf-8");
+  // 目录枚举与读取之间存在窗口：守卫测试会往 docs/ 写临时探针文档再删掉，
+  // 并发运行时（`maxWorkers: 3`）可能正好在这个窗口里被清走。
+  let text;
+  try {
+    text = readFileSync(join(DOCS, docFile), "utf-8");
+  } catch {
+    continue;
+  }
   const docMap = docEventParams(text);
   if (!docMap.size) continue;
 
@@ -141,16 +208,55 @@ for (const docFile of readdirSync(DOCS).filter((f) => f.endsWith(".md"))) {
 
   const srcMap = new Map();
   for (const target of targets) {
-    for (const [event, type] of srcEventTypes(readFileSync(target, "utf-8"))) {
+    let srcText;
+    try {
+      srcText = readFileSync(target, "utf-8");
+    } catch {
+      continue;
+    }
+    for (const [event, type] of srcEventTypes(srcText)) {
       if (!srcMap.has(event)) srcMap.set(event, type);
     }
   }
 
   for (const [event, cell] of docMap) {
     const srcType = srcMap.get(event);
-    if (!srcType) continue; // 事件名本身由 audit-emits 负责
+    if (srcType === undefined) continue; // 事件名本身由 audit-emits 负责
+    const docNoParam = docDeclaresNoParam(cell);
+
+    // 源码零参：文档只要声明了具体载荷形状就是错的
+    if (srcType === null) {
+      if (!docNoParam && typeFamily(cell) !== "unknown") {
+        compared++;
+        mismatches.push({
+          page: docFile,
+          event,
+          docFamily: typeFamily(cell),
+          srcFamily: "none",
+          doc: cell.slice(0, 80),
+          src: "（零参签名）",
+          target: relative(ROOT, targets[0]).split("\\").join("/"),
+        });
+      }
+      continue;
+    }
+
     const docFamily = typeFamily(cell);
     const srcFamily = typeFamily(srcType);
+    // 文档写「无参数」而源码确实带载荷：消费者照文档写回调拿不到载荷
+    if (docNoParam && srcFamily !== "unknown") {
+      compared++;
+      mismatches.push({
+        page: docFile,
+        event,
+        docFamily: "none",
+        srcFamily,
+        doc: cell.slice(0, 80),
+        src: srcType.slice(0, 80),
+        target: relative(ROOT, targets[0]).split("\\").join("/"),
+      });
+      continue;
+    }
     if (docFamily === "unknown" || srcFamily === "unknown") continue;
     compared++;
     if (docFamily !== srcFamily) {

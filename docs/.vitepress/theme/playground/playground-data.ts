@@ -1,4 +1,4 @@
-// Auto-extracted from apps/demo/src/App.vue (lines 5083-9919)
+// 从已删除的 apps/demo 演示区提取（该工程已于 2026-11-06 移除，交互预览由 playground 承担）
 // Yd* component imports removed — registered globally via VitePress theme/index.ts
 // 6 demo child component imports removed
 // onMounted anchor-scroll block removed (Playground doesn't use anchor nav)

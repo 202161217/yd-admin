@@ -13,6 +13,9 @@ import { cn } from "../../../utils/core";
 import type { ContextMenuItem } from "../../feedback/context-menu";
 import YdIcon from "../../base/icon/icon.vue";
 
+/** 拖拽放置位置：节点上方 / 节点下方 / 节点内部 */
+export type DropPosition = "before" | "after" | "inner";
+
 export interface TreeNodeType {
   key: string;
   title: string;
@@ -55,6 +58,20 @@ export interface TreeContext {
   loadFunction: ((node: TreeNodeType) => Promise<TreeNodeType[]>) | undefined;
   /** 懒加载进行中显示的文案；为空则不渲染（节点左侧的 spinner 不受它影响） */
   loadingText: string;
+  /**
+   * 父组件正在加载的节点 key 集合。
+   *
+   * 由 `YdTree` 传入并随每次加载变化**替换成新 Set**（内容变化不触发渲染，
+   * 只有对象身份变化才会）。独立使用 `YdTreeNode` 时不需要。
+   */
+  loadingKeys?: Set<string>;
+  /**
+   * 加载由父组件负责：为 `true` 时节点只派发 `toggle`，不再自行调用 `loadFunction`。
+   *
+   * 键盘 / expose 等程序化展开入口都汇合在父组件的 `handleToggle` 上，只有在父级
+   * 统一加载才能让这些入口与点击图标产生同样的结果。独立使用时不传，节点自行加载。
+   */
+  parentHandlesLoad?: boolean;
   draggable: boolean;
   contextMenuItems: ContextMenuItem[];
   searchValue: string;
@@ -64,6 +81,20 @@ export interface TreeContext {
    * - 'recursive': Parent renders only root nodes; YdTreeNode recursively renders its own children.
    */
   renderMode: "flat" | "recursive";
+  /**
+   * 当前键盘焦点所在的节点 key（导航游标）。
+   *
+   * 与 `selectedKeys` 是两件事：方向键导航不改变选中状态（APG tree 模式），
+   * 而根元素的 `aria-activedescendant` 必须指向这个游标对应的节点，
+   * 否则读屏无法得知键盘停在哪一项。
+   */
+  focusedKey?: string;
+  /**
+   * treeitem 的 DOM id 前缀，由 `YdTree` 用 `useId()` 生成。
+   *
+   * 必须全局唯一（同页多棵树），否则 `aria-activedescendant` 会指到别的树的节点上。
+   */
+  idPrefix?: string;
 }
 
 export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
@@ -146,12 +177,24 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         ? props.indeterminateKeySet.has(key)
         : (props.indeterminateKeys || []).includes(key);
     });
+    /** 键盘游标是否停在本节点（与选中无关，见 `TreeContext.focusedKey`） */
+    const isFocused = computed(() => ctx().focusedKey === props.node.key);
     /** 对外可见的半选态 —— 受 `showIndeterminate` 开关控制（默认开） */
     const visibleIndeterminate = computed(() => props.showIndeterminate && isIndeterminate.value);
-    const isLoading = ref(false);
+    const localLoading = ref(false);
+    /**
+     * 三处加载态合并：本地（独立使用时的自加载）、父组件集合（`YdTree`）、
+     * 以及节点数据自带的 `loading` 字段（文档已公开该字段，此前无人读取）。
+     */
+    const isLoading = computed(
+      () =>
+        localLoading.value ||
+        props.node.loading === true ||
+        (props.treeContext.loadingKeys?.has(props.node.key) ?? false),
+    );
     const isDragOver = ref(false);
     /** Drop position: "before" | "after" | "inner" — determines visual indicator */
-    const dropPosition = ref<"before" | "after" | "inner">("inner");
+    const dropPosition = ref<DropPosition>("inner");
     const isLeaf = computed(() => {
       const node = props.node;
       if (node.isLeaf === true) return true;
@@ -173,8 +216,10 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     async function handleExpand() {
       const node = props.node;
       if (isLeaf.value) return;
-      if (!hasChildren.value && ctx().loadFunction) {
-        isLoading.value = true;
+      // 父组件接管时只派发 toggle：加载统一在 YdTree.handleToggle 里做，
+      // 键盘 / expose 等程序化入口因此与点击图标得到同样的结果。
+      if (!hasChildren.value && ctx().loadFunction && !ctx().parentHandlesLoad) {
+        localLoading.value = true;
         try {
           const children = await ctx().loadFunction!(node);
           emit("load-complete", node.key, children);
@@ -182,7 +227,7 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
           // 不向外抛：这里是 async 事件回调，reject 会变成 unhandled rejection
           emit("load-error", node.key, error, node);
         } finally {
-          isLoading.value = false;
+          localLoading.value = false;
         }
       }
       emit("toggle", node);
@@ -211,13 +256,17 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
     // Hoisted drag event handlers — stable references reused across renders.
     function handleDragstart(e: DragEvent) {
       const n = props.node;
-      e.dataTransfer?.setData("text/plain", n.key);
-      e.dataTransfer!.effectAllowed = "move";
+      if (e.dataTransfer) {
+        e.dataTransfer.setData("text/plain", n.key);
+        e.dataTransfer.effectAllowed = "move";
+      }
       emit("drag-start", n);
     }
     function handleDragover(e: DragEvent) {
       e.preventDefault();
-      e.dataTransfer!.dropEffect = "move";
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = "move";
+      }
       const target = e.currentTarget as HTMLElement;
       const rect = target.getBoundingClientRect();
       const y = e.clientY - rect.top;
@@ -525,10 +574,13 @@ export const YdTreeNode: ReturnType<typeof defineComponent> = defineComponent({
             `yd-tree-node--level-${props.level}`,
             isDragOver.value && `yd-tree-node--drag-over yd-tree-node--drag-${dropPosition.value}`,
             ctx().showLine && "yd-tree-node--show-line",
+            isFocused.value && "yd-tree-node--focused",
           ),
           // WAI-ARIA tree 模式：每个节点必须是 tree 的后代 treeitem。
           // 缺它时读屏把整棵树读成「0 个条目」，方向键导航也失去语义。
           role: "treeitem",
+          // 根节点用 aria-activedescendant 指向它，缺 id 时那条属性只能是悬空 idref
+          id: ctx().idPrefix ? `${ctx().idPrefix}-node-${props.node.key}` : undefined,
           // 可折叠节点的展开态；叶子节点不写（ARIA 规定 leaf 不带 aria-expanded）
           "aria-expanded": hasChildren.value ? String(isExpanded.value) : undefined,
           "aria-selected": String(isSelected.value),

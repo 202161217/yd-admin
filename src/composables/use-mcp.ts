@@ -1,4 +1,4 @@
-import { getCurrentInstance, onUnmounted, ref } from "vue";
+import { getCurrentInstance, onUnmounted, ref, type Ref } from "vue";
 import type { AiToolCall } from "./use-chat";
 
 /**
@@ -69,11 +69,18 @@ export interface UseMcpOptions {
   transport?: McpTransport;
 }
 
+/**
+ * ⚠️ 四个 ref 字段必须写成显式 `Ref<T>`，不能用 `ReturnType<typeof ref<T>>`：
+ * `ref` 是重载函数，`ReturnType` 只取到**最后一个**重载
+ * （`ref<T = any>(): Ref<T | undefined>`），于是每个字段都凭空多出 `undefined`
+ * —— `tools.value` 变成 `McpTool[] | undefined`，消费者被迫写 `?.length`。
+ * 同库 `use-voice.ts` 的头注记录过同一条坑。
+ */
 export interface UseMcpReturn {
-  status: ReturnType<typeof ref<"disconnected" | "connecting" | "connected" | "error">>;
-  tools: ReturnType<typeof ref<McpTool[]>>;
-  error: ReturnType<typeof ref<string | null>>;
-  transport: ReturnType<typeof ref<McpTransport | null>>;
+  status: Ref<"disconnected" | "connecting" | "connected" | "error">;
+  tools: Ref<McpTool[]>;
+  error: Ref<string | null>;
+  transport: Ref<McpTransport | null>;
   connect: (t?: McpTransport) => Promise<void>;
   callTool: (name: string, args: Record<string, unknown>) => Promise<AiToolCall>;
   disconnect: () => void;
@@ -85,6 +92,17 @@ export function useMcp(options: UseMcpOptions = {}): UseMcpReturn {
   const error = ref<string | null>(null);
   const transport = ref<McpTransport | null>(options.transport ?? null);
 
+  /**
+   * 连接代次 —— `connect()` / `disconnect()` 每次调用都自增。
+   *
+   * ⚠️ 没有它时实测两处静默错误：① 用户在 `connecting` 期间调 `disconnect()`，
+   * 早已在飞的 `connect()` 仍会写回 `status = "connected"` —— **断开后自己复活**，
+   * `tools` 也被填上；② 连续两次 `connect()`，慢的那次（旧 transport）后返回会
+   * 覆盖快的那次的 `tools`，而 `status` 两次都写 `connected`，看不出错。
+   * 消费侧典型触发：切换 MCP 服务器地址、在连接中转去点「断开」。
+   */
+  let connectSeq = 0;
+
   async function connect(t?: McpTransport) {
     const tp = t ?? transport.value;
     if (!tp) {
@@ -92,13 +110,18 @@ export function useMcp(options: UseMcpOptions = {}): UseMcpReturn {
       status.value = "error";
       return;
     }
+    const seq = ++connectSeq;
     transport.value = tp;
     status.value = "connecting";
     try {
       await tp.connect();
-      tools.value = await tp.listTools();
+      const list = await tp.listTools();
+      // 期间被 disconnect / 更晚的 connect 取代 ⇒ 结果作废，不写任何状态
+      if (seq !== connectSeq) return;
+      tools.value = list;
       status.value = "connected";
     } catch (e) {
+      if (seq !== connectSeq) return;
       error.value = e instanceof Error ? e.message : String(e);
       status.value = "error";
     }
@@ -121,6 +144,8 @@ export function useMcp(options: UseMcpOptions = {}): UseMcpReturn {
   }
 
   function disconnect() {
+    // 代次自增：在飞的 connect 结果一律作废（否则断开后会被写回 connected）
+    connectSeq++;
     transport.value?.disconnect();
     status.value = "disconnected";
   }

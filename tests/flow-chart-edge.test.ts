@@ -617,6 +617,53 @@ describe("useConnectionRender — 补充边界", () => {
     expect(api.diamondPointsMap.value["r"]).toBeUndefined();
   });
 
+  test("diamondPointsMap 对脏宽高回落默认值，不产出 NaN/Infinity", () => {
+    const displayNodes = computed(() => [
+      { ...rect("d", 0, 0), type: "diamond" as const, width: Number.NaN, height: Infinity },
+      { ...rect("g", 0, 0), type: "gateway" as const, width: -5, height: -5 },
+    ]);
+    const conns: FlowConnection[] = [];
+    const { api } = withSetup(() =>
+      useConnectionRender(
+        displayNodes,
+        computed(() => conns),
+        computed(() => conns),
+        conns,
+        renderOpts("straight"),
+      ),
+    );
+    expect(api.diamondPointsMap.value["d"]).toBe("40,0 80,40 40,80 0,40");
+    expect(api.diamondPointsMap.value["g"]).toBe("30,0 60,30 30,60 0,30");
+  });
+
+  test("非 bezier 路由的连线端点使用归一后的节点尺寸", () => {
+    const mkNodes = (width: number | undefined) => [
+      { ...rect("a", 0, 0), width },
+      rect("b", 300, 200),
+    ];
+    const conns: FlowConnection[] = [{ id: "c1", from: "a", to: "b" }];
+    const pathFor = (width: number | undefined) => {
+      const displayNodes = computed(() => mkNodes(width));
+      const { api } = withSetup(() =>
+        useConnectionRender(
+          displayNodes,
+          computed(() => conns),
+          computed(() => conns),
+          conns,
+          renderOpts("straight"),
+        ),
+      );
+      return api.connectionRenderData.value[0]!.path;
+    };
+    // 正对照：显式 120 宽与未提供宽高必须逐字节相同
+    const baseline = pathFor(undefined);
+    expect(pathFor(120)).toBe(baseline);
+    // 脏值不得把端点算成 Infinity / 负数
+    expect(pathFor(Infinity)).toBe(baseline);
+    expect(pathFor(-30)).toBe(baseline);
+    expect(pathFor(Number.NaN)).toBe(baseline);
+  });
+
   test("gatewaySymbolPath 覆盖 and / or / xor", () => {
     expect(gatewaySymbolPath("and", 100, 60)).toContain("M");
     expect(gatewaySymbolPath("and", 100, 60)).toContain("L");
@@ -873,6 +920,67 @@ describe("useMinimap — 补充边界", () => {
     const pan = api.handleMinimapDrag(0, 0, 30, 15);
     expect(pan.panX).toBeCloseTo(10 + (30 / s) * 2, 5);
     expect(pan.panY).toBeCloseTo(20 + (15 / s) * 2, 5);
+  });
+
+  /**
+   * 同一手势内的多次 mousemove 必须**都相对按下时的 pan** 计算。
+   *
+   * 旧实现每次都用「当前 pan」加「相对起点的总位移」，而组件在每帧都会把
+   * 结果写回 viewport.panX —— 位移被逐帧重复累加。实测三次移动（10/20/30px）
+   * 产出 30/90/180（正确值 30/60/90），手感超灵敏约 3~6 倍。
+   */
+  test("同一手势内的连续拖动不重复累加位移", () => {
+    const nodes = ref([rect("a", 0, 0), rect("b", 200, 0)]);
+    const connections = ref<FlowConnection[]>([]);
+    const viewport = makeViewport({ panX: 0, panY: 0, zoom: 2 });
+    const { api } = withSetup(() => useMinimap(nodes, connections, viewport));
+
+    const s = api.scale.value;
+    const step = (currentX: number) => {
+      const res = api.handleMinimapDrag(0, 0, currentX, 0);
+      // 组件真实行为：每帧把结果写回 viewport
+      viewport.value = { ...viewport.value, panX: res.panX, panY: res.panY };
+      return res.panX;
+    };
+
+    expect(step(10)).toBeCloseTo((10 / s) * 2, 5);
+    expect(step(20)).toBeCloseTo((20 / s) * 2, 5);
+    expect(step(30)).toBeCloseTo((30 / s) * 2, 5);
+  });
+
+  test("新一次手势换了起点后重新锚定到当时 pan", () => {
+    const nodes = ref([rect("a", 0, 0), rect("b", 200, 0)]);
+    const connections = ref<FlowConnection[]>([]);
+    const viewport = makeViewport({ panX: 0, panY: 0, zoom: 2 });
+    const { api } = withSetup(() => useMinimap(nodes, connections, viewport));
+
+    const s = api.scale.value;
+    // 第一次手势：起点 (0,0)，拖到 30
+    const first = api.handleMinimapDrag(0, 0, 30, 0);
+    viewport.value = { ...viewport.value, panX: first.panX, panY: first.panY };
+    const afterFirst = first.panX;
+    expect(afterFirst).toBeCloseTo((30 / s) * 2, 5);
+
+    // 第二次手势：按下点换到 (5,5)，位移仍按新起点计算，且基于当前 pan
+    const second = api.handleMinimapDrag(5, 5, 25, 5);
+    expect(second.panX).toBeCloseTo(afterFirst + (20 / s) * 2, 5);
+  });
+
+  test("endMinimapDrag 后重新锚定", () => {
+    const nodes = ref([rect("a", 0, 0), rect("b", 200, 0)]);
+    const connections = ref<FlowConnection[]>([]);
+    const viewport = makeViewport({ panX: 0, panY: 0, zoom: 2 });
+    const { api } = withSetup(() => useMinimap(nodes, connections, viewport));
+
+    const s = api.scale.value;
+    const first = api.handleMinimapDrag(0, 0, 30, 0);
+    viewport.value = { ...viewport.value, panX: first.panX, panY: first.panY };
+    api.endMinimapDrag();
+
+    // 同一起点坐标，但因为是新手势，基准换成当前 pan
+    viewport.value = { ...viewport.value, panX: 100, panY: 0 };
+    const again = api.handleMinimapDrag(0, 0, 30, 0);
+    expect(again.panX).toBeCloseTo(100 + (30 / s) * 2, 5);
   });
 
   test("节点颜色/边框/标签透传并回退默认色", () => {

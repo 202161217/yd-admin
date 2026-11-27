@@ -107,6 +107,41 @@ class MinHeap {
 // ==================== Grid Utilities ====================
 
 /**
+ * 归一化数值选项。
+ *
+ * 这四个选项都直接参与**除法、网格键与障碍框计算**，而它们的类型是 `number` ——
+ * `NaN` / `Infinity` / `0` / 负数全是合法 `number`，三道 prop 门禁与 `vue-tsc`
+ * 全部放行。实测每条坏输入都会让路径**直接穿过遮挡节点**（静默，且 `padding`
+ * 那两档还报 `direct: true`，看起来像「成功避开了」）：
+ *
+ * | 输入 | 失效机理 | 实测（有遮挡） |
+ * | ---- | -------- | -------------- |
+ * | `gridSize: 0 / NaN / Infinity` | `snapToGrid` 除零 → 起终点 `NaN` → 网格键全同一格 → A* 走满迭代后回退 | 穿框 |
+ * | `obstaclePadding: NaN / Infinity` | 障碍框 `x/y/width/height` 全变 `NaN` → `isBlocked` 恒 false → 网格里**没有障碍** | 穿框，`direct=true` |
+ * | `maxIterations: NaN / 0 / 负数` | `iterations < NaN` 恒 false → 一次都不搜 | 穿框 |
+ * | `gridSize: 负数` | 方向步长反向、`Math.max(w, -10)` 保留负宽 → 路径锯齿状自交 | 不穿框但退化 |
+ *
+ * 回落值取各自的文档默认值 —— 限额类参数失效时必须「仍然限制」，不能放开。
+ */
+function normalizeOptions(options: ManhattanRouterOptions): {
+  gridSize: number;
+  obstaclePadding: number;
+  maxIterations: number;
+} {
+  const rawGrid = options.gridSize ?? 10;
+  const gridSize = Number.isFinite(rawGrid) && rawGrid > 0 ? rawGrid : 10;
+
+  const rawPadding = options.obstaclePadding ?? 20;
+  const obstaclePadding = Number.isFinite(rawPadding) && rawPadding >= 0 ? rawPadding : 20;
+
+  const rawIterations = options.maxIterations ?? 2000;
+  const maxIterations =
+    Number.isFinite(rawIterations) && rawIterations >= 1 ? Math.floor(rawIterations) : 2000;
+
+  return { gridSize, obstaclePadding, maxIterations };
+}
+
+/**
  * Snap a coordinate to the nearest grid point
  */
 function snapToGrid(value: number, gridSize: number): number {
@@ -360,14 +395,8 @@ export function manhattanRoute(
   obstacles: ObstacleRect[],
   options: ManhattanRouterOptions = {},
 ): ManhattanRouteResult | null {
-  const {
-    gridSize = 10,
-    obstaclePadding = 20,
-    startDirection,
-    endDirection,
-    maxIterations = 2000,
-    fallback = true,
-  } = options;
+  const { gridSize, obstaclePadding, maxIterations } = normalizeOptions(options);
+  const { startDirection, endDirection, fallback = true } = options;
 
   // Determine directions
   const inferred = inferDirection(from, to);
@@ -468,7 +497,8 @@ export function manhattanRouteBatch(
   obstacles: ObstacleRect[],
   options: ManhattanRouterOptions = {},
 ): (ManhattanRouteResult | null)[] {
-  const { gridSize = 10, obstaclePadding = 20, maxIterations = 2000, fallback = true } = options;
+  const { gridSize, obstaclePadding, maxIterations } = normalizeOptions(options);
+  const { fallback = true } = options;
 
   // Pre-compute expanded obstacles once
   const expandedObstacles = obstacles.map((obs) => expandObstacle(obs, obstaclePadding, gridSize));

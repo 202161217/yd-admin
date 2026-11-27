@@ -11,6 +11,7 @@ import { mount } from "@vue/test-utils";
 import { defineComponent, h, nextTick, ref } from "vue";
 import YdModal from "../src/components/feedback/modal/modal.vue";
 import YdSelect from "../src/components/base/select/select.vue";
+import YdImage from "../src/components/data-display/image/image.vue";
 import ShortcutHelpOverlay from "../src/components/data-display/flow-chart/components/shortcut-help-overlay.vue";
 import {
   getEscapeLayerDepth,
@@ -133,6 +134,40 @@ describe("Escape 层级栈（单元）", () => {
     expect(getEscapeLayerDepth()).toBe(1);
     wrapper.unmount();
     expect(getEscapeLayerDepth()).toBe(0);
+  });
+
+  /**
+   * `MaybeRefOrGetter` 的三种写法必须等价。
+   *
+   * 旧实现 `typeof active === "function" ? active() : active === true` 把
+   * **裸 `Ref`** 判成 `false`（`Ref` 不是函数），层级从未入栈、`claim()` 恒
+   * `false` —— 该组件对 Escape 完全静默，且症状与「不在栈顶」逐字节相同。
+   */
+  test("裸 Ref 与 getter 等价入栈", async () => {
+    const viaRef = ref(true);
+    const viaGetter = ref(false);
+    let refLayer: ReturnType<typeof useEscapeLayer> | null = null;
+    let getterLayer: ReturnType<typeof useEscapeLayer> | null = null;
+    track(
+      mount(
+        defineComponent({
+          setup() {
+            refLayer = useEscapeLayer(viaRef);
+            getterLayer = useEscapeLayer(() => viaGetter.value);
+            return () => h("div");
+          },
+        }),
+      ),
+    );
+    await nextTick();
+    expect(getEscapeLayerDepth(), "裸 Ref 形式必须入栈").toBe(1);
+    expect(refLayer!.isTopmost()).toBe(true);
+
+    viaGetter.value = true;
+    await nextTick();
+    expect(getEscapeLayerDepth(), "getter 形式必须与之等价").toBe(2);
+    expect(refLayer!.isTopmost()).toBe(false);
+    expect(getterLayer!.isTopmost()).toBe(true);
   });
 });
 
@@ -298,5 +333,71 @@ describe("Escape 层间协调（集成）", () => {
 
     expect(top.value, "上层应关闭").toBe(false);
     expect(base.value, "下层必须保持打开").toBe(true);
+  });
+
+  /**
+   * 全屏 / 预览类浮层必须与 Modal 同处一个层级栈。
+   *
+   * 它们此前只在自身元素上 `@keydown`（或挂在 `window` 上），与 Modal 的
+   * document 级焦点陷阱互不知情 —— 一次 Escape 会同时退出全屏并关闭宿主弹窗。
+   * 判据用「Modal 保持打开」+ 反向对照「全屏确实关了」，两者缺一都会让
+   * 「压根没渲染」伪装成通过。
+   */
+  test("Modal 内的 Image 预览打开时，Escape 只关预览", async () => {
+    const modalVisible = ref(true);
+    const wrapper = track(
+      mount(
+        defineComponent({
+          setup() {
+            return () =>
+              h(
+                YdModal,
+                {
+                  modelValue: modalVisible.value,
+                  "onUpdate:modelValue": (v: boolean) => (modalVisible.value = v),
+                  title: "host",
+                  teleport: false,
+                },
+                {
+                  default: () =>
+                    h(YdImage, {
+                      src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+                      preview: true,
+                    }),
+                },
+              );
+          },
+        }),
+        { attachTo: document.body },
+      ),
+    );
+    await nextTick();
+    fireAfterEnter(wrapper);
+
+    const imageRoot = document.body.querySelector(".yd-image") as HTMLElement | null;
+    expect(imageRoot, "Image 应已渲染（否则本用例空转）").not.toBeNull();
+    imageRoot!.click();
+    await nextTick();
+    await nextTick();
+
+    const preview = document.body.querySelector(".yd-image__preview") as HTMLElement | null;
+    expect(preview, "预览层应已打开").not.toBeNull();
+
+    // 预览层的 keydown 监听挂在自身元素上 —— 事件必须从它内部派发
+    pressEscape(preview!);
+    await nextTick();
+    await nextTick();
+
+    expect(
+      document.body.querySelector(".yd-image__preview"),
+      "预览层应已关闭（否则「Modal 未关」是空验证）",
+    ).toBeNull();
+    expect(modalVisible.value, "宿主 Modal 必须保持打开").toBe(true);
+
+    // 反向对照：预览关掉后 Modal 仍能被 Escape 关掉（证明监听真的装上了）
+    pressEscape(document);
+    await nextTick();
+    await nextTick();
+    expect(modalVisible.value, "Modal 未响应 Escape —— 上一段断言是空转").toBe(false);
   });
 });

@@ -80,6 +80,9 @@ export function useDirection(): UseDirectionReturn {
  */
 export function mirrorPlacement<P extends string>(placement: P, isRtl: boolean): P {
   if (!isRtl) return placement;
+  // 调用方从 prop 取值，显式 `:placement="null"` 会穿透 `withDefaults`；
+  // 非 RTL 分支恰好提前返回，RTL 下才在 `.match` 抛。无法镜像时原样返回。
+  if (typeof placement !== "string") return placement;
   const m = placement.match(/^(left|right|top|bottom)(?:-(start|end))?$/);
   if (!m) return placement;
   const [, main, suffix] = m;

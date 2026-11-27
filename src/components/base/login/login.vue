@@ -969,4 +969,10 @@ defineExpose({
 :global([data-theme="dark"]) .yd-login__footer-links {
   color: var(--yd-color-fg-muted);
 }
+/* 提交按钮旋转是持续动画，尊重「减少动态」偏好（WCAG 2.1 SC 2.3.3） */
+@media (prefers-reduced-motion: reduce) {
+  .yd-login__spinner {
+    animation: none !important;
+  }
+}
 </style>

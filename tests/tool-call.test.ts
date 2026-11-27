@@ -50,6 +50,39 @@ describe("YdToolCall — collapse/expand", () => {
     await wrapper.find(".yd-tool-call__header").trigger("click");
     expect(wrapper.find(".yd-tool-call__content").exists()).toBe(true);
   });
+
+  // 第二百三十六轮：`collapsible: false` 的语义是「始终展开、不可折叠」，
+  // 同族的 reasoning / sources 都用 `!collapsible || isExpanded` 渲染内容区，
+  // 只有 tool-call 判裸 `isExpanded` —— 默认 defaultExpanded: false 时整块内容
+  // （input / output / error / 审批按钮）永不渲染，而头部仍宣称 aria-expanded="true"。
+  // 上一条用例传了 defaultExpanded: true，结构上看不见这个组合。
+  test("collapsible=false renders content without defaultExpanded", () => {
+    const wrapper = mount(YdToolCall, {
+      props: { toolName: "search", input: "in", output: "out", collapsible: false },
+    });
+    expect(wrapper.find(".yd-tool-call__content").exists()).toBe(true);
+    expect(wrapper.text()).toContain("in");
+    expect(wrapper.text()).toContain("out");
+  });
+
+  test("collapsible=false header advertises expanded with a resolvable aria-controls", () => {
+    const wrapper = mount(YdToolCall, {
+      props: { toolName: "search", input: "x", collapsible: false },
+      attachTo: document.body,
+    });
+    const header = wrapper.find(".yd-tool-call__header");
+    expect(header.attributes("aria-expanded")).toBe("true");
+    const id = header.attributes("aria-controls");
+    expect(id, "内容常驻时应当有 aria-controls").toBeTruthy();
+    expect(document.getElementById(id!)).not.toBeNull();
+  });
+
+  test("collapsible=false hides the expand chevron", () => {
+    const wrapper = mount(YdToolCall, {
+      props: { toolName: "search", input: "x", collapsible: false },
+    });
+    expect(wrapper.find(".yd-tool-call__expand-icon").exists()).toBe(false);
+  });
 });
 
 describe("YdToolCall — copy buttons", () => {

@@ -1,6 +1,12 @@
 import { ref, computed, type Ref } from "vue";
 import type { FlowNode, FlowConnection } from "./types";
-import { getNodeWidth, getNodeHeight, getNodeCenter as getCenter } from "./utils";
+import {
+  getNodeWidth,
+  getNodeHeight,
+  getNodeX,
+  getNodeY,
+  getNodeCenter as getCenter,
+} from "./utils";
 
 export interface CreateConnectionState {
   /** Whether user is currently dragging to create a connection */
@@ -46,17 +52,21 @@ export function useCreateConnection(
   ): { x: number; y: number } {
     const w = getNodeWidth(node);
     const h = getNodeHeight(node);
-    const cx = node.x + w / 2;
-    const cy = node.y + h / 2;
+    // 坐标与尺寸同源归一：坏坐标让起笔点变 NaN，连线预览是一段 `d="M NaN NaN L …"`，
+    // 浏览器丢弃整条路径 ⇒ 用户拖拽时看不到任何反馈，且释放后创建的连线端点也是 NaN。
+    const x = getNodeX(node);
+    const y = getNodeY(node);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
     const dx = fromX - cx;
     const dy = fromY - cy;
     const absDx = Math.abs(dx);
     const absDy = Math.abs(dy);
 
     if (absDx / w > absDy / h) {
-      return { x: dx > 0 ? node.x + w : node.x, y: cy };
+      return { x: dx > 0 ? x + w : x, y: cy };
     }
-    return { x: cx, y: dy > 0 ? node.y + h : node.y };
+    return { x: cx, y: dy > 0 ? y + h : y };
   }
 
   /** Get the center of a node */

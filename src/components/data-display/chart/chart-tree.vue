@@ -183,11 +183,20 @@ const svgRef = ref<SVGSVGElement | null>(null);
 // `colors.value[0]` / `colors.value[i % colors.value.length]`（渲染期读下标）抛 TypeError，挂载即白屏。
 const colors = computed<string[]>(() => props.colors ?? getDefaultColors(7));
 
+// ⚠️ 传 getter 对象而不是裸值：裸值在 setup 期求值一次就固化，prop 后续变化静默失效。
 const chart = useChart(svgRef, ref(null) as Ref<HTMLDivElement | null>, {
-  height: props.height,
-  showTooltip: props.showTooltip,
-  emptyText: props.emptyText,
-  colors: colors.value,
+  get height() {
+    return props.height;
+  },
+  get showTooltip() {
+    return props.showTooltip;
+  },
+  get emptyText() {
+    return props.emptyText;
+  },
+  get colors() {
+    return colors.value;
+  },
 });
 
 const { width: chartWidth, height: chartHeight, tooltipData } = chart;

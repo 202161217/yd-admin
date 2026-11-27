@@ -130,3 +130,49 @@ describe("YdTable — 列自定义面板", () => {
     wrapper.unmount();
   });
 });
+
+describe("YdTable — 列自定义面板的 ARIA 接线（第二百七十六轮）", () => {
+  test("展开后：触发器 aria-haspopup=dialog、aria-controls 解析到真实面板；面板 role=dialog 且有可访问名", async () => {
+    const wrapper = mountTable({
+      customConfig: { enabled: true, storageKey: "panel-aria-open" },
+      toolbarConfig: { custom: true },
+    });
+    const trigger = columnButtons()[0]!;
+    // 关闭态：不携带 aria-controls（悬空 idref）
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+
+    await trigger.click();
+    await wrapper.vm.$nextTick();
+
+    const opened = panel();
+    expect(opened).not.toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const controls = trigger.getAttribute("aria-controls");
+    expect(controls).toBeTruthy();
+    // aria-controls 必须命中真实存在的节点（IDREF 可解析），且就是面板本身
+    expect(document.getElementById(controls!)).toBe(opened);
+    expect(opened!.getAttribute("role")).toBe("dialog");
+    expect(opened!.getAttribute("aria-label")).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  test("关闭后：aria-controls 撤销（不悬挂指向已卸载面板的 idref）", async () => {
+    const wrapper = mountTable({
+      customConfig: { enabled: true, storageKey: "panel-aria-close" },
+      toolbarConfig: { custom: true },
+    });
+    const trigger = columnButtons()[0]!;
+    await trigger.click();
+    await wrapper.vm.$nextTick();
+    expect(panel()).not.toBeNull();
+    expect(trigger.getAttribute("aria-controls")).toBeTruthy();
+
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(panel()).toBeNull();
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    wrapper.unmount();
+  });
+});

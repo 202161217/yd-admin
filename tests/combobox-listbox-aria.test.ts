@@ -13,6 +13,13 @@ import YdAutoComplete from "../src/components/base/auto-complete/auto-complete.v
 import YdCascader from "../src/components/base/cascader/cascader.vue";
 import YdMention from "../src/components/base/mention/mention.vue";
 import YdPromptInput from "../src/components/base/prompt-input/prompt-input.vue";
+import YdSelect from "../src/components/base/select/select.vue";
+import YdForm from "../src/components/form/form/form.vue";
+import YdFormItem from "../src/components/form/form-item/form-item.vue";
+
+async function settle(times = 4) {
+  for (let i = 0; i < times; i++) await nextTick();
+}
 
 let wrapper: ReturnType<typeof mount> | undefined;
 
@@ -347,5 +354,157 @@ describe("YdPromptInput combobox wiring", () => {
     const textarea = wrapper.find("textarea");
     expect(textarea.attributes("aria-controls")).toBeUndefined();
     expect(textarea.attributes("aria-activedescendant")).toBeUndefined();
+  });
+});
+
+/**
+ * `YdSelect` 是 17 个 `role="listbox"` 站点里唯一没有可访问名的那个 ——
+ * `aria-label` / `aria-labelledby` 两条通道都是 null，读屏只念「列表」。
+ * 同族（auto-complete / cascader / mention / time-picker / transfer）全都有名，
+ * 而 `select.vue` 自己的非可过滤 combobox 触发器早就写对了两条通道，唯独没给 listbox。
+ *
+ * 另两处同族缺口：
+ * ① option 只有 `option--disabled` 这个 **CSS 修饰类**，`aria-disabled` 为 null ——
+ *    辅助技术不知道该项不可选，而 `handleSelect` 首行就静默 `return`；
+ *    transfer / tree-select / date-range-picker / calendar 全都有 `aria-disabled`。
+ * ② ArrowDown / ArrowUp 只跳组标题、不跳 disabled 项 ⇒ `aria-activedescendant`
+ *    落在不可达选项上，Enter 零反馈（round-198 的「死胡同焦点」族）。
+ */
+describe("YdSelect listbox 可访问名与 disabled 语义", () => {
+  const withDisabled = [
+    { label: "Apple", value: "apple" },
+    { label: "Banana", value: "banana", disabled: true },
+    { label: "Cherry", value: "cherry" },
+  ];
+
+  test("listbox 拿到显式 aria-label（此前两条通道都是 null）", async () => {
+    const wrapper = mount(YdSelect, {
+      props: { modelValue: "", options: withDisabled, ariaLabel: "Fruit" },
+      attachTo: document.body,
+    });
+    await wrapper.find('[role="combobox"]').trigger("keydown", { key: "ArrowDown" });
+    await settle();
+
+    const listbox = document.querySelector('[role="listbox"]');
+    expect(listbox).not.toBeNull();
+    expect(listbox!.getAttribute("aria-label")).toBe("Fruit");
+
+    wrapper.unmount();
+  });
+
+  test("未显式给 ariaLabel 时回落到 label，名称不能是空串", async () => {
+    const wrapper = mount(YdSelect, {
+      props: { modelValue: "", options: withDisabled, label: "水果" },
+      attachTo: document.body,
+    });
+    await wrapper.find('[role="combobox"]').trigger("keydown", { key: "ArrowDown" });
+    await settle();
+
+    expect(document.querySelector('[role="listbox"]')!.getAttribute("aria-label")).toBe("水果");
+
+    wrapper.unmount();
+  });
+
+  test("YdFormItem 内走 aria-labelledby 指向字段标签，且不残留 aria-label", async () => {
+    const wrapper = mount(
+      {
+        components: { YdForm, YdFormItem, YdSelect },
+        template: `
+          <YdForm :model="{ f: '' }">
+            <YdFormItem label="Fruit" prop="f">
+              <YdSelect v-model="m" :options="options" />
+            </YdFormItem>
+          </YdForm>`,
+        data: () => ({ m: "", options: withDisabled }),
+      },
+      { attachTo: document.body },
+    );
+    await wrapper.find('[role="combobox"]').trigger("keydown", { key: "ArrowDown" });
+    await settle();
+
+    const listbox = document.querySelector('[role="listbox"]')!;
+    const labelledby = listbox.getAttribute("aria-labelledby");
+    // aria-label 优先级更高，并存会把表单字段名盖掉
+    expect(listbox.getAttribute("aria-label")).toBeNull();
+    expect(labelledby).toBeTruthy();
+    expect(document.getElementById(labelledby!)?.textContent?.trim()).toBe("Fruit");
+
+    wrapper.unmount();
+  });
+
+  test("disabled 选项带 aria-disabled，可选选项不带", async () => {
+    const wrapper = mount(YdSelect, {
+      props: { modelValue: "", options: withDisabled },
+      attachTo: document.body,
+    });
+    await wrapper.find('[role="combobox"]').trigger("keydown", { key: "ArrowDown" });
+    await settle();
+
+    const byLabel = new Map(
+      Array.from(document.querySelectorAll('[role="option"]')).map((el) => [
+        el.textContent?.trim(),
+        el.getAttribute("aria-disabled"),
+      ]),
+    );
+    expect(byLabel.get("Banana")).toBe("true");
+    expect(byLabel.get("Apple")).toBeNull();
+    expect(byLabel.get("Cherry")).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  test("方向键跳过 disabled 项（Apple → Cherry，不落在 Banana）", async () => {
+    const wrapper = mount(YdSelect, {
+      props: { modelValue: "", options: withDisabled },
+      attachTo: document.body,
+    });
+    const trigger = wrapper.find('[role="combobox"]');
+
+    const activeText = () => {
+      const id = trigger.attributes("aria-activedescendant");
+      return id ? document.getElementById(id)?.textContent?.trim() : undefined;
+    };
+
+    await trigger.trigger("keydown", { key: "ArrowDown" }); // 只打开
+    await settle();
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await settle();
+    expect(activeText()).toBe("Apple");
+
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await settle();
+    expect(activeText()).toBe("Cherry");
+
+    // ArrowUp 同样跳过 Banana
+    await trigger.trigger("keydown", { key: "ArrowUp" });
+    await settle();
+    expect(activeText()).toBe("Apple");
+
+    wrapper.unmount();
+  });
+
+  test("全部可选时方向键行为不变（负向对照）", async () => {
+    const plain = [
+      { label: "Apple", value: "apple" },
+      { label: "Banana", value: "banana" },
+    ];
+    const wrapper = mount(YdSelect, {
+      props: { modelValue: "", options: plain },
+      attachTo: document.body,
+    });
+    const trigger = wrapper.find('[role="combobox"]');
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await settle();
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await settle();
+    const id = trigger.attributes("aria-activedescendant");
+    expect(document.getElementById(id!)?.textContent?.trim()).toBe("Apple");
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await settle();
+    expect(
+      document.getElementById(trigger.attributes("aria-activedescendant")!)?.textContent?.trim(),
+    ).toBe("Banana");
+
+    wrapper.unmount();
   });
 });

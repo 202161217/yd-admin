@@ -40,6 +40,25 @@ const BASELINE_FILE = join(import.meta.dirname, "doc-slots-methods-baseline.json
 const { stripComments } = createPropsAnalysis(ROOT);
 
 /**
+ * 读取期间文件消失 ⇒ 不属于当前仓库快照 ⇒ 跳过。
+ *
+ * 本脚本同时被 `tests/doc-methods-reverse.test.ts` 当可执行文件调起，而另外几个
+ * 守卫测试会往 `docs/components/` 写临时探针（`check-doc-defaults-guard.test.ts`
+ * 等），`maxWorkers` 下删除可以落进本脚本的「枚举 → 读取」窗口。这与
+ * `check-encoding.js` 早已处理的 ENOENT 是同一种竞态 —— 同族里只有这个脚本的
+ * 四处 `readFileSync` 还是裸调用（2026-11-24 第一百四十四轮）。
+ *
+ * 注意：**内容存在但写错时仍然必须报错**，这里只吞「文件不见了」。
+ */
+function readIfExists(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 函数式 API 页：文档里的「方法」是 **静态函数**（`Message.success()`），
  * 不是实例方法，`defineExpose` 里当然没有 ⇒ 与 `check-docs.js` 的 METHOD_ONLY 同源。
  */
@@ -238,7 +257,8 @@ const found = [];
 const skipped = [];
 
 for (const df of readdirSync(DOCS).filter((f) => f.endsWith(".md"))) {
-  const text = readFileSync(join(DOCS, df), "utf8");
+  const text = readIfExists(join(DOCS, df));
+  if (text === null) continue;
   const page0 = basename(df, ".md");
   const docSlots = DYNAMIC_SLOT_PAGES.has(page0)
     ? []
@@ -259,7 +279,9 @@ for (const df of readdirSync(DOCS).filter((f) => f.endsWith(".md"))) {
   let slotsUnknown = false;
   let methodsUnknown = false;
   for (const t of targets) {
-    const src = stripComments(readFileSync(allVue.get(t), "utf8"));
+    const raw = readIfExists(allVue.get(t));
+    if (raw === null) continue;
+    const src = stripComments(raw);
     const s = declaredSlots(src);
     if (s === null) slotsUnknown = true;
     else for (const n of s) slots.add(n);
@@ -351,7 +373,9 @@ function reportUndocumented(label, keys, text, sectionRe, page, skip) {
   const docDir = join(ROOT, "docs", "components");
   const docNames = new Set(readdirSync(docDir).filter((f) => f.endsWith(".md")));
   for (const [rel, full] of allVue) {
-    const src = stripComments(readFileSync(full, "utf8"));
+    const rawSrc = readIfExists(full);
+    if (rawSrc === null) continue;
+    const src = stripComments(rawSrc);
     const nameM = src.match(/defineOptions\(\{\s*name:\s*["'](Yd\w+)["']/);
     if (!nameM) continue;
 
@@ -361,7 +385,8 @@ function reportUndocumented(label, keys, text, sectionRe, page, skip) {
       .toLowerCase();
     const docFile = `${page}.md`;
     if (!docNames.has(docFile)) continue; // 内部件 / 无文档页
-    const text = readFileSync(join(docDir, docFile), "utf8");
+    const text = readIfExists(join(docDir, docFile));
+    if (text === null) continue;
 
     const keys = exposedKeys(src, false);
     if (keys && keys.size > 0) {

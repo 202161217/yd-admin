@@ -35,12 +35,20 @@
  * 扫描范围：`src/` · `docs/`（排除 `.vitepress/cache` 构建产物）· `tests/` · `scripts/`
  * 的文本文件。`docs/changelog-archive.md` 不排除 —— 归档也不该带替换字符。
  *
- * 用法：`node scripts/check-encoding.js`（在 `pnpm guard` 链里）
+ * 用法：`node scripts/check-encoding.js` / `--root=<dir>`（在 `pnpm guard` 链里）
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-const root = resolve(import.meta.dirname, "..");
+// `--root=<dir>` 供写入型用例在隔离目录里跑：本守卫的扫描根包含 `scripts`，
+// 而探针必须落进某个被扫目录才可能被判定。写进真实 `scripts/` 会让并发扫描的
+// 其它守卫与本守卫自己读到半成品，中断时探针还会永久留在被跟踪文件里
+//（2026-11-25 实测同类事故：`upload.md` 的注入残留导致全量测试单红）。
+// 覆盖 root 后 `ROOTS` 相对它展开，`relative(root, file)` 的报告路径口径不变。
+const rootArg = process.argv.find((a) => a.startsWith("--root="));
+const root = rootArg
+  ? resolve(rootArg.slice("--root=".length))
+  : resolve(import.meta.dirname, "..");
 const ROOTS = ["src", "docs", "tests", "scripts"];
 const SKIP_DIRS = new Set(["node_modules", "cache", "dist", ".git", "coverage"]);
 const EXTS = new Set([".vue", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".md", ".json"]);
@@ -172,6 +180,15 @@ for (const r of ROOTS) {
       continue;
     }
     const rel = relative(root, file).replace(/\\/g, "/");
+    // BOM：文件首字符 U+FEFF。
+    // 单文件开头浏览器会静态忽略，但本库有两条会把它变成真缺陷的路径：
+    //   ① `build-styles.mjs` 按 @import 把 tokens/*.css 拼成 dist/tokens.css ——
+    //      带 BOM 的分片会让 U+FEFF 落在产物**中间**，紧贴后一条规则的选择器；
+    //   ② `dist/styles/*.css` 若被消费者 @import 内联，同样落到中间。
+    // U+FEFF 在 CSS 里不是空白（属于非 ASCII 码点），会被拼进 ident 导致该规则不匹配。
+    if (text.charCodeAt(0) === 0xfeff) {
+      problems.push({ rel, line: 1, kind: "BOM (U+FEFF)", snippet: "文件以 BOM 开头" });
+    }
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -207,7 +224,7 @@ function safe(s) {
 }
 
 if (problems.length === 0) {
-  console.log("✅ Encoding guard passed（0 个替换字符 / 0 处 mojibake）");
+  console.log("✅ Encoding guard passed（0 个替换字符 / 0 处 mojibake / 0 个 BOM）");
   process.exit(0);
 }
 

@@ -1,12 +1,22 @@
-input[type="checkbox"],
-input[type="radio"] {
+/*
+ * 必须限定在表格作用域内：组件 CSS 会被打平进 dist/style.css 与按需
+ * dist/styles/table-body.css，裸 `input[type=...]` 会命中宿主页面上**所有**
+ * 复选框/单选框（accent-color、opacity 0.6 等）。`.yd-table-wrapper` 是
+ * `YdTable` 根元素，`.yd-table__td` 覆盖 `YdTableBody` 独立挂载的场景。
+ */
+.yd-table-wrapper input[type="checkbox"],
+.yd-table-wrapper input[type="radio"],
+.yd-table__td input[type="checkbox"],
+.yd-table__td input[type="radio"] {
   accent-color: var(--yd-primary-color, #409eff);
   vertical-align: middle;
   cursor: pointer;
 }
 
-input[type="checkbox"]:disabled,
-input[type="radio"]:disabled {
+.yd-table-wrapper input[type="checkbox"]:disabled,
+.yd-table-wrapper input[type="radio"]:disabled,
+.yd-table__td input[type="checkbox"]:disabled,
+.yd-table__td input[type="radio"]:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }

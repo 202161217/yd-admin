@@ -7,7 +7,7 @@
     v-bind="formItemContext?.errorAriaAttrs?.value"
   >
     <YdCheckbox
-      v-for="option in options"
+      v-for="option in optionsSafe"
       :key="String(option.value)"
       :model-value="isChecked(option.value)"
       :label="option.label"
@@ -22,13 +22,17 @@
 
 <script setup lang="ts">
 import "./checkbox-group.css";
-import { computed, inject } from "vue";
+import { computed, inject, provide } from "vue";
 import { cn } from "../../../utils/core";
 import { YdCheckbox } from "../checkbox";
 import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
-import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import {
+  YD_FORM_KEY,
+  YD_FORM_ITEM_KEY,
+  CHECKBOX_GROUP_KEY,
+} from "../../../constants/injection-keys";
 import type { FormItemContext } from "../../../constants/injection-keys";
 
 defineOptions({ name: "YdCheckboxGroup" });
@@ -63,6 +67,8 @@ const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+/** 子选项共享组的可访问名，不能各自去抢 FormItem 的 inputId（会重复） */
+provide(CHECKBOX_GROUP_KEY, { inGroup: true });
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
@@ -73,6 +79,16 @@ const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? co
 // 且发生在事件处理器里 —— Vue 只打一条 Unhandled error 警告，UI 静默不更新。
 const modelValue = computed<(string | number | boolean)[]>(() => props.modelValue ?? []);
 const modelValueSet = computed(() => new Set(modelValue.value));
+
+/**
+ * 归一后的选项列表。
+ * `withDefaults` 只兜 `undefined`：数组项为 `null`（后端稀疏结果、`any` 化的
+ * 接口层）时模板读 `option.value` / `option.label` 会抛 TypeError，整组挂载即崩。
+ */
+const optionsSafe = computed<CheckboxOption[]>(() => {
+  const list = props.options ?? [];
+  return list.some((opt) => !opt) ? list.filter(Boolean) : list;
+});
 
 function isChecked(value: string | number | boolean): boolean {
   return modelValueSet.value.has(value);

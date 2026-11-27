@@ -34,11 +34,11 @@
       <button
         type="button"
         :class="ns.e('btn')"
-        :title="t('artifact.copy')"
-        :aria-label="t('artifact.copy')"
+        :title="copied ? t('artifact.copied') : t('artifact.copy')"
+        :aria-label="copied ? t('artifact.copied') : t('artifact.copy')"
         @click="copyActive"
       >
-        <YdIcon name="copy" :size="16" aria-hidden="true" />
+        <YdIcon :name="copied ? 'check' : 'copy'" :size="16" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -80,15 +80,30 @@
           <span :class="ns.e('diff-added')">+{{ diffStat.added }}</span>
           <span :class="ns.e('diff-removed')">-{{ diffStat.removed }}</span>
         </div>
-        <div :class="ns.e('diff-body')" role="table" :aria-label="t('artifact.diff')">
+        <!--
+          ⚠️ 这里**不是表格**：`DiffLine` 是逐行文本（add / remove / equal），
+          没有列、没有行头。用 `role="table"` 会向读屏承诺一个行列结构，
+          实际却没有任何 `row` / `cell` —— 读屏只能播报「表格 0 行 0 列」，
+          整段 diff 内容反而被排除在外。正确语义是有序的行列表。
+        -->
+        <div :class="ns.e('diff-body')" role="list" :aria-label="t('artifact.diff')">
           <div
             v-for="(line, i) in diffResult"
             :key="i"
             :class="[ns.e('diff-line'), ns.em('diff-line', line.type)]"
+            role="listitem"
           >
-            <span :class="ns.e('diff-sign')">{{
-              line.type === "add" ? "+" : line.type === "remove" ? "-" : " "
-            }}</span>
+            <span
+              :class="ns.e('diff-sign')"
+              :aria-label="
+                line.type === 'add'
+                  ? t('artifact.diffLineAdded')
+                  : line.type === 'remove'
+                    ? t('artifact.diffLineRemoved')
+                    : undefined
+              "
+              >{{ line.type === "add" ? "+" : line.type === "remove" ? "-" : " " }}</span
+            >
             <code :class="ns.e('diff-code')">{{ line.value }}</code>
           </div>
         </div>
@@ -162,10 +177,14 @@ import "./artifacts-panel.css";
 import { computed, nextTick, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { diffLines, diffSummary } from "../../../utils/text-diff";
+import { sanitizeFilename } from "../../../utils/chat-export";
+import { logger } from "../../../utils/logger";
+import { useCopyAction } from "../../../composables/use-copy-action";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import YdIcon from "../../base/icon/icon.vue";
 import YdArtifact from "./artifact.vue";
 import type { ArtifactItem, ArtifactType } from "./types";
@@ -195,11 +214,17 @@ const emit = defineEmits<{
 }>();
 
 const ns = useNamespace("yd-artifacts-panel");
+
+// 仅在复制成功时进入「已复制」反馈态（失败保持原状，避免误导）
+const { copied, copy: copyAction } = useCopyAction();
 const { t } = useI18nSafe();
 
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const artifacts = computed<ArtifactItem[]>(() => props.artifacts ?? []);
+const artifacts = computed<ArtifactItem[]>(() => {
+  const list = Array.isArray(props.artifacts) ? props.artifacts : [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 
 const innerActiveId = ref(artifacts.value[0]?.id ?? "");
 const activeId = computed<string>({
@@ -242,9 +267,19 @@ function closeFullscreen() {
   fullscreenTriggerRef.value?.focus();
 }
 
-/** 浮层内键盘：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式） */
+const escapeLayer = useEscapeLayer(fullscreen);
+
+/**
+ * 浮层内键盘：Escape 关闭 + Tab 圈闭（与 modal.vue 同一模式）。
+ *
+ * ⚠️ Escape 分支必须先经 `claim()`：监听挂在浮层元素上，宿主 Modal / Drawer
+ * 的焦点陷阱在 `document` 上 —— 互不知情时一次按键会同时关掉两层。
+ * Tab 圈闭与层级无关，必须在认领失败时照常执行。
+ */
 function onFullscreenKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" || e.key === "Esc") closeFullscreen();
+  if (e.key === "Escape" || e.key === "Esc") {
+    if (escapeLayer.claim(e)) closeFullscreen();
+  }
   handleTabKey(e);
 }
 
@@ -300,7 +335,14 @@ function iconFor(type: ArtifactType): string {
 }
 
 function copyActive() {
-  if (activeArtifact.value) navigator.clipboard?.writeText(activeArtifact.value.content);
+  const current = activeArtifact.value;
+  if (!current) return;
+  // 走 copyText 而非裸调 writeText：非安全上下文没有 navigator.clipboard，
+  // 权限被拒时 writeText 会返回 rejected promise（裸调用即未处理拒绝）。
+  // 两者都靠 execCommand 降级兜住，并按同族给出「已复制」反馈。
+  void copyAction(current.content).then((ok) => {
+    if (!ok) logger.create("artifacts-panel").error("复制失败：剪贴板不可用或权限被拒");
+  });
 }
 
 function downloadActive() {
@@ -314,12 +356,29 @@ function downloadActive() {
         : a.type === "html"
           ? "html"
           : "json";
+  // 文件名来自消费者数据（常取自标题）：与 chat-export / use-table-export 同口径清洗，
+  // 否则 `/`、`:` 等在 Windows 上会让下载失败或落成别的路径。
+  // `sanitizeFilename` 对纯空白 / 纯点号返回**空串**（契约如此），必须 `||` 回退 ——
+  // 否则 `a.download = ""` 让浏览器自行起名，保存出来的文件没有扩展名。
+  const filename = sanitizeFilename(a.filename || "") || `${a.id}.${ext}`;
   const blob = new Blob([a.content], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
-  link.download = a.filename || `${a.id}.${ext}`;
-  link.click();
+  try {
+    link.href = url;
+    link.download = filename;
+    link.rel = "noopener";
+    link.style.display = "none";
+    // 必须挂进文档再 click：Firefox 对游离节点不触发下载
+    document.body.appendChild(link);
+    link.click();
+  } catch {
+    // 无用户手势等场景下程序化点击会被拦截：回收 URL，锚点由 finally 清理
+    URL.revokeObjectURL(url);
+    return;
+  } finally {
+    link.remove();
+  }
   // revoke 放在宏任务里而不是 click() 之后立即调用：部分浏览器在下载真正开始前就 revoke
   // （与 chat-export.ts / use-table-export.ts 同一规范）
   setTimeout(() => URL.revokeObjectURL(url), 0);

@@ -1,5 +1,9 @@
 <template>
-  <div :class="cn('yd-time-picker', `yd-time-picker--${resolvedSize}`)" ref="triggerRef">
+  <div
+    :class="cn('yd-time-picker', `yd-time-picker--${resolvedSize}`)"
+    ref="triggerRef"
+    v-bind="restAttrs"
+  >
     <input
       :id="mergedId"
       v-bind="formItemContext?.errorAriaAttrs?.value"
@@ -13,6 +17,7 @@
       :aria-expanded="visible"
       aria-haspopup="dialog"
       :aria-controls="visible ? panelId : undefined"
+      :aria-activedescendant="visible ? activeOptionId : undefined"
       :aria-label="formItemContext?.labelId ? undefined : t('timePicker.placeholder')"
       @click.stop="togglePanel"
       @keydown="handleKeydown"
@@ -20,16 +25,23 @@
     <Teleport to="body">
       <div
         v-if="visible"
+        ref="panelRef"
         :id="panelId"
         :class="e('panel')"
         role="dialog"
         :aria-label="t('timePicker.placeholder')"
         :style="panelStyle"
+        @click.stop
       >
-        <div :class="e('columns')">
-          <div :class="e('column')" role="listbox" :aria-label="t('timePicker.hour')">
+        <div :class="e('columns')" ref="columnsRef">
+          <div
+            :class="[e('column'), { [e('column--active')]: activeColumn === 0 }]"
+            role="listbox"
+            :aria-label="t('timePicker.hour')"
+          >
             <div
               v-for="h in 24"
+              :id="optionId(0, h - 1)"
               :key="h - 1"
               :class="[e('item'), { [e('item--active')]: selectedHour === h - 1 }]"
               role="option"
@@ -39,9 +51,14 @@
               {{ String(h - 1).padStart(2, "0") }}
             </div>
           </div>
-          <div :class="e('column')" role="listbox" :aria-label="t('timePicker.minute')">
+          <div
+            :class="[e('column'), { [e('column--active')]: activeColumn === 1 }]"
+            role="listbox"
+            :aria-label="t('timePicker.minute')"
+          >
             <div
               v-for="m in 60"
+              :id="optionId(1, m - 1)"
               :key="m - 1"
               :class="[e('item'), { [e('item--active')]: selectedMinute === m - 1 }]"
               role="option"
@@ -53,12 +70,13 @@
           </div>
           <div
             v-if="showSeconds"
-            :class="e('column')"
+            :class="[e('column'), { [e('column--active')]: activeColumn === 2 }]"
             role="listbox"
             :aria-label="t('timePicker.second')"
           >
             <div
               v-for="s in 60"
+              :id="optionId(2, s - 1)"
               :key="s - 1"
               :class="[e('item'), { [e('item--active')]: selectedSecond === s - 1 }]"
               role="option"
@@ -92,7 +110,7 @@ import type { FormContext } from "../../form/types";
 import type { FormItemContext } from "../../../constants/injection-keys";
 import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-time-picker");
-defineOptions({ name: "YdTimePicker" });
+defineOptions({ name: "YdTimePicker", inheritAttrs: false });
 interface Props {
   modelValue?: string;
   placeholder?: string;
@@ -127,10 +145,76 @@ useDismissOnEscape(
   escapeLayer.isTopmost,
 );
 const triggerRef = ref<HTMLElement>();
+const panelRef = ref<HTMLElement>();
+const columnsRef = ref<HTMLElement>();
 const selectedHour = ref(0);
 const selectedMinute = ref(0);
 const selectedSecond = ref(0);
 const activeColumn = ref(0); // 0=hour, 1=minute, 2=second
+
+/** 秒列是否参与键盘游标：`showSeconds` 关掉时最后一列是分钟 */
+const lastColumnIndex = computed(() => (props.showSeconds ? 2 : 1));
+
+/**
+ * 三列各自的选中值 —— 键盘游标与 `aria-activedescendant` 都按这个顺序取。
+ */
+const columnValues = computed(() => [
+  selectedHour.value,
+  selectedMinute.value,
+  selectedSecond.value,
+]);
+
+/**
+ * 每个 option 的 id。
+ *
+ * ⚠️ 三列各有自己的 0~59 区间，同一个数值会在三列里各出现一次；`aria-activedescendant`
+ * 指向重复 id 时读屏取第一个命中项，等于永远播报小时列。必须按「列 + 值」拼。
+ */
+function optionId(column: number, value: number) {
+  return `yd-time-picker-option-${a11yUid}-${column}-${value}`;
+}
+
+/**
+ * 当前列选中项对应的 option id（`aria-activedescendant` 的值）。
+ *
+ * 焦点始终留在触发器 `<input>` 上（面板是 Teleport 出去的滚轮，项本身不可聚焦），
+ * 所以「用户正在改哪一列、改到了哪个值」唯一的播报通道就是这条属性 ——
+ * 缺了它读屏只知道面板开着，听不出方向键动了什么。
+ */
+const activeOptionId = computed<string | undefined>(() => {
+  const column = activeColumn.value;
+  if (column > lastColumnIndex.value) return undefined;
+  return optionId(column, columnValues.value[column] ?? 0);
+});
+
+/**
+ * 把三列各自的选中项滚进视野。
+ *
+ * ⚠️ 列是 `height: 180px; overflow-y: auto`、每项 32px —— 一屏只露 5 项余，而小时有
+ * 24 项、分/秒各 60 项。不做这件事时 `scrollTop` 恒为 0：已选 `18:45:30` 的实例
+ * 打开面板只见 00~04，**当前值完全不可见**；键盘上下改值同样没有任何视觉反馈。
+ *
+ * 手算 `scrollTop`（与 `select.vue` 的 `scrollToIndex` / `tree-select.vue` 的键盘
+ * 滚动同族）而不是 `scrollIntoView`：后者会连带滚动祖先与页面。
+ */
+function scrollActiveIntoView() {
+  const columns = columnsRef.value?.children;
+  if (!columns) return;
+  const indices = [selectedHour.value, selectedMinute.value, selectedSecond.value];
+  // `showSeconds` 关掉时第三列不存在，索引自然越界跳过
+  for (let i = 0; i < columns.length && i < indices.length; i++) {
+    const column = columns[i] as HTMLElement;
+    const active = column.querySelector<HTMLElement>(`.${e("item--active")}`);
+    if (!active) continue;
+    const itemTop = active.offsetTop;
+    const itemBottom = itemTop + active.offsetHeight;
+    if (itemTop < column.scrollTop) {
+      column.scrollTop = itemTop;
+    } else if (itemBottom > column.scrollTop + column.clientHeight) {
+      column.scrollTop = itemBottom - column.clientHeight;
+    }
+  }
+}
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
@@ -139,6 +223,12 @@ const isDisabled = computed(() => props.disabled || formContext?.disabled?.value
 const mergedId = computed<string | undefined>(() => {
   if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
   return formItemContext?.inputId;
+});
+/** 根元素属性：剔除 `id`（已由 `mergedId` 落到内部 `<input>`），否则同一 id 会在文档里出现两次 */
+const restAttrs = computed(() => {
+  const { id: _ignored, ...rest } = attrs;
+  void _ignored;
+  return rest;
 });
 const { size: configSize } = useConfig();
 
@@ -186,15 +276,25 @@ function formatTime(hour: number, minute: number, second: number, format: string
  *
  * `showSeconds` 是「是否显示秒」的总开关，优先级高于 `format`：
  * 关掉秒时即便 `format` 里写了 `ss` 也不能输出秒，否则与面板少一列自相矛盾。
+ *
+ * `withDefaults` 只兜 `undefined`：`:format="null"`（后端配置字段为空是常态）
+ * 会让 `.replace` 与下游 `formatTime` 在**用户点选时间的那一刻**抛
+ * `TypeError: Cannot read properties of null (reading 'replace')` —— 挂载不崩，
+ * 所以「组件能渲染」的用例看不见它。同文件的 `parseTime` 早就有
+ * `typeof value !== "string"` 守卫，这里此前落单。
  */
 const effectiveFormat = computed(() => {
-  if (props.showSeconds) return props.format;
+  const raw = typeof props.format === "string" && props.format ? props.format : "HH:mm:ss";
+  if (props.showSeconds) return raw;
   // 去掉结尾的秒 token 及其前置分隔符；format 只写了秒（异常用法）时兜底成 HH:mm
-  return props.format.replace(/[:.\s-]?(ss|s)\s*$/, "") || "HH:mm";
+  return raw.replace(/[:.\s-]?(ss|s)\s*$/, "") || "HH:mm";
 });
 
 /** 从 modelValue 反解时分秒，供面板高亮 */
 function parseTime(value: string) {
+  // `withDefaults` 只兜 `undefined`：`:modelValue="null"`（后端时间字段为空是常态）
+  // 会让下面的 `.split` 在 setup 阶段抛 TypeError，整个选择器挂载即崩。
+  if (typeof value !== "string") return;
   const parts = value
     .split(/\D+/)
     .filter((p) => p !== "")
@@ -206,7 +306,25 @@ function parseTime(value: string) {
 }
 
 // 外部传入的 modelValue 必须回填到面板，否则面板恒从 00:00:00 起选（静默错值）
-watch(() => props.modelValue, parseTime, { immediate: true });
+watch(
+  () => props.modelValue,
+  (value) => {
+    parseTime(value);
+    // 面板开着时程序化改值（受控回写 / 联动）同样要把新高亮滚进视野
+    if (visible.value) nextTick(scrollActiveIntoView);
+  },
+  { immediate: true },
+);
+
+// 秒列被关掉时游标要跟着回落，否则它停在已不存在的第三列：
+// `ArrowUp` 会走 `else` 分支改 `selectedSecond`，而那一列根本不渲染 ——
+// 表现是「方向键完全没反应」，`modelValue` 若 format 含秒还会被静默改写。
+watch(
+  () => props.showSeconds,
+  (show) => {
+    if (!show && activeColumn.value > 1) activeColumn.value = 1;
+  },
+);
 
 // 浮层定位统一走 useDropdownPosition（2026-11-02）。
 //
@@ -215,16 +333,24 @@ watch(() => props.modelValue, parseTime, { immediate: true });
 // 卸载时再兜底停止），且**没有「下方空间不足自动上翻」**能力。
 // useDropdownPosition 内部用 onEvent 注册一次、onUnmounted 自动清理，
 // 并在 visibleRef 为 false 时早退 —— 与这里「面板隐藏就不必重算」的语义一致。
+// `fitWidth: false`：三列各 56px 是固定宽度，若面板被锁成触发器宽度（默认 140px），
+// flex 会把每列压到 38px —— 真机实测 `colsScrollWidth=114`（3×38），列内数字挤在一起。
 const { style: panelStyle, updatePosition } = useDropdownPosition({
   targetRef: triggerRef,
   visibleRef: visible,
   offset: 4,
   zIndex: Z_INDEX.OVERLAY,
+  fitWidth: false,
+  panelRef,
 });
 
-// 打开面板后首帧补一次定位（此时 triggerRef 已挂载、visible 已为 true）
+// 打开面板后首帧补一次定位与滚动（此时 triggerRef / 列已挂载、visible 已为 true）
 watch(visible, (v) => {
-  if (v) nextTick(updatePosition);
+  if (v)
+    nextTick(() => {
+      updatePosition();
+      scrollActiveIntoView();
+    });
 });
 
 function togglePanel() {
@@ -252,10 +378,13 @@ function handleKeydown(e: KeyboardEvent) {
       break;
     case "ArrowRight":
       e.preventDefault();
-      if (activeColumn.value < (props.showSeconds ? 2 : 1)) activeColumn.value++;
+      if (activeColumn.value < lastColumnIndex.value) activeColumn.value++;
       break;
     case "ArrowUp":
       e.preventDefault();
+      // 已不存在的列（`showSeconds` 中途关掉且游标尚未回落）不能落到 else 分支，
+      // 否则改的是不渲染的 `selectedSecond` —— 界面上完全没反应。
+      if (activeColumn.value > lastColumnIndex.value) break;
       if (activeColumn.value === 0) {
         selectedHour.value = (selectedHour.value - 1 + 24) % 24;
       } else if (activeColumn.value === 1) {
@@ -264,9 +393,12 @@ function handleKeydown(e: KeyboardEvent) {
         selectedSecond.value = (selectedSecond.value - 1 + 60) % 60;
       }
       updateValue();
+      // 键盘改值后选中项会移出可视区（分/秒 60 项、一屏 5 项），必须跟手滚动
+      nextTick(scrollActiveIntoView);
       break;
     case "ArrowDown":
       e.preventDefault();
+      if (activeColumn.value > lastColumnIndex.value) break;
       if (activeColumn.value === 0) {
         selectedHour.value = (selectedHour.value + 1) % 24;
       } else if (activeColumn.value === 1) {
@@ -275,6 +407,7 @@ function handleKeydown(e: KeyboardEvent) {
         selectedSecond.value = (selectedSecond.value + 1) % 60;
       }
       updateValue();
+      nextTick(scrollActiveIntoView);
       break;
     case "Enter":
       e.preventDefault();
@@ -290,15 +423,25 @@ function handleKeydown(e: KeyboardEvent) {
       break;
   }
 }
+/**
+ * 点击某一列时把键盘游标一并移过去。
+ *
+ * 游标原本只由方向键改，于是「鼠标点了分钟列的 45、随手按上下键」改的仍是小时列
+ * （实测 `10:45:30` 按 `ArrowUp` 得到 `09:45:30`）—— 用户刚用鼠标指定了列，
+ * 键盘却按自己记住的那一列走，两条输入通道各说各话。
+ */
 function selectHour(h: number) {
+  activeColumn.value = 0;
   selectedHour.value = h;
   updateValue();
 }
 function selectMinute(m: number) {
+  activeColumn.value = 1;
   selectedMinute.value = m;
   updateValue();
 }
 function selectSecond(s: number) {
+  activeColumn.value = 2;
   selectedSecond.value = s;
   updateValue();
 }

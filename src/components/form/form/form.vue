@@ -14,6 +14,7 @@
 import "./form.css";
 import { computed, nextTick, provide, reactive, ref, toRef, watch } from "vue";
 import { cn } from "../../../utils/core";
+import { scrollBehavior } from "../../../utils/prefers-reduced-motion";
 import type { FormRules, FormInstance } from "../types";
 import type { ComponentSize } from "../../../types";
 import { useFormValidate } from "../../../composables/use-form-validate";
@@ -207,9 +208,10 @@ async function handleSubmit() {
       // field 名来自数据模型（可能含引号等选择器元字符），不转义会破坏选择器或误配节点
       const el = formRef.value?.querySelector(`[data-prop="${CSS.escape(firstField)}"]`);
       if (!el) return;
-      // prop 为 boolean 时默认 smooth；为字符串时直接用
+      // 字符串值是消费者的显式选择（"smooth"/"auto"），原样使用；
+      // 布尔 true 只表达「要滚动」，动画与否交给系统偏好 —— 写死 smooth 会绕过 CSS 契约
       const behavior =
-        typeof props.scrollToFirstError === "string" ? props.scrollToFirstError : "smooth";
+        typeof props.scrollToFirstError === "string" ? props.scrollToFirstError : scrollBehavior();
       el.scrollIntoView({ behavior, block: "center" });
     }
   } catch (err) {

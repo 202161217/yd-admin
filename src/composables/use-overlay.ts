@@ -8,7 +8,15 @@
  * - body 滚动锁定
  * - 暴露 open / close 方法
  */
-import { ref, watch, onBeforeUnmount, toValue, type Ref, type MaybeRefOrGetter } from "vue";
+import {
+  ref,
+  watch,
+  onBeforeUnmount,
+  onMounted,
+  toValue,
+  type Ref,
+  type MaybeRefOrGetter,
+} from "vue";
 import { lockBodyScroll, unlockBodyScroll } from "./use-body-scroll-lock.js";
 import { useEscapeLayer } from "./use-escape-layer.js";
 import { getFocusableElements } from "./use-focus-trap.js";
@@ -97,6 +105,11 @@ export function useOverlay(
     },
   );
 
+  // 挂载时 `modelValue` 已为 true 不会触发上面的 watch：`visibleValue` 在 setup 里
+  // 已取到 true，但滚动锁从没上过，背景照样能滚。在 setup 阶段同步应用一次，
+  // 让「初始即打开」与「之后打开」走同一条路径。
+  if (visibleValue.value) setScrollLock(true);
+
   /**
    * 由**组件内部**（暴露的 `open()` / `close()`）请求改变可见性。
    *
@@ -141,7 +154,20 @@ export function useOverlay(
     }
   }
 
-  function onAfterEnter() {
+  /**
+   * 进入完成后的初始化（采集焦点、聚焦首元素、挂焦点陷阱、emit open）。
+   *
+   * ⚠️ 必须由两条路径共用：`<Transition>` 未设 `appear`，**首帧渲染不会播放
+   * enter 过渡，`@after-enter` 一次都不触发**（实测连 `before-enter` 都没有）。
+   * 只依赖 `onAfterEnter` 会让「初始即打开」的弹窗——最常见的「点开详情直接
+   * 弹层」用法——Esc 完全失效（Esc 处理挂在 trapFocus 的 document 监听上）、
+   * 焦点留在 body、`open` 事件永不触发。`entered` 去重，避免未来给 Transition
+   * 补 `appear` 后两条路径各执行一次。
+   */
+  let entered = false;
+  function enter() {
+    if (entered) return;
+    entered = true;
     previousFocus.value = document.activeElement as HTMLElement;
     // 聚焦首个可聚焦元素。⚠️ 选择器必须排除 `disabled`：弹窗里第一个按钮常常是
     // 「确定」，表单未填完时处于禁用态，`querySelector` 选中它后 `focus()` 静默失败，
@@ -158,7 +184,17 @@ export function useOverlay(
     emitOpen?.();
   }
 
+  function onAfterEnter() {
+    enter();
+  }
+
+  // 首帧即打开的补入口（见 `enter` 注释：Transition 不播放 enter 时钩子不来）
+  onMounted(() => {
+    if (visibleValue.value) enter();
+  });
+
   function onAfterLeave() {
+    entered = false;
     // 移除焦点陷阱
     document.removeEventListener("keydown", trapFocus);
     setScrollLock(false);

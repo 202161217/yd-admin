@@ -54,6 +54,15 @@ const visible = ref(false);
 </script>
 ```
 
+## 无障碍
+
+`role="dialog"` + `aria-modal="true"`。弹窗始终有一个可访问名称：
+
+- 传了 `title` 且 `showHeader` 为真时，`aria-labelledby` 指向渲染出的标题元素；
+- 否则（无标题，或 `showHeader: false`）回落到 `aria-label`：有 `title` 用它，没有则用 i18n 的 `modal.title`（「提示」/「Prompt」）。
+
+两者互斥 —— 同时存在时读屏只取 `aria-labelledby`，因此不会出现「改 label 不生效」。
+
 ## 事件
 
 | 事件名            | 参数      | 说明         |

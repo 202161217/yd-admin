@@ -1,6 +1,6 @@
 <template>
   <div :class="cn('yd-timeline', `yd-timeline--${_mode}`)">
-    <div v-for="(item, index) in items" :key="index" :class="e('item')">
+    <div v-for="(item, index) in itemsSafe" :key="index" :class="e('item')">
       <div :class="e('tail')" />
       <div :class="[e('dot'), `yd-timeline__dot--${item.color || color}`]">
         <slot :name="`dot-${index}`">{{ item.dot }}</slot>
@@ -12,7 +12,7 @@
       </div>
     </div>
     <YdEmpty
-      v-if="showEmpty && (!items || items.length === 0)"
+      v-if="showEmpty && itemsSafe.length === 0"
       :description="emptyText || t('empty.description')"
     />
   </div>
@@ -51,6 +51,15 @@ const props = withDefaults(defineProps<Props>(), {
   emptyText: "",
 });
 
-// mode 解析：新名优先；deprecated type 的 alternate 视为交替布局
 const _mode = computed(() => props.mode ?? "left");
+
+/**
+ * 归一后的时间线项。
+ * `withDefaults` 只兜 `undefined`：数组项为 `null`（后端稀疏结果、`any` 化的
+ * 接口层）时模板读 `item.color` / `item.label` 会抛 TypeError，整块时间线挂载即崩。
+ */
+const itemsSafe = computed(() => {
+  const list = props.items ?? [];
+  return list.some((item) => !item) ? list.filter(Boolean) : list;
+});
 </script>

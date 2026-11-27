@@ -39,8 +39,14 @@ function formatTimestamp(now: number): string {
   );
 }
 
-/** Windows 保留设备名（含扩展名形式同样非法） */
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+/**
+ * Windows 保留设备名。
+ *
+ * ⚠️ 必须容忍扩展名：`CON.json` / `nul.txt` 与裸 `CON` 一样**无法创建**
+ * （Windows 按主干名判定设备，扩展名被忽略）。此前只锚定裸名，
+ * `sanitizeFilename("con.json")` 原样返回，下载静默失败。
+ */
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 /**
  * 清理文件名中的非法字符。

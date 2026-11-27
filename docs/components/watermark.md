@@ -73,10 +73,10 @@
 ```vue
 <template>
   <div style="display: flex; gap: 20px;">
-    <YdWatermark content="居中水印" position="center">
+    <YdWatermark content="居中水印" position="center" :tiled="false">
       <div style="width: 200px; height: 150px; padding: 20px; background: #e6f7ff;">居中位置</div>
     </YdWatermark>
-    <YdWatermark content="靠右水印" position="right">
+    <YdWatermark content="靠右水印" position="right" :tiled="false">
       <div style="width: 200px; height: 150px; padding: 20px; background: #f6ffed;">靠右位置</div>
     </YdWatermark>
   </div>
@@ -84,6 +84,8 @@
 ```
 
 :::
+
+> `position` 只在 `:tiled="false"` 时生效 —— 平铺模式会铺满整块区域，单点对齐没有意义。
 
 ## 关闭水印
 
@@ -135,24 +137,24 @@
 
 ## 属性
 
-| 属性名      | 类型                            | 默认值                | 说明           |
-| ----------- | ------------------------------- | --------------------- | -------------- |
-| content     | `string`                        | `"水印"`              | 水印文本内容   |
-| image       | `string`                        | -                     | 图片水印地址   |
-| imageWidth  | `number`                        | `120`                 | 图片宽度       |
-| imageHeight | `number`                        | `64`                  | 图片高度       |
-| fontSize    | `number`                        | `14`                  | 文字大小       |
-| fontColor   | `string`                        | `rgba(0, 0, 0, 0.15)` | 文字颜色       |
-| fontFamily  | `string`                        | `sans-serif`          | 文字字体       |
-| fontWeight  | `number \| string`              | `"normal"`            | 文字粗细       |
-| rotate      | `number`                        | `-30`                 | 旋转角度       |
-| opacity     | `number`                        | `1`                   | 透明度         |
-| gapX        | `number`                        | `100`                 | 水平间距       |
-| gapY        | `number`                        | `80`                  | 垂直间距       |
-| offsetX     | `number`                        | `0`                   | 水平偏移       |
-| offsetY     | `number`                        | `0`                   | 垂直偏移       |
-| position    | `"left" \| "center" \| "right"` | `"left"`              | 非平铺时的位置 |
-| tiled       | `boolean`                       | `true`                | 是否平铺       |
-| zIndex      | `number`                        | `9999`                | 层级           |
-| visible     | `boolean`                       | `true`                | 是否可见       |
-| disabled    | `boolean`                       | `false`               | 是否禁用       |
+| 属性名      | 类型                            | 默认值                | 说明                                                                          |
+| ----------- | ------------------------------- | --------------------- | ----------------------------------------------------------------------------- |
+| content     | `string`                        | `''`（回落 i18n）     | 水印文本；不传时用 i18n `watermark.content`（中文「水印」/ 英文 "Watermark"） |
+| image       | `string`                        | -                     | 图片水印地址                                                                  |
+| imageWidth  | `number`                        | `120`                 | 图片宽度                                                                      |
+| imageHeight | `number`                        | `64`                  | 图片高度                                                                      |
+| fontSize    | `number`                        | `14`                  | 文字大小                                                                      |
+| fontColor   | `string`                        | `rgba(0, 0, 0, 0.15)` | 文字颜色                                                                      |
+| fontFamily  | `string`                        | `sans-serif`          | 文字字体                                                                      |
+| fontWeight  | `number \| string`              | `"normal"`            | 文字粗细                                                                      |
+| rotate      | `number`                        | `-30`                 | 旋转角度                                                                      |
+| opacity     | `number`                        | `1`                   | 透明度                                                                        |
+| gapX        | `number`                        | `100`                 | 水平间距                                                                      |
+| gapY        | `number`                        | `80`                  | 垂直间距                                                                      |
+| offsetX     | `number`                        | `0`                   | 水平偏移                                                                      |
+| offsetY     | `number`                        | `0`                   | 垂直偏移                                                                      |
+| position    | `"left" \| "center" \| "right"` | `"left"`              | 非平铺（`tiled: false`）时的位置；平铺模式下无效                              |
+| tiled       | `boolean`                       | `true`                | 是否平铺；`false` 只铺一份                                                    |
+| zIndex      | `number`                        | `9999`                | 层级                                                                          |
+| visible     | `boolean`                       | `true`                | 是否可见                                                                      |
+| disabled    | `boolean`                       | `false`               | 是否禁用                                                                      |

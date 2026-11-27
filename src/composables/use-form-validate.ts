@@ -80,18 +80,39 @@ export function useFormValidate(
 
   /**
    * 校验整个表单
+   *
+   * 与 `validateField` 的差异不只是「范围更大」：这里必须把结果写回 `errors`，
+   * 否则消费者拿到的 `errors` 只在单字段校验路径上更新过 —— 全量校验后它要么是空的
+   * （从未单字段校验），要么残留上一轮的旧错误（校验已通过也不会被清）。
    */
   async function validate(): Promise<ValidateResult> {
+    const snapshot = items.value.slice();
+    const results = await Promise.allSettled(
+      snapshot.map((item) => item.validate(item.modelValue)),
+    );
+
     const allErrors: ValidateError[] = [];
-    const validationPromises = items.value.map((item) => item.validate(item.modelValue));
-
-    const results = await Promise.allSettled(validationPromises);
-
-    for (const result of results) {
-      if (result.status === "fulfilled" && result.value) {
-        allErrors.push(result.value);
+    results.forEach((result, i) => {
+      const item = snapshot[i];
+      // 被拒绝（校验器抛错）必须按「未通过」处理：Promise.allSettled 不会把它
+      // 变成 fulfilled，旧实现因此只在所有字段都抛错时返回 valid: true —— 失败即放行。
+      if (result.status === "rejected") {
+        const message =
+          result.reason instanceof Error ? result.reason.message : String(result.reason);
+        const field = item?.prop ?? "";
+        allErrors.push({ message, field });
+        if (field) errors[field] = [{ message, field }];
+        return;
       }
-    }
+      const value = result.value;
+      if (value) {
+        allErrors.push(value);
+        if (value.field) errors[value.field] = [value];
+      } else if (item?.prop) {
+        // 通过即清空该字段的旧错误，否则上一次失败的信息会一直挂着
+        errors[item.prop] = [];
+      }
+    });
 
     return {
       valid: allErrors.length === 0,

@@ -77,14 +77,14 @@
         { panning: isPanning },
         { 'creating-connection': createConnection.state.value.active },
       ]"
-      @wheel.prevent="handleWheel"
+      @wheel="handleWheel"
       @mousedown="handleSvgMouseDown"
       @mousemove="handleSvgMouseMove"
       @mouseup="handleSvgMouseUp"
       @dblclick="handleSvgDblClick"
       @mouseleave="handleSvgMouseUp"
       @touchstart.passive="handleTouchStart"
-      @touchmove.prevent="handleTouchMove"
+      @touchmove="handleTouchMove"
       @touchend="handleTouchEnd"
     >
       <defs>
@@ -358,6 +358,10 @@ import {
   computeBoundingBox,
   IDENTITY_TRANSFORM,
   clientToWorld,
+  getNodeX,
+  getNodeY,
+  getNodeWidth,
+  getNodeHeight,
   type WorldTransform,
 } from "./utils";
 import { useNamespace } from "../../../composables/use-namespace";
@@ -810,7 +814,8 @@ const contextMenu = useContextMenu(displayNodes, connectionsRef, {
     onBringToFront: (targetId: string) => {
       if (!_editable.value) return;
       const idx = nodesRef.value.findIndex((n) => n.id === targetId);
-      if (idx >= 0) {
+      if (idx >= 0 && idx < nodesRef.value.length - 1) {
+        history.pushState();
         const node = nodesRef.value[idx]!;
         nodesRef.value = [...nodesRef.value.slice(0, idx), ...nodesRef.value.slice(idx + 1), node];
       }
@@ -818,7 +823,8 @@ const contextMenu = useContextMenu(displayNodes, connectionsRef, {
     onSendToBack: (targetId: string) => {
       if (!_editable.value) return;
       const idx = nodesRef.value.findIndex((n) => n.id === targetId);
-      if (idx >= 0) {
+      if (idx > 0) {
+        history.pushState();
         const node = nodesRef.value[idx]!;
         nodesRef.value = [node, ...nodesRef.value.slice(0, idx), ...nodesRef.value.slice(idx + 1)];
       }
@@ -1280,8 +1286,10 @@ const search = useSearch(nodesRef, {
     if (!svgEl) return;
     const rect = svgEl.getBoundingClientRect();
     zoom.value = Math.min(safeMaxZoom.value, Math.max(safeMinZoom.value, zoom.value));
-    panX.value = -(node.x + (node.width || 120) / 2) * zoom.value + rect.width / 2;
-    panY.value = -(node.y + (node.height || 40) / 2) * zoom.value + rect.height / 2;
+    // 定位目标必须与渲染同源：坏坐标会让 `panX` 变 NaN，整个画布 transform 被浏览器丢弃
+    // ⇒ 搜索命中后画布跳到 (0,0) 且再也回不来（pan 值已被写成 NaN）。
+    panX.value = -(getNodeX(node) + getNodeWidth(node) / 2) * zoom.value + rect.width / 2;
+    panY.value = -(getNodeY(node) + getNodeHeight(node) / 2) * zoom.value + rect.height / 2;
   },
   onSelectNode: (id: string) => {
     selection.clearSelection();
@@ -1488,6 +1496,12 @@ onUnmounted(() => {
   unsubscribeMouseUp?.();
   cancelViewTransition?.();
   document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  // 拖拽合帧排入的帧必须取消：否则回调会对着已销毁的实例 emit("position-change")
+  if (positionFrame !== null) {
+    cancelAnimationFrame(positionFrame);
+    positionFrame = null;
+    pendingPositionUpdates.clear();
+  }
 });
 
 // ---- Keyboard navigation ----
@@ -1673,10 +1687,13 @@ function handleReconnectMouseUp(e: MouseEvent) {
       history.pushState();
 
       // Find the closest port on the target node
-      const w = targetNode.width || 120;
-      const h = targetNode.height || 60;
-      const dx = currentX - (targetNode.x + w / 2);
-      const dy = currentY - (targetNode.y + h / 2);
+      // 端口判定用的是「相对中心的归一化偏移」，基准必须与渲染同源：
+      // `targetNode.x` 为 NaN 时 `dx` 也是 NaN，`Math.abs(NaN)/w > …` 恒 false
+      // ⇒ 每次重连都落到 `top` 端口，且用户看不到任何异常。
+      const w = getNodeWidth(targetNode);
+      const h = getNodeHeight(targetNode);
+      const dx = currentX - (getNodeX(targetNode) + w / 2);
+      const dy = currentY - (getNodeY(targetNode) + h / 2);
       let targetPort: "top" | "right" | "bottom" | "left";
       if (Math.abs(dx) / w > Math.abs(dy) / h) {
         targetPort = dx > 0 ? "right" : "left";
@@ -1762,6 +1779,8 @@ function handleMinimapNavigate(clickX: number, clickY: number) {
 }
 
 function handleMinimapDrag(startX: number, startY: number, currentX: number, currentY: number) {
+  // 基准由 handleMinimapDrag 在首次调用时惰性捕获、dragend 时清除；
+  // 此处不可重置，否则每帧都会以最新 pan 为基准重新累加。
   const result = minimapInstance.handleMinimapDrag(startX, startY, currentX, currentY);
   panX.value = result.panX;
   panY.value = result.panY;

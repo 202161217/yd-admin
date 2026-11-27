@@ -274,6 +274,29 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
   let analyserBuffer: Uint8Array<ArrayBuffer> | null = null;
   /** 用户主动取消时置位：`onstop` 里据此决定是否产出音频 */
   let cancelled = false;
+  /**
+   * 启动代次 —— 每次 `start()` / `cancel()` 都自增。
+   *
+   * ⚠️ `recording` 守卫挡不住并发：它在 `await getUserMedia` **之后**才置 true，
+   * 而这期间 `recording` 一直是 false。实测两处后果（都不是报错，而是硬件泄漏）：
+   * ① `start()` 在飞时用户点「取消」⇒ `cancel()` 找不到 `mediaRecorder` 只能空跑，
+   *    随后 `getUserMedia` 返回，`start()` 照常把它接上并置 `recording = true` ——
+   *    **取消之后麦克风自己开始录音**，且 `cancel()` 已经跑完，没有任何人再释放它；
+   * ② 连点两次 `start()` ⇒ 两路 `getUserMedia` 都发出，第二个把 `stream` 覆盖掉，
+   *    第一个 MediaRecorder 仍在 `recording` 状态且**永远不会被 stop**。
+   * 浏览器地址栏的录音指示因此一直亮着，直到页面卸载。
+   */
+  let startSeq = 0;
+
+  /**
+   * 已经拿到、但还没交给 `stream` 的流。
+   *
+   * 代次作废时必须在这里显式停轨：一旦被 `stream` 覆盖或丢弃，`releaseMedia()`
+   * 就再也看不到它。
+   */
+  function stopStream(target: MediaStream | null | undefined): void {
+    target?.getTracks().forEach((track) => track.stop());
+  }
 
   function fail(message: AudioRecorderError): void {
     error.value = message;
@@ -350,17 +373,28 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
       return false;
     }
 
+    // 代次在**发请求之前**取：`getUserMedia` 期间任何 `cancel()` / 更晚的 `start()`
+    // 都会让它作废（见 `startSeq` 的注释）。
+    const seq = ++startSeq;
+
     let acquired: MediaStream;
     try {
       acquired = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
+      if (seq !== startSeq) return false;
       fail(AUDIO_RECORDER_ERRORS.denied);
+      return false;
+    }
+
+    // 期间被 cancel / 被更晚的 start 取代 ⇒ 立刻关掉刚拿到的麦克风，不写任何状态
+    if (seq !== startSeq) {
+      stopStream(acquired);
       return false;
     }
 
     const Recorder = getRecorderCtor();
     if (!Recorder) {
-      acquired.getTracks().forEach((track) => track.stop());
+      stopStream(acquired);
       supported.value = false;
       fail(AUDIO_RECORDER_ERRORS.unsupported);
       return false;
@@ -382,7 +416,7 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
       try {
         recorder = new Recorder(acquired);
       } catch {
-        acquired.getTracks().forEach((track) => track.stop());
+        stopStream(acquired);
         fail(AUDIO_RECORDER_ERRORS.initFailed);
         return false;
       }
@@ -418,7 +452,7 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
     } catch {
       stream = null;
       mediaRecorder = null;
-      acquired.getTracks().forEach((track) => track.stop());
+      stopStream(acquired);
       fail(AUDIO_RECORDER_ERRORS.initFailed);
       return false;
     }
@@ -441,6 +475,9 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
   }
 
   function cancel(): void {
+    // 代次自增：在飞的 `getUserMedia` 结果一律作废 —— 否则「取消」之后麦克风
+    // 仍会被接上并开始录音（见 `startSeq` 的注释）
+    startSeq++;
     cancelled = true;
     clearDurationTimer();
     if (mediaRecorder && mediaRecorder.state !== "inactive") {

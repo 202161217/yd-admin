@@ -7,7 +7,11 @@
     v-bind="formItemContext?.errorAriaAttrs?.value"
   >
     <template v-if="type === 'button'">
-      <label v-for="option in options" :key="String(option.value)" :class="buttonClasses(option)">
+      <label
+        v-for="option in optionsSafe"
+        :key="String(option.value)"
+        :class="buttonClasses(option)"
+      >
         <input
           type="radio"
           class="yd-radio-group__button-input"
@@ -22,7 +26,7 @@
     </template>
     <template v-else>
       <YdRadio
-        v-for="option in options"
+        v-for="option in optionsSafe"
         :key="String(option.value)"
         :model-value="modelValue"
         :value="option.value"
@@ -98,6 +102,16 @@ const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);
 
 const currentValue = computed(() => props.modelValue);
+
+/**
+ * 归一后的选项列表。
+ * `withDefaults` 只兜 `undefined`：数组项为 `null`（后端稀疏结果、`any` 化的
+ * 接口层）时模板读 `option.value` / `option.label` 会抛 TypeError，整组挂载即崩。
+ */
+const optionsSafe = computed<RadioOption[]>(() => {
+  const list = props.options ?? [];
+  return list.some((opt) => !opt) ? list.filter(Boolean) : list;
+});
 
 provide(
   "YdRadioGroup",

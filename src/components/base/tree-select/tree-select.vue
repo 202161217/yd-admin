@@ -11,13 +11,16 @@
         :id="controlId"
         :class="e('input')"
         :value="searchText"
-        :placeholder="displayPlaceholder"
+        :placeholder="displayText"
         :disabled="isDisabled"
         tabindex="0"
         role="combobox"
         :aria-expanded="visible"
         aria-haspopup="tree"
         :aria-label="formItemContext?.labelId ? undefined : t('treeSelect.ariaLabel')"
+        :aria-controls="visible ? treeId : undefined"
+        aria-autocomplete="list"
+        :aria-activedescendant="activeDescendantId"
         v-bind="errorAriaAttrs"
         @input="handleSearch"
         @focus="handleFocus"
@@ -27,7 +30,7 @@
       <div
         v-else
         :id="controlId"
-        :class="[e('display'), { [e('display--placeholder')]: !selectedTitle }]"
+        :class="[e('display'), { [e('display--placeholder')]: isPlaceholder }]"
         role="combobox"
         tabindex="0"
         :aria-expanded="visible"
@@ -39,14 +42,17 @@
         v-bind="errorAriaAttrs"
         @keydown.stop="handleKeydown"
       >
-        {{ selectedTitle || placeholder }}
+        {{ displayText }}
       </div>
       <span
         v-if="clearable && hasValue && !isDisabled"
         :class="e('clear')"
         role="button"
+        tabindex="0"
         :aria-label="t('treeSelect.clear')"
         @click.stop="handleClear"
+        @keydown.enter.prevent.stop="handleClear"
+        @keydown.space.prevent.stop="handleClear"
       >
         <YdIcon name="close" :size="14" />
       </span>
@@ -328,63 +334,115 @@ const searchText = ref("");
 // Use shallowRef for key arrays — avoids deep reactivity overhead on large trees.
 // 拷贝 prop 数组：不能持有父组件数组的引用（运行期改写会污染调用方数据）。
 const expandedKeys = shallowRef<string[]>([...(props.defaultExpandedKeys ?? [])]);
-const checkedKeys = shallowRef<string[]>([...defaultCheckedKeys.value]);
+const checkedKeys = shallowRef<string[]>([]);
 const indeterminateKeys = shallowRef<string[]>([]);
 const focusedIndex = ref(-1); // For keyboard navigation
 
+// Map-based lookups for O(1) node/parent access (replaces O(n) traversals)
+// ⚠️ 必须声明在下方归一函数之前：其 `immediate: true` 的 watch 在 setup 阶段同步求值，
+// 读到这里时 `const` 尚未初始化会直接抛 TDZ `ReferenceError`。
+const nodeMap = computed(() => buildNodeMap(treeData.value));
+const parentMap = computed(() => buildParentMap(treeData.value));
+
+/**
+ * 把一组 key 归一成树的勾选 / 半选状态。
+ *
+ * - `wanted` 里的叶子 → 勾选；
+ * - **`wanted` 里的父节点 → 整棵子树勾选**（不只直接子节点 —— 三级树里孙辈会漏，
+ *   且父勾子不勾是点击路径永远产生不了的状态）；
+ * - 有后代被勾但未全勾 → 半选，并沿祖先链逐级向上传播（≠ 只推一层）。
+ * - `wanted` 里数据中不存在的键（异步 / 动态树）原样勾选，不丢。
+ */
+function applyCheckedKeys(keys: string[]) {
+  const wanted = new Set<string>(keys.map((v) => String(v)));
+  const nm = nodeMap.value;
+  const pm = parentMap.value;
+  const nextChecked = new Set<string>();
+  const nextIndeterminate = new Set<string>();
+
+  const checkSubtree = (key: string): void => {
+    if (nextChecked.has(key)) return;
+    nextChecked.add(key);
+    // 已被下探标为勾选的节点不得残留半选标记（`nm.keys()` 顺序可能先见过子节点）
+    nextIndeterminate.delete(key);
+    const node = nm.get(key);
+    if (node?.children?.length) {
+      for (const child of node.children) checkSubtree(child.key);
+    }
+  };
+
+  for (const key of nm.keys()) {
+    const node = nm.get(key);
+    if (!node?.children?.length) {
+      // 叶子：只由 wanted 决定（祖先是否勾选由下方的子树下探补齐）
+      if (wanted.has(key)) nextChecked.add(key);
+    } else if (wanted.has(key)) {
+      checkSubtree(key);
+    } else if (
+      !nextChecked.has(key) &&
+      node.children.some((c) => wanted.has(c.key) || nextChecked.has(c.key))
+    ) {
+      nextIndeterminate.add(key);
+    }
+  }
+  // 半选节点的祖先也是半选。`""` 是合法 key，真值判据会在空串祖先处中断。
+  for (const key of nextIndeterminate) {
+    let parentKey = pm.get(key);
+    while (parentKey != null && !nextChecked.has(parentKey) && !nextIndeterminate.has(parentKey)) {
+      nextIndeterminate.add(parentKey);
+      parentKey = pm.get(parentKey);
+    }
+  }
+  // 兜底：wanted 里存在但树数据中没有的键（异步 / 动态树）原样勾选，不丢
+  for (const key of wanted) {
+    if (!nm.has(key)) nextChecked.add(key);
+  }
+  checkedKeys.value = Array.from(nextChecked);
+  indeterminateKeys.value = Array.from(nextIndeterminate);
+}
+
+function toKeyArray(val: unknown): string[] {
+  const raw: unknown[] = Array.isArray(val)
+    ? val
+    : val === "" || val === undefined || val === null
+      ? []
+      : [val];
+  return raw.filter((v) => v !== null && v !== undefined).map((v) => String(v));
+}
+
+/**
+ * 初始值来源优先级：`modelValue`（受控）> `defaultCheckedKeys`（非受控）。
+ *
+ * `modelValue` 的默认值是 `""` / `[]`，与「父组件显式清空」不可区分 —— 因此**只有
+ * 首次同步时**才把空值让位给 `defaultCheckedKeys`；一旦 `modelValue` 给过非空值
+ * （或后续任何一次变化），它就完全接管，后续清空照常生效。
+ */
+let modelValueOwnsChecked = false;
+
+function syncCheckedFromModel(val: unknown) {
+  if (!props.checkable) return;
+  const keys = toKeyArray(val);
+  if (keys.length === 0 && !modelValueOwnsChecked) {
+    // 首次同步遇到空 modelValue：交给 defaultCheckedKeys
+    if (defaultCheckedKeys.value.length > 0) {
+      applyCheckedKeys(defaultCheckedKeys.value);
+    }
+    return;
+  }
+  modelValueOwnsChecked = true;
+  applyCheckedKeys(keys);
+}
+
 // 受控回写：checkable 模式下勾选框 UI 读内部 checkedKeys，而回显文字读 props.modelValue ——
 // 两个状态源。父组件程序化改 modelValue 时若不同步，勾选框不跟（回显跟），受控失灵。
-// 按树结构重算勾选/半选：wanted 内的叶子全勾；父节点按「全部子节点勾选 → checked，
-// 部分勾选/半选后代 → indeterminate」归一。数据里没有的键保持精确勾选。
-watch(
-  () => props.modelValue,
-  (val) => {
-    if (!props.checkable) return;
-    const wanted = new Set<string>(
-      (Array.isArray(val) ? val : val === "" || val === undefined ? [] : [val]).map(String),
-    );
-    const nm = nodeMap.value;
-    const pm = parentMap.value;
-    const nextChecked = new Set<string>();
-    const nextIndeterminate = new Set<string>();
-    for (const key of nm.keys()) {
-      const node = nm.get(key);
-      if (!node?.children?.length) {
-        // 叶子：只由 wanted 决定
-        if (wanted.has(key)) nextChecked.add(key);
-      } else if (wanted.has(key) && node.children.every((c) => wanted.has(c.key))) {
-        // 显式勾了父节点且子节点全在 wanted：整族勾选
-        nextChecked.add(key);
-        for (const c of node.children) nextChecked.add(c.key);
-      } else if (node.children.some((c) => wanted.has(c.key))) {
-        nextIndeterminate.add(key);
-      }
-    }
-    // 半选节点的祖先也是半选
-    for (const key of nextIndeterminate) {
-      let parentKey = pm.get(key);
-      while (parentKey && !nextChecked.has(parentKey) && !nextIndeterminate.has(parentKey)) {
-        nextIndeterminate.add(parentKey);
-        parentKey = pm.get(parentKey);
-      }
-    }
-    // wanted 里存在但树数据中没有的键（异步/动态树）：精确勾上，不丢
-    for (const key of wanted) {
-      if (!nm.has(key)) nextChecked.add(key);
-    }
-    checkedKeys.value = Array.from(nextChecked);
-    indeterminateKeys.value = Array.from(nextIndeterminate);
-  },
-);
+// ⚠️ `immediate: true` 不可省：省掉时**初始 modelValue 完全不生效** —— 挂载即带
+// `["1-1-1"]` 显示区仍是占位符、勾选框全空，只有父组件后续改值才第一次同步。
+watch(() => props.modelValue, syncCheckedFromModel, { immediate: true });
 
 // Set-based lookups for O(1) performance
 const expandedKeySet = computed(() => new Set(expandedKeys.value));
 const checkedKeySet = computed(() => new Set(checkedKeys.value));
 const indeterminateKeySet = computed(() => new Set(indeterminateKeys.value));
-
-// Map-based lookups for O(1) node/parent access (replaces O(n) traversals)
-const nodeMap = computed(() => buildNodeMap(treeData.value));
-const parentMap = computed(() => buildParentMap(treeData.value));
 
 // Reverse lookup: key → title for O(1) selectedTitles computation (avoids O(n) findNodeTitle per selected value)
 const keyToTitleMap = computed(() => {
@@ -406,11 +464,59 @@ const { flatNodes, filteredNodes, hasChildren } = useTreeData(
   computed(() => props.filterable),
 );
 
+/**
+ * 键盘打开下拉。
+ *
+ * ⚠️ 此前 `handleKeydown` 完全没有「未展开时先展开」的分支：触发器带
+ * `tabindex="0"` 与 `role="combobox"`，却只有鼠标点击能打开 —— 键盘用户
+ * Tab 进来后按 Enter / 空格 / 方向键**全部无反应**，整个控件不可用（实测四种
+ * 按键 `aria-expanded` 恒 false）。`select` 与 `cascader` 都有这个分支，
+ * 只有这里漏了（同族不一致即缺口位置）。
+ */
+function openFromKeyboard() {
+  visible.value = true;
+  focusedIndex.value = -1;
+  nextTick(() => {
+    updateDropdownPosition();
+    document.getElementById(controlId.value)?.focus();
+  });
+}
+
+/**
+ * 沿 `step` 移动键盘游标，跳过禁用节点；到边界即停（不回绕）。
+ *
+ * 旧实现是 `Math.min(idx + 1, len - 1)` 的线性推进 —— 禁用节点同样被高亮，
+ * 读屏会念出一个按 Enter / 空格毫无反应的选项。`YdTree` 的游标已改为跳过 disabled，
+ * 同族同类控件的判定必须一致。
+ */
+function _moveFocus(step: 1 | -1) {
+  const nodes = activeList.value;
+  for (let i = focusedIndex.value + step; i >= 0 && i < nodes.length; i += step) {
+    const candidate = nodes[i];
+    if (candidate && !candidate.disabled) {
+      focusedIndex.value = i;
+      _scrollFocusedIntoView();
+      return;
+    }
+  }
+}
+
 // Keyboard navigation handler
 function handleKeydown(e: KeyboardEvent) {
   if (isDisabled.value) return;
   // 输入法组合期间的回车/空格属于候选词确认，不能当选择指令
   if (e.isComposing || e.keyCode === 229) return;
+
+  // ⚠️ 打开分支必须在 `!nodes.length` 早退**之前**：数据为空时同样要能展开
+  // （展开后由 `YdEmpty` 告知「无数据」），否则空树对键盘用户完全打不开。
+  if (
+    !visible.value &&
+    (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp")
+  ) {
+    e.preventDefault();
+    openFromKeyboard();
+    return;
+  }
 
   // 与渲染/高亮同源：activeList 才是当前生效列表（过滤态 filteredNodes，否则 flatNodes）
   const nodes = activeList.value;
@@ -419,13 +525,11 @@ function handleKeydown(e: KeyboardEvent) {
   switch (e.key) {
     case "ArrowDown":
       e.preventDefault();
-      focusedIndex.value = Math.min(focusedIndex.value + 1, nodes.length - 1);
-      _scrollFocusedIntoView();
+      _moveFocus(1);
       break;
     case "ArrowUp":
       e.preventDefault();
-      focusedIndex.value = Math.max(focusedIndex.value - 1, 0);
-      _scrollFocusedIntoView();
+      _moveFocus(-1);
       break;
     case "Enter":
       e.preventDefault();
@@ -584,6 +688,9 @@ watch(visible, (v) => {
 });
 watch(activeList, () => {
   if (!visible.value) return;
+  // 与 select.vue / auto-complete.vue 同口径：游标是 activeList 的纯索引，
+  // 列表被筛选/折叠/替换后必须清零，否则越界会让方向键与 Enter 全部失效
+  focusedIndex.value = -1;
   chunkRenderLimit.value = Math.min(CHUNK_SIZE, activeList.value.length);
   _scheduleChunkRender();
 });
@@ -666,14 +773,6 @@ function isNodeSelected(node: { key: string | number }): boolean {
   return String(props.modelValue) === key;
 }
 
-const displayPlaceholder = computed(() => {
-  const placeholder = props.placeholder || t("treeSelect.placeholder");
-  if (props.multiple) {
-    return selectedTitles.value.length > 0 ? selectedTitles.value.join(", ") : placeholder;
-  }
-  return selectedTitle.value || placeholder;
-});
-
 const hasValue = computed(() => {
   if (props.multiple) {
     return Array.isArray(props.modelValue) && props.modelValue.length > 0;
@@ -690,6 +789,25 @@ const selectedTitles = computed(() => {
   if (!props.multiple || !Array.isArray(props.modelValue)) return [];
   // O(m) via Map lookup instead of O(n×m) via findNodeTitle per value
   return props.modelValue.map((v) => keyToTitleMap.value.get(String(v)) ?? "");
+});
+
+/**
+ * 显示区文本（含占位符）。
+ *
+ * ⚠️ 必须按 `multiple` 分流：`selectedTitle` 在多选下**恒为空串**，若显示区统一读它，
+ * 多选模式选完也永远只显示占位文案、且 `display--placeholder` 类一直挂着（文字被压成
+ * 占位色）。模板与 `display--placeholder` 判定都走这里，两处口径不会再分叉。
+ */
+const displayText = computed(() => {
+  const titles = selectedTitles.value.filter((t) => t !== "");
+  if (props.multiple) {
+    return titles.length > 0 ? titles.join(", ") : props.placeholder || t("treeSelect.placeholder");
+  }
+  return selectedTitle.value || props.placeholder || t("treeSelect.placeholder");
+});
+const isPlaceholder = computed(() => {
+  if (props.multiple) return selectedTitles.value.filter((t) => t !== "").length === 0;
+  return selectedTitle.value === "";
 });
 
 /**
@@ -808,9 +926,10 @@ function _updateParentCheckMutated(
   const nm = nodeMap.value;
   let currentKey: string | null = key;
 
-  while (currentKey) {
+  // `""` 是合法 key：真值判据会在空串祖先处中断整条上溯。
+  while (currentKey !== null) {
     const parentKey = map.get(currentKey);
-    if (!parentKey) break;
+    if (parentKey == null) break;
     const parent = nm.get(parentKey);
     if (!parent?.children) break;
 
@@ -938,6 +1057,33 @@ onUnmounted(() => {
   }
   debouncedFilter.cancel();
   unsubscribeClick();
+});
+
+/**
+ * 程序化控制接口 —— 与 `YdSelect` 保持同一套方法名。
+ *
+ * 两者在文档里同属选择器，消费者替换组件时 `ref.value.focus()` / `getValue()` /
+ * `open()` 是同一套预期；此前本组件一个都没暴露，调用点静默拿到 `undefined`。
+ * `getLabel` 多选时返回拼接文案（与 `select` 的文档口径一致）。
+ */
+defineExpose({
+  focus: () => {
+    selectRef.value?.querySelector("input")?.focus();
+  },
+  blur: () => {
+    selectRef.value?.querySelector("input")?.blur();
+  },
+  getValue: () => props.modelValue,
+  getLabel: () => {
+    if (props.multiple) return selectedTitles.value.join(", ");
+    return selectedTitle.value;
+  },
+  open: () => {
+    visible.value = true;
+  },
+  close: () => {
+    visible.value = false;
+  },
 });
 </script>
 

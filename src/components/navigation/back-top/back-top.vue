@@ -22,6 +22,8 @@
 import "./back-top.css";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
+import { safeQuerySelector } from "../../../utils/safe-query-selector";
+import { prefersReducedMotion } from "../../../utils/prefers-reduced-motion";
 import { useNamespace } from "../../../composables/use-namespace";
 import { YdIcon } from "../../base/icon";
 import { t } from "../../../locales";
@@ -72,12 +74,8 @@ function getScrollContainer(): ScrollTarget {
     // `onMounted` 与 target 的 watcher 里 —— **组件挂载即崩**，且错误信息只提到
     // "not a valid selector"，很难定位到是回顶组件的 prop。
     // 非法选择器与"选择器没匹配到元素"在这里是同一语义：回落到 window。
-    try {
-      const el = document.querySelector(props.target);
-      if (el instanceof HTMLElement) return el;
-    } catch {
-      // Invalid selector → fall through to window
-    }
+    const el = safeQuerySelector(props.target);
+    if (el) return el;
   }
   return window;
 }
@@ -130,7 +128,13 @@ function scrollToTop(): void {
   // `Math.min(NaN, 1)` 也是 `NaN`、`t < 1` 为 false，于是**只跑一帧就停**：
   // 点击「回到顶部」页面纹丝不动、零报错。`!(x > 0)` 同时覆盖 NaN / 负数 / 0 / 非数字。
   const duration = props.duration;
-  if (!(typeof duration === "number" && Number.isFinite(duration) && duration > 0) || from <= 0) {
+  // 减少动态：rAF 缓动完全在 CSS scroll-behavior 的触及范围之外（逐帧写 scrollTop），
+  // 不短路的话前庭敏感用户点了按钮仍要经历整段动画。与上面的 duration 快速路径同口径。
+  if (
+    !(typeof duration === "number" && Number.isFinite(duration) && duration > 0) ||
+    from <= 0 ||
+    prefersReducedMotion()
+  ) {
     setScrollTop(target, 0);
     return;
   }

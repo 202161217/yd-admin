@@ -103,30 +103,59 @@ function drawTile(
 ): CanvasRenderingContext2D | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const isImage = !!props.image;
-  const width = isImage ? props.imageWidth : props.fontSize! * displayContent.value.length * 1.2;
-  const height = isImage ? props.imageHeight : props.fontSize! * 2;
-  const rotateRad = (props.rotate! * Math.PI) / 180;
+
+  const m = metrics.value;
+  const rotateRad = (m.rotate * Math.PI) / 180;
   const rotatedWidth =
-    Math.abs(width * Math.cos(rotateRad)) + Math.abs(height * Math.sin(rotateRad));
+    Math.abs(m.width * Math.cos(rotateRad)) + Math.abs(m.height * Math.sin(rotateRad));
   const rotatedHeight =
-    Math.abs(width * Math.sin(rotateRad)) + Math.abs(height * Math.cos(rotateRad));
-  const gapX = props.gapX! + rotatedWidth;
-  const gapY = props.gapY! + rotatedHeight;
+    Math.abs(m.width * Math.sin(rotateRad)) + Math.abs(m.height * Math.cos(rotateRad));
+  const gapX = m.gapX + rotatedWidth;
+  const gapY = m.gapY + rotatedHeight;
 
   canvas.width = gapX;
   canvas.height = gapY;
 
-  ctx.globalAlpha = props.opacity;
-  ctx.translate(gapX / 2, gapY / 2);
+  ctx.globalAlpha = m.opacity;
+  // offsetX / offsetY：整块单元在平铺格子内的平移。`translate` 是**相对值**，
+  // 与随后的 `rotate` 共用同一个已平移的坐标系 —— 偏移量因此不参与旋转，
+  // 消费者拿到的是屏幕方向的直观位移。
+  ctx.translate(gapX / 2 + m.offsetX, gapY / 2 + m.offsetY);
   ctx.rotate(rotateRad);
-  ctx.font = `${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
+  ctx.font = `${props.fontWeight} ${m.fontSize}px ${props.fontFamily}`;
   ctx.fillStyle = props.fontColor;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   draw(ctx);
   return ctx;
 }
+
+/**
+ * 归一化后的绘制度量 —— 画布尺寸、图片尺寸、平移与字体共用同一份来源。
+ *
+ * ⚠️ 图片分支曾直接用 `props.imageWidth!` 画图（非空断言绕过了归一化），
+ * 而画布尺寸用的是 `finiteOr(props.imageWidth, 120)`：`imageWidth: NaN` 时两者
+ * 不一致，图片按 `NaN` 宽绘制 ⇒ 整张图不出现（画布本身正常）。同一条数据必须
+ * 只有一个来源。
+ */
+const metrics = computed(() => {
+  const finiteOr = (raw: number | undefined, fallback: number) =>
+    typeof raw === "number" && Number.isFinite(raw) ? raw : fallback;
+  const isImage = !!props.image;
+  const fontSize = finiteOr(props.fontSize, 14);
+  return {
+    isImage,
+    fontSize,
+    width: isImage ? finiteOr(props.imageWidth, 120) : fontSize * displayContent.value.length * 1.2,
+    height: isImage ? finiteOr(props.imageHeight, 64) : fontSize * 2,
+    rotate: finiteOr(props.rotate, -30),
+    opacity: Math.min(1, Math.max(0, finiteOr(props.opacity, 1))),
+    gapX: Math.max(0, finiteOr(props.gapX, 100)),
+    gapY: Math.max(0, finiteOr(props.gapY, 80)),
+    offsetX: finiteOr(props.offsetX, 0),
+    offsetY: finiteOr(props.offsetY, 0),
+  };
+});
 
 function renderWatermark() {
   if (props.disabled || !props.visible) {
@@ -150,14 +179,9 @@ function renderWatermark() {
       if (token !== renderToken) return;
       // onload 里**自带一次完整重建**（resize 重置矩阵）再画图，
       // 不依赖外层调用时留在 ctx 上的变换状态
+      const m = metrics.value;
       const ctx = drawTile((c) => {
-        c.drawImage(
-          img,
-          -props.imageWidth! / 2,
-          -props.imageHeight! / 2,
-          props.imageWidth!,
-          props.imageHeight!,
-        );
+        c.drawImage(img, -m.width / 2, -m.height / 2, m.width, m.height);
       }, canvas);
       if (ctx) watermarkUrl.value = canvas.toDataURL();
     };
@@ -181,6 +205,11 @@ const containerStyle = "position: relative";
 
 const overlayStyle = ref<string>("");
 
+/** position → CSS background-position 关键字；未知值回落 left（与默认值一致） */
+const positionKeyword = computed(() =>
+  props.position === "center" || props.position === "right" ? props.position : "left",
+);
+
 function updateOverlayStyle() {
   if (!watermarkUrl.value) {
     overlayStyle.value = "";
@@ -197,11 +226,18 @@ function updateOverlayStyle() {
     "overflow: hidden",
     `z-index: ${props.zIndex}`,
     `background-image: ${size}`,
-    "background-repeat: repeat",
-  ].join("; ");
+    // tiled=false 时只铺一份，位置由 position 决定（文档：「非平铺时的位置」）。
+    // 平铺时 position 无意义 —— `repeat` 会铺满，对齐只影响起始相位。
+    props.tiled ? "background-repeat: repeat" : "background-repeat: no-repeat",
+    props.tiled ? "" : `background-position: ${positionKeyword.value}`,
+  ]
+    .filter(Boolean)
+    .join("; ");
 }
 
 watch(watermarkUrl, updateOverlayStyle);
+// tiled / position / zIndex 不进 canvas，只影响覆盖层 CSS，因此单独驱动样式重算
+watch([() => props.tiled, positionKeyword, () => props.zIndex], updateOverlayStyle);
 
 const debouncedRender = debounce(renderWatermark, 300);
 
@@ -225,11 +261,11 @@ watch(
     () => props.gapY,
     () => props.offsetX,
     () => props.offsetY,
-    () => props.position,
-    () => props.tiled,
     () => props.visible,
     () => props.disabled,
   ],
+  // position / tiled / zIndex 不进 canvas，由 updateOverlayStyle 的样式 watch 处理，
+  // 放进这里会白白触发一次 toDataURL（大画布下是毫秒级开销）
   () => renderWatermark(),
   { deep: true },
 );
@@ -238,6 +274,9 @@ let observer: MutationObserver | null = null;
 
 function startTamperGuard() {
   if (!containerRef.value || observer) return;
+  // 缺 MutationObserver 时只是失去防篡改自愈能力，水印本身照常渲染 ——
+  // 裸构造会让 onMounted 抛 TypeError、整个组件挂载失败，降级更划算。
+  if (typeof MutationObserver === "undefined") return;
   observer = new MutationObserver((mutations) => {
     if (props.disabled || !props.visible) return;
     for (const m of mutations) {

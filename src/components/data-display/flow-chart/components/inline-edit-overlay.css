@@ -17,3 +17,9 @@
   color: var(--yd-flow-chart-text-primary);
   box-shadow: 0 0 0 3px var(--yd-flow-chart-primary-light);
 }
+
+/* 已有常驻 3px 光晕（不是焦点态而是「正在编辑」标识），键盘进入时需更强的环 */
+.yd-flow-chart__inline-input:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-flow-chart-primary);
+  outline-offset: 2px;
+}

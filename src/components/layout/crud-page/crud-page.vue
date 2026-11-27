@@ -327,7 +327,40 @@ const {
   handleQuery,
   handleReset,
 } = useCrudPageFilter(
-  { ...props, filters: safeFilters.value },
+  // ⚠️ 不能用 `{ ...props }`：展开成**普通对象**后，composable 内部所有
+  // `watch(() => props.X)` 的源都不再是响应式的 —— 实测把 `queryDebounceMs`
+  // 从 500 改成 0 后点击查询，1ms 内 query 仍是 0 次（仍按 500ms 防抖），
+  // `showQueryButton` / `size` / `filters` 的运行期变化同理被冻结在挂载时的快照。
+  // 传 getter 对象，与 `useTableSelection` 的 `checkboxConfig` 同一写法。
+  {
+    get filters() {
+      return safeFilters.value;
+    },
+    get modelValue() {
+      return props.modelValue;
+    },
+    get queryButton() {
+      return props.queryButton;
+    },
+    get resetButton() {
+      return props.resetButton;
+    },
+    get showQueryButton() {
+      return props.showQueryButton;
+    },
+    get showResetButton() {
+      return props.showResetButton;
+    },
+    get size() {
+      return props.size;
+    },
+    get pageSize() {
+      return props.pageSize;
+    },
+    get queryDebounceMs() {
+      return props.queryDebounceMs;
+    },
+  },
   emit as (event: string, ...args: unknown[]) => void,
   internalPage,
 );
@@ -486,10 +519,21 @@ const checkboxSize = computed(() => {
  * Compute the wrapper style for a filter control element.
  * Uses filter.width if set, or falls back to 200px default.
  * Ensures the component maintains a minimum width even when disabled/unchecked.
+ *
+ * 数值分支必须归一：`NaN` / `Infinity` / 负数拼出的 `NaNpx` / `Infinitypx` / `-100px`
+ * 都是非法 CSS 值，浏览器丢弃整条声明（实测 `minWidth` 被丢弃、`width` 变空串），
+ * 文档承诺的 200px 兜底随之失效 —— 而 `?? 200` 只兜 `null` / `undefined`，兜不住 `NaN`。
+ * `0` 同样回落到默认值：本函数的契约是「保证最小宽度」，宽度 0 的筛选控件不可见，
+ * 属于误传而非有意义的配置。
  */
 function filterControlStyle(filter: CrudPageFilter): Record<string, string> {
   const raw = filter.width ?? 200;
-  const px = typeof raw === "number" ? `${raw}px` : raw;
+  const px =
+    typeof raw === "number"
+      ? Number.isFinite(raw) && raw > 0
+        ? `${raw}px`
+        : "200px"
+      : raw || "200px";
   return {
     minWidth: px,
     width: px,

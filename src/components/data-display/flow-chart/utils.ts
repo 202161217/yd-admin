@@ -241,8 +241,30 @@ const FALLBACK = { width: 120, height: 60 };
  * **节点与连线一起消失**且无报错。归一为「有限正数」，非法值回落类型默认值。
  * 这个 helper 是 27 处几何计算的唯一入口（连线端点、缩略图、布局、交互命中区）。
  */
-function finiteOr(raw: number | undefined, fallback: number): number {
+export function finiteOr(raw: number | undefined, fallback: number): number {
   return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
+
+/**
+ * 坐标归一：`x` / `y` 的合法域是**任意有限数**，负坐标完全合法（原点左上方的节点）——
+ * 因此不能复用 `finiteOr` 的 `> 0` 判据，否则所有负坐标节点会被拽回默认位置。
+ *
+ * ⚠️ `node.x` / `node.y` 在类型上是必填 `number`，但 `NaN` / `±Infinity` 同样是合法
+ * `number`，`vue-tsc` 与 prop 门禁全部放行。后果比尺寸坏值更重：`computeBoundingBox`
+ * 用 `Math.min/max` 聚合，`Math.min(0, NaN)` 原样返回 `NaN` ⇒ **整个包围盒失效**
+ * ⇒ 自动适配 / 缩略图 / 导出 viewBox 全为 `NaN`，整张图消失；单节点渲染则拼出
+ * `transform="translate(NaN, 20)"`，浏览器丢弃整条声明、节点静默落回 (0, 0)。
+ */
+export function finiteCoord(raw: number | undefined, fallback: number): number {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : fallback;
+}
+
+export function getNodeX(node: FlowNode): number {
+  return finiteCoord(node.x, 0);
+}
+
+export function getNodeY(node: FlowNode): number {
+  return finiteCoord(node.y, 0);
 }
 
 export function getNodeWidth(node: FlowNode): number {
@@ -268,15 +290,17 @@ export function getNodeHeight(node: FlowNode): number {
 export function getNodeBounds(node: FlowNode): NodeBounds {
   const w = getNodeWidth(node);
   const h = getNodeHeight(node);
+  const x = getNodeX(node);
+  const y = getNodeY(node);
 
   return {
     id: node.id,
-    x: node.x,
-    y: node.y,
+    x,
+    y,
     width: w,
     height: h,
-    cx: node.x + w / 2,
-    cy: node.y + h / 2,
+    cx: x + w / 2,
+    cy: y + h / 2,
   };
 }
 
@@ -285,8 +309,8 @@ export function getNodeBounds(node: FlowNode): NodeBounds {
  */
 export function getNodeCenter(node: FlowNode) {
   return {
-    x: node.x + getNodeWidth(node) / 2,
-    y: node.y + getNodeHeight(node) / 2,
+    x: getNodeX(node) + getNodeWidth(node) / 2,
+    y: getNodeY(node) + getNodeHeight(node) / 2,
   };
 }
 
@@ -316,10 +340,12 @@ export function computeBoundingBox(
   for (const node of nodes) {
     const w = getNodeWidth(node);
     const h = getNodeHeight(node);
-    minX = Math.min(minX, node.x);
-    minY = Math.min(minY, node.y);
-    maxX = Math.max(maxX, node.x + w);
-    maxY = Math.max(maxY, node.y + h);
+    const x = getNodeX(node);
+    const y = getNodeY(node);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h);
   }
 
   return {
@@ -335,6 +361,11 @@ export function computeBoundingBox(
 /**
  * Layout-specific node dimensions with configurable fallback.
  * Used by use-layout.ts where default size comes from LayoutConfig.
+ *
+ * ⚠️ 这里是**唯一**没有走 `finiteOr` 的几何入口，后果是「布局预留的空间 ≠ 实际画出的空间」：
+ * `width: 0` 让布局把该节点按 0 宽排（与相邻节点重叠），渲染层却按 `getNodeWidth` 画 120；
+ * `width: NaN` / `Infinity` 更会经 `offset` 累加器污染**同层后续所有节点**的坐标。
+ * 三者都不报错、不留警告 —— `vue-tsc` 认为 `number` 合法，`check-prop-drift` 只比 prop 名。
  */
 export function getLayoutNodeDimensions(
   node: FlowNode,
@@ -342,12 +373,12 @@ export function getLayoutNodeDimensions(
   fallbackHeight: number,
 ): { width: number; height: number } {
   if (node.type === "circle") {
-    const r = node.radius || 30;
+    const r = finiteOr(node.radius, 30);
     return { width: r * 2, height: r * 2 };
   }
   return {
-    width: node.width ?? fallbackWidth,
-    height: node.height ?? fallbackHeight,
+    width: finiteOr(node.width, fallbackWidth),
+    height: finiteOr(node.height, fallbackHeight),
   };
 }
 
@@ -386,29 +417,32 @@ export function computePortAbsolutePosition(
   const totalSpan = (count - 1) * spacing;
   const startOffset = -totalSpan / 2;
 
+  const x = getNodeX(node);
+  const y = getNodeY(node);
+
   switch (port.position) {
     case "top":
       return {
-        x: node.x + nodeWidth / 2 + startOffset + index * spacing,
-        y: node.y,
+        x: x + nodeWidth / 2 + startOffset + index * spacing,
+        y,
       };
     case "right":
       return {
-        x: node.x + nodeWidth,
-        y: node.y + nodeHeight / 2 + startOffset + index * spacing,
+        x: x + nodeWidth,
+        y: y + nodeHeight / 2 + startOffset + index * spacing,
       };
     case "bottom":
       return {
-        x: node.x + nodeWidth / 2 + startOffset + index * spacing,
-        y: node.y + nodeHeight,
+        x: x + nodeWidth / 2 + startOffset + index * spacing,
+        y: y + nodeHeight,
       };
     case "left":
       return {
-        x: node.x,
-        y: node.y + nodeHeight / 2 + startOffset + index * spacing,
+        x,
+        y: y + nodeHeight / 2 + startOffset + index * spacing,
       };
     default:
-      return { x: node.x + nodeWidth / 2, y: node.y + nodeHeight / 2 };
+      return { x: x + nodeWidth / 2, y: y + nodeHeight / 2 };
   }
 }
 
@@ -427,7 +461,14 @@ export function resolveNodePorts(node: FlowNode): FlowPort[] {
   // Generate ports from groups
   if (node.portGroups) {
     for (const group of node.portGroups) {
-      const count = group.count ?? 2;
+      // `count` 的类型是 `number`，`0` / 负数 / `NaN` / 小数全部合法；而循环边界
+      // 直接吃它们 —— `count: 0` 生成**零个端口**（`getClosestPort` 恒 `null`，
+      // 该节点再也无法从已配置端口接线，而属性面板的输入框显示 0），`NaN`
+      // 同样一个都不生成，负数同理。清空 `<input type="number">` 时 `.value`
+      // 是空串 → `Number("")` 是 0，这是最常见的一条入口。
+      // 归一到「≥1 的整数」，回落到默认 2（与新增分组时的初值一致）。
+      const raw = group.count ?? 2;
+      const count = Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 2;
       const prefix = group.labelPrefix ?? group.id;
       for (let i = 0; i < count; i++) {
         result.push({

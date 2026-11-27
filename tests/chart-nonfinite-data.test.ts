@@ -120,7 +120,7 @@ describe("图表非有限数据不连累其余数据点", () => {
     w.unmount();
   });
 
-  test("racing 模式：单个 NaN 不连累其余柱子", async () => {
+  test("racing 模式：单个 NaN 不连累其余柱子，且自身不渲染非法宽度", async () => {
     const w = mount(YdChartBar, {
       props: {
         racingData: [
@@ -135,10 +135,40 @@ describe("图表非有限数据不连累其余数据点", () => {
       },
     });
     await nextTick();
-    const widths = w.findAll(".yd-chart-bar__racing-bar").map((el) => el.attributes("width") ?? "");
-    // 至少有结构渲染出来；坏点可以坏，但不能整块消失
-    expect(w.find(".yd-chart-bar").exists()).toBe(true);
-    expect(widths.length).toBeGreaterThanOrEqual(0);
+    // ⚠️ 不能用 `.yd-chart-bar__racing-bar` —— 那个类名在模板里**不存在**，
+    //    旧用例因此拿到空数组再断言 `length >= 0`（恒真），从未验证过任何东西。
+    //    racing 模式下 grid / axis 都被 `v-if="!racingData"` 关掉，`rect` 即柱子本身。
+    const widths = w.findAll("rect").map((el) => el.attributes("width") ?? "");
+    // 归零后的坏点按 0 宽渲染（仍占位、仍可识别），不能变成非法属性
+    expect(widths.every((x) => x !== "NaN" && x !== "Infinity")).toBe(true);
+    // 正常柱子的比例必须正确：B 是唯一有限值 ⇒ 拿满宽
+    expect(widths).toContain("510");
+    // 旧断言是 `>= 0`（恒真）—— 坏点把整图 widths 变成 ['NaN','0','0'] 时也是绿的
+    expect(widths.length).toBe(2);
+    w.unmount();
+  });
+
+  test("racing 模式：Infinity 也不能让其余柱子全部归零", async () => {
+    const w = mount(YdChartBar, {
+      props: {
+        racingData: [
+          {
+            time: "T1",
+            data: [
+              { label: "A", value: Infinity },
+              { label: "B", value: 100 },
+              { label: "C", value: 50 },
+            ],
+          },
+        ],
+      },
+    });
+    await nextTick();
+    const widths = w.findAll("rect").map((el) => el.attributes("width") ?? "");
+    // 不做归一时 max 被抬成 Infinity ⇒ 正常条 value/Infinity 全算 0（实测 ['NaN','0','0']）
+    expect(widths.every((x) => x !== "NaN" && x !== "Infinity")).toBe(true);
+    expect(widths).toContain("510");
+    expect(widths).toContain("255");
     w.unmount();
   });
 });

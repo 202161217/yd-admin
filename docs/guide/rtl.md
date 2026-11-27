@@ -38,6 +38,34 @@ YdTooltip 弹层挂载后 closest('[data-theme="dark"]')  ===  null
 > `provide` / `inject` **不受** Teleport 影响（Vue 的组件树没变），
 > 所以 `useDirection()` 在浮层组件里能正常读到 `textDirection`。
 
+## 多实例：`<html dir>` 是一份全局状态
+
+`<html dir>` 是**全局唯一属性**，而 `YdConfigProvider` 可以有任意多个实例：
+嵌套布局（外壳 LTR + 内容区 RTL）、微前端分区各包一层、弹层里再包一层。
+
+每实例各持一份「挂载前原值」的快照会互相覆盖 —— 实测三种错法：
+
+| 场景                                | 错误表现                                         |
+| ----------------------------------- | ------------------------------------------------ |
+| 内层 RTL 卸载，外层仍是 RTL         | 方向被残留的旧值改掉                             |
+| 两个 RTL Provider，**先卸载**的那个 | 整站方向提前变回 LTR（「关一个弹窗方向就变了」） |
+| 最后一个卸载后                      | 残留上一个实例写的值                             |
+
+实现上是一个**模块级方向栈**（`src/composables/use-html-direction.ts`，与
+`useEscapeLayer` 同构）：只有栈顶层决定 `<html dir>`，出栈后由新栈顶重新应用，
+栈空时才还原到**首个实例挂载前**的原值。
+
+```ts
+// 内部用法（YdConfigProvider 已封装，通常不需要自己调）
+useHtmlDirection(() => props.textDirection);
+```
+
+> 若你在同页挂载多个 `YdConfigProvider`，`<html dir>` 由**最后挂载**的那个决定；
+> 它卸载后回落到上一个仍在的实例，全部卸载后恢复挂载前的值。不需要手动清理。
+
+`textDirection: "ltr"` 的语义是**移除属性**（让样式表默认 LTR 生效），而不是写
+`dir="ltr"` —— 后者会让 `[dir="ltr"]` 选择器意外命中。
+
 ## CSS 层：逻辑属性
 
 全库 CSS 已迁移到 [CSS Logical Properties](https://developer.mozilla.org/docs/Web/CSS/CSS_logical_properties_and_values)：

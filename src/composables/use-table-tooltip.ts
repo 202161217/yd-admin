@@ -27,10 +27,14 @@ export function useTableTooltip(showOverflowTooltip: boolean): UseTableTooltipRe
   let _tooltipTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Throttled tooltip position update - prevents layout thrashing on rapid mouse movement
+  //
+  // ⚠️ 必须在**同步阶段**取出 `event.currentTarget`，不能留给 throttle 里读：
+  // throttle 把窗口期内的后续调用暂存到 `pendingArgs`，50ms 后由 trailing 补发，
+  // 而按 DOM 规范事件派发一结束 `currentTarget` 就被置为 `null`。实测两种后果：
+  // ① 只有一次调用但落在 trailing ⇒ `target` 为 null ⇒ 直接 return，tooltip 不显示；
+  // ② 快速划过多个单元格 ⇒ 内容永远停在第一个，后续单元格的 tooltip 内容丢失。
   const _throttledUpdateTooltip = throttle((...args: unknown[]) => {
-    const [event, content] = args as [MouseEvent, string];
-    const target = event.currentTarget as HTMLElement;
-    if (!target) return;
+    const [target, content] = args as [HTMLElement, string];
     // Only show tooltip if content is actually overflowing
     if (target.scrollWidth <= target.clientWidth) return;
     // Clear previous pending show timer
@@ -54,7 +58,9 @@ export function useTableTooltip(showOverflowTooltip: boolean): UseTableTooltipRe
   }, 50);
 
   function showCellTooltip(event: MouseEvent, content: string) {
-    _throttledUpdateTooltip(event, content);
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) return;
+    _throttledUpdateTooltip(target, content);
   }
 
   function hideCellTooltip() {

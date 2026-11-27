@@ -350,16 +350,33 @@ describe("useOrthogonalRoute — collision detection", () => {
     expect(route.connectionHasCollision("cMissing")).toBe(false);
   });
 
+  // ⚠️ 这两条用例原先只放 a、b 两个节点就断言「碰撞」，实际固定的是
+  // 「端点自身障碍框也算障碍」这个缺陷（出口点落在自己的 padding 边界上，
+  // 必然相交）。真正的碰撞必须有第三方节点挡住路径 —— 见下方 c。
   test("connectionHasCollision flags real connections whose route overlaps a node", () => {
-    const nodes = ref<FlowNode[]>(makeNodes());
+    const nodes = ref<FlowNode[]>([
+      ...makeNodes(),
+      { id: "c", label: "C", type: "rect", x: 180, y: -300, width: 80, height: 700 },
+    ]);
     const conns = ref<FlowConnection[]>([{ id: "c1", from: "a", to: "b" }]);
     const route = useOrthogonalRoute(nodes, conns);
 
     expect(route.connectionHasCollision("c1")).toBe(true);
   });
 
-  test("getCollidingConnections returns only colliding ids", () => {
+  test("connectionHasCollision is false when nothing blocks the route", () => {
     const nodes = ref<FlowNode[]>(makeNodes());
+    const conns = ref<FlowConnection[]>([{ id: "c1", from: "a", to: "b" }]);
+    const route = useOrthogonalRoute(nodes, conns);
+
+    expect(route.connectionHasCollision("c1")).toBe(false);
+  });
+
+  test("getCollidingConnections returns only colliding ids", () => {
+    const nodes = ref<FlowNode[]>([
+      ...makeNodes(),
+      { id: "c", label: "C", type: "rect", x: 180, y: -300, width: 80, height: 700 },
+    ]);
     const conns = ref<FlowConnection[]>([
       { id: "c1", from: "a", to: "b" },
       { id: "cMissing", from: "a", to: "nope" },

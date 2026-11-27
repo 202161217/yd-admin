@@ -2,11 +2,13 @@
   <div :class="rootClasses" :data-active="dropdownVisible">
     <input
       :ref="setInputRef"
+      :id="formItemContext?.inputId"
       :class="e('input')"
       :value="modelValue"
       :placeholder="placeholder"
-      :disabled="disabled"
+      :disabled="isDisabled"
       role="combobox"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :aria-expanded="dropdownVisible"
       aria-haspopup="listbox"
       :aria-controls="dropdownVisible ? listboxId : undefined"
@@ -48,9 +50,13 @@
 
 <script setup lang="ts">
 import "./mention.css";
-import { computed, ref, useId, watch } from "vue";
+import { computed, inject, ref, useId, watch } from "vue";
 import { useNamespace } from "../../../composables/use-namespace";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { t } from "../../../locales/index.js";
+import { YD_FORM_ITEM_KEY, YD_FORM_KEY } from "../../../constants/injection-keys";
+import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { MentionEmits, MentionOption, MentionProps } from "./types";
 
 defineOptions({
@@ -77,17 +83,23 @@ function setInputRef(el: unknown) {
   inputRef.value = el as HTMLInputElement | null;
 }
 
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
+const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
+
 /** 光标前最后一个前缀到光标之间的搜索词 */
 const pattern = ref<string | null>("");
-const dropdownVisible = computed(() => !props.disabled && pattern.value !== null);
+const dropdownVisible = computed(() => !isDisabled.value && pattern.value !== null);
+// 候选面板是独立的一层：宿主弹窗内按 Escape 只应收起候选，不应连带关掉宿主
+const escapeLayer = useEscapeLayer(() => dropdownVisible.value);
 const highlightIndex = ref(0);
 
 /**
  * combobox / listbox / option 的 DOM id。
  *
  * 键盘高亮只改 CSS 类、不移焦点，`aria-activedescendant` 是读屏知道「当前项」
- * 的唯一通道。输入框没有可复用的 id（Mention 不走 FormItem 的 inputId 注入），
- * 故用 `useId()` 保证同页多实例不撞。
+ * 的唯一通道。listbox / option 自占一个 `useId()` 命名空间，与 FormItem 注入
+ * 的 inputId 落在不同元素上，互不冲突。
  */
 const a11yUid = useId();
 const listboxId = computed(() => `yd-mention-listbox-${a11yUid}`);
@@ -141,12 +153,32 @@ const filtered = computed(() => {
   const p = pattern.value;
   if (p === null) return [];
   const list = (props.options ?? []).filter((o) => !o.disabled);
+  // `value` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+  // 裸 `.toLowerCase()` 抛 TypeError（Vue 吞进 errorHandler），候选面板整块空白。
+  // 与同族 `select.vue` 的 `o.label ?? String(o.value)` 保持同一口径。
   return props.filterOption
     ? list.filter((o) => props.filterOption!(p, o))
-    : list.filter((o) => (o.label ?? o.value).toLowerCase().includes(p.toLowerCase()));
+    : list.filter((o) =>
+        String(o.label ?? o.value)
+          .toLowerCase()
+          .includes(p.toLowerCase()),
+      );
 });
 
-const rootClasses = computed(() => (props.disabled ? `${b()} ${m("disabled")}` : b()));
+/**
+ * 候选集缩小后把高亮夹回有效范围。
+ *
+ * `highlightIndex` 只由方向键与 `onInput` 写入，而 `filtered` 还会因为
+ * `options` 变化（消费者在 `@search` 里异步回填）而缩短 —— 此时索引停在越界
+ * 位置：所有 option 都没有高亮，`aria-activedescendant` 为空，**按回车会
+ * `select(undefined)` 抛 `TypeError`**。与 `auto-complete` 的
+ * `watch(filteredOptions, …)` 是同一份契约。
+ */
+watch(filtered, () => {
+  highlightIndex.value = 0;
+});
+
+const rootClasses = computed(() => (isDisabled.value ? `${b()} ${m("disabled")}` : b()));
 
 function onInput(e: Event) {
   const value = (e.target as HTMLInputElement).value;
@@ -175,9 +207,12 @@ function onKeydown(e: KeyboardEvent) {
     case "Enter":
     case "Tab":
       e.preventDefault();
-      select(filtered.value[highlightIndex.value]!);
+      // 索引与列表可能在同一 tick 内不同步（`options` 刚被替换、watch 尚未 flush）
+      if (filtered.value[highlightIndex.value]) select(filtered.value[highlightIndex.value]!);
       break;
     case "Escape":
+      // 内嵌在 Modal 等弹层里时，只有本层是栈顶才消费这次按键
+      if (!escapeLayer.claim(e)) break;
       pattern.value = null;
       break;
   }

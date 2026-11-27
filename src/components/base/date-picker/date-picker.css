@@ -75,6 +75,13 @@
   margin-bottom: var(--yd-spacing-xs);
 }
 .yd-date-picker__days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yd-spacing-xs);
+}
+/* 6 周行；`role="grid"` 的直接子元素必须是 row/rowgroup，
+   一行一个 7 列网格与原有单张 7 列网格的间距完全一致。 */
+.yd-date-picker__week {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: var(--yd-spacing-xs);

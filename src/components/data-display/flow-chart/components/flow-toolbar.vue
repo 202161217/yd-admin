@@ -516,8 +516,18 @@ const emit = defineEmits<{
 const showDropdown = ref(false);
 const dropdownRef = ref<HTMLDivElement | null>(null);
 
-// Zoom percentage display
-const zoomPercent = computed(() => Math.round(props.zoom * 100));
+/**
+ * 缩放百分比显示。
+ *
+ * `zoom` 是必填 `number` prop，而本组件从 `data-display/flow-chart` 子入口
+ * **公开导出** —— 消费者可以单独挂它，不受 `YdFlowChart` 内部那道
+ * 「`zoom` computed setter 归一」的保护。`Math.round(NaN * 100)` 是 `NaN`、
+ * `Math.round(Infinity * 100)` 是 `Infinity`，二者都直接渲染成 `"NaN%"` / `"Infinity%"`。
+ * 非有限值回落到 100%（即 1x，与 `YdFlowChart` 的坏值回落一致）。
+ */
+const zoomPercent = computed(() =>
+  Number.isFinite(props.zoom) ? Math.round(props.zoom * 100) : 100,
+);
 
 // Zoom editing state
 const isEditingZoom = ref(false);

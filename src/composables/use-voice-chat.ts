@@ -199,6 +199,16 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
   let pendingAudio: AudioRecorderResult | null = null;
   /** 用户主动取消时置位：晚到的回调据此直接丢弃 */
   let cancelled = false;
+  /**
+   * 启动代次 —— `start()` / `cancel()` 都自增。
+   *
+   * ⚠️ `phase` 守卫挡不住「启动中」：`phase` 要等 `await recorder.start()` 返回才置
+   * `recording`，这期间一直是 `idle`。于是 `cancel()` 里 `if (phase === idle) return`
+   * 直接空跑，随后 `start()` 照常把 phase 推进到 `recording` —— **用户点了取消，界面
+   * 回到待机，麦克风却在之后开始录音**（实测 `recorders[0].state === "recording"`、
+   * `track.stop` 调用次数 0）。
+   */
+  let startSeq = 0;
 
   function setPhase(next: VoiceChatPhase): void {
     if (phase.value === next) return;
@@ -325,6 +335,8 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
 
   async function start(): Promise<boolean> {
     if (phase.value !== VOICE_CHAT_PHASES.idle) return false;
+    // 代次在发请求之前取：`cancel()` / 更晚的 `start()` 都会让它作废
+    const seq = ++startSeq;
     cancelled = false;
     audioSettled = false;
     waitingForSpeech = false;
@@ -335,6 +347,8 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
     voice.reset();
 
     const started = await recorder.start();
+    // 期间被 cancel / 被更晚的 start 取代 ⇒ 不写任何状态（下层 recorder 已自行释放麦克风）
+    if (seq !== startSeq) return false;
     if (!started) {
       setPhase(VOICE_CHAT_PHASES.idle);
       return false;
@@ -373,7 +387,13 @@ export function useVoiceChat(options: UseVoiceChatOptions = {}): UseVoiceChatRet
   }
 
   function cancel(): void {
-    if (phase.value === VOICE_CHAT_PHASES.idle) return;
+    // 代次自增必须在 idle 早退**之前**：启动中的 cancel 正是 phase 仍是 idle 的那次
+    startSeq++;
+    if (phase.value === VOICE_CHAT_PHASES.idle) {
+      // 相位没变，但下层可能正在飞 —— 交给 `recorder.cancel()` 作废它
+      recorder.cancel();
+      return;
+    }
     cancelled = true;
     audioSettled = false;
     waitingForSpeech = false;

@@ -18,8 +18,8 @@ const getItemMock = () => vi.mocked(secureLocal["getItem"]);
 const setItemMock = () => vi.mocked(secureLocal["setItem"]);
 
 const tabs = [
-  { key: "t1", title: "Tab 1", name: "tab1" },
-  { key: "t2", title: "Tab 2", name: "tab2" },
+  { key: "t1", label: "Tab 1", name: "tab1" },
+  { key: "t2", label: "Tab 2", name: "tab2" },
 ];
 
 beforeEach(() => {

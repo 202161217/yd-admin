@@ -87,8 +87,13 @@
   scrollbar-color: var(--yd-scrollbar-thumb) var(--yd-scrollbar-track);
 }
 
-.yd-file-manager__card {
+.yd-file-manager__card-wrap {
   position: relative;
+  display: flex;
+}
+
+.yd-file-manager__card {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -129,9 +134,9 @@
   gap: var(--yd-spacing-xs);
 }
 
-.yd-file-manager__card:hover .yd-file-manager__card-actions,
+.yd-file-manager__card-wrap:hover .yd-file-manager__card-actions,
 /* 键盘焦点进入卡片时操作钮同样可见，否则 hover 才显形的按钮对键盘用户不可达 */
-.yd-file-manager__card:focus-within .yd-file-manager__card-actions {
+.yd-file-manager__card-wrap:focus-within .yd-file-manager__card-actions {
   display: flex;
 }
 

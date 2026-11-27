@@ -1,5 +1,6 @@
 import { ref, type Ref } from "vue";
 import type { FlowNode } from "./types";
+import { getNodeWidth, getNodeHeight, getNodeX, getNodeY } from "./utils";
 
 export interface SnapLine {
   /** 'horizontal' or 'vertical' */
@@ -56,15 +57,19 @@ export function useSnapline(nodes: Ref<FlowNode[]>, options?: UseSnaplineOptions
     for (const node of nodes.value) {
       if (node.id === draggingNodeId) continue;
 
-      const w = node.width || 120;
-      const h = node.height || 60;
-      const cx = node.x + w / 2;
-      const cy = node.y + h / 2;
-      const right = node.x + w;
-      const bottom = node.y + h;
+      const w = getNodeWidth(node);
+      const h = getNodeHeight(node);
+      // 坐标与尺寸同源归一：`node.width || 120` 兜不住 `Infinity`，`node.x` 的 NaN
+      // 则让所有 `Math.abs(sx - tx)` 比较恒 false —— 该节点从吸附目标里静默消失。
+      const x = getNodeX(node);
+      const y = getNodeY(node);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const right = x + w;
+      const bottom = y + h;
 
       // Check vertical alignment (x-axis) — 3 target × 3 snap points
-      const targetXs = [cx, node.x, right];
+      const targetXs = [cx, x, right];
       for (const tx of targetXs) {
         for (let i = 0; i < 3; i++) {
           const sx = snapXs[i]!;
@@ -79,7 +84,7 @@ export function useSnapline(nodes: Ref<FlowNode[]>, options?: UseSnaplineOptions
       }
 
       // Check horizontal alignment (y-axis) — 3 target × 3 snap points
-      const targetYs = [cy, node.y, bottom];
+      const targetYs = [cy, y, bottom];
       for (const ty of targetYs) {
         for (let i = 0; i < 3; i++) {
           const sy = snapYs[i]!;
@@ -110,15 +115,19 @@ export function useSnapline(nodes: Ref<FlowNode[]>, options?: UseSnaplineOptions
       let maxY = snappedBottom;
       for (const node of nodes.value) {
         if (node.id === draggingNodeId) continue;
-        const h = node.height || 60;
-        const w = node.width || 120;
-        const nodeXs = [node.x + w / 2, node.x, node.x + w];
+        const h = getNodeHeight(node);
+        const w = getNodeWidth(node);
+        const x = getNodeX(node);
+        const y = getNodeY(node);
+        const nodeXs = [x + w / 2, x, x + w];
         const snapXFeatures = [snappedCx, snappedLeft, snappedRight];
         for (const nx of nodeXs) {
           for (const sx of snapXFeatures) {
             if (Math.abs(nx - sx) < 1) {
-              minY = Math.min(minY, node.y);
-              maxY = Math.max(maxY, node.y + h);
+              // `Math.min(x, NaN)` 原样返回 NaN ⇒ 参考线 `y1/y2` 变 NaN 被浏览器丢弃，
+              // 用户拖拽时看不到任何对齐提示（且该节点其实已被算进吸附偏移）。
+              minY = Math.min(minY, y);
+              maxY = Math.max(maxY, y + h);
             }
           }
         }
@@ -136,15 +145,17 @@ export function useSnapline(nodes: Ref<FlowNode[]>, options?: UseSnaplineOptions
       let maxX = snappedRight;
       for (const node of nodes.value) {
         if (node.id === draggingNodeId) continue;
-        const h = node.height || 60;
-        const w = node.width || 120;
-        const nodeYs = [node.y + h / 2, node.y, node.y + h];
+        const h = getNodeHeight(node);
+        const w = getNodeWidth(node);
+        const x = getNodeX(node);
+        const y = getNodeY(node);
+        const nodeYs = [y + h / 2, y, y + h];
         const snapYFeatures = [snappedCy, snappedTop, snappedBottom];
         for (const ny of nodeYs) {
           for (const sy of snapYFeatures) {
             if (Math.abs(ny - sy) < 1) {
-              minX = Math.min(minX, node.x);
-              maxX = Math.max(maxX, node.x + w);
+              minX = Math.min(minX, x);
+              maxX = Math.max(maxX, x + w);
             }
           }
         }

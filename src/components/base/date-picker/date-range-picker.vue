@@ -31,6 +31,8 @@
       >
         <div :class="e('panels')">
           <!-- Left panel -->
+          <!-- 每侧一个独立 grid（weekdays + days）：grid 的直接子元素必须是 row/rowgroup
+               （第 201 轮判据），表头留在 grid 外；左右两侧各自带年月标签。 -->
           <div :class="e('panel-side')">
             <div :class="e('header')">
               <button
@@ -46,31 +48,42 @@
               >
               <span />
             </div>
-            <div :class="e('weekdays')">
-              <span v-for="(d, idx) in weekdays" :key="idx">{{ d }}</span>
-            </div>
-            <div :class="e('days')">
-              <button
-                type="button"
-                v-for="day in leftCalendarDays"
-                :key="day.date.getTime()"
-                :class="[
-                  e('day'),
-                  {
-                    [e('day--other')]: !day.current,
-                    [e('day--in-range')]: day.inRange,
-                    [e('day--start')]: day.isStart,
-                    [e('day--end')]: day.isEnd,
-                    [e('day--today')]: day.today,
-                  },
-                ]"
-                :disabled="!day.current || day.disabled"
-                @click.stop="selectDate(day)"
-                @mouseenter="hoverDate = formatDate(day.date)"
-                @mouseleave="hoverDate = ''"
-              >
-                {{ day.date.getDate() }}
-              </button>
+            <div
+              role="grid"
+              :aria-label="t('datePicker.yearMonth', { year: leftYear, month: leftMonth + 1 })"
+            >
+              <div :class="e('weekdays')" role="row">
+                <span v-for="(d, idx) in weekdays" :key="idx" role="columnheader">{{ d }}</span>
+              </div>
+              <div :class="e('days')" role="rowgroup">
+                <div v-for="wi in 6" :key="wi" :class="e('week')" role="row">
+                  <button
+                    type="button"
+                    v-for="day in leftCalendarDays.slice((wi - 1) * 7, wi * 7)"
+                    :key="day.date.getTime()"
+                    :class="[
+                      e('day'),
+                      {
+                        [e('day--other')]: !day.current,
+                        [e('day--in-range')]: day.inRange,
+                        [e('day--start')]: day.isStart,
+                        [e('day--end')]: day.isEnd,
+                        [e('day--today')]: day.today,
+                      },
+                    ]"
+                    role="gridcell"
+                    :aria-selected="day.isStart || day.isEnd"
+                    :aria-disabled="!day.current || day.disabled"
+                    :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.today ? t('calendar.todaySuffix') : ''}`"
+                    :disabled="!day.current || day.disabled"
+                    @click.stop="selectDate(day)"
+                    @mouseenter="hoverDate = formatDate(day.date)"
+                    @mouseleave="hoverDate = ''"
+                  >
+                    {{ day.date.getDate() }}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <!-- Right panel -->
@@ -89,31 +102,42 @@
                 ›
               </button>
             </div>
-            <div :class="e('weekdays')">
-              <span v-for="(d, idx) in weekdays" :key="idx">{{ d }}</span>
-            </div>
-            <div :class="e('days')">
-              <button
-                type="button"
-                v-for="day in rightCalendarDays"
-                :key="day.date.getTime()"
-                :class="[
-                  e('day'),
-                  {
-                    [e('day--other')]: !day.current,
-                    [e('day--in-range')]: day.inRange,
-                    [e('day--start')]: day.isStart,
-                    [e('day--end')]: day.isEnd,
-                    [e('day--today')]: day.today,
-                  },
-                ]"
-                :disabled="!day.current || day.disabled"
-                @click.stop="selectDate(day)"
-                @mouseenter="hoverDate = formatDate(day.date)"
-                @mouseleave="hoverDate = ''"
-              >
-                {{ day.date.getDate() }}
-              </button>
+            <div
+              role="grid"
+              :aria-label="t('datePicker.yearMonth', { year: rightYear, month: rightMonth + 1 })"
+            >
+              <div :class="e('weekdays')" role="row">
+                <span v-for="(d, idx) in weekdays" :key="idx" role="columnheader">{{ d }}</span>
+              </div>
+              <div :class="e('days')" role="rowgroup">
+                <div v-for="wi in 6" :key="wi" :class="e('week')" role="row">
+                  <button
+                    type="button"
+                    v-for="day in rightCalendarDays.slice((wi - 1) * 7, wi * 7)"
+                    :key="day.date.getTime()"
+                    :class="[
+                      e('day'),
+                      {
+                        [e('day--other')]: !day.current,
+                        [e('day--in-range')]: day.inRange,
+                        [e('day--start')]: day.isStart,
+                        [e('day--end')]: day.isEnd,
+                        [e('day--today')]: day.today,
+                      },
+                    ]"
+                    role="gridcell"
+                    :aria-selected="day.isStart || day.isEnd"
+                    :aria-disabled="!day.current || day.disabled"
+                    :aria-label="`${t('calendar.dateFormat', { year: day.date.getFullYear(), month: day.date.getMonth() + 1, day: day.date.getDate() })}${day.today ? t('calendar.todaySuffix') : ''}`"
+                    :disabled="!day.current || day.disabled"
+                    @click.stop="selectDate(day)"
+                    @mouseenter="hoverDate = formatDate(day.date)"
+                    @mouseleave="hoverDate = ''"
+                  >
+                    {{ day.date.getDate() }}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -124,9 +148,9 @@
 
 <script setup lang="ts">
 import "./date-range-picker.css";
-import { computed, inject, onUnmounted, ref, useId } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, useId, watch } from "vue";
 import { cn } from "../../../utils/core";
-import { formatDate } from "../../../utils/date";
+import { formatDate, parseDate } from "../../../utils/date";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useDismissOnEscape } from "../../../composables/use-dismiss-on-escape";
@@ -245,22 +269,26 @@ const displayValue = computed(() => {
 //    因为区间选择面板较宽，跟随滚动重定位的体验不如关闭。这个语义保持不变；
 //    useDropdownPosition 的 scroll 监听只负责翻转判断，面板关闭后其 updatePosition
 //    会因 `visibleRef` 为 false 而早退，两者不冲突。
-const { style: panelStyle } = useDropdownPosition({
+// ⚠️ 必须自己调 `updatePosition()`：composable 只在 scroll / resize 时重算，
+// **打开时没有初始调用** —— 只解构 `style` 会拿到空对象，Teleport 到 body 的
+// 面板按文档流排布（`position: static`），既不贴触发器、也逃出视口。
+// `fitWidth: false` 因为双日历面板由两列 280px 撑开，跟随窄输入框会被压扁。
+const { style: panelStyle, updatePosition: updatePanelPosition } = useDropdownPosition({
   targetRef: triggerRef,
   visibleRef: visible,
   offset: 4,
   zIndex: Z_INDEX.OVERLAY,
+  fitWidth: false,
+  panelRef,
 });
 
-function parseDate(s: string) {
-  if (!s) return null;
-  const parts = s.split("-").map(Number);
-  const y = parts[0];
-  const m = parts[1];
-  const d = parts[2];
-  if (y === undefined || m === undefined || d === undefined) return null;
-  return new Date(y, m - 1, d);
-}
+// 首帧面板尚未挂载（`panelRef` 为空、测不到真实宽度），挂载后再算一次
+watch(visible, (v) => {
+  if (!v) return;
+  updatePanelPosition();
+  nextTick(updatePanelPosition);
+});
+
 function isToday(d: Date) {
   const t = new Date();
   return (
@@ -330,8 +358,11 @@ function buildCalendarDays(year: number, month: number): CalendarDay[] {
       date: d,
       current: false,
       inRange: !!(rangeMin && rangeMax && d > rangeMin && d < rangeMax),
-      isStart: false,
-      isEnd: false,
+      // 与前导格同源判定：端点落在下月补白格时同样要标出 `--start/--end`
+      // 与 `aria-selected`。此前这里硬编码 false，而同一数组的前导格是正常比对的，
+      // 于是「区间终点是 2024-04-02、右面板显示 3 月」时该格既无高亮也不被读屏播报。
+      isStart: s ? formatDate(d) === tempStart.value : false,
+      isEnd: ed ? formatDate(d) === tempEnd.value : false,
       today: isToday(d),
       disabled: isDisabled(d),
     });
@@ -364,26 +395,33 @@ function selectDate(day: { date: Date; disabled?: boolean }) {
   }
 }
 
+/**
+ * 打开面板前的状态初始化。
+ *
+ * ⚠️ 点击与键盘两条打开路径必须共用它：只写 `visible = true` 时 `tempStart` /
+ * `tempEnd` 仍是上一次的临时值、日历停在当前月 —— 已选区间的高亮整片消失，
+ * 且 `selecting` 停在初始值 `"start"`，用户的第一次点击会把已有起点**覆盖**
+ * 而不是补上终点。实测选中 `2024-01-01 ~ 2024-01-31` 后键盘打开：高亮 0 格、
+ * 表头停在当前月，与点击打开的 32 格高亮完全不一致。
+ */
+function initPanelState() {
+  tempStart.value = modelValue.value[0] || "";
+  tempEnd.value = modelValue.value[1] || "";
+  selecting.value =
+    modelValue.value[0] && modelValue.value[1] ? "start" : modelValue.value[0] ? "end" : "start";
+  if (tempStart.value) {
+    const d = parseDate(tempStart.value);
+    if (d) {
+      leftYear.value = d.getFullYear();
+      leftMonth.value = d.getMonth();
+    }
+  }
+}
+
 function togglePanel() {
   if (!isDisabled.value) {
     visible.value = !visible.value;
-    if (visible.value) {
-      tempStart.value = modelValue.value[0] || "";
-      tempEnd.value = modelValue.value[1] || "";
-      selecting.value =
-        modelValue.value[0] && modelValue.value[1]
-          ? "start"
-          : modelValue.value[0]
-            ? "end"
-            : "start";
-      if (tempStart.value) {
-        const d = parseDate(tempStart.value);
-        if (d) {
-          leftYear.value = d.getFullYear();
-          leftMonth.value = d.getMonth();
-        }
-      }
-    }
+    if (visible.value) initPanelState();
   }
 }
 
@@ -409,13 +447,18 @@ const unsubscribeScroll = onEvent("scroll", () => {
   if (visible.value) visible.value = false;
 });
 function handleKeydown(e: KeyboardEvent) {
+  if (isDisabled.value) return;
   if (e.key === "Escape" && visible.value) {
     if (!escapeLayer.claim(e)) return;
     closePanel();
     e.stopPropagation();
-  } else if (e.key === "ArrowDown" && !visible.value) {
-    visible.value = true;
+  } else if (!visible.value && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
+    // `role="combobox"` 的惯用行为：Enter / Space / ArrowDown 都展开面板。
+    // 此前只认 ArrowDown，键盘用户按 Enter 在触发器上**毫无反应** ——
+    // 同族 `date-picker` 三个键都能开，这里落单。
     e.preventDefault();
+    visible.value = true;
+    initPanelState();
   }
 }
 onUnmounted(() => {

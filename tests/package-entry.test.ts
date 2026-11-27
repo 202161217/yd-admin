@@ -176,6 +176,12 @@ describe("package entry guards (B-3)", () => {
       "useTabFullscreen",
       "Message",
       "Notification",
+      // 滚动锁在 changelog-archive R20 里明确承诺「导出 lockBodyScroll /
+      // unlockBodyScroll / useBodyScrollLock(active)」，但三个名字都没进 barrel。
+      // 自定义浮层不复用它就无法与内置浮层正确嵌套（先关的那个会把后关的解锁）。
+      "useBodyScrollLock",
+      "lockBodyScroll",
+      "unlockBodyScroll",
     ]) {
       expect(name in packageEntry, `${name} 应从包入口导出`).toBe(true);
     }

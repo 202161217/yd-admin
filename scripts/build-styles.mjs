@@ -23,7 +23,15 @@
  *   - css 选择器跨组件引用其它组件的 BEM 类名（如 chat-page.css 里写
  *     .yd-markdown__xxx）不算依赖 —— 遇到此类需求应提 token 或加真实组件依赖。
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { execFileSync } from "child_process";
 import { join, resolve } from "path";
 import { ROOT, collectExportedNames, isComponentName } from "./lib/component-registry.mjs";
@@ -45,13 +53,23 @@ const exportedNames = collectExportedNames();
 const expected = computeExpectedMap(model, exportedNames);
 
 // ── 2. dist/tokens.css：按 src/styles/tokens.css 的 @import 序列拼接 ─
+/**
+ * 拼接前剥掉分片首部的 BOM。
+ * 单文件开头的 U+FEFF 会被 CSS 解码器忽略，但拼进这里就落在产物**中间** ——
+ * 那是一个非 ASCII 码点，会被拼进下一条规则的 ident，使该规则永不匹配。
+ * `check-encoding` 已禁止源文件带 BOM；这里再做一层，避免将来引入时静默产出坏产物。
+ */
+function stripBom(s) {
+  return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
+}
+
 function buildTokensCss() {
   const src = readFileSync(STYLES_TOKENS_SRC, "utf-8");
   const parts = [];
   for (const m of src.matchAll(/@import\s+["'](\.[^"']+)["']\s*;/g)) {
     const p = resolve(STYLES_TOKENS_SRC, "..", m[1]);
     if (!existsSync(p)) throw new Error(`tokens.css @import 目标不存在: ${m[1]}`);
-    parts.push(`/* ${m[1].replace("./", "")} */\n${readFileSync(p, "utf-8").trimEnd()}`);
+    parts.push(`/* ${m[1].replace("./", "")} */\n${stripBom(readFileSync(p, "utf-8")).trimEnd()}`);
   }
   if (!parts.length) throw new Error("tokens.css 未解析出任何 @import —— 解析规则需要更新");
   return parts.join("\n\n");
@@ -145,6 +163,48 @@ const CSS_EXPORT_ENTRIES = {
   "./styles/*.css": "./dist/styles/*.css",
 };
 
+/**
+ * 原子写文件：先写同目录临时文件再 rename 覆盖。
+ *
+ * `writeFileSync(pkgPath, ...)` 是「先截断、再写入」，中途失败会留下半截
+ * JSON —— 而本仓的 package.json 不允许做 JSON 往返修复，损坏后只能手工重写。
+ * rename 在目标同分区上是原子的，失败时原文件逐字节不变。
+ *
+ * 重试存在的原因：`vp pack` 与 `vp fmt` 刚退出时，Windows 上该文件可能仍被
+ * 上一个进程短暂持有，`rename` 返回 EPERM / EBUSY / UNKNOWN（实测 errno -4094
+ * 让 `pnpm build` 在 5 次运行里中断过 2 次，而单独补跑同一脚本 3/3 成功）。
+ */
+function writeFileAtomic(target, content, { retries = 6 } = {}) {
+  const tmp = `${target}.yd-tmp-${process.pid}`;
+  writeFileSync(tmp, content);
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      renameSync(tmp, target);
+      return;
+    } catch (err) {
+      lastError = err;
+      // 只有「目标被占用」值得重试；其余错误（磁盘满、权限）立即暴露
+      const retriable = ["EPERM", "EBUSY", "EACCES", "UNKNOWN"].includes(err.code);
+      if (!retriable || attempt === retries) break;
+      // 同步退避：本脚本是一次性构建步骤，无需异步
+      const until = Date.now() + 40 * (attempt + 1);
+      while (Date.now() < until) {
+        /* spin */
+      }
+    }
+  }
+  try {
+    rmSync(tmp, { force: true });
+  } catch {
+    /* 清理失败不掩盖原始错误 */
+  }
+  throw new Error(
+    `写入 ${target} 失败（${lastError.code}）：${lastError.message}\n` +
+      `  原文件未被修改。常见原因是被编辑器 / 杀毒软件 / 上一个构建进程占用，重跑 \`pnpm build\` 即可。`,
+  );
+}
+
 function injectCssExports() {
   const pkgPath = join(ROOT, "package.json");
   const raw = readFileSync(pkgPath, "utf-8");
@@ -161,7 +221,7 @@ function injectCssExports() {
   if (JSON.stringify(pkg.exports) === before) return false;
 
   // 保持 2 空格缩进 + 结尾换行，与仓库既有格式一致（vp fmt 期望）
-  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  writeFileAtomic(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
   return true;
 }
 

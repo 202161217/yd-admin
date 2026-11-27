@@ -120,6 +120,27 @@ export interface SelectInstance {
 }
 
 /**
+ * YdTreeSelect component instance
+ *
+ * 与 `SelectInstance` 同一套方法名：两者在文档里同属选择器，消费者替换组件时
+ * `ref.value.focus()` / `getValue()` / `open()` 是同一套预期。
+ */
+export interface TreeSelectInstance {
+  /** Focus the internal input / trigger */
+  focus: () => void;
+  /** Blur the internal input */
+  blur: () => void;
+  /** Get the current model value */
+  getValue: () => string | number | string[] | number[];
+  /** Get the current selected node title (joined by ", " in multiple mode) */
+  getLabel: () => string;
+  /** Open the dropdown */
+  open: () => void;
+  /** Close the dropdown */
+  close: () => void;
+}
+
+/**
  * YdTextarea component instance
  */
 export interface TextareaInstance {

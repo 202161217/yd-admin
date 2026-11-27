@@ -36,6 +36,7 @@ import YdDatePicker from "../src/components/base/date-picker/date-picker.vue";
 import YdTimePicker from "../src/components/base/time-picker/time-picker.vue";
 import YdPinInput from "../src/components/base/pin-input/pin-input.vue";
 import YdPromptInput from "../src/components/base/prompt-input/prompt-input.vue";
+import YdMention from "../src/components/base/mention/mention.vue";
 
 /** 把控件放进一个校验失败的 YdFormItem，返回 wrapper（已触发 validate） */
 async function mountWithError(child: Component, props: Record<string, unknown> = {}) {
@@ -118,6 +119,7 @@ const CASES: Case[] = [
   { name: "YdTimePicker", component: YdTimePicker, selector: "input" },
   { name: "YdPinInput", component: YdPinInput, props: { length: 4 }, selector: "input" },
   { name: "YdPromptInput", component: YdPromptInput, selector: "textarea" },
+  { name: "YdMention", component: YdMention, selector: 'input[role="combobox"]' },
 ];
 
 describe("表单错误与控件的 aria 关联", () => {
@@ -197,6 +199,32 @@ describe("filterable 分支同样透传错误态", () => {
   });
 });
 
+describe("Mention 的表单关联（第 281 轮：input 曾无 id、无 aria 透传）", () => {
+  test("label[for] 与 input id 一致", async () => {
+    const wrapper = await mountWithError(YdMention);
+    const label = wrapper.find(".yd-form-item__label");
+    expect(label.exists(), "FormItem 应渲染 label").toBe(true);
+    const control = wrapper.find('input[role="combobox"]');
+    expect(control.exists()).toBe(true);
+    expect(control.attributes("id"), "input 必须承接 FormItem 的 inputId").toBeTruthy();
+    expect(label.attributes("for")).toBe(control.attributes("id"));
+    wrapper.unmount();
+  });
+});
+
+describe("错误元素的播报通道（第 281 轮）", () => {
+  test("role=alert 不被显式 aria-live 降级", async () => {
+    const wrapper = await mountWithError(YdInput);
+    const errEl = wrapper.find(".yd-form-item__error");
+    expect(errEl.exists()).toBe(true);
+    expect(errEl.attributes("role")).toBe("alert");
+    // 显式 aria-live="polite" 会覆盖 role=alert 隐含的 assertive —— 全库其余 5 处
+    // alert 均为裸 role，form-item 是唯一显式降级者（错误应尽快播报）。
+    expect(errEl.attributes("aria-live")).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
 describe("无错误时不添加 aria 属性（不制造噪音）", () => {
   test("YdSelect 无错误时既无 aria-invalid 也无 aria-describedby", async () => {
     const wrapper = mount(YdSelect, {
@@ -205,6 +233,96 @@ describe("无错误时不添加 aria 属性（不制造噪音）", () => {
     const control = wrapper.find('[role="combobox"]');
     expect(control.attributes("aria-invalid")).toBeUndefined();
     expect(control.attributes("aria-describedby")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  test("YdMention 无 FormItem 上下文时不渲染错误 aria（正对照）", async () => {
+    const wrapper = mount(YdMention, { props: { modelValue: "" } });
+    const control = wrapper.find('input[role="combobox"]');
+    expect(control.exists()).toBe(true);
+    expect(control.attributes("aria-invalid")).toBeUndefined();
+    expect(control.attributes("aria-describedby")).toBeUndefined();
+    expect(control.attributes("aria-required")).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe("必填字段的 aria-required（第 279 轮）", () => {
+  /**
+   * 必填态与错误态相互独立：required prop 直接挂 FormItem，不触发 validate。
+   * 修复前 ariaAttrs 只在 errorMessage 非空时产出属性，required 字段全程静音。
+   */
+  async function mountWithRequired(
+    child: Component,
+    childProps: Record<string, unknown> = {},
+    itemProps: Record<string, unknown> = {},
+  ) {
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          return () =>
+            h(
+              YdForm,
+              { modelValue: { a: "" } },
+              {
+                default: () =>
+                  h(
+                    YdFormItem,
+                    { label: "字段", prop: "a", required: true, ...itemProps },
+                    { default: () => h(child, { modelValue: undefined, ...childProps }) },
+                  ),
+              },
+            );
+        },
+      }),
+      { attachTo: document.body },
+    );
+    await nextTick();
+    await nextTick();
+    return wrapper;
+  }
+
+  for (const c of [
+    { name: "YdInput", component: YdInput, props: {}, selector: "input" },
+    {
+      name: "YdSelect",
+      component: YdSelect,
+      props: { options: [{ label: "A", value: "a" }] },
+      selector: '[role="combobox"]',
+    },
+    {
+      name: "YdCheckboxGroup",
+      component: YdCheckboxGroup,
+      props: { options: [{ label: "A", value: "a" }] },
+      selector: '[role="group"]',
+    },
+    { name: "YdMention", component: YdMention, props: {}, selector: 'input[role="combobox"]' },
+  ]) {
+    test(`${c.name} 必填时控件带 aria-required`, async () => {
+      const wrapper = await mountWithRequired(c.component, c.props);
+      const control = wrapper.find(c.selector);
+      expect(control.exists(), `${c.name}: 未找到可交互元素 ${c.selector}`).toBe(true);
+      expect(control.attributes("aria-required"), `${c.name}: 必填字段必须播报 required`).toBe(
+        "true",
+      );
+      wrapper.unmount();
+    });
+  }
+
+  test("requiredMark=false 只隐藏星号，aria-required 语义仍在", async () => {
+    const wrapper = await mountWithRequired(YdInput, {}, { requiredMark: false });
+    expect(wrapper.find(".yd-form-item__required").exists()).toBe(false);
+    const control = wrapper.find("input");
+    expect(control.exists()).toBe(true);
+    expect(control.attributes("aria-required")).toBe("true");
+    wrapper.unmount();
+  });
+
+  test("非必填字段不播报 aria-required（正对照）", async () => {
+    const wrapper = await mountWithRequired(YdInput, {}, { required: false });
+    const control = wrapper.find("input");
+    expect(control.exists()).toBe(true);
+    expect(control.attributes("aria-required")).toBeUndefined();
     wrapper.unmount();
   });
 });

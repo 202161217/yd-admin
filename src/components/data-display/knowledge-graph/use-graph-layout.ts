@@ -35,7 +35,16 @@ export function useGraphLayout(params: UseGraphLayoutParams) {
       case "preset": {
         const preset: KgPositions = {};
         for (const e of graph.entities) {
-          if (typeof e.x === "number" && typeof e.y === "number") {
+          // `typeof x === "number"` 拦不住 `NaN` / `±Infinity` —— 它们都是合法 `number`。
+          // 坏坐标一旦进 positions，`computeBoundingBox` 的 min/max 累加器被污染
+          // （`Math.min(NaN, …)` 返回 NaN）⇒ `fitView` 算出 `scale: NaN` ⇒ 整图空白；
+          // 同时 `onLayoutEnd` 把坏坐标交给消费者。缺坐标的实体按「未定位」跳过。
+          if (
+            typeof e.x === "number" &&
+            Number.isFinite(e.x) &&
+            typeof e.y === "number" &&
+            Number.isFinite(e.y)
+          ) {
             preset[e.id] = { x: e.x, y: e.y };
           }
         }

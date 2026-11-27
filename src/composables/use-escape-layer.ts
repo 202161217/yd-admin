@@ -18,7 +18,7 @@
  * ```
  * 层级随响应式状态自动出入栈，无需手动配对，避免「开关不同步导致栈泄漏」。
  */
-import { onUnmounted, watch, type MaybeRefOrGetter } from "vue";
+import { onUnmounted, toValue, watch, type MaybeRefOrGetter } from "vue";
 
 interface LayerEntry {
   id: number;
@@ -105,7 +105,15 @@ export function useEscapeLayer(active: MaybeRefOrGetter<boolean>): UseEscapeLaye
    */
   const ssr = typeof document === "undefined";
 
-  const read = () => (typeof active === "function" ? active() : active) === true;
+  /**
+   * 参数类型是 `MaybeRefOrGetter`，三种写法都必须支持。
+   *
+   * ⚠️ 不能用 `typeof active === "function" ? active() : active === true`：
+   * `Ref` 既不是函数、也不 `=== true`，后者恒为 `false` —— 层级永远不入栈，
+   * `claim()` 恒 `false`，该组件对 Escape 完全静默。类型检查放行、无运行时告警，
+   * 症状与「不在栈顶」逐字节相同（实测 `depth = 0`）。
+   */
+  const read = () => toValue(active) === true;
 
   if (!ssr) {
     watch(

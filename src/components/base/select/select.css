@@ -242,6 +242,22 @@
 .yd-select__option:hover:not(.yd-select__option--disabled) {
   background: var(--yd-color-muted);
 }
+/**
+ * 键盘游标（`focusedIndex` 驱动的 `aria-activedescendant` 落点）。
+ *
+ * 这个类此前**没有任何样式规则**：键盘用户按方向键时，`focusedIndex` 会移动、
+ * 读屏会播报，但屏幕上完全看不出高亮在哪 —— 只有鼠标 hover 才有 `:hover` 反馈。
+ *
+ * 用 `outline` 而非 `background`：同族的 `YdTreeSelect` 就是 `outline: 2px solid
+ * primary-300; outline-offset: -2px`。**选 outline 是结构性的正确**——
+ * `background` 会与 `--active` 的 `primary-50` 争抢同一属性，只能靠特异度 + 声明顺序
+ * 分胜负（`:not()` 曾因此把已选中行盖成 muted）；`outline` 与背景互不干扰，
+ * 「已选中」和「游标在此」可以**同时可见**，也不需要 `:where()` 那类特异度手术。
+ */
+.yd-select__option--focused:not(.yd-select__option--disabled) {
+  outline: 2px solid var(--yd-color-primary-300);
+  outline-offset: -2px;
+}
 .yd-select__option--active {
   color: var(--yd-color-primary-600);
   font-weight: var(--yd-font-weight-medium);

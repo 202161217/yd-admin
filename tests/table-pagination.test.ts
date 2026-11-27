@@ -138,3 +138,47 @@ describe("YdTablePagination", () => {
     expect(activeBtn?.text()).toBe("3");
   });
 });
+
+/**
+ * `currentPage` 越界（第一百八十七轮，与 `YdPagination` 同口径）。
+ *
+ * 总条数变小而父组件尚未回写时，旧实现的高亮条件 `page === currentPage` 一个都
+ * 命不中（零高亮、无 `aria-current`），且「上一页」点击被范围检查拒绝 ⇒ 无反应。
+ */
+describe("YdTablePagination — currentPage 越界", () => {
+  const activeTexts = (w: ReturnType<typeof mount>) =>
+    w.findAll(".yd-table__page-btn--active").map((n) => n.text());
+
+  test("total 收缩后仍显示唯一高亮与 aria-current", async () => {
+    const w = mount(YdTablePagination, {
+      props: { pagination: true, total: 100, pageSize: 10, currentPage: 5 },
+    });
+    expect(activeTexts(w)).toEqual(["5"]);
+    await w.setProps({ total: 30 });
+    expect(activeTexts(w)).toEqual(["3"]);
+    expect(w.findAll("[aria-current='page']").length).toBe(1);
+    w.unmount();
+  });
+
+  test("NaN / 越界 currentPage 不再零高亮", () => {
+    for (const [cp, expected] of [
+      [Number.NaN, "1"],
+      [0, "1"],
+      [99, "10"],
+    ] as const) {
+      const w = mount(YdTablePagination, {
+        props: { pagination: true, total: 100, pageSize: 10, currentPage: cp },
+      });
+      expect(activeTexts(w)).toEqual([expected]);
+      w.unmount();
+    }
+  });
+
+  test("正向对照：合法 currentPage 正常高亮", () => {
+    const w = mount(YdTablePagination, {
+      props: { pagination: true, total: 100, pageSize: 10, currentPage: 4 },
+    });
+    expect(activeTexts(w)).toEqual(["4"]);
+    w.unmount();
+  });
+});

@@ -254,6 +254,7 @@
 import "./agent-workflow.css";
 import { ref, computed, watch, useId } from "vue";
 import { cn } from "../../../utils/core";
+import { scrollBehavior } from "../../../utils/prefers-reduced-motion";
 import { formatDuration, formatTokens as formatTokensShared } from "../../../utils/format-duration";
 import { useConfig } from "../../../composables/use-config";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
@@ -300,7 +301,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 // 消费者可能显式传 null（接口未就绪时是常态）：withDefaults 只兜 undefined，
 // 统一在这里归一，下游按非空类型读取。
-const steps = computed<WorkflowStep[]>(() => props.steps ?? []);
+const steps = computed<WorkflowStep[]>(() => {
+  const list = Array.isArray(props.steps) ? props.steps : [];
+  return list.some((step) => !step) ? list.filter(Boolean) : list;
+});
 
 const emit = defineEmits<{
   stop: [step?: WorkflowStep];
@@ -317,11 +321,6 @@ const resolvedTheme = computed<"light" | "dark">(() =>
 );
 const expandedSteps = ref(new Set<string | number>());
 const instanceId = `aw-${useId()}`;
-
-// —— 初始化展开状态 ——
-if (props.defaultExpanded) {
-  steps.value.forEach((step, i) => expandedSteps.value.add(step.id ?? i));
-}
 
 function stepBodyId(step: WorkflowStep, index: number): string {
   return `${instanceId}-body-${String(step.id ?? index)}`;
@@ -492,7 +491,8 @@ function scrollToStep(step: WorkflowStep, index: number) {
   const key = step.id ?? index;
   const stepElement = rootRef.value?.querySelector(`[data-step-index="${index}"]`);
   if (stepElement) {
-    stepElement.scrollIntoView({ behavior: "smooth", block: "center" });
+    // 写死 "smooth" 会绕过 tokens/animation.css 的 scroll-behavior 契约（见 scrollBehavior 注释）
+    stepElement.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
     if (props.collapsible && !expandedSteps.value.has(key)) {
       expandedSteps.value.add(key);
     }
@@ -511,11 +511,32 @@ const liveRegionText = computed(() => {
   return t("agentWorkflow.announceDone");
 });
 
+/**
+ * `defaultExpanded` 落定（只应用一次）。
+ *
+ * ⚠️ 不能写成 setup 顶层的 `if (props.defaultExpanded)`：步骤常在挂载后异步到达，
+ * 那时 `steps` 还是 `[]`，一次性的展开会把空列表遍历完就结束 —— 表现为
+ * 「声明了 defaultExpanded 却全部折叠」。与 `YdTree` / `YdTable` 的
+ * `defaultExpandAll` 保持同一套「数据首次非空时生效」语义。
+ */
+let defaultExpandedApplied = false;
+
+function applyDefaultExpanded() {
+  if (defaultExpandedApplied) return;
+  if (!props.defaultExpanded) return;
+  if (steps.value.length === 0) return;
+  steps.value.forEach((step, i) => expandedSteps.value.add(step.id ?? i));
+  defaultExpandedApplied = true;
+}
+
+applyDefaultExpanded();
+
 // 自动展开运行中的步骤
 watch(
   () => steps.value,
   (list) => {
     if (!props.collapsible) return;
+    applyDefaultExpanded();
     list.forEach((step, index) => {
       if (step.status === "running") expandedSteps.value.add(step.id ?? index);
     });

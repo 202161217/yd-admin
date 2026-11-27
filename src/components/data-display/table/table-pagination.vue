@@ -3,9 +3,9 @@
     <button
       type="button"
       :class="e('page-btn')"
-      :disabled="currentPage <= 1"
+      :disabled="safeCurrentPage <= 1"
       :aria-label="t('pagination.prev')"
-      @click="handlePageChange(currentPage - 1)"
+      @click="handlePageChange(safeCurrentPage - 1)"
     >
       <YdIcon name="arrowLeft" :size="14" />
     </button>
@@ -22,9 +22,9 @@
       <button
         type="button"
         v-else
-        :class="[e('page-btn'), { [e('page-btn--active')]: page === currentPage }]"
+        :class="[e('page-btn'), { [e('page-btn--active')]: page === safeCurrentPage }]"
         :aria-label="t('pagination.page', { page })"
-        :aria-current="page === currentPage ? 'page' : undefined"
+        :aria-current="page === safeCurrentPage ? 'page' : undefined"
         @click="handlePageChange(page as number)"
       >
         {{ page }}
@@ -33,9 +33,9 @@
     <button
       type="button"
       :class="e('page-btn')"
-      :disabled="currentPage >= totalPages"
+      :disabled="safeCurrentPage >= totalPages"
       :aria-label="t('pagination.next')"
-      @click="handlePageChange(currentPage + 1)"
+      @click="handlePageChange(safeCurrentPage + 1)"
     >
       <YdIcon name="arrowRight" :size="14" />
     </button>
@@ -105,18 +105,29 @@ const safeTotal = computed(() =>
   Number.isFinite(props.total) && props.total > 0 ? props.total : 0,
 );
 
+/**
+ * 渲染与交互共用的当前页（与 `YdPagination` 同口径）。
+ *
+ * 总条数变小而父组件尚未回写时（筛选后 `total` 100→30、`currentPage` 仍是 5），
+ * 旧实现会让高亮条件 `page === currentPage` 一个都命不中、`aria-current` 全缺，
+ * 且「上一页」点击因 `handlePageChange` 的范围检查被拒 ⇒ 无任何反应。
+ * 夹紧后既给出唯一当前页，也保证翻页总能走出去；不静默改父组件状态。
+ */
+const safeCurrentPage = computed(() => {
+  const raw = props.currentPage;
+  const page = Number.isFinite(raw) ? Math.floor(raw) : 1;
+  return Math.min(totalPages.value, Math.max(1, page));
+});
+
 const visiblePages = computed(() => {
-  if (totalPages.value <= 7) return Array.from({ length: totalPages.value }, (_, i) => i + 1);
+  const total = totalPages.value;
+  const current = safeCurrentPage.value;
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
   const pages: (number | string)[] = [1];
-  if (props.currentPage > 3) pages.push("...");
-  for (
-    let i = Math.max(2, props.currentPage - 1);
-    i <= Math.min(totalPages.value - 1, props.currentPage + 1);
-    i++
-  )
-    pages.push(i);
-  if (props.currentPage < totalPages.value - 2) pages.push("...");
-  pages.push(totalPages.value);
+  if (current > 3) pages.push("...");
+  for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) pages.push(i);
+  if (current < total - 2) pages.push("...");
+  pages.push(total);
   return pages;
 });
 

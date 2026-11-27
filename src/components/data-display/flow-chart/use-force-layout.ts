@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 import type { FlowNode, FlowConnection, ForceLayoutConfig } from "./types";
-import { getNodeWidth, getNodeHeight } from "./utils";
+import { getNodeWidth, getNodeHeight, finiteCoord, finiteOr } from "./utils";
 
 interface ForceNode {
   id: string;
@@ -33,14 +33,28 @@ export function useForceLayout(
   connections: Ref<FlowConnection[]>,
   config?: ForceLayoutConfig,
 ) {
-  const width = config?.width ?? 800;
-  const height = config?.height ?? 600;
-  const chargeStrength = config?.chargeStrength ?? -300;
-  const linkDistance = config?.linkDistance ?? 100;
-  const centerGravity = config?.centerGravity ?? 0.1;
-  const velocityDecay = config?.velocityDecay ?? 0.4;
-  const maxIterations = config?.maxIterations ?? 300;
-  const alphaThreshold = config?.alphaThreshold ?? 0.01;
+  /**
+   * 八个选项此前全是裸 `?? 默认值`，而 `??` 只兜 `undefined` —— `NaN` / `Infinity` 原样
+   * 进入模拟。实测后果分三档：`width` / `chargeStrength` / `linkDistance` / `centerGravity`
+   * 的 `NaN` 让**所有节点坐标变 `NaN`**（再经 `applyPositionChanges` 写回消费者数据）；
+   * `maxIterations` / `alphaThreshold` 的 `NaN` 让循环条件恒假、**一次都不迭代**，
+   * 输出静默等于初始位置；`velocityDecay: Infinity` 把每个节点直接推平到边界角。
+   *
+   * 归一按语义分两类：画布尺寸与步长必须为正有限数（0 = 没有活动空间）；强度 / 衰减 /
+   * 阈值 / 迭代上限允许 0 与负数（消费者的显式选择），只挡非有限值。
+   */
+  function resolvedConfig() {
+    return {
+      width: finiteOr(config?.width, 800),
+      height: finiteOr(config?.height, 600),
+      chargeStrength: finiteCoord(config?.chargeStrength, -300),
+      linkDistance: finiteCoord(config?.linkDistance, 100),
+      centerGravity: finiteCoord(config?.centerGravity, 0.1),
+      velocityDecay: finiteCoord(config?.velocityDecay, 0.4),
+      maxIterations: finiteCoord(config?.maxIterations, 300),
+      alphaThreshold: finiteCoord(config?.alphaThreshold, 0.01),
+    };
+  }
 
   const positionedNodes = ref<FlowNode[]>([]);
   const isRunning = ref(false);
@@ -56,11 +70,26 @@ export function useForceLayout(
 
     isRunning.value = true;
 
+    const {
+      width,
+      height,
+      chargeStrength,
+      linkDistance,
+      centerGravity,
+      velocityDecay,
+      maxIterations,
+      alphaThreshold,
+    } = resolvedConfig();
+
     // Initialize force nodes from current positions (or center if no positions)
+    // 初始位置归一：`n.x || width / 2` 同时错两次 —— `x: 0`（合法的画布原点）被当成
+    // 「未设置」而挪到中心，`x: Infinity` 则 truthy 通过，随后 `dx/Infinity = NaN` 污染
+    // 每对节点的速度，整轮模拟输出全是 NaN 并由 `applyPositionChanges` 写回节点。
+    // `finiteCoord` 只把非有限值当成「没有位置」，与本行的 `||` 意图一致且不误伤 0。
     const forceNodes: ForceNode[] = nodes.value.map((n) => ({
       id: n.id,
-      x: n.x || width / 2,
-      y: n.y || height / 2,
+      x: finiteCoord(n.x, width / 2),
+      y: finiteCoord(n.y, height / 2),
       vx: 0,
       vy: 0,
       fx: null,

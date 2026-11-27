@@ -3,12 +3,15 @@ import type { FlowNode, FlowConnection, LayoutDirection } from "./types";
 import {
   getNodeWidth,
   getNodeHeight,
+  getNodeX,
+  getNodeY,
   getNodeBounds,
   computeExitEntry,
   type RoutePoint,
   type NodeBounds,
 } from "./utils";
 import { manhattanRoute } from "./use-manhattan-router";
+import { parsePathToSegments } from "./use-jumpover";
 
 interface OrthogonalSegment {
   start: RoutePoint;
@@ -80,9 +83,13 @@ function computeRankAwareExitEntry(
 function nodeToObstacle(node: FlowNode, padding: number = 8): Obstacle {
   const w = getNodeWidth(node);
   const h = getNodeHeight(node);
+  // 坐标必须与尺寸同源归一：坏坐标会让整个障碍框变 NaN，而 `segmentIntersectsObstacle`
+  // 的包围盒早退比较全是 false ⇒ 该节点从避障集合里静默消失、连线直接穿过它。
+  const x = getNodeX(node);
+  const y = getNodeY(node);
   return {
-    x: node.x - padding,
-    y: node.y - padding,
+    x: x - padding,
+    y: y - padding,
     width: w + padding * 2,
     height: h + padding * 2,
     padding,
@@ -90,38 +97,56 @@ function nodeToObstacle(node: FlowNode, padding: number = 8): Obstacle {
 }
 
 /**
- * Check if a horizontal or vertical segment intersects an obstacle
+ * Check if a segment (any direction) intersects an axis-aligned obstacle rect.
+ *
+ * ⚠️ 只判「水平 / 垂直」会让**任意斜线段一律返回 false** —— `straight` 风格在
+ * 两节点不同高时就是斜线，`bezier` 展平后的弦同样带斜率。实测：遮挡节点正压
+ * 在斜线中点上，`connectionHasCollision` 仍返回 false，避障反馈完全失效。
+ * 这里用分离轴（线段的两条法线 + rect 的两条轴）判定，轴对齐退化情形
+ * （线段法线与 rect 轴重合）结果与旧的闭区间判定一致。
  */
 function segmentIntersectsObstacle(seg: OrthogonalSegment, obstacle: Obstacle): boolean {
   const { start, end } = seg;
+  const rect = {
+    minX: obstacle.x,
+    maxX: obstacle.x + obstacle.width,
+    minY: obstacle.y,
+    maxY: obstacle.y + obstacle.height,
+  };
 
-  // Horizontal segment
-  if (Math.abs(start.y - end.y) < 0.001) {
-    const y = start.y;
-    const minX = Math.min(start.x, end.x);
-    const maxX = Math.max(start.x, end.x);
-    return (
-      y >= obstacle.y &&
-      y <= obstacle.y + obstacle.height &&
-      maxX >= obstacle.x &&
-      minX <= obstacle.x + obstacle.width
-    );
+  // 线段包围盒与 rect 不重叠 → 必然不相交
+  const segMinX = Math.min(start.x, end.x);
+  const segMaxX = Math.max(start.x, end.x);
+  const segMinY = Math.min(start.y, end.y);
+  const segMaxY = Math.max(start.y, end.y);
+  if (segMaxX < rect.minX || segMinX > rect.maxX || segMaxY < rect.minY || segMinY > rect.maxY) {
+    return false;
   }
 
-  // Vertical segment
-  if (Math.abs(start.x - end.x) < 0.001) {
-    const x = start.x;
-    const minY = Math.min(start.y, end.y);
-    const maxY = Math.max(start.y, end.y);
-    return (
-      x >= obstacle.x &&
-      x <= obstacle.x + obstacle.width &&
-      maxY >= obstacle.y &&
-      minY <= obstacle.y + obstacle.height
-    );
-  }
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
 
-  return false;
+  // 轴对齐线段：包围盒重叠即相交，无需再试其它轴
+  if (Math.abs(dy) < 0.001 || Math.abs(dx) < 0.001) return true;
+
+  // 斜线：包围盒已排除 x/y 两轴，只需再试线段法线这一条额外轴
+  // （线段只有一条边方向，SAT 的完整轴集 = rect 两轴 + 线段法线）
+  const nx = -dy;
+  const ny = dx;
+  const projSegStart = nx * start.x + ny * start.y;
+  const projSegEnd = nx * end.x + ny * end.y;
+  let projRectMin = Infinity;
+  let projRectMax = -Infinity;
+  for (const cx of [rect.minX, rect.maxX]) {
+    for (const cy of [rect.minY, rect.maxY]) {
+      const p = nx * cx + ny * cy;
+      if (p < projRectMin) projRectMin = p;
+      if (p > projRectMax) projRectMax = p;
+    }
+  }
+  const segLo = Math.min(projSegStart, projSegEnd);
+  const segHi = Math.max(projSegStart, projSegEnd);
+  return !(segHi < projRectMin || segLo > projRectMax);
 }
 
 /**
@@ -187,32 +212,42 @@ function generateOrthogonalPathAvoiding(
     return altSegments;
   }
 
-  // If both directions collide, try a 3-segment route with offset
-  // This creates an S-shape or Z-shape path
-  const offset = 30;
-  const segments: OrthogonalSegment[] = [];
+  // If both directions collide, try a 3-segment detour.
+  //
+  // ⚠️ 必须**两侧都试**且**逐级放大偏移**。旧实现只试一个方向、固定 30px：
+  // 障碍正好压在中间时，30px 翻不过去（40px 高的节点 + 8px padding ⇒ 56px），
+  // 于是静默回落到直穿路径 —— 画面上的表现就是「连线穿过节点」，没有任何报错。
+  // 实测 a(100,100,120×60) → b(400,100,120×60)、第三节点 (200,120,100×40)：
+  // 向下 30px 仍相撞，向上 30px 则可以绕开，旧实现不会去试上侧。
+  const OFFSETS = [30, 60, 90, 120, 160, 200];
 
-  if (direction === "horizontal") {
-    // Route around: go up/down first, then horizontal, then down/up
-    const firstTurn = to.y > from.y ? from.y - offset : from.y + offset;
-    segments.push({ start: from, end: { x: from.x, y: firstTurn } });
-    segments.push({ start: { x: from.x, y: firstTurn }, end: { x: to.x, y: firstTurn } });
-    segments.push({ start: { x: to.x, y: firstTurn }, end: to });
-  } else {
-    // Route around: go left/right first, then vertical, then right/left
-    const firstTurn = to.x > from.x ? from.x - offset : from.x + offset;
-    segments.push({ start: from, end: { x: firstTurn, y: from.y } });
-    segments.push({ start: { x: firstTurn, y: from.y }, end: { x: firstTurn, y: to.y } });
-    segments.push({ start: { x: firstTurn, y: to.y }, end: to });
+  function buildDetour(delta: number): OrthogonalSegment[] {
+    if (direction === "horizontal") {
+      // 先竖直让开、再水平、最后落回目标高度
+      const firstTurn = from.y + delta;
+      return [
+        { start: from, end: { x: from.x, y: firstTurn } },
+        { start: { x: from.x, y: firstTurn }, end: { x: to.x, y: firstTurn } },
+        { start: { x: to.x, y: firstTurn }, end: to },
+      ];
+    }
+    // 先水平让开、再竖直、最后落回目标横向位置
+    const firstTurn = from.x + delta;
+    return [
+      { start: from, end: { x: firstTurn, y: from.y } },
+      { start: { x: firstTurn, y: from.y }, end: { x: firstTurn, y: to.y } },
+      { start: { x: firstTurn, y: to.y }, end: to },
+    ];
   }
 
-  // Check if this path works
-  const newCollision = segments.some((seg) =>
-    obstacles.some((obs) => segmentIntersectsObstacle(seg, obs)),
-  );
-
-  if (!newCollision) {
-    return segments;
+  for (const offset of OFFSETS) {
+    for (const sign of [-1, 1]) {
+      const segments = buildDetour(offset * sign);
+      const collides = segments.some((seg) =>
+        obstacles.some((obs) => segmentIntersectsObstacle(seg, obs)),
+      );
+      if (!collides) return segments;
+    }
   }
 
   // Fallback: use the simple direct path (will overlap obstacles)
@@ -299,18 +334,52 @@ export function useOrthogonalRoute(
   });
 
   /**
-   * Pre-compute obstacles (all nodes as obstacles)
+   * Pre-compute obstacles (all nodes as obstacles) —— 对外暴露的全量集合
+   *
+   * ⚠️ 这个集合**不能**直接用于某条连线的避障：它的出口/入口点恰好落在
+   * from/to 自己那个已加 padding 的障碍框边界上，`segmentIntersectsObstacle`
+   * 会判定「相交」，于是任何一条连线都「碰撞」。实测两节点相距 300px、
+   * 中间无任何遮挡时 `connectionHasCollision` 仍是 `true`。
+   * 给单条连线算路径时必须用 {@link obstaclesExcluding} 把端点自身剔掉。
    */
   const obstacles = computed(() => {
     return nodes.value.map((node) => nodeToObstacle(node, obstaclePadding));
   });
 
   /**
+   * 某条连线的可用障碍集：剔除 from/to 自身。
+   *
+   * 同族的 `use-connection-render.ts` 的 manhattan 分支一直是这么做的
+   * （`if (other.id === conn.from || other.id === conn.to) continue`），
+   * 本文件此前漏了这一步，是同一族里唯一没跟上的一处。
+   */
+  const obstacleRects = computed(() => {
+    const map = new Map<string, Obstacle>();
+    for (const node of nodes.value) {
+      map.set(node.id, nodeToObstacle(node, obstaclePadding));
+    }
+    return map;
+  });
+
+  function obstaclesExcluding(fromId: string, toId: string): Obstacle[] {
+    const out: Obstacle[] = [];
+    for (const [id, obs] of obstacleRects.value) {
+      if (id === fromId || id === toId) continue;
+      out.push(obs);
+    }
+    return out;
+  }
+
+  /**
    * Path cache: memoize path strings by connection signature.
-   * Key: "fromId:toId:style:fromCx:fromCy:toCx:toCy"
-   * Value: full route result (path, label, exit/entry, segments, waypoints)
-   * This avoids recomputing identical paths when only viewport changes.
    * Capped at 500 entries to prevent unbounded memory growth.
+   *
+   * ⚠️ 键必须覆盖**所有真正参与计算**的输入，只记中心点是不够的：
+   * 出口/入口是 `x + width` / `y + height`，`{x:-60,y:-30,w:240,h:120}` 与
+   * `{x:0,y:0,w:120,h:60}` 中心完全相同、端口却差 120px。实测宽高翻倍后
+   * 仍返回上一份路径（`M 220 130 …`，正确应为 `M 280 130 …`）。
+   * 同理，障碍集合变化（拖动无关节点挡住去路）也必须让键失效 ——
+   * 旧键不含障碍，绕行结果被固化成直穿。这里把两者的指纹一起拼进键。
    */
   const PATH_CACHE_MAX = 500;
   const pathCache = new Map<string, OrthogonalRouteResult>();
@@ -320,12 +389,30 @@ export function useOrthogonalRoute(
     fromBounds: NodeBounds,
     toBounds: NodeBounds,
     branchIdx: number,
-    fromRank?: number,
-    toRank?: number,
+    fromRank: number | undefined,
+    toRank: number | undefined,
+    obstacleKey: string,
   ): string {
     const fr = fromRank ?? "R";
     const tr = toRank ?? "R";
-    return `${conn.from}:${conn.to}:${conn.style || defaultStyle}:${branchIdx}:${fr}:${tr}:${fromBounds.cx}:${fromBounds.cy}:${toBounds.cx}:${toBounds.cy}`;
+    const geom = (b: NodeBounds): string => `${b.x},${b.y},${b.width},${b.height}`;
+    return [
+      conn.from,
+      conn.to,
+      conn.style || defaultStyle,
+      branchIdx,
+      fr,
+      tr,
+      geom(fromBounds),
+      geom(toBounds),
+      obstacleKey,
+    ].join(":");
+  }
+
+  /** 障碍指纹：只在有第三方节点时才需要拼进键，两节点场景退化为空串 */
+  function obstacleFingerprint(rects: readonly Obstacle[]): string {
+    if (rects.length === 0) return "";
+    return rects.map((o) => `${o.x},${o.y},${o.width},${o.height}`).join("|");
   }
 
   /** Evict oldest cache entries when size exceeds cap */
@@ -379,7 +466,16 @@ export function useOrthogonalRoute(
       const toRank = rankMap?.get(conn.to);
 
       // Check cache first
-      const cacheKey = getPathKey(conn, fromBounds, toBounds, branchIdx, fromRank, toRank);
+      const connObstacles = obstaclesExcluding(conn.from, conn.to);
+      const cacheKey = getPathKey(
+        conn,
+        fromBounds,
+        toBounds,
+        branchIdx,
+        fromRank,
+        toRank,
+        obstacleFingerprint(connObstacles),
+      );
       const cached = pathCache.get(cacheKey);
       if (cached) {
         return cached;
@@ -404,12 +500,7 @@ export function useOrthogonalRoute(
 
       switch (style) {
         case "orthogonal":
-          segments = generateOrthogonalPathAvoiding(
-            exit,
-            entry,
-            effectiveDirection,
-            obstacles.value,
-          );
+          segments = generateOrthogonalPathAvoiding(exit, entry, effectiveDirection, connObstacles);
           path = segmentsToPath(segments);
           // Extract waypoints from segments
           for (const seg of segments) {
@@ -438,7 +529,7 @@ export function useOrthogonalRoute(
                 height: fromBounds.height,
               },
               { x: toBounds.x, y: toBounds.y, width: toBounds.width, height: toBounds.height },
-              obstacles.value.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })),
+              connObstacles.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })),
               { gridSize: 10, obstaclePadding: 8 },
             );
             if (result) {
@@ -455,12 +546,7 @@ export function useOrthogonalRoute(
             }
           }
           // Fallback to orthogonal if manhattan fails
-          segments = generateOrthogonalPathAvoiding(
-            exit,
-            entry,
-            effectiveDirection,
-            obstacles.value,
-          );
+          segments = generateOrthogonalPathAvoiding(exit, entry, effectiveDirection, connObstacles);
           path = segmentsToPath(segments);
           for (const seg of segments) {
             waypoints.push(seg.end);
@@ -490,6 +576,13 @@ export function useOrthogonalRoute(
 
           path = `M ${exit.x} ${exit.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${entry.x} ${entry.y}`;
           waypoints.push(cp1, cp2, entry);
+          // 曲线展平为折线填充 segments：`findConnectionAtPoint` 与
+          // `connectionHasCollision` 都只读 segments，留空会让 bezier 风格
+          // 的连线既点不中、也永远判为不碰撞（实测两者均失效）。
+          segments = parsePathToSegments(path).map((s) => ({
+            start: { x: s.x1, y: s.y1 },
+            end: { x: s.x2, y: s.y2 },
+          }));
           break;
         }
       }
@@ -543,6 +636,7 @@ export function useOrthogonalRoute(
         ? computeRankAwareExitEntry(fromBounds, toBounds, fromRank, toRank, layoutDirection)
         : computeExitEntry(fromBounds, toBounds);
     const effectiveStyle = style || defaultStyle;
+    const connObstacles = obstaclesExcluding(fromNode.id, toNode.id);
 
     let path: string;
     let segments: OrthogonalSegment[] = [];
@@ -550,7 +644,7 @@ export function useOrthogonalRoute(
 
     switch (effectiveStyle) {
       case "orthogonal":
-        segments = generateOrthogonalPathAvoiding(exit, entry, direction, obstacles.value);
+        segments = generateOrthogonalPathAvoiding(exit, entry, direction, connObstacles);
         path = segmentsToPath(segments);
         for (const seg of segments) {
           waypoints.push(seg.end);
@@ -568,7 +662,7 @@ export function useOrthogonalRoute(
         const result = manhattanRoute(
           { x: fromBounds.x, y: fromBounds.y, width: fromBounds.width, height: fromBounds.height },
           { x: toBounds.x, y: toBounds.y, width: toBounds.width, height: toBounds.height },
-          obstacles.value.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })),
+          connObstacles.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })),
           { gridSize: 10, obstaclePadding: 8 },
         );
         if (result) {
@@ -583,7 +677,7 @@ export function useOrthogonalRoute(
           break;
         }
         // Fallback to orthogonal if manhattan fails
-        segments = generateOrthogonalPathAvoiding(exit, entry, direction, obstacles.value);
+        segments = generateOrthogonalPathAvoiding(exit, entry, direction, connObstacles);
         path = segmentsToPath(segments);
         for (const seg of segments) {
           waypoints.push(seg.end);
@@ -611,6 +705,10 @@ export function useOrthogonalRoute(
 
         path = `M ${exit.x} ${exit.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${entry.x} ${entry.y}`;
         waypoints.push(cp1, cp2, entry);
+        segments = parsePathToSegments(path).map((s) => ({
+          start: { x: s.x1, y: s.y1 },
+          end: { x: s.x2, y: s.y2 },
+        }));
         break;
       }
     }
@@ -671,13 +769,20 @@ export function useOrthogonalRoute(
 
   /**
    * Check if a connection passes through an obstacle
+   *
+   * ⚠️ 必须用 `obstaclesExcluding` —— 端点自身的障碍框包含 padding，出口/入口
+   * 点恰好落在其边界上，用全量集合判定会让**每一条**连线都报碰撞。
    */
   function connectionHasCollision(connectionId: string): boolean {
     const route = getConnectionRoute(connectionId);
     if (!route) return false;
 
+    const conn = connections.value.find((c) => c.id === connectionId);
+    const connObstacles = conn ? obstaclesExcluding(conn.from, conn.to) : obstacles.value;
+    if (connObstacles.length === 0) return false;
+
     return route.segments.some((seg) =>
-      obstacles.value.some((obs) => segmentIntersectsObstacle(seg, obs)),
+      connObstacles.some((obs) => segmentIntersectsObstacle(seg, obs)),
     );
   }
 

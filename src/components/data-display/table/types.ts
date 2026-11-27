@@ -959,6 +959,12 @@ export interface TableHeaderProps {
   draggedColIndex: number | null;
   draggedOverColIndex: number | null;
   seqColumn?: boolean;
+  /**
+   * 开启行拖拽时，表体在序号列之后渲染一个 40px 的拖拽把手列。
+   * 表头必须渲染等宽占位，否则表头会比表体少一列 —— 整张表的列标题全部左移一格
+   * （表现是「标题与数据错位」，但 DOM 合法、无任何报错）。
+   */
+  rowDragEnabled?: boolean;
   checkboxColumn?: boolean;
   radioColumn?: boolean;
   /** 复选框列配置（表级）—— 只有 `showAll` 参与表头渲染 */

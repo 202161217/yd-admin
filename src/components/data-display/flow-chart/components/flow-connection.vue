@@ -125,7 +125,7 @@
 
 <script setup lang="ts">
 import "./flow-connection.css";
-import { computed } from "vue";
+import { computed, useSlots } from "vue";
 import type { Slot, VNode } from "vue";
 import type { FlowConnection } from "../types";
 import { useNamespace } from "../../../../composables/use-namespace";
@@ -194,15 +194,23 @@ const endPoint = computed(() => {
   return { x, y };
 });
 
+const slots = useSlots();
+
 /**
  * Custom edge content — replaces the built-in path/label visuals when an
  * `#edge` scoped slot is provided by the consumer.
+ *
+ * 两个来源都认：`YdFlowChart` 内部以 `edgeSlot` prop 转发（插槽不跨组件继承），
+ * 而本组件被直接使用时由消费者写 `#edge`。`defineSlots` 声明的是后者，
+ * 若只读 prop，直接使用时的 `#edge` 会被静默丢弃。
  */
 const edgeCustomRender = computed<{ render: () => VNode[] } | null>(() => {
-  if (!props.edgeSlot) return null;
+  const slot =
+    props.edgeSlot ?? (typeof slots.edge === "function" ? (slots.edge as Slot) : undefined);
+  if (!slot) return null;
   return {
     render: () =>
-      props.edgeSlot!({
+      slot({
         connection: props.conn,
         start: startPoint.value,
         end: endPoint.value,

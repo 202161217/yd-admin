@@ -16,6 +16,18 @@ function isCompressionSupported(): boolean {
 }
 
 /**
+ * 当前环境能否解压 `gz:` 载荷。
+ *
+ * 与 {@link isCompressionSupported} 分开导出，是因为「**读**一段已有数据」与
+ * 「**写**一段新数据」在同一环境里的可行域不同：写入侧没有 API 时降级成 `raw:`，
+ * 读取侧没有 API 却只能面对一段祖先环境写下的 `gz:` —— 此时**不是数据损坏**，
+ * 只是这台设备暂时解不开。调用方据此必须保留条目，不能按「解密失败」删除。
+ */
+export function isDecompressSupported(): boolean {
+  return typeof DecompressionStream !== "undefined";
+}
+
+/**
  * Compress a string using gzip (CompressionStream API)
  * Falls back to raw Base64 if CompressionStream is unavailable
  * @returns Base64-encoded compressed string (prefixed with "gz:" if compressed)

@@ -112,15 +112,15 @@ const borderValue = ref('shanghai')
 
 ## Radio 属性
 
-| 属性名   | 类型                                       | 默认值       | 说明           |
-| -------- | ------------------------------------------ | ------------ | -------------- |
-| v-model  | `string \| number \| boolean`              | -            | 绑定值         |
-| value    | `string \| number \| boolean`              | -            | 值             |
-| label    | `string`                                   | -            | 显示文本       |
-| disabled | `boolean`                                  | `false`      | 是否禁用       |
-| name     | `string`                                   | `'yd-radio'` | 原生 name 属性 |
-| size     | `'mini' \| 'small' \| 'medium' \| 'large'` | `'medium'`   | 尺寸           |
-| bordered | `boolean`                                  | `false`      | 是否显示边框   |
+| 属性名   | 类型                                       | 默认值     | 说明                                              |
+| -------- | ------------------------------------------ | ---------- | ------------------------------------------------- |
+| v-model  | `string \| number \| boolean`              | -          | 绑定值                                            |
+| value    | `string \| number \| boolean`              | -          | 值                                                |
+| label    | `string`                                   | -          | 显示文本                                          |
+| disabled | `boolean`                                  | `false`    | 是否禁用                                          |
+| name     | `string`                                   | -          | 原生 name 属性；缺省不写，多个独立 Radio 互不影响 |
+| size     | `'mini' \| 'small' \| 'medium' \| 'large'` | `'medium'` | 尺寸                                              |
+| bordered | `boolean`                                  | `false`    | 是否显示边框                                      |
 
 ## Radio 事件
 
@@ -130,17 +130,17 @@ const borderValue = ref('shanghai')
 
 ## RadioGroup 属性
 
-| 属性名      | 类型                                       | 默认值             | 说明                           |
-| ----------- | ------------------------------------------ | ------------------ | ------------------------------ |
-| v-model     | `string \| number \| boolean`              | `''`               | 绑定值                         |
-| options     | `RadioOption[]`                            | `[]`               | 选项列表                       |
-| disabled    | `boolean`                                  | `false`            | 是否禁用全部                   |
-| name        | `string`                                   | `'yd-radio-group'` | 分组名称                       |
-| size        | `'mini' \| 'small' \| 'medium' \| 'large'` | -                  | 尺寸，向下传递                 |
-| type        | `'default' \| 'button'`                    | `'default'`        | 展示类型                       |
-| buttonStyle | `'default' \| 'solid'`                     | `'default'`        | 按钮风格（type=button 时生效） |
-| vertical    | `boolean`                                  | `false`            | 是否纵向排列                   |
-| bordered    | `boolean`                                  | `false`            | 是否显示边框，向下传递         |
+| 属性名      | 类型                                       | 默认值      | 说明                                     |
+| ----------- | ------------------------------------------ | ----------- | ---------------------------------------- |
+| v-model     | `string \| number \| boolean`              | `''`        | 绑定值                                   |
+| options     | `RadioOption[]`                            | `[]`        | 选项列表                                 |
+| disabled    | `boolean`                                  | `false`     | 是否禁用全部                             |
+| name        | `string`                                   | -           | 分组名称；缺省不写，多组之间不会原生互斥 |
+| size        | `'mini' \| 'small' \| 'medium' \| 'large'` | -           | 尺寸，向下传递                           |
+| type        | `'default' \| 'button'`                    | `'default'` | 展示类型                                 |
+| buttonStyle | `'default' \| 'solid'`                     | `'default'` | 按钮风格（type=button 时生效）           |
+| vertical    | `boolean`                                  | `false`     | 是否纵向排列                             |
+| bordered    | `boolean`                                  | `false`     | 是否显示边框，向下传递                   |
 
 ## RadioGroup 事件
 

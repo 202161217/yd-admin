@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <label :class="wrapperClasses">
     <input
       :id="mergedId"
@@ -44,7 +44,11 @@ import { useConfig } from "../../../composables/use-config";
 import type { ComponentSize } from "../../../types";
 import type { FormContext } from "../../form/types";
 import type { FormItemContext } from "../../../constants/injection-keys";
-import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
+import {
+  YD_FORM_KEY,
+  YD_FORM_ITEM_KEY,
+  CHECKBOX_GROUP_KEY,
+} from "../../../constants/injection-keys";
 const { e } = useNamespace("yd-checkbox");
 
 defineOptions({
@@ -84,7 +88,14 @@ const emit = defineEmits<Emits>();
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
 const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
-const mergedId = computed(() => formItemContext?.inputId);
+/**
+ * 组内实例不下发 `id`：一个 `YdCheckboxGroup` / `YdTransfer` 会渲染多个复选框，
+ * 而它们都会读到同一个 `formItemContext.inputId` —— 重复 id 让 FormItem 的
+ * `<label for>` 只命中第一个（点字段标签勾上第一个选项），`getElementById` 也失去唯一性。
+ * 单独使用时仍保留该 id，`label[for]` 的既有契约不变。
+ */
+const group = inject(CHECKBOX_GROUP_KEY, null);
+const mergedId = computed(() => (group?.inGroup ? undefined : formItemContext?.inputId));
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

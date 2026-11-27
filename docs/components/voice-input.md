@@ -73,6 +73,10 @@ function onError(message) {
 }
 </script>
 
+## 无障碍
+
+录音时显示的计时器**不进 live region** —— 它每秒自动刷新，若挂在 `aria-live` 上会让读屏每秒播报一次，把其他播报全部挤掉（WCAG 2.2.2）。录音状态通过按钮的 `aria-label` 与波形区域的 `aria-hidden` 表达；需要时长时从 `stop` 事件的 `duration` 字段读取。
+
 ## 浏览器支持
 
 - 录音：`navigator.mediaDevices.getUserMedia` + `MediaRecorder`（现代浏览器均支持）

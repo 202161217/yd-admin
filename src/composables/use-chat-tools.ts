@@ -73,20 +73,39 @@ export function useChatTools(options: UseChatToolsOptions): UseChatToolsReturn {
     return [...executors.keys()];
   });
 
+  /**
+   * 正在执行中的 `toolCallId`。
+   *
+   * ⚠️ `pendingInterrupt` 在执行器跑完之前**一直是挂起的**（只有 `chat.approve()`
+   * 才会清它），所以「按钮是否可点」在执行期间照旧为真。实测连点两次：
+   * `executor` 调用 **2 次**、`chat.approve` 回灌 **2 次** —— 对 MCP 写操作
+   * （发信、下单、删文件）就是**同一动作执行两遍**，消费者完全没有防护。
+   * 失败路径同理：连点会回灌两条 `{ error }`。
+   *
+   * 用 toolCallId 而不是布尔值：执行期间若挂起项被换成下一条审批，新的审批
+   * 仍应能正常批准（按 id 比对，不误伤）。
+   */
+  const approvingIds = new Set<string>();
+
   async function approve(): Promise<void> {
     const pending = chat.pendingInterrupt.value;
     if (!pending) return;
+    // 同一条审批已在执行 ⇒ 忽略重复点击（见 approvingIds 注释）
+    if (approvingIds.has(pending.toolCallId)) return;
     const executor = executors.get(pending.toolName);
     if (!executor) {
       chat.approve(pending.toolCallId);
       return;
     }
+    approvingIds.add(pending.toolCallId);
     let result: unknown;
     try {
       result = await executor(pending.arguments);
     } catch (err) {
       // 工具执行失败作为工具输出回灌（模型可见的错误语义），而不是中断回合
       result = { error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      approvingIds.delete(pending.toolCallId);
     }
     chat.approve(pending.toolCallId, result);
   }

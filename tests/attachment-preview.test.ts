@@ -125,4 +125,28 @@ describe("YdAttachmentPreview — chip 变体（R10）", () => {
     expect(wrapper.classes()).not.toContain("yd-attachment-preview--chip");
     expect(wrapper.find(".yd-attachment-preview__file").exists()).toBe(true);
   });
+
+  test("KB→MB 舍入跨档时让给 MB，不渲染不存在的刻度 1024.0 KB", () => {
+    const sizeText = (fileSize: number) =>
+      mount(YdAttachmentPreview, { props: { name: "a.txt", fileSize } })
+        .find(".yd-attachment-preview__file-size")
+        .text();
+    expect(sizeText(1048524)).toBe("1023.9 KB");
+    // 1048525 B 在 KB 档 toFixed(1) 后是 "1024.0"，下一字节就是 "1.0 MB"
+    expect(sizeText(1048525)).toBe("1.0 MB");
+    expect(sizeText(1048525)).toBe(sizeText(1048576));
+  });
+
+  test("负数文件大小不渲染成 -5 B（与 upload.vue 的 formatSize 同口径）", () => {
+    const sizeText = (fileSize: number) =>
+      mount(YdAttachmentPreview, { props: { name: "a.txt", fileSize } })
+        .find(".yd-attachment-preview__file-size")
+        .text();
+    // `size` 多由后端回填，负值属合法 number：不判符号就会原样上屏 "-5 B"。
+    expect(sizeText(-5)).toBe("");
+    expect(sizeText(-2048)).toBe("");
+    // 正对照：同样的字面量取绝对值必须正常格式化，证明空串来自符号判据而非格式化失败
+    expect(sizeText(5)).toBe("5 B");
+    expect(sizeText(2048)).toBe("2.0 KB");
+  });
 });

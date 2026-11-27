@@ -61,6 +61,11 @@ watch(enabled, (names) => {
 配 `YdMcpPanel` 做开关面板即可得到完整链路：发现 → 调用 → 审批 → 回灌。
 
 > ⚠️ 执行器的返回值就是**工具输出通道**，会原样进入下一轮上下文——别把内部异常对象整个塞进去，只回 `{ error: message }`。
+>
+> ⚠️ **审批按钮必须按 `pendingInterrupt` 置灰**。挂起项在执行器跑完之前一直是挂起的
+> （只有 `chat.approve()` 才清它），执行期间按钮仍可点。`approve()` 内部已按
+> `toolCallId` 去重（连点只会执行一次），但按钮自身的 `loading`/`disabled` 仍应由
+> 你维护 —— 它同时也是「工具正在跑」的唯一可见反馈。
 
 <script setup>
 import AgentLoopDemo from "./demos/AgentLoopDemo.vue";

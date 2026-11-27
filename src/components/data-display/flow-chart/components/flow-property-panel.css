@@ -233,6 +233,12 @@
   appearance: none;
 }
 
+/* range 输入：outline: none 抹掉默认焦点环（WCAG 2.4.7） */
+.yd-flow-chart__property-rotation-slider:focus-visible {
+  outline: var(--yd-focus-ring-width) solid var(--yd-flow-chart-primary, #3b82f6);
+  outline-offset: 2px;
+}
+
 .yd-flow-chart__property-rotation-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -376,6 +382,14 @@
   border-top: 1px solid var(--yd-flow-chart-border, #e5e6eb);
   padding-top: 12px;
   margin-top: 12px;
+}
+
+/* 校验区小标题：与 panel-title 同一排版族，但作为内嵌分区需下间距把列表推开 */
+.yd-flow-chart__property-section-title {
+  margin: 0 0 8px;
+  font-size: var(--yd-flow-chart-font-size-sm, 12px);
+  font-weight: 600;
+  color: var(--yd-flow-chart-text-primary, #1d2129);
 }
 
 .yd-flow-chart__property-validation-list {

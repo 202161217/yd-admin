@@ -44,13 +44,13 @@
                 :title="resolvedTitle"
                 :messages="messages"
                 :model="model"
-                :models="models"
+                :models="modelsSafe"
                 :streaming="streaming"
                 :streaming-content="streamingContent"
                 :placeholder="placeholder"
                 :disabled="disabled"
                 :show-sidebar="false"
-                :show-model-selector="models.length > 0"
+                :show-model-selector="modelsSafe.length > 0"
                 @send="(content: string, files: File[]) => emit('send', content, files)"
                 @stop="emit('stop')"
                 @regenerate="(messageId: string) => emit('regenerate', messageId)"
@@ -84,6 +84,7 @@ import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n";
 import { useFocusTrap } from "../../../composables/use-focus-trap";
 import { useBodyScrollLock } from "../../../composables/use-body-scroll-lock";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import YdIcon from "../icon/icon.vue";
 import YdChatPage from "../chat-page/chat-page.vue";
 import type { CopilotProps } from "./types";
@@ -124,6 +125,15 @@ const ns = useNamespace("yd-copilot");
 const { t } = useI18nSafe();
 const slots = useSlots();
 
+/**
+ * 归一后的模型列表。
+ *
+ * `withDefaults` 只兜 `undefined`：消费者显式传 `:models="null"` 时 `null` 原样进来，
+ * 模板两处 `models.length`（传子组件 + 决定是否显示选择器）都会抛 TypeError ——
+ * `copilot` 挂载即崩。两处读取点统一从这里取。
+ */
+const modelsSafe = computed(() => (Array.isArray(props.models) ? props.models : []));
+
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 
@@ -138,6 +148,8 @@ const builtinMode = computed(() => !slots.default);
 
 // 抽屉/浮层打开期间锁 body 滚动（引用计数基建）
 useBodyScrollLock(computed(() => opened.value));
+/** Escape 层级栈：与宿主 Modal / Drawer 叠开时只有最上层响应 */
+const escapeLayer = useEscapeLayer(() => opened.value);
 
 const resolvedTitle = computed(() => props.title || t("copilot.title"));
 
@@ -167,22 +179,38 @@ function onOverlay(): void {
 
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) {
-    if (props.closeOnEsc) close();
+    // ⚠️ 必须先经 `claim()`：本监听挂在抽屉根元素上，宿主 Modal / Drawer 的
+    // 焦点陷阱在 `document` 上 —— 互不知情时一次按键会同时关掉两层。
+    // Tab 圈闭与层级无关，认领失败时仍要照常执行。
+    if (props.closeOnEsc && escapeLayer.claim(e)) close();
     return;
   }
   handleTabKey(e);
 }
 
-// 打开时把焦点移入面板，关闭时归还触发球——键盘用户不会丢失位置
-watch(opened, (open) => {
-  if (open) {
-    emit("open");
-    void nextTick(() => focusFirst());
-  } else {
+/**
+ * 打开时把焦点移入面板，关闭时归还触发球——键盘用户不会丢失位置。
+ *
+ * ⚠️ 必须 `immediate: true`：`opened` 由 `v-model` 传入，首帧即 `true` 是常见用法
+ * （路由直达 / 唤起态恢复）。没有 `immediate` 时焦点留在 body、`open` 事件不触发，
+ * Esc 也完全无响应 —— 面板的 keydown 挂在抽屉根元素上，收不到 document 级按键。
+ * 首帧即关闭（`prev === undefined`）时必须直接返回，否则会虚假 emit 一次 `close`
+ * 并把焦点抢给触发球。
+ */
+watch(
+  opened,
+  (open, prev) => {
+    if (open) {
+      emit("open");
+      void nextTick(() => focusFirst());
+      return;
+    }
+    if (prev === undefined) return;
     emit("close");
     triggerRef.value?.focus();
-  }
-});
+  },
+  { immediate: true },
+);
 
 /**
  * 面板宽度以 CSS 变量形式注入，脏值不会报错、只会**静默丢掉宽度声明**：

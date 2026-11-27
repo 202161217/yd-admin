@@ -57,7 +57,8 @@ describe("YdSplit", () => {
     });
     const divider = wrapper.find("[role='separator']");
     expect(divider.exists()).toBe(true);
-    expect(divider.attributes("aria-orientation")).toBe("horizontal");
+    // 默认 direction="horizontal"（左右两栏）→ 分隔条是一条竖线，aria-orientation 描述分隔条自身朝向
+    expect(divider.attributes("aria-orientation")).toBe("vertical");
   });
 
   test("divider double-click resets", async () => {
@@ -357,6 +358,178 @@ describe("YdSplit — minSize / maxSize 非有限值", () => {
     expect(aria(w, "aria-valuemax")).toBe("70");
     await w.find("[role='separator']").trigger("keydown", { key: "Home" });
     expect(w.emitted("update:modelValue")?.[0]?.[0]).toBe(30);
+    w.unmount();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// 拖拽期写入 body 的全局样式必须在「所有退出路径」清理
+// ────────────────────────────────────────────────────────────────────────
+describe("YdSplit — body 拖拽样式清理", () => {
+  /** 起始拖拽（mouse 路径会同时写 userSelect 与 cursor） */
+  async function startDrag(w: ReturnType<typeof mount>) {
+    await w.find("[role='separator']").trigger("mousedown", { clientX: 100, clientY: 100 });
+    await nextTick();
+  }
+
+  test("正常 mouseup 后 body 样式被清空", async () => {
+    const w = mount(YdSplit, { attachTo: document.body });
+    await startDrag(w);
+    expect(document.body.style.userSelect).toBe("none");
+
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await nextTick();
+
+    expect(document.body.style.userSelect).toBe("");
+    expect(document.body.style.cursor).toBe("");
+    w.unmount();
+  });
+
+  /**
+   * 用户正拖拽时组件被卸载（路由切换 / 条件渲染 / 父弹层关闭）—— 走不到 mouseup，
+   * 若 onBeforeUnmount 不清理，`body { user-select: none }` 会永久留在页面上，
+   * 卸载后整页无法选中文本，且无任何视觉线索指向分栏组件。
+   */
+  test("拖拽中卸载：body 样式不得残留", async () => {
+    const w = mount(YdSplit, { attachTo: document.body });
+    await startDrag(w);
+    expect(document.body.style.userSelect).toBe("none");
+
+    w.unmount();
+    await nextTick();
+
+    expect(document.body.style.userSelect).toBe("");
+    expect(document.body.style.cursor).toBe("");
+  });
+
+  test("touchcancel 后 body 样式被清空（系统手势中断）", async () => {
+    const w = mount(YdSplit, { attachTo: document.body });
+    await w.find("[role='separator']").trigger("touchstart", {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    await nextTick();
+    expect(document.body.style.userSelect).toBe("none");
+
+    document.dispatchEvent(new Event("touchcancel", { bubbles: true }));
+    await nextTick();
+
+    expect(document.body.style.userSelect).toBe("");
+    w.unmount();
+  });
+
+  /**
+   * `clearDragBodyStyle` 也会在 `onBeforeUnmount` 里跑，而嵌套布局中
+   * **从未拖拽过**的分栏被卸载是很常见的（外层拖拽中，内层条件渲染收起）。
+   * 无条件清空会把另一个正在拖拽的实例写在 `body` 上的样式一起抹掉 ——
+   * 表现为「拖动中外层分栏突然又能选中文本、光标也变了」，且没有任何线索。
+   */
+  test("卸载未拖拽的实例不得清掉另一实例的拖拽样式", async () => {
+    const dragging = mount(YdSplit, { attachTo: document.body });
+    await startDrag(dragging);
+    expect(document.body.style.userSelect).toBe("none");
+    expect(document.body.style.cursor).toBe("col-resize");
+
+    const idle = mount(YdSplit, { attachTo: document.body });
+    await nextTick();
+    idle.unmount();
+    await nextTick();
+
+    expect(document.body.style.userSelect).toBe("none");
+    expect(document.body.style.cursor).toBe("col-resize");
+
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await nextTick();
+    expect(document.body.style.userSelect).toBe("");
+    dragging.unmount();
+  });
+
+  /**
+   * 与上一条互补：触摸路径只写 `userSelect`、不写 `cursor`，
+   * 因此它结束/卸载时也不能去清 `cursor`（那可能是别人的）。
+   */
+  test("触摸拖拽不写 cursor，结束时也不清掉别人的 cursor", async () => {
+    document.body.style.cursor = "progress";
+    const w = mount(YdSplit, { attachTo: document.body });
+    await w.find("[role='separator']").trigger("touchstart", {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    await nextTick();
+    expect(document.body.style.userSelect).toBe("none");
+    expect(document.body.style.cursor).toBe("progress");
+
+    document.dispatchEvent(new Event("touchend", { bubbles: true }));
+    await nextTick();
+
+    expect(document.body.style.userSelect).toBe("");
+    expect(document.body.style.cursor).toBe("progress");
+    document.body.style.cursor = "";
+    w.unmount();
+  });
+});
+
+/**
+ * 边界的**值域**与**区间方向**（第一百八十六轮）。
+ *
+ * 既有用例只覆盖非有限值（NaN / ±Infinity），而 `-20` / `150` / 倒置的
+ * `min > max` 全是合法 `number` —— 前三道门禁（vue-tsc 只看类型、
+ * check-prop-drift 只看名字、check-prop-values 只认字符串字面量 union）全部放行。
+ * 实测后果（未受控模式）：
+ *
+ * | 输入                | ARIA                          | 面板宽度                     |
+ * | ------------------- | ----------------------------- | ---------------------------- |
+ * | 默认 10/90          | now 10/90、min 10、max 90     | `calc(10% - 3px)` / `90%`    |
+ * | `min=-20 max=150`   | min 为 `-20`                  | Home 后 `calc(-20% - 3px)`（负宽度，整条声明被丢弃） |
+ * | `min=80 max=20`     | **now 20 < min 80**           | 恒为 20%，键盘完全失效       |
+ */
+describe("YdSplit — minSize / maxSize 值域与区间方向", () => {
+  const sep = (w: ReturnType<typeof mount>) => w.find("[role='separator']");
+  const paneStyle = (w: ReturnType<typeof mount>) =>
+    w.findAll(".yd-split__pane")[0]!.attributes("style") ?? "";
+
+  test("倒置的 minSize > maxSize：Home/End 不再被夹到同一端，ARIA 组合合法", async () => {
+    const w = mount(YdSplit, { props: { defaultSplit: 50, minSize: 80, maxSize: 20 } });
+    // max 回落到 100：区间 [80, 100]
+    expect(sep(w).attributes("aria-valuemin")).toBe("80");
+    expect(sep(w).attributes("aria-valuemax")).toBe("100");
+    expect(Number(sep(w).attributes("aria-valuenow"))).toBeGreaterThanOrEqual(80);
+
+    await sep(w).trigger("keydown", { key: "Home" });
+    expect(w.emitted("update:modelValue")?.at(-1)?.[0]).toBe(80);
+    await sep(w).trigger("keydown", { key: "End" });
+    expect(w.emitted("update:modelValue")?.at(-1)?.[0]).toBe(100);
+    w.unmount();
+  });
+
+  test("越界的 minSize=-20：Home 不再产出负宽度，ARIA 下限不为负", async () => {
+    const w = mount(YdSplit, { props: { defaultSplit: 50, minSize: -20, maxSize: 150 } });
+    expect(sep(w).attributes("aria-valuemin")).toBe("0");
+    expect(sep(w).attributes("aria-valuemax")).toBe("100");
+
+    await sep(w).trigger("keydown", { key: "Home" });
+    expect(w.emitted("update:modelValue")?.at(-1)?.[0]).toBe(0);
+    expect(paneStyle(w)).toContain("calc(0% - 3px)");
+    expect(paneStyle(w)).not.toContain("-20%");
+
+    await sep(w).trigger("keydown", { key: "End" });
+    expect(w.emitted("update:modelValue")?.at(-1)?.[0]).toBe(100);
+    // 面板宽度取自 flex 基准而非 End 后的 100%，只断言不溢出
+    expect(paneStyle(w)).not.toContain("150%");
+    w.unmount();
+  });
+
+  test("正向对照：minSize=30 / maxSize=70 原样保留（合法值不受值域夹紧影响）", () => {
+    const w = mount(YdSplit, { props: { modelValue: 50, minSize: 30, maxSize: 70 } });
+    expect(sep(w).attributes("aria-valuemin")).toBe("30");
+    expect(sep(w).attributes("aria-valuemax")).toBe("70");
+    w.unmount();
+  });
+
+  test("正向对照：minSize === maxSize 的固定分栏写法仍然合法", () => {
+    const w = mount(YdSplit, { props: { modelValue: 40, minSize: 40, maxSize: 40 } });
+    expect(sep(w).attributes("aria-valuemin")).toBe("40");
+    expect(sep(w).attributes("aria-valuemax")).toBe("40");
+    expect(sep(w).attributes("aria-valuenow")).toBe("40");
+    expect(paneStyle(w)).toContain("calc(40% - 3px)");
     w.unmount();
   });
 });

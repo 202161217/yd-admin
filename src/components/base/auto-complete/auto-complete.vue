@@ -45,11 +45,12 @@
 
 <script setup lang="ts">
 import "./auto-complete.css";
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import type { ComponentSize } from "../../../types";
 import YdInput from "../input/input.vue";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useDropdown } from "../../../composables/use-dropdown";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useDropdownPosition } from "../../../composables/use-dropdown-position";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
 import { Z_INDEX } from "../../../styles/tokens";
@@ -93,6 +94,8 @@ const dropdown = useDropdown({
   disabled: computed(() => props.disabled),
 });
 const visible = dropdown.visible;
+// 下拉是独立的一层：宿主弹窗内的下拉打开时，Escape 应只关下拉
+const escapeLayer = useEscapeLayer(() => visible.value);
 
 const { style: dropdownStyle, updatePosition } = useDropdownPosition({
   targetRef: triggerRef,
@@ -113,9 +116,18 @@ watch(
 );
 
 const filteredOptions = computed(() => {
-  if (!inputValue.value) return props.options;
-  return props.options.filter((o) =>
-    o.label.toLowerCase().includes(inputValue.value.toLowerCase()),
+  // `withDefaults` 只兜 `undefined`：消费者传 `:options="null"`（后端字段为 null 是常态）时
+  // 默认值不生效，`null` 会原样进来 —— 下面两条分支一个直接返回它、一个在它上面调 `.filter`，
+  // 前者让模板读 `.length` 抛 TypeError、后者在 `.filter` 处抛，都是整块组件挂载即崩。
+  const options = Array.isArray(props.options) ? props.options : [];
+  if (!inputValue.value) return options;
+  const q = inputValue.value.toLowerCase();
+  // `label` 在类型上是必填 string，但 JS 消费者与后端回填的数据常常缺字段；
+  // 裸 `.toLowerCase()` 抛 TypeError（Vue 吞进 errorHandler），表现为候选列表整块空白。
+  return options.filter((o) =>
+    String(o.label ?? o.value)
+      .toLowerCase()
+      .includes(q),
   );
 });
 
@@ -145,6 +157,29 @@ const activeDescendantId = computed<string | undefined>(() => {
   if (!listboxOpen.value) return undefined;
   return filteredOptions.value[activeIndex.value] ? optionDomId(activeIndex.value) : undefined;
 });
+
+/**
+ * 把键盘高亮项滚进下拉视野。
+ *
+ * 下拉容器是 `max-height: 240px; overflow-y: auto`，而选项全量渲染（无虚拟化）——
+ * 匹配出 30 条建议时连按 ArrowDown，`activeIndex` 与 `--active` 都正确，但
+ * `scrollTop` 恒 0：高亮在可视区外，用户看不到自己在选哪一条。
+ * 与 `select` 非虚拟模式、`cascader` 面板、`time-picker` 三列同源。
+ */
+function scrollActiveIntoView() {
+  const id = activeDescendantId.value;
+  if (!id) return;
+  const el = document.getElementById(id);
+  const container = dropdownRef.value;
+  if (!el || !container) return;
+  const itemTop = el.offsetTop;
+  const itemBottom = itemTop + el.offsetHeight;
+  if (itemTop < container.scrollTop) {
+    container.scrollTop = itemTop;
+  } else if (itemBottom > container.scrollTop + container.clientHeight) {
+    container.scrollTop = itemBottom - container.clientHeight;
+  }
+}
 function handleInput(value: string | number) {
   // IME 组合输入（中文/日文输入法选词）期间不触发下拉过滤
   if (isComposing.value) {
@@ -165,18 +200,24 @@ function selectOption(option: Option) {
   emit("select", option);
 }
 function handleKeydown(e: KeyboardEvent) {
-  // IME 组合输入（中文/日文输入法选词）期间不触发选项处理
-  if (e.isComposing || isComposing.value) return;
+  // IME 组合输入（中文/日文输入法选词）期间不触发选项处理。
+  // 与 select / cascader / input-tag 等站点同一口径：`isComposing`（事件自带）
+  // + 本地 ref（覆盖 compositionstart 已触发但事件未置位的浏览器）
+  // + `keyCode === 229`（个别旧版 IME / Safari 组合期间不置 `isComposing`，
+  // 缺这条时回车会把候选词当成选中项 —— 本组件此前是全库唯一没兜底的站点）。
+  if (e.isComposing || e.keyCode === 229 || isComposing.value) return;
   if (!visible.value || !filteredOptions.value.length) return;
   const maxIndex = filteredOptions.value.length - 1;
   switch (e.key) {
     case "ArrowDown":
       e.preventDefault();
       activeIndex.value = activeIndex.value < maxIndex ? activeIndex.value + 1 : 0;
+      nextTick(scrollActiveIntoView);
       break;
     case "ArrowUp":
       e.preventDefault();
       activeIndex.value = activeIndex.value > 0 ? activeIndex.value - 1 : maxIndex;
+      nextTick(scrollActiveIntoView);
       break;
     case "Enter": {
       // 阻止原生表单提交，避免误触发冒泡提交
@@ -188,6 +229,8 @@ function handleKeydown(e: KeyboardEvent) {
       break;
     }
     case "Escape":
+      // 内嵌在 Modal 等弹层里时，只有本层是栈顶才消费这次按键
+      if (!escapeLayer.claim(e)) break;
       dropdown.close();
       break;
   }

@@ -1,4 +1,4 @@
-import { getCurrentInstance, onUnmounted, ref } from "vue";
+import { getCurrentInstance, onUnmounted, ref, type Ref } from "vue";
 import type { AiChatStreamChunk } from "./use-chat";
 
 /**
@@ -53,8 +53,8 @@ export interface UseStreamReturn {
   ) => AsyncIterable<AiChatStreamChunk>;
   /** 中止当前流 */
   abort: (reason?: string) => void;
-  /** 是否已中止 */
-  isAborted: ReturnType<typeof ref<boolean>>;
+  /** 是否已中止（显式 `Ref<boolean>`，不用 `ReturnType<typeof ref>` —— 那会多出 `undefined`） */
+  isAborted: Ref<boolean>;
   /**
    * 带断线续流的流式消费（W5-1）：读取中途的网络错误会按指数退避调用
    * reconnect 供给续传响应，继续产出剩余 chunk；用户 abort 不重试。

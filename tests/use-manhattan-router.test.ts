@@ -324,3 +324,85 @@ describe("manhattanRouteBatch", () => {
     }
   });
 });
+
+// ─── 数值选项归一化 ────────────────────────────────────────────────────
+//
+// `gridSize` / `obstaclePadding` / `maxIterations` 都直接参与除法、网格键与
+// 障碍框计算，类型却是 `number` —— `NaN` / `Infinity` / `0` / 负数全部合法。
+// 实测每条坏输入都会让路径**直接穿过遮挡节点**，其中 `obstaclePadding` 两档
+// 还报 `direct: true`（看起来像「成功避开了」）。
+
+describe("manhattanRoute — 数值选项归一化", () => {
+  const from = rect(0, 0, 120, 60);
+  const to = rect(400, 0, 120, 60);
+  // 压住 y=30 直连路径的遮挡框
+  const blocker = rect(240, -40, 60, 140);
+
+  /** 路径是否有一段穿过遮挡框（包围盒重叠近似） */
+  function crossesBlocker(waypoints: Array<{ x: number; y: number }>): boolean {
+    for (let i = 1; i < waypoints.length; i++) {
+      const a = waypoints[i - 1]!;
+      const b = waypoints[i]!;
+      const minX = Math.min(a.x, b.x);
+      const maxX = Math.max(a.x, b.x);
+      const minY = Math.min(a.y, b.y);
+      const maxY = Math.max(a.y, b.y);
+      if (
+        maxX >= blocker.x &&
+        minX <= blocker.x + blocker.width &&
+        maxY >= blocker.y &&
+        minY <= blocker.y + blocker.height
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  test("baseline avoids the blocker (control)", () => {
+    const result = manhattanRoute(from, to, [blocker])!;
+    expect(result.direct).toBe(true);
+    expect(crossesBlocker(result.waypoints)).toBe(false);
+  });
+
+  test.each([0, Number.NaN, Infinity])("gridSize=%s still avoids the blocker", (gridSize) => {
+    const result = manhattanRoute(from, to, [blocker], { gridSize })!;
+    expect(result).not.toBeNull();
+    expect(crossesBlocker(result.waypoints)).toBe(false);
+  });
+
+  // 负 gridSize 不会「穿框」（方向反向但仍在绕），失效形态是锯齿状自交路径 ——
+  // 用「归一化后与基线逐字节相同」判定，否则这条用例在任何实现下都是绿的。
+  test("gridSize=-10 is normalized to the default grid", () => {
+    const baseline = manhattanRoute(from, to, [blocker])!;
+    const result = manhattanRoute(from, to, [blocker], { gridSize: -10 })!;
+    expect(result.path).toBe(baseline.path);
+    expect(result.waypoints).toEqual(baseline.waypoints);
+  });
+
+  test.each([Number.NaN, Infinity, -20])(
+    "obstaclePadding=%s still avoids the blocker",
+    (obstaclePadding) => {
+      const result = manhattanRoute(from, to, [blocker], { obstaclePadding })!;
+      expect(result).not.toBeNull();
+      // 失效点是障碍框变 NaN 后 isBlocked 恒 false —— 路径会直接穿过去
+      expect(crossesBlocker(result.waypoints)).toBe(false);
+    },
+  );
+
+  test.each([0, -1, Number.NaN])("maxIterations=%s still avoids the blocker", (maxIterations) => {
+    const result = manhattanRoute(from, to, [blocker], { maxIterations })!;
+    expect(result).not.toBeNull();
+    expect(crossesBlocker(result.waypoints)).toBe(false);
+  });
+
+  test("manhattanRouteBatch normalizes the same options", () => {
+    const [bad] = manhattanRouteBatch([{ from, to }], [blocker], {
+      gridSize: 0,
+      obstaclePadding: Number.NaN,
+      maxIterations: 0,
+    });
+    expect(bad).not.toBeNull();
+    expect(crossesBlocker(bad!.waypoints)).toBe(false);
+  });
+});

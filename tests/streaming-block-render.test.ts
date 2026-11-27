@@ -91,6 +91,9 @@ describe("R6 稳定块 DOM 身份", () => {
     const firstBlock = contentEl.children[0];
     expect(firstBlock.className).toBe("yd-streaming-markdown__block");
     const firstHtml = firstBlock.innerHTML;
+    // 块的 markdown 结构必须在：块级 sanitize 若把首个标签脱壳，
+    // 段落/标题/列表的包裹元素会消失，只剩裸文本（预渲染时样式全失效）
+    expect(firstHtml).toContain("<p>");
 
     await wrapper.setProps({ content: "para one\n\npara two\n" });
     await waitUntil(() => wrapper.vm.getRenderedHtml().includes("para two"));
@@ -147,7 +150,11 @@ async function runStreamingChars(md: string): Promise<number> {
     await new Promise((resolve) => setTimeout(resolve, 20));
     await flushPromises();
   }
-  await waitUntil(() => wrapper.vm.getRenderedHtml().includes(md.slice(-4)));
+  // 锚点取文档末尾的**文字**而不是 `md.slice(-4)`：后者是 `"ds。\n"`，
+  // 其中的换行只有在段落 `</p>` 被剥掉时才出现（旧兜底层脱壳的副产品）。
+  // 文字锚点在标签保留后依然成立，也不会因块边界切分位置变化而误判。
+  const tail = md.trimEnd().slice(-12);
+  await waitUntil(() => wrapper.vm.getRenderedHtml().includes(tail));
   const chars = streamingRenderStats.parsedChars;
   wrapper.unmount();
   return chars;

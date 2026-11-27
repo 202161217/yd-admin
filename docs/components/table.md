@@ -752,13 +752,17 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 
 开启 `showSummary` 后，组件自动对数值列求和，非数值列留空。
 
+汇总范围是**表格当前展示的行**（筛选、排序、分页之后，与表体完全一致）：开启分页时只算当前页；`remote` 模式下算父组件传入的那一页。
+
 ```vue
 <YdTable :data="data" :columns="columns" showSummary />
 ```
 
+> 需要「全部筛选结果」的合计时，把分页放到服务端（`remote` + `proxyConfig`），或自行在 `summaryMethod` 里对原始数据求和。
+
 ### 自定义汇总
 
-传入 `summaryMethod` 覆盖默认求和行为，返回值数组与叶子列一一对应。
+传入 `summaryMethod` 覆盖默认求和行为，返回值数组与可见叶子列一一对应。`options.data` 是**当前展示的行**，`options.columns` 是**当前可见的叶子列**（隐藏列不在其中）。
 
 ```vue
 <template>
@@ -768,8 +772,8 @@ width: 'auto' }, { title: '操作', key: 'actions', width: 120 }, ]
 <script setup>
 const customSummary = ({ columns, data }) => {
   return columns.map((col) => {
-    if (col.field === "name") return "合计";
-    if (col.field === "amount") return data.reduce((sum, row) => sum + row.amount, 0);
+    if (col.key === "name") return "合计";
+    if (col.key === "amount") return data.reduce((sum, row) => sum + row.amount, 0);
     return "";
   });
 };
@@ -849,7 +853,7 @@ const customSummary = ({ columns, data }) => {
 | data                   | `Record<string, unknown>[]`                                                          | `undefined`         | 表格数据（运行时按空数组处理）                                                                   |
 | columns                | `Column[]`                                                                           | `[]`                | 列配置                                                                                           |
 | loading                | `boolean`                                                                            | `false`             | 加载状态                                                                                         |
-| loadingText            | `string`                                                                             | `'加载中...'`       | 加载提示文本                                                                                     |
+| loadingText            | `string`                                                                             | `''`（回落 i18n）   | 加载提示文本；不传时用 i18n `table.loading`（中文「加载中...」/ 英文 "Loading..."）              |
 | skeleton               | `boolean`                                                                            | `false`             | 显示骨架屏                                                                                       |
 | skeletonRows           | `number`                                                                             | `5`                 | 骨架屏行数                                                                                       |
 | pagination             | `boolean`                                                                            | `false`             | 启用分页                                                                                         |
@@ -1171,7 +1175,7 @@ B
 | 属性名            | 类型       | 默认值  | 说明                                                             |
 | ----------------- | ---------- | ------- | ---------------------------------------------------------------- |
 | enabled           | `boolean`  | `false` | 是否允许列自定义（**总开关**，不显式开启则工具栏不出「列」按钮） |
-| storageKey        | `string`   | -       | 持久化 key（localStorage）                                       |
+| storageKey        | `string`   | -       | 持久化 key（localStorage）；**不配置则不持久化**，也不读任何存档 |
 | defaultHidden     | `string[]` | `[]`    | 默认隐藏的列 key 列表                                            |
 | showToolbarButton | `boolean`  | `true`  | 是否显示「列」按钮（`enabled` 开启后才生效）                     |
 

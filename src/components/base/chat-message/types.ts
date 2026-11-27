@@ -8,8 +8,8 @@ import type { AiChatMessage } from "../../../types/ai-message";
  * `YdChatPage` 的 `messages` 元素、以及 R16 持久化的序列化单位。组件不再重复声明
  * `role` / `content` / `reasoning` / `sources` / `toolCalls` / `timestamp` 这些字段——
  * 重复声明的直接后果是**漂移**：旧的 `ChatMessageToolCall` 用 `input`，而
- * `AiToolCall` 用 `arguments`，于是 `apps/demo/src/ChatDemo.vue` 一直在读一个
- * 不存在的字段（工具入参恒 `undefined`），且没有任何守卫能发现。
+ * `AiToolCall` 用 `arguments` —— 已删除的演示工程曾据此读一个不存在的字段
+ * （工具入参恒 `undefined`），且没有任何守卫能发现。
  *
  * 其余 prop 全部是**展示开关**（不含状态），因此组件可以在任何容器里独立使用。
  */

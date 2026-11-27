@@ -139,6 +139,21 @@ describe("YdMarkdown — mega coverage", () => {
     createSpy.mockRestore();
   });
 
+  test("handleExport 在无 createObjectURL 的环境静默返回（SSR / 非安全上下文）", async () => {
+    // 同库 chat-export / use-table-export / artifacts-panel 对同一环境都静默返回；
+    // 裸调 URL.createObjectURL 在两个 API 缺失时直接抛 TypeError。
+    const stub = { ...URL } as unknown as typeof URL;
+    (stub as unknown as { createObjectURL?: unknown }).createObjectURL = undefined;
+    vi.stubGlobal("URL", stub);
+    try {
+      w = mountMd({ modelValue: "# Export" });
+      await nextTick();
+      expect(() => w.vm.exportMd()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("handleReplaceAll replaces all occurrences", async () => {
     w = mountMd({ modelValue: "foo bar foo baz foo" });
     await nextTick();

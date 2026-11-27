@@ -38,6 +38,11 @@ interface HistoryOp {
     beforeIndex?: number;
     afterIndex?: number;
   }>;
+  /** Full id sequence before/after — present only when z-order changed without content changes. */
+  nodeOrderBefore?: string[];
+  nodeOrderAfter?: string[];
+  connOrderBefore?: string[];
+  connOrderAfter?: string[];
 }
 
 /** Deep clone a value (JSON round-trip — reliable with Vue reactive/Proxy objects). */
@@ -59,6 +64,26 @@ function itemEquals<T>(a: T | undefined, b: T | undefined): boolean {
 interface SnapshotRef {
   nodes: FlowNode[];
   connections: FlowConnection[];
+}
+
+/**
+ * Compare the id sequences before/after and return both survivor orders when
+ * their relative order changed (pure z-order move). Returns null when the
+ * order of surviving items is unchanged, so content-only ops stay O(changed).
+ */
+function survivorOrder(
+  beforeIds: string[],
+  afterIds: string[],
+): { before: string[]; after: string[] } | null {
+  const afterSet = new Set(afterIds);
+  const beforeSet = new Set(beforeIds);
+  const beforeCommon = beforeIds.filter((id) => afterSet.has(id));
+  const afterCommon = afterIds.filter((id) => beforeSet.has(id));
+  if (beforeCommon.length < 2) return null;
+  for (let i = 0; i < beforeCommon.length; i++) {
+    if (beforeCommon[i] !== afterCommon[i]) return { before: beforeCommon, after: afterCommon };
+  }
+  return null;
 }
 
 /**
@@ -112,7 +137,26 @@ function buildOp(
     }
   }
 
-  return { nodeChanges, connectionChanges };
+  const op: HistoryOp = { nodeChanges, connectionChanges };
+  // A pure z-order move changes no item content, so it produces no change entries.
+  // Record the full id sequences whenever the relative order of survivors differs.
+  const nodeOrder = survivorOrder(
+    before.nodes.map((n) => n.id),
+    current.map((n) => n.id),
+  );
+  if (nodeOrder) {
+    op.nodeOrderBefore = before.nodes.map((n) => n.id);
+    op.nodeOrderAfter = current.map((n) => n.id);
+  }
+  const connOrder = survivorOrder(
+    before.connections.map((c) => c.id),
+    currentConns.map((c) => c.id),
+  );
+  if (connOrder) {
+    op.connOrderBefore = before.connections.map((c) => c.id);
+    op.connOrderAfter = currentConns.map((c) => c.id);
+  }
+  return op;
 }
 
 /** Apply an op onto the live graph, producing a NEW full snapshot to restore. */
@@ -164,9 +208,32 @@ function applyOp(
     return result;
   };
 
-  const orderedNodes = placeInOrder(nodes, nodeMap, op.nodeChanges);
+  /** Materialize a recorded full id sequence against the post-change map. */
+  const orderById = <T extends { id: string }>(
+    map: Map<string, T>,
+    order?: string[],
+  ): T[] | null => {
+    if (!order) return null;
+    const seen = new Set<string>();
+    const result: T[] = [];
+    for (const id of order) {
+      const item = map.get(id);
+      if (item && !seen.has(id)) {
+        seen.add(id);
+        result.push(item);
+      }
+    }
+    for (const item of map.values()) if (!seen.has(item.id)) result.push(item);
+    return result;
+  };
 
-  const orderedConns = placeInOrder(connections, connMap, op.connectionChanges);
+  const orderedNodes =
+    orderById(nodeMap, reverse ? op.nodeOrderBefore : op.nodeOrderAfter) ??
+    placeInOrder(nodes, nodeMap, op.nodeChanges);
+
+  const orderedConns =
+    orderById(connMap, reverse ? op.connOrderBefore : op.connOrderAfter) ??
+    placeInOrder(connections, connMap, op.connectionChanges);
 
   return {
     nodes: deepClone(orderedNodes),
@@ -179,21 +246,37 @@ export function useHistory(
   connections: Ref<FlowConnection[]>,
   options?: UseHistoryOptions,
 ) {
-  const maxDepth = options?.maxDepth ?? 50;
+  const maxDepth =
+    typeof options?.maxDepth === "number" &&
+    Number.isFinite(options.maxDepth) &&
+    options.maxDepth >= 1
+      ? Math.floor(options.maxDepth)
+      : 50;
   const past = ref<HistoryOp[]>([]);
   const future = ref<HistoryOp[]>([]);
   /** The state captured by the most recent pushState, awaiting its "after" diff. */
   const pendingBefore = shallowRef<SnapshotRef | null>(null);
+
+  /** Keep at most `maxDepth` ops, dropping the oldest. */
+  function pushPast(op: HistoryOp) {
+    const start = Math.max(0, past.value.length - (maxDepth - 1));
+    past.value = [...past.value.slice(start), op];
+  }
 
   /** Finalize any pending op (freeing the transient snapshot) into the past stack. */
   function flushPending() {
     if (!pendingBefore.value) return;
     const op = buildOp(pendingBefore.value, nodes.value, connections.value);
     pendingBefore.value = null;
-    if (op.nodeChanges.length === 0 && op.connectionChanges.length === 0) {
+    if (
+      op.nodeChanges.length === 0 &&
+      op.connectionChanges.length === 0 &&
+      !op.nodeOrderBefore &&
+      !op.connOrderBefore
+    ) {
       return; // no actual change — drop the no-op transition
     }
-    past.value = [...past.value.slice(-(maxDepth - 1)), op];
+    pushPast(op);
   }
 
   const canUndo = computed(() => past.value.length > 0 || pendingBefore.value !== null);
@@ -228,7 +311,7 @@ export function useHistory(
     if (!op) return null;
     future.value = future.value.slice(0, -1);
     const snapshot = applyOp(nodes.value, connections.value, op, false);
-    past.value = [...past.value.slice(-(maxDepth - 1)), op];
+    pushPast(op);
     return snapshot;
   }
 

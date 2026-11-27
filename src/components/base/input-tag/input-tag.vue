@@ -14,6 +14,8 @@
     </span>
     <input
       :ref="setInputRef"
+      :id="formItemContext?.inputId"
+      v-bind="formItemContext?.errorAriaAttrs?.value"
       :class="e('input')"
       :value="inputValue"
       :placeholder="inputPlaceholder"
@@ -26,13 +28,18 @@
       @focus="focused = true"
       @blur="onBlur"
     />
-    <YdIcon
+    <span
       v-if="clearable && !isDisabled && !readonly && tags.length > 0"
-      name="close"
-      :size="14"
       :class="e('clear')"
+      role="button"
+      tabindex="0"
+      :aria-label="t('inputTag.clear')"
       @click.stop="clearAll"
-    />
+      @keydown.enter.prevent.stop="clearAll"
+      @keydown.space.prevent.stop="clearAll"
+    >
+      <YdIcon name="close" :size="14" />
+    </span>
   </div>
 </template>
 
@@ -42,9 +49,10 @@ import { computed, inject, ref, watch } from "vue";
 import { cn } from "../../../utils/core";
 import { useNamespace } from "../../../composables/use-namespace";
 import { t } from "../../../locales/index.js";
-import { YD_FORM_KEY } from "../../../constants/injection-keys";
+import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys";
 import YdIcon from "../icon/icon.vue";
 import type { FormContext } from "../../form/types";
+import type { FormItemContext } from "../../../constants/injection-keys";
 import type { InputTagEmits, InputTagProps } from "./types";
 
 defineOptions({
@@ -72,6 +80,7 @@ const emit = defineEmits<InputTagEmits>();
 const { b, e, m } = useNamespace("yd-input-tag");
 
 const formContext = inject<FormContext | null>(YD_FORM_KEY, null);
+const formItemContext = inject<FormItemContext | null>(YD_FORM_ITEM_KEY, null);
 /** `<YdForm disabled>` 的全局禁用；同族控件都走这条链，本组件原先漏了 */
 const isDisabled = computed(() => props.disabled || formContext?.disabled?.value || false);
 

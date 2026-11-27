@@ -40,6 +40,7 @@ import { cn } from "../../../utils/core";
 import { useConfig } from "../../../composables/use-config";
 import { useNamespace } from "../../../composables/use-namespace";
 import { useI18nSafe } from "../../../composables/use-i18n.js";
+import { dt } from "../../../locales/index.js";
 import type { ComponentSize } from "../../../types";
 import YdAvatar from "../../base/avatar/avatar.vue";
 import YdIcon from "../icon/icon.vue";
@@ -152,11 +153,10 @@ const avatarStyle = computed(() => {
 
 const formattedTime = computed(() => {
   if (!props.timestamp) return "";
-  const date = new Date(props.timestamp);
-  // 脏时间戳（"not-a-date" / 后端返回的占位串）会得到 Invalid Date，
-  // `toLocaleTimeString()` 对它返回字面量 "Invalid Date" 直接上屏。
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // 走 `dt()` 而非 `toLocaleTimeString([])`：后者不带 locale 参数时按**浏览器默认
+  // 语言**格式化，与组件库 i18n 语言无关。`dt()` 内部已处理 Invalid Date（返回空串），
+  // 经 `safeIntlLocale` 归一 locale，并带 formatter 缓存。
+  return dt(props.timestamp, { hour: "2-digit", minute: "2-digit" });
 });
 
 const classes = computed(() =>

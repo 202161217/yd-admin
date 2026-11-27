@@ -148,17 +148,31 @@ describe("YdTree tree semantics", () => {
     expect(itemByKey(wrapper.element, "1").getAttribute("aria-selected")).toBe("false");
   });
 
-  test("keyboard navigation moves aria-selected to the next item", async () => {
+  // 方向键移动的是键盘游标（aria-activedescendant），选中的仍是 defaultSelectedKeys。
+  // 旧用例名「keyboard navigation moves aria-selected to the next item」描述的正是被移除的
+  // 旧语义（导航即选中），且只断言数量 = 1、不看落在哪一项 —— 缺陷实现下也能通过。
+  test("keyboard navigation moves aria-activedescendant but keeps the selection", async () => {
     wrapper = mount(YdTree, {
       props: { data, selectConfig: { defaultSelectedKeys: ["2"] } },
       attachTo: document.body,
     });
     await nextTick();
-    await wrapper.find("[role='tree']").trigger("keydown", { key: "ArrowDown" });
+    const root = wrapper.find("[role='tree']");
+    // 起点是选中项「2」（扁平列表最后一项），向下无可去之处 —— 用 ArrowUp 回到「1」
+    await root.trigger("keydown", { key: "ArrowUp" });
     await nextTick();
-    const items = wrapper.findAll("[role='treeitem']");
-    const selected = items.filter((i) => i.attributes("aria-selected") === "true");
+
+    const active = root.attributes("aria-activedescendant");
+    expect(active, "键盘游标必须对读屏可见").toBeTruthy();
+    const activeEl = document.getElementById(active!);
+    expect(activeEl, "aria-activedescendant 必须指向真实节点").not.toBeNull();
+    expect(activeEl!.getAttribute("data-node-key")).toBe("1");
+
+    const selected = wrapper
+      .findAll("[role='treeitem']")
+      .filter((i) => i.attributes("aria-selected") === "true");
     expect(selected.length).toBe(1);
+    expect(selected[0]!.attributes("data-node-key")).toBe("2");
   });
 });
 

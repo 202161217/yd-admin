@@ -29,9 +29,7 @@ export interface UseLoginFormOptions {
   onSendCode?: (phone: string) => void;
   /** 发送图片/短信验证码回调（用于 captchaType=sms 模式） */
   onSendCaptchaCode?: () => void;
-  /** 后端提供的验证码图片地址 */
-  captchaSrc?: Ref<string>;
-  /** 后端提供的验证码答案 */
+  /** 后端提供的验证码答案（client 模式下与输入比对） */
   captchaAnswer?: Ref<string>;
   /** 验证码模式：客户端生成并校验，或后端提供由后端校验 */
   captchaMode?: "client" | "server";
@@ -66,7 +64,7 @@ export interface UseLoginFormReturn {
   captchaCountdown: Ref<number>;
   /** 提交中 */
   loading: Ref<boolean>;
-  /** 验证并提交 */
+  /** 验证当前 tab 的必填字段，返回是否通过（不做提交，提交由组件 emit） */
   handleSubmit: () => boolean;
   /** 刷新验证码 */
   refreshCaptcha: () => void;

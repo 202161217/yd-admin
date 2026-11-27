@@ -61,6 +61,10 @@ const { t } = useI18nSafe();
 // ⚠️ 判据必须是 `!== undefined` 而不是 `length > 0`：后者无法区分「未传」与「传了 []」，
 //    会让「传 [] 锁定为空」这条契约失效（实测会让既有测试变红）。
 const resolvedSuggestions = computed(() => {
+  // `!== undefined` 仍是对外契约（区分「未传」与「传了 []」），但 `null` 不是合法输入：
+  // `withDefaults` 只兜 `undefined`，`:suggestions="null"` 会原样进来，
+  // 下游 `.map` 抛 TypeError —— 按「不展示建议」处理。
+  if (props.suggestions === null) return [];
   if (props.suggestions !== undefined) return props.suggestions;
   return tArray("chatWelcome.suggestions");
 });

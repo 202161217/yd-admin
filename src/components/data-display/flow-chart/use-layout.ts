@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, toValue, type Ref } from "vue";
 import type { FlowNode, FlowConnection, LayoutConfig } from "./types";
-import { getLayoutNodeDimensions, type RoutePoint } from "./utils";
+import { finiteCoord, finiteOr, getLayoutNodeDimensions, type RoutePoint } from "./utils";
 
 /** Prefix for generated long-edge dummy node ids (never collides with real ids). */
 const DUMMY_PREFIX = "__yd_dummy_";
@@ -117,7 +117,18 @@ export function useLayout(
       nodeSpacing = 40,
       padding = 40,
     } = toValue(config);
-    return { direction, nodeWidth, nodeHeight, rankSpacing, nodeSpacing, padding };
+    // 尺寸与渲染层同源：`getNodeWidth` 用 `finiteOr`（有限正数），布局若接受 0 / 负数 /
+    // `NaN`，预留空间就会与实际绘制尺寸不同 ⇒ 节点静默重叠，且 `offset` 累加器会把
+    // `NaN` 传播给同层后续所有节点。间距 / 边距的合法域是任意有限数（0 = 紧贴，
+    // 负值 = 消费者的显式选择），因此只用 `finiteCoord` 挡非有限值。
+    return {
+      direction,
+      nodeWidth: finiteOr(nodeWidth, 120),
+      nodeHeight: finiteOr(nodeHeight, 60),
+      rankSpacing: finiteCoord(rankSpacing, 80),
+      nodeSpacing: finiteCoord(nodeSpacing, 40),
+      padding: finiteCoord(padding, 40),
+    };
   }
 
   /**

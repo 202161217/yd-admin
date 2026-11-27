@@ -86,6 +86,7 @@
           :aria-label="resolvedAriaLabel"
           :aria-busy="loading ? 'true' : undefined"
           :aria-rowcount="virtualRowCount"
+          :aria-colcount="virtualColCount"
           :style="{ height: `${totalHeight}px` }"
         >
           <YdTableHeader
@@ -147,47 +148,106 @@
               <slot name="row-drag-handle" v-bind="slotData || {}" />
             </template>
           </YdTableBody>
-          <!-- Virtual mode summary row (fixed, outside virtual scroll)
-               ⚠️ 不写 `aria-rowindex`：WAI-ARIA 要求它是 ≥1 的整数，且只对
-               `role="row"` / table/grid/treegrid 结构有意义。本行既没有 row role、
-               也不在虚拟行序列里（数据行已按 `startIndex + index + 2` 编号，见
-               `table-body.vue` 的 `ariaRowIndex`），写任何值都只会给读屏播报垃圾。 -->
-          <div v-if="showSummary && summaryCells.length" :class="e('summary-row')">
+          <!-- Virtual mode summary row (outside the virtual row window)
+               ⚠️ 它必须带 `role="row"`：父级是 `role="table"`，ARIA 要求子元素是
+               row / rowgroup，裸 `<div>` 会让读屏把整条汇总行当成表格外的内容。
+               `aria-rowindex` 接在全部数据行之后（`summaryRowIndex`），
+               并由 `virtualRowCount` 一并计入总行数 —— 两者同源。 -->
+          <div
+            v-if="showSummary && summaryCells.length"
+            :class="e('summary-row')"
+            role="row"
+            :aria-rowindex="summaryRowIndex"
+          >
+            <!-- ⚠️ 行首特殊列必须先占位：`summaryCells` 按 `visibleLeafColumns` 索引，
+                 表头 / 表体 / 表尾都在这四个列之后才开始渲染数据列。缺了占位，
+                 整个汇总行会左移 N 列 —— 数值落到「名称」下、最后一列空着。 -->
             <div
-              v-for="(col, idx) in visibleLeafColumns"
+              v-if="seqColumn"
+              :class="e('summary-cell')"
+              role="cell"
+              style="width: 60px; flex-shrink: 0; text-align: center"
+            />
+            <div
+              v-if="rowDrag?.enabled"
+              :class="e('summary-cell')"
+              role="cell"
+              style="width: 40px; flex-shrink: 0; text-align: center"
+            />
+            <div
+              v-if="checkboxColumn"
+              :class="e('summary-cell')"
+              role="cell"
+              style="width: 50px; flex-shrink: 0; text-align: center"
+            />
+            <div
+              v-if="radioColumn"
+              :class="e('summary-cell')"
+              role="cell"
+              style="width: 50px; flex-shrink: 0; text-align: center"
+            />
+            <div
+              v-if="expandable"
+              :class="e('summary-cell')"
+              role="cell"
+              style="width: 40px; flex-shrink: 0; text-align: center"
+            />
+            <div
+              v-for="col in renderedColumns"
               :key="col.key"
+              :data-col-key="col.key"
               :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
+              role="cell"
               :style="[
                 columnWidthStyle(col),
                 col.align ? { textAlign: col.align } : {},
                 getFixedStyle(col),
               ]"
             >
-              {{ summaryCells[idx] }}
+              {{ summaryByKey.get(col.key) ?? "" }}
             </div>
           </div>
-          <!-- Virtual mode footer -->
-          <div v-if="footerData" :class="e('footer')">
+          <!-- Virtual mode footer
+               `role="table"` 的子元素必须是 row / rowgroup；这里是多行，故容器取
+               `rowgroup`。自定义 `#footer` 插槽的内容结构由消费者决定 ——
+               他们需要自己写 `role="row"`（默认内容已带）。 -->
+          <div v-if="footerData" :class="e('footer')" role="rowgroup">
             <slot name="footer" :footer-data="footerData">
-              <div v-for="(row, fIndex) in footerData" :key="fIndex" :class="e('footer-row')">
+              <div
+                v-for="(row, fIndex) in footerData"
+                :key="fIndex"
+                :class="e('footer-row')"
+                role="row"
+                :aria-rowindex="footerRowIndex(fIndex)"
+              >
                 <div
                   v-if="seqColumn"
                   :class="e('footer-cell')"
+                  role="cell"
                   style="width: 60px; flex-shrink: 0; text-align: center"
+                />
+                <div
+                  v-if="rowDrag?.enabled"
+                  :class="e('footer-cell')"
+                  role="cell"
+                  style="width: 40px; flex-shrink: 0; text-align: center"
                 />
                 <div
                   v-if="checkboxColumn"
                   :class="e('footer-cell')"
+                  role="cell"
                   style="width: 50px; flex-shrink: 0; text-align: center"
                 />
                 <div
                   v-if="radioColumn"
                   :class="e('footer-cell')"
+                  role="cell"
                   style="width: 50px; flex-shrink: 0; text-align: center"
                 />
                 <div
                   v-if="expandable"
                   :class="e('footer-cell')"
+                  role="cell"
                   style="width: 40px; flex-shrink: 0; text-align: center"
                 />
                 <!--
@@ -195,7 +255,7 @@
                   同一元素上写 `v-if` + `v-for` 时 `v-if` 先求值、拿不到 `col` / `fIndex`。
                   （`<template>` 不产生真实元素，flex 行布局不受影响。）
                 -->
-                <template v-for="col in visibleLeafColumns" :key="col.key">
+                <template v-for="col in renderedColumns" :key="col.key">
                   <div
                     v-if="!isFooterCellCovered(fIndex, col)"
                     :class="[
@@ -203,6 +263,7 @@
                       col.align && e(`footer-cell--${col.align}`),
                       col.fixed && e(`footer-cell--fixed-${col.fixed}`),
                     ]"
+                    role="cell"
                     :style="[
                       footerCellStyle(col, footerCellSpan(fIndex, col).colspan),
                       getFixedStyle(col),
@@ -285,8 +346,34 @@
           <!-- Normal mode summary row -->
           <tfoot v-if="showSummary && summaryCells.length" :class="e('summary-row')">
             <tr>
+              <!-- 行首特殊列占位：与表头 / 表体 / 表尾同列，理由见虚拟模式那段注释 -->
               <td
-                v-for="(col, idx) in visibleLeafColumns"
+                v-if="seqColumn"
+                :class="e('summary-cell')"
+                style="width: 60px; text-align: center"
+              />
+              <td
+                v-if="rowDrag?.enabled"
+                :class="e('summary-cell')"
+                style="width: 40px; text-align: center"
+              />
+              <td
+                v-if="checkboxColumn"
+                :class="e('summary-cell')"
+                style="width: 50px; text-align: center"
+              />
+              <td
+                v-if="radioColumn"
+                :class="e('summary-cell')"
+                style="width: 50px; text-align: center"
+              />
+              <td
+                v-if="expandable"
+                :class="e('summary-cell')"
+                style="width: 40px; text-align: center"
+              />
+              <td
+                v-for="col in renderedColumns"
                 :key="col.key"
                 :class="[e('summary-cell'), col.fixed && e(`summary-cell--fixed-${col.fixed}`)]"
                 :style="[
@@ -295,7 +382,7 @@
                   getFixedStyle(col),
                 ]"
               >
-                {{ summaryCells[idx] }}
+                {{ summaryByKey.get(col.key) ?? "" }}
               </td>
             </tr>
           </tfoot>
@@ -307,6 +394,11 @@
                   v-if="seqColumn"
                   :class="e('footer-cell')"
                   style="width: 60px; text-align: center"
+                />
+                <td
+                  v-if="rowDrag?.enabled"
+                  :class="e('footer-cell')"
+                  style="width: 40px; text-align: center"
                 />
                 <td
                   v-if="checkboxColumn"
@@ -324,7 +416,7 @@
                   style="width: 40px; text-align: center"
                 />
                 <!-- A30 表尾合并：`v-if` 与 `v-for` 分挂两层（同元素上 `v-if` 先求值、拿不到 `col`） -->
-                <template v-for="col in visibleLeafColumns" :key="col.key">
+                <template v-for="col in renderedColumns" :key="col.key">
                   <td
                     v-if="!isFooterCellCovered(fIndex, col)"
                     :class="[
@@ -415,6 +507,9 @@
             type="button"
             v-if="toolbarConfig.zoom"
             :class="e('toolbar-btn')"
+            :aria-label="t('table.toggleZoom')"
+            :aria-pressed="isZoomed"
+            :title="t('table.toggleZoom')"
             @click="toggleZoom"
           >
             <YdIcon :name="isZoomed ? 'minimize-2' : 'maximize-2'" :size="14" />
@@ -425,14 +520,22 @@
               type="button"
               :class="[e('toolbar-btn'), columnToggleOpen && 'is-active']"
               :aria-expanded="columnToggleOpen"
-              aria-haspopup="true"
+              aria-haspopup="dialog"
+              :aria-controls="columnToggleOpen ? columnTogglePanelId : undefined"
               :aria-label="t('table.columns')"
               :title="t('table.columns')"
               @click="toggleColumnPanel"
             >
               <YdIcon name="columns" :size="14" />
             </button>
-            <div v-if="columnToggleOpen" :class="e('column-toggle-panel')" @click.stop>
+            <div
+              v-if="columnToggleOpen"
+              :id="columnTogglePanelId"
+              role="dialog"
+              :aria-label="t('table.columns')"
+              :class="e('column-toggle-panel')"
+              @click.stop
+            >
               <div :class="e('column-toggle-header')">{{ t("table.columns") }}</div>
               <div :class="e('column-toggle-body')">
                 <label
@@ -556,6 +659,7 @@ import {
   onUpdated,
   onUnmounted,
   provide,
+  useId,
 } from "vue";
 import { cn } from "../../../utils/core";
 import { TABLE_COLUMN_REGISTRY_KEY, type ColumnRegistry } from "../../../constants/injection-keys";
@@ -563,6 +667,7 @@ import { t } from "../../../locales";
 import { useConfig } from "../../../composables/use-config";
 import { deepCloneRows } from "./clone-rows";
 import { onEvent } from "../../../utils/event-registry";
+import { useEscapeLayer } from "../../../composables/use-escape-layer";
 import { useTableFilter } from "../../../composables/use-table-filter";
 import { useTableSort } from "../../../composables/use-table-sort";
 import { useTableVirtual } from "../../../composables/use-table-virtual";
@@ -1212,10 +1317,15 @@ provide<ColumnRegistry>(TABLE_COLUMN_REGISTRY_KEY, {
 
 const mergedColumns = computed<Column[]>(() => {
   const declared = declaredColumns.value;
-  // 没有声明式列时**返回 `props.columns` 本身**（不复制）：绝大多数用法下
-  // 下游拿到的仍是原来的引用，行为与引入本特性之前逐字节一致。
-  if (declared.length === 0) return props.columns ?? [];
-  return [...(props.columns ?? []), ...declared];
+  const base = props.columns ?? [];
+  // 数组项为 `null` 时（后端稀疏结果、接口层 `any` 化的字段），下游每个读取点
+  // （`col.key` / `col.width` / `col.slots`）都会抛 TypeError，整张表挂载即崩。
+  // 无 null 项时保持原引用，与引入本特性之前逐字节一致。
+  const columns = base.some((col) => !col) ? base.filter(Boolean) : base;
+  // 没有声明式列时**返回列源本身**（不复制）：绝大多数用法下下游拿到的仍是
+  // 原来的引用，行为与引入本特性之前逐字节一致。
+  if (declared.length === 0) return columns;
+  return [...columns, ...declared];
 });
 
 /**
@@ -1331,7 +1441,10 @@ const { summaryCells } = useTableSummary({
   showSummary: () => props.showSummary,
   // ⚠️ 可见叶子列：汇总行与表头 / 表体 / 表尾**同列**（隐藏列不参与，索引才能对齐）
   columns: visibleLeafColumns,
-  data: () => props.data ?? [],
+  // 行源必须是 `displayData`（筛选 / 排序 / 分页后**实际渲染的行**），不是 `props.data`。
+  // 用全量会和表体对不上：每页 2 条时屏幕上是甲乙（10+20），汇总却算上未显示的丙丁（100）。
+  // `summaryMethod` 收到的 `data` 同样是这份 —— 自定义汇总也必须能看到与屏幕一致的行集。
+  data: () => displayData.value,
   summaryMethod: () => props.summaryMethod,
 });
 
@@ -1434,9 +1547,11 @@ onMounted(() => {
     if (el && !el.contains(event.target as Node)) columnToggleOpen.value = false;
   });
   unsubscribeColumnToggleEscape = onEvent("keydown", (event) => {
-    if (columnToggleOpen.value && (event as KeyboardEvent).key === "Escape") {
-      columnToggleOpen.value = false;
-    }
+    if (!columnToggleOpen.value) return;
+    if ((event as KeyboardEvent).key !== "Escape") return;
+    // 内嵌在 Modal 等弹层里时，只有本层是栈顶才消费这次按键
+    if (!columnToggleEscapeLayer.claim(event)) return;
+    columnToggleOpen.value = false;
   });
 });
 
@@ -1460,7 +1575,10 @@ const {
 } = useTableColumnResize(() => mergedColumns.value, emit);
 
 const { exportToCSV, exportToExcel, exportToJSON } = useTableExport({
-  columns: () => mergedColumns.value,
+  // 列源必须是可见叶子列：用户隐藏的列在屏幕上不存在，导出里也不该出现。
+  // 用 `mergedColumns`（全量）会让「隐藏列」在文件里复活 —— 与文档承诺的
+  // 「列显示/隐藏与导出走同一条管线」相悖。
+  columns: () => visibleLeafColumns.value,
   data: () => displayData.value,
   // getter（非快照）：导出方法在**调用时**读 `filename`，快照会用到挂载时的旧值
   get filename() {
@@ -1532,16 +1650,52 @@ const shouldUseVirtualScroll = computed(() => {
 const resolvedAriaLabel = computed(() => props.ariaLabel || t("table.ariaLabel"));
 
 /**
- * 虚拟模式下的总行数（含表头行）。
+ * 虚拟模式下的总行数（含表头、汇总行与表尾行）。
  *
  * WAI-ARIA 的 `aria-rowcount` 是**完整行数**，不是当前渲染进 DOM 的行数 ——
  * 虚拟滚动只挂载可视窗口，没有它读屏会把「25 行」当成整表规模。
  * 表头在虚拟分支里恒渲染一行 `role="row"`，故 `+1`。
+ * 汇总行与每一条 `footerData` 同样是 `role="row"`（它们不是虚拟行序列的一部分，
+ * 但确实在表里），漏掉会让 `aria-rowcount` 比实际行数少，且末尾几行的
+ * `aria-rowindex` 超出总数 —— 两者必须同源。
  * 触发加载更多的模式下 DOM 里的行数只是已加载的一页，`props.total` 才是真实规模。
  */
 const virtualRowCount = computed(() => {
   const base = props.loadMore && (props.total ?? 0) > 0 ? props.total! : displayData.value.length;
-  return base + 1;
+  const summary = props.showSummary && summaryCells.value.length ? 1 : 0;
+  return base + 1 + summary + (props.footerData?.length ?? 0);
+});
+
+/** 汇总行的 `aria-rowindex`：表头 1 + 全部数据行之后 */
+const summaryRowIndex = computed(() => {
+  const base = props.loadMore && (props.total ?? 0) > 0 ? props.total! : displayData.value.length;
+  return base + 2;
+});
+
+/** 表尾第 `fIndex` 条的 `aria-rowindex`：接在汇总行（若有）之后 */
+function footerRowIndex(fIndex: number): number {
+  const base = props.loadMore && (props.total ?? 0) > 0 ? props.total! : displayData.value.length;
+  const summary = props.showSummary && summaryCells.value.length ? 1 : 0;
+  return base + 2 + summary + fIndex;
+}
+
+/**
+ * 虚拟模式下的总列数（含特殊列）。
+ *
+ * 与 `aria-rowcount` 同源理由：横向虚拟滚动把不可见列折叠成 `aria-hidden` 的占位列，
+ * DOM 里的 `role="cell"` 只剩可视区那几列。缺 `aria-colcount` 时读屏会把
+ * 「这一行有 3 个单元格」当成整表规模 —— 与缺 `aria-rowcount` 是同一个错误，
+ * 只是发生在横轴。列数取**可见叶子列**（被自定义隐藏的列不参与渲染），
+ * 再加与模板同序的 5 类特殊列。
+ */
+const virtualColCount = computed(() => {
+  let count = visibleLeafColumns.value.length;
+  if (props.seqColumn) count++;
+  if (props.rowDrag?.enabled) count++;
+  if (props.checkboxColumn) count++;
+  if (props.radioColumn) count++;
+  if (props.expandable) count++;
+  return count;
 });
 
 const virtualCtx = useTableVirtual(
@@ -1602,9 +1756,11 @@ const selectionCtx = useTableSelection(
 watch(
   () => props.selectedKeys,
   (keys) => {
-    if (keys !== undefined) {
-      selectionCtx.setSelection(keys);
-    }
+    // `withDefaults` 只兜 `undefined`，显式传 `:selected-keys="null"` 时
+    // `setSelection` 里的 `keys.length` / `keys.every` 会抛 TypeError ——
+    // 受控清空意图按空集合处理（`undefined` 仍是「不接管」）。
+    if (keys === undefined) return;
+    selectionCtx.setSelection(Array.isArray(keys) ? keys : []);
   },
   { immediate: true },
 );
@@ -1760,10 +1916,16 @@ function canHideColumn(columnKey: string): boolean {
 
 /** 「列」下拉的开合状态；面板内的勾选框用原生 input + label，键盘行为交给浏览器 */
 const columnToggleOpen = ref(false);
+// 面板是独立的一层：宿主弹窗内打开时，Escape 应只关面板
+const columnToggleEscapeLayer = useEscapeLayer(() => columnToggleOpen.value);
 const columnToggleRef = ref<HTMLElement>();
 function toggleColumnPanel() {
   columnToggleOpen.value = !columnToggleOpen.value;
 }
+// 面板的 ARIA 接线：触发器 aria-controls 必须指向真实存在的面板 id，
+// 面板自身要携带 role="dialog" 与可访问名（与 date-picker 等五处 dialog 弹层同口径）
+const columnToggleA11yUid = useId();
+const columnTogglePanelId = computed(() => `yd-table-column-toggle-${columnToggleA11yUid}`);
 
 /**
  * 行首「特殊列」（序号 / 勾选 / 单选 / 展开）的总宽度。
@@ -1773,7 +1935,13 @@ function toggleColumnPanel() {
  * 横向虚拟滚动靠它把「可视区间」换算到列坐标系；不同步会让切片整体偏移，
  * 表现为「滚动后左侧多出一条空白 / 少渲染一列」。
  */
-const SPECIAL_COLUMN_WIDTHS = { seq: 60, checkbox: 50, radio: 50, expand: 40 } as const;
+const SPECIAL_COLUMN_WIDTHS = {
+  seq: 60,
+  rowDrag: 40,
+  checkbox: 50,
+  radio: 50,
+  expand: 40,
+} as const;
 
 /**
  * 行首「特殊列」（序号 / 勾选 / 单选 / 展开）的总宽度。
@@ -1784,6 +1952,7 @@ const SPECIAL_COLUMN_WIDTHS = { seq: 60, checkbox: 50, radio: 50, expand: 40 } a
 const specialColumnsWidth = computed(
   () =>
     (props.seqColumn ? SPECIAL_COLUMN_WIDTHS.seq : 0) +
+    (props.rowDrag?.enabled ? SPECIAL_COLUMN_WIDTHS.rowDrag : 0) +
     (props.checkboxColumn ? SPECIAL_COLUMN_WIDTHS.checkbox : 0) +
     (props.radioColumn ? SPECIAL_COLUMN_WIDTHS.radio : 0) +
     (props.expandable ? SPECIAL_COLUMN_WIDTHS.expand : 0),
@@ -1839,6 +2008,28 @@ const virtualXCtx = useTableVirtualX({
   getConfig: () => props.virtualXConfig,
   getLeadingOffset: () => specialColumnsWidth.value,
   getRenderOptimizeBlockedBy: () => renderOptimizeBlockedBy.value,
+});
+
+/**
+ * 数据列的实际渲染列 —— **表头 / 表体 / 汇总行 / 表尾必须同源**。
+ *
+ * 横向虚拟滚动生效时表头与表体拿到的是 `virtualX.columns`（切片列 + 左右占位列）。
+ * 汇总行与表尾曾各自固定遍历 `visibleLeafColumns`（全量）⇒ 滚到中间时它们仍是
+ * 20 个单元格，而表头只剩可视区那几列：整行宽度与滚动条对不上，首格错位到固定列上。
+ */
+const renderedColumns = computed(() =>
+  virtualXCtx.active.value ? virtualXCtx.columns.value : visibleLeafColumns.value,
+);
+
+/** 按列 key 取汇总值：切片后下标不再等于 `visibleLeafColumns` 的位置 */
+const summaryByKey = computed(() => {
+  const map = new Map<string, string | number | null>();
+  const cols = visibleLeafColumns.value;
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
+    if (c) map.set(c.key, summaryCells.value[i] ?? null);
+  }
+  return map;
 });
 
 // ── 列宽 `auto` 自适应（B7）──────────────────────────────────────────────────

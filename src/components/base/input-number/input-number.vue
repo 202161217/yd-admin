@@ -1,5 +1,5 @@
-﻿<template>
-  <div :class="wrapperClasses">
+<template>
+  <div :class="wrapperClasses" v-bind="restAttrs">
     <span v-if="prefix" :class="e('prefix')">{{ prefix }}</span>
     <!--
       role="group"：把 +/- 两个按钮与输入框圈成一组，并复用同一个可访问名。
@@ -59,7 +59,7 @@ import { YD_FORM_KEY, YD_FORM_ITEM_KEY } from "../../../constants/injection-keys
 import YdIcon from "../icon/icon.vue";
 const { e } = useNamespace("yd-input-number");
 
-defineOptions({ name: "YdInputNumber" });
+defineOptions({ name: "YdInputNumber", inheritAttrs: false });
 
 interface Props {
   modelValue?: number;
@@ -112,6 +112,12 @@ const attrs = useAttrs();
 const mergedId = computed<string | undefined>(() => {
   if (attrs.id !== undefined && attrs.id !== null) return String(attrs.id);
   return formItemContext?.inputId;
+});
+/** 根元素属性：剔除 `id`（已由 `mergedId` 落到内部 `<input>`），否则同一 id 会在文档里出现两次 */
+const restAttrs = computed(() => {
+  const { id: _ignored, ...rest } = attrs;
+  void _ignored;
+  return rest;
 });
 const { size: configSize } = useConfig();
 const resolvedSize = computed(() => props.size ?? formContext?.size?.value ?? configSize.value);

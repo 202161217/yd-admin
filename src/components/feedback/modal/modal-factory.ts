@@ -19,7 +19,7 @@ import { createApp, h, ref, shallowRef, defineComponent } from "vue";
 import type { App, Component } from "vue";
 import { sanitizeHtml } from "../../../utils/sanitize-html.js";
 import YdModal from "./modal.vue";
-import { getIcon } from "../../base/icon/registry";
+import { getIcon, ICON_SANITIZE_CONFIG } from "../../base/icon/registry";
 import { t } from "../../../locales";
 
 /** 模态框命令式选项 */
@@ -306,11 +306,7 @@ function getTypeIcon(type: string): string {
   if (!pathContent) return "";
   return sanitizeHtml(
     `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${pathContent}</svg>`,
-    {
-      USE_PROFILES: { svg: true },
-      FORBID_TAGS: ["foreignObject", "script", "iframe", "object", "embed", "form", "a"],
-      FORBID_ATTR: ["onload", "onclick", "onerror", "onmouseover", "onfocus", "onblur"],
-    },
+    ICON_SANITIZE_CONFIG,
   );
 }
 

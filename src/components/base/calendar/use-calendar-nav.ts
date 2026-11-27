@@ -1,4 +1,4 @@
-import { type Ref } from "vue";
+import { nextTick, type Ref } from "vue";
 import type { CalendarDay } from "./types";
 import { formatDate } from "../../../utils/date";
 
@@ -16,6 +16,10 @@ export interface CalendarNavOptions {
   selectedDate: Ref<Date | null>;
   allVisibleDays: Ref<CalendarDay[]>;
   emit: (event: string, ...args: unknown[]) => void;
+  /** Roving-tabindex cursor key (YYYY-MM-DD); when absent only focus is moved */
+  focusedKey?: Ref<string>;
+  /** Scopes DOM lookups so multiple calendar instances never steal each other's focus */
+  rootRef?: Ref<HTMLElement | null>;
 }
 
 export interface UseCalendarNavReturn {
@@ -52,6 +56,8 @@ export function useCalendarNav(options: CalendarNavOptions): UseCalendarNavRetur
     selectedDate,
     allVisibleDays,
     emit,
+    focusedKey,
+    rootRef,
   } = options;
 
   function prevYear() {
@@ -123,43 +129,48 @@ export function useCalendarNav(options: CalendarNavOptions): UseCalendarNavRetur
       return;
     }
 
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
-      event.preventDefault();
-      const currentIndex = allVisibleDays.value.findIndex((d) => d.key === day.key);
-      if (currentIndex === -1) return;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
 
-      let newIndex = currentIndex;
-      switch (key) {
-        case "ArrowLeft":
-          newIndex = currentIndex - 1;
-          break;
-        case "ArrowRight":
-          newIndex = currentIndex + 1;
-          break;
-        case "ArrowUp":
-          newIndex = currentIndex - DAYS_PER_WEEK;
-          break;
-        case "ArrowDown":
-          newIndex = currentIndex + DAYS_PER_WEEK;
-          break;
-      }
+    event.preventDefault();
+    const currentIndex = allVisibleDays.value.findIndex((d) => d.key === day.key);
+    if (currentIndex === -1) return;
 
-      if (newIndex < 0) {
-        prevMonth();
-        return;
-      }
-      if (newIndex >= allVisibleDays.value.length) {
-        nextMonth();
-        return;
-      }
+    const offset =
+      key === "ArrowLeft"
+        ? -1
+        : key === "ArrowRight"
+          ? 1
+          : key === "ArrowUp"
+            ? -DAYS_PER_WEEK
+            : DAYS_PER_WEEK;
+    const newIndex = currentIndex + offset;
 
-      const newDay = allVisibleDays.value[newIndex];
-      if (newDay) {
-        const dayElement = document.querySelector(`[data-day-key="${newDay.key}"]`);
-        if (dayElement) {
-          (dayElement as HTMLElement).focus();
-        }
-      }
+    if (newIndex < 0 || newIndex >= allVisibleDays.value.length) {
+      // Crossing the grid boundary switches month; focus must follow into the new grid
+      const target = new Date(day.date);
+      target.setDate(target.getDate() + offset);
+      currentYear.value = target.getFullYear();
+      currentMonth.value = target.getMonth();
+      emit("month-change", currentMonth.value);
+      const targetKey = formatDate(target);
+      if (focusedKey) focusedKey.value = targetKey;
+      nextTick(() => focusDayKey(targetKey));
+      return;
+    }
+
+    const newDay = allVisibleDays.value[newIndex];
+    if (!newDay) return;
+
+    if (focusedKey) focusedKey.value = newDay.key;
+    nextTick(() => focusDayKey(newDay.key));
+  }
+
+  function focusDayKey(dayKey: string) {
+    if (typeof document === "undefined") return;
+    const scope: ParentNode = rootRef?.value ?? document;
+    const dayElement = scope.querySelector(`[data-day-key="${dayKey}"]`);
+    if (dayElement) {
+      (dayElement as HTMLElement).focus();
     }
   }
 
@@ -167,7 +178,10 @@ export function useCalendarNav(options: CalendarNavOptions): UseCalendarNavRetur
     const today = new Date();
     currentYear.value = today.getFullYear();
     currentMonth.value = today.getMonth();
+    selectedYear.value = today.getFullYear();
+    selectedMonth.value = today.getMonth();
     selectedDate.value = today;
+    if (focusedKey) focusedKey.value = formatDate(today);
     emit("update:modelValue", formatDate(today));
     emit("change", today);
   }

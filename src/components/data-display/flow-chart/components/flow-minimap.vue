@@ -144,7 +144,7 @@
         stroke-width="1.5"
         rx="3"
         :class="ns.e('minimap-viewport')"
-        style="cursor: grab"
+        :style="{ cursor: config.draggable === false ? 'pointer' : 'grab' }"
       />
     </svg>
   </div>
@@ -169,7 +169,7 @@ interface Props {
   config: MinimapConfig;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
 
 const emit = defineEmits<{
   mousedown: [event: MouseEvent];
@@ -181,6 +181,15 @@ const emit = defineEmits<{
 const isDragging = ref(false);
 const dragStartX = ref(0);
 const dragStartY = ref(0);
+/** 拖拽发生时 svg 元素的矩形快照：全局 mousemove 的 target 可能已不在 svg 内 */
+const dragRect = ref<{ left: number; top: number } | null>(null);
+
+/** 把鼠标事件换算成 minimap 内部坐标（以 mousedown 时的 svg 矩形为基准） */
+function toLocalPoint(e: MouseEvent): { x: number; y: number } | null {
+  const rect = dragRect.value;
+  if (!rect) return null;
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
 
 // Generate diamond polygon points
 function getDiamondPoints(node: { x: number; y: number; width: number; height: number }): string {
@@ -195,8 +204,19 @@ function handleMouseDown(e: MouseEvent) {
 
 function handleSvgMouseDown(e: MouseEvent) {
   e.stopPropagation();
-  dragStartX.value = e.offsetX;
-  dragStartY.value = e.offsetY;
+  // draggable: false 时只保留点击导航：不进入拖拽态，但点击需照样生效
+  // （stopPropagation 已挡掉冒泡，这里必须显式把它当成一次导航点击处理）
+  if (props.config.draggable === false) {
+    emit("mousedown", e);
+    return;
+  }
+
+  const svgEl = e.currentTarget as SVGSVGElement | null;
+  if (!svgEl) return;
+  const rect = svgEl.getBoundingClientRect();
+  dragRect.value = { left: rect.left, top: rect.top };
+  dragStartX.value = e.clientX - rect.left;
+  dragStartY.value = e.clientY - rect.top;
   isDragging.value = true;
 
   document.addEventListener("mousemove", handleGlobalMouseMove);
@@ -205,32 +225,27 @@ function handleSvgMouseDown(e: MouseEvent) {
 
 function handleGlobalMouseMove(e: MouseEvent) {
   if (!isDragging.value) return;
-  const svgEl = (e.target as HTMLElement).closest("svg");
-  if (!svgEl) return;
-  const rect = svgEl.getBoundingClientRect();
-  const currentX = e.clientX - rect.left;
-  const currentY = e.clientY - rect.top;
-  emit("drag", dragStartX.value, dragStartY.value, currentX, currentY);
+  // 用 mousedown 时的 svg 矩形换算：全局移动时 target 可能是画布外的任意元素，
+  // 按 target.closest("svg") 取基准会让指针移出缩略图后拖拽直接中断
+  const point = toLocalPoint(e);
+  if (!point) return;
+  emit("drag", dragStartX.value, dragStartY.value, point.x, point.y);
 }
 
 function handleGlobalMouseUp(e: MouseEvent) {
   if (!isDragging.value) return;
   isDragging.value = false;
 
-  // Calculate click position relative to SVG for navigate
-  const svgEl = (e.target as HTMLElement).closest("svg");
-  if (svgEl) {
-    const rect = svgEl.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const clickY = e.clientY - rect.top;
-
+  const point = toLocalPoint(e);
+  if (point) {
     // Only navigate if it was a click (not much drag)
-    const dx = clickX - dragStartX.value;
-    const dy = clickY - dragStartY.value;
+    const dx = point.x - dragStartX.value;
+    const dy = point.y - dragStartY.value;
     if (Math.abs(dx) < 3 && Math.abs(dy) < 3) {
-      emit("navigate", clickX, clickY);
+      emit("navigate", point.x, point.y);
     }
   }
+  dragRect.value = null;
 
   document.removeEventListener("mousemove", handleGlobalMouseMove);
   document.removeEventListener("mouseup", handleGlobalMouseUp);

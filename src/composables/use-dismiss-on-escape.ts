@@ -18,7 +18,7 @@
  * `tryClaimEscape` 的事件级 WeakSet 保证 —— 同一事件只能被认领一次，
  * 第二条路径看到的是「已被消费」。
  */
-import { onUnmounted, type MaybeRefOrGetter } from "vue";
+import { onUnmounted, toValue, type MaybeRefOrGetter } from "vue";
 import { onEvent } from "../utils/event-registry";
 import { tryClaimEscape } from "./use-escape-layer.js";
 
@@ -33,7 +33,9 @@ export function useDismissOnEscape(
   onEscape: (event: KeyboardEvent) => void,
   isTopmost: () => boolean = () => true,
 ): void {
-  const read = () => (typeof active === "function" ? active() : active) === true;
+  // `MaybeRefOrGetter` 三种写法都要支持：`typeof active === "function"` 判据会
+  // 让裸 `Ref` 恒为 `false`（`Ref` 不是函数），面板对 Escape 完全静默。
+  const read = () => toValue(active) === true;
 
   const unsubscribe = onEvent("keydown", (raw) => {
     const event = raw as KeyboardEvent;

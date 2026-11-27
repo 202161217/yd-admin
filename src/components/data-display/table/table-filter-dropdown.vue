@@ -21,7 +21,7 @@
           :placeholder="t('table.filterPlaceholder')"
           :value="filterState?.value || ''"
           @input="$emit('update-value', ($event.target as HTMLInputElement).value)"
-          @keydown.enter="$emit('apply')"
+          @keydown.enter="handleFilterEnter"
         />
       </div>
     </template>
@@ -166,7 +166,7 @@ const selectedValuesSet = computed(() => {
   return values ? new Set(values) : new Set();
 });
 
-defineEmits<{
+const emit = defineEmits<{
   (e: "update-operator", value: string): void;
   (e: "update-value", value: string): void;
   (e: "update-min", value: string): void;
@@ -180,4 +180,15 @@ defineEmits<{
   (e: "reset"): void;
   (e: "apply"): void;
 }>();
+
+/**
+ * ⚠️ 筛选框是真实 `<input>`：中文/日文/韩文输入法用 Enter 确认候选词时，
+ * 浏览器派发的 keydown 依然带 `key === "Enter"`。旧写法直接 `$emit("apply")`，
+ * 结果是「输入 `zhong`，按 Enter 选词 → 筛选条件被带着半截拼音提交、下拉关闭」。
+ * `isComposing` 是标准判定；`keyCode === 229` 兜底个别旧版 IME / 浏览器。
+ */
+function handleFilterEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
+  emit("apply");
+}
 </script>
