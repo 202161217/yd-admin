@@ -399,4 +399,3 @@ getComputedStyle(document.documentElement).getPropertyValue("--yd-color-primary-
 
 - [Design Token 体系详解](/guide/design-tokens) — 完整的 token 列表和分层架构
 - [ConfigProvider API](/components/config-provider) — 全局配置组件的详细文档
-- [无障碍指南](/analysis/a11y-audit) — 主题定制中的对比度和可访问性要求

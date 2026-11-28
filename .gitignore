@@ -23,10 +23,8 @@ docs/.vitepress/.temp
 # 真机视觉复核用的 headless 浏览器配置目录（诊断脚本产物，非项目内容）
 .diag-edge-profile/
 
-# omo agent 运行状态（会话 JSON / 当前任务指针）——非项目内容
-# 注意：.omo/archive/（plans/evidence/drafts/notepads）是 2026-09 工作流的历史快照，仍然追踪
-.omo/run-continuation/
-.omo/boulder.json
+# omo agent 工作流归档与运行状态——非项目内容，开源版本不分发
+.omo/
 
 # IDE
 .idea/

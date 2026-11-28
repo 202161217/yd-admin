@@ -21,10 +21,10 @@ vp install          # 或 pnpm install
 
 ```bash
 vp fmt <改动文件>          # 新增 .md / .vue / .ts / .css 也必须格式化，否则 vp check 会红
-pnpm check                 # lint + 格式检查 + 静态守卫（清单见 AGENTS.md）
+pnpm check                 # lint + 格式检查 + 静态守卫
 pnpm validate:types        # 库源码 vue-tsc
 pnpm validate:types:docs   # 文档示例与 playground vue-tsc
-pnpm test                  # 全量测试（基线耗时见 AGENTS.md，提交前建议跑）
+pnpm test                  # 全量测试（提交前建议跑）
 ```
 
 日常小改动可用 `pnpm test:related <changed-src-file>` 只跑受影响的测试文件，但**全量 `pnpm test` 是唯一门禁**，related 绿不等于全绿。
@@ -33,7 +33,6 @@ pnpm test                  # 全量测试（基线耗时见 AGENTS.md，提交�
 
 ## 编码约定
 
-- **单源规则**：命令清单、守卫列表、体积/覆盖率等实测基线只在根目录 `AGENTS.md` 维护，不要在 README 或其他文档里复制数字。
 - 组件命名、注册、导出需一致；`pnpm guard` 会静态校验 barrel 导出与注册数组。
 - 组件新增或删除内部 `Yd*` 依赖后，**必须**运行 `pnpm styles:build`，否则 `check-registration` 的样式清单新鲜度检查会失败。
 - 新增组件页需同步 `docs/.vitepress/config.ts` 侧边栏（双向守卫：`pnpm guard:docs-sidebar`）。
@@ -44,7 +43,7 @@ pnpm test                  # 全量测试（基线耗时见 AGENTS.md，提交�
 ## 提交与 PR
 
 - 提交信息使用约定式前缀：`feat` / `fix` / `refactor` / `test` / `docs` / `chore`，可带作用域，例如 `feat(upload): 支持图片卡片模式`。
-- 提交走 `pnpm commit -m "..."`：固定提交身份（详见 [CODING_STANDARDS.md](./CODING_STANDARDS.md) §5.3）。
+- 使用标准 `git commit` 提交；请确保本机已配置 `user.name` / `user.email`。
 - 一个 PR 聚焦一件事；涉及行为变化时补充或更新对应测试与文档。
 - PR 描述请说明动机、改动范围、验证方式与可能的兼容性影响，并完成模板中的检查清单。
 - 新增 `docs/**` 下的 Markdown 会被 oxfmt 检查；提交前记得 `vp fmt`。

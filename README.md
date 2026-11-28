@@ -405,7 +405,7 @@ pnpm dev        # 库 watch 构建（= vp pack --watch）
 ### 代码检查
 
 ```bash
-pnpm check                  # lint + 格式检查 + 静态守卫（守卫清单见 AGENTS.md）
+pnpm check                  # lint + 格式检查 + 静态守卫
 pnpm validate:types         # 库源码类型检查（vue-tsc）
 pnpm validate:types:docs    # 文档示例 / playground 类型检查
 vp fmt                      # 格式化修复（新增 md 也要跑）
@@ -422,7 +422,7 @@ pnpm build
 ### 运行测试
 
 ```bash
-pnpm test                        # 全量（基线耗时见 AGENTS.md）
+pnpm test                        # 全量测试
 pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 ```
 
@@ -430,16 +430,14 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 
 本地门禁链（GitHub Actions 已接入同一条链作可复查记录；提交前仍以本地执行为准）：
 
-- ✅ `pnpm check`：Oxlint（源码 `src/**`）+ 格式检查 + 静态守卫（守卫数量与清单见 [AGENTS.md](./AGENTS.md)，单源维护）
+- ✅ `pnpm check`：Oxlint（源码 `src/**`）+ 格式检查 + 静态守卫（属性漂移、事件、z-index、RTL、文档一致性等 36 项）
 - ✅ `pnpm validate:types` / `pnpm validate:types:docs`：库源码与文档示例两套 `vue-tsc`
 - ✅ Vitest 单元 + 组件测试
 - ⚠️ 覆盖率是**本地按需工具**（`pnpm test:coverage`），无 `enabled: true`、不进门禁
 
-> 命令清单、守卫列表与所有实测基线只在 [AGENTS.md](./AGENTS.md) 维护（单源规则）。
-
 ## 📊 Bundle 信息
 
-按分类子路径拆分打包，主入口只含装配代码。最新实测基线统一维护在 [AGENTS.md](./AGENTS.md)「Bundle size baseline」；可用 `pnpm size-report` 随时复测。
+按分类子路径拆分打包，主入口只含装配代码。可用 `pnpm size-report` 随时复测各入口体积。
 
 ## 📋 更新日志
 
@@ -448,7 +446,7 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 - 定位升级：AI-first 组件库 —— 40+ AI 对话组件与 Agent 运行时编排是核心差异化
 - 代码高亮引擎统一切换为 shiki，移除 highlight.js 依赖（v0.5.0）
 - 表格综合审计结案（P0×2 / P1×9 / P2×13 全清）；事件审计补齐「文档承诺但未发射」的死事件
-- `pnpm guard` 守卫门禁持续扩展（属性漂移、死事件、z-index 分层、测试清单等）——当前清单见 [AGENTS.md](./AGENTS.md)
+- `pnpm guard` 守卫门禁持续扩展（属性漂移、死事件、z-index 分层、测试清单等）
 - 文档侧新增 `vue-tsc` 类型门禁（覆盖文档示例与 playground）与组件属性表全量覆盖
 
 ## 🔗 相关链接

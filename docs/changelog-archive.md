@@ -1734,7 +1734,7 @@ composable 提前 return（不发），wrapper 却**无条件照发 1 条**（pa
 > 本轮主题：**消灭 YdTable 里「声明了但不生效」的配置**，并加一道守卫防复发。
 > 起因是此前遗留的「5 个死配置」待决策项；穷尽复核后发现实际是
 > **11 个字段 + 3 个非字段缺陷**，且原清单漏掉了最严重的一类。
-> 完整核实过程与判据见 [`docs/analysis/table-config-audit-2026-10-09.md`](./analysis/table-config-audit-2026-10-09.md)。
+> 完整核实过程与判据见当时的 `docs/analysis/table-config-audit-2026-10-09.md`（内部研发归档，开源发行版不含）。
 
 ### 新增
 

@@ -69,8 +69,8 @@ async function main() {
   let vxeSkipped = 0;
 
   for (const docPath of DOCS) {
+    // 该分析文档为内部研发资料，开源发行版不含；缺失时守卫无对象可查，跳过。
     if (!existsSync(docPath)) {
-      violations.push(`文档不存在：${docPath}`);
       continue;
     }
     const md = await readFile(docPath, "utf8");

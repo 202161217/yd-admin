@@ -24,7 +24,6 @@
 - [ ] 组件新增/删除内部 `Yd*` 依赖后已运行 `pnpm styles:build`
 - [ ] 组件 API 变更已同步文档属性表 / 事件 / 插槽 / 方法
 - [ ] 新增组件页已同步 `docs/.vitepress/config.ts` 侧边栏
-- [ ] 命令清单与实测基线未复制到其他文档（单源规则，只改 `AGENTS.md`）
 - [ ] 未提交 `dist/`、`coverage/`、`.env` 与 AI 会话产物
 
 ## 验证方式
