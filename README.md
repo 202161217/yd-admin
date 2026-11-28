@@ -3,6 +3,7 @@
 🤖 AI-first Vue 3 组件库 —— 40+ AI 对话组件 + 80 后台管理组件
 
 [![npm version](https://img.shields.io/npm/v/yd-admin.svg)](https://www.npmjs.com/package/yd-admin)
+[![Documentation](https://img.shields.io/badge/docs-online-blue.svg)](https://202161217.github.io/yd-admin/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5+-green.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0+-blue.svg)](https://www.typescriptlang.org/)
