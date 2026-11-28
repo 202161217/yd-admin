@@ -85,4 +85,8 @@ yd-admin 提供 110+ 个组件，覆盖后台管理系统的所有常见场景�
 
 ## 许可证
 
-MIT License © 2026 JYD
+yd-admin 以 **MIT License** 发布，Copyright © 2026 JYD。你可以商用、修改、闭源分发，但必须保留版权声明与许可声明；软件不提供任何担保。
+
+- 完整许可文本：[LICENSE](https://github.com/202161217/yd-admin/blob/main/LICENSE)
+- 许可范围、品牌与再分发注意事项：[开源许可](./license)
+- 第三方组件版权与许可证：[THIRD-PARTY-NOTICES.md](https://github.com/202161217/yd-admin/blob/main/THIRD-PARTY-NOTICES.md)

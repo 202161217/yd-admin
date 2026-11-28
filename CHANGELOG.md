@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > **版本核对说明（2026-11-22）**：本文件随 npm 包发布，仅保留**实际发布到 npm 的版本**（依据 registry versions 列表核对）+ 当前开发中记录 + 迁移指南。开发过但从未发布的历史版本（`0.4.0`–`0.4.3` / `0.4.5` / `0.4.6` / `0.4.9` / `0.6.0`–`0.6.4` / `0.0.0` 及一份未发布的重复 `[0.5.0]` 草稿）已原文归档至 [docs/changelog-archive.md](./docs/changelog-archive.md)。`0.1.0`–`0.1.2` 曾发布后撤回，历史真实，保留在此。
 
-## [Unreleased] - 2026-11-27
+## [Unreleased]
+
+## [0.5.2] - 2026-11-28
+
+> 本版本汇总 2026-11-06（0.5.1）以来的 45 个提交，覆盖 upload 重构、设计 token 收敛、多轮审计修复、工具链升级与文档治理。
+
+### 📄 许可证与发布合规（2026-11-28）
+
+- **统一版权人**：`LICENSE` 的版权人由“园丁”统一为 **JYD**，与 `package.json` 的 `author`、文档页脚及 Git 提交身份一致；MIT 许可正文未改动。
+- **补充第三方声明**：`dist/` 打包了 DOMPurify（Apache-2.0）与 async-validator（MIT），新增 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) 与 [LICENSES/](./LICENSES/) 保存版权归属、许可证全文及再分发要求。
+- **发布内容**：`package.json` 的 `files` 纳入 `LICENSE`、`THIRD-PARTY-NOTICES.md` 与 `LICENSES/`，确保 `npm publish` 后使用者能收到完整声明。
+- **文档说明**：README 与文档站新增许可范围、商业使用、品牌与再分发说明；文档页脚版本号改为从 `package.json` 读取，避免再次漂移。
+- **贡献与社区文件**：`CONTRIBUTING.md` 增加贡献许可与第三方素材来源声明；`CODE_OF_CONDUCT.md` 补充 Contributor Covenant v2.1 的 CC BY 4.0 许可标注。
+- **版本号**：`0.5.1` → **`0.5.2`**。0.5.1 已存在于 npm registry，不能覆盖发布；本版本包含 0.5.1 之后的全部修复与重构。
 
 ### 📦 依赖与工具链升级（2026-11-27）
 

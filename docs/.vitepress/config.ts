@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
 import type { Plugin } from "vite";
 import { demoPreviewPlugin, viteDemoPreviewPlugin } from "@vitepress-code-preview/plugin";
+import pkg from "../../package.json";
 import { demoContainerHydrationFix } from "./plugins/demo-container-hydration-fix";
 
 /**
@@ -121,6 +122,7 @@ export default defineConfig({
             { text: "主题定制实战指南", link: "/guide/theme-customization" },
             { text: "按需导入与 tree-shaking", link: "/guide/tree-shaking" },
             { text: "RTL 从右到左支持", link: "/guide/rtl" },
+            { text: "开源许可", link: "/guide/license" },
           ],
         },
       ],
@@ -351,7 +353,7 @@ export default defineConfig({
 
     footer: {
       message: "AI-first Vue 3 组件库 — 40+ AI 对话组件 · Agent 运行时编排",
-      copyright: "MIT © 2026 JYD",
+      copyright: `MIT © 2026 JYD · v${pkg.version}`,
     },
 
     outline: {

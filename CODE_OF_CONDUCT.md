@@ -38,4 +38,4 @@
 
 ## 归属
 
-本准则改编自 [Contributor Covenant](https://www.contributor-covenant.org) v2.1 通用模板。
+本准则改编自 [Contributor Covenant](https://www.contributor-covenant.org) v2.1 通用模板，该模板以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可提供。

@@ -462,7 +462,14 @@ pnpm test:related src/xxx.vue    # 只跑受影响测试，日常改动更快
 
 ## 📄 License
 
-[MIT](./LICENSE) — 完整许可文本见仓库根目录 `LICENSE` 文件。
+yd-admin 以 [MIT License](./LICENSE) 发布，Copyright © 2026 JYD。
+
+- **允许**：商用、修改、复制、分发、再许可与销售，只需保留版权声明与许可声明。
+- **不提供担保**：软件按“现状”提供，不附带任何明示或默示担保；作者与版权持有人不对使用产生的损失承担责任。
+- **名称与品牌**：MIT 仅授权代码，不授权项目名称、Logo、作者署名或任何形式的官方背书；再分发时不得暗示由原作者担保或背书。
+- **第三方组件**：`dist/` 中打包的 DOMPurify、async-validator 等第三方代码，其版权与许可证见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) 及 `LICENSES/` 目录。
+
+> 如果你计划闭源商用或白标分发，MIT 允许这样做，但请完整保留上述版权、许可与第三方声明。更完整的说明见[开源许可文档](https://202161217.github.io/yd-admin/guide/license)。
 
 <p align="center">
   <a href="https://github.com/202161217/yd-admin">GitHub</a> ·

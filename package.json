@@ -1,6 +1,6 @@
 {
   "name": "yd-admin",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "AI-first Vue 3 组件库 - 40+ AI 对话组件（Chat/Copilot/Agent/流式渲染）+ 80 后台管理组件，轻量、高效、主题可定制",
   "keywords": [
     "admin",
@@ -34,7 +34,10 @@
     "directory": "."
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "LICENSES"
   ],
   "type": "module",
   "sideEffects": [
